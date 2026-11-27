@@ -212,7 +212,7 @@ Each `/readyz` returns 200 when the service can reach Postgres and Redis. `/heal
 curl -s http://127.0.0.1:3001/v1/captcha        # returns {id, challenge, ...}; answer it in the login body
 ```
 
-Then call `POST /v1/login` (with `-H 'Origin: http://localhost:3000' -H 'X-Requested-With: portal'`), `GET /v1/2fa` and `POST /v1/2fa/pin/verify` with a cookie jar (`-c jar -b jar`). The request bodies are in the [API reference](API.md#sign-in-flow) and the [BFF contract](../contracts/bff-api/openapi.json).
+Then call `POST /v1/login` (with `-H 'Origin: http://localhost:3000' -H 'X-Requested-With: portal'`), `GET /v1/2fa` and `POST /v1/2fa/pin/verify` with a cookie jar (`-c jar -b jar`). For the back-office API on port 3301 use `-H 'Origin: https://admin.v2.localhost:8443' -H 'X-Requested-With: admin'` (the `ADMIN_WEB_ORIGIN` in `admin/api/.env`). Seeded staff first get `mustChange: true` from `/v1/me`, and other routes return `403 PASSWORD_CHANGE_REQUIRED` until `POST /v1/password/change`. The request bodies are in the [API reference](API.md#sign-in-flow) and the [BFF contract](../contracts/bff-api/openapi.json).
 
 Stop the containers with `docker compose -f docker-compose.dev.yml down`. Data stays in Docker volumes. Add `-v` to delete it.
 
@@ -234,7 +234,7 @@ This builds release packages and runs them the way the servers will: nginx with 
 pnpm deploy:local:up          # first bootstrap: age key, local CA and TLS certificate,
                               # encrypted secrets, Postgres/Redis/Mailpit containers, roles
 pnpm deploy:local:deploy      # build every app and API, migrate, start services, create fixtures
-pnpm deploy:local:status      # what is running
+pnpm deploy:local:status      # what is running (exits with an error while the stack is stopped)
 pnpm deploy:local:down        # stop services, nginx and containers (data is kept)
 ```
 
@@ -452,21 +452,21 @@ Run from the repository root unless noted.
 
 ## Troubleshooting
 
-| Symptom                                                                         | Cause and fix                                                                                                                                      |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nginx or Node executable missing` or `Node 22 required` from `deploy:local:up` | Node 22 or nginx was not found. Install them (`nvm install 22` or `brew install node@22`, `brew install nginx`) or export `NODE_BIN` / `NGINX_BIN` |
-| `Missing prerequisite: sops` (or age, openssl, python3, curl)                   | Install it with Homebrew                                                                                                                           |
-| `Docker daemon unavailable`                                                     | Start Docker: `colima start` (or `pnpm deploy:local:vm`), or open Docker Desktop                                                                   |
-| `pnpm deploy:check` fails with `pread() ... failed (21: Is a directory)`        | The checkout is outside your home folder, which Colima does not share with Docker. Clone under `~`                                                 |
-| Browser shows a certificate warning on `*.v2.localhost:8443`                    | Expected with the local CA. Trust `~/.rudra-local/ca/ca.pem` (see [mode 3](#up-deploy-status-down)) or click through                               |
-| `deploy:local:otp` prints `No unread OTP`                                       | Request the OTP in the portal first. Each code can be read once and lasts 5 minutes                                                                |
-| Signed out with "session expired" while testing by hand                         | A browser suite (`pnpm test:*:local`) reset the fixtures. Sign in again; do not run suites while testing by hand                                   |
-| `Admin API startup failed` in development                                       | `admin/api/.env` is missing or points at the wrong database or Redis. Copy it again from `admin/api/.env.example`                                  |
-| `/readyz` returns 503                                                           | Postgres or Redis is not running or not reachable. Check `docker ps` and the URLs in the `.env` file                                               |
-| Port already in use (5432, 6379, 3001, 4200 …)                                  | Another process is using it. Find it with `lsof -iTCP:<port> -sTCP:LISTEN`                                                                         |
-| A frontend test times out only when the whole suite runs                        | Run that package alone (`pnpm --filter @rd/<app> test`). Tests default to a 15-second timeout because of parallel load                             |
-| `deploy:local:rollback` refuses                                                 | There is no earlier release. Deploy twice before testing rollback                                                                                  |
-| Start the local deployment from scratch                                         | `bash deploy/local/down.sh --purge --yes` (**deletes** all local deployment data), then `pnpm deploy:local:up` and `pnpm deploy:local:deploy`      |
+| Symptom                                                                         | Cause and fix                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nginx or Node executable missing` or `Node 22 required` from `deploy:local:up` | Node 22 or nginx was not found. Install them (`nvm install 22` or `brew install node@22`, `brew install nginx`) or export `NODE_BIN` / `NGINX_BIN`                                                                                                                                                                                            |
+| `Missing prerequisite: sops` (or age, openssl, python3, curl)                   | Install it with Homebrew                                                                                                                                                                                                                                                                                                                      |
+| `Docker daemon unavailable`                                                     | Start Docker: `colima start` (or `pnpm deploy:local:vm`), or open Docker Desktop                                                                                                                                                                                                                                                              |
+| `pnpm deploy:check` fails with `pread() ... failed (21: Is a directory)`        | The checkout is outside your home folder, which Colima does not share with Docker. Clone under `~`                                                                                                                                                                                                                                            |
+| Browser shows a certificate warning on `*.v2.localhost:8443`                    | Expected with the local CA. Trust `~/.rudra-local/ca/ca.pem` (see [mode 3](#up-deploy-status-down)) or click through                                                                                                                                                                                                                          |
+| `deploy:local:otp` prints `No unread OTP`                                       | Request the OTP in the portal first. Each code can be read once and lasts 5 minutes                                                                                                                                                                                                                                                           |
+| Signed out with "session expired" while testing by hand                         | A browser suite (`pnpm test:*:local`) reset the fixtures. Sign in again; do not run suites while testing by hand                                                                                                                                                                                                                              |
+| `Admin API startup failed` in development                                       | `admin/api/.env` is missing or points at the wrong database or Redis. Copy it again from `admin/api/.env.example`                                                                                                                                                                                                                             |
+| `/readyz` returns 503                                                           | Postgres or Redis is not running or not reachable. Check `docker ps` and the URLs in the `.env` file                                                                                                                                                                                                                                          |
+| Port already in use (5432, 6379, 3001, 4200 …)                                  | Another process is using it. Find it with `lsof -iTCP:<port> -sTCP:LISTEN`. Docker Compose names the project after the folder, so a second clone in a folder with a different name starts a second stack on the same ports. Stop the other stack, or attach to it with `docker compose -p <its-project-name> -f docker-compose.dev.yml up -d` |
+| A frontend test times out only when the whole suite runs                        | Run that package alone (`pnpm --filter @rd/<app> test`). Tests default to a 15-second timeout because of parallel load                                                                                                                                                                                                                        |
+| `deploy:local:rollback` refuses                                                 | There is no earlier release. Deploy twice before testing rollback                                                                                                                                                                                                                                                                             |
+| Start the local deployment from scratch                                         | `bash deploy/local/down.sh --purge --yes` (**deletes** all local deployment data), then `pnpm deploy:local:up` and `pnpm deploy:local:deploy`                                                                                                                                                                                                 |
 
 Logs: development services print to the terminal. The local deployment writes logs to `~/.rudra-local/logs`. Every API response has an `X-Request-ID`; search the logs for it (see "Trace one request" in the [BFF README](../bff/README.md#trace-one-request)).
 
@@ -489,6 +489,16 @@ A fresh clone of this repository was checked on 27 November 2026 on macOS (Apple
 | Script syntax                         | `bash -n` on all deployment, load and security scripts; `--dry-run` of the local scripts                                                                                                                         | Pass                                                                                                                   |
 
 Load tests (`load:peak`, `load:soak`) and ZAP active scans were not run in this check.
+
+**Re-check after the fixes** (same day, fresh clone of commit `1040e48` under the home folder, `NODE_BIN` and `NGINX_BIN` unset, following this guide):
+
+| Area                                                                                                                                                   | Result  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `pnpm install --frozen-lockfile`, `pnpm verify` (including `frontend:test`), `pnpm deploy:check`                                                       | Pass    |
+| Development stack with the three env files copied unedited; agent PIN sign-in and staff sign-in through the APIs; all frontends                        | Pass    |
+| Local HTTPS deployment: `up`, `deploy`, `status`, `credentials`, `otp`, all HTTPS sites and Mailpit, `down`. Node 22 and nginx found automatically     | Pass    |
+| `test:deploy:local` 11/11, `test:v2:local` 20/20, `test:admin:local` 7/7, `test:kyc:local` 11/11, `test:onboarding:local` 7/7, each run twice in a row | Pass    |
+| Every command, link and path quoted in this guide                                                                                                      | Present |
 
 ## Status and open items
 

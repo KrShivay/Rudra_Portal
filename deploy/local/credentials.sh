@@ -7,6 +7,6 @@ echo "Portal: $PORTAL_ORIGIN"
 echo "Back office: $ADMIN_ORIGIN"
 echo "KYC portal: $KYC_ORIGIN"
 echo 'Staff: admin@backoffice.example, manager@backoffice.example, officer@backoffice.example, support@backoffice.example, kyc_officer@backoffice.example, kyc_officer_2@backoffice.example, kyc_manager@backoffice.example (KYC portal; same password)'
-echo 'Mobiles: 9999000001 first-login, 9999000002 ready, 9999000003 pin-locked, 9999000004 tpin-cooldown, 9999000005 disabled'
+echo 'Mobiles: 9999000001 first-login, 9999000002 ready, 9999000003 pin-locked, 9999000004 tpin-cooldown, 9999000005 disabled, 9999000006 distributor'
 sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/fixtures.env.enc" |
     grep -E '^(TEST_FIXTURE_(PASSWORD|PIN|TPIN)|ADMIN_FIXTURE_PASSWORD)='
