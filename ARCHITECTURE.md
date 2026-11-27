@@ -4,14 +4,14 @@ This describes the v2 code in the workspace. See the [data, scalability and secu
 
 ## Runtime boundaries
 
-| Component                                        | Responsibility                                                                                                                                                           |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/shell`                                     | Hosts the portal document and owns sign-in, session, routing, navigation, theme and remote registration.                                                                 |
-| `apps/{dashboard,credit,recharge,bbps,dmt,aeps}` | Federated feature apps with their own builds and routes. Settlement is next in the active plan.                                                                          |
-| `packages/`                                      | Shared UI, design and brand tokens, platform behavior, Rspack and test presets, API client and history components.                                                       |
-| `bff/`                                           | Fastify agent API, with Postgres for durable records and Redis for sessions, cache, rate limits, queues and events. The worker runs separately.                          |
-| Core simulator                                   | Separate process and database. The BFF uses the same HTTP contract for the simulator today and Java Core later. Java owns the ledger of record and partner integrations. |
-| `admin/web` and `admin/api`                      | Standalone back-office SPA and Fastify API with their own origins, session and database role. They share the Postgres server with the BFF.                               |
+| Component                              | Responsibility                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/shell`                           | Hosts the portal document and owns sign-in, session, routing, navigation, theme and remote registration.                                                                 |
+| `apps/{dashboard,credit,recharge,...}` | Federated feature apps with their own builds and routes. The full list is in the [handover guide](docs/HANDOVER.md#repository-map).                                      |
+| `packages/`                            | Shared UI, design and brand tokens, platform behavior, Rspack and test presets, API client and history components.                                                       |
+| `bff/`                                 | Fastify agent API, with Postgres for durable records and Redis for sessions, cache, rate limits, queues and events. The worker runs separately.                          |
+| Core simulator                         | Separate process and database. The BFF uses the same HTTP contract for the simulator today and Java Core later. Java owns the ledger of record and partner integrations. |
+| `admin/web` and `admin/api`            | Standalone back-office SPA and Fastify API with their own origins, session and database role. They share the Postgres server with the BFF.                               |
 
 The agent browser sends credentialed HTTPS requests to the BFF. Admin traffic goes through the admin API. See the [BFF reference](bff/README.md), [admin API guide](admin/api/README.md), [Core contract](docs/CORE_CONTRACT.md) and [deployment runbook](deploy/RUNBOOK.md).
 
@@ -22,5 +22,3 @@ The agent browser sends credentialed HTTPS requests to the BFF. Admin traffic go
 3. Remote routes render inside the shell and use its shared API store. Standalone development uses MSW and its own store.
 
 Apps consume shared packages. Admin and the agent stack have separate app and server entry points. Use the shared Rspack configuration for singleton dependencies. Use the `@rd/ui` token theme and shared components, and pass stable `defaultValues` to React Hook Form's `useForm`. See the [frontend guide](docs/V2_FRONTEND.md) for runtime configuration, code generation and conventions.
-
-## Legacy reference

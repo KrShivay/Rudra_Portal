@@ -73,8 +73,16 @@ MAILPIT_UI_PORT=${MAILPIT_UI_PORT:-58025}
 # launchd user agents replacing the systemd units.
 LAUNCH_AGENTS=$HOME/Library/LaunchAgents
 AGENT_PREFIX=local.v2
-NODE_BIN=${NODE_BIN:-$HOME/.nvm/versions/node/v22.23.2/bin/node}
-NGINX_BIN=${NGINX_BIN:-/opt/homebrew/bin/nginx}
+# Node 22 and nginx: an explicit NODE_BIN/NGINX_BIN wins, else the first match below.
+find_node22() {
+    local candidate nvm=("$HOME"/.nvm/versions/node/v22.*/bin/node)
+    for candidate in "$(command -v node 2>/dev/null)" "${nvm[@]}" /opt/homebrew/opt/node@22/bin/node /usr/local/opt/node@22/bin/node; do
+        [[ -n $candidate && -x $candidate ]] || continue
+        [[ $("$candidate" -p 'process.versions.node.split(".")[0]' 2>/dev/null) == 22 ]] && { echo "$candidate"; return; }
+    done
+}
+NODE_BIN=${NODE_BIN:-$(find_node22)}
+NGINX_BIN=${NGINX_BIN:-$(command -v nginx 2>/dev/null || echo /opt/homebrew/bin/nginx)}
 KEEP_RELEASES=${KEEP_RELEASES:-5}
 
 # Atomic symlink switch without GNU mv -T: rename(2) replaces the link itself.

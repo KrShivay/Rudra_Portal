@@ -36,6 +36,8 @@ export const vitestPreset = {
     include: ["spec/**/*.spec.{ts,tsx}"],
     setupFiles: [fileURLToPath(new URL("./setup.ts", import.meta.url))],
     restoreMocks: true,
+    // Multi-step UI specs exceed 5 s when every workspace runs in parallel (frontend:test).
+    testTimeout: 15_000,
     server: {
       deps: { fallbackCJS: false, inline: inlineDeps },
     },

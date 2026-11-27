@@ -2,9 +2,9 @@
 
 Use Node 22 and the root pnpm version. Apply the BFF migrations to the shared
 database as migrator, then apply both reviewed grant files as described in
-[the deployment runbook](../../deploy/RUNBOOK.md). The API uses the `admin_app`
-role. Copy `.env.example` to `.env` and set your local role password and Redis
-connection. Start with `pnpm --filter @rd/admin-api dev`. `GET /healthz` checks the
+[the deployment runbook](../../deploy/RUNBOOK.md). On servers the API uses the `admin_app`
+role. For development, copy `.env.example` to `.env`: it already points at the
+development compose database and Redis. Start with `pnpm --filter @rd/admin-api dev`. `GET /healthz` checks the
 process and `GET /readyz` checks Postgres and Redis.
 
 The `@rd/server-kit` workspace package shares password hashing and policy, rotating log files, and graceful shutdown with the BFF.

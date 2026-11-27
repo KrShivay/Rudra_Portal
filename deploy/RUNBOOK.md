@@ -43,7 +43,7 @@ The BFF `app` role must have no CONNECT privilege on `coresim`.
    `/usr/bin/node`, and pnpm on the deployment workstation. Use trusted distro or
    upstream packages; no application dependency installation runs on the server.
 2. Create an unprivileged system user/group `bff` without login/home. Create
-   `/srv/rudra/bff` and `/srv/rudra/portal/{shell,dashboard,credit,recharge,bbps,dmt,aeps,settlement}`. Give the SSH deploy
+   `/srv/rudra/bff` and `/srv/rudra/portal/{shell,dashboard,credit,recharge,bbps,dmt,aeps,settlement,upi,pg,insurance,cms,network}`. Give the SSH deploy
    account write access to these directories; nginx and bff need read/traverse
    access only to releases. Deploy access is privileged: it may execute code as
    bff and use sudo for activation. Restrict it to trusted operators. Ensure
@@ -112,7 +112,7 @@ The BFF `app` role must have no CONNECT privilege on `coresim`.
    ```sh
    bash deploy/scripts/render-nginx.sh deploy/nginx/domains.env /tmp/portal-nginx
    # On server: install rendered directory as /etc/nginx/portal,
-   # symlink portal.conf, dashboard.conf, credit.conf, recharge.conf, bbps.conf, dmt.conf, aeps.conf, settlement.conf, api.conf, admin.conf and admin-api.conf into /etc/nginx/conf.d/,
+   # symlink portal.conf, one <remote>.conf per remote (dashboard, credit, recharge, bbps, dmt, aeps, settlement, upi, pg, insurance, cms, network), api.conf, kyc.conf, admin.conf and admin-api.conf into /etc/nginx/conf.d/,
    # remove distro default site, then nginx -t and systemctl reload nginx.
    ```
 
@@ -187,7 +187,7 @@ bash deploy/scripts/deploy-frontend.sh
 ```
 
 Both scripts use args for --dry-run and environment variables for host, paths and
-release. Frontend defaults to APPS="dashboard credit recharge bbps dmt aeps settlement shell". Override APPS to deploy one
+release. Frontend defaults to APPS="dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network shell". Override APPS to deploy one
 existing app independently; its remote URL is pinned to that release. Remotes
 not in APPS keep the supplied URL; preserve their pinned release URLs from the
 currently deployed config. For a remote-only deploy, publish a new shell config
@@ -435,9 +435,9 @@ scripts are bash; do not `source` them from zsh. Scripts accept `--dry-run` when
 scripts substitute launchd user agents for systemd, a mkdir lock for flock,
 Homebrew paths under `LOCAL_ROOT` for `/etc` and `/srv`, and no SSH or sudo.
 Nginx binds only `127.0.0.1:8080` and `127.0.0.1:8443`. The portal, API,
-dashboard, credit, recharge, BBPS, DMT, admin web, KYC web and admin API use `*.v2.localhost` without
+every service remote, admin web, KYC web and admin API use `*.v2.localhost` without
 `/etc/hosts` entries. Credit defaults to `https://credit.v2.localhost:8443` and recharge to
-`https://recharge.v2.localhost:8443`. BBPS defaults to `https://bbps.v2.localhost:8443`. DMT defaults to `https://dmt.v2.localhost:8443`. AePS defaults to `https://aeps.v2.localhost:8443`. Settlement defaults to `https://settlement.v2.localhost:8443`.
+`https://recharge.v2.localhost:8443`. BBPS defaults to `https://bbps.v2.localhost:8443`. DMT defaults to `https://dmt.v2.localhost:8443`. AePS defaults to `https://aeps.v2.localhost:8443`. Settlement defaults to `https://settlement.v2.localhost:8443`, and UPI, PG, insurance, CMS and network follow the same `https://<name>.v2.localhost:8443` pattern.
 Re-run `pnpm deploy:local:up` when upgrading to add the KYC hostname to the local TLS certificate and admin environment. The admin origins
 default to `https://admin.v2.localhost:8443` and
 `https://admin-api.v2.localhost:8443`. nginx serves the KYC release at

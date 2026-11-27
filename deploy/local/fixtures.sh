@@ -49,6 +49,11 @@ DELETE FROM public.agent_profiles WHERE agent_id IN (SELECT agent_id FROM public
 DELETE FROM public.terms_acceptances WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 DELETE FROM public.support_tickets WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 DELETE FROM public.settlement_accounts WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
+-- Re-KYC bindings of the seeded fixture reviews (id as in seedKycReviews), so reruns start a new application.
+DELETE FROM public.onboarding_bindings WHERE scope IN (
+  SELECT 'review:kr_' || left(encode(sha256(convert_to('kyc-review:' || lower(agent_id::text), 'UTF8')), 'hex'), 24)
+  FROM public.test_agents
+);
 -- Reset only the review projections of fictional agents. Keep staff audit entries.
 BEGIN;
 UPDATE admin.kyc_sync SET cursor = NULL, last_officer_id = NULL, revision = revision + 1 WHERE id = 1;

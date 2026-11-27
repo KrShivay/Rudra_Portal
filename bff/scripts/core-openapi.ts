@@ -493,7 +493,8 @@ export function buildCoreOpenApi() {
         serviceAuth: {
           type: "http",
           scheme: "bearer",
-          description: "to be agreed (mTLS or service token, V2_PLAN item 3)",
+          description:
+            "to be agreed (mTLS or service token, open item: Core service authentication)",
         },
       },
     },
