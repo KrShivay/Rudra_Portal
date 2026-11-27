@@ -39,6 +39,10 @@ The ledger, money movement and partner integrations (banks, billers, UIDAI and o
 
 The portal is not in production yet. No production servers, domains or keys have been chosen.
 
+Screens: see the [screenshot gallery](SCREENSHOTS.md).
+
+![Agent portal home](screenshots/agent/05-home.webp)
+
 ## Architecture
 
 ```text

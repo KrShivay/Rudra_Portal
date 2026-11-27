@@ -2,7 +2,7 @@
 
 The v2 agent portal is a React 18 and pnpm monorepo. `apps/shell` hosts federated service remotes, `bff/` serves the agent API, and `admin/` contains the separate back-office web app and API. The Core simulator supports end-to-end work until the Java Core is ready.
 
-New to the project? Start with the [handover guide](docs/HANDOVER.md): setup, every command, local credentials and OTPs, and deployment. Then read the [architecture overview](ARCHITECTURE.md), the [API reference](docs/API.md) and the [documentation index](docs/README.md).
+New to the project? Start with the [handover guide](docs/HANDOVER.md): setup, every command, local credentials and OTPs, and deployment. To see the screens first, open the [screenshots](docs/SCREENSHOTS.md). Then read the [architecture overview](ARCHITECTURE.md), the [API reference](docs/API.md) and the [documentation index](docs/README.md).
 
 ## Local development
 
