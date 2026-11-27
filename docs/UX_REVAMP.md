@@ -1,0 +1,18 @@
+# UX revamp design brief (owner feedback, 19 November 2026) — shared by all UX tasks
+
+The P3.1 visual language (tokens, colours, typography, cards, light/dark) stays. What changes is structure and interaction. Every UX task follows this brief.
+
+1. **No sidebar anywhere in the agent portal.** New shell layout:
+   - Desktop header: logo + brand, **Home**, **Services ▾** (menu/grid of every service the agent is entitled to, icon + name, opens the service), **Reports**, then on the right the wallet balance chip, theme toggle, profile menu (Profile, Change PIN/TPIN/password, Statement, Load wallet, Sign out).
+   - Below the header on service screens: a breadcrumb (`Home › Recharge`). Content uses the full width (max 1440 px, centred); desktop forms in 2–3 column grids, review summaries in two columns, one column on mobile.
+   - Mobile: compact header (logo, balance chip, profile) + a bottom navigation bar: Home, Services (sheet with the service grid), Reports, Profile.
+   - Remotes no longer contribute sidebar nav items; they contribute service metadata (name, icon, route) for the Services menu and the Reports service list.
+   - Names are consistent everywhere (tile, menu, page title, breadcrumb): "Recharge", "Bill payments", "Money transfer", "AePS", "Load wallet", "Settlement".
+2. **Results in a dialog, not on the page.** A shared `ResultDialog` (sweetalert-like: large animated status icon — success tick, failure cross, pending clock —, title, amount, key reference, short message, actions such as "View receipt", "New transaction", "Close"). Every money/credit flow shows success/failure/pending here; pending updates live (SSE) inside the dialog. No result banners on the page.
+3. **API / network errors never render inside forms or on the page.** A global notifier (MUI Snackbar toast, error colour, auto-hide, one at a time, queued) receives every RTK Query / fetch failure that is not a field validation error (5xx, network, timeout, rate limit, unknown, captcha fetch failure on login, etc.). Field validation (422 with field errors, client-side validation) stays inline next to the field. Blocking states (e.g. a page cannot load its data) show a compact empty-state with a Retry button, not an error text block.
+4. **Less scroll, one thing at a time.** Multi-step flows use a stepper (`StepperForm` in `@rd/ui`: horizontal on desktop, compact "Step 2 of 3" on mobile, Back/Next, per-step validation). Only the current step is visible. Independent areas use tabs. Lists use tables/compact rows with pagination, not long cards. Target: a step fits a 900 px-high desktop viewport without scrolling.
+5. **History in two places:**
+   - **Service module → "Today" tab**: that service's transactions for the current IST day.
+   - **Reports** (header): a dynamic report — pick a service type, date range (IST chips + custom), status; the table's columns depend on the service. Paginated; every row has an **Invoice** button opening the shared receipt dialog (Print + Share on WhatsApp).
+6. **Report / history columns** (as applicable and available): Transaction ID, date & time (IST), amount, status, RRN / bank or operator reference, sender name, beneficiary name, account number, operator (recharge), biller (BBPS), mode, fee; AePS: bank, customer mobile; credit: company account, mode, UTR. Numbers are shown in full, not masked (owner, 19 November 2026); Aadhaar is never stored or shown.
+7. Polish from review: recharge/BBPS rows show operator/biller and number; DMT transfer is a focused stepper (sender → beneficiary → amount & fee → confirm) instead of one long page; AePS tabs fit on mobile (scrollable tabs with icons or a select on xs); mock home notices consistent with available services.

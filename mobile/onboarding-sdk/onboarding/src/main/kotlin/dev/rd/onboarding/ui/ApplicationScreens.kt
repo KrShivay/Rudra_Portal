@@ -1,0 +1,758 @@
+package dev.rd.onboarding.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import dev.rd.onboarding.R
+import dev.rd.onboarding.flow.CheckStatus
+import dev.rd.onboarding.flow.Correction
+import dev.rd.onboarding.flow.DocumentKind
+import dev.rd.onboarding.flow.DraftField
+import dev.rd.onboarding.flow.LookupKind
+import dev.rd.onboarding.flow.NameMatch
+import dev.rd.onboarding.flow.OnboardingStep
+import dev.rd.onboarding.flow.OnboardingStep.*
+import dev.rd.onboarding.flow.OnboardingViewModel
+import dev.rd.onboarding.flow.OtpChallenge
+import dev.rd.onboarding.flow.PanStatus
+import dev.rd.onboarding.flow.StepError
+import dev.rd.onboarding.flow.StepInput
+import dev.rd.onboarding.flow.StepState
+import dev.rd.onboarding.flow.Validators
+import dev.rd.onboarding.flow.isAllowedHostedUrl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun ApplicationStep(
+    step: StepState,
+    busy: Boolean,
+    model: OnboardingViewModel,
+    onOpenCamera: ((DocumentKind) -> Unit)? = null,
+) {
+    val current = step.currentStep
+    val back = model::back
+    val form = FormDraft(step, model)
+    fun submit(input: StepInput = StepInput.None, next: OnboardingStep? = null) =
+        model.continueStep(current, input, next)
+
+    when (current) {
+        PAN_CHECK -> PanScreen(form, busy, model)
+        NAME_DECLARATION -> NameDeclaration(step, busy, back) { submit(it) }
+        PERSONAL_DETAILS -> PersonalForm(form, busy, back) { submit(it) }
+        AADHAAR_METHOD, BANK_ACCOUNT, BANK_NAME_MISMATCH -> {
+            if (current == BANK_NAME_MISMATCH) BankNames(step)
+            TransitionChoice(step, busy, back) { submit(next = it) }
+        }
+        AADHAAR_OTP -> {
+            val challenge = step.otp
+            if (challenge == null) {
+                AadhaarNumberForm(busy, back) { model.startCheck(current, it) }
+            } else {
+                ApplicationOtp(challenge, busy, current, model)
+            }
+        }
+        AADHAAR_WALLET, ESIGN -> HostedScreen(step, busy, model) { submit() }
+        ADDRESS -> AddressForm(form, busy, model) { submit(it) }
+        DECLARATIONS -> DeclarationsForm(form, busy, back) { submit(it) }
+        BUSINESS_DETAILS -> BusinessForm(form, busy, back) { submit(it) }
+        DOCUMENTS -> {
+            val instructions = if (step.agentType == dev.rd.onboarding.flow.AgentType.DISTRIBUTOR) {
+                R.string.rd_distributor_documents
+            } else R.string.rd_agent_documents
+            Text(
+                stringResource(instructions),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            DocumentCaptureList(step, busy, model, onOpenCamera)
+            StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
+        }
+        BANK_MANUAL, BANK_PROOF -> {
+            val ocr = step.details.bankOcr
+            if (current == BANK_PROOF) {
+                DocumentCaptureList(step, busy, model, onOpenCamera)
+                when (ocr?.status) {
+                    CheckStatus.SUCCESS -> StatusPill(stringResource(R.string.rd_confirm_bank_ocr), StatusPillKind.SUCCESS)
+                    CheckStatus.FAILED -> StepErrorBanner(stringResource(R.string.rd_bank_ocr_failed))
+                    else -> Unit
+                }
+            }
+            if (current == BANK_MANUAL || DocumentKind.BANK_PROOF in step.details.documents) {
+                val check = step.details.bankCheck
+                BankForm(
+                    initial = ocr?.fields.takeIf { current == BANK_PROOF }
+                        ?: dev.rd.onboarding.flow.BankAccount(ifsc = check?.ifsc.orEmpty(), holderName = check?.holderName.orEmpty()),
+                    branch = step.branch, busy = busy,
+                    onLookup = { model.lookup(current, LookupKind.IFSC, it) },
+                    onBack = back, submit = { submit(it) }, draft = form,
+                )
+            } else if (LocalPrimaryBar.current == null) {
+                TextButton(onClick = back, enabled = !busy) { Text(stringResource(R.string.rd_back)) }
+            }
+        }
+        PENNY_DROP -> PennyDrop(step, busy, model) { submit() }
+        BANK_MISMATCH_CONSENT -> {
+            BankNames(step)
+            ConsentScreen(R.string.rd_accept_mismatch, busy, back) { submit(StepInput.Consent(true)) }
+        }
+        REVIEW, REKYC_REVIEW -> {
+            Review(step, busy, model) { model.edit(current, it) }
+            StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
+        }
+        TERMS -> {
+            RdSectionCard {
+                Text(stringResource(R.string.rd_terms_version, step.termsVersion), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    stringResource(R.string.rd_terms_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            ConsentScreen(R.string.rd_accept_terms, busy, back) { submit(StepInput.Terms(step.termsVersion, true)) }
+        }
+        REKYC_REQUIREMENTS -> {
+            Requirements(step, busy)
+            StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
+        }
+        REKYC_CORRECTIONS -> {
+            Requirements(step, busy) { model.edit(current, it) }
+            DocumentCaptureList(step, busy, model, onOpenCamera)
+            StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
+        }
+        REKYC_SUBMIT -> {
+            RdSectionCard {
+                Text(stringResource(R.string.rd_submit_changes), style = MaterialTheme.typography.bodyMedium)
+            }
+            StepButtons(
+                busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back,
+                continueLabel = R.string.rd_submit, onContinue = { submit() },
+            )
+        }
+        APPLICATION_RECEIVED, REKYC_RECEIVED -> {
+            PollWhileResumed(current, step.pollsStatus, model)
+            RdSectionCard {
+                StatusPill(stringResource(R.string.rd_status_pending), StatusPillKind.PENDING)
+                StatusText(R.string.rd_received_description)
+            }
+            StepButtons(busy, onBack = null, continueLabel = R.string.rd_return_to_host, onContinue = { submit() })
+        }
+        GET_STARTED, MOBILE_PAN, MOBILE_OTP, EMAIL, EMAIL_OTP, AGENT_TYPE -> Unit
+    }
+}
+
+@Composable
+internal fun Reference(reference: String?) {
+    if (reference == null) return
+    val context = LocalContext.current
+    val showSnackbar = LocalShowSnackbar.current
+    val copiedMsg = stringResource(R.string.rd_reference_copied)
+    Surface(
+        shape = CardShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.rd_application_reference, reference),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.rd_reference_label), reference))
+                    showSnackbar?.invoke(copiedMsg)
+                },
+            ) {
+                Text(stringResource(R.string.rd_copy_reference))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanScreen(form: FormDraft, busy: Boolean, model: OnboardingViewModel) {
+    val step = form.state
+    val check = step.details.panCheck
+    val correction = step.corrections.isNotEmpty()
+    var name by form.value(DraftField.NAME, step.details.personal.name)
+    var pan by remember { mutableStateOf("") }
+
+    RdSectionCard {
+        Field(R.string.rd_pan_submitted_name, name, { name = it }, busy, 100, tag = "pan-name")
+        if (correction) Field(R.string.rd_pan, pan, { pan = Validators.panInput(it) }, busy, 10)
+        check?.let {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Entry(R.string.rd_pan_registered_name, it.name)
+            when {
+                it.status == PanStatus.INACTIVE -> StepErrorBanner(stringResource(R.string.rd_pan_inactive))
+                it.nameMatch == NameMatch.MISMATCH -> StatusPill(
+                    stringResource(R.string.rd_pan_mismatch), StatusPillKind.PENDING,
+                )
+                else -> StatusPill(stringResource(R.string.rd_pan_verified), StatusPillKind.SUCCESS, tag = "pan-verified")
+            }
+        }
+    }
+    val unchangedName = name.trim() == check?.submittedName
+    val canAdvance = step.allowedNextSteps.isNotEmpty() && unchangedName && !correction
+    val checkedPan = remember { mutableStateOf<String?>(null) }
+    val confirmedCorrection = correction && unchangedName && checkedPan.value == pan && step.allowedNextSteps.isNotEmpty()
+    val advance = canAdvance || confirmedCorrection
+    StepButtons(
+        busy, ready = advance || (name.isNotBlank() && (!correction || Validators.isPan(pan))),
+        continueLabel = if (advance) R.string.rd_continue else R.string.rd_check_pan,
+        onBack = model::back,
+        onContinue = {
+            if (advance) model.continueStep(PAN_CHECK) else {
+                checkedPan.value = pan
+                model.startCheck(PAN_CHECK, StepInput.PanRequest(name.trim(), pan.takeIf { correction }))
+            }
+        },
+    )
+}
+
+@Composable
+private fun NameDeclaration(step: StepState, busy: Boolean, back: () -> Unit, submit: (StepInput.DeclareName) -> Unit) {
+    val check = step.details.panCheck ?: return
+    var name by remember(check) { mutableStateOf(check.declaration?.name) }
+    var consent by remember { mutableStateOf(false) }
+    RdSectionCard {
+        Text(stringResource(R.string.rd_choose_name), style = MaterialTheme.typography.titleMedium)
+        Choices(listOf(check.name, check.submittedName).distinct().map { it to it }, name, busy) { name = it }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        CheckRow(R.string.rd_confirm_name, consent, busy) { consent = it }
+    }
+    StepButtons(
+        busy, ready = consent && name != null && step.allowedNextSteps.isNotEmpty(), onBack = back,
+        onContinue = { name?.let { submit(StepInput.DeclareName(it, consent)) } },
+    )
+}
+
+@Composable
+internal fun AadhaarNumberForm(busy: Boolean, back: () -> Unit, onSend: (StepInput.AadhaarStart) -> Unit) {
+    var aadhaar by remember { mutableStateOf("") }
+    var accepted by remember { mutableStateOf(false) }
+    var attempted by remember { mutableStateOf(false) }
+    RdSectionCard {
+        Field(
+            R.string.rd_aadhaar_number, aadhaar, { aadhaar = Validators.digits(it, 12) }, busy,
+            12, KeyboardType.NumberPassword, "aadhaar",
+        )
+        if (attempted && !Validators.isAadhaar(aadhaar)) StepErrorText(stringResource(R.string.rd_invalid_aadhaar))
+        CheckRow(R.string.rd_aadhaar_consent, accepted, busy, tag = "aadhaar-consent") { accepted = it }
+    }
+    StepButtons(
+        busy, ready = accepted, continueLabel = R.string.rd_send_code, onBack = back,
+        onContinue = {
+            attempted = true
+            if (Validators.isAadhaar(aadhaar)) onSend(StepInput.AadhaarStart(aadhaar, true))
+        },
+    )
+}
+
+@Composable
+internal fun ApplicationOtp(challenge: OtpChallenge, busy: Boolean, step: OnboardingStep, model: OnboardingViewModel) {
+    val remaining by produceState(model.remainingSeconds(challenge), challenge) {
+        while (value > 0) {
+            delay(250)
+            value = model.remainingSeconds(challenge)
+        }
+    }
+    key(challenge) {
+        OtpScreen(
+            remaining, busy, { model.continueStep(step, StepInput.Otp(it)) }, { model.resend(step) }, model::back,
+            canResend = challenge.sendsLeft > 0,
+        )
+    }
+}
+
+@Composable
+private fun TransitionChoice(step: StepState, busy: Boolean, back: () -> Unit, submit: (OnboardingStep) -> Unit) {
+    val allowed = step.allowedNextSteps
+    var selected by remember(allowed) { mutableStateOf(allowed.singleOrNull()) }
+    if (allowed.size > 1) {
+        RdSectionCard {
+            Choices(
+                allowed.map {
+                    it to stringResource(if (step.currentStep == BANK_NAME_MISMATCH && it == BANK_ACCOUNT) {
+                        R.string.rd_change_bank
+                    } else it.title)
+                },
+                selected, busy,
+            ) { selected = it }
+        }
+    }
+    StepButtons(busy, ready = selected != null, onBack = back, onContinue = { selected?.let(submit) })
+}
+
+@Composable
+private fun ConsentScreen(label: Int, busy: Boolean, back: () -> Unit, submit: () -> Unit) {
+    var accepted by remember { mutableStateOf(false) }
+    RdSectionCard {
+        CheckRow(label, accepted, busy, tag = "consent") { accepted = it }
+    }
+    StepButtons(busy, ready = accepted, onBack = back, onContinue = submit)
+}
+
+@Composable
+private fun HostedScreen(step: StepState, busy: Boolean, model: OnboardingViewModel, onContinue: () -> Unit) {
+    val current = step.currentStep
+    val attempt = step.hosted
+    val pending = attempt?.status == CheckStatus.PENDING
+    val signing = current == ESIGN
+    val context = LocalContext.current
+    val redirectUrl = attempt?.redirectUrl
+    val allowed = redirectUrl == null || isAllowedHostedUrl(redirectUrl, step.hostedOrigins)
+    PollWhileResumed(current, pending && allowed, model)
+    when {
+        pending -> {
+            RdSectionCard {
+                if (!allowed) {
+                    StepErrorText(stringResource(R.string.rd_unsafe_url))
+                } else {
+                    StatusPill(stringResource(R.string.rd_status_pending), StatusPillKind.PENDING)
+                    StatusText(if (redirectUrl == null) R.string.rd_demo_hosted else R.string.rd_wait_hosted)
+                    if (redirectUrl != null) {
+                        Button(
+                            onClick = {
+                                if (!openHosted(context, redirectUrl, step.hostedOrigins)) model.reportError(StepError.REQUEST_FAILED)
+                            },
+                            enabled = !busy,
+                            shape = FieldShape,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) {
+                            Text(stringResource(R.string.rd_open_browser))
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { model.poll(current) },
+                        enabled = !busy,
+                        shape = FieldShape,
+                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                    ) {
+                        Text(stringResource(R.string.rd_check_status))
+                    }
+                }
+                TextButton(
+                    onClick = { model.abandonHosted(current) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.rd_cancel))
+                }
+            }
+        }
+        attempt?.status == CheckStatus.SUCCESS -> {
+            RdSectionCard {
+                StatusPill(stringResource(R.string.rd_status_verified), StatusPillKind.SUCCESS)
+                if (signing) StatusText(R.string.rd_signed, tag = "esign-signed")
+                else StatusText(R.string.rd_aadhaar_verified)
+            }
+            StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = null, onContinue = onContinue)
+        }
+        signing -> StepButtons(
+            busy, ready = step.details.agreementConsent, onBack = model::back,
+            continueLabel = R.string.rd_start_signing,
+            onContinue = { model.startCheck(current, StepInput.Consent(true)) },
+        )
+        else -> ConsentScreen(R.string.rd_wallet_consent, busy, model::back) {
+            model.startCheck(current, StepInput.Consent(true))
+        }
+    }
+}
+
+private fun openHosted(context: Context, url: String, origins: Set<String>): Boolean {
+    if (!isAllowedHostedUrl(url, origins)) return false
+    return runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }.isSuccess
+}
+
+@Composable
+private fun PennyDrop(step: StepState, busy: Boolean, model: OnboardingViewModel, onContinue: () -> Unit) {
+    val status = step.details.bankCheck?.status
+    PollWhileResumed(PENNY_DROP, status == CheckStatus.PENDING, model)
+    RdSectionCard {
+        when (status) {
+            CheckStatus.PENDING -> {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
+                    StatusText(R.string.rd_bank_pending)
+                }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { model.poll(PENNY_DROP) },
+                    shape = FieldShape,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                ) {
+                    Text(stringResource(R.string.rd_check_status))
+                }
+            }
+            CheckStatus.SUCCESS -> {
+                StatusPill(stringResource(R.string.rd_status_verified), StatusPillKind.SUCCESS)
+                StatusText(R.string.rd_bank_verified, tag = "bank-verified")
+            }
+            else -> StepErrorBanner(stringResource(R.string.rd_bank_failed))
+        }
+    }
+    if (status == CheckStatus.PENDING) return
+    StepButtons(
+        busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = model::back, onContinue = onContinue,
+        continueLabel = if (step.allowedNextSteps.singleOrNull() == BANK_ACCOUNT) {
+            R.string.rd_change_bank
+        } else R.string.rd_continue,
+    )
+}
+
+// Polls only while the screen is resumed and still shown. Delays grow from 2 s to 20 s and restart when the step changes.
+@Composable
+private fun PollWhileResumed(step: OnboardingStep, pending: Boolean, model: OnboardingViewModel) {
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(step, pending, lifecycle, model) {
+        if (pending) lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var attempt = 0
+            while (true) {
+                delay(pollDelayMillis(attempt++))
+                model.poll(step)
+            }
+        }
+    }
+}
+
+internal fun pollDelayMillis(attempt: Int): Long = when {
+    attempt < 3 -> 2_000L
+    attempt < 6 -> 5_000L
+    attempt < 10 -> 10_000L
+    else -> 20_000L
+}
+
+@Composable
+private fun StatusText(label: Int, tag: String? = null) {
+    Text(
+        stringResource(label),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+@Composable
+private fun BankNames(step: StepState) {
+    step.details.bankCheck?.let {
+        RdSectionCard {
+            Entry(R.string.rd_account_holder, it.holderName)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Entry(R.string.rd_bank_returned_name, it.returnedName.orEmpty())
+        }
+    }
+}
+
+@Composable
+private fun Requirements(step: StepState, busy: Boolean, edit: ((OnboardingStep) -> Unit)? = null) {
+    step.corrections.forEach { correction ->
+        when (correction) {
+            is Correction.Section -> {
+                RdSectionCard(
+                    title = correction.key.step.title,
+                    headerTrailing = {
+                        when {
+                            correction.key in step.correctedSections ->
+                                StatusPill(stringResource(R.string.rd_saved), StatusPillKind.SUCCESS)
+                            edit != null && correction.key.step in step.editableSteps ->
+                                EditLink(correction.key.step, busy, edit)
+                        }
+                    },
+                ) {
+                    Reason(correction.reasonCode)
+                }
+            }
+            is Correction.Document -> {
+                RdSectionCard(
+                    title = correction.key.label,
+                    headerTrailing = {
+                        val uploaded = correction.key in step.details.documents
+                        StatusPill(
+                            stringResource(if (uploaded) R.string.rd_status_uploaded else R.string.rd_status_required),
+                            if (uploaded) StatusPillKind.SUCCESS else StatusPillKind.PENDING,
+                        )
+                    },
+                ) {
+                    Reason(correction.reasonCode)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Reason(reasonCode: String) {
+    Text(
+        when (reasonCode) {
+            "ADDRESS_PROOF_MISMATCH" -> stringResource(R.string.rd_reason_address)
+            "DOCUMENT_UNREADABLE" -> stringResource(R.string.rd_reason_document)
+            "KYC_DOCUMENT_MISMATCH" -> stringResource(R.string.rd_reason_document_mismatch)
+            "DOCUMENT_EXPIRED" -> stringResource(R.string.rd_reason_expired)
+            "INFORMATION_MISMATCH" -> stringResource(R.string.rd_reason_information)
+            else -> stringResource(R.string.rd_reason_unknown)
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+private fun Review(
+    step: StepState,
+    busy: Boolean,
+    model: OnboardingViewModel,
+    edit: (OnboardingStep) -> Unit,
+) {
+    val data = step.details
+    val rekyc = step.currentStep == REKYC_REVIEW
+    val sections = if (rekyc) step.correctedSections.toList() else CorrectionSectionForReview
+    var viewingKind by remember { mutableStateOf<DocumentKind?>(null) }
+    var viewingBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val scope = rememberCoroutineScope()
+
+    sections.forEach { section ->
+        val route = section.step
+        RdSectionCard(
+            title = route.title,
+            headerTrailing = if (route in step.editableSteps) {
+                { EditLink(route, busy, edit) }
+            } else null,
+        ) {
+            when (route) {
+                PAN_CHECK -> data.panCheck?.let {
+                    ReviewEntries(
+                        R.string.rd_pan_registered_name to it.name,
+                        R.string.rd_pan_submitted_name to it.submittedName,
+                        R.string.rd_name_declaration to it.declaration?.name.orEmpty(),
+                    )
+                }
+                PERSONAL_DETAILS -> with(data.personal) {
+                    ReviewEntries(
+                        R.string.rd_name to name,
+                        R.string.rd_dob to dob,
+                        R.string.rd_email to email,
+                        R.string.rd_gender to gender?.let {
+                            stringResource(when (it) {
+                                dev.rd.onboarding.flow.Gender.MALE -> R.string.rd_male
+                                dev.rd.onboarding.flow.Gender.FEMALE -> R.string.rd_female
+                                dev.rd.onboarding.flow.Gender.OTHER -> R.string.rd_other
+                            })
+                        }.orEmpty(),
+                        R.string.rd_education to education.orEmpty(),
+                        R.string.rd_marital to maritalStatus.orEmpty(),
+                        R.string.rd_religion to religion.orEmpty(),
+                        R.string.rd_referral to referralCode.orEmpty(),
+                        R.string.rd_employee to employeeCode.orEmpty(),
+                    )
+                }
+                AADHAAR_METHOD -> if (data.aadhaarVerified) {
+                    StatusPill(stringResource(R.string.rd_aadhaar_verified), StatusPillKind.SUCCESS)
+                }
+                ADDRESS -> with(data.address) {
+                    ReviewEntries(
+                        R.string.rd_line1 to line1,
+                        R.string.rd_line2 to line2.orEmpty(),
+                        R.string.rd_pincode to pincode,
+                        R.string.rd_state to state,
+                        R.string.rd_district to district,
+                        R.string.rd_tehsil to tehsil,
+                    )
+                }
+                DECLARATIONS -> data.declarations?.let {
+                    ReviewEntries(
+                        R.string.rd_pep to stringResource(if (it.politicallyExposed) R.string.rd_yes else R.string.rd_no),
+                    )
+                    if (it.selfDeclared) StatusPill(stringResource(R.string.rd_declared), StatusPillKind.SUCCESS)
+                }
+                BUSINESS_DETAILS -> with(data.business) {
+                    ReviewEntries(
+                        R.string.rd_business_name to name,
+                        R.string.rd_category to categoryName(category),
+                        R.string.rd_gstin to gstin.orEmpty(),
+                    )
+                }
+                BANK_ACCOUNT -> data.bankCheck?.let {
+                    ReviewEntries(
+                        R.string.rd_account_number to it.accountMasked,
+                        R.string.rd_ifsc to it.ifsc,
+                        R.string.rd_account_holder to it.holderName,
+                        R.string.rd_bank_returned_name to it.returnedName.orEmpty(),
+                    )
+                    if (it.mismatchAcceptedAt != null) {
+                        StatusPill(stringResource(R.string.rd_mismatch_accepted), StatusPillKind.PENDING)
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    val documents = if (rekyc) step.corrections.filterIsInstance<Correction.Document>().map { it.key }
+    else data.documents.keys
+    if (!rekyc || documents.isNotEmpty()) {
+        RdSectionCard(
+            title = R.string.rd_documents,
+            headerTrailing = if (DOCUMENTS in step.editableSteps) {
+                { EditLink(DOCUMENTS, busy, edit) }
+            } else null,
+        ) {
+            documents.forEach { kind ->
+                val docId = data.documents[kind] ?: return@forEach
+                val thumbnail by produceState<Bitmap?>(null, docId) {
+                    val bytes = model.documentBytes(docId)
+                    value = bytes?.let { withContext(Dispatchers.IO) { decodeSampledBitmap(it, 256) } }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(kind.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    StatusPill(stringResource(R.string.rd_status_uploaded), StatusPillKind.SUCCESS)
+                }
+                DocumentThumbnailRow(
+                    kind = kind,
+                    thumbnail = thumbnail,
+                    enabled = !busy,
+                    onView = {
+                        scope.launch {
+                            val bytes = model.documentBytes(docId)
+                            viewingBitmap = bytes?.let { withContext(Dispatchers.IO) { decodeSampledBitmap(it, 2048) } }
+                                ?: thumbnail
+                            viewingKind = kind
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    val openKind = viewingKind
+    if (openKind != null) {
+        FullSizeDocumentDialog(
+            title = stringResource(openKind.label),
+            bitmap = viewingBitmap,
+            onDismiss = {
+                viewingKind = null
+                viewingBitmap = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun ReviewEntries(vararg rows: Pair<Int, String>) {
+    val nonBlank = rows.filter { it.second.isNotBlank() }
+    nonBlank.forEachIndexed { index, (label, value) ->
+        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Entry(label, value)
+    }
+}
+
+private val CorrectionSectionForReview = dev.rd.onboarding.flow.CorrectionSection.entries
+
+@Composable
+private fun EditLink(route: OnboardingStep, busy: Boolean, edit: (OnboardingStep) -> Unit) {
+    TextButton(
+        onClick = { edit(route) },
+        enabled = !busy,
+        modifier = Modifier.testTag("edit-${route.name}"),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.rd_ic_edit),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(stringResource(R.string.rd_edit_section, stringResource(route.title)))
+    }
+}
+
+@Composable
+private fun Entry(label: Int, value: String) {
+    if (value.isNotBlank()) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+internal val DocumentKind.label: Int
+    get() = when (this) {
+        DocumentKind.PAN_CARD -> R.string.rd_doc_pan
+        DocumentKind.AADHAAR_FRONT -> R.string.rd_doc_aadhaar_front
+        DocumentKind.AADHAAR_BACK -> R.string.rd_doc_aadhaar_back
+        DocumentKind.BUSINESS_PROOF -> R.string.rd_doc_business
+        DocumentKind.SHOP_PHOTO -> R.string.rd_doc_shop
+        DocumentKind.SELFIE_WITH_STORE -> R.string.rd_doc_selfie
+        DocumentKind.BANK_PROOF -> R.string.rd_bank_proof
+        DocumentKind.SIGNED_AGREEMENT -> R.string.rd_doc_signed
+    }

@@ -1,0 +1,30 @@
+-- Reviewed back-office runtime privileges. Run as postgres after migrations; idempotent.
+-- Admin content/staff CRUD and agent support only. The migrator retains ownership and DDL.
+-- Audit is append-only; the API inserts through the public parent table.
+GRANT USAGE ON SCHEMA admin TO admin_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON admin.backoffice_users, admin.banners, admin.notices TO admin_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON admin.downloads TO admin_app;
+GRANT SELECT, INSERT ON public.audit_log TO admin_app;
+-- Row locks on agents and credentials serialize changes with portal sign-in and factor updates.
+GRANT SELECT, INSERT, UPDATE ON public.agents TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.agent_credentials TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.agent_identity_proofs TO admin_app;
+-- Staff replaces the entire set for an agent.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.entitlements TO admin_app;
+-- Staff manages funding accounts, reads requests/slips and queues decisions.
+GRANT SELECT, INSERT, UPDATE ON public.credit_accounts TO admin_app;
+GRANT SELECT ON public.credit_requests, public.credit_slips TO admin_app;
+GRANT SELECT, INSERT ON public.credit_decisions TO admin_app;
+-- Staff replies to support tickets and reviews IIBF certificates.
+GRANT SELECT ON public.support_tickets TO admin_app;
+GRANT UPDATE (status, reply_enc, replied_at) ON public.support_tickets TO admin_app;
+GRANT SELECT ON public.agent_iibf_certificates TO admin_app;
+GRANT UPDATE (status, review_reason, reviewed_at) ON public.agent_iibf_certificates TO admin_app;
+-- KYC review summaries, assignment history and the shared Core scan cursor.
+GRANT SELECT, INSERT, UPDATE ON admin.kyc_reviews TO admin_app;
+GRANT SELECT, INSERT ON admin.kyc_assignments TO admin_app;
+GRANT SELECT, UPDATE ON admin.kyc_sync TO admin_app;
+GRANT SELECT (agent_id, business_name, pin_code, post_office, district, state) ON public.agent_profiles TO admin_app;
+-- Service catalogue read and service incident status management.
+GRANT SELECT ON public.service_catalogue TO admin_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_incidents TO admin_app;

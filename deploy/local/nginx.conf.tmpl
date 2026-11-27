@@ -1,0 +1,19 @@
+worker_processes 1;
+pid @NGINX_DIR@/logs/nginx.pid;
+error_log @NGINX_DIR@/logs/error.log;
+events { worker_connections 1024; }
+http {
+    include /opt/homebrew/etc/nginx/mime.types;
+    default_type application/octet-stream;
+    log_format local_path '$remote_addr - $remote_user [$time_local] "$request_method $uri $server_protocol" '
+                          '$status $body_bytes_sent "$http_referer" "$http_user_agent"';
+    access_log @NGINX_DIR@/logs/access.log local_path;
+    client_body_temp_path @NGINX_DIR@/tmp/client_body;
+    proxy_temp_path @NGINX_DIR@/tmp/proxy;
+    fastcgi_temp_path @NGINX_DIR@/tmp/fastcgi;
+    uwsgi_temp_path @NGINX_DIR@/tmp/uwsgi;
+    scgi_temp_path @NGINX_DIR@/tmp/scgi;
+    sendfile on;
+    # portal.conf sets server_tokens for this http block.
+    include @NGINX_DIR@/portal/*.conf;
+}

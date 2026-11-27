@@ -1,0 +1,56 @@
+import { createRoot } from "react-dom/client";
+import { Provider } from "react-redux";
+import { BrowserRouter } from "react-router-dom";
+import { Alert, Box, ThemeModeProvider, Typography } from "@rd/ui";
+import { App } from "./App";
+import { AuthCard } from "./auth";
+import { messages as m } from "./messages";
+import { createAdminStore } from "./store";
+
+const root = createRoot(document.getElementById("root")!);
+
+async function start() {
+  const response = await fetch("/config.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(m.configError);
+  const config: unknown = await response.json();
+  if (
+    !config ||
+    typeof config !== "object" ||
+    !("adminApiUrl" in config) ||
+    typeof config.adminApiUrl !== "string"
+  )
+    throw new Error(m.configError);
+  const url = new URL(config.adminApiUrl);
+  if (
+    url.origin !== config.adminApiUrl ||
+    (url.protocol !== "https:" &&
+      !(process.env.NODE_ENV === "development" && url.protocol === "http:"))
+  )
+    throw new Error(m.configError);
+  root.render(
+    <Provider store={createAdminStore(url.origin)}>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <App adminApiUrl={url.origin} />
+      </BrowserRouter>
+    </Provider>,
+  );
+}
+
+function renderStatus(failed = false) {
+  root.render(
+    <ThemeModeProvider>
+      <Box sx={{ display: "flex", minHeight: "100dvh", bgcolor: "var(--rd-fx-background)" }}>
+        <AuthCard>
+          {failed ? (
+            <Alert severity="error">{m.configError}</Alert>
+          ) : (
+            <Typography role="status">{m.loading}</Typography>
+          )}
+        </AuthCard>
+      </Box>
+    </ThemeModeProvider>,
+  );
+}
+
+renderStatus();
+void start().catch(() => renderStatus(true));

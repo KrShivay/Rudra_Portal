@@ -1,0 +1,394 @@
+import { randomUUID } from "node:crypto";
+import type postgres from "postgres";
+import type { z } from "zod";
+import type {
+  coreNetworkTransferSchema,
+  networkConsentInputSchema,
+  networkLookupSchema,
+  networkMembersQuerySchema,
+  networkQuoteRequestSchema,
+  NetworkHistoryQuery,
+  NetworkQuote,
+  NetworkRecipient,
+  NetworkTransfer,
+} from "../contract/network.js";
+import { ApplicationError } from "../../platform/errors.js";
+
+const termsVersion = "1";
+const terms =
+  "Allow your current distributor to send credit to your wallet. You can withdraw consent for future credits at any time.";
+const minAmount = 100;
+const maxAmount = 500_000;
+const expiryMs = 5 * 60_000;
+
+type Recipient = {
+  id: string;
+  manager_agent_id: string;
+  status: NetworkRecipient["status"];
+  first_name: string;
+  last_name: string;
+  mobile: string;
+};
+type Transfer = {
+  id: string;
+  quote_id: string;
+  sender_id: string;
+  recipient_id: string;
+  recipient_name: string;
+  recipient_mobile: string;
+  sender_name: string | null;
+  sender_mobile: string | null;
+  kind: NetworkTransfer["kind"];
+  amount: string;
+  fee: string;
+  remarks: string | null;
+  status: NetworkTransfer["status"];
+  reason: NetworkTransfer["reason"];
+  created_at: Date;
+  completed_at: Date | null;
+  resolves_at: Date | null;
+};
+type Quote = {
+  id: string;
+  recipient_id: string;
+  kind: NetworkQuote["kind"];
+  amount: string;
+  fee: string;
+  expires_at: Date;
+};
+
+async function senderLimit(sql: postgres.Sql, agentId: string) {
+  const [manager] = await sql<
+    { limit: string }[]
+  >`select "limit" from subagent_managers where agent_id=${agentId}`;
+  if (!manager)
+    throw new ApplicationError(403, "NETWORK_NOT_SENDER", "Account cannot send transfers");
+  return Math.min(maxAmount, Number(manager.limit));
+}
+
+function party(row: Recipient) {
+  return { id: row.id, name: `${row.first_name} ${row.last_name}`, mobile: row.mobile };
+}
+
+async function consent(sql: postgres.Sql, row: Recipient) {
+  const [record] = await sql<{ accepted: boolean; updated_at: Date }[]>`select accepted,updated_at
+    from network_consents where agent_id=${row.id} and manager_id=${row.manager_agent_id}
+    and terms_version=${termsVersion}`;
+  return record;
+}
+
+async function checkRecipient(
+  sql: postgres.Sql,
+  row: Recipient | undefined,
+  sender: string,
+  kind: NetworkQuote["kind"],
+) {
+  if (!row || row.id === sender || (row.manager_agent_id === sender) !== (kind === "credit"))
+    throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found");
+  if (row.status !== "active")
+    throw new ApplicationError(409, "NETWORK_RECIPIENT_INACTIVE", "Recipient is inactive");
+  if (kind === "credit" && !(await consent(sql, row))?.accepted)
+    throw new ApplicationError(409, "NETWORK_NOT_CONSENTED", "Recipient has not consented");
+  return row;
+}
+
+export async function listNetworkMembers(
+  sql: postgres.Sql,
+  sender: string,
+  query: z.output<typeof networkMembersQuerySchema>,
+) {
+  await senderLimit(sql, sender);
+  if (query.cursor) {
+    const [after] =
+      await sql`select 1 from sub_agents where manager_agent_id=${sender} and id=${query.cursor}`;
+    if (!after) throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid member cursor");
+  }
+  const search = "%" + (query.search ?? "").replace(/[\\%_]/g, "\\$&") + "%";
+  const rows = await sql<
+    (Recipient & { accepted: boolean })[]
+  >`select a.*, coalesce(c.accepted,false) as accepted
+    from sub_agents a left join network_consents c on c.agent_id=a.id
+      and c.manager_id=a.manager_agent_id and c.terms_version=${termsVersion}
+    where a.manager_agent_id=${sender}
+      and (concat(a.first_name,' ',a.last_name) ilike ${search} or a.mobile like ${search} or a.id::text=${query.search ?? ""})
+      and (${query.cursor ?? null}::uuid is null or a.id > ${query.cursor ?? null}::uuid)
+    order by a.id limit ${query.limit + 1}`;
+  const page = rows.slice(0, query.limit);
+  return {
+    items: page.map((row) => ({ ...party(row), status: row.status, consented: row.accepted })),
+    nextCursor: rows.length > query.limit ? page.at(-1)!.id : null,
+  };
+}
+
+export async function lookupNetworkRecipient(
+  sql: postgres.Sql,
+  sender: string,
+  { identifier }: z.infer<typeof networkLookupSchema>,
+) {
+  await senderLimit(sql, sender);
+  const [row] = await sql<Recipient[]>`select * from sub_agents where ${
+    identifier.length === 10 ? sql`mobile=${identifier}` : sql`id=${identifier}`
+  }`;
+  if (!row || row.id === sender || row.manager_agent_id === sender)
+    throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found");
+  // Inter-network lookup does not disclose consent given to another distributor.
+  return { ...party(row), status: row.status, consented: false };
+}
+
+function checkLimit(amount: number, max: number) {
+  if (amount < minAmount || amount > max)
+    throw new ApplicationError(
+      422,
+      "NETWORK_LIMIT_EXCEEDED",
+      "Amount is outside the transfer limit",
+    );
+}
+
+export async function quoteNetworkTransfer(
+  sql: postgres.Sql,
+  sender: string,
+  input: z.infer<typeof networkQuoteRequestSchema>,
+): Promise<NetworkQuote> {
+  const max = await senderLimit(sql, sender);
+  const [row] = await sql<Recipient[]>`select * from sub_agents where id=${input.recipientId}`;
+  const recipient = await checkRecipient(sql, row, sender, input.kind);
+  checkLimit(input.amount, max);
+  const fee = input.kind === "credit" ? 0 : 200;
+  const id = randomUUID();
+  const expires = new Date(Date.now() + expiryMs);
+  await sql.begin(async (tx) => {
+    await tx`delete from network_quotes where sender_id=${sender} and expires_at <= now()`;
+    await tx`insert into network_quotes (id,sender_id,recipient_id,kind,amount,fee,expires_at)
+      values (${id},${sender},${recipient.id},${input.kind},${input.amount},${fee},${expires})`;
+  });
+  return {
+    ...input,
+    recipientId: recipient.id,
+    id,
+    recipient: party(recipient),
+    fee,
+    total: input.amount + fee,
+    minAmount,
+    maxAmount: max,
+    expiresAt: expires.toISOString(),
+  };
+}
+
+function view(row: Transfer, agentId: string): NetworkTransfer {
+  const sent = agentId === row.sender_id;
+  const amount = Number(row.amount);
+  const fee = sent ? Number(row.fee) : 0;
+  return {
+    id: row.id,
+    kind: row.kind,
+    direction: sent ? "sent" : "received",
+    amount,
+    fee,
+    total: amount + fee,
+    counterparty: sent
+      ? { id: row.recipient_id, name: row.recipient_name, mobile: row.recipient_mobile }
+      : { id: row.sender_id, name: row.sender_name, mobile: row.sender_mobile },
+    remarks: row.remarks,
+    status: row.status,
+    reason: row.reason,
+    createdAt: row.created_at.toISOString(),
+    completedAt: row.completed_at?.toISOString() ?? null,
+  };
+}
+
+type Wallet = { agent_id: string; balance: string; held: string };
+async function lockWallets(tx: postgres.TransactionSql, sender: string, recipient: string) {
+  const ids = [sender, recipient].sort();
+  await tx`insert into wallets (agent_id,balance) values (${ids[0]!},0),(${ids[1]!},0) on conflict do nothing`;
+  const rows = await tx<
+    Wallet[]
+  >`select agent_id,balance,held from wallets where agent_id in (${sender},${recipient})
+    order by agent_id for update`;
+  return rows.find((row) => row.agent_id === sender)!;
+}
+
+async function postTransfer(
+  tx: postgres.TransactionSql,
+  row: Transfer,
+  release: number,
+  now: Date,
+) {
+  const amount = Number(row.amount);
+  const fee = Number(row.fee);
+  const total = amount + fee;
+  const [sender] = await tx<
+    Wallet[]
+  >`update wallets set balance=balance-${total},held=held-${release},updated_at=${now}
+    where agent_id=${row.sender_id} returning balance`;
+  const [recipient] = await tx<
+    Wallet[]
+  >`update wallets set balance=balance+${amount},updated_at=${now}
+    where agent_id=${row.recipient_id} returning balance`;
+  const narration = row.kind === "credit" ? "Credit to network" : "Inter-network transfer";
+  await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
+    values (${"wallet:" + row.sender_id},'debit',${total},${sender!.balance},${narration},${now}),
+           (${"wallet:" + row.recipient_id},'credit',${amount},${recipient!.balance},${narration},${now})`;
+  if (fee)
+    await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
+      values ('fee:network','credit',${fee},null,'Network transfer fee',${now})`;
+}
+
+export async function createNetworkTransfer(
+  sql: postgres.Sql,
+  sender: string,
+  input: z.infer<typeof coreNetworkTransferSchema>,
+) {
+  sender = sender.toLowerCase();
+  const remarks = input.remarks || null;
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${"network:" + input.clientRef.toLowerCase()},0))`;
+    const [existing] = await tx<
+      Transfer[]
+    >`select * from network_transfers where client_ref=${input.clientRef}`;
+    if (existing) {
+      if (
+        existing.sender_id !== sender ||
+        existing.quote_id !== input.quoteId.toLowerCase() ||
+        Number(existing.amount) + Number(existing.fee) !== input.expectedTotal ||
+        existing.remarks !== remarks
+      )
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Transfer details changed");
+      return { transfer: view(existing, sender), replayed: true };
+    }
+    const max = await senderLimit(tx, sender);
+    const [quote] = await tx<Quote[]>`select * from network_quotes where id=${input.quoteId}
+      and sender_id=${sender} and expires_at > now() for update`;
+    const [used] = await tx`select 1 from network_transfers where quote_id=${input.quoteId}`;
+    if (!quote || used || Number(quote.amount) + Number(quote.fee) !== input.expectedTotal)
+      throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote");
+    const [row] = await tx<
+      Recipient[]
+    >`select * from sub_agents where id=${quote.recipient_id} for update`;
+    const recipient = await checkRecipient(tx, row, sender, quote.kind);
+    checkLimit(Number(quote.amount), max);
+    const [senderContact] = await tx<Recipient[]>`select * from sub_agents where id=${sender}`;
+    const wallet = await lockWallets(tx, sender, recipient.id);
+    const now = new Date();
+    if (quote.expires_at <= now)
+      throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote");
+    const reason =
+      Number(wallet.balance) - Number(wallet.held) < input.expectedTotal
+        ? "INSUFFICIENT_BALANCE"
+        : recipient.mobile.endsWith("01") || Number(quote.amount) === 9901
+          ? "PARTNER_DECLINED"
+          : null;
+    const status = reason
+      ? "failed"
+      : recipient.mobile.endsWith("02") || Number(quote.amount) === 9902
+        ? "pending"
+        : "success";
+    const [transfer] = await tx<Transfer[]>`insert into network_transfers
+      (id,client_ref,quote_id,sender_id,recipient_id,recipient_name,recipient_mobile,sender_name,sender_mobile,
+       kind,amount,fee,remarks,status,reason,created_at,completed_at,resolves_at)
+      values (${randomUUID()},${input.clientRef},${quote.id},${sender},${recipient.id},${party(recipient).name},${recipient.mobile},
+      ${senderContact ? party(senderContact).name : null},${senderContact?.mobile ?? null},${quote.kind},${quote.amount},${quote.fee},
+      ${remarks},${status},${reason},${now},${status === "pending" ? null : now},${status === "pending" ? new Date(now.getTime() + 8000) : null})
+      returning *`;
+    if (status === "success") await postTransfer(tx, transfer!, 0, now);
+    if (status === "pending")
+      await tx`update wallets set held=held+${input.expectedTotal},updated_at=${now} where agent_id=${sender}`;
+    return { transfer: view(transfer!, sender), replayed: false };
+  });
+}
+
+export async function resolveDueNetwork(sql: postgres.Sql, now: Date) {
+  const due = await sql<
+    { id: string }[]
+  >`select id from network_transfers where status='pending' and resolves_at <= ${now}
+    order by resolves_at,id limit 50`;
+  let resolved = 0;
+  for (const { id } of due) {
+    resolved += await sql.begin(async (tx) => {
+      const [row] = await tx<
+        Transfer[]
+      >`select * from network_transfers where id=${id} and status='pending' for update skip locked`;
+      if (!row) return 0;
+      await lockWallets(tx, row.sender_id, row.recipient_id);
+      await postTransfer(tx, row, Number(row.amount) + Number(row.fee), now);
+      await tx`update network_transfers set status='success',completed_at=${now},resolves_at=null where id=${id}`;
+      return 1;
+    });
+  }
+  return resolved;
+}
+
+function visible(sql: postgres.Sql, agentId: string, direction?: NetworkTransfer["direction"]) {
+  if (direction === "sent") return sql`sender_id=${agentId}`;
+  const received = sql`recipient_id=${agentId} and status='success'`;
+  return direction === "received" ? received : sql`(sender_id=${agentId} or (${received}))`;
+}
+
+export async function getNetworkTransfer(sql: postgres.Sql, agentId: string, id: string) {
+  const [row] = await sql<
+    Transfer[]
+  >`select * from network_transfers where id=${id} and ${visible(sql, agentId)}`;
+  if (!row) throw new ApplicationError(404, "NETWORK_TRANSFER_NOT_FOUND", "Transfer not found");
+  return view(row, agentId.toLowerCase());
+}
+
+export async function listNetworkTransfers(
+  sql: postgres.Sql,
+  agentId: string,
+  query: NetworkHistoryQuery,
+) {
+  const { from, to, kind, direction, cursor, limit } = query;
+  const rowsInView = sql`${visible(sql, agentId, direction)}
+    and created_at >= (${from}::date::timestamp at time zone 'Asia/Kolkata')
+    and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
+    ${kind ? sql`and kind=${kind}` : sql``}`;
+  const [after] = cursor
+    ? await sql<Transfer[]>`select * from network_transfers where id=${cursor} and ${rowsInView}`
+    : [];
+  if (cursor && !after)
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid transfer cursor");
+  const rows = await sql<Transfer[]>`select * from network_transfers where ${rowsInView}
+    ${after ? sql`and (created_at,id) < (${after.created_at},${after.id})` : sql``}
+    order by created_at desc,id desc limit ${limit + 1}`;
+  const page = rows.slice(0, limit);
+  return {
+    items: page.map((row) => view(row, agentId.toLowerCase())),
+    nextCursor: rows.length > limit ? page.at(-1)!.id : null,
+  };
+}
+
+export async function getNetworkConsent(sql: postgres.Sql, agentId: string) {
+  const [row] = await sql<Recipient[]>`select * from sub_agents where id=${agentId}`;
+  const current = row ? await consent(sql, row) : undefined;
+  return {
+    terms,
+    termsVersion,
+    managerId: row?.manager_agent_id ?? null,
+    accepted: current?.accepted ?? false,
+    updatedAt: current?.updated_at.toISOString() ?? null,
+  };
+}
+
+export async function setNetworkConsent(
+  sql: postgres.Sql,
+  agentId: string,
+  input: z.infer<typeof networkConsentInputSchema>,
+) {
+  return sql.begin(async (tx) => {
+    const [row] = await tx<Recipient[]>`select * from sub_agents where id=${agentId} for update`;
+    if (
+      !row ||
+      row.manager_agent_id !== input.managerId.toLowerCase() ||
+      input.termsVersion !== termsVersion
+    )
+      throw new ApplicationError(
+        409,
+        "NETWORK_CONSENT_CHANGED",
+        "Review the current network consent terms",
+      );
+    await tx`insert into network_consents (agent_id,manager_id,terms_version,accepted,updated_at)
+      values (${agentId},${row.manager_agent_id},${termsVersion},${input.accepted},now())
+      on conflict (agent_id,manager_id,terms_version) do update set accepted=excluded.accepted,updated_at=excluded.updated_at
+      where network_consents.accepted <> excluded.accepted`;
+    return getNetworkConsent(tx, agentId);
+  });
+}

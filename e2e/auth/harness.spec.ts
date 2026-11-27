@@ -1,0 +1,26 @@
+import { test, expect } from "../support/fixtures";
+import { apiUrl, baseUrl, fixtures, solveCaptcha } from "../support/helpers";
+
+test("real BFF is ready and the ready fixture passes the password step", async ({ request }) => {
+  if (process.env.E2E_TARGET !== "test-server")
+    expect(process.env.E2E_FIXTURES_PROVISIONED).toBe("true");
+  expect((await request.get(`${apiUrl()}/readyz`)).ok()).toBeTruthy();
+  const challenge = await request.get(`${apiUrl()}/v1/captcha`);
+  expect(challenge.ok()).toBeTruthy();
+  const captcha = await challenge.json();
+  const response = await request.post(`${apiUrl()}/v1/login`, {
+    headers: {
+      Origin: baseUrl(),
+      "X-Requested-With": "portal",
+    },
+    data: {
+      mobile: fixtures.ready,
+      password: process.env.TEST_FIXTURE_PASSWORD,
+      captcha: { id: captcha.id, answer: solveCaptcha(captcha.challenge) },
+    },
+  });
+  // Every agent still owes a second factor after the password.
+  expect(response.status()).toBe(403);
+  expect((await response.json()).code).toBe("TWO_FACTOR_REQUIRED");
+  expect(response.headers()["set-cookie"]).toContain("__Host-sid=");
+});

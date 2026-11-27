@@ -1,0 +1,2 @@
+ALTER TABLE "agent_credentials" ADD COLUMN "temporary_expires_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "admin"."backoffice_users" ADD COLUMN "temporary_expires_at" timestamp with time zone;

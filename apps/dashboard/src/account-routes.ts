@@ -1,0 +1,16 @@
+export { Component as Profile } from "./ProfilePage";
+export { Component as Downloads } from "./DownloadsPage";
+export { Component as Devices } from "./DevicesPage";
+export { Component as Security } from "./SecurityPage";
+export { Component as Kyc } from "./KycPage";
+export { Component as KycRecord } from "./KycRecord";
+export { Component as Subagents } from "./SubagentsPage";
+export { Component as SubagentDetail } from "./SubagentDetail";
+export { Component as ProfileDetails } from "./ProfileDetailsPage";
+export { Component as Iibf } from "./IibfPage";
+export { Component as Referrals } from "./ReferralsPage";
+export { Component as ProfileTerms } from "./ProfileTermsPage";
+export { Component as ProfilePrint } from "./ProfilePrintPage";
+export { Component as ChangePin } from "./ChangePinPage";
+export { Component as ChangeTpin } from "./ChangeTpinPage";
+export { Component as ChangePassword } from "./ChangePasswordPage";

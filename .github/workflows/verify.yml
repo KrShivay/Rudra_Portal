@@ -1,0 +1,66 @@
+name: Verify portal
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan new commits for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          # History before this check is accepted as is; scan only the commits this push or PR adds.
+          if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then range="$BASE_SHA..HEAD"; else range="HEAD~1..HEAD"; fi
+          "$RUNNER_TEMP/gitleaks" git --log-opts="$range" --redact --no-banner --config .gitleaks.toml .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install deployment check tools
+        # systemd units run /usr/bin/node (production layout); setup-node installs elsewhere.
+        run: |
+          sudo apt-get update && sudo apt-get install -y shellcheck
+          sudo ln -sf "$(command -v node)" /usr/bin/node
+      - name: Check deployment artifacts
+        run: pnpm deploy:check
+      - name: Check formatting
+        run: pnpm format:check
+      - name: Verify v2
+        run: pnpm verify:v2
+      - name: Test advisory gate
+        run: pnpm test:audit-gate
+      - name: Generate release SBOMs
+        run: pnpm sbom:release
+      - name: Upload release SBOMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-sbom
+          path: release/sbom/
+          if-no-files-found: error
+      - name: Check production dependency advisories
+        run: pnpm audit:gate
+      - name: Check generated BFF contract
+        run: pnpm --filter @rd/bff openapi && git diff --exit-code -- contracts/bff-api/openapi.json
+      - name: Install browser for frontend smoke test
+        run: pnpm --filter @rd/shell exec playwright install --with-deps chromium
+      - name: Smoke test federated frontend
+        run: pnpm test:v2:smoke

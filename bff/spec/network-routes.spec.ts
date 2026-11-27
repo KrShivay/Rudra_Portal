@@ -1,0 +1,221 @@
+import { randomUUID } from "node:crypto";
+import cookie from "@fastify/cookie";
+import Fastify, { type FastifyInstance } from "fastify";
+import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
+import { afterEach, expect, it, vi } from "vitest";
+import { CoreOutcomeUnknownError, CoreProblemError } from "../src/core/contract/client.js";
+import { registerNetworkRoutes } from "../src/modules/network/routes.js";
+import { auditLog, idempotencyKeys } from "../src/platform/db-schema.js";
+import { ApplicationError, mapError } from "../src/platform/errors.js";
+import { testConfig } from "./helpers.js";
+
+const agentId = randomUUID();
+const id = randomUUID();
+const quoteId = randomUUID();
+const recipientId = randomUUID();
+const key = randomUUID();
+const tpin = "246810";
+const now = "2026-11-21T09:00:00.000Z";
+const payload = { quoteId, expectedTotal: 25000, remarks: "Float", tpin };
+const transfer = {
+  id,
+  kind: "credit",
+  direction: "sent",
+  counterparty: { id: recipientId, name: "Asha Fictional", mobile: "9000000010" },
+  amount: 25000,
+  fee: 0,
+  total: 25000,
+  remarks: "Float",
+  status: "success",
+  reason: null,
+  createdAt: now,
+  completedAt: now,
+};
+
+let app: FastifyInstance;
+afterEach(async () => app?.close());
+
+async function setup({ enabled = true, role = "distributor" } = {}) {
+  app = Fastify();
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.setErrorHandler((error, request, reply) => {
+    const problem = mapError(error, request.id);
+    void reply.code(problem.status).send(problem);
+  });
+  await app.register(cookie);
+  const saved: Array<Record<string, unknown>> = [];
+  const audit: Array<Record<string, unknown>> = [];
+  const tx = {
+    insert: (table: unknown) => ({
+      values: async (value: Record<string, unknown>) => {
+        if (table === idempotencyKeys) saved.push(value);
+        if (table === auditLog) audit.push(value);
+      },
+    }),
+  };
+  const database = {
+    db: {
+      select: () => ({ from: () => ({ where: () => ({ limit: async () => saved }) }) }),
+      insert: tx.insert,
+      delete: () => ({ where: async () => undefined }),
+      transaction: async (run: (t: typeof tx) => Promise<void>) => run(tx),
+    },
+  };
+  const core = {
+    listNetworkMembers: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    lookupNetworkRecipient: vi.fn(),
+    quoteNetworkTransfer: vi.fn(),
+    createNetworkTransfer: vi.fn().mockResolvedValue({ transfer, replayed: false }),
+    listNetworkTransfers: vi.fn().mockResolvedValue({ items: [transfer], nextCursor: null }),
+    getNetworkTransfer: vi.fn().mockResolvedValue(transfer),
+    getNetworkConsent: vi.fn(),
+    setNetworkConsent: vi.fn(),
+  };
+  const factors = {
+    current: vi.fn().mockResolvedValue({
+      session: { agentId },
+      profile: { role, required: [], entitlements: [{ serviceCode: "network", enabled }] },
+    }),
+    verifyTpin: vi.fn(async (_session: unknown, supplied: string | undefined) => {
+      if (!supplied) throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required");
+    }),
+  };
+  const redis = {
+    eval: vi.fn().mockResolvedValue(1),
+    ttl: vi.fn().mockResolvedValue(30),
+    set: vi.fn().mockResolvedValue("OK"),
+  };
+  await app.register(
+    async (api) =>
+      registerNetworkRoutes(api, {
+        core,
+        factors,
+        redis,
+        database,
+        config: testConfig(),
+      } as unknown as Parameters<typeof registerNetworkRoutes>[1]),
+    { prefix: "/v1/network" },
+  );
+  return { core, factors, audit, saved, redis };
+}
+
+const create = (body: unknown = payload, idempotencyKey: string = key) =>
+  app.inject({
+    method: "POST",
+    url: "/v1/network/transfers",
+    headers: { "idempotency-key": idempotencyKey },
+    payload: body as object,
+  });
+
+it("requires the network entitlement for reads and money writes", async () => {
+  const { factors, core } = await setup({ enabled: false });
+  expect((await app.inject("/v1/network/transfers?from=2026-11-21&to=2026-11-21")).statusCode).toBe(
+    403,
+  );
+  expect((await create()).statusCode).toBe(403);
+  expect(factors.verifyTpin).not.toHaveBeenCalled();
+  expect(core.createNetworkTransfer).not.toHaveBeenCalled();
+});
+
+it("lets only distributors send and look up, while any entitled agent reads history and consent", async () => {
+  const { core, factors } = await setup({ role: "agent" });
+  for (const response of [
+    await create(),
+    await app.inject({ method: "POST", url: "/v1/network/members/search", payload: {} }),
+    await app.inject({
+      method: "POST",
+      url: "/v1/network/lookup",
+      payload: { identifier: "9000000070" },
+    }),
+    await app.inject({
+      method: "POST",
+      url: "/v1/network/quote",
+      payload: { kind: "credit", recipientId, amount: 10000 },
+    }),
+  ])
+    expect([response.statusCode, response.json().code]).toEqual([403, "NETWORK_NOT_SENDER"]);
+  expect(factors.verifyTpin).not.toHaveBeenCalled();
+  expect((await app.inject("/v1/network/transfers?from=2026-11-21&to=2026-11-21")).statusCode).toBe(
+    200,
+  );
+  expect((await app.inject(`/v1/network/transfers/${id}`)).json()).toEqual(transfer);
+  expect(core.getNetworkTransfer).toHaveBeenCalledWith(agentId, id, expect.anything());
+});
+
+it("audits consent changes without personal data and maps Core errors", async () => {
+  const { core, audit } = await setup({ role: "agent" });
+  const managerId = randomUUID();
+  const body = { accepted: true, termsVersion: "1", managerId };
+  core.setNetworkConsent.mockResolvedValueOnce({ ...body, terms: "Terms", updatedAt: now });
+  const saved = await app.inject({ method: "PUT", url: "/v1/network/consent", payload: body });
+  expect(saved.statusCode).toBe(200);
+  expect(audit).toEqual([
+    expect.objectContaining({
+      action: "network.consent.requested",
+      target: managerId,
+      meta: { accepted: true, termsVersion: "1" },
+    }),
+  ]);
+  core.setNetworkConsent.mockRejectedValueOnce(
+    new CoreProblemError(409, "NETWORK_CONSENT_CHANGED"),
+  );
+  const changed = await app.inject({ method: "PUT", url: "/v1/network/consent", payload: body });
+  expect([changed.statusCode, changed.json().code]).toEqual([409, "NETWORK_CONSENT_CHANGED"]);
+});
+
+it("rate-limits recipient lookups", async () => {
+  const { redis, core } = await setup();
+  core.lookupNetworkRecipient.mockResolvedValue({
+    id: recipientId,
+    name: "Gita Otherline",
+    mobile: "9000000070",
+    status: "active",
+    consented: false,
+  });
+  const lookup = () =>
+    app.inject({
+      method: "POST",
+      url: "/v1/network/lookup",
+      payload: { identifier: "9000000070" },
+    });
+  expect((await lookup()).statusCode).toBe(200);
+  redis.eval.mockResolvedValueOnce(16);
+  const limited = await lookup();
+  expect([limited.statusCode, limited.headers["retry-after"]]).toEqual([429, "30"]);
+});
+
+it("uses the same Core reference after a timeout and requires fresh TPIN on retry", async () => {
+  const { core, factors, saved, audit } = await setup();
+  core.createNetworkTransfer.mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout"));
+  expect((await create()).statusCode).toBe(503);
+  expect(saved).toHaveLength(1);
+  expect((await create({ ...payload, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
+  expect((await create(payload, key.toUpperCase())).statusCode).toBe(200);
+  expect(factors.verifyTpin).toHaveBeenLastCalledWith({ agentId }, tpin, expect.anything(), key);
+  const first = core.createNetworkTransfer.mock.calls[0]![1];
+  expect(first).toEqual(core.createNetworkTransfer.mock.calls[1]![1]);
+  expect(first).toEqual({
+    quoteId,
+    expectedTotal: 25000,
+    remarks: "Float",
+    clientRef: expect.any(String),
+  });
+  expect(audit).toEqual([
+    expect.objectContaining({ target: first.clientRef, meta: { total: 25000 } }),
+  ]);
+  expect(JSON.stringify(audit)).not.toContain("Float");
+  expect(JSON.stringify(audit)).not.toContain(recipientId);
+  expect((await create({ ...payload, expectedTotal: 26000 })).json().code).toBe(
+    "IDEMPOTENCY_CONFLICT",
+  );
+});
+
+it("maps Core business errors to stable codes", async () => {
+  const { core } = await setup();
+  core.createNetworkTransfer.mockRejectedValueOnce(
+    new CoreProblemError(409, "NETWORK_NOT_CONSENTED"),
+  );
+  const response = await create();
+  expect([response.statusCode, response.json().code]).toEqual([409, "NETWORK_NOT_CONSENTED"]);
+});

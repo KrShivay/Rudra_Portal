@@ -1,0 +1,32 @@
+{
+  "smoke": {
+    "holders": 5,
+    "sseRampSeconds": 5,
+    "browseVUs": 2,
+    "browseRampSeconds": 0,
+    "holdSeconds": 60,
+    "moneyRate": 10,
+    "moneyVUs": 2,
+    "moneyMaxVUs": 4
+  },
+  "peak": {
+    "holders": 5000,
+    "sseRampSeconds": 180,
+    "browseVUs": 100,
+    "browseRampSeconds": 30,
+    "holdSeconds": 900,
+    "moneyRate": 500,
+    "moneyVUs": 64,
+    "moneyMaxVUs": 128
+  },
+  "soak": {
+    "holders": 5000,
+    "sseRampSeconds": 180,
+    "browseVUs": 100,
+    "browseRampSeconds": 30,
+    "holdSeconds": 1800,
+    "moneyRate": 500,
+    "moneyVUs": 64,
+    "moneyMaxVUs": 128
+  }
+}

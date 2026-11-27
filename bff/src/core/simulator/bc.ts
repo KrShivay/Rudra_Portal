@@ -1,0 +1,334 @@
+import { createHash, randomUUID } from "node:crypto";
+import postgres from "postgres";
+import type { z } from "zod";
+import { ApplicationError } from "../../platform/errors.js";
+import { bcTransferFee, bcVerifyFee, maskAadhaar } from "../contract/bc.js";
+import type {
+  BcDetails,
+  CreateTransaction,
+  DmtBeneficiary,
+  DmtIfscInfo,
+  DmtQuote,
+  DmtSender,
+  dmtAddBeneficiarySchema,
+  dmtKycBiometricSchema,
+  dmtKycOtpRequestSchema,
+  dmtKycOtpVerifySchema,
+  dmtQuoteRequestSchema,
+  dmtRegisterSenderSchema,
+  dmtVerifySenderSchema,
+} from "../contract/schemas.js";
+
+import { pidQualityAccepted } from "./helpers.js";
+
+type Sql = postgres.Sql;
+type Row = postgres.Row;
+
+// Deterministic fictional behaviour (see docs/CORE_CONTRACT.md).
+const validOtp = "123456";
+const otpTtlMs = 10 * 60_000;
+const quoteTtlMs = 5 * 60_000;
+const monthlyLimit = { none: 2_500_000, verified: 20_000_000 } as const;
+
+const ifscTable: Record<string, { bank: string; branch: string }> = {
+  FICT0000001: { bank: "Fictional Bank", branch: "Main Branch" },
+  FICT0000002: { bank: "Fictional Bank", branch: "Harbour Branch" },
+  SAMP0000001: { bank: "Sample Co-operative Bank", branch: "Central Branch" },
+  DEMO0000001: { bank: "Demo Bank of India", branch: "Market Road Branch" },
+};
+
+const fail = (status: number, code: string, message: string): never => {
+  throw new ApplicationError(status, code, message);
+};
+const iso = (value: unknown) => new Date(value as string).toISOString();
+const hashAccount = (account: string) => createHash("sha256").update(account).digest("hex");
+
+export function lookupIfsc(ifsc: string): DmtIfscInfo {
+  const entry = ifscTable[ifsc];
+  if (!entry) return fail(404, "NOT_FOUND", "IFSC not found");
+  return { ifsc, ...entry };
+}
+
+async function senderView(sql: Sql, row: Row): Promise<DmtSender> {
+  const monthly = monthlyLimit[row.kyc as keyof typeof monthlyLimit];
+  const [usage] =
+    await sql`select coalesce(sum(d.amount),0) as used from dmt_transfers d join transactions t on t.id=d.transaction_id where d.sender_mobile=${row.mobile} and d.kind='transfer' and t.state in ('pending','success') and d.created_at >= date_trunc('month', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'`;
+  const used = Number(usage?.used ?? 0);
+  return {
+    mobile: row.mobile,
+    name: row.name,
+    status: row.status,
+    kyc: row.kyc,
+    aadhaarMasked: row.aadhaar_masked,
+    limits: { monthly, used, available: Math.max(0, monthly - used) },
+  };
+}
+
+async function findSender(sql: Sql, mobile: string): Promise<Row> {
+  const [row] = await sql`select * from dmt_senders where mobile=${mobile}`;
+  return row ?? fail(404, "SENDER_NOT_FOUND", "Sender not found");
+}
+
+async function activeSender(sql: Sql, mobile: string): Promise<Row> {
+  const row = await findSender(sql, mobile);
+  if (row.status !== "active") return fail(409, "SENDER_NOT_ACTIVE", "Sender is not active");
+  return row;
+}
+
+async function issueOtp(sql: Sql, mobile: string, purpose: string, aadhaarMasked: string | null) {
+  const ref = randomUUID();
+  await sql`delete from dmt_otp_requests where expires_at <= now()`;
+  await sql`insert into dmt_otp_requests (ref,mobile,purpose,aadhaar_masked,expires_at) values (${ref},${mobile},${purpose},${aadhaarMasked},${new Date(Date.now() + otpTtlMs)})`;
+  return ref;
+}
+
+async function consumeOtp(sql: Sql, ref: string, mobile: string, purpose: string, otp: string) {
+  const [row] =
+    await sql`select * from dmt_otp_requests where ref=${ref} and mobile=${mobile} and purpose=${purpose} and expires_at > now()`;
+  if (!row || otp !== validOtp) return fail(422, "OTP_INVALID", "Invalid OTP");
+  await sql`delete from dmt_otp_requests where ref=${ref}`;
+  return row;
+}
+
+export async function getSender(sql: Sql, mobile: string) {
+  return senderView(sql, await findSender(sql, mobile));
+}
+
+export async function registerSender(
+  sql: Sql,
+  body: z.infer<typeof dmtRegisterSenderSchema>,
+): Promise<{ otpRef: string }> {
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${`dmt-sender:${body.mobile}`}, 0))`;
+    const [existing] = await tx`select status from dmt_senders where mobile=${body.mobile}`;
+    if (existing?.status === "active") return fail(409, "SENDER_EXISTS", "Sender already exists");
+    await tx`insert into dmt_senders (mobile,agent_id,name,status) values (${body.mobile},${body.agentId},${body.name},'otp_pending') on conflict (mobile) do update set agent_id=excluded.agent_id, name=excluded.name`;
+    return { otpRef: await issueOtp(tx, body.mobile, "sender", null) };
+  });
+}
+
+export async function verifySender(
+  sql: Sql,
+  mobile: string,
+  body: z.infer<typeof dmtVerifySenderSchema>,
+) {
+  await findSender(sql, mobile);
+  await consumeOtp(sql, body.otpRef, mobile, "sender", body.otp);
+  await sql`update dmt_senders set status='active' where mobile=${mobile}`;
+  return getSender(sql, mobile);
+}
+
+export async function startKycOtp(
+  sql: Sql,
+  mobile: string,
+  body: z.infer<typeof dmtKycOtpRequestSchema>,
+): Promise<{ kycRef: string }> {
+  await activeSender(sql, mobile);
+  return { kycRef: await issueOtp(sql, mobile, "kyc", maskAadhaar(body.aadhaar)) };
+}
+
+export async function verifyKycOtp(
+  sql: Sql,
+  mobile: string,
+  body: z.infer<typeof dmtKycOtpVerifySchema>,
+) {
+  await findSender(sql, mobile);
+  const request = await consumeOtp(sql, body.kycRef, mobile, "kyc", body.otp);
+  await sql`update dmt_senders set kyc='verified', aadhaar_masked=${request.aadhaar_masked} where mobile=${mobile}`;
+  return getSender(sql, mobile);
+}
+
+// The PID block is read only for its quality score and is never stored or logged.
+export async function submitKycBiometric(
+  sql: Sql,
+  mobile: string,
+  body: z.infer<typeof dmtKycBiometricSchema>,
+) {
+  await activeSender(sql, mobile);
+  if (!pidQualityAccepted(body.pidData))
+    return fail(422, "KYC_FAILED", "Biometric verification failed");
+  await sql`update dmt_senders set kyc='verified', aadhaar_masked=${maskAadhaar(body.aadhaar)} where mobile=${mobile}`;
+  return getSender(sql, mobile);
+}
+
+const beneficiaryView = (row: Row): DmtBeneficiary => ({
+  id: row.id,
+  name: row.name,
+  bankName: row.bank_name,
+  ifsc: row.ifsc,
+  accountMasked: row.account_masked,
+  verified: row.verified_name !== null,
+  verifiedName: row.verified_name,
+});
+
+export async function listBeneficiaries(sql: Sql, mobile: string) {
+  await findSender(sql, mobile);
+  const rows =
+    await sql`select * from dmt_beneficiaries where sender_mobile=${mobile} order by created_at,id`;
+  return { items: rows.map(beneficiaryView) };
+}
+
+export async function addBeneficiary(
+  sql: Sql,
+  mobile: string,
+  body: z.infer<typeof dmtAddBeneficiarySchema>,
+) {
+  await activeSender(sql, mobile);
+  const ifsc = ifscTable[body.ifsc];
+  const accountHash = hashAccount(body.accountNumber);
+  const accountMasked = `${"X".repeat(body.accountNumber.length - 4)}${body.accountNumber.slice(-4)}`;
+  return sql.begin(async (tx) => {
+    let verifiedName: string | null = null;
+    if (body.verificationRef) {
+      // Lock the outcome before consuming the reference, including against reversals.
+      const [outcome] = await tx`select id from transactions where id=${body.verificationRef}
+        and state='success' and completed_at > now() - interval '30 minutes' for update`;
+      const [verification] = outcome
+        ? await tx`update dmt_transfers set verification_used_at=now()
+            where transaction_id=${outcome.id} and kind='verify' and beneficiary_id is null
+            and sender_mobile=${mobile} and account_hash=${accountHash} and ifsc=${body.ifsc}
+            and verification_used_at is null returning verified_name`
+        : [];
+      if (!verification?.verified_name)
+        return fail(422, "VERIFICATION_INVALID", "Account verification is invalid or has expired");
+      verifiedName = verification.verified_name;
+    }
+    if (!ifsc) return fail(422, "VALIDATION_ERROR", "Unknown IFSC");
+    const [row] = await tx`insert into dmt_beneficiaries
+      (id,sender_mobile,name,bank_name,ifsc,account_masked,account_hash,verified_name)
+      values (${randomUUID()},${mobile},${verifiedName ?? body.name},${ifsc.bank},${body.ifsc},${accountMasked},${accountHash},${verifiedName})
+      on conflict (sender_mobile,ifsc,account_hash) do update
+      set name=excluded.name, verified_name=excluded.verified_name
+      where excluded.verified_name is not null and dmt_beneficiaries.verified_name is null
+      returning *`;
+    return row
+      ? beneficiaryView(row)
+      : fail(409, "BENEFICIARY_EXISTS", "Beneficiary already exists");
+  });
+}
+
+export async function deleteBeneficiary(sql: Sql, id: string) {
+  const rows = await sql`delete from dmt_beneficiaries where id=${id} returning id`;
+  if (!rows.length) fail(404, "BENEFICIARY_NOT_FOUND", "Beneficiary not found");
+}
+
+export async function createQuote(
+  sql: Sql,
+  body: z.infer<typeof dmtQuoteRequestSchema>,
+): Promise<DmtQuote> {
+  await activeSender(sql, body.senderMobile);
+  const amount = body.kind === "transfer" ? body.amount : 0;
+  const fee = body.kind === "transfer" ? bcTransferFee(amount) : bcVerifyFee;
+  const mode = body.kind === "transfer" ? body.mode : null;
+  const expiresAt = new Date(Date.now() + quoteTtlMs);
+  const quoteRef = randomUUID();
+  await sql`delete from dmt_quotes where expires_at <= now() - interval '1 hour'`;
+  await sql`insert into dmt_quotes (ref,sender_mobile,kind,mode,amount,fee,expires_at) values (${quoteRef},${body.senderMobile},${body.kind},${mode},${amount},${fee},${expiresAt})`;
+  return { quoteRef, amount, fee, total: amount + fee, expiresAt: iso(expiresAt) };
+}
+
+export interface PreparedBc {
+  details: BcDetails;
+  beneficiary: Row | null;
+  quoteRef: string | null;
+  // The amount that counts against the sender's limit and drives the amount triggers.
+  transferAmount: number;
+  verificationTrigger?: number;
+  limitExceeded: boolean;
+}
+
+// Validates a BC create before anything is written; HTTP errors here create nothing.
+export async function prepareBc(
+  tx: postgres.TransactionSql,
+  { details, amount }: Extract<CreateTransaction, { service: "bc" }>,
+): Promise<PreparedBc> {
+  const sender = await activeSender(tx, details.senderMobile);
+  if ("account" in details) {
+    lookupIfsc(details.account.ifsc);
+    if (amount !== bcVerifyFee) return fail(422, "QUOTE_INVALID", "Amount does not match the fee");
+    const suffix = Number(details.account.accountNumber.slice(-2));
+    return {
+      details,
+      beneficiary: null,
+      quoteRef: null,
+      transferAmount: 0,
+      verificationTrigger: [11, 12, 13].includes(suffix) ? suffix : undefined,
+      limitExceeded: false,
+    };
+  }
+  const [beneficiary] =
+    await tx`select * from dmt_beneficiaries where id=${details.beneficiaryId} and sender_mobile=${details.senderMobile}`;
+  if (!beneficiary) return fail(404, "BENEFICIARY_NOT_FOUND", "Beneficiary not found");
+  if (details.kind === "verify") {
+    if (amount !== bcVerifyFee) return fail(422, "QUOTE_INVALID", "Amount does not match the fee");
+    return { details, beneficiary, quoteRef: null, transferAmount: 0, limitExceeded: false };
+  }
+  const [quote] = await tx`select * from dmt_quotes where ref=${details.quoteRef}`;
+  if (
+    !quote ||
+    quote.used_by !== null ||
+    quote.kind !== "transfer" ||
+    quote.sender_mobile !== details.senderMobile ||
+    quote.mode !== details.mode ||
+    new Date(quote.expires_at).getTime() <= Date.now() ||
+    Number(quote.amount) + Number(quote.fee) !== amount
+  )
+    return fail(422, "QUOTE_INVALID", "Quote is unknown, expired or does not match");
+  const { limits } = await senderView(tx, sender);
+  const transferAmount = Number(quote.amount);
+  return {
+    details,
+    beneficiary,
+    quoteRef: details.quoteRef,
+    transferAmount,
+    limitExceeded: transferAmount > limits.available,
+  };
+}
+
+// Stores the BC link row once the transaction row exists and returns the final row.
+export async function recordBc(
+  tx: postgres.TransactionSql,
+  row: Row,
+  bc: PreparedBc,
+  clientRef: string,
+): Promise<Row> {
+  const { details } = bc;
+  const account = "account" in details ? details.account : undefined;
+  const verifiedName =
+    details.kind === "verify"
+      ? account
+        ? account.accountNumber.endsWith("42")
+          ? "ASHA FICTIONAL"
+          : "RAVI FICTIONAL"
+        : String(bc.beneficiary?.name).toUpperCase()
+      : null;
+  await tx`insert into dmt_transfers
+    (transaction_id,sender_mobile,beneficiary_id,kind,amount,verified_name,account_hash,ifsc)
+    values (${row.id},${details.senderMobile},${"beneficiaryId" in details ? details.beneficiaryId : null},
+    ${details.kind},${bc.transferAmount},${verifiedName},${account ? hashAccount(account.accountNumber) : null},${account?.ifsc ?? null})`;
+  if (bc.quoteRef) await tx`update dmt_quotes set used_by=${clientRef} where ref=${bc.quoteRef}`;
+  return row.state === "success" ? finalizeBcSuccess(tx, row.id) : row;
+}
+
+// Called when a BC transaction becomes successful: sets the result and, for a penny drop,
+// marks the beneficiary verified.
+export async function finalizeBcSuccess(tx: postgres.TransactionSql, id: string): Promise<Row> {
+  const [link] =
+    await tx`select d.*, t.partner_ref from dmt_transfers d join transactions t on t.id=d.transaction_id where d.transaction_id=${id}`;
+  if (!link) throw new Error("Missing BC link");
+  const bankRef = String(link.partner_ref);
+  const result =
+    link.kind === "verify"
+      ? {
+          bankRef,
+          verifiedName: link.verified_name,
+          ...(link.beneficiary_id === null && { verificationRef: id }),
+        }
+      : { bankRef, utr: `UTR${bankRef.replace(/\D/g, "")}` };
+  if (link.kind === "verify" && link.beneficiary_id !== null)
+    await tx`update dmt_beneficiaries set verified_name=${link.verified_name} where id=${link.beneficiary_id}`;
+  const [updated] =
+    await tx`update transactions set result=${tx.json(result)} where id=${id} returning *`;
+  if (!updated) throw new Error("Update failed");
+  return updated;
+}

@@ -1,0 +1,291 @@
+env:
+  vars:
+    RUDRA_ZAP_PORT: "8443"
+  contexts:
+    - name: portal
+      urls:
+        - https://portal.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: dashboard
+      urls:
+        - https://dashboard.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: credit
+      urls:
+        - https://credit.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: recharge
+      urls:
+        - https://recharge.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: bbps
+      urls:
+        - https://bbps.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: dmt
+      urls:
+        - https://dmt.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: aeps
+      urls:
+        - https://aeps.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: settlement
+      urls:
+        - https://settlement.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: admin
+      urls:
+        - https://admin.v2.localhost:${RUDRA_ZAP_PORT}/
+    - name: api
+      urls:
+        - https://api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
+      includePaths:
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:readyz|v1/me)'
+      excludePaths:
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}(?!(?:/healthz|/readyz|/v1/me)$).*'
+    - name: admin-api
+      urls:
+        - https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
+      includePaths:
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:readyz|v1/me)'
+      excludePaths:
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}(?!(?:/healthz|/readyz|/v1/me)$).*'
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    continueOnFailure: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+  - type: requestor
+    requests:
+      - url: https://portal.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://dashboard.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://credit.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://recharge.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://bbps.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://dmt.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://aeps.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://settlement.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://admin.v2.localhost:${RUDRA_ZAP_PORT}/
+        method: GET
+        responseCode: 200
+      - url: https://portal.v2.localhost:${RUDRA_ZAP_PORT}/config.json
+        method: GET
+        responseCode: 200
+      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
+        method: GET
+        responseCode: 200
+      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/readyz
+        method: GET
+        responseCode: 200
+      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/v1/me
+        method: GET
+        responseCode: 401
+      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
+        method: GET
+        responseCode: 200
+      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/readyz
+        method: GET
+        responseCode: 200
+      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/v1/me
+        method: GET
+        responseCode: 401
+  - type: spider
+    name: crawl-portal
+    parameters:
+      context: portal
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-dashboard
+    parameters:
+      context: dashboard
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-credit
+    parameters:
+      context: credit
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-recharge
+    parameters:
+      context: recharge
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-bbps
+    parameters:
+      context: bbps
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-dmt
+    parameters:
+      context: dmt
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-aeps
+    parameters:
+      context: aeps
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-settlement
+    parameters:
+      context: settlement
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-admin
+    parameters:
+      context: admin
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-api
+    parameters:
+      context: api
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: spider
+    name: crawl-admin-api
+    parameters:
+      context: admin-api
+      maxDuration: 1
+      maxDepth: 3
+      maxChildren: 25
+      threadCount: 1
+      acceptCookies: false
+      processForm: false
+      postForm: false
+      logoutAvoidance: true
+      handleParameters: ignore_value
+      parseRobotsTxt: false
+      parseSitemapXml: false
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: baseline.html
+      reportTitle: Rudra local passive baseline
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: baseline.json
+      reportTitle: Rudra local passive baseline
+  - type: report
+    parameters:
+      template: sarif-json
+      reportDir: /zap/wrk
+      reportFile: baseline.sarif.json
+      reportTitle: Rudra local passive baseline

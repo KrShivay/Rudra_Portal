@@ -1,0 +1,257 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: Memory alerts respect thresholds and hold times
+    interval: 1m
+    input_series:
+      - series: 'bff_redis_used_memory_bytes{job="bff",instance="warning"}'
+        values: "81x11"
+      - series: 'bff_redis_maxmemory_bytes{job="bff",instance="warning"}'
+        values: "100x11"
+      - series: 'bff_redis_used_memory_bytes{job="bff",instance="critical"}'
+        values: "91x11"
+      - series: 'bff_redis_maxmemory_bytes{job="bff",instance="critical"}'
+        values: "100x11"
+      - series: 'bff_redis_used_memory_bytes{job="bff",instance="unlimited"}'
+        values: "100x11"
+      - series: 'bff_redis_maxmemory_bytes{job="bff",instance="unlimited"}'
+        values: "0x11"
+      - series: 'process_resident_memory_bytes{job="bff",instance="a"}'
+        values: "920000000x11"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RedisMemoryHigh
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: RedisMemoryHigh
+        exp_alerts:
+          - exp_labels: { job: bff, instance: warning, severity: warning }
+            exp_annotations: { summary: Redis memory exceeds 80% of maxmemory }
+          - exp_labels: { job: bff, instance: critical, severity: critical }
+            exp_annotations: { summary: Redis memory exceeds 90% of maxmemory }
+      - eval_time: 9m
+        alertname: BffMemoryHigh
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: BffMemoryHigh
+        exp_alerts:
+          - exp_labels: { job: bff, instance: a, severity: warning }
+            exp_annotations: { summary: BFF RSS exceeds 85% of the default 1 GiB limit }
+
+  - name: API error ratio and latency use the right routes and thresholds
+    interval: 1m
+    input_series:
+      - series: 'bff_http_requests_total{job="bff",status_class="2xx"}'
+        values: "0+97x8"
+      - series: 'bff_http_requests_total{job="bff",status_class="5xx"}'
+        values: "0+3x8"
+      - series: 'admin_http_requests_total{job="admin-api",status_class="2xx"}'
+        values: "0+199x8"
+      - series: 'admin_http_requests_total{job="admin-api",status_class="5xx"}'
+        values: "0+1x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/v1/transactions",le="0.3"}'
+        values: "0+5x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/v1/transactions",le="0.5"}'
+        values: "0+10x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/v1/transactions",le="+Inf"}'
+        values: "0+10x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/transactions",le="0.8"}'
+        values: "0+5x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/transactions",le="1"}'
+        values: "0+10x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/transactions",le="+Inf"}'
+        values: "0+10x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/credit/requests",le="0.3"}'
+        values: "0x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/credit/requests",le="0.8"}'
+        values: "0+10x8"
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/credit/requests",le="+Inf"}'
+        values: "0+10x8"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ApiErrorRateHigh
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ApiErrorRateHigh
+        exp_alerts:
+          - exp_labels: { job: bff, severity: warning }
+            exp_annotations: { summary: HTTP 5xx rate above 1% }
+      - eval_time: 6m
+        alertname: BffRequestLatencyHigh
+        exp_alerts:
+          - exp_labels: { method: GET, route: /v1/transactions, severity: warning }
+            exp_annotations: { summary: BFF request p95 above 300 ms }
+      - eval_time: 6m
+        alertname: MoneyCreateLatencyHigh
+        exp_alerts:
+          - exp_labels: { route: /v1/transactions, severity: warning }
+            exp_annotations: { summary: Money create p95 above 800 ms }
+
+  - name: SSE drops below half of the peak and circuits open
+    interval: 1m
+    input_series:
+      - series: 'bff_sse_connections{job="bff",instance="a"}'
+        values: "100 100 50 50 49 49 49"
+      - series: 'bff_core_breaker_open{job="worker",key="recharge"}'
+        values: "0 1 1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SseConnectionsDropped
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: SseConnectionsDropped
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              { summary: SSE connections fell by more than 50% from the 15-minute peak }
+      - eval_time: 2m
+        alertname: CoreCircuitOpen
+        exp_alerts:
+          - exp_labels: { key: recharge, severity: warning }
+            exp_annotations: { summary: Core circuit breaker is open }
+
+  - name: Queue health and Postgres and Redis pressure
+    interval: 1m
+    input_series:
+      - series: 'bff_worker_queue_jobs{job="worker",queue="txn-status",state="waiting"}'
+        values: "101x6"
+      - series: 'bff_worker_queue_jobs{job="worker",queue="txn-maintenance",state="delayed"}'
+        values: "500x6"
+      - series: 'bff_worker_job_failures_total{job="worker",queue="txn-status"}'
+        values: "0 0 1 1 1 1 1"
+      - series: 'bff_postgres_pool_connections{job="bff",instance="a",state="waiting"}'
+        values: "0 1 1 1 0 0 0"
+      - series: 'bff_redis_command_errors_total{job="bff",role="app"}'
+        values: "0 0 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: QueueBacklogHigh
+        exp_alerts:
+          - exp_labels: { queue: txn-status, severity: warning }
+            exp_annotations: { summary: BullMQ queue has more than 100 runnable or paused jobs }
+      - eval_time: 3m
+        alertname: WorkerJobsFailed
+        exp_alerts:
+          - exp_labels: { queue: txn-status, severity: warning }
+            exp_annotations: { summary: BullMQ job attempts failed in the last 5 minutes }
+      - eval_time: 2m
+        alertname: PostgresPoolWaiting
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: PostgresPoolWaiting
+        exp_alerts:
+          - exp_labels: { job: bff, instance: a, severity: warning }
+            exp_annotations:
+              { summary: Postgres.js work has exceeded pool connection capacity for 2 minutes }
+      - eval_time: 3m
+        alertname: RedisCommandErrors
+        exp_alerts:
+          - exp_labels: { job: bff, role: app, severity: warning }
+            exp_annotations: { summary: Redis commands failed in the last 5 minutes }
+
+  - name: Backup and cert fire after strict time thresholds
+    interval: 1m
+    input_series:
+      - series: 'rd_backup_last_success_timestamp_seconds{instance="local"}'
+        values: "0x1561"
+      - series: 'probe_ssl_earliest_cert_expiry{instance="portal"}'
+        values: "1209600x1"
+    alert_rule_test:
+      - eval_time: 26h
+        alertname: BackupTooOld
+        exp_alerts: []
+      - eval_time: 26h1m
+        alertname: BackupTooOld
+        exp_alerts:
+          - exp_labels: { instance: local, severity: warning }
+            exp_annotations: { summary: Last successful backup is older than 26 hours }
+      - eval_time: 0m
+        alertname: CertificateExpiring
+        exp_alerts: []
+      - eval_time: 1m
+        alertname: CertificateExpiring
+        exp_alerts:
+          - exp_labels: { instance: portal, severity: warning }
+            exp_annotations: { summary: TLS certificate expires in less than 14 days }
+
+  - name: Security alerts aggregate replicas and select the relevant categories
+    interval: 1m
+    input_series:
+      - series: 'bff_security_events_total{job="bff",instance="a",category="auth_denied",outcome="denied"}'
+        values: "0 0 0 120 240 360 480"
+      - series: 'bff_security_events_total{job="bff",instance="a",category="lockout",outcome="denied"}'
+        values: "0 0 0 6 6 6 6"
+      - series: 'bff_security_events_total{job="bff",instance="b",category="lockout",outcome="denied"}'
+        values: "0 0 0 6 6 6 6"
+      - series: 'admin_security_events_total{job="admin-api",category="auth_denied",outcome="denied"}'
+        values: "0 0 0 11 11 11 11"
+      - series: 'admin_security_events_total{job="admin-api",category="privileged_change",outcome="success"}'
+        values: "0 0 0 3 3 3 3"
+      - series: 'admin_security_events_total{job="admin-api",category="credential_reset",outcome="success"}'
+        values: "0 0 0 3 3 3 3"
+      - series: 'bff_security_events_total{job="bff",category="integrity_failure",outcome="failure"}'
+        values: "0 0 0 1 1 1 1"
+      - series: 'admin_security_events_total{job="admin-api",category="integrity_failure",outcome="failure"}'
+        values: "0 0 0 1 1 1 1"
+      - series: 'bff_security_events_total{job="worker",category="audit_write_failed",outcome="failure"}'
+        values: "0 0 0 1 1 1 1"
+      - series: 'admin_security_events_total{job="admin-api",category="audit_write_failed",outcome="failure"}'
+        values: "0 0 0 1 1 1 1"
+      - series: 'admin_security_events_total{job="admin-api",category="weak_password",outcome="denied"}'
+        values: "0+100x6"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: AgentAuthFailureSpike
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LockoutSpike
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: StaffAuthFailures
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: PrivilegedChangeBurst
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: IntegrityFailure
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: AuditWriteFailed
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: AgentAuthFailureSpike
+        exp_alerts:
+          - exp_labels: { job: bff, severity: warning }
+            exp_annotations:
+              { summary: Agent authentication denials exceeded one per second over 5 minutes }
+      - eval_time: 6m
+        alertname: LockoutSpike
+        exp_alerts:
+          - exp_labels: { job: bff, severity: warning }
+            exp_annotations: { summary: More than 10 lockout events in 15 minutes }
+      - eval_time: 6m
+        alertname: StaffAuthFailures
+        exp_alerts:
+          - exp_labels: { job: admin-api, severity: warning }
+            exp_annotations: { summary: More than 10 staff authentication denials in 15 minutes }
+      - eval_time: 6m
+        alertname: PrivilegedChangeBurst
+        exp_alerts:
+          - exp_labels: { job: admin-api, severity: warning }
+            exp_annotations:
+              { summary: More than 5 staff privilege changes or credential resets in 10 minutes }
+      - eval_time: 6m
+        alertname: IntegrityFailure
+        exp_alerts:
+          - exp_labels: { job: admin-api, severity: critical }
+            exp_annotations: { summary: A security integrity check failed in the last 5 minutes }
+          - exp_labels: { job: bff, severity: critical }
+            exp_annotations: { summary: A security integrity check failed in the last 5 minutes }
+      - eval_time: 6m
+        alertname: AuditWriteFailed
+        exp_alerts:
+          - exp_labels: { job: admin-api, severity: critical }
+            exp_annotations: { summary: An audit insert failed in the last 5 minutes }
+          - exp_labels: { job: worker, severity: critical }
+            exp_annotations: { summary: An audit insert failed in the last 5 minutes }

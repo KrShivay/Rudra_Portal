@@ -1,0 +1,214 @@
+import Fastify, { type FastifyBaseLogger } from "fastify";
+import { requestId } from "@rd/server-kit/request-id";
+import swagger from "@fastify/swagger";
+import {
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
+import { z } from "zod";
+import { createAgentRepository } from "./modules/agents/repository.js";
+import {
+  createAgentKycClient,
+  registerAgentKycRoutes,
+  type CoreKyc,
+} from "./modules/agents/kyc.js";
+import { registerAgentRoutes } from "./modules/agents/routes.js";
+import { createAgentService } from "./modules/agents/service.js";
+import { createAuthRepository } from "./modules/auth/repository.js";
+import { registerAuthRoutes } from "./modules/auth/routes.js";
+import { createAuthService } from "./modules/auth/service.js";
+import { registerBootstrapRoute } from "./modules/bootstrap/routes.js";
+import { createContentRepository } from "./modules/content/repository.js";
+import { registerContentRoutes } from "./modules/content/routes.js";
+import { createContentService } from "./modules/content/service.js";
+import { createCreditRepository } from "./modules/credit/repository.js";
+import { registerCreditRoutes } from "./modules/credit/routes.js";
+import { createDownloadRepository } from "./modules/downloads/repository.js";
+import { registerDownloadRoutes } from "./modules/downloads/routes.js";
+import { createIibfRepository } from "./modules/iibf/repository.js";
+import { registerIibfRoutes } from "./modules/iibf/routes.js";
+import { createIncidentRepository } from "./modules/incidents/repository.js";
+import { registerIncidentRoutes } from "./modules/incidents/routes.js";
+import { createIncidentService } from "./modules/incidents/service.js";
+import { createSupportRepository } from "./modules/support/repository.js";
+import { registerSupportRoutes } from "./modules/support/routes.js";
+import { createUserRepository } from "./modules/users/repository.js";
+import { registerUserRoutes } from "./modules/users/routes.js";
+import { createUserService } from "./modules/users/service.js";
+import { createCoreReviews, type CoreReviews } from "./modules/kyc/core.js";
+import { registerKycRoutes } from "./modules/kyc/routes.js";
+import { createCoreTransport } from "./platform/core.js";
+import type { Config } from "./platform/config.js";
+import type { Database } from "./platform/db.js";
+import { banners, notices } from "./platform/db-schema.js";
+import { ApplicationError, mapError, problemSchema } from "./platform/errors.js";
+import { createSealer, SealedIntegrityError } from "./platform/sealed.js";
+import { appendAudit, auditContext } from "./platform/audit.js";
+import { createLogger, createRequestLogController } from "./platform/logger.js";
+import { registerMetrics } from "./platform/metrics.js";
+import {
+  bootstrapPath,
+  registerResponseSecurityHeaders,
+  registerSecurity,
+} from "./platform/security.js";
+import { createSessionStore, sessionCookie } from "./platform/session.js";
+
+export async function buildApp(
+  config: Config,
+  {
+    database,
+    redis,
+    core,
+    coreReviews,
+    logDestination,
+  }: {
+    database: Database;
+    redis: Redis;
+    core?: CoreKyc;
+    coreReviews?: CoreReviews;
+    logDestination?: Parameters<typeof createLogger>[1];
+  },
+) {
+  const logger = createLogger(config, logDestination);
+  const app = Fastify({
+    // The loopback nginx edge replaces X-Forwarded-For with the client address.
+    trustProxy: (address, hop) =>
+      hop === 0 && ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(address),
+    loggerInstance: logger as FastifyBaseLogger,
+    logController: createRequestLogController(),
+    requestIdHeader: false,
+    genReqId: requestId,
+    requestTimeout: 30_000,
+    bodyLimit: 16_384,
+    exposeHeadRoutes: false,
+  });
+  app.addHook("onClose", logger.closeLogFile);
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.decorateRequest("staff", null);
+  app.addHook("onRequest", async (_request, reply) => {
+    reply.header("X-Request-ID", reply.request.id);
+  });
+  registerResponseSecurityHeaders(app);
+  app.addHook("onError", async (request, _reply, error) => {
+    if (error instanceof SealedIntegrityError)
+      await appendAudit(
+        database.db,
+        auditContext(request, request.staff?.user),
+        "data.unseal_failed",
+      );
+  });
+  app.setErrorHandler((error, request, reply) => {
+    const problem = mapError(error, request.id);
+    if (problem.status === 503) reply.header("Retry-After", "1");
+    // Driver messages can contain query values and connection credentials.
+    if (problem.status >= 500) request.log.error({ code: problem.code }, "Request failed");
+    void reply.code(problem.status).type("application/problem+json").send(problem);
+  });
+  app.setNotFoundHandler(() => {
+    throw new ApplicationError(404, "NOT_FOUND", "Not Found");
+  });
+  await app.register(swagger, {
+    openapi: {
+      openapi: "3.0.3",
+      info: { title: "Back-office API", version: "0.1.0" },
+      components: {
+        securitySchemes: {
+          staffSession: { type: "apiKey", in: "cookie", name: sessionCookie },
+          bootstrapToken: { type: "http", scheme: "bearer" },
+        },
+      },
+      security: [{ staffSession: [] }],
+    },
+    transform: jsonSchemaTransform,
+    transformObject: (document) => {
+      if (!("openapiObject" in document)) return document.swaggerObject;
+      const { openapiObject } = document;
+      for (const [url, path] of Object.entries(openapiObject.paths ?? {})) {
+        for (const method of ["get", "post", "patch", "put", "delete"] as const) {
+          const operation = path?.[method];
+          if (!operation) continue;
+          if (url === "/v1/login" || !url.startsWith("/v1/")) operation.security = [];
+          if (method !== "get" && url !== bootstrapPath) {
+            operation.parameters ??= [];
+            operation.parameters.push({
+              name: "X-Requested-With",
+              in: "header",
+              required: true,
+              schema: { type: "string", enum: ["admin"] },
+            });
+          }
+          for (const [status, response] of Object.entries(operation.responses ?? {})) {
+            if (
+              Number(status) >= 400 &&
+              "content" in response &&
+              response.content?.["application/json"]
+            ) {
+              response.content["application/problem+json"] = response.content["application/json"];
+              delete response.content["application/json"];
+            }
+          }
+        }
+      }
+      return openapiObject;
+    },
+  });
+  await registerSecurity(app, config, redis);
+  registerMetrics(app);
+  const typed = app.withTypeProvider<ZodTypeProvider>();
+  const healthy = z.object({ status: z.literal("ok") });
+  typed.get("/healthz", { schema: { response: { 200: healthy } } }, async () => ({
+    status: "ok" as const,
+  }));
+  typed.get("/readyz", { schema: { response: { 200: healthy, 503: problemSchema } } }, async () => {
+    const checks = await Promise.allSettled([database.ping(), redis.ping()]);
+    if (checks.some((check) => check.status === "rejected"))
+      throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+    return { status: "ok" as const };
+  });
+  const { db } = database;
+  const sealer = createSealer(config);
+  if (config.ADMIN_BOOTSTRAP_TOKEN) registerBootstrapRoute(app, db, config.ADMIN_BOOTSTRAP_TOKEN);
+  const auth = createAuthService(
+    createAuthRepository(db),
+    createSessionStore(redis, config),
+    config.KYC_WEB_ORIGIN,
+  );
+  await app.register(
+    async (api) => {
+      // Authorize before returning validation details from protected routes.
+      api.addHook("onRoute", (route) => {
+        if (route.preHandler) route.attachValidation = true;
+      });
+      registerAuthRoutes(api, auth, redis);
+      registerUserRoutes(api, createUserService(createUserRepository(db), config), auth);
+      registerAgentRoutes(api, createAgentService(createAgentRepository(db), config), auth);
+      const transport = createCoreTransport(config);
+      api.addHook("onClose", transport.close);
+      registerAgentKycRoutes(api, { db, core: core ?? createAgentKycClient(transport) }, auth);
+      registerKycRoutes(api, db, coreReviews ?? createCoreReviews(transport), auth);
+      registerCreditRoutes(api, createCreditRepository(db, sealer), auth, redis);
+      registerDownloadRoutes(api, createDownloadRepository(db), auth);
+      registerSupportRoutes(api, createSupportRepository(db, sealer), auth);
+      registerIibfRoutes(api, createIibfRepository(db), auth);
+      registerContentRoutes(
+        api,
+        "banners",
+        createContentService(createContentRepository(db, banners)),
+        auth,
+      );
+      registerContentRoutes(
+        api,
+        "notices",
+        createContentService(createContentRepository(db, notices)),
+        auth,
+      );
+      registerIncidentRoutes(api, createIncidentService(createIncidentRepository(db)), auth);
+    },
+    { prefix: "/v1" },
+  );
+  return app;
+}

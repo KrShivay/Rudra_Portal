@@ -1,0 +1,55 @@
+import type { FastifyInstance } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { problemSchema } from "../../platform/errors.js";
+import { auditContext } from "../../platform/audit.js";
+import { authenticatedErrors, idParams, targetErrors } from "../../platform/schemas.js";
+import type { AuthService } from "../auth/routes.js";
+import type { createSupportRepository } from "./repository.js";
+import { statusInput, ticketFilters, ticketPage, ticketView } from "./schemas.js";
+
+export function registerSupportRoutes(
+  app: FastifyInstance,
+  repository: ReturnType<typeof createSupportRepository>,
+  auth: Pick<AuthService, "requireRole">,
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const read = auth.requireRole("manager", "officer", "support");
+  const act = auth.requireRole("manager", "support");
+
+  api.get(
+    "/support/tickets",
+    {
+      preHandler: read,
+      schema: {
+        querystring: ticketFilters,
+        response: { 200: ticketPage, ...authenticatedErrors, 422: problemSchema },
+      },
+    },
+    async (request) => repository.list(request.query),
+  );
+  api.get(
+    "/support/tickets/:id",
+    {
+      preHandler: read,
+      schema: { params: idParams, response: { 200: ticketView, ...targetErrors } },
+    },
+    async (request) => repository.get(request.params.id),
+  );
+  api.post(
+    "/support/tickets/:id/status",
+    {
+      preHandler: act,
+      schema: {
+        params: idParams,
+        body: statusInput,
+        response: { 200: ticketView, ...targetErrors, 409: problemSchema },
+      },
+    },
+    async (request) =>
+      repository.update(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body,
+      ),
+  );
+}

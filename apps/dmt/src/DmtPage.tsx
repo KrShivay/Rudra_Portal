@@ -1,0 +1,615 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Alert, Box, TextField } from "@mui/material";
+import { useForm } from "react-hook-form";
+import { useGetDmtSenderQuery, useGetWalletQuery } from "@rd/api-client";
+import { InvoiceDialog, TodayHistory } from "@rd/history";
+import {
+  Button,
+  EmptyState,
+  Paper,
+  ServiceIcon,
+  ServicePaymentHeader,
+  SummaryCard,
+  Stack,
+  StepperForm,
+  Typography,
+  monoSx,
+  useRemainingSeconds,
+} from "@rd/ui";
+import { Beneficiaries } from "./Beneficiaries";
+import { DmtAccess } from "./DmtAccess";
+import { useDmtPayment } from "./DmtPayment";
+import { digitsOnly, isMobile, type Beneficiary, type Mode, type Quote, type Sender } from "./dmt";
+import { KycPanel } from "./KycPanel";
+import { maskedNumber, SenderCard } from "./SenderCard";
+import { SenderRegistration } from "./SenderRegistration";
+import { amountError, Transfer, TransferReview, useTransferQuote } from "./Transfer";
+import { TransferContext } from "./TransferContext";
+import { TransferPaymentStatus, pendingCooldownMessage } from "./TransferPaymentStatus";
+
+const stepLabels = ["Sender", "Beneficiary", "Amount", "Confirm"] as const;
+const pendingCooldownMs = 10 * 60_000;
+
+function TransferProgress({ step }: { step: number }) {
+  return (
+    <Stack
+      component="ol"
+      direction="row"
+      aria-label="Transfer progress"
+      useFlexGap
+      flexWrap="wrap"
+      sx={{ m: 0, p: 0, listStyle: "none", columnGap: { xs: 1, sm: 2 }, rowGap: 1 }}
+    >
+      {stepLabels.map((label, index) => (
+        <Stack
+          key={label}
+          component="li"
+          direction="row"
+          gap={0.75}
+          alignItems="center"
+          aria-current={index === step ? "step" : undefined}
+          sx={{
+            color: index <= step ? "text.primary" : "text.secondary",
+            fontSize: 13,
+            fontWeight: index === step ? 700 : 500,
+          }}
+        >
+          <Box
+            component="span"
+            aria-hidden="true"
+            sx={{
+              display: "grid",
+              placeItems: "center",
+              width: 24,
+              height: 24,
+              borderRadius: "50%",
+              border: 1,
+              borderColor: index === step ? "primary.main" : "divider",
+              bgcolor: index < step ? "var(--rd-fx-brand-soft)" : "background.paper",
+              color: index <= step ? "var(--rd-fx-brand-text)" : "text.secondary",
+              boxShadow: index === step ? "var(--rd-fx-ring)" : undefined,
+            }}
+          >
+            {index < step ? "✓" : index + 1}
+          </Box>
+          {label}
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+function useTransferShortcuts() {
+  const scope = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        (event.key !== "Enter" && event.key !== "Escape")
+      )
+        return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      const target = event.target instanceof Element ? event.target : document.activeElement;
+      if (target && target !== document.body && !scope.current?.contains(target)) return;
+      if (
+        target?.closest(
+          'textarea, select, [contenteditable="true"], [aria-expanded="true"][role="combobox"]',
+        )
+      )
+        return;
+      const action = scope.current?.querySelector<HTMLButtonElement>(
+        `button[aria-keyshortcuts="${event.key}"]:not(:disabled)`,
+      );
+      if (event.key === "Enter") {
+        if (
+          target?.closest(
+            'button, a, [role="button"], [role="option"], input[type="radio"], [role="combobox"]',
+          )
+        )
+          return;
+        const form = target?.closest("form");
+        if (form && !form.contains(action ?? null)) return;
+      }
+      if (action) {
+        event.preventDefault();
+        action.click();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+  return scope;
+}
+
+type TransferFields = { mobile: string; beneficiaryId: string; amount: string; mode: Mode };
+
+function MoneyTransfer({
+  cooldowns,
+  onPending,
+}: {
+  cooldowns: Record<string, number>;
+  onPending: (id: string) => void;
+}) {
+  const shortcutScope = useTransferShortcuts();
+  const [step, setStep] = useState(0);
+  const [mobile, setMobile] = useState<string>();
+  const [updated, setUpdated] = useState<Sender>();
+  const [kyc, setKyc] = useState(false);
+  const [beneficiary, setBeneficiary] = useState<Beneficiary>();
+  const [accounts, setAccounts] = useState<Record<string, string>>({});
+  const [reviewQuote, setReviewQuote] = useState<Quote>();
+  const [expiredRef, setExpiredRef] = useState<string>();
+  const form = useForm<TransferFields>({
+    defaultValues: { mobile: "", beneficiaryId: "", amount: "", mode: "imps" },
+  });
+  const {
+    formState: { errors },
+    register,
+    clearErrors,
+    reset,
+    setValue,
+    trigger,
+    watch,
+  } = form;
+  const input = watch("mobile");
+  const amount = watch("amount");
+  const mode = watch("mode");
+  const lookup = useGetDmtSenderQuery(
+    { body: { mobile: mobile ?? "" } },
+    {
+      skip: !mobile,
+      refetchOnMountOrArgChange: true,
+    },
+  );
+  const sender = updated ?? lookup.currentData;
+  const active = sender?.status === "active";
+  const notFound = (lookup.error as { status?: unknown } | undefined)?.status === 404;
+  const wallet = useGetWalletQuery(undefined);
+  const balance = wallet.currentData?.available;
+  const available = Math.min(sender?.limits.available ?? 0, balance ?? Infinity);
+  const pricing = useTransferQuote(step === 2, sender, amount, mode, balance);
+  const payment = useDmtPayment(refetchSender);
+  const quote = pricing.quote;
+  const expired = Boolean(quote && expiredRef === quote.quoteRef);
+  const blocked = payment.money.pending || payment.money.dialogProps.open;
+  const coolingDown = useRemainingSeconds(cooldowns[beneficiary?.id ?? ""] ?? 0) > 0;
+  const cooldownRecorded = useRef<ReturnType<typeof useDmtPayment>["attempt"]>();
+  const { attempt, outcome } = payment;
+  useEffect(() => {
+    const id = attempt?.details.beneficiaryId;
+    if (outcome === "pending" && typeof id === "string" && cooldownRecorded.current !== attempt) {
+      cooldownRecorded.current = attempt;
+      onPending(id);
+    }
+  }, [attempt, outcome, onPending]);
+
+  useEffect(() => {
+    if (!quote) return;
+    const timeout = setTimeout(
+      () => setExpiredRef(quote.quoteRef),
+      Math.max(0, Date.parse(quote.expiresAt) - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [quote]);
+
+  register("mobile", {
+    validate: (value) =>
+      isMobile(value) || "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
+  });
+  register("beneficiaryId", { required: "Select a beneficiary to continue." });
+  register("amount", {
+    validate: (value) => amountError(value, sender?.limits.available ?? 0, balance) ?? true,
+  });
+  register("mode", { validate: (value) => value === "imps" || value === "neft" });
+
+  function refetchSender() {
+    if (mobile)
+      void lookup.refetch().then(({ data }) => {
+        if (data) setUpdated((current) => (current?.mobile === data.mobile ? data : current));
+      });
+  }
+
+  function clearSender() {
+    setMobile(undefined);
+    setUpdated(undefined);
+    setKyc(false);
+    setBeneficiary(undefined);
+    setAccounts({});
+    setReviewQuote(undefined);
+    pricing.refresh();
+    reset({ mobile: "", beneficiaryId: "", amount: "", mode: "imps" });
+  }
+
+  function newTransaction() {
+    payment.reset();
+    clearSender();
+    setStep(0);
+  }
+
+  async function findSender(event: FormEvent) {
+    event.preventDefault();
+    if (await trigger(["mobile"])) setMobile(input);
+  }
+
+  function onSelect(item: Beneficiary | undefined) {
+    setBeneficiary(item);
+    setValue("beneficiaryId", item?.id ?? "");
+    clearErrors("beneficiaryId");
+  }
+
+  async function validateAmount() {
+    if (coolingDown || !(await trigger(["amount", "mode"])) || !quote) return false;
+    if (Date.parse(quote.expiresAt) <= Date.now()) {
+      setExpiredRef(quote.quoteRef);
+      return false;
+    }
+    setReviewQuote(quote);
+    return true;
+  }
+
+  function confirm() {
+    if (payment.outcome) {
+      if (payment.outcome === "pending" && payment.result) payment.checkStatus();
+      else payment.showResult();
+      return;
+    }
+    if (!sender || !beneficiary || !reviewQuote) return;
+    if (payment.attempt) {
+      payment.start(payment.attempt);
+      return;
+    }
+    if (coolingDown) return;
+    if (Date.parse(reviewQuote.expiresAt) <= Date.now()) {
+      setExpiredRef(reviewQuote.quoteRef);
+      setStep(2);
+      return;
+    }
+    payment.start({
+      service: "bc",
+      amount: reviewQuote.total,
+      details: {
+        kind: "transfer",
+        senderMobile: sender.mobile,
+        beneficiaryId: beneficiary.id,
+        mode,
+        quoteRef: reviewQuote.quoteRef,
+      },
+    });
+  }
+
+  function afterRegistration(value: Sender) {
+    setUpdated(value);
+    setKyc(value.kyc === "none");
+  }
+
+  const changeMobile = mobile && (
+    <Button onClick={clearSender} sx={{ alignSelf: { sm: "flex-start" } }}>
+      Change mobile number
+    </Button>
+  );
+  const senderContent = !mobile ? (
+    <Stack
+      component="form"
+      onSubmit={(event) => void findSender(event)}
+      noValidate
+      direction="column"
+      spacing={2}
+      alignItems={{ sm: "flex-start" }}
+    >
+      <TextField
+        label="Customer mobile number"
+        value={input}
+        onChange={(event) => {
+          setValue("mobile", digitsOnly(event.target.value, 10));
+          clearErrors("mobile");
+        }}
+        error={Boolean(errors.mobile)}
+        helperText={errors.mobile?.message ?? "The customer sending the money"}
+        inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 10 }}
+        fullWidth
+      />
+      <Button aria-keyshortcuts="Enter" type="submit" variant="contained" sx={{ minHeight: 56 }}>
+        Look up
+      </Button>
+    </Stack>
+  ) : active ? (
+    kyc ? (
+      <>
+        <KycPanel mobile={mobile} onVerified={afterRegistration} />
+        <Button
+          aria-keyshortcuts="Escape"
+          onClick={() => setKyc(false)}
+          sx={{ alignSelf: { sm: "flex-start" } }}
+        >
+          Back to sender
+        </Button>
+      </>
+    ) : (
+      <>
+        <SenderCard sender={sender} />
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+          {changeMobile}
+          {sender.kyc === "none" && (
+            <Button onClick={() => setKyc(true)}>Complete Aadhaar KYC</Button>
+          )}
+        </Stack>
+      </>
+    )
+  ) : notFound || sender?.status === "otp_pending" ? (
+    <>
+      <SenderRegistration key={mobile} mobile={mobile} onActive={afterRegistration} />
+      {changeMobile}
+    </>
+  ) : lookup.isFetching ? (
+    <Typography role="status">Looking up sender…</Typography>
+  ) : (
+    <>
+      <EmptyState title="Sender unavailable">
+        <Button variant="outlined" onClick={() => void lookup.refetch()}>
+          Retry
+        </Button>
+      </EmptyState>
+      {changeMobile}
+    </>
+  );
+
+  const lockedReview = step === 3 && Boolean(payment.attempt);
+  const fullAccount = beneficiary && (beneficiary.accountNumber ?? accounts[beneficiary.id]);
+  const contextQuote =
+    step === 3 && !payment.outcome && !expired
+      ? reviewQuote
+      : step === 2 && !expired
+        ? quote
+        : undefined;
+  return (
+    <Box
+      ref={shortcutScope}
+      sx={{
+        display: "grid",
+        gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 7fr) minmax(0, 5fr)" },
+        gap: 2,
+        alignItems: "start",
+      }}
+    >
+      <Paper
+        variant="outlined"
+        sx={{
+          p: { xs: 0, sm: 3 },
+          borderWidth: { xs: 0, sm: 1 },
+          bgcolor: { xs: "transparent", sm: "background.paper" },
+          minWidth: 0,
+          borderRadius: "var(--rd-fx-radius-card)",
+        }}
+      >
+        <StepperForm
+          activeStep={step}
+          onStepChange={setStep}
+          onSubmit={confirm}
+          submitLabel="Continue to TPIN"
+          nextLabel={step === 2 ? "Review and confirm →" : "Next"}
+          busy={blocked}
+          hideActions={(step === 0 && (!active || kyc)) || lockedReview}
+          progress={<TransferProgress step={step} />}
+          keyboardShortcuts
+          actionHint={
+            step === 2 && (
+              <Typography variant="caption" color="text.secondary" sx={{ mr: "auto" }}>
+                <kbd>Esc</kbd> back · <kbd>Enter</kbd> continue
+              </Typography>
+            )
+          }
+          completedSteps={
+            sender &&
+            step > 0 && (
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" },
+                  gap: 1.25,
+                }}
+              >
+                <SummaryCard
+                  title="Sender"
+                  name={sender.name}
+                  initials={sender.name
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((name) => name[0])
+                    .join("")
+                    .toUpperCase()}
+                  detail={
+                    <Box component="span" sx={monoSx}>
+                      {maskedNumber(sender.mobile)}
+                    </Box>
+                  }
+                  verified={sender.kyc === "verified"}
+                  verifiedLabel="KYC verified"
+                  onChange={() => setStep(0)}
+                  changeDisabled={lockedReview || blocked}
+                />
+                {step > 1 && beneficiary && (
+                  <SummaryCard
+                    title="Beneficiary"
+                    name={beneficiary.verifiedName || beneficiary.name}
+                    avatar={<ServiceIcon name="settlement" />}
+                    detail={
+                      <Box component="span" sx={monoSx}>
+                        {beneficiary.bankName} · {maskedNumber(beneficiary.accountMasked)} ·{" "}
+                        {beneficiary.ifsc} · {beneficiary.verified ? "Verified" : "Not verified"}
+                      </Box>
+                    }
+                    verified={beneficiary.verified}
+                    verifiedLabel="Name matched by bank"
+                    onChange={() => setStep(1)}
+                    changeDisabled={lockedReview || blocked}
+                  />
+                )}
+              </Box>
+            )
+          }
+          steps={[
+            {
+              label: stepLabels[0],
+              content: senderContent,
+              validate: async () => Boolean((await trigger(["mobile"])) && active),
+            },
+            {
+              label: stepLabels[1],
+              content: sender && (
+                <Beneficiaries
+                  sender={sender}
+                  selectedId={beneficiary?.id}
+                  onSelect={onSelect}
+                  onSenderChanged={refetchSender}
+                  accounts={accounts}
+                  onAccountAdded={(id, account) =>
+                    setAccounts((previous) => ({ ...previous, [id]: account }))
+                  }
+                  error={errors.beneficiaryId?.message}
+                />
+              ),
+              validate: () => trigger(["beneficiaryId"]),
+            },
+            {
+              label: stepLabels[2],
+              content: (
+                <>
+                  {coolingDown && <Alert severity="warning">{pendingCooldownMessage}</Alert>}
+                  <Transfer
+                    amount={amount}
+                    mode={mode}
+                    error={errors.amount?.message}
+                    available={available}
+                    balance={balance}
+                    pricing={pricing}
+                    expired={expired}
+                    onAmount={(value) => {
+                      setValue("amount", value);
+                      clearErrors("amount");
+                    }}
+                    onMode={(value) => setValue("mode", value)}
+                  />
+                </>
+              ),
+              validate: validateAmount,
+            },
+            {
+              label: stepLabels[3],
+              content: reviewQuote && <TransferReview mode={mode} quote={reviewQuote} />,
+            },
+          ]}
+        />
+        {payment.unknownSubmission && (
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            The transfer status is unknown and no transaction ID was returned. Retry the same
+            transfer with a fresh TPIN, or check Transfer history before starting another transfer.
+          </Alert>
+        )}
+        {lockedReview && coolingDown && !payment.resultOpen && !payment.invoiceId && (
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            {pendingCooldownMessage}
+          </Alert>
+        )}
+        {lockedReview && (
+          <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 2 }}>
+            {payment.quoteInvalid && (
+              <Button
+                onClick={() => {
+                  payment.reset();
+                  pricing.refresh();
+                  setStep(2);
+                }}
+              >
+                Get new fee
+              </Button>
+            )}
+            <Button
+              variant="contained"
+              aria-keyshortcuts="Enter"
+              disabled={blocked}
+              onClick={confirm}
+            >
+              {payment.outcome === "pending" && payment.result
+                ? "Check status"
+                : payment.outcome
+                  ? "View result"
+                  : "Retry transfer"}
+            </Button>
+          </Stack>
+        )}
+        {sender && beneficiary && reviewQuote && (
+          <TransferPaymentStatus
+            payment={payment}
+            quote={reviewQuote}
+            sender={sender}
+            beneficiary={beneficiary}
+            mode={mode}
+            coolingDown={coolingDown}
+            onNew={newTransaction}
+          />
+        )}
+      </Paper>
+      <TransferContext
+        balance={balance}
+        sender={active ? sender : undefined}
+        beneficiary={beneficiary}
+        account={fullAccount}
+        quote={contextQuote}
+      />
+    </Box>
+  );
+}
+
+export function HistoryRedirect() {
+  return <Navigate to="/dmt?tab=today" replace />;
+}
+
+export function Component() {
+  const [params, setParams] = useSearchParams();
+  const history = params.get("tab") === "today";
+  const transactionId = history ? params.get("transactionId") : null;
+  const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
+  return (
+    <DmtAccess>
+      <Stack spacing={2} sx={{ minWidth: 0 }}>
+        <ServicePaymentHeader
+          icon={<ServiceIcon name="transfer" />}
+          title="Money transfer"
+          description="Send to any bank account in India by IMPS or NEFT"
+          navigation={
+            <Button component={Link} to={history ? "/dmt" : "/dmt?tab=today"} variant="outlined">
+              {history ? "Back to transfer" : "Transfer history"}
+            </Button>
+          }
+        />
+        {history ? (
+          <>
+            <TodayHistory service="bc" />
+            {transactionId && (
+              <InvoiceDialog
+                service="bc"
+                id={transactionId}
+                onClose={() => setParams({ tab: "today" }, { replace: true })}
+              />
+            )}
+          </>
+        ) : (
+          <MoneyTransfer
+            cooldowns={cooldowns}
+            onPending={(id) =>
+              setCooldowns((previous) => ({ ...previous, [id]: Date.now() + pendingCooldownMs }))
+            }
+          />
+        )}
+      </Stack>
+    </DmtAccess>
+  );
+}

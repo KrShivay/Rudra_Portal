@@ -1,0 +1,52 @@
+import type { FastifyRequest } from "fastify";
+import {
+  CoreOutcomeUnknownError,
+  CoreProblemError,
+  CoreUnavailableError,
+} from "../../core/contract/client.js";
+import { paymentServiceCodes } from "../../core/contract/schemas.js";
+import { ApplicationError, problemSchema } from "../../platform/errors.js";
+import { sessionCookie } from "../../platform/session.js";
+import type { createFactorService } from "../auth/factors.js";
+
+export type ReportFactors = Pick<ReturnType<typeof createFactorService>, "current">;
+export const reportErrors = {
+  401: problemSchema,
+  403: problemSchema,
+  422: problemSchema,
+  429: problemSchema,
+  503: problemSchema,
+};
+export const reportUnavailable = () =>
+  new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+
+export async function requireReportAccess(request: FastifyRequest, factors: ReportFactors) {
+  const { session, profile } = await factors.current(request.cookies[sessionCookie], true);
+  const services = paymentServiceCodes.filter((code) =>
+    profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === code),
+  );
+  const traceparent = request.headers.traceparent;
+  return {
+    agentId: session.agentId,
+    services,
+    context: { requestId: request.id, ...(typeof traceparent === "string" ? { traceparent } : {}) },
+  };
+}
+
+export async function readCoreReport<T>(read: () => Promise<T>, missing?: string): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (missing && error instanceof CoreProblemError && error.status === 404)
+      throw new ApplicationError(404, "NOT_FOUND", missing);
+    if (error instanceof CoreProblemError && error.status === 422)
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid report filters or cursor");
+    if (
+      error instanceof CoreUnavailableError ||
+      error instanceof CoreOutcomeUnknownError ||
+      error instanceof CoreProblemError
+    )
+      throw reportUnavailable();
+    throw error;
+  }
+}

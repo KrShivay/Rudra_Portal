@@ -1,0 +1,86 @@
+import type { FastifyInstance } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { auditContext } from "../../platform/audit.js";
+import { problemSchema } from "../../platform/errors.js";
+import {
+  authenticatedErrors,
+  emailSchema,
+  grantsSchema,
+  idParams,
+  nameSchema,
+  roleSchema,
+  staffProfile,
+  targetErrors,
+} from "../../platform/schemas.js";
+import type { AuthService } from "../auth/routes.js";
+import type { createUserService } from "./service.js";
+
+export function registerUserRoutes(
+  app: FastifyInstance,
+  service: ReturnType<typeof createUserService>,
+  auth: AuthService,
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const preHandler = auth.requireRole("admin");
+  const date = z.iso.datetime().nullable();
+  const user = staffProfile.extend({ disabledAt: date, temporaryExpiresAt: date });
+  const serialize = (row: Awaited<ReturnType<typeof service.list>>[number]) => ({
+    ...row,
+    disabledAt: row.disabledAt?.toISOString() ?? null,
+    temporaryExpiresAt: row.temporaryExpiresAt?.toISOString() ?? null,
+  });
+  const fields = z.object({ name: nameSchema, role: roleSchema, grants: grantsSchema.optional() });
+
+  api.get(
+    "/users",
+    {
+      preHandler,
+      schema: { response: { 200: z.array(user), ...authenticatedErrors } },
+    },
+    async () => (await service.list()).map(serialize),
+  );
+
+  api.post(
+    "/users",
+    {
+      preHandler,
+      schema: {
+        body: fields.extend({ email: emailSchema }),
+        response: {
+          201: z.object({ user, temporaryPassword: z.string() }),
+          ...authenticatedErrors,
+          409: problemSchema,
+          422: problemSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.create(auditContext(request, request.staff!.user), request.body);
+      return reply.code(201).send({ ...result, user: serialize(result.user) });
+    },
+  );
+
+  api.patch(
+    "/users/:id",
+    {
+      preHandler,
+      schema: {
+        params: idParams,
+        body: fields
+          .extend({ disabled: z.boolean() })
+          .partial()
+          .refine((value) => Object.keys(value).length > 0),
+        response: { 200: user, ...targetErrors },
+      },
+    },
+    async (request) =>
+      serialize(
+        await service.update(
+          auditContext(request, request.staff!.user),
+          request.params.id,
+          request.body,
+        ),
+      ),
+  );
+}

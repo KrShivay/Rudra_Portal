@@ -1,0 +1,91 @@
+import {
+  createApi,
+  fetchBaseQuery,
+  type BaseQueryFn,
+  type FetchArgs,
+  type FetchBaseQueryError,
+  type FetchBaseQueryMeta,
+} from "@reduxjs/toolkit/query/react";
+
+export interface ClientOptions {
+  apiUrl: string;
+  onUnauthorized: () => void | boolean;
+}
+export const readResponseHeaders = (response: Response) => ({
+  retryAfter: response.headers.get("Retry-After"),
+  requestId: response.headers.get("X-Request-ID"),
+});
+function retryDelay(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  const milliseconds =
+    value.trim() && Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(milliseconds) ? Math.max(0, milliseconds) : undefined;
+}
+function wait(milliseconds: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve(false);
+      return;
+    }
+    const abort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve(true);
+    }, milliseconds);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
+const readOnlyPosts = new Set(["lookupRechargeNumber", "getDmtSender", "listDmtBeneficiaries"]);
+
+export const portalBaseQuery: BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  FetchBaseQueryError,
+  Record<never, never>,
+  FetchBaseQueryMeta
+> = async (args, api, options) => {
+  const settings = api.extra as ClientOptions;
+  const query = fetchBaseQuery({
+    baseUrl: settings.apiUrl,
+    credentials: "include",
+    prepareHeaders(headers) {
+      headers.set("X-Request-ID", crypto.randomUUID());
+      headers.set("X-Requested-With", "portal");
+      return headers;
+    },
+  });
+  let result = await query(args, api, options);
+  const method = typeof args === "string" ? "GET" : (args.method ?? "GET").toUpperCase();
+  if (result.error && [429, 503].includes(Number(result.error.status))) {
+    const delay = retryDelay(result.meta?.response?.headers.get("Retry-After") ?? null);
+    const safeRead =
+      method === "GET" ||
+      method === "HEAD" ||
+      (method === "POST" && api.type === "query" && readOnlyPosts.has(api.endpoint));
+    // One safe retry; long delays are left to the caller instead of retrying early.
+    if (safeRead && delay !== undefined && delay <= 60_000 && (await wait(delay, api.signal))) {
+      result = await query(args, api, options);
+    }
+  }
+  const errorData = result.error && "data" in result.error ? result.error.data : undefined;
+  const wrongCurrentPassword =
+    api.endpoint === "changePassword" &&
+    typeof errorData === "object" &&
+    errorData !== null &&
+    "code" in errorData &&
+    errorData.code === "INVALID_CREDENTIALS";
+  if (result.error?.status === 401 && !wrongCurrentPassword) {
+    if (settings.onUnauthorized() !== true) api.dispatch(emptyApi.util.resetApiState());
+  }
+  return result;
+};
+export const emptyApi = createApi({
+  reducerPath: "bffApi",
+  baseQuery: portalBaseQuery,
+  endpoints: () => ({}),
+});

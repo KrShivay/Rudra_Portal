@@ -1,0 +1,157 @@
+import { useState } from "react";
+import { useStore } from "react-redux";
+import { DialogActions, DialogContent, DialogTitle, MenuItem, TextField } from "@mui/material";
+import {
+  api,
+  createSubAgent,
+  useListSubAgentStatesQuery,
+  type createApiStore,
+  type SubAgent,
+} from "@rd/api-client";
+import { Alert, Button, Dialog, Stack } from "@rd/ui";
+import { SubagentTpin } from "./SubagentTpin";
+
+const fields = ["firstName", "lastName", "mobile", "address", "state", "pinCode"] as const;
+type Field = (typeof fields)[number];
+const labels: Record<Field, string> = {
+  firstName: "First name",
+  lastName: "Last name",
+  mobile: "Mobile number",
+  address: "Address",
+  state: "State",
+  pinCode: "PIN code",
+};
+
+function validate(values: Record<Field, string>) {
+  const errors: Partial<Record<Field, string>> = {};
+  for (const field of ["firstName", "lastName", "address", "state"] as const)
+    if (!values[field].trim()) errors[field] = "Required";
+  if (!/^[6-9]\d{9}$/.test(values.mobile.trim())) errors.mobile = "Enter a 10-digit mobile number";
+  if (!/^[1-9]\d{5}$/.test(values.pinCode.trim())) errors.pinCode = "Enter a 6-digit PIN code";
+  return errors;
+}
+
+// Core answers with a business rule; show it next to the field it is about.
+export function SubagentCreate({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (subAgent: SubAgent) => void;
+}) {
+  const store = useStore() as ReturnType<typeof createApiStore>;
+  const states = useListSubAgentStatesQuery();
+  const [values, setValues] = useState<Record<Field, string>>({
+    firstName: "",
+    lastName: "",
+    mobile: "",
+    address: "",
+    state: "",
+    pinCode: "",
+  });
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [step, setStep] = useState<"form" | "tpin">("form");
+  const [problem, setProblem] = useState<string>();
+
+  const body = () => ({
+    firstName: values.firstName.trim(),
+    lastName: values.lastName.trim(),
+    mobile: values.mobile.trim(),
+    address: values.address.trim(),
+    state: values.state,
+    pinCode: values.pinCode.trim(),
+  });
+
+  function review() {
+    const found = validate(values);
+    setErrors(found);
+    if (Object.keys(found).length) return;
+    setProblem(undefined);
+    setStep("tpin");
+  }
+
+  const set = (field: Field) => (event: { target: { value: string } }) => {
+    const value =
+      field === "mobile" || field === "pinCode"
+        ? event.target.value.replace(/\D/g, "")
+        : event.target.value;
+    setValues((previous) => ({ ...previous, [field]: value }));
+  };
+  const stateName = states.data?.items.find(({ code }) => code === values.state)?.name ?? "";
+
+  return (
+    <>
+      <Dialog
+        open={step === "form"}
+        onClose={onClose}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="subagent-create-title"
+      >
+        <DialogTitle id="subagent-create-title">Add sub-agent</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {problem && <Alert severity="error">{problem}</Alert>}
+            {states.isError && (
+              <Alert
+                severity="error"
+                action={<Button onClick={() => void states.refetch()}>Try again</Button>}
+              >
+                States could not load.
+              </Alert>
+            )}
+            {fields.map((field) => (
+              <TextField
+                key={field}
+                select={field === "state"}
+                size="small"
+                label={labels[field]}
+                value={values[field]}
+                onChange={set(field)}
+                error={Boolean(errors[field])}
+                helperText={errors[field]}
+                autoComplete="off"
+                inputProps={{
+                  maxLength: field === "mobile" ? 10 : field === "pinCode" ? 6 : 200,
+                  inputMode: field === "mobile" || field === "pinCode" ? "numeric" : undefined,
+                }}
+                disabled={field === "state" && !states.data}
+              >
+                {field === "state" &&
+                  states.data?.items.map(({ code, name }) => (
+                    <MenuItem key={code} value={code}>
+                      {name}
+                    </MenuItem>
+                  ))}
+              </TextField>
+            ))}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="contained" onClick={review}>
+            Continue to TPIN
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <SubagentTpin
+        open={step === "tpin"}
+        title="Confirm with TPIN"
+        summary={`Add ${values.firstName.trim()} ${values.lastName.trim()} (${stateName}) as a sub-agent`}
+        payload={JSON.stringify(body())}
+        send={(tpin, key) =>
+          store.dispatch(createSubAgent({ "idempotency-key": key, body: { ...body(), tpin } }))
+        }
+        onDone={(subAgent) => {
+          store.dispatch(api.util.invalidateTags([{ type: "SubAgent", id: "LIST" }]));
+          onCreated(subAgent);
+        }}
+        onCancel={() => setStep("form")}
+        onProblem={(message) => {
+          setProblem(message);
+          setStep("form");
+        }}
+      />
+    </>
+  );
+}

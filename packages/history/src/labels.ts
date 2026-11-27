@@ -1,0 +1,40 @@
+import { formatInr } from "@rd/ui";
+import type { ReportRow, ReportState } from "./reportColumns";
+
+export const amountLabel = (paise: number) => formatInr(paise / 100);
+
+export const statuses = {
+  success: { label: "Successful", color: "success" },
+  pending: { label: "Pending", color: "warning" },
+  failed: { label: "Failed", color: "error" },
+  reversed: { label: "Reversed", color: "default" },
+} as const satisfies Record<ReportState, { label: string; color: string }>;
+
+export const kindLabels = {
+  prepaid: "Prepaid",
+  postpaid: "Postpaid",
+  dth: "DTH",
+  transfer: "Money transfer",
+  verify: "Account verification",
+  payout: "Payout",
+  withdrawal: "Cash withdrawal",
+  balance: "Balance enquiry",
+  mini_statement: "Mini statement",
+  aadhaar_pay: "Aadhaar Pay",
+} satisfies Record<NonNullable<ReportRow["kind"]>, string>;
+
+export const modeLabels = {
+  neft: "NEFT",
+  rtgs: "RTGS",
+  imps: "IMPS",
+  cash: "Cash deposit",
+} satisfies Record<NonNullable<ReportRow["mode"]>, string>;
+
+export const fieldLabel = (name: string) =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]/g, " ")
+    .split(" ")
+    .map((word) => (word === word.toUpperCase() ? word : word.toLowerCase()))
+    .join(" ")
+    .replace(/^./, (initial) => initial.toUpperCase());

@@ -1,0 +1,486 @@
+import { useCallback, useState, type FormEvent } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import {
+  Alert,
+  Box,
+  Button,
+  FlowStepper,
+  OtpInput,
+  PinInput,
+  ResendTimer,
+  Stack,
+  Typography,
+  useRemainingSeconds,
+} from "@rd/ui";
+import { MenuItem, TextField } from "@mui/material";
+import {
+  useRecoverPasswordMutation,
+  type RecoverPasswordApiResponse,
+  useRecoverPinMutation,
+  useVerifyRecoveryPasswordMutation,
+  useVerifyRecoveryPinMutation,
+  useResetPasswordMutation,
+  useResetPinMutation,
+} from "@rd/api-client";
+import { isInlineApiError, RequirePending, useSessionActions } from "@rd/platform";
+import {
+  authFeedback,
+  fieldMessage,
+  isPinPolicyError,
+  messageWithAttempts,
+  problemCode,
+  retryLabel,
+} from "../feedback";
+import { messages as m } from "../messages";
+import { AuthFrame } from "../AuthFrame";
+import { useLoginCaptcha } from "../useLoginCaptcha";
+import { legalPages } from "../../support/links";
+
+type Kind = "password" | "pin";
+type Step = "request" | "otp" | "resend" | "reset" | "success";
+const stepLabels = {
+  password: ["Mobile number", "Verify OTP", "Reset password"],
+  pin: ["Send OTP", "Verify OTP", "Reset sign-in PIN"],
+} as const;
+const stepIndex = { request: 0, otp: 1, resend: 1, reset: 2, success: 2 };
+
+function RecoveryPage({ kind }: { kind: Kind }) {
+  const { refresh, logout } = useSessionActions();
+  const [step, setStep] = useState<Step>("request");
+  const [mobile, setMobile] = useState("");
+  const [proofType, setProofType] = useState<"pan" | "dob" | "tpin">(
+    kind === "pin" ? "tpin" : "pan",
+  );
+  const [proofValue, setProofValue] = useState("");
+  const [answer, setAnswer] = useState("");
+  const clearAnswer = useCallback(() => setAnswer(""), []);
+  const [challenge, setChallenge] = useState<RecoverPasswordApiResponse & { issuedAt: number }>();
+  const [otp, setOtp] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [secret, setSecret] = useState("");
+  const [currentPin, setCurrentPin] = useState("");
+  const [error, setError] = useState<unknown>();
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const errorCode = problemCode(error);
+  const exhausted = errorCode === "OTP_LIMIT_REACHED";
+  const locked = errorCode === "PIN_LOCKED";
+  const terminal = exhausted || locked;
+  const inlineError = isInlineApiError(error) ? error : undefined;
+  const feedback = inlineError ? authFeedback(inlineError) : undefined;
+  const mobileError = fieldMessage(inlineError, "mobile");
+  const answerError =
+    fieldMessage(inlineError, "answer") ??
+    fieldMessage(inlineError, "captcha.answer") ??
+    fieldMessage(inlineError, "captcha") ??
+    (feedback?.code === "CAPTCHA_INVALID" ? messageWithAttempts(feedback) : undefined);
+  const otpError =
+    fieldMessage(inlineError, "code") ??
+    (feedback && (feedback.code === "OTP_INVALID" || feedback.code === "OTP_EXPIRED")
+      ? messageWithAttempts(feedback)
+      : undefined);
+  const currentPinError = fieldMessage(inlineError, "currentPin");
+  const proofError =
+    fieldMessage(inlineError, "proof.value") ??
+    fieldMessage(inlineError, "proof") ??
+    (feedback?.code === "PROOF_INVALID" ? messageWithAttempts(feedback) : undefined);
+  const weakPassword = kind === "password" && errorCode === "WEAK_PASSWORD";
+  const secretError = weakPassword
+    ? m.weakPassword
+    : (fieldMessage(inlineError, kind === "pin" ? "newPin" : "newPassword") ??
+      (feedback && (isPinPolicyError(feedback.code) || feedback.code === "OTP_EXPIRED")
+        ? messageWithAttempts(feedback)
+        : undefined));
+  const retryRemaining = useRemainingSeconds(retryUntil);
+  const showCaptcha = kind === "password" && !terminal && (step === "request" || step === "resend");
+  const captcha = useLoginCaptcha(clearAnswer, showCaptcha, busy);
+  const captchaReady = !captcha.isError && !captcha.isFetching ? captcha.data : undefined;
+  const [recoverPassword, passwordRequest] = useRecoverPasswordMutation();
+  const [recoverPin, pinRequest] = useRecoverPinMutation();
+  const [verifyPassword, passwordVerification] = useVerifyRecoveryPasswordMutation();
+  const [verifyPin, pinVerification] = useVerifyRecoveryPinMutation();
+  const [resetPassword, passwordReset] = useResetPasswordMutation();
+  const [resetPin, pinReset] = useResetPinMutation();
+  function showError(value: unknown) {
+    const feedback = authFeedback(value);
+    setError(value);
+    setRetryUntil(feedback.retryUntil);
+    if (feedback.code === "OTP_LIMIT_REACHED" || feedback.code === "PIN_LOCKED") {
+      setChallenge(undefined);
+      setOtp("");
+      setResetToken("");
+      setProofValue("");
+      setSecret("");
+      setCurrentPin("");
+    }
+  }
+
+  async function requestCode(event: FormEvent) {
+    event.preventDefault();
+    if (
+      (kind === "password" && !captchaReady) ||
+      busy ||
+      retryRemaining ||
+      terminal ||
+      ((step === "otp" || step === "resend") &&
+        (!challenge ||
+          challenge.resendIn === null ||
+          challenge.sendsLeft <= 0 ||
+          Date.now() < challenge.issuedAt + challenge.resendIn * 1000))
+    )
+      return;
+    if (kind === "password" && Date.now() >= captcha.refreshAt) {
+      captcha.refresh();
+      return;
+    }
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await (
+        kind === "password" && captchaReady
+          ? recoverPassword({ body: { mobile, captcha: { id: captchaReady.id, answer } } })
+          : recoverPin()
+      ).unwrap();
+      setChallenge({ ...result, issuedAt: Date.now() });
+      setOtp("");
+      setStep("otp");
+    } catch (value) {
+      showError(value);
+      if (kind === "password") captcha.refresh();
+    } finally {
+      passwordRequest.reset();
+      pinRequest.reset();
+      clearAnswer();
+      setBusy(false);
+    }
+  }
+
+  async function verifyCode(event: FormEvent) {
+    event.preventDefault();
+    if (busy || terminal || retryRemaining || !challenge) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const body = { id: challenge.id, code: otp };
+      const result = await (
+        kind === "password" ? verifyPassword({ body: { ...body, mobile } }) : verifyPin({ body })
+      ).unwrap();
+      setResetToken(result.resetToken);
+      setOtp("");
+      setStep("reset");
+    } catch (value) {
+      showError(value);
+    } finally {
+      passwordVerification.reset();
+      pinVerification.reset();
+      setBusy(false);
+    }
+  }
+
+  async function submitReset(event: FormEvent) {
+    event.preventDefault();
+    if (busy || terminal || retryRemaining) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const proof =
+        proofType === "pan"
+          ? { type: "pan" as const, value: proofValue }
+          : proofType === "dob"
+            ? { type: "dob" as const, value: proofValue }
+            : { type: "tpin" as const, value: proofValue };
+      if (kind === "password" && proof.type !== "tpin")
+        await resetPassword({
+          body: { resetToken, currentPin, proof, newPassword: secret },
+        }).unwrap();
+      else await resetPin({ body: { resetToken, proof, newPin: secret } }).unwrap();
+      setProofValue("");
+      setResetToken("");
+      setSecret("");
+      setCurrentPin("");
+      setStep("success");
+      if (kind === "pin") await refresh();
+    } catch (value) {
+      showError(value);
+    } finally {
+      passwordReset.reset();
+      pinReset.reset();
+      setBusy(false);
+    }
+  }
+
+  const captchaFields = (
+    <>
+      {captchaReady && (
+        <Typography
+          variant="body2"
+          sx={{ px: 2, py: 1.5, borderRadius: 1, bgcolor: "background.default" }}
+        >
+          Security question: {captchaReady.challenge}
+        </Typography>
+      )}
+      {captcha.isFetching && <Typography role="status">Loading security question…</Typography>}
+      <Button
+        type="button"
+        size="small"
+        sx={{ alignSelf: "flex-start" }}
+        disabled={captcha.isFetching || busy}
+        onClick={captcha.refresh}
+      >
+        {captcha.isError ? m.reloadQuestion : m.refreshCaptcha}
+      </Button>
+      <TextField
+        label="Security answer"
+        value={answer}
+        error={Boolean(answerError)}
+        helperText={answerError}
+        FormHelperTextProps={{ "aria-live": "polite" }}
+        onChange={(event) => setAnswer(event.target.value)}
+        required
+        autoComplete="off"
+      />
+    </>
+  );
+
+  const frame = (
+    <AuthFrame title={kind === "pin" ? "Recover sign-in PIN" : "Recover password"}>
+      {step !== "success" && !terminal && (
+        <FlowStepper steps={stepLabels[kind]} activeStep={stepIndex[step]} />
+      )}
+      {exhausted && (
+        <Button
+          variant="contained"
+          onClick={() => {
+            if (kind === "pin") void logout().catch(() => {});
+            else {
+              setMobile("");
+              setStep("request");
+              setError(undefined);
+              setRetryUntil(0);
+            }
+          }}
+        >
+          Start again
+        </Button>
+      )}
+      {step === "request" && !terminal && (
+        <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
+          <Stack spacing={2}>
+            <Typography>
+              {kind === "password"
+                ? "To reset your password after the OTP, you will need your current sign-in PIN and either your PAN or date of birth."
+                : "To reset your sign-in PIN after the OTP, you will need your transaction PIN (TPIN), PAN, or date of birth."}
+            </Typography>
+            {kind === "password" && (
+              <>
+                <TextField
+                  label="Mobile number"
+                  value={mobile}
+                  error={Boolean(mobileError)}
+                  helperText={mobileError}
+                  FormHelperTextProps={{ "aria-live": "polite" }}
+                  onChange={(event) => setMobile(event.target.value)}
+                  required
+                  autoFocus
+                  inputProps={{ pattern: "[6-9][0-9]{9}", inputMode: "numeric" }}
+                  autoComplete="off"
+                />
+                {captchaFields}
+              </>
+            )}
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={busy || retryRemaining > 0 || (kind === "password" && !captchaReady)}
+            >
+              {retryLabel("Send OTP", retryRemaining)}
+            </Button>
+          </Stack>
+        </Box>
+      )}
+      {step === "otp" && !terminal && (
+        <>
+          <Typography>
+            {kind === "password"
+              ? "If the mobile number is eligible, an OTP has been sent."
+              : "We sent an OTP to your registered mobile number."}
+          </Typography>
+          <Box component="form" autoComplete="off" onSubmit={(event) => void verifyCode(event)}>
+            <Stack spacing={2}>
+              <OtpInput
+                label="OTP"
+                value={otp}
+                onChange={setOtp}
+                autoFocus
+                readOnly={busy}
+                error={otpError}
+              />
+              <Button type="submit" variant="contained" disabled={busy || retryRemaining > 0}>
+                {retryLabel("Verify OTP", retryRemaining)}
+              </Button>
+            </Stack>
+          </Box>
+          {challenge && kind === "password" && (
+            <ResendTimer
+              {...challenge}
+              disabled={busy || retryRemaining > 0}
+              onResend={() => {
+                setError(undefined);
+                setStep("resend");
+              }}
+            />
+          )}
+          {challenge && kind === "pin" && (
+            <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
+              <ResendTimer {...challenge} type="submit" disabled={busy || retryRemaining > 0} />
+            </Box>
+          )}
+        </>
+      )}
+      {step === "resend" && !terminal && (
+        <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
+          <Stack spacing={2}>
+            {captchaFields}
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={busy || retryRemaining > 0 || !captchaReady}
+            >
+              {retryLabel("Send new OTP", retryRemaining)}
+            </Button>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                clearAnswer();
+                setError(undefined);
+                setStep("otp");
+              }}
+            >
+              Back to OTP verification
+            </Button>
+          </Stack>
+        </Box>
+      )}
+      {step === "reset" && !terminal && (
+        <Box component="form" autoComplete="off" onSubmit={(event) => void submitReset(event)}>
+          <Stack spacing={2}>
+            {kind === "password" && (
+              <PinInput
+                label="Current sign-in PIN"
+                value={currentPin}
+                onChange={setCurrentPin}
+                error={currentPinError}
+                autoFocus
+                readOnly={busy}
+              />
+            )}
+            <TextField
+              select
+              label="Proof type"
+              value={proofType}
+              onChange={(event) => {
+                const type = event.target.value;
+                if (type === "pan" || type === "dob" || type === "tpin") {
+                  setProofType(type);
+                  setProofValue("");
+                }
+              }}
+            >
+              {kind === "pin" && <MenuItem value="tpin">Transaction PIN (TPIN)</MenuItem>}
+              <MenuItem value="pan">PAN</MenuItem>
+              <MenuItem value="dob">Date of birth</MenuItem>
+            </TextField>
+            {proofType === "tpin" ? (
+              <PinInput
+                label="Transaction PIN (TPIN)"
+                value={proofValue}
+                onChange={setProofValue}
+                error={proofError}
+                readOnly={busy}
+              />
+            ) : (
+              <TextField
+                key={proofType}
+                label={proofType === "pan" ? "PAN" : "Date of birth"}
+                type={proofType === "dob" ? "date" : "password"}
+                InputLabelProps={proofType === "dob" ? { shrink: true } : undefined}
+                value={proofValue}
+                error={Boolean(proofError)}
+                helperText={proofError}
+                FormHelperTextProps={{ "aria-live": "polite" }}
+                onChange={(event) => setProofValue(event.target.value)}
+                autoComplete={proofType === "pan" ? "new-password" : "off"}
+                required
+              />
+            )}
+            {kind === "pin" ? (
+              <PinInput
+                label="New sign-in PIN"
+                value={secret}
+                onChange={(value) => {
+                  setSecret(value);
+                  if (secretError) setError(undefined);
+                }}
+                error={secretError}
+                helperText={m.weakPinHint}
+                readOnly={busy}
+              />
+            ) : (
+              <TextField
+                label="New password"
+                type="password"
+                value={secret}
+                error={Boolean(secretError)}
+                helperText={secretError}
+                FormHelperTextProps={{ "aria-live": "polite" }}
+                onChange={(event) => {
+                  setSecret(event.target.value);
+                  if (weakPassword) setError(undefined);
+                }}
+                required
+                autoComplete="new-password"
+                inputProps={{ minLength: 12, maxLength: 128 }}
+              />
+            )}
+            <Button type="submit" variant="contained" disabled={busy || retryRemaining > 0}>
+              {retryLabel(kind === "pin" ? "Reset sign-in PIN" : "Reset password", retryRemaining)}
+            </Button>
+          </Stack>
+        </Box>
+      )}
+      {(terminal || (kind === "password" && step === "reset")) && (
+        <Button component={RouterLink} to={legalPages.grievance.path}>
+          {terminal ? "Contact support" : "Forgot your sign-in PIN? Contact support"}
+        </Button>
+      )}
+      {step !== "success" && (
+        <Button
+          component={RouterLink}
+          sx={{ alignSelf: "flex-start" }}
+          to={kind === "pin" ? "/2fa" : "/login"}
+        >
+          {kind === "pin" ? "Back to verification" : "Back to sign-in"}
+        </Button>
+      )}
+      {step === "success" && (
+        <>
+          <Alert severity="success" role="status">
+            Your {kind === "pin" ? "sign-in PIN" : "password"} has been reset. Please sign in again.
+          </Alert>
+          <Button component={RouterLink} sx={{ alignSelf: "flex-start" }} to="/login">
+            Go to login
+          </Button>
+        </>
+      )}
+    </AuthFrame>
+  );
+  return kind === "pin" && step !== "success" ? <RequirePending>{frame}</RequirePending> : frame;
+}
+
+export function PasswordRecoveryPage() {
+  return <RecoveryPage kind="password" />;
+}
+export function PinRecoveryPage() {
+  return <RecoveryPage kind="pin" />;
+}

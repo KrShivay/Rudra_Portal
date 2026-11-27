@@ -1,0 +1,1 @@
+ALTER TABLE "dmt_receipts" ADD COLUMN "verification_ref_enc" text;

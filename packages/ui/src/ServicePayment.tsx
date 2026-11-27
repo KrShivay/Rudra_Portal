@@ -1,0 +1,299 @@
+import type { KeyboardEvent, ReactNode } from "react";
+import {
+  Box,
+  InputAdornment,
+  Link,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+  type TextFieldProps,
+} from "@mui/material";
+import { Amount } from "./Amount";
+import { amountInWords } from "./amount-words";
+import { KeyValueList } from "./KeyValueList";
+
+export function ServicePaymentHeader({
+  icon,
+  title,
+  description,
+  navigation,
+  wrapNavigation,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  navigation: ReactNode;
+  wrapNavigation?: boolean;
+}) {
+  return (
+    <Stack
+      component="header"
+      direction={{ xs: "column", sm: "row" }}
+      justifyContent="space-between"
+      alignItems={{ xs: "flex-start", sm: "center" }}
+      gap={{ xs: 1, md: 1.5 }}
+      flexWrap={wrapNavigation ? "wrap" : undefined}
+    >
+      <Stack
+        direction="row"
+        gap={{ xs: 1, md: 1.5 }}
+        alignItems="center"
+        sx={{ minWidth: { xs: 0, md: "auto" }, maxWidth: { xs: "100%", md: "none" } }}
+      >
+        <Box
+          aria-hidden="true"
+          sx={(theme) => ({
+            display: "grid",
+            placeItems: "center",
+            flexShrink: 0,
+            width: { xs: "var(--rd-fx-space-4)", md: 48 },
+            height: { xs: "var(--rd-fx-space-4)", md: 48 },
+            [theme.breakpoints.down("md")]: {
+              "& .MuiSvgIcon-root": { fontSize: "var(--rd-fx-type-section-title)" },
+            },
+            borderRadius: "var(--rd-fx-radius-tile)",
+            bgcolor: "var(--rd-fx-brand-soft)",
+            color: "var(--rd-fx-brand-text)",
+          })}
+        >
+          {icon}
+        </Box>
+        <Box sx={{ minWidth: { xs: 0, md: "auto" } }}>
+          <Typography
+            component="h1"
+            variant="h1"
+            sx={(theme) => ({
+              [theme.breakpoints.down("md")]: {
+                fontSize: "calc(var(--rd-fx-type-page-title) - 4px)",
+                lineHeight: 1.2,
+              },
+            })}
+          >
+            {title}
+          </Typography>
+          <Typography color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+            {description}
+          </Typography>
+        </Box>
+      </Stack>
+      <Box
+        sx={(theme) => ({
+          maxWidth: "100%",
+          flexShrink: 0,
+          [theme.breakpoints.down("sm")]: {
+            width: "100%",
+            "&:empty": { display: "none" },
+            "& .rd-segmented-tabs": {
+              width: "100%",
+              "& .MuiTab-root": { flex: "1 1 0", maxWidth: "none", px: 0.5 },
+            },
+          },
+        })}
+      >
+        {navigation}
+      </Box>
+    </Stack>
+  );
+}
+
+function paymentShortcut(event: KeyboardEvent<HTMLDivElement>) {
+  const key = event.key;
+  if (
+    (key !== "Enter" && key !== "Escape") ||
+    event.defaultPrevented ||
+    event.repeat ||
+    event.nativeEvent.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    document.querySelector('[role="dialog"], [role="alertdialog"]')
+  )
+    return;
+  const { target, currentTarget } = event;
+  if (!(target instanceof Element) || !currentTarget.contains(target)) return;
+  if (
+    target.closest(
+      'textarea, select, [contenteditable="true"], [aria-expanded="true"][role="combobox"]',
+    )
+  )
+    return;
+  if (
+    key === "Enter" &&
+    target.closest('button, a, [role="button"], [role="option"], [role="combobox"]')
+  )
+    return;
+  const action = currentTarget.querySelector<HTMLButtonElement>(
+    `button[aria-keyshortcuts="${key}"]:not(:disabled)`,
+  );
+  if (action) {
+    event.preventDefault();
+    action.click();
+  }
+}
+
+export function ServicePaymentLayout({ form, context }: { form: ReactNode; context?: ReactNode }) {
+  return (
+    <Box
+      onKeyDown={paymentShortcut}
+      sx={(theme) => ({
+        display: "grid",
+        gridTemplateColumns: {
+          xs: "minmax(0, 1fr)",
+          lg: "minmax(0, 7fr) minmax(0, 5fr)",
+        },
+        gap: { xs: 1.5, md: 2 },
+        alignItems: "start",
+        [theme.breakpoints.down("sm")]: {
+          "& > .MuiPaper-outlined:has(.rd-stepper-form)": {
+            p: 0,
+            border: 0,
+            bgcolor: "transparent",
+          },
+        },
+      })}
+    >
+      {form}
+      {context}
+    </Box>
+  );
+}
+
+export function PaymentOverview({
+  amount,
+  balance,
+  loading,
+  reportHref,
+  children,
+}: {
+  amount?: number;
+  balance?: { available: number; held: number };
+  reportHref: string;
+  loading: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Stack component="section" aria-label="Service overview" spacing={2} sx={{ minWidth: 0 }}>
+      {!loading && balance && amount !== undefined && (
+        <Typography variant="body2" color="text.secondary">
+          After this payment <Amount value={(balance.available - amount) / 100} />
+        </Typography>
+      )}
+      {children}
+      <Link href={reportHref} variant="body2" sx={{ alignSelf: "flex-start" }}>
+        View report
+      </Link>
+    </Stack>
+  );
+}
+
+export function PaymentAmountField({
+  value,
+  inputProps,
+  label = "Amount (₹)",
+  available,
+  ...props
+}: TextFieldProps & { available?: number }) {
+  const input = typeof value === "string" ? value.trim() : "";
+  const words = /^\d+(\.\d{1,2})?$/.test(input)
+    ? amountInWords(Math.round(Number(input) * 100))
+    : undefined;
+  return (
+    <Stack spacing={1}>
+      <TextField
+        {...props}
+        value={value}
+        fullWidth
+        label={label}
+        autoComplete="off"
+        inputProps={{ inputMode: "decimal", ...inputProps }}
+        InputProps={{
+          startAdornment: (
+            <InputAdornment position="start" disableTypography>
+              ₹
+            </InputAdornment>
+          ),
+          sx: { fontWeight: 700, fontSize: { xs: 26, sm: 32 }, fontVariantNumeric: "tabular-nums" },
+        }}
+      />
+      {available !== undefined && (
+        <Typography variant="body2" color="text.secondary">
+          Available to spend <Amount value={available / 100} />
+        </Typography>
+      )}
+      {words && (
+        <Typography variant="body2" color="text.secondary">
+          {words}
+        </Typography>
+      )}
+    </Stack>
+  );
+}
+
+export function PaymentBreakdown({ amount }: { amount: number }) {
+  return (
+    <Paper
+      component="section"
+      aria-label="Payment breakdown"
+      variant="outlined"
+      sx={{ overflow: "hidden" }}
+    >
+      {["Amount", "Collect from customer", "Wallet debit"].map((label, index) => (
+        <Stack
+          key={label}
+          direction="row"
+          justifyContent="space-between"
+          alignItems="baseline"
+          gap={1}
+          sx={{
+            px: 2,
+            py: index ? 1.5 : 1,
+            ...(index && {
+              borderTop: 1,
+              borderColor: "divider",
+              bgcolor: "var(--rd-fx-surface-raised)",
+            }),
+          }}
+        >
+          <Typography variant="body2" fontWeight={index ? 600 : undefined}>
+            {label}
+          </Typography>
+          <Typography component="div" variant={index ? "h5" : "body2"}>
+            <Amount value={amount / 100} />
+          </Typography>
+        </Stack>
+      ))}
+    </Paper>
+  );
+}
+
+export function PaymentDetails({
+  title,
+  rows,
+  children,
+}: {
+  title: string;
+  rows: Parameters<typeof KeyValueList>[0]["rows"];
+  children?: ReactNode;
+}) {
+  return (
+    <Paper
+      variant="outlined"
+      sx={{
+        p: { xs: "var(--rd-fx-space-1)", sm: "18px 20px" },
+        borderRadius: "var(--rd-fx-radius-card)",
+      }}
+    >
+      <Typography component="h3" variant="subtitle2" sx={{ mb: 1 }}>
+        {title}
+      </Typography>
+      <KeyValueList rows={rows} />
+      {children}
+    </Paper>
+  );
+}
+
+export function maskPaymentAccount(value: string) {
+  return value.length > 4 ? `•••• ${value.slice(-4)}` : "••••";
+}

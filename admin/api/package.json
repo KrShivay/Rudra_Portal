@@ -1,0 +1,47 @@
+{
+  "name": "@rd/admin-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "dev": "node --watch --env-file=.env --import tsx src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "openapi": "node --import tsx scripts/openapi.ts",
+    "db:seed": "node --env-file=.env --import tsx scripts/seed.ts"
+  },
+  "dependencies": {
+    "fastify": "5.12.8",
+    "fastify-type-provider-zod": "6.1.0",
+    "@fastify/swagger": "9.9.4",
+    "@fastify/helmet": "13.2.0",
+    "@fastify/cors": "11.4.3",
+    "@fastify/rate-limit": "10.3.0",
+    "zod": "4.6.7",
+    "drizzle-orm": "0.45.4",
+    "postgres": "3.4.7",
+    "ioredis": "5.8.2",
+    "pino": "10.4.0",
+    "@fastify/cookie": "11.0.2",
+    "@node-rs/argon2": "2.2.2",
+    "@rd/server-kit": "workspace:*",
+    "undici": "6.29.1"
+  },
+  "devDependencies": {
+    "vitest": "4.1.12",
+    "testcontainers": "11.7.2",
+    "@testcontainers/postgresql": "11.7.2",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "@types/node": "22.19.1",
+    "eslint": "9.39.1",
+    "typescript-eslint": "8.72.2",
+    "@eslint/js": "9.39.1"
+  }
+}

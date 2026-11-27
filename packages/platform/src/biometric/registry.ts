@@ -1,0 +1,124 @@
+export type PidOptions = {
+  fType: number;
+  fCount: number;
+  env: "P" | "PP";
+  wadh?: string;
+  timeoutMs: number;
+};
+
+function escapeAttribute(value: string | number): string {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;")
+    .replaceAll("\t", "&#9;")
+    .replaceAll("\n", "&#10;")
+    .replaceAll("\r", "&#13;");
+}
+
+function pidOptionsBuilder(vendorAttributes: Record<string, string>, vendorElements = "") {
+  return ({ fType, fCount, env, wadh = "", timeoutMs }: PidOptions): string => {
+    const attributes = {
+      fType,
+      fCount,
+      env,
+      wadh,
+      timeout: timeoutMs,
+      format: "0",
+      pidVer: "2.0",
+      ...vendorAttributes,
+    };
+    const opts = Object.entries(attributes)
+      .map(([name, value]) => `${name}="${escapeAttribute(value)}"`)
+      .join(" ");
+    return `<PidOptions ver="1.0"><Opts ${opts}/>${vendorElements}</PidOptions>`;
+  };
+}
+
+const defaultPaths = { infoPath: "/rd/info", capturePath: "/rd/capture" } as const;
+const inactiveBiometrics = { iCount: "0", pCount: "0", posh: "UNKNOWN" };
+const l1Attributes = { iCount: "", iType: "", pCount: "", pType: "", otp: "", posh: "" };
+const demoAndCustomOptions = "<Demo/><CustOpts/>";
+const demoCustomAndBios = `${demoAndCustomOptions}<Bios/>`;
+
+export const BIOMETRIC_DEVICES = {
+  "mantra-l0": {
+    name: "Mantra L0",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder(
+      inactiveBiometrics,
+      '<CustOpts><Param name="mantrakey" value="undefined"/></CustOpts>',
+    ),
+  },
+  "morpho-l0": {
+    name: "Morpho L0",
+    infoPath: "/getDeviceInfo",
+    capturePath: "/capture",
+    buildPidOptions: pidOptionsBuilder(
+      { ...inactiveBiometrics, iType: "0", pType: "0", indicatorforUID: "0", otp: "" },
+      '<Demo/><CustOpts><Param name="" value=""/></CustOpts>',
+    ),
+  },
+  "morpho-l1": {
+    name: "Morpho L1",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder(l1Attributes),
+  },
+  "startek-l0": {
+    name: "Startek L0",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder(
+      { ...inactiveBiometrics, otp: "" },
+      '<Demo/><CustOpts><Param name="ValidationKey" value=""/></CustOpts>',
+    ),
+  },
+  aratek: {
+    name: "Aratek",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder({}, demoCustomAndBios),
+  },
+  precision: {
+    name: "Precision",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder(l1Attributes, demoAndCustomOptions),
+  },
+  next: {
+    name: "Next",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder(l1Attributes, demoAndCustomOptions),
+  },
+  visiontech: {
+    name: "Visiontech",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder({ format: "1", posh: "" }, demoCustomAndBios),
+  },
+  "mantra-iris": {
+    name: "Mantra iris",
+    ...defaultPaths,
+    buildPidOptions: pidOptionsBuilder(
+      { ...inactiveBiometrics, fCount: "0", iCount: "1", pgCount: "2", pTimeout: "20000" },
+      '<CustOpts><Param name="mantrakey" value=""/></CustOpts>',
+    ),
+  },
+} as const;
+
+export type BiometricDeviceId = keyof typeof BIOMETRIC_DEVICES;
+
+const serviceNames: ReadonlyArray<readonly [BiometricDeviceId, RegExp]> = [
+  ["mantra-iris", /mantra.*iris/],
+  ["mantra-l0", /mantra authentication vendor device manager|mantra[\s_-]+l0\b/],
+  ["morpho-l1", /idemia_l1_rdservice|(?:morpho|idemia)[\s_-]+l1\b/],
+  ["morpho-l0", /morpho/],
+  ["startek-l0", /startek(?![\s_-]*l1\b)/],
+  ["aratek", /aratek|integra/],
+  ["precision", /precision/],
+  ["next", /\bnext\b|rd service for l1 provided by access computech/],
+  ["visiontech", /visionte(?:ch|k)|vtk\.l1/],
+];
+
+export function matchBiometricDevice(info: string): BiometricDeviceId | undefined {
+  const service = info.toLowerCase();
+  return serviceNames.find(([, pattern]) => pattern.test(service))?.[0];
+}

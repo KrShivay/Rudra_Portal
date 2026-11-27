@@ -1,0 +1,232 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import type { Redis } from "ioredis";
+import { z } from "zod";
+import type { Config } from "./config.js";
+import { createKeyring } from "./keyring.js";
+
+export const sessionCookie = "__Host-sid";
+export const sessionCookieOptions = {
+  secure: true,
+  httpOnly: true,
+  sameSite: "lax",
+  path: "/",
+} as const;
+const recordSchema = z.object({
+  agentId: z.uuid(),
+  state: z.enum(["pending_2fa", "active"]),
+  generation: z.number().int().default(0),
+  mfaAt: z.number().optional(),
+  deviceId: z.uuid().optional(),
+  createdAt: z.number(),
+  lastSeen: z.number(),
+  expiresAt: z.number(),
+});
+export type Session = z.infer<typeof recordSchema>;
+
+// Atomic read/touch prevents an in-flight request from resurrecting a revoked ID.
+const touchScript = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return nil end
+local s = cjson.decode(raw)
+local now = tonumber(ARGV[1])
+local idle = tonumber(ARGV[2])
+if now >= s.expiresAt or now - s.lastSeen >= idle then
+  redis.call('DEL', KEYS[1]); return nil
+end
+s.lastSeen = now
+local ttl = math.min(idle, s.expiresAt - now)
+redis.call('SET', KEYS[1], cjson.encode(s), 'PX', ttl)
+return cjson.encode(s)`;
+
+export function createSessionStore(redis: Redis, config: Config, now = Date.now) {
+  const keyring = createKeyring(config);
+  const keys = (id: string) => (/^[A-Za-z0-9_-]{43}$/.test(id) ? keyring.sessionKeys(id) : []);
+  const revocationKey = (agentId: string) => `agent:${agentId}:session-revocation`;
+  async function revoke(id: string | undefined) {
+    if (id && keys(id).length) await redis.del(...keys(id));
+  }
+  async function create(
+    agentId: string,
+    state: Session["state"],
+    expiresAt = now() + config.SESSION_ABSOLUTE_SECONDS * 1000,
+    evidence: Pick<Session, "generation" | "mfaAt" | "deviceId"> = { generation: 0 },
+  ) {
+    const id = randomBytes(32).toString("base64url");
+    const timestamp = now();
+    const session: Session = {
+      agentId,
+      state,
+      createdAt: timestamp,
+      lastSeen: timestamp,
+      expiresAt,
+      ...evidence,
+    };
+    const ttl = Math.min(config.SESSION_IDLE_SECONDS * 1000, expiresAt - timestamp);
+    if (ttl <= 0) throw new Error("Cannot create expired session");
+    await redis.eval(
+      `-- session-index-create
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', ARGV[3])
+-- Includes the old key consumed by GETDEL during rotation.
+local members = redis.call('ZRANGE', KEYS[2], 0, -1)
+for _, key in ipairs(members) do
+  if redis.call('EXISTS', key) == 0 then redis.call('ZREM', KEYS[2], key) end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+redis.call('ZADD', KEYS[2], ARGV[4], KEYS[1])
+local latest = redis.call('ZRANGE', KEYS[2], -1, -1, 'WITHSCORES')
+redis.call('PEXPIRE', KEYS[2], tonumber(latest[2]) - tonumber(ARGV[3]))
+return 1`,
+      2,
+      keyring.sessionKeys(id)[0]!,
+      `agent:${agentId}:sessions`,
+      JSON.stringify(session),
+      ttl,
+      timestamp,
+      expiresAt,
+    );
+    return { id, session };
+  }
+  async function read(id: string | undefined): Promise<Session | null> {
+    if (!id) return null;
+    for (const key of keys(id)) {
+      const raw = await redis.eval(touchScript, 1, key, now(), config.SESSION_IDLE_SECONDS * 1000);
+      if (typeof raw === "string") return recordSchema.parse(JSON.parse(raw));
+    }
+    return null;
+  }
+  async function peek(id: string | undefined): Promise<Session | null> {
+    if (!id) return null;
+    for (const key of keys(id)) {
+      const raw = await redis.get(key);
+      if (!raw) continue;
+      const session = recordSchema.parse(JSON.parse(raw));
+      if (
+        now() >= session.expiresAt ||
+        now() - session.lastSeen >= config.SESSION_IDLE_SECONDS * 1000
+      )
+        return null;
+      return session;
+    }
+    return null;
+  }
+  return {
+    create,
+    read,
+    peek,
+    revoke,
+    async list(agentId: string, generation: number, currentId: string) {
+      const prefix = redis.options.keyPrefix ?? "";
+      const currentKeys = keys(currentId).map((key) => prefix + key);
+      const timestamp = now();
+      const records = (await redis.eval(
+        `-- session-index-list
+local rows = {}
+for _, key in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '(' .. ARGV[1], '+inf')) do
+  local raw = redis.call('GET', key)
+  if raw then
+    local current = 0
+    for i = 2, #ARGV do if key == ARGV[i] then current = 1 end end
+    table.insert(rows, { raw, current })
+  end
+end
+return rows`,
+        1,
+        `agent:${agentId}:sessions`,
+        timestamp,
+        ...currentKeys,
+      )) as [string, 0 | 1][];
+      return records.flatMap(([raw, current]) => {
+        const session = recordSchema.parse(JSON.parse(raw));
+        return session.agentId === agentId &&
+          session.state === "active" &&
+          session.generation === generation &&
+          timestamp - session.lastSeen < config.SESSION_IDLE_SECONDS * 1000
+          ? [{ session, current: current === 1 }]
+          : [];
+      });
+    },
+    // A factor rotation checks this before consuming the old key and after creating the new one.
+    async revocationVersion(agentId: string, id: string) {
+      const value = await redis.get(revocationKey(agentId));
+      const [version, keptKey] = value?.split("\n") ?? [];
+      const prefix = redis.options.keyPrefix ?? "";
+      return { version, kept: keys(id).some((key) => prefix + key === keptKey) };
+    },
+    async revokeOthers(agentId: string, currentId: string, keepCurrent: boolean) {
+      return Number(
+        await redis.eval(
+          `-- session-index-revoke-others
+local members = redis.call('ZRANGE', KEYS[1], 0, -1)
+local current
+for i = 7, #ARGV do
+  local raw = redis.call('GET', ARGV[i])
+  if raw then
+    local session = cjson.decode(raw)
+    if session.agentId == ARGV[1] and session.state == 'active' and
+       session.expiresAt > tonumber(ARGV[4]) and
+       tonumber(ARGV[4]) - session.lastSeen < tonumber(ARGV[5]) then
+      current = ARGV[i]
+      break
+    end
+  end
+end
+if not current then return -1 end
+local kept = ARGV[2] == '1' and current or ''
+redis.call('SET', KEYS[2], ARGV[3] .. string.char(10) .. kept, 'PX', ARGV[6])
+local revoked = 0
+for _, key in ipairs(members) do
+  if key ~= kept then
+    revoked = revoked + redis.call('DEL', key)
+    redis.call('ZREM', KEYS[1], key)
+  end
+end
+return revoked`,
+          2,
+          `agent:${agentId}:sessions`,
+          revocationKey(agentId),
+          agentId,
+          Number(keepCurrent),
+          randomUUID(),
+          now(),
+          config.SESSION_IDLE_SECONDS * 1000,
+          config.SESSION_ABSOLUTE_SECONDS * 1000,
+          ...keys(currentId).map((key) => (redis.options.keyPrefix ?? "") + key),
+        ),
+      );
+    },
+    async revokeAll(agentId: string) {
+      await redis.eval(
+        `-- session-index-revoke
+local members = redis.call('ZRANGE', KEYS[1], 0, -1)
+for _, key in ipairs(members) do redis.call('DEL', key) end
+redis.call('DEL', KEYS[1])
+return #members`,
+        1,
+        `agent:${agentId}:sessions`,
+      );
+    },
+    async rotate(
+      id: string,
+      state: Session["state"],
+      evidence: Partial<Pick<Session, "generation" | "mfaAt">> = {},
+    ) {
+      for (const key of keys(id)) {
+        const raw = await redis.getdel(key);
+        if (!raw) continue;
+        const prior = recordSchema.parse(JSON.parse(raw));
+        if (
+          now() >= prior.expiresAt ||
+          now() - prior.lastSeen >= config.SESSION_IDLE_SECONDS * 1000
+        )
+          return null;
+        return create(prior.agentId, state, prior.expiresAt, {
+          generation: prior.generation,
+          mfaAt: prior.mfaAt,
+          deviceId: prior.deviceId,
+          ...evidence,
+        });
+      }
+      return null;
+    },
+  };
+}

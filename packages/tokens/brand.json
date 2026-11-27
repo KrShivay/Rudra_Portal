@@ -1,0 +1,49 @@
+{
+  "name": "RudraPay",
+  "legalName": "RudraPay Fintech Pvt.Ltd",
+  "address": "RudraPay Fintech Pvt.Ltd, 4th Floor, Kailash Tower, Sector-18, Gurugram, Haryana, Pincode- 122015",
+  "email": {
+    "support": "support@rudrapay.example",
+    "agent": "Agent@rudrapay.example",
+    "care": "care@rudrapay.example",
+    "grievance": "grievanceofficer@rudrapay.example",
+    "serviceHead": "servicehead@rudrapay.example",
+    "queries": "queries@rudrapay.example",
+    "query": "query@rudrapay.example"
+  },
+  "portalOrigin": "https://agent.rudrapay.example",
+  "website": "www.rudrapay.example",
+  "assetCdn": "https://agent.rudrapay.example/WLDOMAINIMAGES",
+  "faqUrl": "https://www.rudrapay.example/app/html/FAQ-Ver1_0_1.html",
+  "html": {
+    "title": "RudraPay",
+    "favicon": "favicon.png"
+  },
+  "urls": {
+    "agentAppUrl": "https://apps.rudrapay.example/agent",
+    "educationLoginUrl": "https://agent.rudrapay.example/#/edu-login",
+    "privacyPolicyUrl": "https://agent.rudrapay.example/privacypolicy/RudraPay-Privacy-Policy.html",
+    "cancellationRefundPolicyUrl": "https://agent.rudrapay.example/privacypolicy/cancellation-and-refund-policy.html",
+    "aboutUsUrl": "https://agent.rudrapay.example/privacypolicy/about-us.html",
+    "contactUsUrl": "https://agent.rudrapay.example/privacypolicy/contact-us.html",
+    "facebookUrl": "https://social.rudrapay.example/facebook",
+    "instagramUrl": "https://social.rudrapay.example/instagram",
+    "linkedinUrl": "https://social.rudrapay.example/linkedin",
+    "vConferenceUrl": "https://vconference.rudrapay.example/",
+    "zupeeDeepLinkUrl": "https://offers.rudrapay.example/play",
+    "uidaiAadharConsentUrl": "https://agent.rudrapay.example/WLDOMAINIMAGES/ICONS/RudraPay/UIDAI_aadhar_consent.pdf",
+    "bharatConnectAudioUrl": "https://crmeta.rudrapayuat.example/KYCDOC/BharatPay/BharatConnect%20MOGO%C2%AE%20270824%201%201.wav",
+    "youtubeUrl": "https://social.rudrapay.example/youtube"
+  },
+  "api": {
+    "serviceHeadEmail": "servicehead@rudrapay.example",
+    "bankOperator": "RudraPay",
+    "razorpayNameSuffix": " RudraPay",
+    "bcReportIdHeader": "RudraPay Id",
+    "settlementReportIdHeader": "RudraPay ID",
+    "bankAccountName": "RUDRAPAY FINTECH PRIV",
+    "bankAccountNameShort": "RUDRAPAY PRIV",
+    "bankAccountNameDoubleSpace": "RUDRAPAY  PRIV",
+    "bankAccountNameNoSpaces": "RUDRAPAYFINTECHPRIVAT"
+  }
+}

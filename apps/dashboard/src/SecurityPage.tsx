@@ -1,0 +1,232 @@
+import { useState, type PropsWithChildren, type ReactNode } from "react";
+import {
+  useListActiveSessionsQuery,
+  useListLoginHistoryQuery,
+  type ListLoginHistoryApiResponse,
+  type RevokeSessionsApiArg,
+} from "@rd/api-client";
+import { useSessionActions } from "@rd/platform";
+import {
+  Alert,
+  Box,
+  Button,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  Panel,
+  Skeleton,
+  Stack,
+  StatusBadge,
+  TpinDialog,
+  type StatusBadgeProps,
+} from "@rd/ui";
+import { useCredentialTask } from "./credential-change";
+import { revokeSessions } from "./SecurityPageRevoke";
+import { formatIst } from "./ist";
+
+const outcomes = {
+  success: { label: "Successful sign-in", status: "success" },
+  wrong_password: { label: "Wrong password", status: "failed" },
+  locked: { label: "Account locked", status: "failed" },
+  two_factor_failed: { label: "Second factor failed", status: "failed" },
+  signed_out: { label: "Signed out", status: "neutral" },
+  other_sessions_revoked: { label: "Other devices signed out", status: "neutral" },
+  all_sessions_revoked: { label: "All devices signed out", status: "neutral" },
+} satisfies Record<ListLoginHistoryApiResponse["items"][number]["result"], StatusBadgeProps>;
+
+const actions = {
+  others: { title: "Log out all other devices", description: "Stay signed in on this device." },
+  all: { title: "Log out everywhere", description: "Sign out on this device too." },
+};
+
+function ActivityTable({
+  label,
+  columns,
+  children,
+}: PropsWithChildren<{ label: string; columns: string[] }>) {
+  return (
+    <Box role="region" aria-label={label} tabIndex={0} sx={{ overflowX: "auto" }}>
+      <Box
+        component="table"
+        aria-label={label}
+        sx={{
+          width: "100%",
+          borderCollapse: "collapse",
+          textAlign: "left",
+          fontVariantNumeric: "tabular-nums",
+          "& th, & td": { p: 1, borderBottom: "1px solid var(--rd-fx-border)" },
+          "& th": { color: "text.secondary", whiteSpace: "nowrap" },
+          "& tbody tr:last-child td": { borderBottom: 0 },
+        }}
+      >
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th scope="col" key={column}>
+                {column}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </Box>
+    </Box>
+  );
+}
+
+function Device({ name, current }: { name: string; current: boolean }) {
+  return (
+    <Stack alignItems="flex-start" spacing={0.5}>
+      <span>{name}</span>
+      {current && <StatusBadge label="This device" status="info" />}
+    </Stack>
+  );
+}
+
+function ActivityPanel({
+  label,
+  failed,
+  loading,
+  retry,
+  children,
+}: {
+  label: string;
+  failed: boolean;
+  loading: boolean;
+  retry(): void;
+  children: ReactNode;
+}) {
+  return failed ? (
+    <ErrorState title={`${label} could not load`} onRetry={retry} />
+  ) : loading ? (
+    <Box role="status" aria-label={`Loading ${label.toLowerCase()}`}>
+      <Skeleton sx={{ height: 112 }} />
+    </Box>
+  ) : (
+    children
+  );
+}
+
+export function Component() {
+  const history = useListLoginHistoryQuery(undefined, { refetchOnMountOrArgChange: true });
+  const sessions = useListActiveSessionsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { refresh } = useSessionActions();
+  const task = useCredentialTask();
+  const [scope, setScope] = useState<RevokeSessionsApiArg["body"]["scope"]>();
+  const [revokedOthers, setRevokedOthers] = useState(false);
+
+  function confirm(tpin: string) {
+    if (!scope) return;
+    void task.run(async () => {
+      await task.dispatch(revokeSessions({ scope, tpin }));
+      setScope(undefined);
+      if (scope === "all") {
+        await refresh("logged_out");
+      } else {
+        setRevokedOthers(true);
+        void sessions.refetch();
+        void history.refetch();
+      }
+    });
+  }
+
+  return (
+    <Stack spacing={3}>
+      <PageHeader title="Security" />
+      <Panel title="Active sessions">
+        <Stack spacing={2}>
+          <ActivityPanel
+            label="Active sessions"
+            failed={sessions.isError}
+            loading={sessions.isLoading}
+            retry={sessions.refetch}
+          >
+            {sessions.data?.items.length ? (
+              <ActivityTable label="Active sessions" columns={["Device", "Signed in", "Last seen"]}>
+                {sessions.data.items.map((session, index) => (
+                  <tr key={`${session.createdAt}/${index}`}>
+                    <td>
+                      <Device name={session.device} current={session.current} />
+                    </td>
+                    <td>{formatIst(session.createdAt)}</td>
+                    <td>{formatIst(session.lastSeen)}</td>
+                  </tr>
+                ))}
+              </ActivityTable>
+            ) : (
+              <EmptyState title="No active sessions" />
+            )}
+          </ActivityPanel>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+            {(["others", "all"] as const).map((choice) => (
+              <Button
+                key={choice}
+                variant="outlined"
+                color={choice === "all" ? "error" : "primary"}
+                onClick={() => {
+                  if (!task.remaining) task.clearFeedback();
+                  setRevokedOthers(false);
+                  setScope(choice);
+                }}
+              >
+                {actions[choice].title}
+              </Button>
+            ))}
+          </Stack>
+          {revokedOthers && (
+            <Alert severity="success" role="status">
+              Other devices signed out.
+            </Alert>
+          )}
+        </Stack>
+      </Panel>
+      <Panel
+        title="Recent sign-in activity"
+        description="Up to 25 recent events. Times are shown in IST."
+      >
+        <ActivityPanel
+          label="Sign-in activity"
+          failed={history.isError}
+          loading={history.isLoading}
+          retry={history.refetch}
+        >
+          {history.data?.items.length ? (
+            <ActivityTable
+              label="Recent sign-in activity"
+              columns={["Time", "Device", "IP address", "Result"]}
+            >
+              {history.data.items.map((entry) => (
+                <tr key={entry.id}>
+                  <td>{formatIst(entry.at)}</td>
+                  <td>
+                    <Device name={entry.device} current={entry.current} />
+                  </td>
+                  <td>{entry.ipMasked ?? "—"}</td>
+                  <td>
+                    <StatusBadge {...outcomes[entry.result]} />
+                  </td>
+                </tr>
+              ))}
+            </ActivityTable>
+          ) : (
+            <EmptyState title="No recent sign-in activity" />
+          )}
+        </ActivityPanel>
+      </Panel>
+      {scope && (
+        <TpinDialog
+          open
+          title={actions[scope].title}
+          amountLabel={actions[scope].description}
+          onCancel={() => setScope(undefined)}
+          onSubmit={confirm}
+          error={
+            task.remaining ? `Try again in ${task.remaining} seconds.` : task.feedback?.message
+          }
+          attemptsLeft={task.feedback?.attempts}
+          busy={task.busy}
+        />
+      )}
+    </Stack>
+  );
+}

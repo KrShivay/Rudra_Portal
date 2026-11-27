@@ -1,0 +1,695 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { Redis } from "ioredis";
+import type { Config } from "../../platform/config.js";
+import { ApplicationError } from "../../platform/errors.js";
+import { setRequestActor } from "../../platform/logger.js";
+import type { createSessionStore, Session } from "../../platform/session.js";
+import type { AuthRepository } from "./repository.js";
+import type { FactorRepository } from "./factor-repository.js";
+import type { CaptchaProvider } from "./captcha.js";
+import type { AuditWriter, AuthContext } from "./service.js";
+import { createOtpStore, type SmsSender } from "./otp.js";
+import { createFailureLimiter } from "./limits.js";
+import { isWeakPin } from "./pin-policy.js";
+import { passwordProblem } from "@rd/server-kit/password-policy";
+import { signInKey } from "./login-activity.js";
+import type { FactorKind, FactorResult } from "./factor-repository.js";
+
+import type { createProofRepository } from "./proofs.js";
+import { silentAlerts, type SecurityAlertChannel } from "../notifications/alerts.js";
+
+type IdentityProof = { type: "pan" | "dob"; value: string };
+type RecoveryProof = IdentityProof | { type: "tpin"; value: string };
+type ResetPayload = {
+  kind: "password" | "pin";
+  agentId: string | null;
+  generation: number;
+  binding: string;
+  sessionHash?: string;
+};
+
+type SessionStore = ReturnType<typeof createSessionStore>;
+type ActiveProfile = NonNullable<Awaited<ReturnType<AuthRepository["profile"]>>>;
+
+export async function readSession(sessions: SessionStore, id: string | undefined) {
+  const session = await sessions.read(id);
+  if (!session) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+  return session;
+}
+
+export async function requireActiveProfile(
+  sessions: SessionStore,
+  id: string | undefined,
+  session: Session,
+  auth: AuthRepository,
+) {
+  const profile = await auth.profile(session.agentId);
+  if (!profile || (profile.generation ?? 0) !== session.generation) {
+    await sessions.revoke(id);
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+  }
+  setRequestActor("agent", session.agentId);
+  if (session.state !== "active")
+    throw new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Two factor authentication required");
+  return profile;
+}
+
+export function createFactorService(
+  config: Config,
+  redis: Redis,
+  repository: FactorRepository,
+  auth: AuthRepository,
+  captcha: CaptchaProvider,
+  sessions: SessionStore,
+  sms: SmsSender,
+  audit: AuditWriter,
+  now: () => number,
+  proofs: Pick<ReturnType<typeof createProofRepository>, "checkProof">,
+  alerts: SecurityAlertChannel = silentAlerts,
+  logAlertFailure: () => void = () => {},
+) {
+  const otp = createOtpStore(redis, config);
+  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+  const sessionBinding = (id: string) => `factor:${hash(id)}`;
+  async function limit(
+    scope: string,
+    value: string,
+    max: number,
+    seconds = config.AUTH_WINDOW_SECONDS,
+  ) {
+    const n = Number(
+      await redis.eval(
+        `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n`,
+        1,
+        `rl:factor:${scope}:${hash(value)}`,
+        seconds,
+      ),
+    );
+    if (n > max) throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+  }
+  type Identity = NonNullable<Awaited<ReturnType<FactorRepository["identity"]>>>;
+  function current(
+    id: string | undefined,
+    active?: false,
+  ): Promise<{ session: Session; identity: Identity }>;
+  function current(
+    id: string | undefined,
+    active: true,
+    allowSetup?: boolean,
+    tpinChange?: boolean,
+  ): Promise<{ session: Session; identity: Identity; profile: ActiveProfile }>;
+  async function current(
+    id: string | undefined,
+    active = false,
+    allowSetup = false,
+    tpinChange = false,
+  ) {
+    const session = await readSession(sessions, id);
+    const identity = await repository.identity(session.agentId);
+    if (!identity || identity.generation !== session.generation) {
+      await sessions.revoke(id);
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+    }
+    setRequestActor("agent", session.agentId);
+    if (!active) return { session, identity };
+    const profile = await requireActiveProfile(sessions, id, session, auth);
+    if (tpinChange) requireTpin(identity);
+    if (!allowSetup && profile.required.length)
+      throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
+        required: profile.required,
+      });
+    return { session, identity, profile };
+  }
+  async function pending(id: string | undefined) {
+    const result = await current(id);
+    if (result.session.state !== "pending_2fa")
+      throw new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Second factor required");
+    return result;
+  }
+  // The pending login ends when its OTP flow is exhausted: the agent restarts from the password.
+  async function endFlow(id: string | undefined, error: unknown): Promise<never> {
+    if (error instanceof ApplicationError && error.code === "OTP_LIMIT_REACHED")
+      await sessions.revoke(id);
+    throw error;
+  }
+  function rejectFactor(kind: FactorKind, result: Exclude<FactorResult, { status: "ok" }>): never {
+    const name = kind.toUpperCase();
+    if (result.status === "locked")
+      throw new ApplicationError(403, `${name}_LOCKED`, `${name} locked`);
+    if (result.status === "stale")
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+    if (result.status === "unset")
+      throw new ApplicationError(
+        kind === "tpin" ? 403 : 422,
+        kind === "tpin" ? "TPIN_SETUP_REQUIRED" : "PIN_INVALID",
+        kind === "tpin" ? "TPIN setup required" : "Invalid PIN",
+      );
+    throw new ApplicationError(422, `${name}_INVALID`, `Invalid ${name}`, {
+      attemptsLeft: result.attemptsLeft,
+    });
+  }
+  async function reportFactor(kind: FactorKind, agentId: string, result: FactorResult) {
+    const justLocked = result.status === "locked" && result.justLocked;
+    if (result.status === "invalid" || justLocked) await alerts.send(agentId, `wrong_${kind}`);
+    if (justLocked) await alerts.send(agentId, "factor_locked");
+  }
+  async function consumeOtp(
+    id: string,
+    code: string,
+    binding: string,
+    agent: () => Promise<string | undefined>,
+  ) {
+    try {
+      return await otp.consume(id, code, binding);
+    } catch (error) {
+      if (error instanceof ApplicationError && error.code === "OTP_INVALID") {
+        const agentId = await agent().catch(() => {
+          logAlertFailure();
+          return undefined;
+        });
+        if (agentId) void alerts.send(agentId, "wrong_otp");
+      }
+      throw error;
+    }
+  }
+  const failures = createFailureLimiter(redis, config.AUTH_WINDOW_SECONDS);
+  const factorScopes = (agentId: string, context: AuthContext) => [
+    { name: "factor-ip", value: context.ip, max: config.FACTOR_IP_LIMIT },
+    { name: "factor-agent", value: agentId, max: config.FACTOR_AGENT_LIMIT },
+  ];
+  async function factorLimits<T>(
+    session: Session,
+    context: AuthContext,
+    attempt: () => Promise<T>,
+  ) {
+    const scopes = factorScopes(session.agentId, context);
+    await failures.check(scopes);
+    try {
+      return await attempt();
+    } catch (error) {
+      if (
+        error instanceof ApplicationError &&
+        [
+          "PIN_INVALID",
+          "TPIN_INVALID",
+          "OTP_INVALID",
+          "OTP_EXPIRED",
+          "OTP_LIMIT_REACHED",
+          "INVALID_CREDENTIALS",
+        ].includes(error.code)
+      )
+        await failures.record(scopes);
+      throw error;
+    }
+  }
+  async function finish(id: string, session: Session, context: AuthContext, device?: string) {
+    if (
+      session.state === "pending_2fa" &&
+      !(await auth.completeLogin(session.agentId, session.generation))
+    )
+      throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+    const rotated = await rotate(id, session.agentId, {
+      generation: session.generation,
+      mfaAt: now(),
+    });
+    try {
+      await audit({
+        ...context,
+        actorId: session.agentId,
+        action: "auth.factor.accepted",
+        meta: { device, signIn: signInKey(rotated.session) },
+      });
+    } catch (error) {
+      await sessions.revoke(rotated.id);
+      throw error;
+    }
+    try {
+      if (await repository.recordLoginDevice(session.agentId, session.deviceId))
+        await alerts.send(session.agentId, "new_device_login");
+    } catch {
+      logAlertFailure();
+    }
+    return rotated;
+  }
+  const ensureSms = () => {
+    if (!sms.available()) throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable");
+  };
+  const passwordBinding = (mobile: string) => `recovery:password:${hash(mobile)}`;
+  const pinBinding = (id: string) => `recovery:pin:${hash(id)}`;
+  const tpinBinding = (id: string) => `tpin-change:${hash(id)}`;
+  const newPinPolicy = (pin: string) => {
+    if (isWeakPin(pin)) throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak");
+  };
+  const weakPassword = () =>
+    new ApplicationError(422, "WEAK_PASSWORD", "Choose a less predictable password.", {
+      fieldErrors: { newPassword: "Choose a less predictable password." },
+    });
+  const sameAsOther = () =>
+    new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN");
+  const expiredReset = () => new ApplicationError(422, "OTP_EXPIRED", "Invalid or expired reset");
+  const exhausted = () => new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached");
+
+  function requireTpin(identity: Identity) {
+    if (identity.tpinLocked) rejectFactor("tpin", { status: "locked" });
+    if (!identity.hasTpin) rejectFactor("tpin", { status: "unset" });
+  }
+  async function rotate(
+    id: string,
+    agentId: string,
+    evidence: { generation: number; mfaAt?: number },
+  ) {
+    const before = (await sessions.revocationVersion(agentId, id)).version;
+    const rotated = await sessions.rotate(id, "active", evidence);
+    if (!rotated) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+    const after = await sessions.revocationVersion(agentId, id);
+    if (after.version && after.version !== before && !after.kept) {
+      await sessions.revoke(rotated.id);
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+    }
+    return rotated;
+  }
+  async function otpIssueLimits(agentId: string, ip: string) {
+    await limit("otp-ip", ip, config.AUTH_IP_LIMIT);
+    await limit("otp-agent", agentId, config.AUTH_MOBILE_LIMIT);
+  }
+  async function deliver(
+    mobile: string | undefined,
+    challenge: Awaited<ReturnType<typeof otp.issue>>,
+  ) {
+    const { code, ...response } = challenge;
+    if (mobile) await sms.send(mobile, code, challenge.id);
+    return response;
+  }
+  async function recoveryIssueLimits(mobile: string) {
+    await limit("recovery-mobile", mobile, config.AUTH_MOBILE_LIMIT);
+    if (
+      Number(await redis.get(`rl:factor:recovery-daily:${hash(mobile)}`)) >=
+      config.RECOVERY_SMS_DAILY_LIMIT
+    )
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+  }
+  async function verifyRecovery(
+    binding: string,
+    id: string,
+    code: string,
+    context: AuthContext,
+    kind: ResetPayload["kind"],
+    who: string,
+    agent: () => Promise<string | undefined>,
+  ) {
+    await limit("recovery-verify-ip", context.ip, config.AUTH_IP_LIMIT);
+    await limit(
+      kind === "password" ? "recovery-verify-mobile" : "recovery-verify-agent",
+      who,
+      config.AUTH_MOBILE_LIMIT,
+    );
+    const payload = await consumeOtp(id, code, binding, agent);
+    const token = randomBytes(32).toString("base64url");
+    await audit({ ...context, action: "auth.recovery.verified", meta: { kind } });
+    const expiresIn = await otp.storeReset(binding, `reset:${hash(token)}`, payload);
+    if (expiresIn < 0) throw exhausted();
+    if (!expiresIn) throw expiredReset();
+    return { resetToken: token, expiresIn };
+  }
+  async function loadReset(token: string, kind: ResetPayload["kind"], context: AuthContext) {
+    await limit("recovery-reset-ip", context.ip, config.AUTH_IP_LIMIT);
+    const key = `reset:${hash(token)}`;
+    const raw = await redis.get(key);
+    if (!raw) throw expiredReset();
+    const payload = JSON.parse(raw) as ResetPayload;
+    if (payload.kind !== kind || !payload.binding) throw expiredReset();
+    return { key, payload };
+  }
+  async function wrongProof(key: string, binding: string): Promise<never> {
+    const attemptsLeft = await otp.recordWrong(binding, key);
+    if (attemptsLeft < 0) throw expiredReset();
+    if (!attemptsLeft) throw exhausted();
+    throw new ApplicationError(422, "PROOF_INVALID", "Invalid recovery proof", { attemptsLeft });
+  }
+  async function completeReset(
+    key: string,
+    payload: ResetPayload,
+    secret: string,
+    context: AuthContext,
+  ) {
+    const claim = await otp.claimReset(payload.binding, key);
+    if (claim === "OTP_LIMIT_REACHED") throw exhausted();
+    if (
+      claim !== "OK" ||
+      !payload.agentId ||
+      !(await repository.reset(payload.agentId, payload.kind, secret, payload.generation))
+    )
+      throw expiredReset();
+    await sessions.revokeAll(payload.agentId);
+    await audit({
+      ...context,
+      actorId: payload.agentId,
+      action: "auth.recovery.reset",
+      meta: { kind: payload.kind },
+    });
+    return { status: "ok" as const };
+  }
+  return {
+    current,
+    async issueOtp(id: string | undefined, context: AuthContext) {
+      ensureSms();
+      const { session, identity } = await pending(id);
+      await otpIssueLimits(session.agentId, context.ip);
+      const challenge = await otp
+        .issue(sessionBinding(id!), JSON.stringify({ agentId: session.agentId }))
+        .catch((error: unknown) => endFlow(id, error));
+      await audit({ ...context, actorId: session.agentId, action: "auth.otp.issued" });
+      return deliver(identity.mobile, challenge);
+    },
+    async verify(
+      id: string | undefined,
+      method: "otp" | "pin",
+      code: string,
+      challengeId: string | undefined,
+      context: AuthContext,
+      device?: string,
+    ) {
+      const { session } = await pending(id);
+      return factorLimits(session, context, async () => {
+        try {
+          if (method === "otp") {
+            await consumeOtp(
+              challengeId!,
+              code,
+              sessionBinding(id!),
+              async () => session.agentId,
+            ).catch((error: unknown) => endFlow(id, error));
+          } else {
+            const result = await repository.verifyFactor(
+              "pin",
+              session.agentId,
+              code,
+              session.generation,
+            );
+            await reportFactor("pin", session.agentId, result);
+            if (result.status !== "ok") rejectFactor("pin", result);
+          }
+        } catch (error) {
+          if (
+            error instanceof ApplicationError &&
+            [
+              "PIN_INVALID",
+              "PIN_LOCKED",
+              "OTP_INVALID",
+              "OTP_EXPIRED",
+              "OTP_LIMIT_REACHED",
+            ].includes(error.code)
+          )
+            await audit({
+              ...context,
+              actorId: session.agentId,
+              action: "auth.factor.denied",
+              meta: { device, method, reason: error.code },
+            });
+          throw error;
+        }
+        return finish(id!, session, context, device);
+      });
+    },
+    async setup(kind: FactorKind, id: string | undefined, value: string, context: AuthContext) {
+      const { session, profile } = await current(id, true, true);
+      if (profile.required.includes("password_change"))
+        throw new ApplicationError(403, "SETUP_REQUIRED", "Change your password first", {
+          required: profile.required,
+        });
+      if (isWeakPin(value)) throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak");
+      const result = await repository.setFactor(kind, session.agentId, value, session.generation);
+      if (result.status === "stale")
+        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      if (result.status === "already_set")
+        throw new ApplicationError(409, "ALREADY_SET", "Already set");
+      if (result.status === "same_as_other")
+        throw new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN");
+      await audit({ ...context, actorId: session.agentId, action: `auth.${kind}.setup` });
+      if (result.tpinReplaced) await alerts.send(session.agentId, "tpin_changed");
+      return rotate(id!, session.agentId, { generation: result.generation });
+    },
+    async verifySessionRevoke(session: Session, tpin: string, context: AuthContext) {
+      await factorLimits(session, context, async () => {
+        const result = await repository.verifyFactor(
+          "tpin",
+          session.agentId,
+          tpin,
+          session.generation,
+        );
+        await reportFactor("tpin", session.agentId, result);
+        if (result.status !== "ok") rejectFactor("tpin", result);
+      });
+    },
+    // TPIN travels inside each money write; idempotencyKey only labels the audit event.
+    async verifyTpin(
+      session: Session,
+      tpin: string | undefined,
+      context: AuthContext,
+      idempotencyKey: string,
+    ) {
+      if (tpin === undefined) throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required");
+      const result = await repository.verifyFactor(
+        "tpin",
+        session.agentId,
+        tpin,
+        session.generation,
+      );
+      if (result.status !== "stale" && result.status !== "unset")
+        await audit({
+          ...context,
+          actorId: session.agentId,
+          action:
+            result.status === "ok" ? "transaction.tpin.accepted" : "transaction.tpin.rejected",
+          meta: {
+            idempotencyKey,
+            ...(result.status !== "ok" && { reason: result.status }),
+          },
+        });
+      await reportFactor("tpin", session.agentId, result);
+      if (result.status !== "ok") rejectFactor("tpin", result);
+    },
+    async changePassword(
+      id: string | undefined,
+      currentPassword: string,
+      newPassword: string,
+      context: AuthContext,
+    ) {
+      const { session, identity } = await current(id, true, true);
+      const result = await repository.changePassword(
+        session.agentId,
+        currentPassword,
+        newPassword,
+        session.generation,
+        identity,
+      );
+      if (result.status === "invalid") {
+        if (result.wrong) await alerts.send(session.agentId, "wrong_password");
+        if (result.justLocked) await alerts.send(session.agentId, "factor_locked");
+        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+      }
+      if (result.status === "weak") throw weakPassword();
+      if (result.status !== "ok")
+        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      await audit({ ...context, actorId: session.agentId, action: "auth.password.changed" });
+      return rotate(id!, session.agentId, { generation: result.generation });
+    },
+    async changePin(
+      id: string | undefined,
+      currentPin: string,
+      newPin: string,
+      context: AuthContext,
+    ) {
+      const { session } = await current(id, true);
+      newPinPolicy(newPin);
+      const scopes = factorScopes(session.agentId, context);
+      await failures.check(scopes);
+      const result = await repository.changeFactor(
+        "pin",
+        session.agentId,
+        newPin,
+        session.generation,
+        currentPin,
+      );
+      if (result.status === "same_as_other") {
+        await failures.record(scopes);
+        throw sameAsOther();
+      }
+      if (result.status !== "ok") {
+        await reportFactor("pin", session.agentId, result);
+        return rejectFactor("pin", result);
+      }
+      await audit({ ...context, actorId: session.agentId, action: "auth.pin.changed" });
+      return rotate(id!, session.agentId, { generation: result.generation });
+    },
+    async issueTpinChange(id: string | undefined, context: AuthContext) {
+      const { session, identity } = await current(id, true);
+      ensureSms();
+      await otpIssueLimits(session.agentId, context.ip);
+      const challenge = await otp.issue(
+        tpinBinding(id!),
+        JSON.stringify({ agentId: session.agentId }),
+      );
+      await audit({ ...context, actorId: session.agentId, action: "auth.otp.issued" });
+      return deliver(identity.mobile, challenge);
+    },
+    async changeTpin(
+      id: string | undefined,
+      challengeId: string,
+      code: string,
+      newTpin: string,
+      context: AuthContext,
+    ) {
+      const { session } = await current(id, true, false, true);
+      await consumeOtp(challengeId, code, tpinBinding(id!), async () => session.agentId);
+      newPinPolicy(newTpin);
+      const result = await repository.changeFactor(
+        "tpin",
+        session.agentId,
+        newTpin,
+        session.generation,
+      );
+      if (result.status === "same_as_other") throw sameAsOther();
+      if (result.status !== "ok") return rejectFactor("tpin", result);
+      await audit({ ...context, actorId: session.agentId, action: "auth.tpin.changed" });
+      await alerts.send(session.agentId, "tpin_changed");
+      return rotate(id!, session.agentId, { generation: result.generation });
+    },
+    async recoverPassword(
+      mobile: string,
+      challenge: { id: string; answer: string },
+      context: AuthContext,
+    ) {
+      ensureSms();
+      await limit("recovery-ip", context.ip, config.AUTH_IP_LIMIT);
+      if (!(await captcha.consume(challenge.id, challenge.answer)))
+        throw new ApplicationError(422, "CAPTCHA_INVALID", "Invalid or expired captcha");
+      await recoveryIssueLimits(mobile);
+      const identity = await repository.findMobile(mobile);
+      const binding = passwordBinding(mobile);
+      const issued = await otp.issue(
+        binding,
+        JSON.stringify({
+          kind: "password",
+          agentId: identity?.id ?? null,
+          generation: identity?.generation ?? 0,
+          binding,
+        } satisfies ResetPayload),
+      );
+      await limit("recovery-daily", mobile, config.RECOVERY_SMS_DAILY_LIMIT, 86400);
+      await audit({ ...context, action: "auth.recovery.issued", meta: { kind: "password" } });
+      return deliver(identity ? mobile : undefined, issued);
+    },
+    async recoverPin(id: string | undefined, context: AuthContext) {
+      const { session, identity } = await pending(id);
+      if (identity.pinLocked) rejectFactor("pin", { status: "locked" });
+      ensureSms();
+      await limit("recovery-ip", context.ip, config.AUTH_IP_LIMIT);
+      await recoveryIssueLimits(identity.mobile);
+      const binding = pinBinding(id!);
+      const issued = await otp.issue(
+        binding,
+        JSON.stringify({
+          kind: "pin",
+          agentId: session.agentId,
+          generation: session.generation,
+          binding,
+          sessionHash: hash(id!),
+        } satisfies ResetPayload),
+      );
+      await limit("recovery-daily", identity.mobile, config.RECOVERY_SMS_DAILY_LIMIT, 86400);
+      await audit({
+        ...context,
+        actorId: session.agentId,
+        action: "auth.recovery.issued",
+        meta: { kind: "pin" },
+      });
+      return deliver(identity.mobile, issued);
+    },
+    verifyRecoveryPassword(mobile: string, id: string, code: string, context: AuthContext) {
+      return verifyRecovery(
+        passwordBinding(mobile),
+        id,
+        code,
+        context,
+        "password",
+        mobile,
+        async () => (await repository.findMobile(mobile))?.id,
+      );
+    },
+    async verifyRecoveryPin(
+      sessionId: string | undefined,
+      id: string,
+      code: string,
+      context: AuthContext,
+    ) {
+      const { session, identity } = await pending(sessionId);
+      if (identity.pinLocked) rejectFactor("pin", { status: "locked" });
+      return verifyRecovery(
+        pinBinding(sessionId!),
+        id,
+        code,
+        context,
+        "pin",
+        session.agentId,
+        async () => session.agentId,
+      );
+    },
+    async resetPassword(
+      token: string,
+      currentPin: string,
+      proof: IdentityProof,
+      newPassword: string,
+      context: AuthContext,
+    ) {
+      const { key, payload } = await loadReset(token, "password", context);
+      const [pin, proofValid] = await Promise.all([
+        repository.checkFactor("pin", payload.agentId, currentPin, payload.generation),
+        proofs.checkProof(payload.agentId, proof.type, proof.value),
+      ]);
+      if (pin.wrong && payload.agentId) void alerts.send(payload.agentId, "wrong_pin");
+      if (!pin.valid || !proofValid) return wrongProof(key, payload.binding);
+      const identity = payload.agentId && (await repository.identity(payload.agentId));
+      if (!identity || identity.generation !== payload.generation) throw expiredReset();
+      if (passwordProblem(newPassword, identity)) throw weakPassword();
+      return completeReset(key, payload, newPassword, context);
+    },
+    async resetPin(
+      id: string | undefined,
+      token: string,
+      proof: RecoveryProof,
+      newPin: string,
+      context: AuthContext,
+    ) {
+      const { session, identity } = await pending(id);
+      const { key, payload } = await loadReset(token, "pin", context);
+      if (
+        payload.agentId !== session.agentId ||
+        payload.generation !== session.generation ||
+        payload.sessionHash !== hash(id!)
+      )
+        throw expiredReset();
+      if (identity.pinLocked) rejectFactor("pin", { status: "locked" });
+      newPinPolicy(newPin);
+      const scopes = factorScopes(session.agentId, context);
+      await failures.check(scopes);
+      if (proof.type === "tpin") {
+        const tpin = await repository.checkFactor(
+          "tpin",
+          session.agentId,
+          proof.value,
+          session.generation,
+        );
+        if (tpin.wrong) void alerts.send(session.agentId, "wrong_tpin");
+        if (!tpin.valid) return wrongProof(key, payload.binding);
+      } else if (!(await proofs.checkProof(session.agentId, proof.type, proof.value))) {
+        return wrongProof(key, payload.binding);
+      }
+      if (await repository.pinMatchesTpin(session.agentId, newPin, session.generation)) {
+        await failures.record(scopes);
+        throw sameAsOther();
+      }
+      return completeReset(key, payload, newPin, context);
+    },
+  };
+}

@@ -1,0 +1,144 @@
+import { eq } from "drizzle-orm";
+import type { AuditContext } from "../../platform/audit.js";
+import type { Config } from "../../platform/config.js";
+import { agentCredentials, agents } from "../../platform/db-schema.js";
+import { ApplicationError } from "../../platform/errors.js";
+import { createTemporaryCredential } from "@rd/server-kit/password";
+import { createProofRepository } from "./proofs.js";
+import {
+  replaceEntitlements,
+  type AgentTransaction,
+  type createAgentRepository,
+} from "./repository.js";
+
+const mask = ({
+  mobile,
+  ...agent
+}: {
+  id: string;
+  mobile: string;
+  name: string;
+  status: string;
+}) => ({
+  ...agent,
+  mobileMasked: `******${mobile.slice(-4)}`,
+});
+
+function updateCredential(
+  tx: AgentTransaction,
+  id: string,
+  patch: Partial<typeof agentCredentials.$inferInsert>,
+) {
+  return tx.update(agentCredentials).set(patch).where(eq(agentCredentials.agentId, id));
+}
+
+export function createAgentService(
+  repository: ReturnType<typeof createAgentRepository>,
+  config: Config,
+) {
+  return {
+    async findByMobile(mobile: string) {
+      return (await repository.findByMobile(mobile)).map(mask);
+    },
+    async detail(id: string) {
+      const { row, services } = await repository.detail(id);
+      return {
+        id: row.id,
+        mobile: row.mobile,
+        name: row.name,
+        status: row.status,
+        createdAt: row.createdAt.toISOString(),
+        password: {
+          locked: row.lockedUntil !== null && row.lockedUntil > new Date(),
+          lockedUntil: row.lockedUntil?.toISOString() ?? null,
+          mustChange: row.mustChange,
+          temporaryExpiresAt: row.temporaryExpiresAt?.toISOString() ?? null,
+        },
+        pin: { set: row.pinSet, locked: row.pinLocked },
+        tpin: {
+          set: row.tpinSet,
+          locked: row.tpinLocked,
+          changedAt: row.tpinChangedAt?.toISOString() ?? null,
+        },
+        moneyBlockedUntil: row.moneyBlockedUntil?.toISOString() ?? null,
+        proofs: { pan: row.pan, dob: row.dob },
+        entitlements: services,
+      };
+    },
+    async create(
+      context: AuditContext,
+      values: { mobile: string; name: string; entitlements?: string[] },
+    ) {
+      const { temporaryPassword, passwordHash, temporaryExpiresAt } =
+        await createTemporaryCredential(config.TEMP_CREDENTIAL_TTL_HOURS);
+      const agent = await repository.create(context, {
+        mobile: values.mobile,
+        name: values.name,
+        passwordHash,
+        temporaryExpiresAt,
+        services: values.entitlements ?? [],
+      });
+      return { agent: mask(agent), temporaryPassword };
+    },
+    activate(context: AuditContext, id: string) {
+      return repository.mutate(context, id, "activate", async (tx, agent, credential) => {
+        if (agent.status === "active") return;
+        if (agent.status !== "approved")
+          throw new ApplicationError(409, "INVALID_AGENT_STATUS", "Agent must be approved");
+        await tx
+          .update(agents)
+          .set({ status: "active", updatedAt: new Date() })
+          .where(eq(agents.id, id));
+        await updateCredential(tx, id, { generation: credential.generation + 1 });
+      });
+    },
+    entitlements(context: AuditContext, id: string, services: string[]) {
+      return repository.mutate(
+        context,
+        id,
+        "entitlements_replace",
+        async (tx, _agent, credential) => {
+          await replaceEntitlements(tx, id, services);
+          await updateCredential(tx, id, { generation: credential.generation + 1 });
+        },
+      );
+    },
+    proofs(context: AuditContext, id: string, values: { pan?: string; dob?: string }) {
+      return repository.mutate(context, id, "proofs_write", async (tx) => {
+        await createProofRepository(tx, config).writeProofs(id, values);
+      });
+    },
+    resetFactor(context: AuditContext, id: string, factor: "pin" | "tpin") {
+      return repository.mutate(context, id, `${factor}_reset`, async (tx, _agent, credential) => {
+        await updateCredential(tx, id, {
+          generation: credential.generation + 1,
+          ...(factor === "pin"
+            ? { pinHash: null, pinFailedCount: 0, pinFailedDay: null, pinLockedAt: null }
+            : // Keep the prior change timestamp so BFF treats setup as a replacement.
+              { tpinHash: null, tpinFailedCount: 0, tpinFailedDay: null, tpinLockedAt: null }),
+        });
+      });
+    },
+    async resetPassword(context: AuditContext, id: string) {
+      const { temporaryPassword, passwordHash, temporaryExpiresAt } =
+        await createTemporaryCredential(config.TEMP_CREDENTIAL_TTL_HOURS);
+      await repository.mutate(context, id, "password_reset", async (tx, _agent, credential) => {
+        await updateCredential(tx, id, {
+          passwordHash,
+          generation: credential.generation + 1,
+          mustChange: true,
+          temporaryExpiresAt,
+          failedCount: 0,
+          lockedUntil: null,
+          changedAt: new Date(),
+        });
+      });
+      return { temporaryPassword };
+    },
+    clearCooldown(context: AuditContext, id: string) {
+      return repository.mutate(context, id, "money_cooldown_clear", async (tx) => {
+        await updateCredential(tx, id, { moneyBlockedUntil: null });
+      });
+    },
+  };
+}

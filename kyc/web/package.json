@@ -1,0 +1,44 @@
+{
+  "name": "@rd/kyc-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rspack serve --mode development",
+    "build": "pnpm typecheck && rspack build --mode production && node scripts/budget.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "codegen": "node scripts/generate.mjs",
+    "codegen:check": "node scripts/generate.mjs --check"
+  },
+  "dependencies": {
+    "@rd/ui": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-router": "6.30.6",
+    "react-router-dom": "6.30.6",
+    "@emotion/react": "11.11.1",
+    "@emotion/styled": "11.11.0",
+    "@mui/material": "5.14.1",
+    "@mui/system": "5.18.0",
+    "@mui/styled-engine": "5.18.0",
+    "msw": "2.12.14",
+    "@rd/tokens": "workspace:*",
+    "@mui/icons-material": "5.14.1",
+    "@reduxjs/toolkit": "2.14.0"
+  },
+  "devDependencies": {
+    "@rd/config": "workspace:*",
+    "typescript": "5.9.3",
+    "eslint": "9.39.1",
+    "vitest": "4.1.12",
+    "@rspack/core": "2.1.10",
+    "@rspack/cli": "2.1.10",
+    "@rspack/dev-server": "2.2.1",
+    "@types/react": "18.2.17",
+    "@types/react-dom": "18.2.7",
+    "prettier": "3.9.10",
+    "@rtk-query/codegen-openapi": "2.2.0"
+  }
+}

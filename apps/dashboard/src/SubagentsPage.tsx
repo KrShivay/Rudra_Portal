@@ -1,0 +1,209 @@
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { MenuItem, TextField } from "@mui/material";
+import { useListSubAgentsQuery, type ListSubAgentsApiResponse } from "@rd/api-client";
+import {
+  Button,
+  Chip,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  Paper,
+  Skeleton,
+  Stack,
+  StatusBadge,
+  Typography,
+  formatIst,
+  useToast,
+} from "@rd/ui";
+import { serviceLabel } from "./service-labels";
+import { SubagentCreate } from "./SubagentCreate";
+
+type Item = ListSubAgentsApiResponse["items"][number];
+export const subAgentStatus = {
+  active: ["success", "Active"],
+  inactive: ["neutral", "Inactive"],
+  pending: ["pending", "Pending"],
+} as const;
+const pageSize = 10;
+const errorCode = (error: unknown) => (error as { data?: { code?: string } })?.data?.code;
+
+function Row({ item }: { item: Item }) {
+  const [tone, label] = subAgentStatus[item.status];
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }} component="li">
+      <Stack
+        direction="row"
+        justifyContent="space-between"
+        alignItems="flex-start"
+        gap={2}
+        flexWrap="wrap"
+      >
+        <div>
+          <Typography component="h3" variant="h6">
+            {item.name}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {item.mobileMasked} · Added {formatIst(item.createdAt)}
+          </Typography>
+          <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 1 }}>
+            {item.enabledServices.length ? (
+              item.enabledServices.map((code) => (
+                <Chip key={code} size="small" label={serviceLabel(code)} />
+              ))
+            ) : (
+              <Typography variant="caption" color="text.secondary">
+                No services enabled
+              </Typography>
+            )}
+          </Stack>
+        </div>
+        <Stack direction="row" alignItems="center" gap={1}>
+          <StatusBadge status={tone} label={label} />
+          <Button
+            component={Link}
+            to={`/subagents/${item.id}`}
+            size="small"
+            aria-label={`View ${item.name}`}
+          >
+            View
+          </Button>
+        </Stack>
+      </Stack>
+    </Paper>
+  );
+}
+
+export function Component() {
+  const navigate = useNavigate();
+  const { notify } = useToast();
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<"" | Item["status"]>("");
+  // Cursors of the pages already visited; the last one is the page on screen.
+  const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
+  const [creating, setCreating] = useState(false);
+  const list = useListSubAgentsQuery(
+    {
+      limit: pageSize,
+      ...(search && { search }),
+      ...(status && { status }),
+      ...(cursors.at(-1) && { cursor: cursors.at(-1) }),
+    },
+    { refetchOnMountOrArgChange: true },
+  );
+  const page = list.currentData;
+
+  function filter(next: { search?: string; status?: "" | Item["status"] }) {
+    if (next.search !== undefined) setSearch(next.search);
+    if (next.status !== undefined) setStatus(next.status);
+    setCursors([undefined]);
+  }
+
+  return (
+    <Stack spacing={3}>
+      <PageHeader
+        title="Sub-agents"
+        description="Add and manage the field officers who work under you."
+        actions={
+          <Button variant="contained" onClick={() => setCreating(true)}>
+            Add sub-agent
+          </Button>
+        }
+      />
+      <Stack
+        component="form"
+        role="search"
+        direction={{ xs: "column", sm: "row" }}
+        gap={1}
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          filter({ search: draft.trim() });
+        }}
+      >
+        <TextField
+          size="small"
+          label="Search by name or mobile"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          inputProps={{ maxLength: 50 }}
+          sx={{ flex: 1 }}
+        />
+        <TextField
+          select
+          size="small"
+          label="Status"
+          value={status}
+          onChange={(event) => filter({ status: event.target.value as "" | Item["status"] })}
+          sx={{ minWidth: 160 }}
+        >
+          <MenuItem value="">All</MenuItem>
+          {Object.entries(subAgentStatus).map(([value, [, label]]) => (
+            <MenuItem key={value} value={value}>
+              {label}
+            </MenuItem>
+          ))}
+        </TextField>
+        <Button type="submit" variant="outlined">
+          Search
+        </Button>
+      </Stack>
+      {list.isError ? (
+        errorCode(list.error) === "SUBAGENT_NOT_MANAGER" ? (
+          <EmptyState title="Sub-agents are not available">
+            Your account does not manage sub-agents.
+          </EmptyState>
+        ) : (
+          <ErrorState title="Sub-agents unavailable" onRetry={list.refetch} />
+        )
+      ) : !page ? (
+        <div role="status" aria-label="Loading sub-agents">
+          <Skeleton sx={{ height: 160 }} />
+        </div>
+      ) : page.items.length ? (
+        <Stack spacing={1.5}>
+          <Stack
+            component="ul"
+            spacing={1.5}
+            aria-label="Sub-agents"
+            sx={{ listStyle: "none", m: 0, p: 0 }}
+          >
+            {page.items.map((item) => (
+              <Row key={item.id} item={item} />
+            ))}
+          </Stack>
+          <Stack direction="row" justifyContent="space-between">
+            <Button
+              disabled={cursors.length < 2}
+              onClick={() => setCursors((all) => all.slice(0, -1))}
+            >
+              Previous
+            </Button>
+            <Button
+              disabled={!page.nextCursor}
+              onClick={() => setCursors((all) => [...all, page.nextCursor ?? undefined])}
+            >
+              Next
+            </Button>
+          </Stack>
+        </Stack>
+      ) : (
+        <EmptyState title={search || status ? "No sub-agents match" : "No sub-agents yet"}>
+          {search || status
+            ? "Try a different search or status."
+            : "Add your first sub-agent to get started."}
+        </EmptyState>
+      )}
+      {creating && (
+        <SubagentCreate
+          onClose={() => setCreating(false)}
+          onCreated={(created) => {
+            setCreating(false);
+            notify({ severity: "success", message: `Added ${created.name}` });
+            void navigate(`/subagents/${created.id}`);
+          }}
+        />
+      )}
+    </Stack>
+  );
+}

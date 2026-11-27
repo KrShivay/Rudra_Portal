@@ -1,0 +1,161 @@
+groups:
+  - name: rudra-api
+    rules:
+      - alert: ApiErrorRateHigh
+        expr: |
+          (
+            sum by (job) (rate(bff_http_requests_total{job="bff",status_class="5xx"}[5m]))
+            / sum by (job) (rate(bff_http_requests_total{job="bff"}[5m]))
+          ) > 0.01
+          or
+          (
+            sum by (job) (rate(admin_http_requests_total{job="admin-api",status_class="5xx"}[5m]))
+            / sum by (job) (rate(admin_http_requests_total{job="admin-api"}[5m]))
+          ) > 0.01
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: HTTP 5xx rate above 1%
+      - alert: BffRequestLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le, route, method) (
+            rate(bff_http_request_duration_seconds_bucket{job="bff",method!="POST",route!~"/(healthz|readyz)"}[5m])
+            or
+            rate(bff_http_request_duration_seconds_bucket{job="bff",method="POST",route!~"/v1/(transactions|credit/requests)"}[5m])
+          )) > 0.3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: BFF request p95 above 300 ms
+      - alert: MoneyCreateLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le, route) (
+            rate(bff_http_request_duration_seconds_bucket{job="bff",method="POST",route=~"/v1/(transactions|credit/requests)"}[5m])
+          )) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Money create p95 above 800 ms
+      - alert: CoreCircuitOpen
+        expr: max by (key) (bff_core_breaker_open{job=~"bff|worker"}) == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Core circuit breaker is open
+      - alert: SseConnectionsDropped
+        expr: |
+          (sum(bff_sse_connections{job="bff"}) or vector(0))
+          < 0.5 * max_over_time((sum(bff_sse_connections{job="bff"}))[15m:30s])
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: SSE connections fell by more than 50% from the 15-minute peak
+  - name: rudra-infrastructure
+    rules:
+      - alert: BffMemoryHigh
+        expr: process_resident_memory_bytes{job="bff"} > 0.85 * 1073741824
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: BFF RSS exceeds 85% of the default 1 GiB limit
+      - alert: RedisMemoryHigh
+        expr: bff_redis_used_memory_bytes{job="bff"} / (bff_redis_maxmemory_bytes{job="bff"} > 0) > 0.8 <= 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Redis memory exceeds 80% of maxmemory
+      - alert: RedisMemoryHigh
+        expr: bff_redis_used_memory_bytes{job="bff"} / (bff_redis_maxmemory_bytes{job="bff"} > 0) > 0.9
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Redis memory exceeds 90% of maxmemory
+      - alert: QueueBacklogHigh
+        expr: sum by (queue) (bff_worker_queue_jobs{job="worker",state=~"waiting|prioritized|paused"}) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: BullMQ queue has more than 100 runnable or paused jobs
+      - alert: WorkerJobsFailed
+        expr: sum by (queue) (increase(bff_worker_job_failures_total{job="worker"}[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: BullMQ job attempts failed in the last 5 minutes
+      - alert: KycDecisionRetriesExhausted
+        expr: increase(bff_worker_kyc_decision_retries_exhausted_total{job="worker"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: KYC decision processing exhausted its retries
+
+      - alert: PostgresPoolWaiting
+        expr: max by (job, instance) (bff_postgres_pool_connections{state="waiting"}) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Postgres.js work has exceeded pool connection capacity for 2 minutes
+      - alert: RedisCommandErrors
+        expr: sum by (job, role) (increase(bff_redis_command_errors_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Redis commands failed in the last 5 minutes
+      - alert: BackupTooOld
+        expr: time() - rd_backup_last_success_timestamp_seconds > 26 * 60 * 60
+        labels:
+          severity: warning
+        annotations:
+          summary: Last successful backup is older than 26 hours
+      - alert: CertificateExpiring
+        expr: probe_ssl_earliest_cert_expiry - time() < 14 * 24 * 60 * 60
+        labels:
+          severity: warning
+        annotations:
+          summary: TLS certificate expires in less than 14 days
+      - alert: AgentAuthFailureSpike
+        expr: sum by (job) (rate(bff_security_events_total{job="bff",category="auth_denied"}[5m])) > 1
+        labels:
+          severity: warning
+        annotations:
+          summary: Agent authentication denials exceeded one per second over 5 minutes
+      - alert: LockoutSpike
+        expr: sum by (job) (increase({__name__=~"bff_security_events_total|admin_security_events_total",category="lockout"}[15m])) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 10 lockout events in 15 minutes
+      - alert: StaffAuthFailures
+        expr: sum by (job) (increase(admin_security_events_total{category="auth_denied"}[15m])) > 10
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 10 staff authentication denials in 15 minutes
+      - alert: PrivilegedChangeBurst
+        expr: sum by (job) (increase(admin_security_events_total{category=~"privileged_change|credential_reset"}[10m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: More than 5 staff privilege changes or credential resets in 10 minutes
+      - alert: IntegrityFailure
+        expr: sum by (job) (increase({__name__=~"bff_security_events_total|admin_security_events_total",category="integrity_failure"}[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A security integrity check failed in the last 5 minutes
+      - alert: AuditWriteFailed
+        expr: sum by (job) (increase({__name__=~"bff_security_events_total|admin_security_events_total",category="audit_write_failed"}[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: An audit insert failed in the last 5 minutes

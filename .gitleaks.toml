@@ -1,0 +1,14 @@
+# Secret scan for commits (.githooks/pre-commit) and CI (.github/workflows/verify.yml).
+# Keep allowlists narrow: prefer fixing the content or an inline `gitleaks:allow` comment
+# on a reviewed fake value over adding paths here.
+title = "Rudra secret scan"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Idempotency-Key example UUIDs in the generated Core handover docs"
+condition = "AND"
+paths = ['''(^|/)docs/core-handover/[^/]+\.md$''']
+regexTarget = "line"
+regexes = ['''(?i)idempotency-key''']

@@ -1,0 +1,5 @@
+<resources>
+    <color name="demo_launcher_background">#335299</color>
+    <color name="demo_splash_background">#F4F6FB</color>
+    <color name="demo_window_background">#F4F6FB</color>
+</resources>

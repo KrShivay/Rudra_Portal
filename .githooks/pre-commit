@@ -1,0 +1,17 @@
+#!/bin/sh
+
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+# Block secrets before they enter history (config: .gitleaks.toml). Never bypass with --no-verify;
+# for a reviewed fake value add an inline `gitleaks:allow` comment instead.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is required to scan staged changes (macOS: brew install gitleaks)" >&2
+  exit 1
+fi
+if ! gitleaks git --pre-commit --staged --redact --no-banner --config .gitleaks.toml; then
+  echo "pre-commit: possible secret in staged changes. Remove it (keep secrets in SOPS env files) and re-stage." >&2
+  exit 1
+fi

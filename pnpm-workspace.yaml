@@ -1,0 +1,27 @@
+packages:
+  - "bff"
+  - "apps/*"
+  - "admin/*"
+  - "kyc/web"
+  - "packages/*"
+
+# Install scripts not needed: core-js only prints a banner, protobufjs a CLI check.
+allowBuilds:
+  core-js: false
+  protobufjs: false
+  esbuild: true
+  # Optional native/SSH optimizations are not needed by the BFF tests or worker.
+  cpu-features: false
+  msgpackr-extract: false
+  ssh2: false
+  msw: false
+
+# Flat node_modules (kept from the legacy layout, removed 26 Nov 2026). Moving to pnpm's
+# isolated layout is a separate change: check every package declares what it imports first.
+nodeLinker: hoisted
+
+overrides:
+  "@types/react": "18.2.17"
+  "@types/react-dom": "18.2.7"
+  undici: "6.29.1"
+  cookie: "0.7.2"

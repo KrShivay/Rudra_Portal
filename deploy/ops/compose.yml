@@ -1,0 +1,45 @@
+name: rudra-ops
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.5
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"
+    extra_hosts:
+      - "host.docker.internal:${OPS_HOST_IP:-192.168.5.2}"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+  grafana:
+    image: grafana/grafana:12.3.6
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    depends_on: [prometheus, jaeger]
+  collector:
+    image: otel/opentelemetry-collector:0.136.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./collector.yml:/etc/otelcol/config.yaml:ro
+    depends_on: [jaeger]
+  jaeger:
+    image: jaegertracing/jaeger:2.9.0
+    command: ["--config=/etc/jaeger/config.yaml"]
+    ports:
+      - "127.0.0.1:16686:16686"
+    volumes:
+      - ./jaeger.yml:/etc/jaeger/config.yaml:ro
+      - traces:/tmp
+volumes:
+  prometheus:
+  grafana:
+  traces:

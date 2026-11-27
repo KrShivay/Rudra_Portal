@@ -1,0 +1,72 @@
+import { expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { cssVar, fintech } from "@rd/tokens";
+import { readFileSync } from "node:fs";
+import { Autocomplete, InputBase, TextField } from "@mui/material";
+import {
+  ThemeProvider,
+  createPortalTheme,
+  Typography,
+  Dialog,
+  Snackbar,
+  OtpInput,
+  PinInput,
+} from "../src/index";
+
+it("disables browser autocomplete for text and OTP inputs and preserves credential overrides", () => {
+  render(
+    <ThemeProvider>
+      <TextField label="Text" />
+      <InputBase inputProps={{ "aria-label": "Input base" }} />
+      <Autocomplete
+        options={["One"]}
+        renderInput={(params) => <TextField {...params} label="Choice" />}
+      />
+      <OtpInput label="OTP" value="" onChange={() => {}} />
+      <PinInput label="PIN" value="" onChange={() => {}} />
+      <TextField label="Password" type="password" autoComplete="new-password" />
+    </ThemeProvider>,
+  );
+  for (const label of ["Text", "Input base", "Choice", "OTP", "PIN", "Password"]) {
+    const input = screen.getByLabelText(label, { exact: true });
+    expect(input).toHaveValue("");
+    expect(input).toHaveAttribute(
+      "autocomplete",
+      ["PIN", "Password"].includes(label) ? "new-password" : "off",
+    );
+  }
+});
+it("builds distinct light/dark themes from the shared tokens", () => {
+  expect(createPortalTheme("light").palette.primary.main).toBe(fintech.light.primary);
+  expect(createPortalTheme("dark").palette.primary.main).toBe(fintech.dark.primary);
+  expect(createPortalTheme("dark").palette.background.default).toBe(fintech.dark.background);
+});
+it("renders content and feedback wrappers within the theme", () => {
+  render(
+    <ThemeProvider>
+      <Typography>Portal ready</Typography>
+      <Dialog open aria-labelledby="notice-title">
+        <h2 id="notice-title">Notice</h2>
+        <p>Dialog content</p>
+      </Dialog>
+      <Snackbar open message="Saved" />
+    </ThemeProvider>,
+  );
+  expect(screen.getByText("Portal ready")).toBeInTheDocument();
+  expect(screen.getByRole("dialog", { name: "Notice" })).toHaveTextContent("Dialog content");
+  expect(screen.getByText("Saved")).toBeInTheDocument();
+});
+
+it("ships the same portal variables in CSS and TypeScript", () => {
+  const css = readFileSync("../tokens/portal.css", "utf8");
+  const [light, dark] = css.split(":root[data-rd-dark]");
+  for (const [key, value] of Object.entries({ ...fintech.shared, ...fintech.light })) {
+    expect(light).toContain(`--rd-fx-${key}: ${value};`);
+  }
+  for (const [key, value] of Object.entries(fintech.dark)) {
+    expect(dark).toContain(`--rd-fx-${key}: ${value};`);
+  }
+  expect(Object.keys(fintech.light)).toEqual(Object.keys(fintech.dark));
+  expect(cssVar("fx-muted")).toBe("var(--rd-fx-muted)");
+  expect(cssVar("primary")).toBe("var(--rd-primary)");
+});

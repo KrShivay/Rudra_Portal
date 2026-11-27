@@ -1,0 +1,124 @@
+import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+
+const number = "9876543210";
+const main = (page: Page) => page.getByRole("main");
+const next = (page: Page) => main(page).getByRole("button", { name: "Next" });
+
+async function capture(page: Page, name: string, step?: number) {
+  const project = test.info().project.name;
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-rd-theme",
+    project.endsWith("-dark") ? "dark" : "light",
+  );
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+  if (step && project.startsWith("mobile-")) {
+    await expect(main(page).getByText(`Step ${step} of 3`, { exact: true })).toBeVisible();
+  }
+  if (step && project.startsWith("desktop-")) {
+    await expect(main(page).getByRole("region", { name: "Service overview" })).toBeVisible();
+  }
+  await page.screenshot({
+    path: join(__dirname, "__screens__", project, `recharge-${name}.png`),
+    animations: "disabled",
+    fullPage: name === "today" || Boolean(step),
+  });
+}
+
+async function enterNumber(page: Page) {
+  await main(page).getByRole("textbox", { name: "Mobile number" }).fill(number);
+  await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
+  await expect(main(page).getByRole("combobox", { name: "Circle" })).toHaveValue("KA");
+  await next(page).click();
+  await expect(main(page).getByRole("heading", { name: "Amount" })).toBeVisible();
+}
+
+async function review(page: Page) {
+  await next(page).click();
+  await expect(main(page).getByRole("heading", { name: "Confirm" })).toBeVisible();
+  await expect(main(page).getByText(`•••• ${number.slice(-4)}`, { exact: true })).toBeVisible();
+}
+
+async function submit(page: Page, amount: string) {
+  await main(page)
+    .getByRole("button", { name: `Pay ₹${amount}`, exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
+  await dialog.getByLabel("TPIN", { exact: true }).fill("135790");
+  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test.beforeEach(async ({ page }) => {
+  // Keep the Today report on a fixed IST day, including the seeded invoice.
+  await page.clock.setFixedTime(new Date("2026-11-18T05:15:00Z"));
+  await page.goto("/login?apiMockScenario=success");
+  await page.getByLabel("Mobile number").fill("9999000001");
+  await page.getByLabel(/^Password\b/).fill("fictional-password");
+  await page.getByLabel("Captcha answer").fill("3");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await main(page).getByRole("button", { name: "Recharge", exact: true }).click();
+  await expect(main(page).getByRole("heading", { name: "Recharge", exact: true })).toBeVisible();
+  await expect(main(page).getByRole("combobox", { name: "Operator" })).toBeEnabled();
+  await expect(main(page).getByRole("combobox", { name: "Circle" })).toBeEnabled();
+});
+
+test("number, amount, plans, review, success, Today and invoice", async ({ page }) => {
+  await capture(page, "number", 1);
+  await enterNumber(page);
+  await capture(page, "amount", 2);
+  await main(page).getByRole("button", { name: "Browse plans" }).click();
+  const plans = page.getByRole("dialog", { name: "Browse prepaid plans" });
+  const plan = plans.getByRole("button", { name: "Select ₹59.00 plan", exact: true });
+  await expect(plan).toBeVisible();
+  await capture(page, "plans");
+  await plans.getByRole("combobox", { name: "Search plans" }).fill("59");
+  const option = plans.getByRole("option", { name: /^₹59\.00/ });
+  await expect(option).toBeVisible();
+  await capture(page, "plan-search");
+  await option.click();
+  await review(page);
+  await capture(page, "review", 3);
+  await submit(page, "59.00");
+  const result = page.getByRole("dialog", { name: "Recharge successful" });
+  await expect(result).toBeVisible();
+  await capture(page, "result-success");
+  await result.getByRole("button", { name: "Close" }).click();
+
+  await main(page).getByRole("tab", { name: "Today" }).click();
+  await expect(page).toHaveURL(/\/recharge\?tab=today$/);
+  const mobile = test.info().project.name.startsWith("mobile-");
+  if (mobile) {
+    await main(page).getByRole("button", { name: "Filter" }).click();
+  }
+  await main(page).getByRole("button", { name: "Successful", exact: true }).click();
+  if (mobile) {
+    await main(page).getByRole("listitem").first().getByText("Details", { exact: true }).click();
+  }
+  const invoiceButton = main(page).getByRole("button", { name: "Invoice", exact: true }).first();
+  await expect(invoiceButton).toBeVisible();
+  await capture(page, "today");
+  await invoiceButton.click();
+  const invoice = page.getByRole("dialog", { name: "Receipt" });
+  await expect(invoice.getByRole("article", { name: "Recharge receipt" })).toContainText(
+    "9999001234",
+  );
+  await capture(page, "invoice");
+});
+
+for (const { amount, outcome } of [
+  { amount: "125.13", outcome: "failed" },
+  { amount: "125.11", outcome: "pending" },
+]) {
+  test(`recharge result ${outcome}`, async ({ page }) => {
+    await enterNumber(page);
+    await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill(amount);
+    await review(page);
+    await submit(page, amount);
+    await expect(page.getByRole("dialog", { name: `Recharge ${outcome}` })).toBeVisible();
+    await capture(page, `result-${outcome}`);
+  });
+}

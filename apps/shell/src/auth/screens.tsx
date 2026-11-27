@@ -1,0 +1,600 @@
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import {
+  Alert,
+  Box,
+  Button,
+  FlowStepper,
+  OtpInput,
+  PinInput,
+  ResendTimer,
+  Stack,
+  Typography,
+  useRemainingSeconds,
+} from "@rd/ui";
+import { InputAdornment, TextField } from "@mui/material";
+import {
+  useLoginMutation,
+  useIssueFactorOtpMutation,
+  type IssueFactorOtpApiResponse,
+  useVerifyFactorOtpMutation,
+  useVerifyFactorPinMutation,
+  useSetupPinMutation,
+  useChangePasswordMutation,
+  useSetupTpinMutation,
+} from "@rd/api-client";
+import {
+  isInlineApiError,
+  RequireActive,
+  useSession,
+  useSessionActions,
+  type SetupItem,
+} from "@rd/platform";
+import {
+  authFeedback,
+  fieldMessage,
+  isPinPolicyError,
+  messageWithAttempts,
+  problemCode,
+  retryLabel,
+} from "./feedback";
+import { messages as m } from "./messages";
+import { AuthFrame } from "./AuthFrame";
+import { SupportFooter } from "../support/SupportFooter";
+import { useLoginCaptcha } from "./useLoginCaptcha";
+
+const notices = {
+  expired: m.expired,
+  logged_out: m.loggedOut,
+  otp_limit: m.otpLimit,
+  pending_timeout: m.pendingTimeout,
+};
+
+export function LoginPage() {
+  const session = useSession();
+  const { refresh } = useSessionActions();
+  const [login, loginState] = useLoginMutation();
+  const [mobile, setMobile] = useState("");
+  const [password, setPassword] = useState("");
+  const [answer, setAnswer] = useState("");
+  const clearAnswer = useCallback(() => setAnswer(""), []);
+  const {
+    data: captcha,
+    isError: captchaFailed,
+    refresh: refreshCaptcha,
+    refreshAt,
+    isFetching,
+  } = useLoginCaptcha(clearAnswer, true, loginState.isLoading);
+  const [error, setError] = useState<unknown>();
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
+  const credentialId = useId();
+  const retryRemaining = useRemainingSeconds(retryUntil);
+  const captchaReady = !captchaFailed && !isFetching ? captcha : undefined;
+  const feedback = error === undefined ? undefined : authFeedback(error);
+  const mobileError = fieldMessage(error, "mobile");
+  const passwordError =
+    fieldMessage(error, "password") ??
+    (feedback?.code === "TEMPORARY_PASSWORD_EXPIRED" ? m.temporaryPasswordExpired : undefined);
+  const answerError =
+    fieldMessage(error, "answer") ??
+    fieldMessage(error, "captcha.answer") ??
+    fieldMessage(error, "captcha") ??
+    (feedback?.code === "CAPTCHA_INVALID" ? messageWithAttempts(feedback) : undefined);
+  const credentialsError =
+    feedback?.code === "INVALID_CREDENTIALS" && !mobileError && !passwordError
+      ? messageWithAttempts(feedback)
+      : undefined;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!captchaReady || loginState.isLoading || retryRemaining) return;
+    if (Date.now() >= refreshAt) {
+      refreshCaptcha();
+      return;
+    }
+    setError(undefined);
+    try {
+      await login({
+        body: { mobile, password, captcha: { id: captchaReady.id, answer } },
+      }).unwrap();
+      setPassword("");
+      await refresh();
+    } catch (e) {
+      if (problemCode(e) === "TWO_FACTOR_REQUIRED") {
+        setPassword("");
+        await refresh();
+        return;
+      }
+      if (isInlineApiError(e)) setError(e);
+      setRetryUntil(authFeedback(e).retryUntil);
+      refreshCaptcha();
+    }
+  }
+  return (
+    <AuthFrame title={m.login} description="Use your registered mobile number to continue.">
+      {session.status === "anonymous" && session.notice && (
+        <Alert severity={session.notice === "logged_out" ? "success" : "info"} role="status">
+          {notices[session.notice]}
+        </Alert>
+      )}
+      <Box component="form" autoComplete="off" onSubmit={(e: FormEvent) => void submit(e)}>
+        <Stack spacing={2}>
+          <TextField
+            label={m.mobile}
+            name={`${credentialId}-1`}
+            value={mobile}
+            error={Boolean(mobileError)}
+            helperText={mobileError}
+            FormHelperTextProps={{ "aria-live": "polite" }}
+            onChange={(e) => setMobile(e.target.value)}
+            required
+            autoComplete="off"
+            inputProps={{ inputMode: "numeric" }}
+          />
+          <TextField
+            label={m.password}
+            name={`${credentialId}-2`}
+            type={showPassword ? "text" : "password"}
+            value={password}
+            error={Boolean(passwordError)}
+            helperText={passwordError}
+            FormHelperTextProps={{ "aria-live": "polite" }}
+            InputProps={{
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Button
+                    type="button"
+                    size="small"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword(!showPassword)}
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </Button>
+                </InputAdornment>
+              ),
+            }}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            autoComplete="new-password"
+          />
+          {credentialsError && (
+            <Typography variant="body2" color="error.main" role="alert">
+              {credentialsError}
+            </Typography>
+          )}
+          <Stack
+            direction="row"
+            useFlexGap
+            flexWrap="wrap"
+            spacing={1}
+            alignItems="center"
+            justifyContent="space-between"
+            sx={{ px: 2, py: 0.5, borderRadius: 1, bgcolor: "background.default" }}
+          >
+            {captchaReady && (
+              <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                {m.captchaChallenge} {captchaReady.challenge}
+              </Typography>
+            )}
+            <Button
+              size="small"
+              type="button"
+              onClick={refreshCaptcha}
+              disabled={isFetching || loginState.isLoading}
+            >
+              {captchaFailed ? m.reloadQuestion : m.refreshCaptcha}
+            </Button>
+          </Stack>
+          <TextField
+            label={m.captcha}
+            value={answer}
+            error={Boolean(answerError)}
+            helperText={answerError}
+            FormHelperTextProps={{ "aria-live": "polite" }}
+            onChange={(e) => setAnswer(e.target.value)}
+            required
+            autoComplete="off"
+          />
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={!captchaReady || loginState.isLoading || retryRemaining > 0}
+          >
+            {retryLabel(m.login, retryRemaining)}
+          </Button>
+          <Button component={Link} sx={{ alignSelf: "center" }} to="/recover/password">
+            {m.forgotPassword}
+          </Button>
+        </Stack>
+      </Box>
+      <SupportFooter />
+    </AuthFrame>
+  );
+}
+
+type Factor = "otp" | "pin";
+type FactorChallenge = IssueFactorOtpApiResponse & { issuedAt: number };
+const otpExpired = "This code has expired.";
+
+export function FactorPage() {
+  const session = useSession();
+  const { refresh, logout } = useSessionActions();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // A reload of this route should keep the last issued challenge and its send budget.
+  const savedChallenge = (location.state as { factorOtp?: FactorChallenge } | null)?.factorOtp;
+  const [issue] = useIssueFactorOtpMutation();
+  const [verifyOtp] = useVerifyFactorOtpMutation();
+  const [verifyPin] = useVerifyFactorPinMutation();
+  const [chosen, setChosen] = useState<Factor>();
+  const [challenge, setChallenge] = useState(savedChallenge);
+  const [issueStatus, setIssueStatus] = useState<"idle" | "sending" | "failed">("idle");
+  const issuing = issueStatus === "sending";
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [pinLocked, setPinLocked] = useState(false);
+  const [invalidChallenge, setInvalidChallenge] = useState(false);
+  const [serverExpired, setServerExpired] = useState(false);
+  const [attemptedExpired, setAttemptedExpired] = useState(false);
+  const [retryUntil, setRetryUntil] = useState(0);
+  const started = useRef(Boolean(savedChallenge));
+  const methods = session.status === "pending_2fa" ? session.methods : [];
+  const usableMethods = methods.filter((option) => option !== "pin" || !pinLocked);
+  // With one offered factor, the agent can proceed directly.
+  const method = chosen ?? (usableMethods.length === 1 ? usableMethods[0] : undefined);
+  const expiresAt = challenge ? challenge.issuedAt + challenge.expiresIn * 1000 : 0;
+  const expiry = useRemainingSeconds(expiresAt);
+  const expired = serverExpired || Boolean(challenge && !expiry);
+  const canResend = challenge
+    ? challenge.sendsLeft > 0 && challenge.resendIn !== null
+    : issueStatus === "failed";
+  const expiredMessage = canResend ? `${otpExpired} Tap Resend OTP to get a new one.` : otpExpired;
+  const retryRemaining = useRemainingSeconds(retryUntil);
+
+  const handle = useCallback(
+    (error: unknown, verifying = false) => {
+      const next = authFeedback(error);
+      if (next.code === "OTP_LIMIT_REACHED") {
+        void refresh("otp_limit");
+        return;
+      }
+      if (next.code === "OTP_EXPIRED" && verifying) {
+        setServerExpired(true);
+        return;
+      }
+      if (verifying && isInlineApiError(error)) {
+        setCodeError(fieldMessage(error, "code") ?? messageWithAttempts(next));
+      }
+      if (next.retryUntil) setRetryUntil(next.retryUntil);
+      if (next.code === "PIN_LOCKED") setPinLocked(true);
+      if (next.code === "OTP_INVALID" && next.attemptsLeft === 0) setInvalidChallenge(true);
+    },
+    [refresh],
+  );
+
+  const sendCode = useCallback(async () => {
+    setIssueStatus("sending");
+    setCodeError(undefined);
+    try {
+      const next = { ...(await issue().unwrap()), issuedAt: Date.now() };
+      setChallenge(next);
+      setInvalidChallenge(false);
+      setServerExpired(false);
+      setAttemptedExpired(false);
+      setIssueStatus("idle");
+    } catch (error) {
+      handle(error);
+      setIssueStatus("failed");
+    }
+  }, [issue, handle]);
+
+  useEffect(() => {
+    if (challenge && challenge.id !== savedChallenge?.id)
+      void navigate(".", { replace: true, state: { factorOtp: challenge } });
+  }, [challenge, navigate, savedChallenge?.id]);
+
+  useEffect(() => {
+    if (method !== "otp" || started.current) return;
+    started.current = true;
+    void sendCode();
+  }, [method, sendCode]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (method === "otp" && challenge && (expired || Date.now() >= expiresAt)) {
+      setAttemptedExpired(true);
+      return;
+    }
+    if (
+      busy ||
+      retryRemaining ||
+      (method === "otp" && (!challenge || invalidChallenge || issuing)) ||
+      (method === "pin" && pinLocked)
+    )
+      return;
+    setBusy(true);
+    setCodeError(undefined);
+    try {
+      if (method === "otp" && challenge)
+        await verifyOtp({ body: { id: challenge.id, code } }).unwrap();
+      if (method === "pin") await verifyPin({ body: { code } }).unwrap();
+      setCode("");
+      await refresh();
+    } catch (error) {
+      handle(error, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function select(option?: Factor) {
+    setChosen(option);
+    setCode("");
+    setCodeError(undefined);
+  }
+
+  if (!method)
+    return (
+      <AuthFrame title={m.chooseTitle}>
+        <Typography>{m.chooseMethod}</Typography>
+        <Stack spacing={2}>
+          {usableMethods.map((option) => (
+            <Button key={option} variant="contained" onClick={() => select(option)}>
+              {option === "otp" ? m.useOtp : m.usePin}
+            </Button>
+          ))}
+        </Stack>
+      </AuthFrame>
+    );
+
+  const blocked = busy || issuing || retryRemaining > 0;
+  return (
+    <AuthFrame title={m[method]}>
+      <Box
+        component="form"
+        autoComplete="off"
+        onSubmit={(e: FormEvent) => void submit(e)}
+        onKeyDown={(event) => {
+          // A disabled submit button prevents the browser's implicit Enter submission.
+          if (
+            method === "otp" &&
+            challenge &&
+            (expired || Date.now() >= expiresAt) &&
+            event.key === "Enter" &&
+            event.target instanceof HTMLInputElement &&
+            code
+          ) {
+            event.preventDefault();
+            setAttemptedExpired(true);
+          }
+        }}
+      >
+        <Stack spacing={2}>
+          {method === "otp" ? (
+            <OtpInput
+              label={m.otpCode}
+              value={code}
+              onChange={setCode}
+              autoFocus
+              readOnly={busy}
+              error={
+                serverExpired || attemptedExpired ? expiredMessage : expired ? undefined : codeError
+              }
+              helperText={expired ? otpExpired : undefined}
+            />
+          ) : (
+            <PinInput
+              label={m.pinCode}
+              value={code}
+              onChange={setCode}
+              autoFocus
+              readOnly={busy || pinLocked}
+              error={codeError}
+            />
+          )}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={
+              blocked ||
+              (method === "otp" && (!challenge || expired || invalidChallenge)) ||
+              (method === "pin" && pinLocked)
+            }
+          >
+            {retryLabel(m.verify, retryRemaining)}
+          </Button>
+          {method === "otp" && (challenge || issueStatus === "failed") && (
+            <ResendTimer
+              issuedAt={challenge?.issuedAt}
+              resendIn={challenge && !(expired && canResend) ? challenge.resendIn : 0}
+              sendsLeft={challenge?.sendsLeft ?? 1}
+              onResend={() => {
+                setCode("");
+                void sendCode();
+              }}
+              disabled={blocked}
+            />
+          )}
+          {(usableMethods.length > 1 ||
+            (pinLocked && method === "pin" && usableMethods.includes("otp"))) && (
+            <Button
+              type="button"
+              onClick={() => select(pinLocked ? "otp" : undefined)}
+              disabled={busy || issuing}
+            >
+              {pinLocked ? m.useOtp : m.changeMethod}
+            </Button>
+          )}
+        </Stack>
+      </Box>
+      {method === "pin" && (
+        <Button component={Link} to="/recover/pin">
+          {m.forgotPin}
+        </Button>
+      )}
+      {method === "otp" &&
+        challenge &&
+        !canResend &&
+        (expired || invalidChallenge) &&
+        usableMethods.length === 1 && (
+          <Button disabled={busy} onClick={() => void logout().catch(() => {})}>
+            Sign in again
+          </Button>
+        )}
+    </AuthFrame>
+  );
+}
+
+const setupOrder = ["password_change", "pin_setup", "tpin_setup"] as const;
+const setupLabels = {
+  password_change: "Password",
+  pin_setup: "Sign-in PIN",
+  tpin_setup: "Transaction PIN (TPIN)",
+};
+
+export function SetupPage() {
+  const session = useSession();
+  const [plan, setPlan] = useState<SetupItem[]>();
+  const required = session.status === "active" ? session.required : undefined;
+  useEffect(() => {
+    if (!plan && required?.length) setPlan(setupOrder.filter((step) => required.includes(step)));
+  }, [plan, required]);
+  const steps = plan ?? setupOrder.filter((step) => required?.includes(step));
+  const next = setupOrder.find((step) => required?.includes(step));
+  return (
+    <RequireActive>
+      {next ? <SetupStep key={next} next={next} steps={steps} /> : <Navigate to="/" replace />}
+    </RequireActive>
+  );
+}
+
+function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
+  const { refresh, logout } = useSessionActions();
+  const [changePassword, passwordChangeState] = useChangePasswordMutation();
+  const [setupPin] = useSetupPinMutation();
+  const [setupTpin] = useSetupTpinMutation();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [value, setValue] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState<unknown>();
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const password = next === "password_change";
+  const pin = next === "pin_setup";
+  const title = password ? m.setup : pin ? m.setPin : m.setTpin;
+  const mismatch = confirmation.length === 6 && value !== confirmation;
+  const retryRemaining = useRemainingSeconds(retryUntil);
+  const feedback = error === undefined ? undefined : authFeedback(error);
+  const weakPassword = password && feedback?.code === "WEAK_PASSWORD";
+  const fieldError = weakPassword
+    ? m.weakPassword
+    : (fieldMessage(error, password ? "newPassword" : pin ? "pin" : "tpin") ??
+      (isPinPolicyError(feedback?.code) ? feedback?.message : undefined));
+  const currentPasswordError =
+    fieldMessage(error, "currentPassword") ??
+    (feedback?.code === "INVALID_CREDENTIALS" ? messageWithAttempts(feedback) : undefined);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || retryRemaining || (!password && (value.length !== 6 || value !== confirmation)))
+      return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (password)
+        await changePassword({ body: { currentPassword, newPassword: value } }).unwrap();
+      else if (pin) await setupPin({ body: { pin: value } }).unwrap();
+      else await setupTpin({ body: { tpin: value } }).unwrap();
+      setValue("");
+      setConfirmation("");
+      setCurrentPassword("");
+      await refresh();
+    } catch (error) {
+      if (isInlineApiError(error)) setError(error);
+      setRetryUntil(authFeedback(error).retryUntil);
+    } finally {
+      passwordChangeState.reset();
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthFrame title={title} description={password ? undefined : pin ? m.pinHelp : m.tpinHelp}>
+      <FlowStepper
+        steps={steps.map((step) => setupLabels[step])}
+        activeStep={steps.indexOf(next)}
+      />
+      <Box component="form" autoComplete="off" onSubmit={(e: FormEvent) => void submit(e)}>
+        <Stack spacing={2}>
+          {password ? (
+            <>
+              <TextField
+                label={m.currentPassword}
+                type="password"
+                autoComplete="new-password"
+                value={currentPassword}
+                error={Boolean(currentPasswordError)}
+                helperText={currentPasswordError}
+                FormHelperTextProps={{ "aria-live": "polite" }}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                autoFocus
+                required
+                inputProps={{ maxLength: 1024 }}
+              />
+              <TextField
+                label={m.newPassword}
+                type="password"
+                autoComplete="new-password"
+                value={value}
+                error={Boolean(fieldError)}
+                helperText={fieldError}
+                FormHelperTextProps={{ "aria-live": "polite" }}
+                onChange={(e) => {
+                  setValue(e.target.value);
+                  if (weakPassword) setError(undefined);
+                }}
+                required
+                inputProps={{ minLength: 12, maxLength: 128 }}
+              />
+            </>
+          ) : (
+            <>
+              <PinInput
+                label={pin ? m.newPin : m.newTpin}
+                value={value}
+                onChange={(nextValue) => {
+                  setValue(nextValue);
+                  if (fieldError) setError(undefined);
+                }}
+                error={fieldError}
+                helperText={m.weakPinHint}
+                autoFocus
+                readOnly={busy}
+              />
+              <PinInput
+                label={pin ? "Confirm sign-in PIN" : "Confirm transaction PIN (TPIN)"}
+                value={confirmation}
+                onChange={setConfirmation}
+                error={mismatch ? "Enter the same code in both fields." : undefined}
+                readOnly={busy}
+              />
+            </>
+          )}
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={
+              busy ||
+              retryRemaining > 0 ||
+              (!password && (value.length !== 6 || value !== confirmation))
+            }
+          >
+            {retryLabel(password ? m.passwordChange : title, retryRemaining)}
+          </Button>
+        </Stack>
+      </Box>
+      {password && <Button onClick={() => void logout().catch(() => {})}>{m.logout}</Button>}
+    </AuthFrame>
+  );
+}

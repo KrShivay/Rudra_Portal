@@ -1,0 +1,149 @@
+import { z } from "zod";
+import { ApplicationError } from "../../platform/errors.js";
+import {
+  kycReviewDetailSchema,
+  kycReviewSummarySchema,
+  mobileSchema,
+  reviewIdSchema,
+} from "./core-schemas.js";
+
+const dayMs = 86_400_000;
+const utcDay = z.iso
+  .date()
+  .describe("Inclusive calendar date in dateBasis, applied to submission time");
+const dateFields = { submittedFrom: utcDay, submittedTo: utcDay };
+const instant = (label: string) => z.iso.datetime({ offset: true }).describe(label);
+const instantFields = {
+  from: instant("Inclusive start instant (ISO 8601 with offset), applied to submission time"),
+  until: instant("Exclusive end instant (ISO 8601 with offset), applied to submission time"),
+};
+
+export function submissionRange(
+  { submittedFrom, submittedTo, dateBasis }: z.infer<typeof dashboardQuery>,
+  maxDays: number,
+) {
+  const offset = dateBasis === "IST" ? 330 * 60_000 : 0;
+  const from = Date.parse(submittedFrom) - offset;
+  const end = Date.parse(submittedTo) + dayMs - offset;
+  if (!(end > from && end - from <= maxDays * dayMs))
+    throw new ApplicationError(422, "VALIDATION_ERROR", `Supply up to ${maxDays} days in order`, [
+      "submittedFrom",
+      "submittedTo",
+    ]);
+  return { from: new Date(from), end: new Date(end) };
+}
+
+export function instantRange({ from, until }: z.infer<typeof reportRangeSchema>, maxDays: number) {
+  const start = Date.parse(from);
+  const end = Date.parse(until);
+  if (!(end > start && end - start <= maxDays * dayMs))
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      `Supply a range of up to ${maxDays} days in order`,
+      ["from", "until"],
+    );
+  return { from: new Date(start), end: new Date(end) };
+}
+
+const status = z.enum(["PENDING", "ASSIGNED", "APPROVED", "REJECTED"]);
+export const dashboardQuery = z.strictObject({
+  ...dateFields,
+  dateBasis: z.enum(["UTC", "IST"]).optional().describe("Calendar date basis; defaults to UTC"),
+});
+export const queueSort = z.enum(["submitted_desc", "submitted_asc", "status_asc", "status_desc"]);
+export type QueueSort = z.infer<typeof queueSort>;
+export const reportRangeSchema = z.strictObject(instantFields);
+export const filtersSchema = z.strictObject({
+  ...instantFields,
+  status: status.optional(),
+  agentMobile: mobileSchema.optional(),
+});
+export const paginationSchema = z.strictObject({
+  cursor: z.string().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const queueQuery = paginationSchema.extend({
+  sort: queueSort.default("submitted_desc"),
+  reference: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional()
+    .describe("Case reference, exact or prefix"),
+  actionable: z
+    .enum(["true", "false"])
+    .default("true")
+    .describe("true lists open cases only; false also lists the officer's decided cases"),
+});
+export const reportInput = filtersSchema.extend(paginationSchema.shape);
+export type ReportFilters = z.infer<typeof filtersSchema>;
+
+const cursorFields = z.tuple([z.iso.datetime(), reviewIdSchema, status.optional()]);
+export function decodeCursor(cursor: string | undefined) {
+  if (!cursor) return;
+  try {
+    if (!/^[\w-]+$/.test(cursor)) throw new Error();
+    const [submittedAt, reviewId, status] = cursorFields.parse(
+      JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")),
+    );
+    return { submittedAt: new Date(submittedAt), reviewId, ...(status ? { status } : {}) };
+  } catch {
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"]);
+  }
+}
+
+export const encodeCursor = (row: {
+  submittedAt: string;
+  reviewId: string;
+  status?: z.infer<typeof status>;
+}) =>
+  Buffer.from(
+    JSON.stringify([row.submittedAt, row.reviewId, ...(row.status ? [row.status] : [])]),
+  ).toString("base64url");
+
+export const officer = z.object({ id: z.uuid(), name: z.string() });
+export const counts = z.object({
+  PENDING: z.number().int(),
+  ASSIGNED: z.number().int(),
+  APPROVED: z.number().int(),
+  REJECTED: z.number().int(),
+});
+export type Counts = z.infer<typeof counts>;
+
+const localStatus = { status, officer: officer.nullable() };
+export const reportRow = kycReviewSummarySchema.extend({
+  ...localStatus,
+  reasonCodes: z.array(z.string()),
+});
+export const queuePage = z.object({
+  items: z.array(reportRow),
+  nextCursor: z.string().nullable(),
+  syncPending: z.boolean().describe("More Core review pages remain in the current scan"),
+});
+export const assignment = z.object({
+  previousOfficerId: z.uuid().nullable(),
+  officerId: z.uuid(),
+  actorId: z.uuid().nullable(),
+  reason: z.string(),
+  at: z.iso.datetime(),
+});
+export const detailResponse = kycReviewDetailSchema.extend({
+  ...localStatus,
+  assignments: z.array(assignment),
+});
+export const dashboardResponse = z.object({
+  counts,
+  officers: z.array(officer.extend({ counts })),
+  syncPending: queuePage.shape.syncPending,
+});
+
+export function localReviewStatus(
+  coreStatus: "pending" | "approved" | "rejected",
+  officerId: string | null,
+): z.infer<typeof status> {
+  if (coreStatus === "pending") return officerId ? "ASSIGNED" : "PENDING";
+  return coreStatus === "approved" ? "APPROVED" : "REJECTED";
+}

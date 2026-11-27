@@ -1,0 +1,121 @@
+import type { CaseDetail, Staff } from "../api";
+import type { GetV1KycOfficersApiResponse, GetV1KycReasonsApiResponse } from "../api/generated-api";
+import { mockImage, mockPdf } from "./media";
+
+export const officer: Staff = {
+  id: "00000000-0000-4000-8000-000000000001",
+  role: "kyc_officer",
+  email: "officer@example.test",
+  name: "Demo Officer",
+  mustChange: false,
+  grants: ["kyc_crm_agent", "kyc_document_verification"],
+};
+
+export const manager: Staff = {
+  id: "00000000-0000-4000-8000-000000000002",
+  role: "kyc_manager",
+  email: "manager@example.test",
+  name: "Demo Manager",
+  mustChange: false,
+  grants: ["kyc_crm_agent", "kyc_profile_edit", "kyc_document_verification"],
+};
+
+export const officers: GetV1KycOfficersApiResponse = [
+  { id: officer.id, name: officer.name },
+  { id: "00000000-0000-4000-8000-000000000003", name: "Second Officer" },
+];
+
+export const reasons: GetV1KycReasonsApiResponse = {
+  items: [
+    { code: "DOCUMENT_UNREADABLE", label: "Image is unreadable" },
+    { code: "INFORMATION_MISMATCH", label: "Details do not match" },
+    { code: "DOCUMENTS_INCOMPLETE", label: "Documents are incomplete" },
+  ],
+};
+
+export function fixtureCases(): CaseDetail[] {
+  const submittedAt = new Date().toISOString();
+  return (
+    [
+      ["case-k9q3m", "ASSIGNED", "9000000001"],
+      ["case-f2d7n", "PENDING", "9000000002"],
+      ["case-z4t8n", "APPROVED", "9000000003"],
+      ["case-r6m4x", "REJECTED", "9000000004"],
+    ] as const
+  ).map(([reviewId, status, agentMobile], index) => {
+    const outcome = status === "APPROVED" ? "approved" : status === "REJECTED" ? "rejected" : null;
+    const version = outcome ? 2 : 1;
+    const documents: CaseDetail["documents"] = [
+      {
+        documentId: "doc-j7r5c",
+        label: "Business photo",
+        type: "business_photo",
+        contentType: "image/png",
+        sizeBytes: mockImage().byteLength,
+        status: outcome ?? "pending",
+        reasonCode: outcome === "rejected" ? "DOCUMENT_UNREADABLE" : null,
+        uploadedAt: submittedAt,
+      },
+      {
+        documentId: "doc-p8s2z",
+        label: "Bank proof",
+        type: "bank_proof",
+        contentType: "application/pdf",
+        sizeBytes: mockPdf().length,
+        status: outcome ? "approved" : "pending",
+        reasonCode: null,
+        uploadedAt: submittedAt,
+      },
+    ];
+    return {
+      reviewId,
+      agentId: `20000000-0000-4000-8000-00000000000${index + 1}`,
+      agentName: "Demo Applicant",
+      agentMobile,
+      status,
+      version,
+      submittedAt,
+      decidedAt: outcome ? submittedAt : null,
+      officer: status === "PENDING" ? null : officers[0],
+      captured: [
+        {
+          key: "applicant",
+          title: "Applicant",
+          fields: [{ key: "name", label: "Name", value: "Demo Applicant", masked: false }],
+        },
+        {
+          key: "business",
+          title: "Business",
+          fields: [{ key: "shop", label: "Shop name", value: "Example Store", masked: false }],
+        },
+      ],
+      documents,
+      documentCount: documents.length,
+      decisionHistory: outcome
+        ? [
+            {
+              outcome,
+              actorRef: officer.id,
+              version,
+              decidedAt: submittedAt,
+              reasonCode: outcome === "rejected" ? "INFORMATION_MISMATCH" : null,
+              remark:
+                outcome === "approved"
+                  ? "All submitted documents verified."
+                  : "The submitted details did not match.",
+              documents: documents.map((doc) =>
+                doc.status === "rejected"
+                  ? {
+                      documentId: doc.documentId,
+                      outcome: "rejected",
+                      reasonCode: "DOCUMENT_UNREADABLE",
+                    }
+                  : { documentId: doc.documentId, outcome: "approved" },
+              ),
+            },
+          ]
+        : [],
+      assignments: [],
+    };
+  });
+}

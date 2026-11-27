@@ -1,0 +1,439 @@
+import { ThemeModeProvider, ToastProvider } from "@rd/ui";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { MemoryRouter } from "react-router-dom";
+import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
+import { PasswordRecoveryPage, PinRecoveryPage } from "../src/auth/recovery";
+import { ApiErrorToasts } from "../src/ApiErrorToasts";
+
+vi.mock("use-sync-external-store/shim/with-selector", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useSyncExternalStoreWithSelector: (
+      subscribe: Parameters<typeof useSyncExternalStore>[0],
+      getSnapshot: () => unknown,
+      getServerSnapshot: () => unknown,
+      selector: (value: unknown) => unknown,
+    ) => selector(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)),
+  };
+});
+const url = "https://api.example.test";
+const id = "00000000-0000-4000-8000-000000000001";
+const problem = (status: number, detail: string, headers?: Record<string, string>) =>
+  HttpResponse.json({ title: detail, detail }, { status, headers });
+let pending = false;
+const server = setupServer(
+  http.get(`${url}/v1/me`, () =>
+    pending
+      ? HttpResponse.json({ code: "TWO_FACTOR_REQUIRED" }, { status: 403 })
+      : problem(401, "Session expired"),
+  ),
+  http.get(`${url}/v1/2fa`, () => HttpResponse.json({ methods: ["otp", "pin"] })),
+  http.get(`${url}/v1/captcha`, () =>
+    HttpResponse.json({ id, challenge: "1 + 2", expiresIn: 180 }),
+  ),
+  http.post(`${url}/v1/recovery/:kind`, () =>
+    HttpResponse.json({ id, expiresIn: 180, resendIn: 30, sendsLeft: 2 }),
+  ),
+  http.post(`${url}/v1/recovery/:kind/verify`, () =>
+    HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 }),
+  ),
+  http.post(`${url}/v1/recovery/:kind/reset`, ({ params }) => {
+    if (params.kind === "pin") pending = false;
+    return HttpResponse.json({ status: "ok" });
+  }),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  pending = false;
+  vi.useRealTimers();
+});
+afterAll(() => server.close());
+
+function fixture(kind: "password" | "pin") {
+  pending = kind === "pin";
+  return render(
+    <ThemeModeProvider>
+      <MemoryRouter>
+        <ConfigProvider config={{ apiUrl: url, remotes: {}, flags: {} }}>
+          <ApiStoreProvider>
+            <ToastProvider>
+              <ApiErrorToasts />
+              <SessionProvider>
+                {kind === "pin" ? <PinRecoveryPage /> : <PasswordRecoveryPage />}
+              </SessionProvider>
+            </ToastProvider>
+          </ApiStoreProvider>
+        </ConfigProvider>
+      </MemoryRouter>
+    </ThemeModeProvider>,
+  );
+}
+async function start(mobile = "9000000001") {
+  await screen.findByText(/Security question: 1 \+ 2/);
+  const mobileInput = screen.getByLabelText(/Mobile number/);
+  if (!mobileInput.hasAttribute("readonly"))
+    fireEvent.change(mobileInput, { target: { value: mobile } });
+  fireEvent.change(screen.getByLabelText(/Security answer/), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send OTP" }));
+  await screen.findByLabelText(/OTP/);
+}
+async function verify() {
+  fireEvent.change(screen.getByLabelText(/OTP/), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify OTP" }));
+}
+const toast = { selector: ".MuiSnackbar-root .MuiAlert-message" };
+
+async function expectSingleToast(message: string | RegExp) {
+  expect(await screen.findByText(message, toast)).toBeVisible();
+  expect(screen.getAllByText(message, toast)).toHaveLength(1);
+  expect(within(screen.getByRole("main")).queryByText(message)).not.toBeInTheDocument();
+  expect(within(screen.getByRole("main")).queryByRole("alert")).not.toBeInTheDocument();
+}
+
+it("resets a password with the challenge id and current PIN", async () => {
+  const requests: unknown[] = [];
+  server.use(
+    http.post(`${url}/v1/recovery/password/verify`, async ({ request }) => {
+      requests.push(await request.json());
+      return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
+    }),
+    http.post(`${url}/v1/recovery/password/reset`, async ({ request }) => {
+      const body = (await request.json()) as { newPassword: string };
+      requests.push(body);
+      if (body.newPassword === "distributor2026!")
+        return HttpResponse.json(
+          {
+            code: "WEAK_PASSWORD",
+            fieldErrors: { newPassword: "Choose a less predictable password." },
+          },
+          { status: 422 },
+        );
+      return HttpResponse.json({ status: "ok" });
+    }),
+  );
+  fixture("password");
+  await screen.findByText(/Security question/);
+  expect(
+    screen.getByText(
+      /you will need your current sign-in PIN and either your PAN or date of birth/i,
+    ),
+  ).toBeVisible();
+  for (const label of [/Mobile number/, /Security answer/]) {
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    expect(screen.getByLabelText(label)).toHaveAttribute("autocomplete", "off");
+  }
+  await start();
+  expect(screen.queryByRole("button", { name: "Refresh captcha" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Security answer")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("OTP", { exact: true })).toHaveValue("");
+  expect(screen.getByLabelText("OTP", { exact: true })).toHaveAttribute("autocomplete", "off");
+  expect(screen.getByRole("timer")).toHaveTextContent(/Resend in 0:[23]\d/);
+  expect(screen.queryByRole("button", { name: "Resend OTP" })).not.toBeInTheDocument();
+  expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
+  await verify();
+  await screen.findByLabelText(/New password/);
+  expect(screen.queryByRole("button", { name: "Refresh captcha" })).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("link", { name: "Forgot your sign-in PIN? Contact support" }),
+  ).toHaveAttribute("href", "/legal/grievance");
+  for (const label of [/New password/, /Current sign-in PIN/, /PAN/]) {
+    const input = screen.getByLabelText(label, { selector: "input[type=password]" });
+    expect(input).toHaveValue("");
+    expect(input).toHaveAttribute("autocomplete", "new-password");
+  }
+  const newPassword = screen.getByLabelText(/New password/);
+  fireEvent.change(newPassword, { target: { value: "distributor2026!" } });
+  fireEvent.change(screen.getByLabelText(/Current sign-in PIN/, { selector: "input" }), {
+    target: { value: "123456" },
+  });
+  fireEvent.change(screen.getByLabelText(/PAN/, { selector: "input[type=password]" }), {
+    target: { value: "ABCDE1234F" },
+  });
+  expect(screen.getByText("Step 3 of 3")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+  await waitFor(() =>
+    expect(newPassword).toHaveAccessibleDescription(/choose a less predictable password/i),
+  );
+  expect(screen.queryByText(/choose a less predictable password/i, toast)).not.toBeInTheDocument();
+  fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82-Ridge" } });
+  fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+  expect(await screen.findByRole("link", { name: "Go to login" })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  expect(requests).toEqual([
+    { mobile: "9000000001", id, code: "123456" },
+    ...["distributor2026!", "Monsoon-Lantern-82-Ridge"].map((replacement) => ({
+      resetToken: "a".repeat(43),
+      newPassword: replacement,
+      currentPin: "123456",
+      proof: { type: "pan", value: "ABCDE1234F" },
+    })),
+  ]);
+});
+it("resets the PIN and refreshes the revoked session", async () => {
+  const me = vi.fn(() =>
+    pending
+      ? HttpResponse.json({ code: "TWO_FACTOR_REQUIRED" }, { status: 403 })
+      : problem(401, "Session expired"),
+  );
+  server.use(http.get(`${url}/v1/me`, me));
+  fixture("pin");
+  expect(
+    await screen.findByText(/you will need your transaction PIN \(TPIN\), PAN, or date of birth/i),
+  ).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Send OTP" }));
+  expect(screen.queryByLabelText(/Mobile number|Security answer/)).not.toBeInTheDocument();
+  await screen.findByLabelText(/OTP/);
+  await verify();
+  fireEvent.change(await screen.findByLabelText("New sign-in PIN"), {
+    target: { value: "246801" },
+  });
+  fireEvent.change(
+    screen.getByLabelText("Transaction PIN (TPIN)", { selector: "input[type=password]" }),
+    {
+      target: { value: "135790" },
+    },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Reset sign-in PIN" }));
+  await waitFor(() => expect(me).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole("status")).toHaveTextContent("Your sign-in PIN has been reset");
+  expect(screen.getByRole("link", { name: "Go to login" })).toHaveAttribute("href", "/login");
+});
+it("displays captcha errors and fetches a fresh question", async () => {
+  const captcha = vi.fn(() => HttpResponse.json({ id, challenge: "1 + 2", expiresIn: 180 }));
+  server.use(
+    http.get(`${url}/v1/captcha`, captcha),
+    http.post(`${url}/v1/recovery/password`, () =>
+      HttpResponse.json(
+        { code: "CAPTCHA_INVALID", detail: "Invalid or expired captcha" },
+        { status: 422 },
+      ),
+    ),
+  );
+  fixture("password");
+  await screen.findByText(/Security question/);
+  fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "9000000001" } });
+  fireEvent.change(screen.getByLabelText(/Security answer/), { target: { value: "4" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send OTP" }));
+  await waitFor(() =>
+    expect(screen.getByLabelText(/Security answer/)).toHaveAccessibleDescription(
+      "Invalid or expired captcha",
+    ),
+  );
+  expect(screen.queryByText("Invalid or expired captcha", toast)).not.toBeInTheDocument();
+  await waitFor(() => expect(captcha).toHaveBeenCalledTimes(2));
+});
+it("toasts a failed captcha load and enables sending only after a reload", async () => {
+  server.use(
+    http.get(`${url}/v1/captcha`, () => problem(500, "Could not load security question"), {
+      once: true,
+    }),
+  );
+  fixture("password");
+  const reload = await screen.findByRole("button", { name: "Reload question" });
+  await expectSingleToast("Could not load security question");
+  expect(screen.getByRole("button", { name: "Send OTP" })).toBeDisabled();
+  fireEvent.click(reload);
+  expect(await screen.findByText("Security question: 1 + 2")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Send OTP" })).toBeEnabled();
+});
+
+it("renews the recovery captcha before expiry and preserves the mobile number", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const captcha = vi.fn(() =>
+    HttpResponse.json({
+      id: crypto.randomUUID(),
+      challenge: captcha.mock.calls.length === 1 ? "1 + 2" : "2 + 3",
+      expiresIn: 300,
+    }),
+  );
+  server.use(http.get(`${url}/v1/captcha`, captcha));
+  fixture("password");
+  await vi.waitFor(() => expect(screen.getByText("Security question: 1 + 2")).toBeVisible());
+  const mobile = screen.getByLabelText(/Mobile number/);
+  const answer = screen.getByLabelText(/Security answer/);
+  fireEvent.change(mobile, { target: { value: "9000000001" } });
+  fireEvent.change(answer, { target: { value: "3" } });
+  await act(async () => vi.advanceTimersByTimeAsync(293_000));
+  expect(captcha).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  await vi.waitFor(() => expect(screen.getByText("Security question: 2 + 3")).toBeVisible());
+  expect(answer).toHaveValue("");
+  expect(mobile).toHaveValue("9000000001");
+});
+it("shows expired OTP errors and preserves the recovery step", async () => {
+  server.use(
+    http.post(`${url}/v1/recovery/password/verify`, () =>
+      HttpResponse.json({ code: "OTP_EXPIRED", detail: "OTP expired" }, { status: 422 }),
+    ),
+  );
+  fixture("password");
+  await start();
+  await verify();
+  await waitFor(() =>
+    expect(screen.getByLabelText("OTP")).toHaveAccessibleDescription("OTP expired"),
+  );
+  expect(screen.queryByText("OTP expired", toast)).not.toBeInTheDocument();
+});
+it("resends after the cooldown and verifies the replacement challenge", async () => {
+  const laterId = "00000000-0000-4000-8000-000000000002";
+  let sent = 0;
+  let verified: unknown;
+  server.use(
+    http.post(`${url}/v1/recovery/password`, () =>
+      HttpResponse.json({
+        id: ++sent === 1 ? id : laterId,
+        expiresIn: 180,
+        resendIn: 30,
+        sendsLeft: 2,
+      }),
+    ),
+    http.post(`${url}/v1/recovery/password/verify`, async ({ request }) => {
+      verified = await request.json();
+      return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
+    }),
+  );
+  fixture("password");
+  await start();
+  const time = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(time + 31_000);
+  try {
+    const resend = await screen.findByRole("button", { name: "Resend OTP" }, { timeout: 3000 });
+    fireEvent.click(resend);
+    expect(screen.queryByLabelText("OTP", { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh captcha" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send new OTP" })).toBeEnabled());
+    fireEvent.change(screen.getByLabelText(/Security answer/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send new OTP" }));
+    await screen.findByLabelText("OTP", { exact: true });
+    expect(sent).toBe(2);
+    await verify();
+    await screen.findByLabelText(/New password/);
+    expect(verified).toEqual({ mobile: "9000000001", id: laterId, code: "123456" });
+  } finally {
+    clock.mockRestore();
+  }
+});
+it("shows Retry-After and disables attempts while rate limited", async () => {
+  server.use(
+    http.post(`${url}/v1/recovery/password`, () =>
+      problem(429, "Too many requests", {
+        "Retry-After": "45",
+        "X-Request-ID": "fictional-request",
+      }),
+    ),
+  );
+  fixture("password");
+  await screen.findByText(/Security question/);
+  fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "9000000001" } });
+  fireEvent.change(screen.getByLabelText(/Security answer/), { target: { value: "3" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send OTP" }));
+  await expectSingleToast("Too many requests Try again in 45 s");
+  expect(screen.getByRole("button", { name: "Try again in 45 s" })).toBeDisabled();
+});
+it("uses the same generic OTP response for an unknown mobile", async () => {
+  fixture("password");
+  await start("9000000099");
+  expect(screen.getByText("If the mobile number is eligible, an OTP has been sent.")).toBeVisible();
+});
+
+it("shows the send cap and prevents another resend", async () => {
+  server.use(
+    http.post(`${url}/v1/recovery/password`, () =>
+      HttpResponse.json({ id, expiresIn: 180, resendIn: null, sendsLeft: 0 }),
+    ),
+  );
+  fixture("password");
+  await start();
+  expect(screen.getByText("No more codes can be sent")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resend OTP" })).not.toBeInTheDocument();
+});
+
+async function enterPinReset() {
+  fixture("pin");
+  fireEvent.click(await screen.findByRole("button", { name: "Send OTP" }));
+  await screen.findByLabelText("OTP");
+  await verify();
+  const input = await screen.findByLabelText("New sign-in PIN");
+  fireEvent.change(input, { target: { value: "246801" } });
+  fireEvent.change(screen.getByLabelText("Transaction PIN (TPIN)", { selector: "input" }), {
+    target: { value: "135790" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Reset sign-in PIN" }));
+  return input;
+}
+
+it.each([
+  ["PIN_TOO_WEAK", "Choose a PIN without repeated or consecutive digits."],
+  ["TPIN_SAME_AS_PIN", "Your PIN and TPIN must be different."],
+])("shows %s inline on the new recovery PIN", async (code, message) => {
+  server.use(
+    http.post(`${url}/v1/recovery/pin/reset`, () => HttpResponse.json({ code }, { status: 422 })),
+  );
+  const input = await enterPinReset();
+  await waitFor(() => expect(input).toHaveAccessibleDescription(message));
+  expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText("Step 3 of 3")).toBeInTheDocument();
+  expect(screen.queryByText(message, toast)).not.toBeInTheDocument();
+});
+
+it("shows the remaining proof attempts and keeps the reset step", async () => {
+  server.use(
+    http.post(`${url}/v1/recovery/pin/reset`, () =>
+      HttpResponse.json({ code: "PROOF_INVALID", attemptsLeft: 2 }, { status: 422 }),
+    ),
+  );
+  await enterPinReset();
+  await waitFor(() =>
+    expect(
+      screen.getByLabelText("Transaction PIN (TPIN)", { selector: "input" }),
+    ).toHaveAccessibleDescription("Check your recovery details and try again. 2 attempts left."),
+  );
+  expect(screen.queryByText(/Check your recovery details/, toast)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Reset sign-in PIN" })).toBeEnabled();
+});
+
+it("ends recovery when the OTP flow limit is reached and lets the agent start again", async () => {
+  server.use(
+    http.post(`${url}/v1/recovery/password/verify`, () =>
+      HttpResponse.json({ code: "OTP_LIMIT_REACHED" }, { status: 429 }),
+    ),
+  );
+  fixture("password");
+  await start();
+  await verify();
+  await expectSingleToast(/reached the limit/);
+  expect(screen.queryByLabelText("OTP")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute(
+    "href",
+    "/legal/grievance",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Start again" }));
+  expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send OTP" })).toBeEnabled());
+});
+
+it("ends PIN recovery with a support message if the PIN is locked", async () => {
+  server.use(
+    http.post(`${url}/v1/recovery/pin/reset`, () =>
+      HttpResponse.json({ code: "PIN_LOCKED" }, { status: 423 }),
+    ),
+  );
+  await enterPinReset();
+  await expectSingleToast(/Contact support to unlock it/);
+  expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute(
+    "href",
+    "/legal/grievance",
+  );
+  expect(screen.queryByRole("button", { name: "Reset sign-in PIN" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Back to verification" })).toHaveAttribute(
+    "href",
+    "/2fa",
+  );
+});

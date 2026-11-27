@@ -1,0 +1,150 @@
+import { and, eq } from "drizzle-orm";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
+import { z } from "zod";
+import {
+  CoreOutcomeUnknownError,
+  CoreProblemError,
+  CoreUnavailableError,
+  type CoreClient,
+} from "../../core/contract/client.js";
+import {
+  aepsAuthenticateSchema,
+  aepsAuthenticatedSchema,
+  aepsAuthenticationSchema,
+  aepsBankSchema,
+  aepsBanksSchema,
+} from "../../core/contract/schemas.js";
+import type { Database } from "../../platform/db.js";
+import { entitlements } from "../../platform/db-schema.js";
+import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
+import { sessionCookie } from "../../platform/session.js";
+import type { createFactorService } from "../auth/factors.js";
+import type { AepsCatalogue } from "./catalogue.js";
+
+const errors = {
+  401: problemSchema,
+  403: problemSchema,
+  429: problemSchema,
+  503: problemSchema,
+};
+const context = (r: FastifyRequest) => ({
+  requestId: r.id,
+  ...(typeof r.headers.traceparent === "string" ? { traceparent: r.headers.traceparent } : {}),
+});
+
+export async function registerAepsRoutes(
+  app: FastifyInstance,
+  deps: {
+    catalogue: AepsCatalogue;
+    core: CoreClient;
+    database: Database;
+    redis: Redis;
+    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+  },
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const agentIds = new WeakMap<FastifyRequest, string>();
+  api.addHook("preValidation", async (request, reply) => {
+    const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const [row] = await deps.database.db
+      .select({ enabled: entitlements.enabled })
+      .from(entitlements)
+      .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "aeps")))
+      .limit(1);
+    if (!row?.enabled)
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+
+    agentIds.set(request, session.agentId);
+    const authenticate = request.method === "POST";
+    const key = `rl:aeps:${authenticate ? "authenticate" : "read"}:${session.agentId}`;
+    const count = Number(
+      await deps.redis.eval(
+        "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n",
+        1,
+        key,
+        authenticate ? 600 : 60,
+      ),
+    );
+    if (count > (authenticate ? 5 : 120)) {
+      reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+    }
+  });
+
+  async function call<T>(load: () => Promise<T>, request: FastifyRequest, reply: FastifyReply) {
+    try {
+      return await load();
+    } catch (error) {
+      if (error instanceof CoreProblemError && error.status === 422) {
+        if (error.code === "AGENT_AUTH_FAILED")
+          throw new ApplicationError(422, error.code, "Agent biometric authentication failed");
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      }
+      if (
+        error instanceof CoreUnavailableError ||
+        error instanceof CoreOutcomeUnknownError ||
+        (error instanceof CoreProblemError && error.status >= 500)
+      ) {
+        const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
+        const problem = mapError(
+          new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable"),
+          request.id,
+        );
+        void reply
+          .header("Retry-After", String(retry))
+          .code(503)
+          .type("application/problem+json")
+          .send(problem);
+        return;
+      }
+      throw error;
+    }
+  }
+
+  api.get(
+    "/banks",
+    {
+      schema: {
+        operationId: "listAepsBanks",
+        response: {
+          200: aepsBanksSchema.extend({ recent: z.array(aepsBankSchema).max(5) }),
+          ...errors,
+        },
+      },
+    },
+    (r, reply) => call(() => deps.catalogue.forAgent(agentIds.get(r)!, context(r)), r, reply),
+  );
+
+  api.get(
+    "/authentication",
+    {
+      schema: {
+        operationId: "getAepsAuthentication",
+        response: { 200: aepsAuthenticationSchema, ...errors },
+      },
+    },
+    (r, reply) =>
+      call(() => deps.core.getAepsAuthentication(agentIds.get(r)!, context(r)), r, reply),
+  );
+
+  api.post(
+    "/authenticate",
+    {
+      bodyLimit: 64 * 1024,
+      schema: {
+        operationId: "authenticateAepsAgent",
+        body: aepsAuthenticateSchema,
+        response: {
+          200: aepsAuthenticatedSchema,
+          413: problemSchema,
+          422: problemSchema,
+          ...errors,
+        },
+      },
+    },
+    (r, reply) =>
+      call(() => deps.core.authenticateAepsAgent(agentIds.get(r)!, r.body, context(r)), r, reply),
+  );
+}

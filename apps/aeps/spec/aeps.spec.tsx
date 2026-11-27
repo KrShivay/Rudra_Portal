@@ -1,0 +1,708 @@
+import { useEffect } from "react";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { subscribeApiErrors, type TransactionView } from "@rd/api-client";
+import {
+  ApiStoreProvider,
+  ConfigProvider,
+  describeApiError,
+  isInlineApiError,
+  SessionProvider,
+  useTransactionEvents,
+} from "@rd/platform";
+import { istToday } from "@rd/history";
+import { ThemeProvider, ToastProvider, useToast } from "@rd/ui";
+import { kindLabel } from "../src/aeps";
+import { createHandlers } from "@rd/api-client/mocks";
+import { routes } from "../src/routes";
+
+vi.mock("use-sync-external-store/shim/with-selector", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useSyncExternalStoreWithSelector: (
+      subscribe: Parameters<typeof useSyncExternalStore>[0],
+      getSnapshot: () => unknown,
+      getServerSnapshot: () => unknown,
+      selector: (value: unknown) => unknown,
+    ) => selector(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)),
+  };
+});
+
+const apiUrl = "http://localhost:3001";
+const config = { apiUrl, remotes: {}, flags: {} };
+const server = setupServer();
+const aadhaar = "234567890124";
+const mobile = "9876543210";
+const pid =
+  '<PidData><Resp errCode="0" qScore="80"/><DeviceInfo dpId="dp" rdsId="rds" mi="mi" dc="dc"/><Data>fake-pid-data</Data></PidData>';
+const deviceInfo = { dpId: "dp", rdsId: "rds", mi: "mi", dc: "dc" };
+const button = (name: string) => screen.getByRole("button", { name });
+const fill = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+class FakeEventSource extends EventTarget {
+  static current: FakeEventSource | undefined;
+  constructor() {
+    super();
+    FakeEventSource.current = this;
+  }
+  close() {}
+}
+
+function PortalFeedback() {
+  const { notify } = useToast();
+  useTransactionEvents();
+  useEffect(
+    () =>
+      subscribeApiErrors((error) => {
+        if (!isInlineApiError(error)) notify({ message: describeApiError(error).message });
+      }),
+    [notify],
+  );
+  return null;
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+  FakeEventSource.current = undefined;
+  vi.restoreAllMocks();
+});
+afterAll(() => server.close());
+
+async function open({
+  authenticated = true,
+  recentBank,
+  overrides = [],
+  path = "/aeps",
+}: {
+  authenticated?: boolean;
+  recentBank?: string;
+  overrides?: Parameters<typeof server.use>;
+  path?: string;
+} = {}) {
+  server.use(...createHandlers(apiUrl));
+  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  if (authenticated) {
+    const response = await fetch(apiUrl + "/v1/aeps/authenticate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pidData: pid, deviceInfo }),
+    });
+    expect(response.ok).toBe(true);
+  }
+  if (recentBank) {
+    const response = await fetch(apiUrl + "/v1/transactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({
+        service: "aeps",
+        amount: 0,
+        tpin: "135790",
+        details: {
+          kind: "balance",
+          iin: recentBank,
+          customerMobile: mobile,
+          aadhaar,
+          consent: true,
+          pidData: pid,
+          deviceInfo,
+        },
+      }),
+    });
+    expect(response.status).toBe(201);
+  }
+  server.use(...overrides);
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (!url.startsWith("http://127.0.0.1:111")) return realFetch(input, init);
+    if (init?.method === "CAPTURE") return Promise.resolve(new Response(pid));
+    return url === "http://127.0.0.1:11100/"
+      ? Promise.resolve(new Response('<RDService status="READY" info="Morpho"/>'))
+      : Promise.reject(new TypeError("Connection refused"));
+  });
+  vi.stubGlobal("EventSource", FakeEventSource);
+  const router = createMemoryRouter(routes.routes, {
+    initialEntries: [path],
+    future: { v7_relativeSplatPath: true },
+  });
+  render(
+    <ThemeProvider>
+      <ConfigProvider config={config}>
+        <ApiStoreProvider>
+          <SessionProvider>
+            <ToastProvider>
+              <PortalFeedback />
+              <main>
+                <RouterProvider router={router} future={{ v7_startTransition: true }} />
+              </main>
+            </ToastProvider>
+          </SessionProvider>
+        </ApiStoreProvider>
+      </ConfigProvider>
+    </ThemeProvider>,
+  );
+  return router;
+}
+
+async function capture({ agent = false } = {}) {
+  fireEvent.click(await screen.findByRole("button", { name: "Detect device" }));
+  expect(screen.queryByText("Available balance")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Wallet balance" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Capture" }));
+  if (agent) await screen.findByText(/Biometric captured|Fingerprint captured/i);
+}
+
+async function fillCustomer(amount?: string, identity = aadhaar) {
+  await screen.findByRole("tab", { name: "Cash withdrawal" });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Bank" }));
+  fireEvent.click(await screen.findByRole("option", { name: "Acorn Bank" }));
+  fill("Customer mobile number", mobile);
+  fill("Aadhaar number", identity);
+  if (amount !== undefined) fill("Amount (₹)", amount);
+}
+
+async function fingerprintStep() {
+  fireEvent.click(screen.getByRole("checkbox", { name: /customer has consented/ }));
+  fireEvent.click(button("Next"));
+  await screen.findByRole("heading", { name: "Fingerprint" });
+  expect(screen.queryByLabelText("Aadhaar number")).toBeNull();
+  const summary = within(screen.getByRole("region", { name: "Customer" }));
+  expect(summary.getByText(`Customer mobile •••• ${mobile.slice(-4)}`)).toBeVisible();
+  expect(summary.getByRole("button", { name: "Change Customer" })).toBeEnabled();
+  expect(screen.queryByText(new RegExp(mobile))).toBeNull();
+}
+
+async function enterTpin(value = "135790") {
+  const dialog = await screen.findByRole("dialog", { name: "Confirm with TPIN" });
+  fireEvent.change(within(dialog).getByLabelText("TPIN", { exact: true }), { target: { value } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+}
+
+async function pay() {
+  await fingerprintStep();
+  await capture();
+  await enterTpin();
+}
+
+it("authenticates the agent after consent and a fingerprint", async () => {
+  let sent: unknown;
+  await open({
+    authenticated: false,
+    overrides: [
+      http.post(`${apiUrl}/v1/aeps/authenticate`, async ({ request }) => {
+        sent = await request.clone().json();
+      }),
+    ],
+  });
+  expect(await screen.findByRole("heading", { name: "Authenticate for today" })).toBeVisible();
+  expect(screen.queryByRole("tab")).toBeNull();
+  await capture({ agent: true });
+  fireEvent.click(button("Authenticate"));
+  expect(await screen.findByText("Consent is required to continue.")).toBeVisible();
+  expect(sent).toBeUndefined();
+  fireEvent.click(screen.getByRole("checkbox", { name: /my fingerprint/ }));
+  fireEvent.click(button("Authenticate"));
+  expect(await screen.findByText("Authenticated until 11:59 pm IST")).toBeVisible();
+  expect(sent).toEqual({ pidData: pid, deviceInfo });
+  expect(screen.getByRole("heading", { name: "Customer" })).toBeVisible();
+  expect(screen.queryByText(/Biometric captured|Fingerprint captured/i)).toBeNull();
+});
+
+it("shows authentication details and three recent transactions in the service overview", async () => {
+  await open();
+  expect(await screen.findByRole("tab", { name: "Cash withdrawal" })).toBeVisible();
+  const overview = within(await screen.findByRole("region", { name: "Service overview" }));
+  expect(overview.getByText("Agent authentication")).toBeVisible();
+  expect(overview.getByText("Valid until")).toBeVisible();
+  expect(await overview.findAllByRole("listitem")).toHaveLength(3);
+  fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+  await screen.findByRole("tabpanel");
+  expect(screen.queryByRole("heading", { name: "Service overview" })).toBeNull();
+});
+
+it("requires a fresh capture when agent authentication fails", async () => {
+  await open({
+    authenticated: false,
+    overrides: [
+      http.post(`${apiUrl}/v1/aeps/authenticate`, () =>
+        HttpResponse.json(
+          { code: "AGENT_AUTH_FAILED", detail: "Fingerprint verification failed." },
+          { status: 422 },
+        ),
+      ),
+    ],
+  });
+  await capture({ agent: true });
+  fireEvent.click(screen.getByRole("checkbox", { name: /my fingerprint/ }));
+  fireEvent.click(button("Authenticate"));
+  expect(await screen.findByText("Fingerprint verification failed.")).toBeVisible();
+  expect(screen.getByRole("group", { name: "Agent fingerprint" })).toHaveAccessibleDescription(
+    "Fingerprint verification failed.",
+  );
+  expect(button("Authenticate")).toBeDisabled();
+  expect(button("Detect device")).toBeVisible();
+});
+
+it("uses the auth gate when the server's daily authorization has expired", async () => {
+  await open({
+    overrides: [
+      http.get(`${apiUrl}/v1/aeps/authentication`, () =>
+        HttpResponse.json({ authenticated: true, validUntil: "2026-01-01T18:30:00.000Z" }),
+      ),
+    ],
+  });
+  expect(await screen.findByRole("heading", { name: "Authenticate for today" })).toBeVisible();
+});
+
+it("lists recent banks first, removes duplicates and filters by name", async () => {
+  await open({ recentBank: "900002" });
+  const bank = await screen.findByRole("combobox", { name: "Bank" });
+  for (const input of [
+    bank,
+    ...["Aadhaar number", "Customer mobile number", "Amount (₹)"].map((label) =>
+      screen.getByLabelText(label),
+    ),
+  ]) {
+    expect(input).toHaveValue("");
+    expect(input).toHaveAttribute("autocomplete", "off");
+  }
+  fireEvent.mouseDown(bank);
+  expect(await screen.findByText("Recent")).toBeVisible();
+  const options = screen.getAllByRole("option");
+  expect(options).toHaveLength(8);
+  expect(options[0]).toHaveTextContent("Bluebell Bank");
+  expect(options[1]).toHaveTextContent("Acorn Bank");
+  fireEvent.focus(bank);
+  fireEvent.change(bank, { target: { value: "unmatched" } });
+  expect(await screen.findByText("No matching banks")).toBeVisible();
+  fireEvent.change(bank, { target: { value: "cedar" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("option", { name: "Cedar Bank" }));
+  expect(bank).toHaveValue("Cedar Bank");
+});
+
+it("requires Verhoeff validation and customer consent before fingerprint capture", async () => {
+  await open();
+  await fillCustomer("100", "234567890123");
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("2345 6789 0123");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText(/This Aadhaar number is not valid/)).toBeVisible();
+  expect(screen.getByText("Consent is required to continue.")).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fill("Aadhaar number", aadhaar);
+  await fingerprintStep();
+  fireEvent.click(button("Back"));
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("2345 6789 0124");
+  expect(screen.getByLabelText("Customer mobile number")).toHaveValue(mobile);
+});
+
+it.each([
+  ["withdrawal", "100.05", 10_005],
+  ["balance", undefined, 0],
+  ["mini_statement", undefined, 0],
+  ["aadhaar_pay", "150", 15_000],
+] as const)("submits %s with TPIN and shows its result", async (kind, amount, paise) => {
+  let sent: unknown;
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+        expect(request.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
+        sent = await request.clone().json();
+      }),
+    ],
+  });
+  fireEvent.click(await screen.findByRole("tab", { name: kindLabel[kind] }));
+  if (!amount) expect(screen.queryByLabelText("Amount (₹)")).toBeNull();
+  await fillCustomer(amount);
+  await pay();
+  const result = await screen.findByRole("dialog", { name: `${kindLabel[kind]} successful` });
+  expect(result).toBeVisible();
+  expect(sent).toEqual({
+    service: "aeps",
+    amount: paise,
+    tpin: "135790",
+    details: {
+      kind,
+      iin: "900001",
+      customerMobile: mobile,
+      aadhaar,
+      consent: true,
+      pidData: pid,
+      deviceInfo,
+    },
+  });
+
+  if (kind === "withdrawal") {
+    expect(screen.getByText("₹100.05 credited to your wallet.")).toBeVisible();
+    expect(screen.getByText("Pay ₹100.05 cash to the customer.")).toBeVisible();
+  } else if (kind === "aadhaar_pay") {
+    expect(screen.getByText("₹150.00 credited to your wallet.")).toBeVisible();
+  } else if (kind === "balance") {
+    expect(await screen.findByText(/bank balance: ₹10,05,000.00/)).toBeVisible();
+  } else {
+    const table = await screen.findByRole("table", { name: "Mini statement" });
+    expect(within(table).getByText("ATM withdrawal")).toBeVisible();
+    expect(within(table).getByText("Debit")).toBeVisible();
+    expect(within(table).getByText("₹500.00")).toBeVisible();
+    fireEvent.click(button("View receipt"));
+    const receipt = await screen.findByRole("article", { name: "AePS mini statement receipt" });
+    expect(receipt).toHaveTextContent("ATM withdrawal · Debit · ₹500.00");
+    fireEvent.click(button("Close"));
+    await screen.findByRole("dialog", { name: "Mini statement successful" });
+  }
+  fireEvent.click(button("New transaction"));
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("");
+  expect(await screen.findByRole("heading", { name: "Customer" })).toBeVisible();
+});
+
+it("retries an incorrect TPIN with the same transaction key after clearing the Aadhaar field", async () => {
+  const keys: (string | null)[] = [];
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+      }),
+    ],
+  });
+  await fillCustomer("100");
+  await fingerprintStep();
+  await capture();
+  await enterTpin("000000");
+  expect(await screen.findByText(/Incorrect TPIN|TPIN_INVALID/)).toBeVisible();
+  expect(screen.queryByLabelText("Aadhaar number")).toBeNull();
+  await enterTpin();
+  expect(await screen.findByRole("dialog", { name: "Cash withdrawal successful" })).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});
+
+it("returns to daily authentication when a transaction reports AGENT_AUTH_REQUIRED", async () => {
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, () =>
+        HttpResponse.json({ code: "AGENT_AUTH_REQUIRED" }, { status: 409 }),
+      ),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  expect(await screen.findByRole("heading", { name: "Authenticate for today" })).toBeVisible();
+  expect(screen.queryByRole("tab")).toBeNull();
+  expect(button("Authenticate")).toBeDisabled();
+});
+
+it("shows a failure reason without asking the agent to pay cash", async () => {
+  await open();
+  await fillCustomer("100.13");
+  await pay();
+  const result = await screen.findByRole("dialog", { name: "Cash withdrawal failed" });
+  expect(result).toHaveTextContent("The bank declined the transaction.");
+  expect(
+    within(screen.getByRole("main", { hidden: true })).queryByText(/bank declined/),
+  ).toBeNull();
+  expect(screen.queryByText(/cash to the customer/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "View receipt" })).toBeNull();
+  fireEvent.click(within(result).getByRole("button", { name: "Close" }));
+  expect(await screen.findByRole("heading", { name: "Fingerprint" })).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("polls a pending withdrawal until the bank declines it", { timeout: 15_000 }, async () => {
+  await open();
+  await fillCustomer("100.12");
+  await pay();
+  expect(await screen.findByRole("dialog", { name: "Cash withdrawal pending" })).toBeVisible();
+  const result = await screen.findByRole(
+    "dialog",
+    { name: "Cash withdrawal failed" },
+    { timeout: 4500 },
+  );
+  expect(result).toHaveTextContent("The bank declined the transaction.");
+});
+
+it("checks the exact pending withdrawal after close and updates the cash instruction", async () => {
+  const id = "00000000-0000-4000-8000-000000000102";
+  const now = new Date().toISOString();
+  const initial: TransactionView = {
+    id,
+    service: "aeps",
+    amount: 10_000,
+    state: "pending",
+    reason: null,
+    partnerRef: null,
+    createdAt: now,
+    updatedAt: now,
+    completedAt: null,
+    reversedAt: null,
+  };
+  const checked: string[] = [];
+  let resolved = false;
+  const router = await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, () => HttpResponse.json(initial, { status: 201 })),
+      http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) => {
+        checked.push(String(params.id));
+        return HttpResponse.json(
+          resolved
+            ? { ...initial, state: "success", completedAt: now, partnerRef: "RRN-102" }
+            : initial,
+        );
+      }),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  const pending = await screen.findByRole("dialog", { name: "Cash withdrawal pending" });
+  expect(pending).toHaveTextContent(id);
+  expect(pending).toHaveTextContent("Last checked");
+  expect(pending).toHaveTextContent("Wait for confirmation before handing cash to the customer");
+  const check = within(pending).getByRole("button", { name: "Check status" });
+  await waitFor(() => expect(check).toBeEnabled());
+  const before = checked.length;
+  fireEvent.click(check);
+  await waitFor(() => expect(checked.length).toBeGreaterThan(before));
+
+  fireEvent.click(within(pending).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(pending).not.toBeVisible());
+  resolved = true;
+  fireEvent.click(await screen.findByRole("button", { name: "Check status" }));
+  const success = await screen.findByRole("dialog", { name: "Cash withdrawal successful" });
+  expect(success).toHaveTextContent("Pay ₹100.00 cash to the customer.");
+  server.use(
+    http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) => {
+      checked.push(String(params.id));
+      return HttpResponse.json({ ...initial, state: "reversed", reversedAt: now });
+    }),
+  );
+  await act(() => router.navigate(`/aeps?tab=today&transactionId=${id}`));
+  const reversed = await screen.findByRole("dialog", { name: "Transaction status" });
+  expect(await within(reversed).findByText("Reversed")).toBeVisible();
+  expect(reversed).toHaveTextContent(id);
+  expect(checked.every((ref) => ref === id)).toBe(true);
+});
+
+it("shows the full mobile and masked Aadhaar in the receipt and WhatsApp text", async () => {
+  await open();
+  await fillCustomer("100");
+  await pay();
+  fireEvent.click(await screen.findByRole("button", { name: "View receipt" }));
+  const receipt = await screen.findByRole("article", { name: "AePS cash withdrawal receipt" });
+  for (const text of ["Acorn Bank", mobile, "XXXX XXXX 0124", "RRN", "RRN-", "₹100.00"])
+    expect(receipt).toHaveTextContent(text);
+  expect(receipt).not.toHaveTextContent(aadhaar);
+  expect(receipt).not.toHaveTextContent("fake-pid-data");
+  const openWindow = vi.spyOn(window, "open").mockImplementation(() => null);
+  const print = vi.spyOn(window, "print").mockImplementation(() => {});
+  fireEvent.click(button("Print"));
+  expect(print).toHaveBeenCalledOnce();
+  fireEvent.click(button("Share on WhatsApp"));
+  const message = decodeURIComponent(String(openWindow.mock.calls[0]?.[0]).split("text=")[1] ?? "");
+  expect(message).toContain(mobile);
+  expect(message).toContain("XXXX XXXX 0124");
+  expect(message).not.toContain(aadhaar);
+  expect(message).not.toContain("Transaction ID");
+}, 15_000);
+
+it("updates a pending result in place from the transaction event stream", async () => {
+  let initial: TransactionView;
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, () => {
+        const now = new Date().toISOString();
+        initial = {
+          id: "00000000-0000-4000-8000-000000000101",
+          service: "aeps",
+          amount: 10_000,
+          state: "pending",
+          reason: null,
+          partnerRef: null,
+          createdAt: now,
+          updatedAt: now,
+          completedAt: null,
+          reversedAt: null,
+        };
+        return HttpResponse.json(initial, { status: 201 });
+      }),
+      http.get(`${apiUrl}/v1/transactions/:id`, () => HttpResponse.json(initial)),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  const pending = await screen.findByRole("dialog", { name: "Cash withdrawal pending" });
+  await waitFor(() => expect(FakeEventSource.current).toBeDefined());
+  const now = new Date().toISOString();
+  initial = {
+    ...initial!,
+    state: "success",
+    updatedAt: now,
+    completedAt: now,
+    partnerRef: "RRN-101",
+  };
+  act(() => {
+    FakeEventSource.current!.dispatchEvent(
+      new MessageEvent("transaction", { data: JSON.stringify(initial) }),
+    );
+  });
+  const success = await screen.findByRole("dialog", { name: "Cash withdrawal successful" });
+  expect(success).toBe(pending);
+  expect(success).toHaveTextContent("RRN-101");
+});
+
+it("shows a final submission error in the result dialog", async () => {
+  const message = "The customer could not be verified.";
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, () =>
+        HttpResponse.json({ code: "CUSTOMER_REJECTED", detail: message }, { status: 422 }),
+      ),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  expect(await screen.findByRole("dialog", { name: "Cash withdrawal failed" })).toHaveTextContent(
+    message,
+  );
+  expect(within(screen.getByRole("main", { hidden: true })).queryByText(message)).toBeNull();
+});
+
+it("toasts a retryable submission error and reuses the transaction key", async () => {
+  const keys: (string | null)[] = [];
+  const message = "The service is unavailable.";
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        if (keys.length === 1) {
+          return HttpResponse.json({ detail: message }, { status: 500 });
+        }
+      }),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  const retry = await screen.findByRole("button", { name: "Retry with TPIN" });
+  expect(await screen.findAllByText(message)).toHaveLength(2);
+  expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
+  fireEvent.click(retry);
+  await enterTpin();
+  expect(await screen.findByRole("dialog", { name: "Cash withdrawal successful" })).toBeVisible();
+  expect(keys).toEqual([keys[0], keys[0]]);
+}, 15_000);
+
+it("keeps a timed-out submission in a pending result after the shared retries", async () => {
+  let submissions = 0;
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, () => {
+        submissions++;
+        return HttpResponse.json(
+          { code: "REQUEST_IN_PROGRESS" },
+          { status: 409, headers: { "Retry-After": "1" } },
+        );
+      }),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  for (let i = 0; i < 3; i++) {
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Confirm with TPIN" })).toBeNull();
+    });
+    await enterTpin();
+  }
+  const result = await screen.findByRole("dialog", { name: "Cash withdrawal status unknown" });
+  expect(submissions).toBe(4);
+  expect(result).toHaveTextContent("don't have a transaction ID yet");
+  expect(result).toHaveTextContent("Wait for confirmation before handing cash to the customer");
+  expect(within(result).getByRole("link", { name: "Check Today" })).toHaveAttribute(
+    "href",
+    "/aeps?tab=today",
+  );
+  expect(within(result).queryByRole("button", { name: "View receipt" })).toBeNull();
+}, 10_000);
+
+it("returns to the customer step for a field-bound API error", async () => {
+  await open({
+    overrides: [
+      http.post(`${apiUrl}/v1/transactions`, () =>
+        HttpResponse.json(
+          {
+            code: "VALIDATION_ERROR",
+            fieldErrors: { "details.customerMobile": "Check the number." },
+          },
+          { status: 422 },
+        ),
+      ),
+    ],
+  });
+  await fillCustomer("100");
+  await pay();
+  await screen.findByRole("heading", { name: "Customer" });
+  expect(screen.getByLabelText("Customer mobile number")).toHaveAccessibleDescription(
+    "Check the number.",
+  );
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("");
+});
+
+it("shows a retry state for bank API failure and sends the error through the store bus", async () => {
+  const message = "Bank catalogue backend failed.";
+  const event = vi.fn();
+  const unsubscribe = subscribeApiErrors(event);
+  try {
+    await open({
+      overrides: [
+        http.get(`${apiUrl}/v1/aeps/banks`, () =>
+          HttpResponse.json({ detail: message }, { status: 500 }),
+        ),
+      ],
+    });
+    expect(await screen.findByText("Banks unavailable")).toBeVisible();
+    expect(within(screen.getByRole("main")).getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
+    expect(event).toHaveBeenCalledWith(expect.objectContaining({ status: 500 }), expect.anything());
+  } finally {
+    unsubscribe();
+  }
+});
+
+it("redirects old history, requests today's IST report and opens an invoice", async () => {
+  const queries: URLSearchParams[] = [];
+  const router = await open({
+    path: "/aeps/history",
+    overrides: [
+      http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+        queries.push(new URL(request.url).searchParams);
+      }),
+    ],
+  });
+  expect(await screen.findByRole("tab", { name: "Today", selected: true })).toBeVisible();
+  expect(router.state.location.search).toBe("?tab=today");
+  const row = await screen.findByRole("row", { name: /Successful/ });
+  expect(row).toHaveTextContent("9999004321");
+  expect(queries[0]?.get("service")).toBe("aeps");
+  expect(queries[0]?.get("from")).toBe(istToday());
+  expect(queries[0]?.get("to")).toBe(istToday());
+  fireEvent.click(within(row).getByRole("button", { name: "Invoice" }));
+  const invoice = await screen.findByRole("article", { name: "AePS cash withdrawal receipt" });
+  expect(invoice).toHaveTextContent("9999004321");
+  fireEvent.click(button("Close"));
+  fireEvent.click(await screen.findByRole("tab", { name: "Cash withdrawal" }));
+  expect(router.state.location.search).toBe("");
+  await act(() => router.navigate(-1));
+  expect(await screen.findByRole("tab", { name: "Today", selected: true })).toBeVisible();
+});
+
+it("keeps first authentication inline and identifies the agent fingerprint", async () => {
+  await open({ authenticated: false });
+  expect(
+    await screen.findByText("Use your own fingerprint to activate AePS until midnight IST."),
+  ).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

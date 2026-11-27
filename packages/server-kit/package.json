@@ -1,0 +1,49 @@
+{
+  "name": "@rd/server-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./password": {
+      "types": "./src/password.d.ts",
+      "default": "./src/password.js"
+    },
+    "./password-policy": {
+      "types": "./src/password-policy.d.ts",
+      "default": "./src/password-policy.js"
+    },
+    "./log-file": {
+      "types": "./src/log-file.d.ts",
+      "default": "./src/log-file.js"
+    },
+    "./shutdown": {
+      "types": "./src/shutdown.d.ts",
+      "default": "./src/shutdown.js"
+    },
+    "./request-id": {
+      "types": "./src/request-id.d.ts",
+      "default": "./src/request-id.js"
+    },
+    "./client-header": {
+      "types": "./src/client-header.d.ts",
+      "default": "./src/client-header.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "2.2.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "@types/node": "22.19.1",
+    "eslint": "9.39.1",
+    "globals": "16.5.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.72.2",
+    "vitest": "4.1.12"
+  }
+}

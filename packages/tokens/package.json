@@ -1,0 +1,21 @@
+{
+  "name": "@rd/tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@rd/config": "workspace:*",
+    "typescript": "5.9.3",
+    "eslint": "9.39.1",
+    "vitest": "4.1.12"
+  }
+}

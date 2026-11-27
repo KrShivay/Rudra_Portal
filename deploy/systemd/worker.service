@@ -1,0 +1,44 @@
+[Unit]
+Description=Portal outbox worker
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+User=bff
+Group=bff
+WorkingDirectory=/srv/rudra/bff/current
+EnvironmentFile=/etc/rudra-bff/bff.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/env LOG_FILE=/var/log/rudra/bff/worker.log /usr/bin/node dist/worker.js
+Restart=on-failure
+RestartSec=3s
+KillSignal=SIGTERM
+# BFF SHUTDOWN_TIMEOUT_MS must be <= 10000; leave 5 seconds to exit.
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+LogsDirectory=rudra/bff
+LogsDirectoryMode=0750
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

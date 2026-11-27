@@ -1,0 +1,33 @@
+{
+  "apiUrl": "https://api.example.com",
+  "remotes": {
+    "dashboard": "https://dashboard.example.com/mf-manifest.json",
+    "credit": "https://credit.example.com/mf-manifest.json",
+    "dmt": "https://dmt.example.com/mf-manifest.json",
+    "aeps": "https://aeps.example.com/mf-manifest.json",
+    "settlement": "https://settlement.example.com/mf-manifest.json",
+    "upi": "https://upi.example.com/mf-manifest.json",
+    "pg": "https://pg.example.com/mf-manifest.json",
+    "insurance": "https://insurance.example.com/mf-manifest.json",
+    "cms": "https://cms.example.com/mf-manifest.json",
+    "network": "https://network.example.com/mf-manifest.json"
+  },
+  "flags": {
+    "mockApi": false
+  },
+  "brand": {
+    "name": "Example Portal",
+    "legalName": "Example Payments",
+    "address": "Example Payments office address",
+    "support": {
+      "phone": "+12025550100",
+      "email": "support@example.com",
+      "whatsApp": "+12025550101",
+      "hours": "Monday to Friday, 9 am to 6 pm IST",
+      "paymentsEmail": "care@example.com",
+      "paymentsEscalationEmail": "payments-escalation@example.com",
+      "walletEmail": "wallet@example.com",
+      "grievanceEmail": "grievance@example.com"
+    }
+  }
+}

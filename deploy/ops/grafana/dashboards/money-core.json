@@ -1,0 +1,230 @@
+{
+  "uid": "rudra-money-core",
+  "title": "Money and Core per service",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Money create outcomes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service, outcome) (rate(bff_money_creates_total[$__rate_interval]))",
+          "legendFormat": "{{service}} {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Money create latency p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(bff_http_request_duration_seconds_bucket{method=\"POST\",route=~\"/v1/(transactions|credit/requests)\"}[$__rate_interval])))",
+          "legendFormat": "{{route}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Core call outcomes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (key, operation, outcome) (rate(bff_core_request_duration_seconds_count[$__rate_interval]))",
+          "legendFormat": "{{key}} {{operation}} {{outcome}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Core latency p95",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, key, operation) (rate(bff_core_request_duration_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "{{key}} {{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Core bulkhead in flight",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (key) (bff_core_bulkhead_in_flight)",
+          "legendFormat": "{{key}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Core rejections",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (key, reason) (rate(bff_core_rejections_total[$__rate_interval]))",
+          "legendFormat": "{{key}} {{reason}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Core circuit open",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "rudra-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (key) (bff_core_breaker_open)",
+          "legendFormat": "{{key}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "rudra-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

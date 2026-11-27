@@ -1,0 +1,16 @@
+<resources>
+    <string name="demo_name">Onboarding SDK Demo</string>
+    <string name="demo_new_agent">Launch new agent journey</string>
+    <string name="demo_rekyc">Launch re-KYC journey</string>
+    <string name="demo_pending">Pending (%1$s)</string>
+    <string name="demo_completed">Completed</string>
+    <string name="demo_rejected">Rejected</string>
+    <string name="demo_cancelled">Cancelled</string>
+    <string name="demo_location_denied">LocationDenied</string>
+    <string name="demo_failed">Failed (%1$s)</string>
+    <string name="demo_no_result">Awaiting a result</string>
+    <string name="demo_backend_fake">Fake backend (no network)</string>
+    <string name="demo_backend_local">Local deploy (api.v2.localhost:8443)</string>
+    <string name="demo_rekyc_reference">Re-KYC review reference</string>
+    <string name="demo_rekyc_mobile">Registered mobile (re-KYC)</string>
+</resources>

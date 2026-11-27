@@ -1,0 +1,92 @@
+:root {
+  color-scheme: light;
+  --canvas: var(--rd-canvas);
+  --surface: var(--rd-surface);
+  --border: var(--rd-border);
+  --text: var(--rd-text);
+  --action: var(--rd-primary-dark);
+  --action-text: var(--rd-text-inverse);
+  --action-hover: var(--rd-primary-shadow);
+  background: var(--canvas);
+  color: var(--text);
+  font: 1rem / var(--rd-line-normal) var(--rd-font-body);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: var(--rd-canvas-dark);
+    --surface: var(--rd-panel-dark);
+    --border: var(--rd-line-dark);
+    --text: var(--rd-text-dark);
+    --action: var(--rd-primary-dark-mode);
+    --action-text: var(--rd-canvas-dark);
+    --action-hover: var(--rd-text-dark);
+  }
+}
+
+body {
+  display: grid;
+  place-items: center;
+  min-block-size: 100vh;
+  margin: 0;
+  padding: 1.25rem;
+  box-sizing: border-box;
+}
+
+main {
+  inline-size: min(100%, 32rem);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  box-shadow: 0 10px 28px var(--rd-indigo-a080);
+}
+
+header,
+.content {
+  padding: clamp(1.5rem, 6vw, 2.5rem);
+}
+
+header {
+  background:
+    repeating-radial-gradient(
+      circle at 100% 100%,
+      transparent 0 1.9rem,
+      var(--rd-neutral-0-a200) 1.95rem 2rem
+    ),
+    linear-gradient(145deg, var(--rd-primary-dark), var(--rd-primary-shadow));
+  color: var(--rd-text-inverse);
+  font-family: var(--rd-font-brand);
+  font-size: 1.25rem;
+  font-weight: var(--rd-font-semibold);
+}
+
+h1 {
+  margin: 0;
+  font: var(--rd-font-semibold) clamp(1.5rem, 5vw, 1.875rem) / var(--rd-line-tight)
+    var(--rd-font-brand);
+}
+
+p {
+  margin: 0.75rem 0 1.5rem;
+}
+
+a {
+  display: inline-block;
+  padding: 0.75rem 1.25rem;
+  border-radius: 0.5rem;
+  background: var(--action);
+  color: var(--action-text);
+  font-weight: var(--rd-font-semibold);
+  text-decoration: none;
+}
+
+a:hover {
+  background: var(--action-hover);
+}
+
+a:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 3px;
+}

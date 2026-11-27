@@ -1,0 +1,18 @@
+[Unit]
+Description=Provision future audit partitions
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bff
+Group=bff
+WorkingDirectory=/srv/rudra/bff/current
+EnvironmentFile=/etc/rudra-bff/migrator.env
+ExecStart=/usr/bin/node migrate.mjs --audit-partitions-only
+TimeoutStartSec=60s
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

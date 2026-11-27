@@ -1,0 +1,72 @@
+const bankAccount = {
+  kind: "payout",
+  mode: "imps",
+};
+const aepsCapture = {
+  pidData: '<PidData><Resp errCode="0" qScore="80"/><Data>fictional-pid-data</Data></PidData>',
+  deviceInfo: {
+    dpId: "fictional-provider",
+    rdsId: "fictional-rd",
+    mi: "fictional-model",
+    dc: "fictional-device",
+  },
+};
+
+export const services = ["recharge", "bbps", "bc", "settlement", "aeps"];
+
+export function preparePayment(service, agent, read, post) {
+  switch (service) {
+    case "recharge":
+      return {
+        amount: 19900,
+        details: {
+          kind: "prepaid",
+          operatorCode: "FICTIONAL",
+          circleCode: "DL",
+          number: agent.mobile,
+        },
+      };
+    case "bbps": {
+      const bill = { billerId: "cedar-power", params: { accountNumber: "88" + agent.mobile } };
+      const { amount, fetchRef } = post("/bbps/bills/fetch", bill);
+      return { amount, details: { ...bill, fetchRef } };
+    }
+    case "bc": {
+      const senderMobile = agent.mobile;
+      agent.beneficiaryId ??= post("/dmt/senders/beneficiaries/lookup", {
+        mobile: senderMobile,
+      }).items[0].id;
+      const transfer = { kind: "transfer", senderMobile, mode: "imps" };
+      const { total, quoteRef } = post("/dmt/quote", { ...transfer, amount: 10000 });
+      return {
+        amount: total,
+        details: { ...transfer, beneficiaryId: agent.beneficiaryId, quoteRef },
+      };
+    }
+    case "settlement": {
+      agent.accountId ??= read("/settlement/accounts").items.find(
+        (item) => item.status === "active",
+      ).id;
+      const payout = { ...bankAccount, accountId: agent.accountId };
+      const { total, quoteRef } = post("/settlement/quote", { ...payout, amount: 10000 });
+      return { amount: total, details: { ...payout, quoteRef } };
+    }
+    case "aeps": {
+      if (!agent.aepsValidUntil || Date.now() >= agent.aepsValidUntil) {
+        const { validUntil } = post("/aeps/authenticate", aepsCapture);
+        agent.aepsValidUntil = Date.parse(validUntil);
+      }
+      return {
+        amount: 10000,
+        details: {
+          ...aepsCapture,
+          kind: "withdrawal",
+          aadhaar: "234567890124",
+          iin: "900001",
+          customerMobile: agent.mobile,
+          consent: true,
+        },
+      };
+    }
+  }
+}

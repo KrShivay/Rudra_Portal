@@ -1,0 +1,198 @@
+import type { FastifyInstance } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { auditContext } from "../../platform/audit.js";
+import { problemSchema } from "../../platform/errors.js";
+import {
+  authenticatedErrors,
+  idParams,
+  nameSchema,
+  okSchema,
+  targetErrors,
+} from "../../platform/schemas.js";
+import type { AuthService } from "../auth/routes.js";
+import { dobValue, panValue } from "./proofs.js";
+import type { createAgentService } from "./service.js";
+
+const mobile = z.string().regex(/^\d{10}$/);
+const services = z
+  .array(z.string().trim().min(1).max(80))
+  .max(100)
+  .transform((values) => [...new Set(values)]);
+const summary = z.object({
+  id: z.uuid(),
+  mobileMasked: z.string(),
+  name: z.string(),
+  status: z.string(),
+});
+const date = z.iso.datetime().nullable();
+const factor = z.object({ set: z.boolean(), locked: z.boolean() });
+const detail = summary.omit({ mobileMasked: true }).extend({
+  mobile,
+  createdAt: z.iso.datetime(),
+  password: z.object({
+    locked: z.boolean(),
+    lockedUntil: date,
+    mustChange: z.boolean(),
+    temporaryExpiresAt: date,
+  }),
+  pin: factor,
+  tpin: factor.extend({ changedAt: date }),
+  moneyBlockedUntil: date,
+  proofs: z.object({ pan: z.boolean(), dob: z.boolean() }),
+  entitlements: z.array(z.string()),
+});
+const temporaryPassword = z.object({ temporaryPassword: z.string() });
+
+export function registerAgentRoutes(
+  app: FastifyInstance,
+  service: ReturnType<typeof createAgentService>,
+  auth: AuthService,
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const read = auth.requireRole("manager", "officer", "support");
+  const manager = auth.requireRole("manager");
+  const support = auth.requireRole("manager", "support");
+
+  api.get(
+    "/agents",
+    {
+      preHandler: read,
+      schema: {
+        querystring: z.object({ mobile }),
+        response: { 200: z.array(summary), ...authenticatedErrors, 422: problemSchema },
+      },
+    },
+    async (request) => service.findByMobile(request.query.mobile),
+  );
+
+  api.get(
+    "/agents/:id",
+    {
+      preHandler: read,
+      schema: { params: idParams, response: { 200: detail, ...targetErrors } },
+    },
+    async (request) => service.detail(request.params.id),
+  );
+
+  api.post(
+    "/agents",
+    {
+      preHandler: manager,
+      schema: {
+        body: z.object({
+          mobile: z.string().regex(/^[6-9]\d{9}$/),
+          name: nameSchema,
+          entitlements: services.optional(),
+        }),
+        response: {
+          201: temporaryPassword.extend({ agent: summary }),
+          ...authenticatedErrors,
+          409: problemSchema,
+          422: problemSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const result = await service.create(auditContext(request, request.staff!.user), request.body);
+      return reply.code(201).send(result);
+    },
+  );
+
+  api.post(
+    "/agents/:id/activate",
+    {
+      preHandler: manager,
+      schema: {
+        params: idParams,
+        response: { 200: okSchema, ...targetErrors, 409: problemSchema },
+      },
+    },
+    async (request) => {
+      await service.activate(auditContext(request, request.staff!.user), request.params.id);
+      return { ok: true } as const;
+    },
+  );
+
+  api.put(
+    "/agents/:id/entitlements",
+    {
+      preHandler: manager,
+      schema: {
+        params: idParams,
+        body: z.object({ services }),
+        response: { 200: okSchema, ...targetErrors },
+      },
+    },
+    async (request) => {
+      await service.entitlements(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body.services,
+      );
+      return { ok: true } as const;
+    },
+  );
+
+  api.put(
+    "/agents/:id/proofs",
+    {
+      preHandler: auth.requireRole("manager", "officer"),
+      schema: {
+        params: idParams,
+        body: z
+          .object({ pan: panValue.optional(), dob: dobValue.optional() })
+          .refine(({ pan, dob }) => pan !== undefined || dob !== undefined),
+        response: { 200: okSchema, ...targetErrors, 409: problemSchema },
+      },
+    },
+    async (request) => {
+      await service.proofs(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body,
+      );
+      return { ok: true } as const;
+    },
+  );
+
+  for (const kind of ["pin", "tpin"] as const) {
+    api.post(
+      `/agents/:id/factors/${kind}/reset`,
+      {
+        preHandler: support,
+        schema: { params: idParams, response: { 200: okSchema, ...targetErrors } },
+      },
+      async (request) => {
+        await service.resetFactor(
+          auditContext(request, request.staff!.user),
+          request.params.id,
+          kind,
+        );
+        return { ok: true } as const;
+      },
+    );
+  }
+
+  api.post(
+    "/agents/:id/password/reset",
+    {
+      preHandler: support,
+      schema: { params: idParams, response: { 200: temporaryPassword, ...targetErrors } },
+    },
+    async (request) =>
+      service.resetPassword(auditContext(request, request.staff!.user), request.params.id),
+  );
+
+  api.post(
+    "/agents/:id/money-cooldown/clear",
+    {
+      preHandler: support,
+      schema: { params: idParams, response: { 200: okSchema, ...targetErrors } },
+    },
+    async (request) => {
+      await service.clearCooldown(auditContext(request, request.staff!.user), request.params.id);
+      return { ok: true } as const;
+    },
+  );
+}

@@ -1,0 +1,182 @@
+# Authenticated active scan of the owner's LOCAL deploy (*.v2.localhost) only.
+# Cookies and CSRF headers come from environment variables that security/run.sh
+# fills from security/results/session.json.
+env:
+  vars:
+    RUDRA_ZAP_PORT: "8443"
+    RUDRA_ZAP_BFF_COOKIE: unset
+    RUDRA_ZAP_ADMIN_COOKIE: unset
+  contexts:
+    # Excluded paths are never attacked. The OpenAPI import runs before the
+    # session cookies are added, so those routes only see anonymous requests.
+    - name: api
+      urls:
+        - https://api.v2.localhost:${RUDRA_ZAP_PORT}/
+      includePaths:
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/.*'
+      excludePaths:
+        # Logout would end the scan session.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/logout$'
+        # Login and second factor: OTP sends, lockouts and rate limits on fixtures.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/login$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/2fa/.*'
+        # Password, PIN and TPIN change and setup.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/(?:password|pin|tpin)/.*'
+        # Password and PIN recovery and reset.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/recovery/.*'
+        # Push-token registration and deletion.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/push-tokens$'
+        # Money writes: POST creates recharge, BBPS, DMT, settlement and AePS transactions.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/transactions$'
+        # Long-lived SSE stream would hold a scan thread.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/transactions/events$'
+        # DMT writes: sender registration, verification, KYC, beneficiaries, quote.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/senders$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/senders/[^/]+/(?:verify|kyc|beneficiaries).*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/senders/(?:verify$|kyc/.*|beneficiaries(?:/lookup)?$)'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/beneficiaries/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/quote$'
+        # Settlement writes: account creation and deletion, quote.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/settlement/accounts.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/settlement/quote$'
+        # AePS authentication write.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/aeps/authenticate$'
+        # Credit writes: slips, requests and cancellation.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/slips$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/requests$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/requests/[^/]+/cancel$'
+    - name: admin-api
+      urls:
+        - https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/
+      includePaths:
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/.*'
+      excludePaths:
+        # Logout would end the scan session.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/logout$'
+        # Login: lockouts on the fixture staff accounts.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/login$'
+        # Staff password change and bootstrap.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/password/change$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/bootstrap$'
+        # Staff user provisioning and updates.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/users.*'
+        # Agent provisioning and agent state changes (activate, entitlements,
+        # PIN/TPIN/password resets, cooldown clear, proofs). Only reads of
+        # /v1/agents/{id} stay in scope.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/agents$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/agents/[^/]+/.+'
+        # Credit decisions, credit accounts and slip issuance.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/accounts.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/requests/[^/]+/(?:decision|slip-url)$'
+        # Banner and notice content writes.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/(?:banners|notices).*'
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    continueOnFailure: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: false
+  # Anonymous import first, so nothing in the contracts can act as the fixture users.
+  - type: openapi
+    parameters:
+      apiFile: /zap/contracts/bff-api/openapi.json
+      targetUrl: https://api.v2.localhost:${RUDRA_ZAP_PORT}
+      context: api
+  - type: openapi
+    parameters:
+      apiFile: /zap/contracts/admin-api/openapi.json
+      targetUrl: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}
+      context: admin-api
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      # Replacer URL regexes use unescaped dots so ZAP also accepts them as URLs.
+      - description: Agent session cookie
+        url: "https://api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: ${RUDRA_ZAP_BFF_COOKIE}
+      - description: Agent CSRF origin
+        url: "https://api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
+        matchType: req_header
+        matchString: Origin
+        matchRegex: false
+        replacementString: https://portal.v2.localhost:${RUDRA_ZAP_PORT}
+      - description: Agent CSRF marker
+        url: "https://api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
+        matchType: req_header
+        matchString: X-Requested-With
+        matchRegex: false
+        replacementString: portal
+      - description: Staff session cookie
+        url: "https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: ${RUDRA_ZAP_ADMIN_COOKIE}
+      - description: Staff CSRF origin
+        url: "https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
+        matchType: req_header
+        matchString: Origin
+        matchRegex: false
+        replacementString: https://admin.v2.localhost:${RUDRA_ZAP_PORT}
+      - description: Staff CSRF marker
+        url: "https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
+        matchType: req_header
+        matchString: X-Requested-With
+        matchRegex: false
+        replacementString: admin
+  # Conservative policy: two threads, delay between requests, bounded time.
+  - type: activeScan
+    name: active-api
+    parameters:
+      context: api
+      threadPerHost: 2
+      delayInMs: 250
+      maxRuleDurationInMins: 3
+      maxScanDurationInMins: 15
+      handleAntiCSRFTokens: false
+      addQueryParam: false
+    policyDefinition:
+      defaultStrength: low
+      defaultThreshold: medium
+  - type: activeScan
+    name: active-admin-api
+    parameters:
+      context: admin-api
+      threadPerHost: 2
+      delayInMs: 250
+      maxRuleDurationInMins: 3
+      maxScanDurationInMins: 15
+      handleAntiCSRFTokens: false
+      addQueryParam: false
+    policyDefinition:
+      defaultStrength: low
+      defaultThreshold: medium
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: active.html
+      reportTitle: Rudra local authenticated active scan
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: active.json
+      reportTitle: Rudra local authenticated active scan
+  - type: report
+    parameters:
+      template: sarif-json
+      reportDir: /zap/wrk
+      reportFile: active.sarif.json
+      reportTitle: Rudra local authenticated active scan

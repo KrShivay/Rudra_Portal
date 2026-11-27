@@ -1,0 +1,14 @@
+# Generated clients and token outputs are maintained by their generators.
+/packages/api-client/src/generated-*.ts
+/admin/web/src/api/generated-api.ts
+/packages/tokens/src/index.ts
+/packages/tokens/portal.css
+/packages/tokens/fintech.css
+
+# Generated migration snapshots and federation diagnostics.
+/bff/drizzle*/meta/*_snapshot.json
+/apps/*/.mf/diagnostics/
+
+# Local load and security run artifacts.
+/load/results/
+/security/results/

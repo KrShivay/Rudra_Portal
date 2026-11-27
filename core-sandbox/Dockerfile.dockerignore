@@ -1,0 +1,14 @@
+# Build context is the repo root; send only what the Dockerfile copies.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!bff/package.json
+!bff/tsconfig.json
+!bff/tsconfig.build.json
+!bff/src
+!bff/scripts/sim-migrate.ts
+!bff/drizzle-sim
+!packages/server-kit/package.json
+!packages/server-kit/src
+!core-sandbox/start.mjs

@@ -1,0 +1,1038 @@
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { render, screen, cleanup, fireEvent, waitFor, within, act } from "@testing-library/react";
+import {
+  ApiStoreProvider,
+  SessionProvider,
+  ConfigProvider,
+  type AppConfig,
+  type RemoteRoutes,
+} from "@rd/platform";
+import {
+  reportApiError,
+  type GetHomeApiResponse,
+  type GetTransactionApiResponse,
+} from "@rd/api-client";
+import { ThemeModeProvider, ToastProvider } from "@rd/ui";
+import { ApiErrorToasts } from "../src/ApiErrorToasts";
+import { Shell } from "../src/Shell";
+import { loadRemoteRoutes, type RemoteRuntime } from "../src/remotes";
+vi.mock("use-sync-external-store/shim/with-selector", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    useSyncExternalStoreWithSelector: (
+      subscribe: Parameters<typeof useSyncExternalStore>[0],
+      getSnapshot: () => unknown,
+      getServerSnapshot: () => unknown,
+      selector: (value: unknown) => unknown,
+    ) => selector(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)),
+  };
+});
+const walletUrl = "http://localhost:3001/v1/wallet";
+const homeUrl = "http://localhost:3001/v1/home";
+const wallet = { currency: "INR", balance: 125_000, held: 25_000, available: 100_000 };
+const home: GetHomeApiResponse = { banners: [], notices: [], tiles: [], recentTransactions: [] };
+const server = setupServer(
+  http.get(walletUrl, () => HttpResponse.json(wallet)),
+  http.get(homeUrl, () => HttpResponse.json(home)),
+  http.get("http://localhost:3001/v1/me", () =>
+    HttpResponse.json({
+      id: "fixture",
+      mobile: "9000000001",
+      name: "Fictional Agent",
+      role: "agent",
+      entitlements: [
+        { serviceCode: "recharge", enabled: true },
+        { serviceCode: "aeps", enabled: false },
+        { serviceCode: "settlement", enabled: true },
+      ],
+      required: [],
+      moneyBlockedUntil: null,
+    }),
+  ),
+);
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterEach(() => {
+  server.resetHandlers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+afterAll(() => server.close());
+const config: AppConfig = {
+  apiUrl: "http://localhost:3001",
+  remotes: { dashboard: "https://one.example.test/mf-manifest.json" },
+  flags: {},
+};
+const contract: RemoteRoutes = {
+  routes: [
+    {
+      path: "/dashboard",
+      lazy: async () => ({ Component: () => <h1>Remote dashboard placeholder</h1> }),
+    },
+    {
+      path: "/reports",
+      lazy: async () => ({ Component: () => <h1>Remote reports placeholder</h1> }),
+    },
+    {
+      path: "/recharge",
+      lazy: async () => ({ Component: () => <h1>Remote recharge placeholder</h1> }),
+    },
+  ],
+  services: [
+    { code: "credit", name: "Load wallet", path: "/credit", icon: "wallet" },
+    { code: "bc", name: "Money transfer", path: "/bc", icon: "wallet" },
+    { code: "bbps", name: "Bill payments", path: "/bbps", icon: "wallet" },
+    { code: "extra", name: "Other service", path: "/other", icon: "wallet" },
+    {
+      code: "recharge",
+      name: "Recharge",
+      path: "/recharge",
+      icon: "smartphone",
+      entitlement: "recharge",
+    },
+    {
+      code: "recharge-business",
+      name: "Business recharge",
+      path: "/recharge/business",
+      icon: "smartphone",
+      entitlement: "recharge",
+    },
+    {
+      code: "settlement",
+      name: "Settlement",
+      path: "/settlement",
+      icon: "settlement",
+      entitlement: "settlement",
+    },
+    { code: "aeps", name: "AePS", path: "/aeps", icon: "fingerprint", entitlement: "aeps" },
+  ],
+};
+const serviceNames = [
+  "Recharge",
+  "Bill payments",
+  "Money transfer",
+  "Settlement",
+  "AePSNot enabled for your account",
+  "Wallet top-up",
+  "Business recharge",
+  "Other service",
+];
+function fixture(runtime: RemoteRuntime, path = "/dashboard", appConfig = config) {
+  return render(
+    <ThemeModeProvider>
+      <ConfigProvider config={appConfig}>
+        <ApiStoreProvider>
+          <ToastProvider>
+            <ApiErrorToasts />
+            <SessionProvider>
+              <Shell runtime={runtime} initialEntries={[path]} />
+            </SessionProvider>
+          </ToastProvider>
+        </ApiStoreProvider>
+      </ConfigProvider>
+    </ThemeModeProvider>,
+  );
+}
+it("renders a lazy remote route inside the shell layout", async () => {
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes: contract }) };
+  fixture(runtime);
+  expect(
+    await screen.findByRole("heading", { name: "Remote dashboard placeholder" }),
+  ).toBeVisible();
+  const nav = screen.getByRole("navigation", { name: "Main navigation" });
+  expect(within(nav).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  expect(within(nav).getByRole("link", { name: "Reports" })).toHaveAttribute("href", "/reports");
+  expect(nav.closest("header")).toBeVisible();
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(within(nav).getByRole("link", { name: "Statement" })).toHaveAttribute(
+    "href",
+    "/statement",
+  );
+  expect(within(nav).getByRole("link", { name: "Settlement" })).toHaveAttribute(
+    "href",
+    "/settlement",
+  );
+  expect(screen.getByRole("main")).toHaveAttribute("id", "main-content");
+  expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute(
+    "href",
+    "#main-content",
+  );
+  expect(runtime.register).toHaveBeenCalledWith([
+    { name: "dashboard", entry: config.remotes.dashboard },
+  ]);
+  expect(runtime.load).toHaveBeenCalledWith("dashboard/routes");
+});
+it("shows remote unavailable in the shell and reloads the failed remote", async () => {
+  const runtime = {
+    register: vi.fn(),
+    load: vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network unavailable"))
+      .mockResolvedValue({ routes: contract }),
+  };
+  fixture(runtime);
+  expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("Dashboard is unavailable");
+  expect(screen.getByRole("link", { name: "Go to home" })).toHaveAttribute("href", "/");
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(
+    await screen.findByRole("heading", { name: "Remote dashboard placeholder" }),
+  ).toBeVisible();
+  expect(runtime.load).toHaveBeenCalledTimes(2);
+  expect(runtime.load).toHaveBeenLastCalledWith("dashboard/routes");
+  expect(runtime.register).toHaveBeenLastCalledWith(
+    [{ name: "dashboard", entry: config.remotes.dashboard }],
+    { force: true },
+  );
+});
+
+it("renders a 404 for unknown routes and offers navigation home", async () => {
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes: contract }) };
+  fixture(runtime, "/missing");
+  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: "Go to home" }));
+  expect(
+    await screen.findByRole("heading", { name: "Remote dashboard placeholder" }),
+  ).toBeVisible();
+});
+
+it("shows available balance and refetches the chip on focus", async () => {
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes: contract }) };
+  fixture(runtime);
+  const chip = await screen.findByLabelText("Balance: ₹1,000.00");
+  expect(chip).toBeVisible();
+  fireEvent.mouseOver(chip);
+  expect(await screen.findByRole("tooltip", { name: "Held: ₹250.00" })).toBeVisible();
+  server.use(http.get(walletUrl, () => HttpResponse.json({ ...wallet, available: 20_000 })));
+  fireEvent.focus(window);
+  expect(await screen.findByLabelText("Balance: ₹200.00")).toBeVisible();
+});
+
+it("shows loading and unavailable chip states without a fallback balance", async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  server.use(
+    http.get(walletUrl, async () => {
+      await pending;
+      return HttpResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+    }),
+  );
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes: contract }) };
+  fixture(runtime);
+  try {
+    expect(await screen.findByLabelText("Loading balance")).toBeVisible();
+  } finally {
+    finish();
+  }
+  await waitFor(() => expect(screen.getByLabelText("Balance unavailable")).toBeVisible());
+  expect(screen.queryByLabelText(/^Balance:/)).toBeNull();
+});
+it("isolates a lazy route failure inside the shell", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  fixture({
+    register: vi.fn(),
+    load: vi.fn().mockResolvedValue({
+      routes: {
+        ...contract,
+        routes: [
+          { path: "/dashboard", lazy: () => Promise.reject(new Error("chunk unavailable")) },
+        ],
+      },
+    }),
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Dashboard is unavailable");
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+});
+it.each(["/kyc", "/downloads", "/profile/security", "/refunds", "/devices", "/subagents/abc"])(
+  "offers to retry when the dashboard remote is unavailable at %s",
+  async (path) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fixture(
+      { register: vi.fn(), load: vi.fn().mockRejectedValue(new Error("Dashboard unavailable")) },
+      path,
+    );
+    expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+  },
+);
+it.each([
+  ["distributor", true],
+  ["agent", false],
+])("shows the Sub-agents link only to distributors (%s)", async (role, visible) => {
+  server.use(
+    http.get("http://localhost:3001/v1/me", () =>
+      HttpResponse.json({
+        id: "fixture",
+        mobile: "9000000001",
+        name: "Fictional Agent",
+        role,
+        entitlements: [],
+        required: [],
+        moneyBlockedUntil: null,
+      }),
+    ),
+  );
+  fixture(runtimeWithServices());
+  expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Settlement" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Account menu for Fictional Agent" }));
+  const menu = screen.getByRole("menu", { name: "Account" });
+  const link = within(menu).queryByRole("menuitem", { name: "Sub-agents" });
+  if (visible) expect(link).toHaveAttribute("href", "/subagents");
+  else expect(link).toBeNull();
+});
+it("registers the changed manifest URL from config without a new build", async () => {
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes: contract }) };
+  await loadRemoteRoutes(config, runtime);
+  cleanup();
+  await loadRemoteRoutes(
+    { ...config, remotes: { dashboard: "https://two.example.test/mf-manifest.json" } },
+    runtime,
+  );
+  expect(runtime.register).toHaveBeenLastCalledWith([
+    { name: "dashboard", entry: "https://two.example.test/mf-manifest.json" },
+  ]);
+});
+
+it.each(["/credit", "/credit/requests"])(
+  "offers to retry when credit is unavailable at %s",
+  async (path) => {
+    const runtime = {
+      register: vi.fn(),
+      load: vi.fn(async (id: string) => {
+        if (id === "dashboard/routes")
+          return {
+            routes: {
+              ...contract,
+              services: contract.services.filter(({ code }) => code !== "credit"),
+            },
+          };
+        throw new Error("Credit unavailable");
+      }),
+    };
+    const credit = "https://credit.example.test/mf-manifest.json";
+    fixture(runtime, path, { ...config, remotes: { ...config.remotes, credit } });
+    expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+    expect(screen.getByRole("navigation", { name: "Main navigation" })).toHaveTextContent("Home");
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
+      "Wallet top-up",
+    );
+    const trigger = screen.getByRole("button", { name: "Services" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu", { name: "Services" });
+    expect(
+      within(menu).getByRole("menuitem", { name: "Wallet top-up Temporarily unavailable" }),
+    ).toHaveAttribute("href", "/credit");
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(runtime.load).toHaveBeenLastCalledWith("credit/routes"));
+    expect(runtime.register).toHaveBeenLastCalledWith([{ name: "credit", entry: credit }], {
+      force: true,
+    });
+  },
+);
+
+const runtimeWithServices = () => ({
+  register: vi.fn(),
+  load: vi.fn().mockResolvedValue({ routes: contract }),
+});
+
+it("groups enabled and unrestricted services with unknown codes under Other", async () => {
+  fixture({
+    register: vi.fn(),
+    load: vi.fn().mockResolvedValue({
+      routes: {
+        ...contract,
+        services: [
+          ...contract.services,
+          { code: "pg", name: "Card payments", path: "/pg", icon: "card" },
+          { code: "refunds", name: "Refunds", path: "/refunds", icon: "receipt" },
+          { code: "commission", name: "My commission", path: "/commission", icon: "wallet" },
+          {
+            code: "devices",
+            name: "Device booking",
+            path: "/devices",
+            icon: "device",
+            entitlement: "aeps",
+          },
+        ],
+      },
+    }),
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Services" }));
+  const menu = screen.getByRole("menu", { name: "Services" });
+  const grouped = within(menu)
+    .getAllByRole("group")
+    .map((group) => [
+      group.firstElementChild?.textContent,
+      within(group)
+        .getAllByRole("menuitem")
+        .map((item) => item.textContent),
+    ]);
+  expect(grouped).toEqual([
+    ["Send and collect", ["Money transfer"]],
+    [
+      "Cash",
+      [
+        "Device bookingNot enabled for your account",
+        "Settlement",
+        "AePSNot enabled for your account",
+        "Wallet top-up",
+      ],
+    ],
+    ["Bills and recharge", ["Recharge", "Bill payments"]],
+    ["Cards, loans, cover", ["Card payments"]],
+    ["Other", ["Refunds", "My commission", "Business recharge", "Other service"]],
+  ]);
+  expect(within(menu).getByRole("menuitem", { name: /AePS Not enabled/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(
+    within(menu).getByRole("menuitem", { name: /Device booking Not enabled/ }),
+  ).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByText("Services and availability")).toBeVisible();
+});
+
+it("opens Services by keyboard, moves focus and restores it on Escape", async () => {
+  fixture(runtimeWithServices());
+  const trigger = await screen.findByRole("button", { name: "Services" });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  const menu = screen.getByRole("menu", { name: "Services" });
+  const first = within(menu).getByRole("menuitem", { name: "Money transfer" });
+  const settlement = within(menu).getByRole("menuitem", { name: "Settlement" });
+  expect(trigger).toHaveAttribute("aria-expanded", "true");
+  expect(first).toHaveFocus();
+  fireEvent.keyDown(first, { key: "ArrowRight" });
+  expect(settlement).toHaveFocus();
+  fireEvent.keyDown(settlement, { key: "ArrowDown" });
+  const disabled = within(menu).getByRole("menuitem", { name: /AePS Not enabled/ });
+  expect(disabled).toHaveFocus();
+  fireEvent.click(disabled);
+  expect(menu).toBeVisible();
+  fireEvent.keyDown(disabled, { key: "ArrowUp" });
+  expect(settlement).toHaveFocus();
+  fireEvent.keyDown(settlement, { key: "Escape" });
+  await waitFor(() => expect(menu).not.toBeInTheDocument());
+  expect(trigger).toHaveAttribute("aria-expanded", "false");
+  expect(trigger).toHaveFocus();
+});
+
+it("closes Services on an outside click and after selecting a shortcut", async () => {
+  fixture(runtimeWithServices());
+  const trigger = await screen.findByRole("button", { name: "Services" });
+  fireEvent.click(trigger);
+  const menu = screen.getByRole("menu", { name: "Services" });
+  fireEvent.click(menu.closest(".MuiPopover-root")!.querySelector(".MuiBackdrop-root")!);
+  await waitFor(() => expect(menu).not.toBeInTheDocument());
+  fireEvent.click(trigger);
+  const reopened = screen.getByRole("menu", { name: "Services" });
+  const item = within(reopened).getByRole("menuitem", { name: "Business recharge" });
+  fireEvent.keyDown(reopened, { key: item.getAttribute("aria-keyshortcuts")! });
+  await waitFor(() => expect(reopened).not.toBeInTheDocument());
+  const breadcrumb = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+  expect(breadcrumb.getByText("Business recharge")).toHaveAttribute("aria-current", "page");
+  fireEvent.click(trigger);
+  const active = within(screen.getByRole("menu", { name: "Services" }));
+  expect(active.getByRole("menuitem", { name: "Business recharge" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(active.getByRole("menuitem", { name: "Recharge" })).not.toHaveAttribute("aria-current");
+});
+
+it.each(["/profile/tpin", "/reports"])("labels the breadcrumb for %s", async (path) => {
+  fixture(runtimeWithServices(), path);
+  const breadcrumb = await screen.findByRole("navigation", { name: "Breadcrumb" });
+  expect(within(breadcrumb).getByRole("link", { name: "Home" })).toHaveAttribute(
+    "href",
+    "/dashboard",
+  );
+  expect(
+    within(breadcrumb).getByText(path === "/reports" ? "Reports" : "Change TPIN"),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+const accountItems = [
+  "Profile",
+  "Change PIN",
+  "Change TPIN",
+  "Change password",
+  "Downloads",
+  "Statement",
+  "Load wallet",
+  "Sign out",
+];
+
+it("offers profile and security pages in the account menu and logs out", async () => {
+  const logout = vi.fn(() => HttpResponse.json({ status: "ok" }));
+  server.use(
+    http.post("http://localhost:3001/v1/logout", logout),
+    http.get("http://localhost:3001/v1/captcha", () =>
+      HttpResponse.json({ id: "fixture", challenge: "1 + 2", expiresIn: 120 }),
+    ),
+  );
+  fixture(runtimeWithServices());
+  fireEvent.click(await screen.findByRole("button", { name: "Account menu for Fictional Agent" }));
+  const menu = screen.getByRole("menu", { name: "Account" });
+  expect(within(menu).getByText("ID: fixture")).toBeVisible();
+  expect(within(menu).getByText("Active")).toBeVisible();
+  for (const [name, href] of [
+    ["Profile", "/profile"],
+    ["Downloads", "/downloads"],
+    ["KYC", "/kyc"],
+    ["Security", "/profile/security"],
+    ["Change PIN", "/profile/pin"],
+    ["Change TPIN", "/profile/tpin"],
+    ["Change password", "/profile/password"],
+    ["Help & support", "/support"],
+    ["Terms of use", "/legal/terms"],
+    ["Privacy policy", "/legal/privacy"],
+    ["Grievance officer", "/legal/grievance"],
+  ]) {
+    expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("href", href);
+  }
+  const options = within(menu).getAllByRole("menuitemradio");
+  expect(options.map((option) => option.textContent)).toEqual(["Light", "Dark", "System"]);
+  fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Dark" }));
+  expect(document.documentElement).toHaveAttribute("data-rd-theme", "dark");
+  fireEvent.click(screen.getByRole("button", { name: "Account menu for Fictional Agent" }));
+  expect(within(menu).getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Sign out" }));
+  expect(await screen.findByLabelText(/Captcha answer/)).toBeVisible();
+  expect(logout).toHaveBeenCalledTimes(1);
+});
+
+it("uses one mobile bottom navigation with Search and the Services and Account sheets", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("max-width"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  fixture(runtimeWithServices());
+  const nav = await screen.findByRole("navigation", { name: "Bottom navigation" });
+  expect(nav.closest("header")).toBeNull();
+  expect(nav).toHaveStyle({ position: "fixed" });
+  expect(within(nav).getByRole("link", { name: "Home" })).toBeVisible();
+  expect(within(nav).getByRole("link", { name: "Reports" })).toBeVisible();
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const services = screen.getByRole("dialog", { name: /^Services$/ });
+  const servicesId = services.getAttribute("aria-labelledby")!;
+  expect(document.querySelectorAll("#" + CSS.escape(servicesId))).toHaveLength(1);
+  expect(document.getElementById(servicesId)?.textContent).toBe("Services");
+  expect(
+    within(services)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(serviceNames);
+  expect(within(services).getByRole("menuitem", { name: /AePS Not enabled/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  fireEvent.keyDown(services, { key: "Escape" });
+  await waitFor(() => expect(services).not.toBeInTheDocument());
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Search" }));
+  const palette = screen.getByRole("dialog", { name: "Search commands" });
+  expect(within(palette).getByRole("option", { name: "Find transaction by ID" })).toBeVisible();
+  fireEvent.keyDown(palette, { key: "Escape" });
+  await waitFor(() => expect(palette).not.toBeInTheDocument());
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Account" }));
+  const account = screen.getByRole("dialog", { name: /^Account$/ });
+  const accountId = account.getAttribute("aria-labelledby")!;
+  expect(document.querySelectorAll("#" + CSS.escape(accountId))).toHaveLength(1);
+  expect(document.getElementById(accountId)?.textContent).toBe("Account");
+  expect(
+    within(account)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(accountItems);
+  expect(await within(account).findByLabelText("Balance: ₹1,000.00")).toBeVisible();
+  expect(within(account).getByRole("button", { name: /^Theme:/ })).toBeVisible();
+});
+
+it("opens and closes the mobile navigation drawer with focus restoration", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("1023.95px"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  fixture(runtimeWithServices());
+  const hamburger = await screen.findByRole("button", { name: "Open navigation" });
+  expect(screen.queryByRole("complementary")).toBeNull();
+  hamburger.focus();
+  fireEvent.click(hamburger);
+  const drawer = screen.getByRole("dialog", { name: "Navigation" });
+  const close = within(drawer).getByRole("button", { name: "Close navigation" });
+  expect(close).toHaveFocus();
+  expect(within(drawer).getByRole("group", { name: "Services" })).toBeVisible();
+  fireEvent.keyDown(close, { key: "Escape" });
+  await waitFor(() => expect(drawer).not.toBeInTheDocument());
+  expect(hamburger).toHaveFocus();
+  fireEvent.click(within(hamburger.closest("header")!).getByRole("button", { name: "Search" }));
+  expect(screen.getByRole("combobox", { name: "Search" })).toHaveFocus();
+});
+
+const transaction: GetTransactionApiResponse = {
+  id: "2b1774eb-927d-4d91-be32-87a46bb715d1",
+  service: "recharge",
+  amount: 12000,
+  state: "pending",
+  reason: null,
+  partnerRef: null,
+  createdAt: "2026-11-20T07:00:00.000Z",
+  updatedAt: "2026-11-20T07:00:00.000Z",
+  completedAt: null,
+  reversedAt: null,
+};
+
+it("opens search with the shortcut or button, groups commands and navigates by keyboard", async () => {
+  server.use(
+    http.get(homeUrl, () =>
+      HttpResponse.json({
+        ...home,
+        recentTransactions: Array.from({ length: 6 }, (_, index) => ({
+          ...transaction,
+          id: transaction.id.slice(0, -1) + index,
+        })),
+      }),
+    ),
+  );
+  fixture(runtimeWithServices());
+  const button = await screen.findByRole("button", { name: "Search" });
+  button.focus();
+  fireEvent.keyDown(button, { key: "k", ctrlKey: true });
+  const palette = screen.getByRole("dialog", { name: "Search commands" });
+  const input = within(palette).getByRole("combobox", { name: "Search" });
+  expect(input).toHaveFocus();
+  expect(within(palette).getByRole("group", { name: "Pages" })).toBeVisible();
+  expect(
+    within(palette).getByRole("option", { name: /AePS.*Not enabled for your account/ }),
+  ).toBeVisible();
+  const recent = await within(palette).findByRole("group", { name: "Recent transactions" });
+  expect(within(recent).getAllByRole("option")).toHaveLength(5);
+  fireEvent.keyDown(input, { key: "Escape" });
+  await waitFor(() => expect(palette).not.toBeInTheDocument());
+  expect(button).toHaveFocus();
+  fireEvent.click(button);
+  const search = screen.getByRole("combobox", { name: "Search" });
+  fireEvent.change(search, { target: { value: "recharge" } });
+  expect(
+    within(screen.getByRole("group", { name: "Services" })).getByRole("option", {
+      name: "Recharge",
+    }),
+  ).toBeVisible();
+  fireEvent.keyDown(search, { key: "Enter" });
+  expect(await screen.findByRole("heading", { name: "Remote recharge placeholder" })).toBeVisible();
+});
+
+it("requires a full ID and opens the matching Reports invoice", async () => {
+  const lookup = vi.fn(({ params }) =>
+    params.id === transaction.id
+      ? HttpResponse.json(transaction)
+      : HttpResponse.json({ code: "TRANSACTION_NOT_FOUND" }, { status: 404 }),
+  );
+  server.use(http.get("http://localhost:3001/v1/transactions/:id", lookup));
+  fixture(runtimeWithServices());
+  fireEvent.click(await screen.findByRole("button", { name: "Search" }));
+  fireEvent.click(screen.getByRole("option", { name: "Find transaction by ID" }));
+  const find = screen.getByRole("dialog", { name: "Find transaction by ID" });
+  const input = within(find).getByRole("textbox", { name: "Transaction ID" });
+  const submit = within(find).getByRole("button", { name: "Find transaction" });
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: transaction.id.slice(0, 8) } });
+  fireEvent.click(submit);
+  expect(within(find).getByText("Enter the full transaction ID.")).toBeVisible();
+  expect(lookup).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: transaction.id.replace(/^2/, "3") } });
+  fireEvent.click(submit);
+  expect(await within(find).findByText("Transaction not found.")).toBeVisible();
+  fireEvent.change(input, { target: { value: transaction.id } });
+  fireEvent.click(submit);
+  const invoice = await screen.findByRole("dialog", { name: "Transaction status" });
+  expect(within(invoice).getByText(transaction.id)).toBeVisible();
+  fireEvent.click(within(invoice).getByRole("button", { name: "Close" }));
+  expect(await screen.findByRole("heading", { name: "Remote reports placeholder" })).toBeVisible();
+});
+
+it("counts notices and banners independently and remembers when they were read", async () => {
+  server.use(
+    http.get(homeUrl, () =>
+      HttpResponse.json({
+        ...home,
+        notices: [
+          {
+            id: "1",
+            title: "Maintenance notice",
+            body: "Maintenance starts tonight.",
+            severity: "info",
+          },
+        ],
+        banners: [
+          {
+            id: "1",
+            title: "New wallet feature",
+            body: "A feature is ready to use.",
+            linkRoute: null,
+          },
+        ],
+      }),
+    ),
+  );
+  fixture(runtimeWithServices());
+  fireEvent.click(await screen.findByRole("button", { name: "Notifications, 2 unread" }));
+  const popover = screen.getByRole("dialog", { name: "Notifications" });
+  expect(within(popover).getByText("Maintenance notice")).toBeVisible();
+  expect(within(popover).getByText("New wallet feature")).toBeVisible();
+  const markRead = within(popover).getByRole("button", { name: "Mark all as read" });
+  fireEvent.click(markRead);
+  expect(markRead).toHaveAttribute("aria-disabled", "true");
+  fireEvent.keyDown(markRead, { key: "Escape" });
+  expect(await screen.findByRole("button", { name: "Notifications, 0 unread" })).toBeVisible();
+  cleanup();
+  fixture(runtimeWithServices());
+  fireEvent.click(await screen.findByRole("button", { name: "Notifications, 0 unread" }));
+  const reopened = screen.getByRole("dialog", { name: "Notifications" });
+  expect(await within(reopened).findByText("Maintenance notice")).toBeVisible();
+  expect(within(reopened).queryByText(/· Unread/)).toBeNull();
+});
+
+it.each([
+  { routes: [], nav: [] },
+  { routes: [], services: {} },
+  { routes: {}, services: [] },
+])("rejects an invalid remote export %#", async (routes) => {
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes }) };
+  expect(await loadRemoteRoutes(config, runtime)).toEqual([{ name: "dashboard", failed: true }]);
+});
+
+it("accepts remotes with an empty services array", async () => {
+  const routes = { routes: [], services: [] };
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes }) };
+  expect(await loadRemoteRoutes(config, runtime)).toEqual([
+    { name: "dashboard", contract: routes, failed: false },
+  ]);
+});
+
+it("shows API toast messages with retry timing and skips inline errors", async () => {
+  fixture(runtimeWithServices());
+  await screen.findByLabelText(/^Balance:/);
+  act(() => {
+    reportApiError({ status: 422, data: { code: "OTP_INVALID", detail: "Wrong OTP" } });
+    reportApiError({
+      status: 429,
+      data: { detail: "Too many requests." },
+      headers: { retryAfter: "14" },
+    });
+  });
+  expect(screen.queryByText("Wrong OTP")).toBeNull();
+  expect(screen.getByRole("button", { name: "Close" }).closest(".MuiAlert-root")).toHaveTextContent(
+    "Too many requests. Try again in 14 s",
+  );
+});
+
+it("opens the three legal documents from the login footer without a session", async () => {
+  const visited: string[] = [];
+  server.use(
+    http.get("http://localhost:3001/v1/me", () =>
+      HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
+    ),
+    http.get("http://localhost:3001/v1/captcha", () =>
+      HttpResponse.json({ id: "captcha-fixture", challenge: "1 + 2", expiresIn: 300 }),
+    ),
+    http.get("http://localhost:3001/v1/support/tickets", () => {
+      visited.push("tickets");
+      return HttpResponse.json({ items: [], hasMore: false });
+    }),
+  );
+  fixture(runtimeWithServices(), "/login", {
+    ...config,
+    brand: {
+      name: "Fixture Portal",
+      legalName: "Fixture Payments",
+      support: { grievanceEmail: "grievance@example.test" },
+    },
+  });
+  for (const name of ["Terms of use", "Privacy policy", "Grievance officer"]) {
+    fireEvent.click(await screen.findByRole("link", { name }));
+    expect(await screen.findByRole("heading", { level: 1, name })).toBeVisible();
+    expect(screen.getByText("Fixture Payments", { exact: true })).toBeVisible();
+  }
+  expect(screen.getByRole("link", { name: "grievance@example.test" })).toHaveAttribute(
+    "href",
+    "mailto:grievance@example.test",
+  );
+  expect(visited).toEqual([]);
+});
+
+it("validates a complaint, submits it and refreshes the agent's status list", async () => {
+  const url = "http://localhost:3001/v1/support/tickets";
+  const reference = "4cd458d0-f353-4d26-914c-33fdd4054a6d";
+  const ticket = {
+    reference,
+    subject: "Settlement query",
+    status: "open",
+    createdAt: "2026-11-21T10:00:00Z",
+    updatedAt: "2026-11-21T10:00:00Z",
+  };
+  const repliedTicket = {
+    reference: "7d3e9f10-4b1a-4c9e-9d2a-111111111111",
+    subject: "Replied query",
+    status: "resolved",
+    reply: "Credited to wallet.",
+    createdAt: "2026-11-20T09:00:00Z",
+    updatedAt: "2026-11-21T11:30:00Z",
+  };
+  const submit = vi.fn();
+  let submitted = false;
+  server.use(
+    http.get(url, () =>
+      HttpResponse.json({ items: submitted ? [ticket, repliedTicket] : [], hasMore: false }),
+    ),
+    http.post(url, async ({ request }) => {
+      submit(await request.json());
+      submitted = true;
+      return HttpResponse.json(ticket, { status: 201 });
+    }),
+  );
+  fixture(runtimeWithServices(), "/support", {
+    ...config,
+    brand: {
+      support: {
+        phone: "+12025550100",
+        email: "support@example.test",
+        whatsApp: "+12025550101",
+        hours: "Weekdays, 9 am to 6 pm IST",
+      },
+    },
+  });
+  const main = within(await screen.findByRole("main"));
+  expect(await main.findByRole("heading", { name: "Help & support" })).toBeVisible();
+  expect(main.getByRole("link", { name: "+12025550100" })).toHaveAttribute(
+    "href",
+    "tel:+12025550100",
+  );
+  expect(main.getByRole("link", { name: "+12025550101" })).toHaveAttribute(
+    "href",
+    "https://wa.me/12025550101",
+  );
+  expect(main.getByText("Weekdays, 9 am to 6 pm IST")).toBeVisible();
+  const faq = main.getByText("Settlement", { selector: "summary" });
+  fireEvent.click(faq);
+  expect(faq.closest("details")).toHaveAttribute("open");
+  expect(await main.findByText("No complaints on this page")).toBeVisible();
+  fireEvent.click(main.getByRole("button", { name: "Submit complaint" }));
+  expect(main.getByText("Enter at least 3 characters.")).toBeVisible();
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.change(main.getByRole("textbox", { name: /^Subject/ }), {
+    target: { value: " Settlement query " },
+  });
+  fireEvent.change(main.getByRole("textbox", { name: /^Description/ }), {
+    target: { value: " The bank credit has not arrived. " },
+  });
+  fireEvent.click(main.getByRole("button", { name: "Submit complaint" }));
+  expect(await main.findByText(/Complaint submitted/)).toHaveTextContent(reference);
+  expect(submit).toHaveBeenCalledWith({
+    subject: "Settlement query",
+    description: "The bank credit has not arrived.",
+  });
+  expect(await main.findByText("Open", { exact: true })).toBeVisible();
+  expect(main.getByText(`Reference ${reference}`)).toBeVisible();
+  const openItem = main.getByText("Settlement query").closest("li")!;
+  expect(within(openItem).queryByText(/Updated/)).toBeNull();
+  const repliedItem = main.getByText("Replied query").closest("li")!;
+  expect(within(repliedItem).getByText(/Updated .* IST/)).toBeVisible();
+  expect(main.getByRole("textbox", { name: /^Subject/ })).toHaveValue("");
+  expect(main.getByRole("link", { name: "Privacy policy" })).toHaveAttribute(
+    "href",
+    "/legal/privacy",
+  );
+});
+
+it("preserves a complaint draft if the submission fails", async () => {
+  const url = "http://localhost:3001/v1/support/tickets";
+  server.use(
+    http.get(url, () => HttpResponse.json({ items: [], hasMore: false })),
+    http.post(url, () =>
+      HttpResponse.json(
+        { code: "RATE_LIMITED", detail: "Too many requests." },
+        { status: 429, headers: { "Retry-After": "60" } },
+      ),
+    ),
+  );
+  fixture(runtimeWithServices(), "/support");
+  const subject = await screen.findByRole("textbox", { name: /^Subject/ });
+  fireEvent.change(subject, { target: { value: "Settlement query" } });
+  fireEvent.change(screen.getByRole("textbox", { name: /^Description/ }), {
+    target: { value: "The bank credit has not arrived." },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Submit complaint" }));
+  const form = within(subject.closest("form")!);
+  expect(await form.findByRole("alert")).toHaveTextContent("Too many requests.");
+  expect(subject).toHaveValue("Settlement query");
+});
+
+it("explains a disabled tile on direct URLs and in search", async () => {
+  server.use(
+    http.get(homeUrl, () =>
+      HttpResponse.json({
+        ...home,
+        tiles: [
+          {
+            code: "recharge",
+            titleKey: "services.recharge",
+            icon: "smartphone",
+            route: "/recharge",
+            remote: "recharge",
+            available: false,
+          },
+        ],
+      }),
+    ),
+  );
+  fixture(runtimeWithServices(), "/recharge");
+  expect(
+    await screen.findByRole("heading", { name: "Not enabled for your account" }),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole("main")).getAllByRole("link", { name: "Help & support" })[0],
+  ).toHaveAttribute("href", "/support");
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const option = screen.getByRole("option", { name: /Recharge.*Not enabled for your account/ });
+  expect(option).toHaveTextContent("Ask your distributor or support to enable it");
+  fireEvent.click(option);
+  expect(
+    await screen.findByRole("heading", { name: "Not enabled for your account" }),
+  ).toBeVisible();
+});
+
+it("shows both service reasons in mobile navigation and search", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("max-width"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  const runtime = {
+    register: vi.fn(),
+    load: vi.fn(async (id: string) => {
+      if (id === "dashboard/routes")
+        return {
+          routes: {
+            ...contract,
+            services: contract.services.filter(({ code }) => code !== "credit"),
+          },
+        };
+      throw new Error("remote failed");
+    }),
+  };
+  fixture(runtime, "/dashboard", {
+    ...config,
+    remotes: { ...config.remotes, credit: "https://credit.example.test/mf-manifest.json" },
+  });
+  const nav = await screen.findByRole("navigation", { name: "Bottom navigation" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const sheet = screen.getByRole("dialog", { name: /^Services$/ });
+  expect(within(sheet).getByRole("menuitem", { name: /AePS Not enabled/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(
+    within(sheet).getByRole("menuitem", { name: /Wallet top-up Temporarily unavailable/ }),
+  ).toHaveAttribute("href", "/credit");
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  await waitFor(() => expect(sheet).not.toBeInTheDocument());
+  fireEvent.click(screen.getByRole("button", { name: "Open navigation" }));
+  const drawer = screen.getByRole("dialog", { name: "Navigation" });
+  expect(within(drawer).getByRole("link", { name: /AePS Not enabled/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  expect(
+    within(drawer).getByRole("link", { name: /Wallet top-up Temporarily unavailable/ }),
+  ).toHaveAttribute("href", "/credit");
+  fireEvent.keyDown(drawer, { key: "Escape" });
+  await waitFor(() => expect(drawer).not.toBeInTheDocument());
+  fireEvent.click(within(nav).getByRole("button", { name: "Search" }));
+  expect(screen.getByRole("option", { name: /AePS.*Not enabled for your account/ })).toBeVisible();
+  fireEvent.click(screen.getByRole("option", { name: /Wallet top-up.*Temporarily unavailable/ }));
+  expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+});
+
+it.each(["settlement", "credit"])(
+  "prefills a %s complaint with only its reference and shows ticket copy and escalation",
+  async (service) => {
+    const url = "http://localhost:3001/v1/support/tickets";
+    const submit = vi.fn();
+    const ticket = {
+      reference: "complaint-one",
+      subject: "Payment query",
+      status: "in_review",
+      reply: "We are investigating.",
+      createdAt: "2026-11-21T10:00:00Z",
+      updatedAt: "2026-11-21T10:30:00Z",
+    };
+    server.use(
+      http.get(url, () => HttpResponse.json({ items: [ticket], hasMore: false })),
+      http.post(url, async ({ request }) => {
+        submit(await request.json());
+        return HttpResponse.json(ticket, { status: 201 });
+      }),
+    );
+    fixture(
+      runtimeWithServices(),
+      `/support?reference=request-one&service=${service}&description=DO_NOT_PREFILL&amount=12345&account=987654321`,
+    );
+    const description = await screen.findByRole("textbox", { name: /^Description/ });
+    expect(description).toHaveValue(`Service: ${service}. Reference: request-one.`);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Subject/ }), {
+      target: { value: "Payment query" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit complaint" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith({
+        subject: "Payment query",
+        description: `Service: ${service}. Reference: request-one.`,
+      }),
+    );
+    const reference = await screen.findByText("Reference complaint-one");
+    const entry = within(reference.closest("li")!);
+    expect(entry.getByRole("button", { name: "Copy complaint reference" })).toBeVisible();
+    expect(entry.getByText("We are investigating.")).toBeVisible();
+    expect(entry.getByRole("link", { name: "Escalate an unresolved complaint" })).toHaveAttribute(
+      "href",
+      "/legal/grievance",
+    );
+  },
+);
+it("ignores unsupported complaint context and arbitrary description URL parameters", async () => {
+  server.use(
+    http.get("http://localhost:3001/v1/support/tickets", () =>
+      HttpResponse.json({ items: [], hasMore: false }),
+    ),
+  );
+  fixture(
+    runtimeWithServices(),
+    "/support?reference=valid-id&service=unknown&description=DO_NOT_PREFILL",
+  );
+  expect(await screen.findByRole("textbox", { name: /^Description/ })).toHaveValue("");
+});

@@ -1,0 +1,36 @@
+server {
+    listen 80;
+    server_name ${REMOTE_DOMAIN};
+    location /.well-known/acme-challenge/ { root /var/lib/letsencrypt; }
+    location / { return 308 https://${REMOTE_DOMAIN}$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name ${REMOTE_DOMAIN};
+    root /srv/rudra/portal/${REMOTE_NAME}/current;
+    include /etc/nginx/portal/snippets/tls.conf;
+    include /etc/nginx/portal/snippets/portal-headers.conf;
+    include /etc/nginx/portal/snippets/compression.conf;
+    add_header Access-Control-Allow-Origin "${PORTAL_ORIGIN}" always;
+    add_header Cache-Control $portal_cache;
+
+    # Pinned URLs keep chunks from earlier releases available to open tabs.
+    location ~ ^/releases/${REMOTE_NAME}/(?<release>(?!current/)[A-Za-z0-9][A-Za-z0-9_-]*)/(?<asset>(?!\.|.*/\.)[A-Za-z0-9_@/.-]+)$ {
+        alias /srv/rudra/portal/${REMOTE_NAME}/$release/$asset;
+        include /etc/nginx/portal/snippets/portal-headers.conf;
+        add_header Access-Control-Allow-Origin "${PORTAL_ORIGIN}" always;
+        add_header Cache-Control $portal_cache;
+    }
+    location /releases/ { return 404; }
+    location = / { rewrite ^ /index.html last; }
+    location = /index.html {
+        include /etc/nginx/portal/snippets/security-headers.conf;
+        add_header Cache-Control no-cache always;
+        add_header Content-Security-Policy "default-src 'none'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+        try_files $uri =404;
+    }
+    location / {
+        error_page 404 /index.html;
+        return 404;
+    }
+}

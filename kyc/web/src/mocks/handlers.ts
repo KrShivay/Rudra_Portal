@@ -1,0 +1,474 @@
+import { http, HttpResponse } from "msw";
+import { isOpen, kycPath, type CaseDetail, type CaseSummary, type ReportFilters } from "../api";
+import type {
+  GetV1KycDashboardApiResponse,
+  GetV1KycQueueApiResponse,
+  GetV1KycQueueCountsApiResponse,
+  GetV1MeApiResponse,
+  PatchV1KycProfileApiArg,
+  PostV1KycCrmAgentsApiArg,
+  PostV1KycCrmAgentsApiResponse,
+  PostV1KycProfileLookupApiArg,
+  PostV1KycProfileLookupApiResponse,
+  PatchV1KycProfileApiResponse,
+  PostV1KycReportsApiArg,
+  PostV1KycReportsApiResponse,
+  PostV1KycReviewsByReviewIdDecisionApiArg,
+  PostV1KycReviewsByReviewIdDecisionApiResponse,
+  PostV1KycReviewsByReviewIdReassignApiArg,
+  PostV1KycReviewsByReviewIdReassignApiResponse,
+  PostV1LoginApiArg,
+  PostV1LoginApiResponse,
+  PostV1LogoutApiResponse,
+  PostV1PasswordChangeApiArg,
+  PostV1PasswordChangeApiResponse,
+  PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg,
+  PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse,
+} from "../api/generated-api";
+import { fixtureCases, manager, officer, officers, reasons } from "./fixtures";
+import { mockImage, mockPdf } from "./media";
+
+type ReviewParams = { reviewId: string };
+type DocumentParams = ReviewParams & { documentId: string };
+type Problem = { code: string };
+const fail = (status: number, code: string) => HttpResponse.json<Problem>({ code }, { status });
+const noReview = () => fail(404, "KYC_REVIEW_NOT_FOUND");
+
+function summary({
+  captured: _captured,
+  assignments: _assignments,
+  documents,
+  decisionHistory,
+  ...row
+}: CaseDetail): CaseSummary {
+  return {
+    ...row,
+    reasonCodes: [
+      ...new Set(
+        [decisionHistory.at(-1)?.reasonCode, ...documents.map((file) => file.reasonCode)].filter(
+          (code): code is string => !!code,
+        ),
+      ),
+    ],
+  };
+}
+
+function counts(cases: CaseDetail[]): GetV1KycQueueCountsApiResponse["counts"] {
+  const result = { PENDING: 0, ASSIGNED: 0, APPROVED: 0, REJECTED: 0 };
+  cases.forEach(({ status }) => result[status]++);
+  return result;
+}
+
+function page(rows: CaseSummary[], cursor?: string, limit = 25): GetV1KycQueueApiResponse {
+  const start = Number(cursor ?? 0);
+  const end = start + limit;
+  return {
+    items: rows.slice(start, end),
+    nextCursor: end < rows.length ? String(end) : null,
+    syncPending: false,
+  };
+}
+
+export function createMocks(origin: string) {
+  let staff: GetV1MeApiResponse | undefined;
+  let cases = fixtureCases();
+  const endpoint = (path: string) => origin + path;
+  const path = (suffix: string) => endpoint(kycPath + suffix);
+  const deny = () => (staff ? fail(403, "FORBIDDEN") : fail(401, "UNAUTHENTICATED"));
+  const find = (id: string) => cases.find((item) => item.reviewId === id);
+  const isManager = () => staff?.role === "kyc_manager";
+  const isOfficer = () => staff?.role === "kyc_officer";
+  const canRead = (item: CaseDetail) =>
+    isManager() || (isOfficer() && item.officer?.id === staff?.id);
+  const granted = (grant: NonNullable<GetV1MeApiResponse["grants"]>[number]) =>
+    staff?.grants?.includes(grant);
+
+  function report({ from, until, status, agentMobile }: ReportFilters) {
+    return cases
+      .filter((item) => {
+        const at = Date.parse(item.submittedAt);
+        return (
+          canRead(item) &&
+          at >= Date.parse(from) &&
+          at < Date.parse(until) &&
+          (!status || item.status === status) &&
+          (!agentMobile || item.agentMobile === agentMobile)
+        );
+      })
+      .map(summary);
+  }
+
+  return {
+    reset(profile?: GetV1MeApiResponse) {
+      staff = profile;
+      cases = fixtureCases();
+    },
+    handlers: [
+      http.get(endpoint("/v1/me"), () => (staff ? HttpResponse.json(staff) : deny())),
+      http.post<never, PostV1LoginApiArg["body"], PostV1LoginApiResponse | Problem>(
+        endpoint("/v1/login"),
+        async ({ request }) => {
+          const { email, password } = await request.json();
+          const profile = [officer, manager].find((person) => person.email === email);
+          if (!profile || password !== "kyc-demo") return fail(401, "INVALID_CREDENTIALS");
+          staff = profile;
+          return HttpResponse.json(staff);
+        },
+      ),
+      http.post<
+        never,
+        PostV1PasswordChangeApiArg["body"],
+        PostV1PasswordChangeApiResponse | Problem
+      >(endpoint("/v1/password/change"), () => {
+        if (!staff) return deny();
+        staff = { ...staff, mustChange: false };
+        return HttpResponse.json(staff);
+      }),
+      http.post<never, never, PostV1LogoutApiResponse | Problem>(endpoint("/v1/logout"), () => {
+        if (!staff) return deny();
+        staff = undefined;
+        return HttpResponse.json<PostV1LogoutApiResponse>({ ok: true });
+      }),
+      http.get(path("/queue"), ({ request }) => {
+        if (!isOfficer()) return deny();
+        const params = new URL(request.url).searchParams;
+        const reference = params.get("reference");
+        const actionable = params.get("actionable") !== "false";
+        const sort = params.get("sort") ?? "submitted_desc";
+        const direction = sort.endsWith("_asc") ? 1 : -1;
+        return HttpResponse.json(
+          page(
+            cases
+              .filter(
+                (item) =>
+                  canRead(item) &&
+                  (!actionable || isOpen(item.status)) &&
+                  (!reference || item.reviewId.startsWith(reference)),
+              )
+              .sort(
+                (left, right) =>
+                  direction *
+                  ((sort.startsWith("status_") ? left.status.localeCompare(right.status) : 0) ||
+                    left.submittedAt.localeCompare(right.submittedAt) ||
+                    left.reviewId.localeCompare(right.reviewId)),
+              )
+              .map(summary),
+            params.get("cursor") ?? undefined,
+            Number(params.get("limit") ?? "25"),
+          ),
+        );
+      }),
+      http.get<never, never, GetV1KycQueueCountsApiResponse | Problem>(path("/queue/counts"), () =>
+        isOfficer()
+          ? HttpResponse.json<GetV1KycQueueCountsApiResponse>({
+              counts: counts(cases.filter(canRead)),
+              syncPending: false,
+            })
+          : deny(),
+      ),
+      http.get(path("/reasons"), () =>
+        isOfficer() || isManager() ? HttpResponse.json(reasons) : deny(),
+      ),
+      http.get<ReviewParams>(path("/reviews/:reviewId"), ({ params }) => {
+        if (!isManager() && !isOfficer()) return deny();
+        const item = find(params.reviewId);
+        return item && canRead(item) ? HttpResponse.json(item) : noReview();
+      }),
+      http.get<DocumentParams>(path("/reviews/:reviewId/documents/:documentId"), ({ params }) => {
+        if (!isManager() && !isOfficer()) return deny();
+        const item = find(params.reviewId);
+        const file =
+          item &&
+          canRead(item) &&
+          item.documents.find(({ documentId }) => documentId === params.documentId);
+        if (!file) return noReview();
+        return new HttpResponse(file.contentType === "application/pdf" ? mockPdf() : mockImage(), {
+          headers: { "Content-Type": file.contentType },
+        });
+      }),
+      http.put<
+        DocumentParams,
+        PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg["body"],
+        PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse | Problem
+      >(path("/reviews/:reviewId/documents/:documentId/type"), async ({ params, request }) => {
+        if (!(isManager() || isOfficer()) || !granted("kyc_document_verification")) return deny();
+        const item = find(params.reviewId);
+        const file = item?.documents.find(({ documentId }) => documentId === params.documentId);
+        if (!item || !canRead(item) || !file) return noReview();
+        const { type, expectedVersion } = await request.json();
+        if (!isOpen(item.status) || item.version !== expectedVersion)
+          return fail(409, "CASE_CHANGED");
+        file.type = type;
+        return HttpResponse.json({ version: ++item.version, document: file });
+      }),
+      http.post<
+        ReviewParams,
+        PostV1KycReviewsByReviewIdDecisionApiArg["body"],
+        PostV1KycReviewsByReviewIdDecisionApiResponse | Problem
+      >(path("/reviews/:reviewId/decision"), async ({ params, request }) => {
+        if (!isOfficer()) return deny();
+        const item = find(params.reviewId);
+        if (!item || !canRead(item)) return noReview();
+        const input = await request.json();
+        if (input.expectedVersion !== item.version || item.status !== "ASSIGNED")
+          return fail(409, "CASE_CHANGED");
+        if (
+          !input.remark.trim() ||
+          input.documents.length !== item.documentCount ||
+          item.documents.some(
+            (file) => !input.documents.some(({ documentId }) => documentId === file.documentId),
+          ) ||
+          (input.outcome === "approved" &&
+            (input.reasonCode || input.documents.some((doc) => doc.outcome === "rejected")))
+        )
+          return fail(422, "INVALID_DECISION");
+        for (const file of item.documents) {
+          const doc = input.documents.find(({ documentId }) => documentId === file.documentId)!;
+          file.status = doc.outcome;
+          file.reasonCode = doc.outcome === "rejected" ? doc.reasonCode : null;
+        }
+        item.version += 1;
+        item.status = input.outcome === "approved" ? "APPROVED" : "REJECTED";
+        item.decidedAt = new Date().toISOString();
+        item.decisionHistory = [
+          {
+            decidedAt: item.decidedAt,
+            actorRef: staff!.id,
+            version: item.version,
+            outcome: input.outcome,
+            reasonCode: input.reasonCode ?? null,
+            remark: input.remark,
+            documents: input.documents,
+          },
+        ];
+        const {
+          agentId,
+          agentMobile,
+          agentName,
+          decidedAt,
+          documentCount,
+          reviewId,
+          status,
+          submittedAt,
+          version,
+        } = item;
+        return HttpResponse.json({
+          agentId,
+          agentMobile,
+          agentName,
+          decidedAt,
+          documentCount,
+          reviewId,
+          status,
+          submittedAt,
+          version,
+        });
+      }),
+      http.post<
+        ReviewParams,
+        PostV1KycReviewsByReviewIdReassignApiArg["body"],
+        PostV1KycReviewsByReviewIdReassignApiResponse | Problem
+      >(path("/reviews/:reviewId/reassign"), async ({ params, request }) => {
+        if (!isManager()) return deny();
+        const item = find(params.reviewId);
+        if (!item) return noReview();
+        if (!isOpen(item.status)) return fail(409, "CASE_CHANGED");
+        const { officerId, reason } = await request.json();
+        const next = officers.find(({ id }) => id === officerId);
+        if (!next || item.officer?.id === officerId || !reason.trim())
+          return fail(422, "INVALID_ASSIGNMENT");
+        const assignment = {
+          previousOfficerId: item.officer?.id ?? null,
+          officerId,
+          actorId: staff!.id,
+          reason,
+          at: new Date().toISOString(),
+        };
+        item.assignments.push(assignment);
+        item.officer = next;
+        item.status = "ASSIGNED";
+        return HttpResponse.json({ officer: next, assignment });
+      }),
+      http.get<never, never, GetV1KycDashboardApiResponse | Problem>(
+        path("/dashboard"),
+        ({ request }) => {
+          if (!isManager()) return deny();
+          const params = new URL(request.url).searchParams;
+          const offset = params.get("dateBasis") === "IST" ? 330 * 60_000 : 0;
+          const from = Date.parse(params.get("submittedFrom") ?? "") - offset;
+          const end = Date.parse(params.get("submittedTo") ?? "") + 86_400_000 - offset;
+          const rows = cases.filter(
+            ({ submittedAt }) => Date.parse(submittedAt) >= from && Date.parse(submittedAt) < end,
+          );
+          return HttpResponse.json<GetV1KycDashboardApiResponse>({
+            counts: counts(rows),
+            officers: officers.map((person) => ({
+              ...person,
+              counts: counts(rows.filter((item) => item.officer?.id === person.id)),
+            })),
+            syncPending: false,
+          });
+        },
+      ),
+      http.get(path("/officers"), () => (isManager() ? HttpResponse.json(officers) : deny())),
+      http.post<never, PostV1KycReportsApiArg["body"], PostV1KycReportsApiResponse | Problem>(
+        path("/reports"),
+        async ({ request }) => {
+          if (!isManager() && !isOfficer()) return deny();
+          const input = await request.json();
+          return HttpResponse.json(page(report(input), input.cursor, input.limit));
+        },
+      ),
+      http.post<never, ReportFilters>(path("/reports/export"), async ({ request }) => {
+        if (!isManager()) return deny();
+        const header = [
+          "review_ref",
+          "agent_mobile",
+          "status",
+          "officer",
+          "submitted",
+          "decided",
+          "reason_codes",
+        ];
+        const rows = report(await request.json()).map((item) => [
+          item.reviewId,
+          item.agentMobile,
+          item.status,
+          item.officer?.name,
+          item.submittedAt,
+          item.decidedAt,
+          item.reasonCodes.join("|"),
+        ]);
+        const csv = [header, ...rows]
+          .map((row) =>
+            row.map((field) => '"' + (field ?? "").replaceAll('"', '""') + '"').join(","),
+          )
+          .join("\r\n");
+        return new HttpResponse(csv + "\r\n", {
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="kyc-reviews.csv"',
+          },
+        });
+      }),
+      http.post<never, PostV1KycCrmAgentsApiArg["body"], PostV1KycCrmAgentsApiResponse | Problem>(
+        path("/crm/agents"),
+        async ({ request }) => {
+          if (!granted("kyc_crm_agent")) return deny();
+          const { agentMobile } = await request.json();
+          const item = cases.find(({ agentMobile: mobile }) => agentMobile === mobile);
+          return item
+            ? HttpResponse.json({
+                id: item.agentId,
+                mobile: item.agentMobile,
+                name: item.agentName,
+                role: "retailer",
+                status: "active",
+                business: null,
+              })
+            : fail(404, "NOT_FOUND");
+        },
+      ),
+      http.post<
+        never,
+        PostV1KycProfileLookupApiArg["body"],
+        PostV1KycProfileLookupApiResponse | Problem
+      >(path("/profile/lookup"), async ({ request }) => {
+        if (!granted("kyc_profile_edit")) return deny();
+        const { agentMobile } = await request.json();
+        const item = cases.find((review) => review.agentMobile === agentMobile);
+        if (!item) return noReview();
+        return HttpResponse.json({
+          reviewId: item.reviewId,
+          version: item.version,
+          agentMobile,
+          agentName: item.agentName,
+          status: isOpen(item.status)
+            ? "pending"
+            : item.status === "APPROVED"
+              ? "approved"
+              : "rejected",
+          fields: {
+            name: item.agentName,
+            email: "",
+            dob: "1990-01-01",
+            shopName: "Sample Shop",
+            shopAddress: "Old shop address",
+            poaAddress: "",
+          },
+          documents: item.documents,
+          reasons: reasons.items,
+        });
+      }),
+      http.get<DocumentParams>(
+        path("/profile/reviews/:reviewId/documents/:documentId"),
+        ({ params }) => {
+          if (!granted("kyc_profile_edit")) return deny();
+          const file = find(params.reviewId)?.documents.find(
+            ({ documentId }) => documentId === params.documentId,
+          );
+          if (!file) return noReview();
+          return new HttpResponse(
+            file.contentType === "application/pdf" ? mockPdf() : mockImage(),
+            {
+              headers: { "Content-Type": file.contentType },
+            },
+          );
+        },
+      ),
+      http.patch<never, PatchV1KycProfileApiArg["body"], PatchV1KycProfileApiResponse | Problem>(
+        path("/profile"),
+        async ({ request }) => {
+          if (!granted("kyc_profile_edit")) return deny();
+          const body = await request.json();
+          const source = find(body.reviewId);
+          if (!source || source.agentMobile !== body.agentMobile) return noReview();
+          const reviewId = `kr_${body.clientRef}`;
+          const previous = find(reviewId);
+          if (
+            !previous &&
+            cases.some((item) => item.agentMobile === body.agentMobile && isOpen(item.status))
+          )
+            return fail(409, "KYC_REVIEW_OPEN");
+          if (!previous && source.version !== body.expectedVersion)
+            return fail(409, "KYC_REVIEW_VERSION_MISMATCH");
+          const pending: CaseDetail = previous ?? {
+            ...source,
+            reviewId,
+            version: 1,
+            status: "PENDING",
+            officer: null,
+            assignments: [],
+            decidedAt: null,
+            decisionHistory: [],
+            submittedAt: new Date().toISOString(),
+            documents: source.documents.map((doc) => ({
+              ...doc,
+              status: "pending",
+              reasonCode: null,
+            })),
+            correction: {
+              sourceReviewId: source.reviewId,
+              actorRef: staff!.id,
+              reasonCode: body.reasonCode,
+              reason: body.reason,
+            },
+          };
+          if (!previous) cases.unshift(pending);
+          const { agentId, agentMobile, agentName, version, submittedAt, documentCount } = pending;
+          return HttpResponse.json({
+            reviewId,
+            agentId,
+            agentMobile,
+            agentName,
+            version,
+            submittedAt,
+            documentCount,
+            status: "pending",
+            decidedAt: null,
+          });
+        },
+      ),
+    ],
+  };
+}

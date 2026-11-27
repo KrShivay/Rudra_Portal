@@ -1,0 +1,20 @@
+{
+  "apiUrl": "http://127.0.0.1:3001",
+  "remotes": {
+    "dashboard": "http://127.0.0.1:4201/mf-manifest.json",
+    "credit": "http://127.0.0.1:4202/mf-manifest.json",
+    "recharge": "http://127.0.0.1:4203/mf-manifest.json",
+    "bbps": "http://127.0.0.1:4204/mf-manifest.json",
+    "dmt": "http://127.0.0.1:4205/mf-manifest.json",
+    "aeps": "http://127.0.0.1:4206/mf-manifest.json",
+    "settlement": "http://127.0.0.1:4207/mf-manifest.json",
+    "upi": "http://127.0.0.1:4208/mf-manifest.json",
+    "pg": "http://127.0.0.1:4209/mf-manifest.json",
+    "insurance": "http://127.0.0.1:4210/mf-manifest.json",
+    "cms": "http://127.0.0.1:4211/mf-manifest.json",
+    "network": "http://127.0.0.1:4212/mf-manifest.json"
+  },
+  "flags": {
+    "mockApi": true
+  }
+}

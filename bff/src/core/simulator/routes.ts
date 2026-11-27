@@ -1,0 +1,910 @@
+import { isOnboardingOperation } from "../contract/onboarding-operations.js";
+import { registerOnboardingRoutes } from "./onboarding-routes.js";
+import { resetOnboarding } from "./onboarding-store.js";
+import * as reviews from "./kyc-review.js";
+import { kycCorrectionBodyLimit, type CorrectKycProfile } from "../contract/kyc.js";
+import type {
+  ClassifyKycReviewDocument,
+  DecideKycReview,
+  KycReviewsQuery,
+} from "../contract/kyc.js";
+import * as network from "./network.js";
+import type {
+  coreNetworkTransferSchema,
+  networkConsentInputSchema,
+  networkLookupSchema,
+  networkMembersQuerySchema,
+  networkQuoteRequestSchema,
+  NetworkHistoryQuery,
+} from "../contract/network.js";
+import type {
+  CoreCmsPay,
+  CmsFetchRequest,
+  CmsHistoryQuery,
+  CmsQuoteRequest,
+} from "../contract/cms.js";
+import {
+  listCmsBillers,
+  fetchCmsReference,
+  quoteCmsPayment,
+  payCms,
+  getCmsPayment,
+  listCmsPayments,
+} from "./cms.js";
+import type {
+  CoreLicPay,
+  InsuranceRenewalQuery,
+  LicFetchRequest,
+  LicHistoryQuery,
+} from "../contract/insurance.js";
+import {
+  listInsuranceRenewals,
+  fetchLicPolicy,
+  quoteLicPremium,
+  payLicPremium,
+  getLicPayment,
+  listLicPayments,
+} from "./insurance.js";
+import {
+  pgIdSchema,
+  type CreatePgSession,
+  type PgAddAccount,
+  type PgHistoryQuery,
+  type PgQuoteRequest,
+} from "../contract/pg.js";
+import {
+  addPgAccount,
+  createPgSession,
+  getPgConfig,
+  getPgPayment,
+  hostedPgPayment,
+  listPgAccounts,
+  listPgPayments,
+  lookupPgBin,
+  quotePg,
+  setPgAccountStatus,
+  verifyPgAccount,
+} from "./pg.js";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { coreOperations, type CoreOperation, type CoreOperationId } from "../contract/paths.js";
+import {
+  aepsAgentAuthResetSchema,
+  dmtVerificationResetSchema,
+  fixturesResetSchema,
+  scenarioRuleSchema,
+  settlementAccountControlSchema,
+  simulatorControlPaths,
+  upiPayControlSchema,
+  upiScenarioControlSchema,
+  walletSeedSchema,
+} from "../contract/simulator-control.js";
+import type {
+  BbpsBillersQuery,
+  BbpsFetchRequest,
+  ChangesQuery,
+  CommissionEarningsQuery,
+  CreateTransaction,
+  DecideTransaction,
+  StatementQuery,
+  rechargeOperatorsQuerySchema,
+  rechargePlansQuerySchema,
+  rechargeLookupQuerySchema,
+  listTransactionsQuerySchema,
+  refundsQuerySchema,
+} from "../contract/schemas.js";
+import { agentParamsSchema } from "../contract/schemas.js";
+import { ApplicationError } from "../../platform/errors.js";
+import type { SimulatorConfig } from "./config.js";
+import type { SimulatorStore } from "./store.js";
+
+import {
+  addBeneficiary,
+  createQuote,
+  deleteBeneficiary,
+  getSender,
+  listBeneficiaries,
+  lookupIfsc,
+  registerSender,
+  startKycOtp,
+  submitKycBiometric,
+  verifyKycOtp,
+  verifySender,
+} from "./bc.js";
+import {
+  coreDeviceBookingParamsSchema,
+  type CreateDeviceBooking,
+  type DeviceBookingQuery,
+} from "../contract/devices.js";
+import {
+  advanceDeviceDispatch,
+  getDeviceBooking,
+  listDeviceBookings,
+  simulatorDeviceCatalogue,
+} from "./devices.js";
+import { aepsBanks, authenticateAepsAgent, getAepsAuthentication } from "./aeps.js";
+import {
+  getCommissionEarnings,
+  getCommissionPlan,
+  getRefund,
+  listRefunds,
+  seedAgentReports,
+} from "./agent-reports.js";
+import {
+  getAgentKyc,
+  kycControlSchema,
+  listPartnerKyc,
+  partnerKycSeedSchema,
+  resendAgentKyc,
+  seedPartnerKyc,
+  setKycState,
+  startAgentKyc,
+  submitAgentKyc,
+  verifyAgentKyc,
+  KycRetryError,
+} from "./kyc.js";
+import {
+  getAgentKycDocument,
+  getAgentKycRecord,
+  getPartnerKycDocument,
+  getPartnerKycRecord,
+} from "./kyc-record.js";
+import type { KycBiometric, PartnerKycQuery } from "../contract/kyc.js";
+import type {
+  CreateSubAgent,
+  SubAgentQuery,
+  SubAgentServicesInput,
+  SubAgentStatusInput,
+} from "../contract/subagents.js";
+import {
+  createSubAgent,
+  getSubAgent,
+  listSubAgents,
+  seedSubAgents,
+  setSubAgentStatus,
+  simulatorSubAgentStates,
+  subAgentSeedSchema,
+  updateSubAgentServices,
+} from "./subagents.js";
+import type {
+  CreateUpiCollection,
+  UpiCollectionListQuery,
+  UpiQuoteRequest,
+} from "../contract/upi.js";
+import {
+  cancelUpiCollection,
+  createUpiCollection,
+  getUpiCollection,
+  getUpiLimits,
+  listUpiCollections,
+  payUpiCollection,
+  quoteUpi,
+  setUpiScenario,
+} from "./upi.js";
+import { bbpsCategories, fetchBbpsBill, listBbpsBillers } from "./bbps.js";
+import { lookupRecharge, rechargeCircles, rechargeOperators, rechargePlans } from "./recharge.js";
+import {
+  addSettlementAccount,
+  backdateSettlementAccounts,
+  deleteSettlementAccount,
+  listSettlementAccounts,
+  quoteSettlement,
+  resetSettlementAccounts,
+} from "./settlement.js";
+
+export function registerSimulatorRoutes(
+  app: FastifyInstance,
+  store: SimulatorStore,
+  config: SimulatorConfig,
+  delay: (ms: number, request: FastifyRequest) => Promise<void>,
+) {
+  const hostedOrigin = `http://${config.SIM_HOST === "::1" ? "[::1]" : config.SIM_HOST}:${config.SIM_PORT}`;
+  app.route({
+    method: ["GET", "POST"],
+    url: "/_sim/pg/hosted/:id",
+    schema: { params: pgIdSchema },
+    async handler(request, reply) {
+      const { id } = pgIdSchema.parse(request.params);
+      const confirm = request.method === "POST";
+      const payment = await hostedPgPayment(store.sql, id, confirm);
+      reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
+      if (confirm) return reply.redirect(payment.returnUrl, 303);
+      // Chrome applies form-action to the 303 back to the portal, so allow the return origin.
+      reply.header(
+        "Content-Security-Policy",
+        `default-src 'none'; form-action 'self' ${new URL(payment.returnUrl).origin}; frame-ancestors 'none'`,
+      );
+      return reply.type("text/html; charset=utf-8").send(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Simulated payment gateway</title>
+<main><h1>Simulated payment gateway</h1>
+<p>Confirm a test payment of ₹${(payment.amount / 100).toFixed(2)}.</p>
+<form method="post" enctype="text/plain"><button>Confirm test payment</button></form></main></html>`);
+    },
+  });
+  registerOnboardingRoutes(app, store.sql);
+  for (const [key, op] of Object.entries(coreOperations) as [CoreOperationId, CoreOperation][]) {
+    if (isOnboardingOperation(key)) continue;
+    app.route({
+      method: op.method,
+      url: op.path,
+      ...(key === "correctKycProfile" && { bodyLimit: kycCorrectionBodyLimit }),
+      schema: {
+        ...(op.params && { params: op.params }),
+        ...(op.query && { querystring: op.query }),
+        ...(op.body && { body: op.body }),
+        response: op.responses,
+      },
+      async handler(request, reply) {
+        const params = request.params as Record<string, string>;
+        switch (key) {
+          case "listKycReviewChanges":
+            reply.header("Cache-Control", "no-store");
+            return reviews.listKycReviewChanges(store.sql, request.query as ChangesQuery);
+          case "listKycReviews":
+            reply.header("Cache-Control", "no-store");
+            return reviews.listKycReviews(store.sql, request.query as KycReviewsQuery);
+          case "getKycReview":
+            reply.header("Cache-Control", "no-store");
+            return reviews.getKycReview(store.sql, params.reviewId!);
+          case "getKycReviewDocument":
+            reply.header("Cache-Control", "no-store");
+            try {
+              return await reviews.getKycReviewDocument(
+                store.sql,
+                params.reviewId!,
+                params.documentId!,
+              );
+            } catch (error) {
+              if (error instanceof ApplicationError && error.status === 503)
+                reply.header("Retry-After", "5");
+              throw error;
+            }
+          case "classifyKycReviewDocument":
+            return reviews.classifyKycReviewDocument(
+              store.sql,
+              params.reviewId!,
+              params.documentId!,
+              request.body as ClassifyKycReviewDocument,
+              request.headers["idempotency-key"],
+            );
+          case "decideKycReview":
+            return reviews.decideKycReview(
+              store.sql,
+              params.reviewId!,
+              request.body as DecideKycReview,
+              request.headers["idempotency-key"],
+            );
+          case "correctKycProfile":
+            reply.header("Cache-Control", "no-store");
+            return reviews.correctKycProfile(
+              store.sql,
+              params.reviewId!,
+              request.body as CorrectKycProfile,
+              request.headers["idempotency-key"],
+            );
+          case "listKycReviewReasons":
+            return reviews.reviewReasons;
+          case "getAgentKyc":
+            return getAgentKyc(store.sql, params.agentId!);
+          case "getAgentKycRecord":
+            return getAgentKycRecord(store.sql, params.agentId!);
+          case "getAgentKycDocument":
+            return getAgentKycDocument(store.sql, params.agentId!, params.documentId!);
+          case "getPartnerKycRecord":
+            return getPartnerKycRecord(store.sql, params.agentId!, params.partnerAgentId!);
+          case "getPartnerKycDocument":
+            return getPartnerKycDocument(
+              store.sql,
+              params.agentId!,
+              params.partnerAgentId!,
+              params.documentId!,
+            );
+          case "listPartnerKyc":
+            return listPartnerKyc(store.sql, params.agentId!, request.query as PartnerKycQuery);
+          case "startAgentKycOtp":
+          case "resendAgentKycOtp":
+          case "verifyAgentKycOtp":
+          case "submitAgentKycBiometric": {
+            const agentId = params.agentId!;
+            const body = request.body as never;
+            const run = {
+              startAgentKycOtp: () => startAgentKyc(store.sql, agentId, body),
+              resendAgentKycOtp: () => resendAgentKyc(store.sql, agentId, body),
+              verifyAgentKycOtp: () => verifyAgentKyc(store.sql, agentId, body),
+              submitAgentKycBiometric: () =>
+                submitAgentKyc(store.sql, agentId, body as KycBiometric),
+            }[key];
+            try {
+              return await run();
+            } catch (error) {
+              if (error instanceof KycRetryError)
+                reply.header("Retry-After", String(error.retryAfter));
+              else if (error instanceof ApplicationError && error.status === 503)
+                reply.header("Retry-After", "5");
+              throw error;
+            }
+          }
+          case "listNetworkMembers":
+            return network.listNetworkMembers(
+              store.sql,
+              params.agentId!,
+              request.body as z.output<typeof networkMembersQuerySchema>,
+            );
+          case "lookupNetworkRecipient":
+            return network.lookupNetworkRecipient(
+              store.sql,
+              params.agentId!,
+              request.body as z.infer<typeof networkLookupSchema>,
+            );
+          case "quoteNetworkTransfer":
+            return network.quoteNetworkTransfer(
+              store.sql,
+              params.agentId!,
+              request.body as z.infer<typeof networkQuoteRequestSchema>,
+            );
+          case "createNetworkTransfer": {
+            const body = request.body as z.infer<typeof coreNetworkTransferSchema>;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await network.createNetworkTransfer(store.sql, params.agentId!, body);
+            return reply.code(result.replayed ? 200 : 201).send(result.transfer);
+          }
+          case "listNetworkTransfers":
+            return network.listNetworkTransfers(
+              store.sql,
+              params.agentId!,
+              request.query as NetworkHistoryQuery,
+            );
+          case "getNetworkTransfer":
+            return network.getNetworkTransfer(store.sql, params.agentId!, params.id!);
+          case "getNetworkConsent":
+            return network.getNetworkConsent(store.sql, params.agentId!);
+          case "setNetworkConsent":
+            return network.setNetworkConsent(
+              store.sql,
+              params.agentId!,
+              request.body as z.infer<typeof networkConsentInputSchema>,
+            );
+          case "listCmsBillers":
+            return listCmsBillers();
+          case "fetchCmsReference":
+            return fetchCmsReference(store.sql, params.agentId!, request.body as CmsFetchRequest);
+          case "quoteCmsPayment":
+            return quoteCmsPayment(store.sql, params.agentId!, request.body as CmsQuoteRequest);
+          case "payCms": {
+            const body = request.body as CoreCmsPay;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await payCms(store.sql, params.agentId!, body);
+            return reply.code(result.replayed ? 200 : 201).send(result.payment);
+          }
+          case "listCmsPayments":
+            return listCmsPayments(store.sql, params.agentId!, request.query as CmsHistoryQuery);
+          case "getCmsPayment":
+            return getCmsPayment(store.sql, params.agentId!, params.id!);
+          case "listInsuranceRenewals":
+            return listInsuranceRenewals(params.agentId!, request.body as InsuranceRenewalQuery);
+          case "fetchLicPolicy":
+            return fetchLicPolicy(store.sql, params.agentId!, request.body as LicFetchRequest);
+          case "quoteLicPremium":
+            return quoteLicPremium(
+              store.sql,
+              params.agentId!,
+              (request.body as { fetchRef: string }).fetchRef,
+            );
+          case "payLicPremium": {
+            const body = request.body as CoreLicPay;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await payLicPremium(store.sql, params.agentId!, body);
+            return reply.code(result.replayed ? 200 : 201).send(result.payment);
+          }
+          case "listLicPayments":
+            return listLicPayments(store.sql, params.agentId!, request.query as LicHistoryQuery);
+          case "getLicPayment":
+            return getLicPayment(store.sql, params.agentId!, params.id!);
+          case "getPgConfig":
+            return getPgConfig();
+          case "lookupPgBin":
+            return lookupPgBin((request.body as { bin: string }).bin);
+          case "quotePg":
+            return quotePg(request.body as PgQuoteRequest);
+          case "createPgSession": {
+            const body = request.body as CreatePgSession;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await createPgSession(store.sql, params.agentId!, body, hostedOrigin);
+            return reply.code(result.replayed ? 200 : 201).send(result.session);
+          }
+          case "getPgPayment":
+            return getPgPayment(store.sql, params.agentId!, params.id!);
+          case "listPgPayments":
+            return listPgPayments(store.sql, params.agentId!, request.query as PgHistoryQuery);
+          case "listPgAccounts":
+            return listPgAccounts(store.sql, params.agentId!);
+          case "addPgAccount":
+            return addPgAccount(store.sql, params.agentId!, request.body as PgAddAccount);
+          case "verifyPgAccount":
+            return verifyPgAccount(
+              store.sql,
+              params.agentId!,
+              params.id!,
+              (request.body as { otp: string }).otp,
+            );
+          case "setPgAccountStatus":
+            return setPgAccountStatus(
+              store.sql,
+              params.agentId!,
+              params.id!,
+              (request.body as { status: "active" | "inactive" }).status,
+            );
+          case "getUpiLimits":
+            return getUpiLimits(store.sql, params.agentId!);
+          case "quoteUpi":
+            return quoteUpi(store.sql, params.agentId!, request.body as UpiQuoteRequest);
+          case "createUpiCollection": {
+            const body = request.body as CreateUpiCollection;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await createUpiCollection(store.sql, params.agentId!, body);
+            return reply.code(result.replayed ? 200 : 201).send(result.collection);
+          }
+          case "listUpiCollections":
+            return listUpiCollections(
+              store.sql,
+              params.agentId!,
+              request.query as UpiCollectionListQuery,
+            );
+          case "getUpiCollection":
+            return getUpiCollection(store.sql, params.agentId!, params.id!);
+          case "cancelUpiCollection":
+            return cancelUpiCollection(store.sql, params.agentId!, params.id!);
+          case "listSubAgentStates":
+            return simulatorSubAgentStates;
+          case "listSubAgents":
+            return listSubAgents(store.sql, params.agentId!, request.query as SubAgentQuery);
+          case "getSubAgent":
+            return getSubAgent(store.sql, params.agentId!, params.subAgentId!);
+          case "createSubAgent": {
+            const body = request.body as CreateSubAgent;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await createSubAgent(store.sql, params.agentId!, body);
+            return reply.code(result.replayed ? 200 : 201).send(result.subAgent);
+          }
+          case "setSubAgentStatus":
+            return setSubAgentStatus(
+              store.sql,
+              params.agentId!,
+              params.subAgentId!,
+              request.body as SubAgentStatusInput,
+            );
+          case "updateSubAgentServices":
+            return updateSubAgentServices(
+              store.sql,
+              params.agentId!,
+              params.subAgentId!,
+              request.body as SubAgentServicesInput,
+            );
+          case "listDeviceCatalogue":
+            return simulatorDeviceCatalogue;
+          case "listDeviceBookings":
+            return listDeviceBookings(
+              store.sql,
+              params.agentId!,
+              request.query as DeviceBookingQuery,
+            );
+          case "getDeviceBooking":
+            return getDeviceBooking(store.sql, params.agentId!, params.id!);
+          case "createDeviceBooking": {
+            const body = request.body as CreateDeviceBooking;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await store.create({
+              service: "devices",
+              clientRef: body.clientRef,
+              agentId: body.agentId.toLowerCase(),
+              amount: body.total,
+              deadline: body.deadline,
+              details: body,
+            });
+            if ("unavailable" in result) {
+              reply.header("Retry-After", "5");
+              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+            }
+            if (result.latencyMs) await delay(result.latencyMs, request);
+            const booking = await getDeviceBooking(store.sql, body.agentId, result.transaction.id);
+            return reply.code(result.replayed ? 200 : 201).send(booking);
+          }
+          case "listRechargeOperators":
+            return rechargeOperators(
+              (request.query as z.infer<typeof rechargeOperatorsQuerySchema>).kind,
+            );
+          case "listRechargeCircles":
+            return rechargeCircles;
+          case "lookupRechargeNumber": {
+            const lookup = lookupRecharge(
+              (request.query as z.infer<typeof rechargeLookupQuerySchema>).number,
+            );
+            if (!lookup) throw new ApplicationError(404, "NOT_FOUND", "Operator not found");
+            return lookup;
+          }
+          case "listRechargePlans":
+            return rechargePlans(request.query as z.infer<typeof rechargePlansQuerySchema>);
+          case "listBbpsCategories":
+            return bbpsCategories;
+          case "listBbpsBillers":
+            return listBbpsBillers(request.query as BbpsBillersQuery);
+          case "fetchBbpsBill":
+            return fetchBbpsBill(store.sql, request.body as BbpsFetchRequest);
+          case "getDmtSender":
+            return getSender(store.sql, params.mobile!);
+          case "registerDmtSender":
+            return reply
+              .code(201)
+              .send(
+                await registerSender(
+                  store.sql,
+                  request.body as Parameters<typeof registerSender>[1],
+                ),
+              );
+          case "verifyDmtSender":
+            return verifySender(
+              store.sql,
+              params.mobile!,
+              request.body as Parameters<typeof verifySender>[2],
+            );
+          case "startDmtKycOtp":
+            return startKycOtp(
+              store.sql,
+              params.mobile!,
+              request.body as Parameters<typeof startKycOtp>[2],
+            );
+          case "verifyDmtKycOtp":
+            return verifyKycOtp(
+              store.sql,
+              params.mobile!,
+              request.body as Parameters<typeof verifyKycOtp>[2],
+            );
+          case "submitDmtKycBiometric":
+            return submitKycBiometric(
+              store.sql,
+              params.mobile!,
+              request.body as Parameters<typeof submitKycBiometric>[2],
+            );
+          case "listDmtBeneficiaries":
+            return listBeneficiaries(store.sql, params.mobile!);
+          case "addDmtBeneficiary":
+            return reply
+              .code(201)
+              .send(
+                await addBeneficiary(
+                  store.sql,
+                  params.mobile!,
+                  request.body as Parameters<typeof addBeneficiary>[2],
+                ),
+              );
+          case "deleteDmtBeneficiary":
+            await deleteBeneficiary(store.sql, params.id!);
+            return reply.code(204).send();
+          case "lookupDmtIfsc":
+            return lookupIfsc(params.ifsc!);
+          case "quoteDmt":
+            return createQuote(store.sql, request.body as Parameters<typeof createQuote>[1]);
+          case "listSettlementAccounts":
+            return listSettlementAccounts(
+              store.sql,
+              (request.query as { agentId: string }).agentId,
+            );
+          case "addSettlementAccount":
+            return reply
+              .code(201)
+              .send(
+                await addSettlementAccount(
+                  store.sql,
+                  request.body as Parameters<typeof addSettlementAccount>[1],
+                ),
+              );
+          case "deleteSettlementAccount":
+            await deleteSettlementAccount(
+              store.sql,
+              (request.query as { agentId: string }).agentId,
+              params.id!,
+            );
+            return reply.code(204).send();
+          case "quoteSettlement":
+            return quoteSettlement(
+              store.sql,
+              request.body as Parameters<typeof quoteSettlement>[1],
+            );
+          case "listAepsBanks":
+            return aepsBanks;
+          case "getAepsAuthentication":
+            return getAepsAuthentication(store.sql, params.agentId!);
+          case "authenticateAepsAgent":
+            return authenticateAepsAgent(
+              store.sql,
+              params.agentId!,
+              request.body as Parameters<typeof authenticateAepsAgent>[2],
+            );
+          case "getWallet":
+            return store.getWallet(params.agentId!);
+          case "getStatement":
+            return store.statement(params.agentId!, request.query as StatementQuery);
+          case "listRefunds":
+            return listRefunds(
+              store.sql,
+              params.agentId!,
+              request.query as z.output<typeof refundsQuerySchema>,
+            );
+          case "getRefund":
+            return getRefund(store.sql, params.agentId!, params.id!);
+          case "getCommissionPlan":
+            return getCommissionPlan(params.agentId!);
+          case "getCommissionEarnings":
+            return getCommissionEarnings(
+              store.sql,
+              params.agentId!,
+              request.query as CommissionEarningsQuery,
+            );
+          case "getTransaction":
+            return store.lookup("id", params.id!);
+          case "findTransaction":
+            return store.lookup("client_ref", params.clientRef!);
+          case "decideTransaction":
+            return store.decide(params.id!, request.body as DecideTransaction);
+          case "listTransactions":
+            return store.list(request.query as z.output<typeof listTransactionsQuerySchema>);
+          case "listTransactionChanges": {
+            const q = request.query as ChangesQuery;
+            return store.changes(q.after, q.limit);
+          }
+          case "createTransaction": {
+            const body = request.body as CreateTransaction;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await store.create(body);
+            if ("unavailable" in result) {
+              reply.header("Retry-After", "5");
+              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+            }
+            if (result.latencyMs) await delay(result.latencyMs, request);
+            return reply.code(result.replayed ? 200 : 201).send(result.transaction);
+          }
+        }
+      },
+    });
+  }
+  app.post(
+    simulatorControlPaths.scenarios,
+    { schema: { body: scenarioRuleSchema, response: { 201: z.object({ id: z.number() }) } } },
+    async (req, reply) => {
+      const rule = scenarioRuleSchema.parse(req.body);
+      const [r] =
+        await store.sql`insert into scenario_rules (agent_id,service,scenario,remaining,pending_ms,latency_ms) values (${rule.agentId ?? null},${rule.service ?? null},${rule.scenario},${rule.remaining ?? null},${rule.pendingMs},${rule.latencyMs}) returning id`;
+      return reply.code(201).send({ id: Number(r?.id) });
+    },
+  );
+  app.delete(simulatorControlPaths.scenarios, async (_req, reply) => {
+    await store.sql`delete from scenario_rules`;
+    return reply.code(204).send();
+  });
+  app.post(simulatorControlPaths.wallets, { schema: { body: walletSeedSchema } }, async (req) => {
+    const body = walletSeedSchema.parse(req.body);
+    return store.seed(body.agentId, body.balance);
+  });
+  app.post(
+    simulatorControlPaths.agentReportsSeed,
+    { schema: { body: agentParamsSchema } },
+    async (req, reply) => {
+      if (!["local", "test"].includes(config.DEPLOY_ENV))
+        throw new ApplicationError(404, "NOT_FOUND", "Not found");
+      const { agentId } = agentParamsSchema.parse(req.body);
+      await seedAgentReports(store, agentId);
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.fixturesReset,
+    { schema: { body: fixturesResetSchema } },
+    async (req, reply) => {
+      if (!["local", "test"].includes(config.DEPLOY_ENV))
+        throw new ApplicationError(404, "NOT_FOUND", "Not found");
+      const { agentIds } = fixturesResetSchema.parse(req.body);
+      const ids = store.sql.array(agentIds);
+      await store.sql.begin(async (tx) => {
+        await resetOnboarding(tx, agentIds);
+        await reviews.resetKycReviews(tx, agentIds);
+        await tx`delete from scenario_rules where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from upi_scenarios where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from upi_collections where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from pg_payments where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from pg_accounts where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from lic_payments where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from lic_fetches where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from cms_payments where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from cms_fetches where agent_id = any(${ids}::uuid[])`;
+        await tx`delete from network_quotes where sender_id = any(${ids}::uuid[])`;
+        await tx`delete from network_transfers where sender_id = any(${ids}::uuid[]) or recipient_id = any(${ids}::uuid[])`;
+        await tx`delete from network_consents where agent_id = any(${ids}::uuid[])`;
+        // Holds of the pending rows deleted above would otherwise stay on the wallet.
+        await tx`update wallets set held = 0, updated_at = now() where agent_id = any(${ids}::uuid[])`;
+      });
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.aepsAgentAuthReset,
+    { schema: { body: aepsAgentAuthResetSchema } },
+    async (req, reply) => {
+      const { agentIds } = aepsAgentAuthResetSchema.parse(req.body);
+      await store.sql`delete from aeps_agent_auth where agent_id = any(${store.sql.array(agentIds)}::uuid[])`;
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.dmtVerificationReset,
+    { schema: { body: dmtVerificationResetSchema } },
+    async (req, reply) => {
+      const { agentIds } = dmtVerificationResetSchema.parse(req.body);
+      await store.sql`update dmt_transfers d set verification_used_at=now() from dmt_senders s
+        where s.mobile=d.sender_mobile and s.agent_id = any(${store.sql.array(agentIds)}::uuid[])
+        and d.kind='verify' and d.account_hash is not null and d.verification_used_at is null`;
+      return reply.code(204).send();
+    },
+  );
+  for (const [path, operation] of [
+    [simulatorControlPaths.settlementAccountsBackdate, backdateSettlementAccounts],
+    [simulatorControlPaths.settlementAccountsReset, resetSettlementAccounts],
+  ] as const) {
+    app.post(path, { schema: { body: settlementAccountControlSchema } }, async (req, reply) => {
+      const { agentIds } = settlementAccountControlSchema.parse(req.body);
+      await operation(store.sql, agentIds);
+      return reply.code(204).send();
+    });
+  }
+  const dispatchBody = coreDeviceBookingParamsSchema.extend({
+    status: z.enum(["dispatched", "delivered"]),
+  });
+  app.post(
+    simulatorControlPaths.deviceDispatch,
+    { schema: { body: dispatchBody } },
+    async (req, reply) => {
+      const { agentId, id, status } = dispatchBody.parse(req.body);
+      await advanceDeviceDispatch(store.sql, agentId, id, status);
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.kycState,
+    { schema: { body: kycControlSchema } },
+    async (req, reply) => {
+      await setKycState(store.sql, kycControlSchema.parse(req.body));
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.kycReviewSeed,
+    { schema: { body: reviews.kycReviewSeedSchema } },
+    async (req, reply) => {
+      if (!["local", "test"].includes(config.DEPLOY_ENV))
+        throw new ApplicationError(404, "NOT_FOUND", "Not found");
+      await reviews.seedKycReviews(store.sql, reviews.kycReviewSeedSchema.parse(req.body));
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.kycPartners,
+    { schema: { body: partnerKycSeedSchema } },
+    async (req, reply) => {
+      await seedPartnerKyc(store.sql, partnerKycSeedSchema.parse(req.body).agentId);
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.subAgentsSeed,
+    { schema: { body: subAgentSeedSchema } },
+    async (req, reply) => {
+      await seedSubAgents(store.sql, subAgentSeedSchema.parse(req.body));
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.upiScenario,
+    { schema: { body: upiScenarioControlSchema } },
+    async (req, reply) => {
+      await setUpiScenario(store.sql, upiScenarioControlSchema.parse(req.body));
+      return reply.code(204).send();
+    },
+  );
+  app.post(
+    simulatorControlPaths.upiPay,
+    { schema: { body: upiPayControlSchema } },
+    async (req, reply) => {
+      const { agentId, id } = upiPayControlSchema.parse(req.body);
+      await payUpiCollection(store.sql, agentId.toLowerCase(), id);
+      return reply.code(204).send();
+    },
+  );
+  app.post(simulatorControlPaths.reset, async (_req, reply) => {
+    if (!["local", "test"].includes(config.DEPLOY_ENV))
+      throw new ApplicationError(404, "NOT_FOUND", "Not found");
+    // Ordered deletes (the runtime role has no TRUNCATE); sequences keep counting so a stored
+    // change-feed cursor never points past newer rows.
+    await store.sql.begin(async (tx) => {
+      await tx`delete from changes`;
+      await tx`delete from aeps_agent_auth`;
+      await tx`delete from settlement_quotes`;
+      await tx`delete from settlement_verifications`;
+      await tx`delete from settlement_accounts`;
+      await tx`delete from dmt_transfers`;
+      await tx`delete from dmt_quotes`;
+      await tx`delete from dmt_beneficiaries`;
+      await tx`delete from dmt_otp_requests`;
+      await tx`delete from dmt_senders`;
+      await tx`delete from bbps_fetches`;
+      await tx`delete from device_bookings`;
+      await resetOnboarding(tx);
+      await tx`delete from kyc_review_changes`;
+      await tx`delete from kyc_reviews`;
+      await tx`delete from agent_kyc_sessions`;
+      await tx`delete from agent_kyc`;
+      await tx`delete from partner_kyc_items`;
+      await tx`delete from network_transfers`;
+      await tx`delete from network_quotes`;
+      await tx`delete from network_consents`;
+      await tx`delete from cms_payments`;
+      await tx`delete from cms_fetches`;
+      await tx`delete from lic_payments`;
+      await tx`delete from lic_fetches`;
+      await tx`delete from pg_payments`;
+      await tx`delete from pg_accounts`;
+      await tx`delete from upi_collections`;
+      await tx`delete from upi_scenarios`;
+      await tx`delete from sub_agents`;
+      await tx`delete from subagent_managers`;
+      await tx`delete from ledger_entries`;
+      await tx`delete from transactions`;
+      await tx`delete from wallets`;
+      await tx`delete from scenario_rules`;
+    });
+    return reply.code(204).send();
+  });
+  app.get("/healthz", async () => ({ status: "ok" }));
+  app.get("/readyz", async () => {
+    await store.sql`select 1`;
+    return { status: "ok" };
+  });
+}

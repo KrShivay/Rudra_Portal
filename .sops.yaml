@@ -1,0 +1,4 @@
+# Replace before encryption; this is deliberately not a valid recipient.
+creation_rules:
+  - path_regex: ^deploy/secrets/[^/]+\.env\.enc$
+    age: age1REPLACE_WITH_OPERATOR_PUBLIC_RECIPIENT
