@@ -19,7 +19,7 @@ export function startupDiagnostic(error: unknown): string {
   });
 }
 
-export const redactionPaths = [
+const redactionPaths = [
   "authorization",
   "cookie",
   "password",
@@ -141,7 +141,7 @@ export function setRequestActor(
   if (uuidPattern.test(actorId)) state.actorId = actorId;
 }
 
-export function getRequestActor(request: FastifyRequest): {
+function getRequestActor(request: FastifyRequest): {
   actorKind: ActorKind;
   actorId?: string;
 } {

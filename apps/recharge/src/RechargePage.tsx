@@ -15,6 +15,7 @@ import {
 import { InvoiceDialog, TodayHistory } from "@rd/history";
 import { isInlineApiError, useMoneyForm } from "@rd/platform";
 import {
+  Alert,
   formColumnSx,
   Button,
   EmptyState,
@@ -80,6 +81,7 @@ function RechargeForm({
   const [showPlans, setShowPlans] = useState(false);
   const [plan, setPlan] = useState<Plan>();
   const [sent, setSent] = useState(false);
+  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [resultClosed, setResultClosed] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
   const rejection = useRef<"processing" | "toast" | "inline" | "business">();
@@ -150,7 +152,9 @@ function RechargeForm({
     setSent(true);
     rejection.current = undefined;
     try {
-      return await store.dispatch(createTransaction(args));
+      const view = await store.dispatch(createTransaction(args));
+      setUnknownSubmission(false);
+      return view;
     } catch (error) {
       const problem = error as {
         status?: number | string;
@@ -165,6 +169,7 @@ function RechargeForm({
       });
       if (code === "REQUEST_IN_PROGRESS" || status === 503) {
         rejection.current = "processing";
+        setUnknownSubmission(false);
       } else if (
         code === "TPIN_LOCKED" ||
         code === "MONEY_COOLDOWN" ||
@@ -173,8 +178,14 @@ function RechargeForm({
         status === 429
       ) {
         rejection.current = "toast";
+        setUnknownSubmission(
+          code !== "TPIN_LOCKED" &&
+            code !== "MONEY_COOLDOWN" &&
+            (typeof status !== "number" || status >= 500),
+        );
       } else if (isInlineApiError(error) && (fields.length || code === "AMOUNT_NOT_ALLOWED")) {
         rejection.current = "inline";
+        setUnknownSubmission(false);
         if (!fields.length)
           fields.push({
             field: "amount",
@@ -183,8 +194,9 @@ function RechargeForm({
         for (const { field, message } of fields) setError(field, { type: "server", message });
         setStep(fields.some(({ field }) => field !== "amount") ? 0 : 1);
         setSent(false);
-      } else {
+      } else if (code !== "TPIN_INVALID") {
         rejection.current = "business";
+        setUnknownSubmission(false);
       }
       throw error;
     }
@@ -266,6 +278,7 @@ function RechargeForm({
     money.reset();
     rejection.current = undefined;
     setSent(false);
+    setUnknownSubmission(false);
     setStep(0);
     setLookupNumber("");
     setPlan(undefined);
@@ -549,26 +562,35 @@ function RechargeForm({
                 ]}
               />
               {step === 2 && sent && (
-                <Stack justifyContent="flex-end" gap={1} sx={{ mt: 2, ...actionLayout }}>
-                  {outcome ? (
-                    <>
-                      <Button aria-keyshortcuts="Enter" onClick={() => setResultClosed(false)}>
-                        View result
-                      </Button>
-                      <Button variant="contained" onClick={startNew}>
-                        New transaction
-                      </Button>
-                    </>
-                  ) : (
-                    <Button
-                      variant="contained"
-                      onClick={pay}
-                      aria-keyshortcuts="Enter"
-                      disabled={money.pending || money.dialogProps.open}
-                    >
-                      {money.pending && !money.dialogProps.open ? "Waiting to retry…" : payLabel}
-                    </Button>
+                <Stack spacing={1.5} sx={{ mt: 2 }}>
+                  {!outcome && unknownSubmission && (
+                    <Alert severity="warning">
+                      The recharge status is unknown and no transaction ID was returned. Do not pay
+                      again — check Today or Reports before trying again, or retry the same recharge
+                      with a fresh TPIN.
+                    </Alert>
                   )}
+                  <Stack justifyContent="flex-end" gap={1} sx={actionLayout}>
+                    {outcome ? (
+                      <>
+                        <Button aria-keyshortcuts="Enter" onClick={() => setResultClosed(false)}>
+                          View result
+                        </Button>
+                        <Button variant="contained" onClick={startNew}>
+                          New transaction
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="contained"
+                        onClick={pay}
+                        aria-keyshortcuts="Enter"
+                        disabled={money.pending || money.dialogProps.open}
+                      >
+                        {money.pending && !money.dialogProps.open ? "Waiting to retry…" : payLabel}
+                      </Button>
+                    )}
+                  </Stack>
                 </Stack>
               )}
               {active && showPlans && (
@@ -622,7 +644,25 @@ function RechargeForm({
                         }
                       : undefined
                   }
-                />
+                  statusAction={
+                    outcome.status === "pending" && result ? (
+                      <Button
+                        variant="contained"
+                        disabled={current.isFetching}
+                        onClick={() => void current.refetch()}
+                        sx={{ flexBasis: "100%" }}
+                      >
+                        Check status
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {outcome.status === "pending" && current.isError && (
+                    <Typography role="alert" variant="body2">
+                      Couldn&apos;t get the latest status. Check again before retrying.
+                    </Typography>
+                  )}
+                </ServicePaymentReceipt>
               )}
               {active && receiptId && (
                 <InvoiceDialog

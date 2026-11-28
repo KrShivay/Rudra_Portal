@@ -1,0 +1,56 @@
+{
+  "1_dmt_verify_and_send": {
+    "elapsedMs": 5472,
+    "clicks": 12,
+    "keystrokes": 70,
+    "fieldsFilled": 8,
+    "dialogsOpened": 6,
+    "routeChanges": 1,
+    "apiCalls": 32
+  },
+  "2_aeps_cash_withdrawal": {
+    "elapsedMs": 1404,
+    "clicks": 8,
+    "keystrokes": 36,
+    "fieldsFilled": 5,
+    "dialogsOpened": 2,
+    "routeChanges": 1,
+    "apiCalls": 18
+  },
+  "3_bbps_bill_payment": {
+    "elapsedMs": 2569,
+    "clicks": 7,
+    "keystrokes": 27,
+    "fieldsFilled": 3,
+    "dialogsOpened": 2,
+    "routeChanges": 1,
+    "apiCalls": 21
+  },
+  "4_recharge": {
+    "elapsedMs": 1585,
+    "clicks": 6,
+    "keystrokes": 22,
+    "fieldsFilled": 3,
+    "dialogsOpened": 2,
+    "routeChanges": 1,
+    "apiCalls": 15
+  },
+  "5_reports_yesterday_invoice": {
+    "elapsedMs": 1013,
+    "clicks": 5,
+    "keystrokes": 0,
+    "fieldsFilled": 0,
+    "dialogsOpened": 2,
+    "routeChanges": 2,
+    "apiCalls": 7
+  },
+  "6_recover_pending_transaction": {
+    "elapsedMs": 7152,
+    "clicks": 2,
+    "keystrokes": 0,
+    "fieldsFilled": 0,
+    "dialogsOpened": 1,
+    "routeChanges": 0,
+    "apiCalls": 8
+  }
+}

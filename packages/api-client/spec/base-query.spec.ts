@@ -22,6 +22,7 @@ it("uses generated endpoints with credentials, request IDs and the CSRF prefligh
   expect(request?.credentials).toBe("include");
   expect(request?.headers.get("X-Request-ID")).toMatch(/^[a-f0-9-]{36}$/);
   expect(request?.headers.get("X-Requested-With")).toBe("portal");
+  expect(request?.headers.get("X-Client")).toBe("portal@0.0.0");
   query.unsubscribe();
   store.dispatch(api.util.resetApiState());
 });

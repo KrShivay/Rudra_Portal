@@ -11,7 +11,16 @@ import {
 } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
-import { reportPageSchema, type ReportQuery } from "../src/modules/reports/types.js";
+import { createHttpCoreClient } from "../src/core/http-client.js";
+import { buildSimulator } from "../src/core/simulator/app.js";
+import { simulatorConfigSchema } from "../src/core/simulator/config.js";
+import { migrateSimulator } from "../src/core/simulator/migrate.js";
+import { createSimulatorStore } from "../src/core/simulator/store.js";
+import {
+  reportPageSchema,
+  reportServices,
+  type ReportQuery,
+} from "../src/modules/reports/types.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
 import {
   aepsReceipts,
@@ -21,6 +30,7 @@ import {
   creditAccounts,
   creditRequests,
   dmtReceipts,
+  entitlements,
   rechargeReceipts,
   transactions,
 } from "../src/platform/db-schema.js";
@@ -45,6 +55,8 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
   let database: Database;
   let redis: ReturnType<typeof createRedis>;
   let app: Awaited<ReturnType<typeof buildApp>>;
+  let simulator: Awaited<ReturnType<typeof buildSimulator>>;
+  let store: ReturnType<typeof createSimulatorStore>;
   let cookie: string;
   let otherCookie: string;
 
@@ -64,6 +76,19 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
   const aepsId = randomUUID();
   const creditId = randomUUID();
   const otherCredit = randomUUID();
+  const upiIds = Array.from(
+    { length: 12 },
+    (_, index) => `00000000-0000-4000-8100-${String(1200 - index).padStart(12, "0")}`,
+  );
+  const pgCardSuccessId = randomUUID();
+  const pgCardExpiredId = randomUUID();
+  const pgNetBankingId = randomUUID();
+  const licSuccessId = randomUUID();
+  const licFailedId = randomUUID();
+  const cmsSuccessId = randomUUID();
+  const cmsPendingId = randomUUID();
+  const networkSentId = randomUUID();
+  const networkReceivedId = randomUUID();
   const at = new Date("2026-11-19T08:00:00.123Z");
   const start = new Date("2026-11-18T18:30:00.000Z");
   const end = new Date("2026-11-19T18:30:00.000Z");
@@ -75,6 +100,31 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     config.REDIS_URL = `redis://${cache.getHost()}:${cache.getMappedPort(6379)}`;
     owner = createDatabase(config);
     await migrate(owner.db, { migrationsFolder: "./drizzle" });
+    await owner.db.execute(sql`CREATE DATABASE reports_sim`);
+    const simUrl = new URL(config.DATABASE_URL);
+    simUrl.pathname = "/reports_sim";
+    await migrateSimulator(simUrl.href);
+    const simConfig = simulatorConfigSchema.parse({
+      SIM_DATABASE_URL: simUrl.href,
+      LOG_LEVEL: "silent",
+      DEPLOY_ENV: "test",
+      SIM_RESOLVE_INTERVAL_MS: 600_000,
+    });
+    store = createSimulatorStore(simConfig);
+    simulator = await buildSimulator(simConfig, { store });
+    const core = createHttpCoreClient(config, {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const result = await simulator.inject({
+          url: url.pathname + url.search,
+          headers: Object.fromEntries(new Headers(init?.headers)),
+        });
+        return new Response(result.body, {
+          status: result.statusCode,
+          headers: result.headers as HeadersInit,
+        });
+      },
+    });
     const setup = postgres(config.DATABASE_URL, { max: 1 });
     try {
       await setup`CREATE ROLE app LOGIN PASSWORD 'fixture-reports-app'`;
@@ -107,6 +157,16 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
         mustChange: false,
       })),
     );
+    await db
+      .insert(entitlements)
+      .values([
+        ...reportServices
+          .filter((serviceCode) => serviceCode !== "credit")
+          .map((serviceCode) => ({ agentId, serviceCode, enabled: true })),
+        { agentId: otherId, serviceCode: "recharge", enabled: true },
+        { agentId: otherId, serviceCode: "upi", enabled: true },
+        { agentId: otherId, serviceCode: "aeps", enabled: false },
+      ]);
     const common = {
       agentId,
       amount: 25_000,
@@ -259,14 +319,72 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
       },
     ]);
 
+    const sim = store.sql;
+    const futureExpiry = new Date(Date.now() + 86_400_000);
+    for (let index = 0; index < upiIds.length; index++) {
+      const id = upiIds[index]!;
+      const created = new Date(at.getTime() + (upiIds.length - index) * 1000);
+      const status =
+        index === 10
+          ? "late_refunded"
+          : index === 11
+            ? "pending"
+            : index === 9
+              ? "late_credited"
+              : "success";
+      const utr = status === "pending" ? null : `UPI${String(index + 1).padStart(12, "0")}`;
+      await sim`insert into upi_collections (id,client_ref,agent_id,request_hash,customer_mobile,amount,fee,commission,
+        status,scenario,expires_at,qr_payload,utr,wallet_credit,paid_at,created_at,updated_at,completed_at)
+        values (${id},${id},${agentId},'hash','9876543210',${10_000 + index * 1_000},50,30,
+        ${status},'success',${status === "pending" ? futureExpiry : end},'upi://pay?tr=1',${utr},${status === "success" ? 10_080 : null},
+        ${status === "pending" ? null : created},${created},${created},${status === "pending" ? null : created})`;
+    }
+    const outOfRangeUpi = randomUUID();
+    await sim`insert into upi_collections (id,client_ref,agent_id,request_hash,customer_mobile,amount,fee,commission,
+      status,scenario,expires_at,qr_payload,created_at,updated_at)
+      values (${outOfRangeUpi},${outOfRangeUpi},${agentId},'hash','9876543211',10000,50,30,
+      'success','success',${end},'upi://pay?tr=2',${new Date(start.getTime() - 1000)},${start})`;
+
+    await sim`insert into pg_payments (id,agent_id,client_ref,request_hash,checkout_token,account_last4,quote,
+      status,reason,provider_ref,return_url,created_at,expires_at,completed_at)
+      values
+      (${pgCardSuccessId},${agentId},${pgCardSuccessId},'h1',${randomUUID()},'4321',
+       ${sim.json({ method: "card", amount: 50_000, fee: 250, settlementAmount: 49_750, card: { type: "debit", network: "Visa" } })},
+       'success',null,'PG-REF-1','https://portal.v2.localhost/pg/return',${at},${end},${at}),
+      (${pgCardExpiredId},${agentId},${pgCardExpiredId},'h2',${randomUUID()},null,
+       ${sim.json({ method: "card", amount: 20_000, fee: 400, settlementAmount: 19_600, card: { type: "credit", network: "Mastercard" } })},
+       'expired','SESSION_EXPIRED',null,'https://portal.v2.localhost/pg/return',${new Date(at.getTime() + 1000)},${end},${new Date(at.getTime() + 1000)}),
+      (${pgNetBankingId},${agentId},${pgNetBankingId},'h3',${randomUUID()},null,
+       ${sim.json({ method: "net_banking", amount: 30_000, fee: 300, settlementAmount: 29_700, card: null })},
+       'pending',null,null,'https://portal.v2.localhost/pg/return',${new Date(at.getTime() + 2000)},${futureExpiry},null)`;
+
+    await sim`insert into lic_payments (id,agent_id,client_ref,fetch_ref,policy_number,amount,fee,status,reason,created_at,completed_at)
+      values
+      (${licSuccessId},${agentId},${licSuccessId},${randomUUID()},'910000123',125_000,500,'success',null,${at},${at}),
+      (${licFailedId},${agentId},${licFailedId},${randomUUID()},'910000101',80_000,500,'failed','PARTNER_DECLINED',${new Date(at.getTime() + 1000)},${new Date(at.getTime() + 1000)})`;
+
+    await sim`insert into cms_payments (id,agent_id,client_ref,fetch_ref,biller_id,biller_name,reference,amount,fee,status,reason,created_at,completed_at)
+      values
+      (${cmsSuccessId},${agentId},${cmsSuccessId},${randomUUID()},'loan','Example Finance','LOAN-9988',125_000,500,'success',null,${at},${at}),
+      (${cmsPendingId},${agentId},${cmsPendingId},${randomUUID()},'company','Example Company','9876500111',40_000,200,'pending',null,${new Date(at.getTime() + 1000)},null)`;
+
+    await sim`insert into network_transfers (id,client_ref,quote_id,sender_id,recipient_id,recipient_name,recipient_mobile,
+      sender_name,sender_mobile,kind,amount,fee,remarks,status,reason,created_at,completed_at)
+      values
+      (${networkSentId},${networkSentId},${randomUUID()},${agentId},${otherId},'Other report agent','9999000091',
+       'Report agent','9999000090','credit',50_000,0,'Sent credit','success',null,${at},${at}),
+      (${networkReceivedId},${networkReceivedId},${randomUUID()},${otherId},${agentId},'Report agent','9999000090',
+       'Other report agent','9999000091','inter_network',25_000,200,'Received transfer','success',null,${new Date(at.getTime() + 1000)},${new Date(at.getTime() + 1000)})`;
+
     const sessions = createSessionStore(redis, config);
     cookie = `${sessionCookie}=${(await sessions.create(agentId, "active")).id}`;
     otherCookie = `${sessionCookie}=${(await sessions.create(otherId, "active")).id}`;
-    app = await buildApp(config, { database, redis });
+    app = await buildApp(config, { database, redis, core });
   }, 60_000);
 
   afterAll(async () => {
     await app?.close();
+    await simulator?.close();
     redis?.disconnect();
     await database?.close();
     await owner?.close();
@@ -429,7 +547,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
   });
 
   it("reports the stored AePS kind, bank and full mobile number", async () => {
-    const { page, body } = await report("aeps");
+    const { page } = await report("aeps");
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
       id: aepsId,
@@ -440,7 +558,9 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
       amount: 0,
       reference: "RRN-REF",
     });
-    expect(body.toLowerCase()).not.toContain("aadhaar");
+    const serializedItems = JSON.stringify(page.items).toLowerCase();
+    expect(serializedItems).not.toContain("aadhaar");
+    expect(serializedItems).not.toContain("pid");
   });
 
   it("joins credit accounts, shows full UTRs and isolates credit requests by agent", async () => {
@@ -463,5 +583,153 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     const other = await report("credit", {}, otherCookie);
     expect(other.page.items.map(({ id }) => id)).toEqual([otherCredit]);
     expect(other.page.items[0]).toMatchObject({ mode: "cash", utr: null, decidedAt: null });
+  });
+
+  it("rejects services the agent is not entitled to", async () => {
+    const response = await app.inject({
+      url: "/v1/reports",
+      query: { service: "aeps", from: "2026-11-19", to: "2026-11-19" },
+      headers: { cookie: otherCookie },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
+  });
+
+  it("applies service-specific filters for recharge, aeps, bbps and credit", async () => {
+    const recharge = await report("recharge", { kind: "prepaid" });
+    expect(recharge.page.items).toHaveLength(2);
+    expect(recharge.page.filters).toEqual([
+      {
+        key: "kind",
+        label: "Type",
+        options: [
+          { value: "prepaid", label: "Prepaid" },
+          { value: "postpaid", label: "Postpaid" },
+          { value: "dth", label: "DTH" },
+        ],
+      },
+    ]);
+    expect((await report("recharge", { kind: "dth" })).page.items).toEqual([]);
+
+    expect(
+      (await report("aeps", { kind: "mini_statement" })).page.items.map(({ id }) => id),
+    ).toEqual([aepsId]);
+    expect((await report("aeps", { kind: "withdrawal" })).page.items).toEqual([]);
+
+    const bbps = await report("bbps", { category: "electricity" });
+    expect(bbps.page.items).toHaveLength(2);
+    expect(bbps.page.filters).toEqual([
+      {
+        key: "category",
+        label: "Category",
+        options: [{ value: "electricity", label: "Electricity" }],
+      },
+    ]);
+
+    expect((await report("credit", { mode: "neft" })).page.items.map(({ id }) => id)).toEqual([
+      creditId,
+    ]);
+    expect((await report("credit", { mode: "imps" })).page.items).toEqual([]);
+  });
+
+  it("supports upi collections with IST range, state mapping, search, sort, pagination and CSV export", async () => {
+    const first = await report("upi", { limit: "10" });
+    expect(first.page.items.map(({ id }) => id)).toEqual(upiIds.slice(0, 10));
+    expect(first.page.items[0]).toMatchObject({
+      service: "upi",
+      customerMobile: "9876543210",
+      utr: "UPI000000000001",
+      state: "success",
+    });
+    expect(first.page.counts).toEqual({ pending: 1, success: 10, failed: 0, reversed: 1 });
+    const second = await report("upi", { limit: "10", cursor: first.page.nextCursor! });
+    expect(second.page.items.map(({ id }) => id)).toEqual(upiIds.slice(10));
+    expect(second.page.items[0]).toMatchObject({ id: upiIds[10], state: "reversed" });
+    expect(second.page.nextCursor).toBeNull();
+
+    expect((await report("upi", { state: "reversed" })).page.items.map(({ id }) => id)).toEqual([
+      upiIds[10],
+    ]);
+    expect(
+      (await report("upi", { search: "UPI000000000011" })).page.items.map(({ id }) => id),
+    ).toEqual([upiIds[10]]);
+    expect((await report("upi", { sort: "amount", direction: "desc" })).page.items[0]?.id).toBe(
+      upiIds[11],
+    );
+
+    const exported = await app.inject({
+      url: "/v1/reports/export",
+      query: { service: "upi", from: "2026-11-19", to: "2026-11-19", state: "reversed" },
+      headers: { cookie },
+    });
+    expect(exported.statusCode).toBe(200);
+    expect(exported.body).toContain("9876543210");
+    expect(exported.body).toContain("UPI000000000011");
+  });
+
+  it("supports pg, insurance, cms and network reports with filters, search and masking rules", async () => {
+    const pgAll = await report("pg");
+    expect(pgAll.page.counts).toEqual({ pending: 1, success: 1, failed: 1, reversed: 0 });
+    expect(pgAll.page.filters).toEqual([
+      {
+        key: "cardType",
+        label: "Card type",
+        options: [
+          { value: "debit", label: "Debit card" },
+          { value: "credit", label: "Credit card" },
+        ],
+      },
+      {
+        key: "cardNetwork",
+        label: "Card network",
+        options: [
+          { value: "Mastercard", label: "Mastercard" },
+          { value: "Visa", label: "Visa" },
+        ],
+      },
+    ]);
+    const pgFiltered = await report("pg", { cardType: "credit", cardNetwork: "Mastercard" });
+    expect(pgFiltered.page.items.map(({ id }) => id)).toEqual([pgCardExpiredId]);
+    expect(pgFiltered.page.items[0]).toMatchObject({ state: "failed", settlementAmount: 19_600 });
+    expect((await report("pg", { search: "PG-REF-1" })).page.items[0]).toMatchObject({
+      id: pgCardSuccessId,
+      accountNumber: "••••4321",
+    });
+
+    const lic = await report("insurance", { search: "910000123" });
+    expect(lic.page.items).toHaveLength(1);
+    expect(lic.page.items[0]).toMatchObject({
+      id: licSuccessId,
+      policyNumber: "910000123",
+      reference: `LIC-${licSuccessId}`,
+      total: 125_500,
+    });
+
+    const cms = await report("cms", { search: "LOAN-9988" });
+    expect(cms.page.items).toHaveLength(1);
+    expect(cms.page.items[0]).toMatchObject({
+      id: cmsSuccessId,
+      biller: "Example Finance",
+      account: "LOAN-9988",
+      reference: `CMS-${cmsSuccessId}`,
+    });
+
+    const netSent = await report("network", { transferDirection: "sent" });
+    expect(netSent.page.items.map(({ id }) => id)).toEqual([networkSentId]);
+    expect(netSent.page.items[0]).toMatchObject({
+      kind: "credit",
+      transferDirection: "sent",
+      counterpartyMobile: "9999000091",
+      remarks: "Sent credit",
+    });
+    const netReceived = await report("network", { transferDirection: "received" });
+    expect(netReceived.page.items.map(({ id }) => id)).toEqual([networkReceivedId]);
+    expect(netReceived.page.items[0]).toMatchObject({
+      kind: "inter_network",
+      transferDirection: "received",
+      fee: 0,
+      total: 25_000,
+      counterpartyMobile: "9999000091",
+    });
   });
 });

@@ -47,7 +47,7 @@ const statusTones: Record<GetIibfCertificateApiResponse["status"], StatusBadgePr
 };
 
 // Type, size and magic-byte checks mirror what the server enforces.
-export async function checkCertificate(file: File) {
+async function checkCertificate(file: File) {
   const signature = signatures[file.type];
   if (!signature) return "Upload a PNG, JPEG or PDF file.";
   if (file.size === 0) return "This file is empty.";

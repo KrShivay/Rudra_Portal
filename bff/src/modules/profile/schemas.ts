@@ -8,7 +8,7 @@ export const iibfSignatures = slipSignatures;
 
 // Bump a version to ask every agent to accept the document again.
 export const termsVersions = { terms: "2026-11", referral_terms: "2026-11" } as const;
-export const termsDocumentSchema = z.enum(["terms", "referral_terms"]);
+const termsDocumentSchema = z.enum(["terms", "referral_terms"]);
 
 const timestamp = z.iso.datetime();
 const pinCode = z.string().regex(/^[1-9][0-9]{5}$/);

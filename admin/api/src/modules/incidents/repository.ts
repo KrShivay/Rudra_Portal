@@ -5,7 +5,7 @@ import { serviceCatalogue, serviceIncidents } from "../../platform/db-schema.js"
 import { ApplicationError } from "../../platform/errors.js";
 
 export type IncidentStatus = typeof serviceIncidents.$inferInsert.status;
-export type ServiceCode = typeof serviceCatalogue.$inferSelect.code;
+type ServiceCode = typeof serviceCatalogue.$inferSelect.code;
 
 export type IncidentUpsertValues = {
   status: IncidentStatus;

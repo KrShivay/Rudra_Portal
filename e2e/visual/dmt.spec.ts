@@ -35,6 +35,9 @@ async function capture(page: Page, name: string) {
     animations: "disabled",
     fullPage: true,
   });
+  // fullPage screenshots can leave Blink's scrollY out of sync with the compositor on mobile,
+  // causing a mid-click scroll snap on the next mousedown; reset scroll so Playwright scrolls cleanly.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 }
 
 async function lookup(page: Page, mobile: string) {

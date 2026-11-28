@@ -22,7 +22,7 @@ import {
   onboardingWalletStartSchema,
   onboardingWriteSchema,
 } from "../../core/contract/onboarding.js";
-import { kycDocumentIdSchema } from "../../core/contract/kyc.js";
+import { correctionFieldSchema, kycDocumentIdSchema } from "../../core/contract/kyc.js";
 import { problemSchema } from "../../platform/errors.js";
 
 export const errors = {
@@ -70,9 +70,16 @@ export const sectionBody = z.union([
     item.omit({ clientRef: true, section: true }),
   ),
 ]);
-export const rejectionReasonSchema = z.object({
+const rejectionReasonSchema = z.object({
   code: z.string(),
   documentId: kycDocumentIdSchema.optional(),
+  documentType: onboardingDocumentTypeSchema.optional(),
+  field: correctionFieldSchema.optional(),
+  remark: z.string().optional(),
+});
+export const supportSchema = z.object({
+  phone: z.string().optional(),
+  email: z.string().optional(),
 });
 export const statusSchema = z.object({
   applicationId: z.uuid(),
@@ -80,6 +87,7 @@ export const statusSchema = z.object({
   status: z.enum(["draft", "submitted", "approved", "rejected"]),
   signInReady: z.boolean().describe("Show the SMS sign-in instructions when true."),
   rejectionReasons: z.array(rejectionReasonSchema),
+  support: supportSchema.optional(),
 });
 export const stepSchema = z.enum([
   "email",
@@ -115,6 +123,7 @@ export const applicationSchema = onboardingApplicationSchema
     allowedDocumentTypes: z.array(uploadType),
     requiredDocumentTypes: z.array(uploadType),
     readyToSubmit: z.boolean(),
+    support: supportSchema.optional(),
   });
 export const tokenSchema = z.object({
   accessToken: z.string(),

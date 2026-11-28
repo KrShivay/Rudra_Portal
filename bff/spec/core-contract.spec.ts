@@ -1,10 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getContainerRuntimeClient } from "testcontainers";
-import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import postgres from "postgres";
+import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { verhoeffValid } from "../src/core/contract/bc.js";
 import {
@@ -46,55 +41,20 @@ import {
   type SettlementQuote,
   type Transaction,
 } from "../src/core/contract/schemas.js";
-import { loadSimulatorConfig } from "../src/core/simulator/config.js";
 import { simulatorControlPaths } from "../src/core/contract/simulator-control.js";
-import { createContractHttp } from "./core-contract-http.js";
-import { compareCoreOpenApi } from "./compare-core-openapi.js";
-
-const externalUrl = process.env.CORE_CONTRACT_BASE_URL;
-const openApiUrl = process.env.CORE_CONTRACT_OPENAPI_URL;
-const http = createContractHttp(externalUrl ? process.env : undefined);
-afterAll(() => http.close());
+import {
+  checkServedCoreOpenApi,
+  createConformanceHarness,
+  externalUrl,
+  openApiUrl,
+  runtimeAvailable,
+  sandboxAgentId,
+} from "./conformance/harness.js";
 
 describe.skipIf(!externalUrl || !openApiUrl)("Served Core OpenAPI", () => {
-  it("matches the published operations and compatible request and response schemas", async () => {
-    const url = URL.parse(openApiUrl!);
-    if (!url || !["http:", "https:"].includes(url.protocol)) {
-      throw new Error("CORE_CONTRACT_OPENAPI_URL must be a full HTTP(S) URL.");
-    }
-    const response = await http.fetch(url, { signal: AbortSignal.timeout(15_000) });
-    if (!response.ok) {
-      throw new Error(`Core OpenAPI request returned HTTP ${response.status}.`);
-    }
-
-    const published = JSON.parse(
-      readFileSync(new URL("../../contracts/core-api/openapi.json", import.meta.url), "utf8"),
-    );
-    const { missing, extra, changed } = compareCoreOpenApi(published, await response.json());
-    const report = [
-      ...missing.map((operation) => `Missing operation: ${operation}`),
-      ...extra.map((operation) => `Extra operation: ${operation}`),
-      ...changed.map(
-        ({ operation, part, compatible }) =>
-          `Changed ${part}: ${operation} (${compatible ? "compatible" : "incompatible"})`,
-      ),
-    ].join("\n");
-    if (missing.length || changed.some(({ compatible }) => !compatible)) throw new Error(report);
-    if (report) console.info(report);
-  });
+  it("matches the published operations and compatible request and response schemas", () =>
+    checkServedCoreOpenApi());
 });
-
-let runtimeAvailable = true;
-if (!externalUrl) {
-  try {
-    await getContainerRuntimeClient();
-  } catch {
-    runtimeAvailable = false;
-    console.warn(
-      "SKIP Core contract: container runtime is unavailable and no base URL was supplied.",
-    );
-  }
-}
 
 const aepsCapture = {
   pidData: "<Resp qScore='40'/>",
@@ -192,48 +152,8 @@ describe("Settlement Core schemas", () => {
 });
 
 describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
-  let baseUrl = externalUrl ?? "";
-  let container: StartedPostgreSqlContainer | undefined;
-  let simulator: { url: string; close(): Promise<void> } | undefined;
-
-  beforeAll(async () => {
-    if (externalUrl) return;
-    container = await new PostgreSqlContainer("postgres:16").start();
-    const { migrateSimulator } = await import("../src/core/simulator/migrate.js");
-    const { startSimulator } = await import("../src/core/simulator/app.js");
-    const databaseUrl = container.getConnectionUri();
-    await migrateSimulator(databaseUrl);
-    simulator = await startSimulator(
-      loadSimulatorConfig({
-        NODE_ENV: "test",
-        DEPLOY_ENV: "test",
-        LOG_LEVEL: "silent",
-        SIM_DATABASE_URL: databaseUrl,
-      }),
-      { port: 0 },
-    );
-    baseUrl = simulator.url;
-  });
-
-  afterAll(async () => {
-    try {
-      await simulator?.close();
-    } finally {
-      await container?.stop();
-    }
-  });
-
-  async function call<T>(path: string, status: number, schema: z.ZodType<T>, init?: RequestInit) {
-    const response = await http.fetch(new URL(path, baseUrl), {
-      ...init,
-      headers: { "x-request-id": randomUUID(), ...init?.headers },
-      signal: init?.signal ?? AbortSignal.timeout(15_000),
-    });
-    expect(response.status).toBe(status);
-    if (status >= 400)
-      expect(response.headers.get("content-type")).toContain("application/problem+json");
-    return { body: schema.parse(await response.json()), response };
-  }
+  const harness = createConformanceHarness({ closeHttpInSuite: true });
+  const { call, eventually, editDatabase } = harness;
 
   function input(agentId: string, amount: number): CreateTransaction {
     return {
@@ -254,25 +174,7 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
     body: Omit<CreateTransaction, "details"> & { details: unknown },
     key = body.clientRef,
   ): RequestInit {
-    return {
-      method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": key },
-      body: JSON.stringify(body),
-    };
-  }
-
-  async function eventually<T>(
-    read: (signal: AbortSignal) => Promise<T>,
-    done: (value: T) => boolean,
-  ): Promise<T> {
-    const deadline = Date.now() + 15_000;
-    const signal = AbortSignal.timeout(15_000);
-    while (Date.now() < deadline) {
-      const value = await read(signal);
-      if (done(value)) return value;
-      await delay(Math.min(100, Math.max(0, deadline - Date.now())));
-    }
-    throw new Error("Core did not reach the expected state within 15 seconds");
+    return harness.post(body, key);
   }
 
   async function find(ref: string, signal: AbortSignal): Promise<Transaction> {
@@ -280,7 +182,7 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       .body;
   }
 
-  const creditAgent = () => process.env.CORE_CONTRACT_AGENT_ID ?? randomUUID();
+  const creditAgent = () => sandboxAgentId();
   const creditInput = (agentId: string, amount = 117) => ({
     ...input(agentId, amount),
     service: "credit" as const,
@@ -599,7 +501,7 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
 
     const timeoutInput = input(agent, 116);
     await expect(
-      http.fetch(new URL("/v1/transactions", baseUrl), {
+      harness.http.fetch(new URL("/v1/transactions", harness.baseUrl), {
         ...post(timeoutInput),
         headers: {
           "x-request-id": randomUUID(),
@@ -611,8 +513,8 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
     ).rejects.toThrow();
     await eventually(
       async (signal) => {
-        const response = await http.fetch(
-          new URL(`/v1/transactions/by-client-ref/${timeoutInput.clientRef}`, baseUrl),
+        const response = await harness.http.fetch(
+          new URL(`/v1/transactions/by-client-ref/${timeoutInput.clientRef}`, harness.baseUrl),
           {
             headers: { "x-request-id": randomUUID() },
             signal,
@@ -915,22 +817,12 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       mode: "imps" | "neft" = "neft",
     ) => settlementInput(agent, q.total, { kind: "payout", accountId, mode, quoteRef: q.quoteRef });
     async function control(path: string, agentIds: string[]) {
-      const response = await http.fetch(new URL(path, baseUrl), json({ agentIds }));
-      expect(response.status).toBe(204);
-      expect(await response.text()).toBe("");
+      await harness.control(path, { agentIds });
     }
     async function ready(agent: string, bankAccount = account) {
       const added = await add(await verified(agent, bankAccount));
       await control(simulatorControlPaths.settlementAccountsBackdate, [agent]);
       return added.id;
-    }
-    async function editDatabase(edit: (sql: ReturnType<typeof postgres>) => PromiseLike<unknown>) {
-      const sql = postgres(container!.getConnectionUri(), { max: 1 });
-      try {
-        await edit(sql);
-      } finally {
-        await sql.end();
-      }
     }
 
     it("quotes and debits penny drop, replays it, and issues a bound, single-use reference", async () => {
@@ -1021,8 +913,8 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       );
       const attempted = await Promise.all(
         bodies.map(async (body, i) => {
-          const response = await http.fetch(
-            new URL(accounts, baseUrl),
+          const response = await harness.http.fetch(
+            new URL(accounts, harness.baseUrl),
             json({
               ...body,
               agentId: i % 2 ? agent.toUpperCase() : agent,
@@ -1051,7 +943,10 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       expect(await problemCode(path(randomUUID(), agent), 404, remove)).toBe("ACCOUNT_NOT_FOUND");
       expect(await problemCode(path(old.id, other), 404, remove)).toBe("ACCOUNT_NOT_FOUND");
       for (let i = 0; i < 2; i++) {
-        const deleted = await http.fetch(new URL(path(old.id, agent), baseUrl), remove);
+        const deleted = await harness.http.fetch(
+          new URL(path(old.id, agent), harness.baseUrl),
+          remove,
+        );
         expect(deleted.status).toBe(204);
         expect(await deleted.text()).toBe("");
       }
@@ -1148,9 +1043,12 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       });
 
       const next = await quote(payoutQuote(agent, id, 10_000));
-      const removed = await http.fetch(new URL(`${accounts}/${id}?agentId=${agent}`, baseUrl), {
-        method: "DELETE",
-      });
+      const removed = await harness.http.fetch(
+        new URL(`${accounts}/${id}?agentId=${agent}`, harness.baseUrl),
+        {
+          method: "DELETE",
+        },
+      );
       expect(removed.status).toBe(204);
       expect(await problemCode(quotePath, 409, json(q))).toBe("ACCOUNT_NOT_READY");
       expect(await problemCode(transactions, 409, post(payout(agent, id, next)))).toBe(
@@ -1486,10 +1384,13 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       expect(await problemCode(`/v1/dmt/senders/${mobile()}/beneficiaries`, 404, {})).toBe(
         "SENDER_NOT_FOUND",
       );
-      const removed = await http.fetch(new URL(`/v1/dmt/beneficiaries/${added.id}`, baseUrl), {
-        method: "DELETE",
-        headers: { "x-request-id": randomUUID() },
-      });
+      const removed = await harness.http.fetch(
+        new URL(`/v1/dmt/beneficiaries/${added.id}`, harness.baseUrl),
+        {
+          method: "DELETE",
+          headers: { "x-request-id": randomUUID() },
+        },
+      );
       expect(removed.status).toBe(204);
       expect(await removed.text()).toBe("");
       expect(
@@ -1679,12 +1580,10 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
         amount: 5000,
         mode: "neft",
       });
-      const sql = postgres(container!.getConnectionUri(), { max: 1 });
-      try {
-        await sql`update dmt_quotes set expires_at = now() - interval '1 minute' where ref = ${expiring.quoteRef}`;
-      } finally {
-        await sql.end();
-      }
+      await editDatabase(
+        (sql) =>
+          sql`update dmt_quotes set expires_at = now() - interval '1 minute' where ref = ${expiring.quoteRef}`,
+      );
       expect(await problemCode("/v1/transactions", 422, post(transfer(expiring)))).toBe(
         "QUOTE_INVALID",
       );

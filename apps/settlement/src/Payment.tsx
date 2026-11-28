@@ -91,6 +91,9 @@ export function useSettlementPayment(quote?: QuoteSettlementApiResponse) {
     remaining: expired ? 0 : remaining,
     expired,
     uncertain,
+    isError,
+    isFetching,
+    refetch,
     dialogProps: {
       ...money.dialogProps,
       open: open && (!expired || busy),
@@ -124,6 +127,7 @@ export function PaymentResult({
   kind,
   amount,
   actions,
+  statusCheck,
   onClose,
   onInvoice,
   onNew,
@@ -133,6 +137,7 @@ export function PaymentResult({
   kind: "Payout" | "Verification";
   amount: number;
   actions?: ResultDialogProps["actions"];
+  statusCheck?: { failed?: boolean; checking?: boolean; onCheck: () => void };
   onInvoice?: () => void;
   onNew?: () => void;
   onClose: () => void;
@@ -156,6 +161,7 @@ export function PaymentResult({
       onInvoice={onInvoice}
       onNew={onNew}
       newLabel="New payout"
+      statusCheck={statusCheck}
       reference={
         reference ? { label: receipt?.utr ? "UTR" : "Bank reference", value: reference } : undefined
       }

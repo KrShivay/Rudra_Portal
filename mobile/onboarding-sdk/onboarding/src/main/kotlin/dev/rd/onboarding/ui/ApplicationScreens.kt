@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +53,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.rd.onboarding.R
 import dev.rd.onboarding.flow.CheckStatus
 import dev.rd.onboarding.flow.Correction
+import dev.rd.onboarding.flow.DocumentAcceptanceStatus
 import dev.rd.onboarding.flow.DocumentKind
 import dev.rd.onboarding.flow.DraftField
 import dev.rd.onboarding.flow.LookupKind
@@ -64,6 +66,7 @@ import dev.rd.onboarding.flow.PanStatus
 import dev.rd.onboarding.flow.StepError
 import dev.rd.onboarding.flow.StepInput
 import dev.rd.onboarding.flow.StepState
+import dev.rd.onboarding.flow.SupportContact
 import dev.rd.onboarding.flow.Validators
 import dev.rd.onboarding.flow.isAllowedHostedUrl
 import kotlinx.coroutines.Dispatchers
@@ -164,7 +167,7 @@ internal fun ApplicationStep(
             StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
         }
         REKYC_CORRECTIONS -> {
-            Requirements(step, busy) { model.edit(current, it) }
+            Requirements(step, busy) { target, field -> model.edit(current, target, field) }
             DocumentCaptureList(step, busy, model, onOpenCamera)
             StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
         }
@@ -182,6 +185,16 @@ internal fun ApplicationStep(
             RdSectionCard {
                 StatusPill(stringResource(R.string.rd_status_pending), StatusPillKind.PENDING)
                 StatusText(R.string.rd_received_description)
+                step.reviewId?.takeIf { it.isNotBlank() }?.let { ref ->
+                    SelectionContainer {
+                        Text(
+                            text = stringResource(R.string.rd_review_reference, ref),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("review-reference"),
+                        )
+                    }
+                }
             }
             StepButtons(busy, onBack = null, continueLabel = R.string.rd_return_to_host, onContinue = { submit() })
         }
@@ -504,7 +517,12 @@ private fun BankNames(step: StepState) {
 }
 
 @Composable
-private fun Requirements(step: StepState, busy: Boolean, edit: ((OnboardingStep) -> Unit)? = null) {
+private fun Requirements(
+    step: StepState,
+    busy: Boolean,
+    edit: ((OnboardingStep, String?) -> Unit)? = null,
+) {
+    val reference = step.reviewId ?: step.applicationRef
     step.corrections.forEach { correction ->
         when (correction) {
             is Correction.Section -> {
@@ -515,25 +533,28 @@ private fun Requirements(step: StepState, busy: Boolean, edit: ((OnboardingStep)
                             correction.key in step.correctedSections ->
                                 StatusPill(stringResource(R.string.rd_saved), StatusPillKind.SUCCESS)
                             edit != null && correction.key.step in step.editableSteps ->
-                                EditLink(correction.key.step, busy, edit)
+                                EditLink(correction.key.step, busy) { edit(it, correction.field) }
                         }
                     },
                 ) {
-                    Reason(correction.reasonCode)
+                    CorrectionFieldLabel(correction.field)
+                    Reason(correction.reasonCode, correction.remark, step.support, reference)
                 }
             }
             is Correction.Document -> {
+                val uploaded = correction.key in step.details.documents
+                val (statusTextRes, statusKind) = documentStatusPill(
+                    uploaded,
+                    step.details.documentStatuses[correction.key],
+                )
                 RdSectionCard(
                     title = correction.key.label,
                     headerTrailing = {
-                        val uploaded = correction.key in step.details.documents
-                        StatusPill(
-                            stringResource(if (uploaded) R.string.rd_status_uploaded else R.string.rd_status_required),
-                            if (uploaded) StatusPillKind.SUCCESS else StatusPillKind.PENDING,
-                        )
+                        StatusPill(stringResource(statusTextRes), statusKind)
                     },
                 ) {
-                    Reason(correction.reasonCode)
+                    CorrectionFieldLabel(correction.field)
+                    Reason(correction.reasonCode, correction.remark, step.support, reference)
                 }
             }
         }
@@ -541,18 +562,46 @@ private fun Requirements(step: StepState, busy: Boolean, edit: ((OnboardingStep)
 }
 
 @Composable
-internal fun Reason(reasonCode: String) {
+private fun CorrectionFieldLabel(field: String?) {
+    if (field.isNullOrBlank()) return
+    val label = ReasonCatalogue.fieldLabelRes(field)?.let { stringResource(it) } ?: field
     Text(
-        when (reasonCode) {
-            "ADDRESS_PROOF_MISMATCH" -> stringResource(R.string.rd_reason_address)
-            "DOCUMENT_UNREADABLE" -> stringResource(R.string.rd_reason_document)
-            "KYC_DOCUMENT_MISMATCH" -> stringResource(R.string.rd_reason_document_mismatch)
-            "DOCUMENT_EXPIRED" -> stringResource(R.string.rd_reason_expired)
-            "INFORMATION_MISMATCH" -> stringResource(R.string.rd_reason_information)
-            else -> stringResource(R.string.rd_reason_unknown)
-        },
+        text = stringResource(R.string.rd_correction_field, label),
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+internal fun Reason(
+    reasonCode: String,
+    remark: String? = null,
+    support: SupportContact? = null,
+    reference: String? = null,
+) {
+    val resolution = ReasonCatalogue.resolve(reasonCode, remark)
+    val message = resolution.customMessage ?: resolution.messageRes?.let { stringResource(it) }.orEmpty()
+    Text(
+        text = message,
         style = MaterialTheme.typography.bodyMedium,
     )
+    if (resolution.isUnknown) {
+        ReasonCatalogue.formatSupport(support)?.let { supportText ->
+            Text(
+                text = stringResource(R.string.rd_support_contact, supportText),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        reference?.takeIf { it.isNotBlank() }?.let { ref ->
+            Text(
+                text = stringResource(R.string.rd_review_reference, ref),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
@@ -657,6 +706,8 @@ private fun Review(
         ) {
             documents.forEach { kind ->
                 val docId = data.documents[kind] ?: return@forEach
+                val docInfo = data.documentStatuses[kind]
+                val (statusTextRes, statusKind) = documentStatusPill(true, docInfo)
                 val thumbnail by produceState<Bitmap?>(null, docId) {
                     val bytes = model.documentBytes(docId)
                     value = bytes?.let { withContext(Dispatchers.IO) { decodeSampledBitmap(it, 256) } }
@@ -667,7 +718,14 @@ private fun Review(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(kind.label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    StatusPill(stringResource(R.string.rd_status_uploaded), StatusPillKind.SUCCESS)
+                    StatusPill(stringResource(statusTextRes), statusKind)
+                }
+                if (docInfo?.reviewStatus == DocumentAcceptanceStatus.REJECTED && docInfo.reasonCode != null) {
+                    Reason(
+                        reasonCode = docInfo.reasonCode,
+                        support = step.support,
+                        reference = step.reviewId ?: step.applicationRef,
+                    )
                 }
                 DocumentThumbnailRow(
                     kind = kind,

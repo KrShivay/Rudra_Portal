@@ -1,3 +1,4 @@
+import { PassThrough } from "node:stream";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -1569,7 +1570,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       reasonCode: null,
     } as const;
     const pdf = Buffer.from("%PDF-1.7\nTest");
-    const reasonCode = "UNREADABLE";
+    const reasonCode = "DOCUMENT_UNREADABLE";
     const filter = { from: "2026-11-01T00:00:00Z", until: "2026-11-08T00:00:00Z" };
     const makeReview = (n: number): ReviewDetail => ({
       reviewId: `fictional-review-0${n}`,
@@ -1864,7 +1865,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       const rest = await callKyc("GET", "/kyc/queue/counts", b);
       expect(rest.statusCode, rest.body).toBe(200);
       expect(rest.json()).toMatchObject({ counts: { ASSIGNED: 3 }, syncPending: false });
-      expect(cursors).toEqual([null, "core-page-2"]);
+      expect(cursors).toEqual([null, null, "core-page-2"]);
       const [pageB] = await Promise.all([
         callKyc("GET", "/kyc/queue", b),
         callKyc("GET", "/kyc/queue", a),
@@ -2307,6 +2308,131 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       });
       expect(response.statusCode, response.body).toBe(422);
       expect(response.json().code).toBe("KYC_EXPORT_LIMIT");
+    });
+
+    it("surfaces a new review on the first sync even while an older scan cursor is active", async () => {
+      const first = await callKyc("GET", "/kyc/queue", a);
+      expect(first.statusCode).toBe(200);
+      expect(first.json().syncPending).toBe(true);
+      const seven = makeReview(7);
+      reviews.push(seven);
+      // Next sync must fetch the newest page first, so seven lands immediately alongside advancing core-page-2.
+      const second = await callKyc("GET", "/kyc/open", mgr);
+      expect(second.statusCode, second.body).toBe(200);
+      expect(second.json().syncPending).toBe(false);
+      expect(second.json().items.map((item: ReviewDetail) => item.reviewId)).toContain(
+        seven.reviewId,
+      );
+      expect(cursors).toEqual([null, null, "core-page-2"]);
+    });
+
+    it("lists open cases for managers with officer/unassigned filters and searches officer queue by mobile", async () => {
+      await prepareRejectedReview();
+      await kycDatabase.db.execute(sql`
+        INSERT INTO ${kycReviews} (review_id, agent_id, agent_mobile, agent_name, submitted_at, status, version, document_count)
+        VALUES ('unassigned-open-01', gen_random_uuid(), '9999000010', 'Fictional unassigned', '2026-11-05T12:00:00Z', 'pending', 1, 0)
+      `);
+
+      const openAll = await callKyc("GET", "/kyc/open", mgr);
+      expect(openAll.statusCode, openAll.body).toBe(200);
+      const openIds = openAll.json().items.map((item: ReviewDetail) => item.reviewId);
+      expect(openIds).toContain("unassigned-open-01");
+      expect(openIds).not.toContain(two.reviewId);
+
+      const unassignedOnly = await callKyc("GET", "/kyc/open?unassigned=true", mgr);
+      expect(unassignedOnly.statusCode).toBe(200);
+      expect(unassignedOnly.json().items.map((item: ReviewDetail) => item.reviewId)).toEqual([
+        "unassigned-open-01",
+      ]);
+
+      const officerAOpen = await callKyc("GET", `/kyc/open?officerId=${officerA.id}`, mgr);
+      expect(officerAOpen.statusCode).toBe(200);
+      expect(
+        officerAOpen
+          .json()
+          .items.every(
+            (item: { officer: { id: string } | null }) => item.officer?.id === officerA.id,
+          ),
+      ).toBe(true);
+      expect(
+        (await callKyc("GET", `/kyc/open?officerId=${officerA.id}&unassigned=true`, mgr))
+          .statusCode,
+      ).toBe(422);
+      expect((await callKyc("GET", "/kyc/open", a)).statusCode).toBe(403);
+
+      // Officer mobile search matches exact 10-digit mobile scoped to own cases without leaking other officers' mobiles.
+      await assignReview(five, officerB);
+      const ownMobile = await callKyc("GET", `/kyc/queue?agentMobile=${four.agentMobile}`, a);
+      expect(ownMobile.statusCode).toBe(200);
+      expect(ownMobile.json().items.map((item: ReviewDetail) => item.reviewId)).toEqual([
+        four.reviewId,
+      ]);
+      const otherMobile = await callKyc("GET", `/kyc/queue?agentMobile=${five.agentMobile}`, a);
+      expect(otherMobile.statusCode).toBe(200);
+      expect(otherMobile.json().items).toEqual([]);
+      expect(otherMobile.json().assignedElsewhere).toBeUndefined();
+      expect((await callKyc("GET", "/kyc/queue?agentMobile=12345", a)).statusCode).toBe(422);
+
+      // Exact reference search for a case assigned to another officer hints assignedElsewhere without personal data.
+      const otherRef = await callKyc("GET", `/kyc/queue?reference=${five.reviewId}`, a);
+      expect(otherRef.statusCode).toBe(200);
+      expect(otherRef.json().items).toEqual([]);
+      expect(otherRef.json().assignedElsewhere).toBe(true);
+      const prefixOtherRef = await callKyc(
+        "GET",
+        `/kyc/queue?reference=${five.reviewId.slice(0, 10)}`,
+        a,
+      );
+      expect(prefixOtherRef.json().assignedElsewhere).toBeUndefined();
+    });
+
+    it("runs background KYC sync on a timer across two instances under one Redis lock", async () => {
+      await kycRedis.del("kyc:sync:lock", "kyc:sync:recent");
+      const listRequestIds: string[] = [];
+      const transport = createCoreTransport(
+        { ...config, CORE_BASE_URL: "https://core.invalid" },
+        async (url, options) => {
+          const parsed = new URL(String(url));
+          const reqId = (options?.headers as Record<string, string>)?.["x-request-id"] ?? "";
+          if (parsed.pathname === "/v1/kyc/reviews") {
+            listRequestIds.push(reqId);
+            return Response.json({ items: [six, five], nextCursor: null });
+          }
+          return problem(404, "KYC_REVIEW_NOT_FOUND");
+        },
+      );
+      const logLines: string[] = [];
+      const logDestination = new PassThrough();
+      logDestination.on("data", (chunk: Buffer) => logLines.push(chunk.toString("utf8")));
+      const syncConfig = {
+        ...config,
+        LOG_LEVEL: "info" as const,
+        KYC_SYNC_INTERVAL_MS: 80,
+      };
+      const firstApp = await buildApp(syncConfig, {
+        database: kycDatabase,
+        redis: kycRedis,
+        coreReviews: createCoreReviews(transport),
+        logDestination,
+      });
+      const secondApp = await buildApp(syncConfig, {
+        database: kycDatabase,
+        redis: kycRedis,
+        coreReviews: createCoreReviews(transport),
+      });
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 130));
+      } finally {
+        await Promise.all([firstApp.close(), secondApp.close()]);
+      }
+      expect(listRequestIds.length).toBe(1);
+      const projected = await kycDatabase.db.select().from(kycReviews);
+      expect(projected.map((row) => row.reviewId).sort()).toEqual([five.reviewId, six.reviewId]);
+      const logs = logLines.join("");
+      expect(logs).toContain("KYC background sync completed");
+      expect(logs).toContain('"pages":1');
+      expect(logs).not.toContain(five.agentMobile);
+      expect(logs).not.toContain(six.agentMobile);
     });
   });
 });

@@ -3,9 +3,14 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { createHandlers, type AuthMockScenario } from "@rd/api-client/mocks";
-import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
+import {
+  ApiErrorToasts,
+  ApiStoreProvider,
+  ConfigProvider,
+  SessionProvider,
+  useSessionActions,
+} from "@rd/platform";
 import { ThemeModeProvider, ToastProvider } from "@rd/ui";
-import { ApiErrorToasts } from "../src/ApiErrorToasts";
 import { Shell } from "../src/Shell";
 import { fieldMessage } from "../src/auth/feedback";
 import { Link } from "react-router-dom";
@@ -733,4 +738,123 @@ it("shows a TPIN matching the PIN as an inline setup error", async () => {
     expect(input).toHaveAccessibleDescription("Your PIN and TPIN must be different."),
   );
   expect(screen.getByText("Step 2 of 2")).toBeInTheDocument();
+});
+
+function renderShell(initialEntries: string[] = ["/"], customRuntime: RemoteRuntime = runtime) {
+  return render(
+    <ThemeModeProvider>
+      <ConfigProvider
+        config={{
+          apiUrl: url,
+          remotes: { dashboard: "https://example.test/manifest.json" },
+          flags: {},
+        }}
+      >
+        <ApiStoreProvider>
+          <ToastProvider>
+            <ApiErrorToasts />
+            <SessionProvider>
+              <Shell runtime={customRuntime} initialEntries={initialEntries} />
+            </SessionProvider>
+          </ToastProvider>
+        </ApiStoreProvider>
+      </ConfigProvider>
+    </ThemeModeProvider>,
+  );
+}
+
+it("shows the expired notice once after reload when the session expired, and not on a first visit or new tab", async () => {
+  const expiredMessage = "Your session has expired. Please sign in again.";
+
+  // First visit (no prior active session in this tab) shows no expired notice.
+  const firstVisit = start();
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(expiredMessage)).not.toBeInTheDocument();
+
+  // Sign in so this tab records an active session.
+  await login();
+  expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
+  const savedFlag = { ...Object.fromEntries(Object.entries(sessionStorage)) };
+  firstVisit.unmount();
+
+  // Simulate session expiry on the server followed by a reload in the same tab.
+  server.use(
+    http.get(`${url}/v1/me`, () => HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 })),
+  );
+  const reloaded = renderShell(["/dashboard"]);
+  expect(await screen.findByText(expiredMessage)).toBeVisible();
+  reloaded.unmount();
+
+  // A subsequent reload in the same tab must not repeat the expired notice.
+  const secondReload = renderShell(["/login"]);
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(expiredMessage)).not.toBeInTheDocument();
+  secondReload.unmount();
+
+  // A new tab has empty sessionStorage even if another tab had been active.
+  expect(Object.keys(savedFlag).length).toBeGreaterThan(0);
+  sessionStorage.clear();
+  renderShell(["/dashboard"]);
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(expiredMessage)).not.toBeInTheDocument();
+});
+
+it("does not show the expired notice on reload after explicit sign-out or logging out everywhere", async () => {
+  const expiredMessage = "Your session has expired. Please sign in again.";
+
+  // Explicit sign-out + reload.
+  const signedIn = start();
+  await login();
+  expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Account menu for Fictional Agent" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
+  expect(await screen.findByText("You have signed out.")).toBeVisible();
+  signedIn.unmount();
+
+  server.use(
+    http.get(`${url}/v1/me`, () => HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 })),
+  );
+  const afterLogoutReload = renderShell(["/dashboard"]);
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(expiredMessage)).not.toBeInTheDocument();
+  afterLogoutReload.unmount();
+
+  // Logging out everywhere from this tab (refresh("logged_out")) + reload.
+  server.resetHandlers();
+  sessionStorage.clear();
+  const everywhereRuntime: RemoteRuntime = {
+    register: () => {},
+    load: async () => ({
+      routes: {
+        routes: [
+          {
+            path: "/dashboard",
+            lazy: async () => ({
+              Component: () => {
+                const { refresh } = useSessionActions();
+                return (
+                  <button onClick={() => void refresh("logged_out")}>Log out everywhere</button>
+                );
+              },
+            }),
+          },
+        ],
+        services: [],
+      },
+    }),
+  };
+  server.use(...createHandlers(url, undefined, undefined, undefined, { persistAuth: true }));
+  const everywhereView = renderShell(["/"], everywhereRuntime);
+  await login();
+  const everywhereButton = await screen.findByRole("button", { name: "Log out everywhere" });
+  server.use(
+    http.get(`${url}/v1/me`, () => HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 })),
+  );
+  fireEvent.click(everywhereButton);
+  expect(await screen.findByText("You have signed out.")).toBeVisible();
+  everywhereView.unmount();
+
+  renderShell(["/dashboard"], everywhereRuntime);
+  await screen.findByRole("heading", { name: "Sign in" });
+  expect(screen.queryByText(expiredMessage)).not.toBeInTheDocument();
 });

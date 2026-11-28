@@ -19,7 +19,7 @@ import {
   type PostV1NoticesApiArg,
 } from "./api/generated-api";
 import { activeFilters, CopyableId, LocalAdminTable } from "./AdminTable";
-import { ActionDialog, field } from "./forms";
+import { ActionDialog, field, toLocalDateInput } from "./forms";
 import { messages as m } from "./messages";
 import { useAdminDispatch } from "./store";
 
@@ -36,10 +36,7 @@ const fieldMessages = {
   sortOrder: m.sortError,
   severity: m.invalidField,
 };
-function localDate(value: string) {
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 23);
-}
+const localDate = (value: string) => toLocalDateInput(value, 23);
 function parseContent(data: FormData, banner: boolean) {
   const title = field(data, "title").trim();
   const body = field(data, "body").trim();

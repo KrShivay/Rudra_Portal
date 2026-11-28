@@ -10,7 +10,7 @@ export function createDatabase(config: Config) {
   const applicationName = `rd-${randomUUID()}`;
   const pool = postgres(config.DATABASE_URL, {
     max: config.DB_POOL_MAX,
-    connect_timeout: 2,
+    connect_timeout: config.DB_CONNECT_TIMEOUT_SECONDS,
     idle_timeout: 20,
     connection: {
       statement_timeout: config.DB_STATEMENT_TIMEOUT_MS,
@@ -21,7 +21,7 @@ export function createDatabase(config: Config) {
   // application pool can still be measured.
   const observer = postgres(config.DATABASE_URL, {
     max: 1,
-    connect_timeout: 2,
+    connect_timeout: config.DB_CONNECT_TIMEOUT_SECONDS,
     idle_timeout: 10,
     connection: { statement_timeout: 1000 },
   });

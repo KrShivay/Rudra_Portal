@@ -10,7 +10,7 @@ import {
   type QuotePgApiArg,
   type QuotePgApiResponse,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
 import {
   Alert,
   Button,
@@ -53,6 +53,7 @@ export function Collect({
   const [tpin, setTpin] = useState("");
   const [quote, setQuote] = useState<QuotePgApiResponse>();
   const [error, setError] = useState("");
+  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [lookup, lookupState] = useLookupPgBinMutation();
   const [requestQuote, quoting] = useQuotePgMutation();
   const [create, creating] = useCreatePgSessionMutation();
@@ -125,11 +126,18 @@ export function Collect({
         "idempotency-key": attempt.current.key,
       }).unwrap();
       setBin("");
+      setUnknownSubmission(false);
       attempt.current = undefined;
       if (result.redirectUrl) window.location.assign(hostedUrl(result.redirectUrl));
       else navigate(`/pg/return?id=${result.id}`);
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const code = (failure as { data?: { code?: string } } | undefined)?.data?.code;
+      if (isUnresolvedMoneyError(failure)) {
+        setUnknownSubmission(true);
+      } else {
+        if (code !== "TPIN_INVALID") setUnknownSubmission(false);
+        setError(describeApiError(failure).message);
+      }
     } finally {
       creating.reset();
     }
@@ -160,6 +168,7 @@ export function Collect({
                 avatar={<ServiceIcon name="card" />}
                 onChange={() => {
                   setError("");
+                  setUnknownSubmission(false);
                   setStep(0);
                 }}
                 changeDisabled={busy}
@@ -172,6 +181,7 @@ export function Collect({
                   detail={`Customer pays ${money(quote.amount)}`}
                   onChange={() => {
                     setError("");
+                    setUnknownSubmission(false);
                     setStep(1);
                   }}
                   changeDisabled={busy}
@@ -182,6 +192,7 @@ export function Collect({
         }
         onStepChange={(next) => {
           setError("");
+          setUnknownSubmission(false);
           setStep(next);
         }}
         busy={busy}
@@ -308,6 +319,20 @@ export function Collect({
                   inputProps={{ inputMode: "numeric", maxLength: 6 }}
                   onChange={(event) => setTpin(event.target.value)}
                 />
+                {unknownSubmission && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button component={Link} to="/pg?tab=today" size="small">
+                        Check Today
+                      </Button>
+                    }
+                  >
+                    The payment status is unknown and no payment ID was returned. Do not pay again —
+                    check Today or Reports before trying again, or retry the same request with a
+                    fresh TPIN.
+                  </Alert>
+                )}
                 {error && (
                   <Alert
                     severity="error"

@@ -14,7 +14,7 @@ export type Draft = {
   amount: string;
   planId?: string;
 };
-export type Feedback = Partial<Record<keyof Draft, string>>;
+type Feedback = Partial<Record<keyof Draft, string>>;
 
 export const kinds = { prepaid: "Prepaid", postpaid: "Postpaid", dth: "DTH" } satisfies Record<
   Kind,

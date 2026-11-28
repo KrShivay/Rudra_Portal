@@ -64,7 +64,7 @@ const panelStyles = `
     border: 1px solid transparent;
     border-radius: var(--rd-radius-md, 8px);
     font: inherit;
-    font-size: var(--rd-font-size-sm, 14px);
+    font-size: var(--rd-font-size-sm, 0.875rem);
     font-weight: var(--rd-font-weight-bold, 700);
     line-height: var(--rd-leading-relaxed, 1.75);
     text-align: center;

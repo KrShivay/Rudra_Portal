@@ -531,3 +531,61 @@ it("shows deposit limits and allowed modes without a repeated wallet balance", a
     "/reports?service=credit",
   );
 });
+
+it("shows unknown-status guidance on an unresolved credit submission and retries with the same key", async () => {
+  const keys: Array<string | null> = [];
+  let attempt = 0;
+  await open("/credit", undefined, [
+    http.post(url + "/requests", ({ request: outgoing }) => {
+      keys.push(outgoing.headers.get("Idempotency-Key"));
+      attempt++;
+      if (attempt === 1) return HttpResponse.error();
+      return HttpResponse.json(request, { status: 201 });
+    }),
+    http.get(url + "/requests/" + requestId, () => HttpResponse.json(request)),
+  ]);
+  await fillTransfer();
+  await review();
+  click("Submit request");
+
+  expect(
+    await main().findByText(/status is unknown.*Do not submit again.*Today or Reports/i),
+  ).toBeVisible();
+  click("Submit request");
+  await screen.findByRole("dialog", { name: "Request submitted" });
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
+  expect(screen.queryByText(/status is unknown/i)).toBeNull();
+});
+
+it("surfaces a status check alert when credit request status lookup fails and clears via Check status", async () => {
+  let statusCalls = 0;
+  await open("/credit", undefined, [
+    http.post(url + "/requests", () => HttpResponse.json(request, { status: 201 })),
+    http.get(url + "/requests/" + requestId, () => {
+      statusCalls++;
+      if (statusCalls === 1) return HttpResponse.error();
+      if (statusCalls === 2) return HttpResponse.json(request);
+      return HttpResponse.json({
+        ...request,
+        state: "success",
+        decidedAt: new Date().toISOString(),
+      });
+    }),
+  ]);
+  await fillTransfer();
+  await review();
+  click("Submit request");
+
+  const dialog = await screen.findByRole("dialog", { name: "Request submitted" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  expect(await screen.findByRole("dialog", { name: "Request approved" })).toBe(dialog);
+});

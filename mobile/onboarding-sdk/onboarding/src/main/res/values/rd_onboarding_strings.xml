@@ -167,6 +167,7 @@
     <string name="rd_step_changed">This application changed. Review the step and try again.</string>
     <string name="rd_reason_unknown">This item needs a correction. Contact support and share your application reference for help.</string>
     <string name="rd_application_reference">Application reference: %1$s</string>
+    <string name="rd_review_reference">Reference: %1$s</string>
     <string name="rd_reference_label">Application reference</string>
     <string name="rd_copy_reference">Copy reference</string>
     <string name="rd_open_settings">Open settings</string>
@@ -189,7 +190,12 @@
     <string name="rd_dob_select">Select date of birth</string>
     <string name="rd_ok">OK</string>
     <string name="rd_status_uploaded">Uploaded</string>
+    <string name="rd_status_accepted">Accepted</string>
+    <string name="rd_status_rejected">Rejected</string>
     <string name="rd_status_required">Required</string>
+    <string name="rd_reason_other">Correction requested. Review the details and resubmit.</string>
+    <string name="rd_support_contact">Support: %1$s</string>
+    <string name="rd_correction_field">Field: %1$s</string>
     <string name="rd_status_verified">Verified</string>
     <string name="rd_status_pending">Pending</string>
     <string name="rd_tap_to_view">Tap to view</string>

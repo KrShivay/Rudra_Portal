@@ -4,9 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
-import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
+import { ApiErrorToasts, ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
 import { PasswordRecoveryPage, PinRecoveryPage } from "../src/auth/recovery";
-import { ApiErrorToasts } from "../src/ApiErrorToasts";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
   const { useSyncExternalStore } = await import("react");
@@ -334,7 +333,8 @@ it("shows Retry-After and disables attempts while rate limited", async () => {
   fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "9000000001" } });
   fireEvent.change(screen.getByLabelText(/Security answer/), { target: { value: "3" } });
   fireEvent.click(screen.getByRole("button", { name: "Send OTP" }));
-  await expectSingleToast("Too many requests Try again in 45 s");
+  await expectSingleToast(/Too many requests Try again in 45 s/);
+  expect(screen.getByText("Ref: fictional-request")).toBeVisible();
   expect(screen.getByRole("button", { name: "Try again in 45 s" })).toBeDisabled();
 });
 it("uses the same generic OTP response for an unknown mobile", async () => {

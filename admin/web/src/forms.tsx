@@ -3,11 +3,31 @@ import { Alert, Button, Dialog, Stack, StatusBadge, Typography } from "@rd/ui";
 import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { describeError, messages as m } from "./messages";
 
-export const twoColumnGrid = {
+const twoColumnGrid = {
   display: "grid",
   gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(2, minmax(0, 1fr))" },
   gap: 2,
 };
+
+const istDateTime = new Intl.DateTimeFormat("en-IN", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Kolkata",
+});
+
+export const formatIstDateTime = (value: string) => istDateTime.format(new Date(value));
+
+export function toLocalDateInput(value: string, length: number) {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, length);
+}
+
+export function decodeBase64Blob(encoded: string, type: string) {
+  const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+  return new Blob([bytes], { type });
+}
 
 export const field = (data: FormData, name: string) => String(data.get(name) ?? "");
 

@@ -16,7 +16,7 @@ export interface AuthContext {
   requestId: string;
   ip: string;
 }
-export interface AuthAudit extends AuthContext {
+interface AuthAudit extends AuthContext {
   action: string;
   actorId?: string;
   meta?: Record<string, unknown>;

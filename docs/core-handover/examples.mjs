@@ -488,6 +488,7 @@ const reviewCatalogue = {
     { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },
     { code: "DOCUMENT_EXPIRED", label: "Document has expired" },
     { code: "INFORMATION_MISMATCH", label: "Submitted information does not match" },
+    { code: "OTHER", label: "Other (see remark)" },
   ],
 };
 const reviewFile = { ...kycFile, sizeBytes: Buffer.from(kycFile.contentBase64, "base64").length };
@@ -584,6 +585,12 @@ const seedReviews =
 const kycDocumentPath = { agentId, documentId: kycDocId };
 const kycPartnerRecordPath = { agentId, partnerAgentId: kycPartnerId };
 const kycPartnerDocumentPath = { ...kycPartnerRecordPath, documentId: kycDocId };
+const missingKycRecord = error(
+  404,
+  "KYC_RECORD_NOT_FOUND",
+  "KYC record not found",
+  "Call an external Core sandbox with an unknown agent UUID (the local simulator synthesizes records for any UUID).",
+);
 const missingKycDocument = error(
   404,
   "KYC_DOCUMENT_NOT_FOUND",
@@ -1106,6 +1113,8 @@ const onboardingDoc = {
   contentType: onboardingFile.contentType,
   sizeBytes: onboardingFile.sizeBytes,
   sha256: onboardingFile.sha256,
+  reviewStatus: "uploaded",
+  reasonCode: null,
 };
 const onboardTerms = { termsVersion: "2026-11", acceptedAt: now };
 const onboardAgreement = {
@@ -1228,6 +1237,10 @@ const onboardResendLimited = {
 };
 const onboardingExamples = {
   createOnboardingApplication: entry(createRequest({ ...applicant, clientRef }), {
+    200: outcome(
+      onboardingDraft,
+      "Replay the same body and `Idempotency-Key`; Core returns the saved draft.",
+    ),
     201: outcome(onboardingDraft, "Create using a fictional mobile with no draft."),
     409: onboardingStateConflict,
     422: onboardingInvalid,
@@ -1236,6 +1249,10 @@ const onboardingExamples = {
   createRekycApplication: entry(
     createRequest({ clientRef, sourceReviewId: reviewId, corrections: [onboardingCorrection] }),
     {
+      200: outcome(
+        { ...onboardingDraft, sourceReviewId: reviewId, corrections: [onboardingCorrection] },
+        "Replay the same body and `Idempotency-Key`; Core returns the saved correction draft.",
+      ),
       201: outcome(
         { ...onboardingDraft, sourceReviewId: reviewId, corrections: [onboardingCorrection] },
         "Use the latest final rejected review for this agent.",
@@ -2666,6 +2683,7 @@ export const examples = {
         kycRecord,
         "Read for any agent. The simulator seeds sections and five documents per agent, including one type clients have never seen.",
       ),
+      404: missingKycRecord,
       422: invalid("Send a malformed agent ID."),
     },
     "Core decides which sections, fields and document types exist and supplies their labels; clients render whatever comes back. Core masks sensitive values (Aadhaar shows the last four digits only, `masked: true`). The BFF never receives the full Aadhaar number, PID data or raw bank account numbers.",
@@ -2690,6 +2708,7 @@ export const examples = {
         "Seed with `POST /_sim/kyc/partners`, take a partner ID from the list, then read its record.",
       ),
       403: notManagedPartner,
+      404: missingKycRecord,
       422: invalid("Send a malformed partner ID."),
     },
     "Same shape as the agent's own record. Core answers `403 KYC_PARTNER_NOT_ALLOWED` when the partner is not managed by the calling agent.",

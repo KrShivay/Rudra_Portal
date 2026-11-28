@@ -51,6 +51,9 @@ internal data class StepState(
     val hostedOrigins: Set<String> = emptySet(),
     val pollsStatus: Boolean = false,
     val applicationRef: String? = null,
+    val reviewId: String? = null,
+    val support: SupportContact? = null,
+    val focusedField: String? = null,
 )
 
 internal sealed interface StepInput {

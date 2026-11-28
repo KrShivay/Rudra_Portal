@@ -16,7 +16,9 @@ import dev.rd.onboarding.flow.Correction
 import dev.rd.onboarding.flow.CorrectionSection
 import dev.rd.onboarding.flow.DOCUMENT_MAX_BYTES
 import dev.rd.onboarding.flow.Declarations
+import dev.rd.onboarding.flow.DocumentAcceptanceStatus
 import dev.rd.onboarding.flow.DocumentKind
+import dev.rd.onboarding.flow.DocumentReviewInfo
 import dev.rd.onboarding.flow.HostedAttempt
 import dev.rd.onboarding.flow.IfscLookup
 import dev.rd.onboarding.flow.LookupKind
@@ -28,6 +30,7 @@ import dev.rd.onboarding.flow.OtpChallenge
 import dev.rd.onboarding.flow.PanStatus
 import dev.rd.onboarding.flow.PersonalDetails
 import dev.rd.onboarding.flow.PincodeLookup
+import dev.rd.onboarding.flow.SupportContact
 import dev.rd.onboarding.flow.StepError
 import dev.rd.onboarding.flow.StepInput
 import dev.rd.onboarding.flow.StepState
@@ -56,6 +59,7 @@ internal class BffOnboardingRepository(
     private var hostedOrigins = emptySet<String>()
     private var sessionId: String? = null
     private var app: ApplicationDto? = null
+    private var reviewId: String? = null
     private var verifiedEmail: String? = null
     private var pendingEmail: String? = null
     private var emailChallengeId: String? = null
@@ -109,6 +113,7 @@ internal class BffOnboardingRepository(
         agentType = null
         sessionId = null
         app = null
+        reviewId = null
         verifiedEmail = null
         pendingEmail = null
         emailChallengeId = null
@@ -238,7 +243,9 @@ internal class BffOnboardingRepository(
             }
             AADHAAR_WALLET, ESIGN -> pollHosted(step)
             APPLICATION_RECEIVED, REKYC_RECEIVED -> {
-                when (http.get("v1/onboarding/application/status", StatusDto.serializer()).status) {
+                val status = http.get("v1/onboarding/application/status", StatusDto.serializer())
+                if (!status.reviewId.isNullOrBlank()) reviewId = status.reviewId
+                when (status.status) {
                     StatusValue.APPROVED -> StepUpdate.Finished(OnboardingResult.Completed)
                     StatusValue.REJECTED -> StepUpdate.Finished(OnboardingResult.Rejected)
                     else -> active(step)
@@ -686,6 +693,8 @@ internal class BffOnboardingRepository(
             hostedOrigins = hostedOrigins,
             pollsStatus = step == APPLICATION_RECEIVED || step == REKYC_RECEIVED,
             applicationRef = app?.applicationId,
+            reviewId = app?.reviewId ?: reviewId,
+            support = app?.support?.let { SupportContact(it.phone, it.email) },
         ),
         notice,
         noticeRequestId,
@@ -706,6 +715,14 @@ internal class BffOnboardingRepository(
                 BankOcr(it.documentId, it.status, it.fields?.let { f -> BankAccount(f.accountNumber, f.ifsc, f.holderName) })
             },
             documents = a.documents.associate { it.type to it.documentId },
+            documentStatuses = a.documents.associate {
+                val status = when (it.reviewStatus) {
+                    DocumentReviewStatus.ACCEPTED -> DocumentAcceptanceStatus.ACCEPTED
+                    DocumentReviewStatus.REJECTED -> DocumentAcceptanceStatus.REJECTED
+                    DocumentReviewStatus.UPLOADED -> DocumentAcceptanceStatus.UPLOADED
+                }
+                it.type to DocumentReviewInfo(status, it.reasonCode)
+            },
             aadhaarVerified = a.aadhaar != null,
             agreementConsent = a.agreementConsent != null && !termsReset,
         )

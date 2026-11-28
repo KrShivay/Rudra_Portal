@@ -91,7 +91,7 @@ const modeDescriptions = {
   neft: "Reaches in about 30 minutes",
 };
 
-export function FeeBreakdown({
+function FeeBreakdown({
   quote,
   expired,
   review,
@@ -197,7 +197,7 @@ export function Transfer({
             ),
             sx: {
               fontWeight: 700,
-              fontSize: { xs: 26, sm: 32 },
+              fontSize: { xs: "1.625rem", sm: "2rem" },
               fontVariantNumeric: "tabular-nums",
             },
           }}
@@ -259,7 +259,7 @@ export function Transfer({
                           px: 0.75,
                           bgcolor: "var(--rd-fx-brand-soft)",
                           color: "var(--rd-fx-brand-text)",
-                          fontSize: 11,
+                          fontSize: "0.6875rem",
                         }}
                       >
                         Recommended

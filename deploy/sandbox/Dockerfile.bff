@@ -1,0 +1,17 @@
+FROM node:22-slim AS builder
+WORKDIR /src
+RUN corepack enable && corepack prepare pnpm@11.13.1 --activate
+COPY . .
+RUN pnpm install --frozen-lockfile --filter @rd/bff... \
+  && pnpm --filter @rd/bff build \
+  && node deploy/scripts/package-bff.mjs /out bff
+
+FROM node:22-slim AS runtime
+RUN groupadd -r -g 10001 rudra \
+  && useradd -r -u 10001 -g rudra -s /usr/sbin/nologin rudra \
+  && touch /etc/rudra-test-auth \
+  && chmod 644 /etc/rudra-test-auth
+WORKDIR /app
+COPY --from=builder --chown=rudra:rudra /out /app
+USER rudra
+CMD ["node", "dist/server.js"]

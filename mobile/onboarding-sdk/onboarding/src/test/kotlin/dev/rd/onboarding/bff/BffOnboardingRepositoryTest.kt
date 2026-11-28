@@ -427,9 +427,13 @@ class BffOnboardingRepositoryTest {
         server.next()
         assertEquals("/v1/onboarding/application", server.next().path)
 
-        server.enqueueApp(esignApp(13, esignAttempt(CheckStatus.SUCCESS, signed = signed)).copy(status = ApplicationStatus.SUBMITTED, currentStep = ServerStep.SUBMITTED))
+        server.enqueueApp(
+            esignApp(13, esignAttempt(CheckStatus.SUCCESS, signed = signed))
+                .copy(status = ApplicationStatus.SUBMITTED, currentStep = ServerStep.SUBMITTED, reviewId = "kr_submit_123"),
+        )
         val received = repo.saveStep(ESIGN, StepInput.None, APPLICATION_RECEIVED).active()
         assertTrue(received.state.pollsStatus)
+        assertEquals("kr_submit_123", received.state.reviewId)
         val submit = server.next()
         assertEquals("/v1/onboarding/application/submit", submit.path)
         val body = json(submit)

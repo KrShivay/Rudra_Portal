@@ -8,6 +8,7 @@ import {
 } from "react";
 import { Box, Button, FormHelperText, Stack, Typography } from "@mui/material";
 import { cssVar } from "@rd/tokens";
+import { digitsOnly } from "./AadhaarField";
 
 type DigitInputProps = {
   label: string;
@@ -21,7 +22,6 @@ type DigitInputProps = {
 };
 
 const length = 6;
-const digitsOnly = (value: string) => value.replace(/[^0-9]/g, "");
 
 function DigitInput({
   label,
@@ -111,7 +111,7 @@ function DigitInput({
                   outlineOffset: -1,
                   boxShadow: active ? cssVar("fx-ring") : undefined,
                   bgcolor: cssVar(selected ? "fx-brand-soft" : "fx-surface"),
-                  fontSize: transaction ? 24 : 18,
+                  fontSize: transaction ? "1.5rem" : "1.125rem",
                 })}
               >
                 {value[index] && (masked ? "•" : value[index])}

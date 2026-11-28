@@ -22,6 +22,18 @@ const injectedRtkApi = api.injectEndpoints({
     getV1KycOfficers: build.query<GetV1KycOfficersApiResponse, GetV1KycOfficersApiArg>({
       query: () => ({ url: `/v1/kyc/officers` }),
     }),
+    getV1KycOpen: build.query<GetV1KycOpenApiResponse, GetV1KycOpenApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/kyc/open`,
+        params: {
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+          sort: queryArg.sort,
+          officerId: queryArg.officerId,
+          unassigned: queryArg.unassigned,
+        },
+      }),
+    }),
     patchV1KycProfile: build.mutation<PatchV1KycProfileApiResponse, PatchV1KycProfileApiArg>({
       query: (queryArg) => ({
         url: `/v1/kyc/profile`,
@@ -55,6 +67,7 @@ const injectedRtkApi = api.injectEndpoints({
           limit: queryArg.limit,
           sort: queryArg.sort,
           reference: queryArg.reference,
+          agentMobile: queryArg.agentMobile,
           actionable: queryArg.actionable,
         },
       }),
@@ -207,6 +220,38 @@ export type GetV1KycOfficersApiResponse = /** status 200 Default Response */ {
   name: string;
 }[];
 export type GetV1KycOfficersApiArg = void;
+export type GetV1KycOpenApiResponse = /** status 200 Default Response */ {
+  /** True when an exact reference search matched a case assigned to another officer */
+  assignedElsewhere?: boolean;
+  items: {
+    agentId: string;
+    agentMobile: string;
+    agentName: string;
+    decidedAt: string | null;
+    documentCount: number;
+    officer: {
+      id: string;
+      name: string;
+    } | null;
+    reasonCodes: string[];
+    reviewId: string;
+    status: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
+    submittedAt: string;
+    version: number;
+  }[];
+  nextCursor: string | null;
+  /** More Core review pages remain in the current scan */
+  syncPending: boolean;
+};
+export type GetV1KycOpenApiArg = {
+  cursor?: string;
+  limit?: number;
+  sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
+  /** Filter by assigned KYC officer */
+  officerId?: string;
+  /** true lists unassigned open cases only */
+  unassigned?: "true" | "false";
+};
 export type PatchV1KycProfileApiResponse = /** status 200 Default Response */ {
   agentId: string;
   agentMobile: string;
@@ -249,8 +294,17 @@ export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response 
   documents: {
     contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
     documentId: string;
+    field?: string | null;
     label: string;
-    reasonCode: string | null;
+    reasonCode:
+      | (
+          | "DOCUMENT_UNREADABLE"
+          | "KYC_DOCUMENT_MISMATCH"
+          | "DOCUMENT_EXPIRED"
+          | "INFORMATION_MISMATCH"
+          | "OTHER"
+        )
+      | null;
     sizeBytes: number;
     status: "pending" | "approved" | "rejected";
     type: string;
@@ -265,7 +319,12 @@ export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response 
     shopName: string;
   };
   reasons: {
-    code: string;
+    code:
+      | "DOCUMENT_UNREADABLE"
+      | "KYC_DOCUMENT_MISMATCH"
+      | "DOCUMENT_EXPIRED"
+      | "INFORMATION_MISMATCH"
+      | "OTHER";
     label: string;
   }[];
   reviewId: string;
@@ -284,6 +343,8 @@ export type GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
   documentId: string;
 };
 export type GetV1KycQueueApiResponse = /** status 200 Default Response */ {
+  /** True when an exact reference search matched a case assigned to another officer */
+  assignedElsewhere?: boolean;
   items: {
     agentId: string;
     agentMobile: string;
@@ -310,6 +371,8 @@ export type GetV1KycQueueApiArg = {
   sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
   /** Case reference, exact or prefix */
   reference?: string;
+  /** Exact 10-digit agent mobile number */
+  agentMobile?: string;
   /** true lists open cases only; false also lists the officer's decided cases */
   actionable?: "true" | "false";
 };
@@ -326,12 +389,19 @@ export type GetV1KycQueueCountsApiResponse = /** status 200 Default Response */ 
 export type GetV1KycQueueCountsApiArg = void;
 export type GetV1KycReasonsApiResponse = /** status 200 Default Response */ {
   items: {
-    code: string;
+    code:
+      | "DOCUMENT_UNREADABLE"
+      | "KYC_DOCUMENT_MISMATCH"
+      | "DOCUMENT_EXPIRED"
+      | "INFORMATION_MISMATCH"
+      | "OTHER";
     label: string;
   }[];
 };
 export type GetV1KycReasonsApiArg = void;
 export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
+  /** True when an exact reference search matched a case assigned to another officer */
+  assignedElsewhere?: boolean;
   items: {
     agentId: string;
     agentMobile: string;
@@ -413,12 +483,27 @@ export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Respon
         }
       | {
           documentId: string;
+          field?: string;
           outcome: "rejected";
-          reasonCode: string;
+          reasonCode:
+            | "DOCUMENT_UNREADABLE"
+            | "KYC_DOCUMENT_MISMATCH"
+            | "DOCUMENT_EXPIRED"
+            | "INFORMATION_MISMATCH"
+            | "OTHER";
         }
     )[];
+    field?: string | null;
     outcome: "approved" | "rejected";
-    reasonCode: string | null;
+    reasonCode:
+      | (
+          | "DOCUMENT_UNREADABLE"
+          | "KYC_DOCUMENT_MISMATCH"
+          | "DOCUMENT_EXPIRED"
+          | "INFORMATION_MISMATCH"
+          | "OTHER"
+        )
+      | null;
     remark: string;
     version: number;
   }[];
@@ -426,8 +511,17 @@ export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Respon
   documents: {
     contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
     documentId: string;
+    field?: string | null;
     label: string;
-    reasonCode: string | null;
+    reasonCode:
+      | (
+          | "DOCUMENT_UNREADABLE"
+          | "KYC_DOCUMENT_MISMATCH"
+          | "DOCUMENT_EXPIRED"
+          | "INFORMATION_MISMATCH"
+          | "OTHER"
+        )
+      | null;
     sizeBytes: number;
     status: "pending" | "approved" | "rejected";
     type: string;
@@ -467,13 +561,25 @@ export type PostV1KycReviewsByReviewIdDecisionApiArg = {
         }
       | {
           documentId: string;
+          field?: string;
           outcome: "rejected";
-          reasonCode: string;
+          reasonCode:
+            | "DOCUMENT_UNREADABLE"
+            | "KYC_DOCUMENT_MISMATCH"
+            | "DOCUMENT_EXPIRED"
+            | "INFORMATION_MISMATCH"
+            | "OTHER";
         }
     )[];
     expectedVersion: number;
+    field?: string;
     outcome: "approved" | "rejected";
-    reasonCode?: string;
+    reasonCode?:
+      | "DOCUMENT_UNREADABLE"
+      | "KYC_DOCUMENT_MISMATCH"
+      | "DOCUMENT_EXPIRED"
+      | "INFORMATION_MISMATCH"
+      | "OTHER";
     remark: string;
   };
 };
@@ -488,8 +594,17 @@ export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
     document: {
       contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
       documentId: string;
+      field?: string | null;
       label: string;
-      reasonCode: string | null;
+      reasonCode:
+        | (
+            | "DOCUMENT_UNREADABLE"
+            | "KYC_DOCUMENT_MISMATCH"
+            | "DOCUMENT_EXPIRED"
+            | "INFORMATION_MISMATCH"
+            | "OTHER"
+          )
+        | null;
       sizeBytes: number;
       status: "pending" | "approved" | "rejected";
       type: string;

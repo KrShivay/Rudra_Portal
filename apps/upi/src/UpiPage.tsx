@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import {
   useGetUpiCollectionQuery,
   useGetUpiLimitsQuery,
@@ -44,13 +44,20 @@ function Upi() {
   const [params, setParams] = useSearchParams();
   const tab = tabs.find(({ id }) => id === params.get("tab"))?.id ?? "withdraw";
   const collectionId = tab === "history" ? params.get("id") : null;
+  const period = params.get("period");
+  const redirectToReports =
+    params.get("tab") === "reports" ||
+    (tab === "history" &&
+      !collectionId &&
+      ((period !== null && period !== "today") || params.has("from") || params.has("to")));
   const collection = useGetUpiCollectionQuery(
     { id: collectionId ?? "" },
-    { skip: !collectionId, refetchOnMountOrArgChange: true },
+    { skip: !collectionId || redirectToReports, refetchOnMountOrArgChange: true },
   );
   const panelId = useId();
   const [active, setActive] = useState<Collection>();
   const limits = useGetUpiLimitsQuery(undefined, {
+    skip: redirectToReports,
     refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
   });
@@ -58,8 +65,17 @@ function Upi() {
   const today = istToday();
   const recent = useListUpiCollectionsQuery(
     { from: today, to: today, limit: 10 },
-    { refetchOnMountOrArgChange: true },
+    { skip: redirectToReports, refetchOnMountOrArgChange: true },
   );
+
+  if (redirectToReports) {
+    const target = new URLSearchParams({ service: "upi" });
+    for (const key of ["period", "from", "to"] as const) {
+      const value = params.get(key);
+      if (value) target.set(key, value);
+    }
+    return <Navigate to={`/reports?${target}`} replace />;
+  }
   const activity = {
     href: "/upi?tab=history",
     items: recent.currentData?.items.map(({ id, amount, createdAt, status }) => ({
@@ -84,6 +100,9 @@ function Upi() {
   function selectTab(next: TabId) {
     const updated = new URLSearchParams(params);
     updated.delete("id");
+    updated.delete("period");
+    updated.delete("from");
+    updated.delete("to");
     if (next === "withdraw") updated.delete("tab");
     else updated.set("tab", next);
     setParams(updated);

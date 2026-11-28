@@ -46,6 +46,7 @@ afterAll(async () => {
 const guards: [InjectOptions["method"], string, Role, Grants?][] = [
   ["GET", "/kyc/queue", "kyc_manager"],
   ["GET", "/kyc/queue/counts", "kyc_manager"],
+  ["GET", "/kyc/open", "kyc_officer"],
   ["GET", "/kyc/dashboard", "kyc_officer"],
   ["GET", "/kyc/officers", "kyc_officer"],
   ["GET", "/kyc/reasons", "support", ["kyc_crm_agent"]],

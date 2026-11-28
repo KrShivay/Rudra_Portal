@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { http, HttpResponse, type RequestHandler } from "msw";
@@ -165,12 +165,67 @@ it("shows only received credits to an agent who is not a distributor", async () 
   expect(screen.queryByText(/Send wallet credit/)).toBeNull();
 });
 
-it("retains the applied IST report dates while switching between Today and Reports", async () => {
+it("shows only Today transfers with an All reports link and no Reports toggle", async () => {
   await open();
-  fireEvent.click(await screen.findByRole("button", { name: "Reports" }));
-  fill("From date (IST)", "2026-10-01");
-  fill("To date (IST)", "2026-10-02");
-  fireEvent.click(button("Apply dates"));
-  expect(await screen.findByText("No transfers for this period")).toBeVisible();
-  expect(screen.getByLabelText("From date (IST)")).toHaveValue("2026-10-01");
+  const link = await screen.findByRole("link", { name: "All reports" });
+  expect(link).toHaveAttribute("href", "/reports?service=network");
+  expect(screen.queryByRole("button", { name: "Reports" })).toBeNull();
+  expect(screen.queryByLabelText("From date (IST)")).toBeNull();
+});
+
+it("surfaces a polling failure alert on a pending network transfer and recovers via Check status", async () => {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const pending = {
+    id,
+    kind: "inter_network" as const,
+    direction: "sent" as const,
+    counterparty: { id: "agent-other", name: "Other Agent", mobile: "9000000070" },
+    amount: 9_902,
+    fee: 200,
+    total: 10_102,
+    remarks: null,
+    status: "pending" as const,
+    reason: null,
+    createdAt,
+    completedAt: null,
+  };
+  let calls = 0;
+  await open("/network?tab=inter_network", [
+    http.post(`${apiUrl}/v1/network/transfers`, () => HttpResponse.json(pending, { status: 201 })),
+    http.get(`${apiUrl}/v1/network/transfers/${id}`, () => {
+      calls++;
+      if (calls === 1) return HttpResponse.error();
+      if (calls === 2) return HttpResponse.json(pending);
+      return HttpResponse.json({
+        ...pending,
+        status: "success",
+        completedAt: createdAt,
+      });
+    }),
+  ]);
+  await screen.findByLabelText("Agent ID or mobile", { exact: false });
+  fill("Agent ID or mobile", "9000000070");
+  fireEvent.click(button("Next"));
+  await screen.findByLabelText("Amount (₹)");
+  fill("Amount (₹)", "99.02");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Service fee");
+  fill("TPIN", "135790");
+  fireEvent.click(button("Confirm transfer"));
+
+  const dialog = await screen.findByRole("dialog", { name: "Inter-network transfer" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible(),
+  );
 });

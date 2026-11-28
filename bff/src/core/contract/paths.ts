@@ -827,7 +827,12 @@ export const coreOperations = {
     path: "/v1/agents/:agentId/kyc/record",
     summary: "Read the agent's captured onboarding data (labelled sections) and document list",
     params: agentParamsSchema,
-    responses: { 200: agentKycRecordSchema, 422: coreProblemSchema, 503: coreProblemSchema },
+    responses: {
+      200: agentKycRecordSchema,
+      404: coreProblemSchema,
+      422: coreProblemSchema,
+      503: coreProblemSchema,
+    },
   },
   getAgentKycDocument: {
     method: "GET",
@@ -849,6 +854,7 @@ export const coreOperations = {
     responses: {
       200: agentKycRecordSchema,
       403: coreProblemSchema,
+      404: coreProblemSchema,
       422: coreProblemSchema,
       503: coreProblemSchema,
     },

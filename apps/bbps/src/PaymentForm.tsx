@@ -10,8 +10,9 @@ import {
   type createApiStore,
 } from "@rd/api-client";
 import { InvoiceDialog } from "@rd/history";
-import { isInlineApiError, useMoneyForm } from "@rd/platform";
+import { isInlineApiError, isUnresolvedMoneyError, useMoneyForm } from "@rd/platform";
 import {
+  Alert,
   formColumnSx,
   amountInWords,
   Box,
@@ -100,6 +101,7 @@ export function PaymentForm({ active }: { active: boolean }) {
   const [bill, setBill] = useState<Bill>();
   const [quoteNotice, setQuoteNotice] = useState<string>();
   const [review, setReview] = useState<Payment>();
+  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
   const [fetchBill, fetching] = useFetchBbpsBillMutation();
@@ -112,9 +114,14 @@ export function PaymentForm({ active }: { active: boolean }) {
   const money = useMoneyForm<Payment>(async (args) => {
     lastFailure.current = undefined;
     try {
-      return await dispatch(createTransaction(args));
+      const view = await dispatch(createTransaction(args));
+      setUnknownSubmission(false);
+      return view;
     } catch (error) {
       lastFailure.current = { error, handled: false };
+      const code = (error as { data?: { code?: string } } | undefined)?.data?.code;
+      if (isUnresolvedMoneyError(error)) setUnknownSubmission(true);
+      else if (code !== "TPIN_INVALID") setUnknownSubmission(false);
       throw error;
     }
   });
@@ -122,9 +129,12 @@ export function PaymentForm({ active }: { active: boolean }) {
 
   const id = money.result?.id;
   const transaction = api.endpoints.getTransaction;
-  const { currentData } = transaction.useQueryState({ id: id ?? "" }, { skip: !id });
+  const { currentData, isError, isFetching } = transaction.useQueryState(
+    { id: id ?? "" },
+    { skip: !id },
+  );
   const result = currentData ?? money.result;
-  transaction.useQuerySubscription(
+  const { refetch } = transaction.useQuerySubscription(
     { id: id ?? "" },
     {
       skip: !id,
@@ -181,6 +191,7 @@ export function PaymentForm({ active }: { active: boolean }) {
 
   function newTransaction() {
     lastFailure.current = undefined;
+    setUnknownSubmission(false);
     resetMoney();
     reset(emptyValues);
     setBill(undefined);
@@ -207,6 +218,7 @@ export function PaymentForm({ active }: { active: boolean }) {
   function changeStep(next: number) {
     if (step === 3 && next < 3) {
       lastFailure.current = undefined;
+      setUnknownSubmission(false);
       resetMoney();
     }
     setStep(next);
@@ -651,6 +663,13 @@ export function PaymentForm({ active }: { active: boolean }) {
                   content: (
                     <>
                       {review && <PaymentBreakdown amount={review.amount} />}
+                      {!hasResult && unknownSubmission && (
+                        <Alert severity="warning">
+                          The bill payment status is unknown and no transaction ID was returned. Do
+                          not pay again — check Today or Reports before trying again, or retry the
+                          same payment with a fresh TPIN.
+                        </Alert>
+                      )}
                       {customReviewAction && (
                         <Button
                           variant="contained"
@@ -695,6 +714,11 @@ export function PaymentForm({ active }: { active: boolean }) {
                   result?.partnerRef ? { label: "BBPS ref", value: result.partnerRef } : undefined
                 }
                 message={message}
+                statusCheck={
+                  status === "pending" && result
+                    ? { failed: isError, checking: isFetching, onCheck: () => void refetch() }
+                    : undefined
+                }
                 onInvoice={result?.state === "success" ? () => setReceiptId(result.id) : undefined}
                 onNew={newTransaction}
                 onClose={() => setDismissed(true)}

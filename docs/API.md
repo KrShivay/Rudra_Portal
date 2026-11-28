@@ -5,8 +5,8 @@ The project has three HTTP APIs. Each one has an OpenAPI 3 contract in `contract
 | API             | Who calls it                                                                                              | Contract                                                                                         | Code                                    | Local port (dev) |
 | --------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- | ---------------- |
 | Agent BFF       | Agent portal (browser) and the Android onboarding SDK                                                     | [contracts/bff-api/openapi.json](../contracts/bff-api/openapi.json) (177 operations)             | `bff/src`                               | 3001             |
-| Back-office API | Back-office web and KYC web                                                                               | [contracts/admin-api/openapi.json](../contracts/admin-api/openapi.json) (67 operations)          | `admin/api/src`                         | 3301             |
-| Core API        | The BFF and the back-office API call it. Java Core implements it; the Core simulator stands in until then | [contracts/core-api/openapi.json](../contracts/core-api/openapi.json) (126 operations, draft.23) | `bff/src/core` (contract and simulator) | 3201 (simulator) |
+| Back-office API | Back-office web and KYC web                                                                               | [contracts/admin-api/openapi.json](../contracts/admin-api/openapi.json) (68 operations)          | `admin/api/src`                         | 3301             |
+| Core API        | The BFF and the back-office API call it. Java Core implements it; the Core simulator stands in until then | [contracts/core-api/openapi.json](../contracts/core-api/openapi.json) (126 operations, draft.25) | `bff/src/core` (contract and simulator) | 3201 (simulator) |
 
 ## Keeping contracts in sync
 
@@ -349,6 +349,8 @@ Password and PIN recovery use `/v1/recovery/password` and `/v1/recovery/pin` (OT
 | GET    | `/v1/reports`        | List report   |
 | GET    | `/v1/reports/export` | Export report |
 
+One report covers every service: `service` is one of `recharge`, `bbps`, `bc`, `settlement`, `aeps`, `upi`, `pg`, `insurance` (LIC payments), `cms`, `network` or `credit`. Common query parameters: `from` and `to` (IST days, up to 31 days), `state`, `search` (transaction ID, partner reference, bill number or UTR), `sort` and `direction`, `cursor` and `limit`. Service-specific filters are `kind` (recharge, AePS), `category` (BBPS), `mode` (credit), `transferDirection` (network) and `cardType`/`cardNetwork` (PG). The list response returns the filters that apply to the chosen service, so the page renders them from the response. A service the agent is not enabled for returns `403 SERVICE_NOT_ENABLED`. Export returns CSV with up to 5,000 rows. Each service page keeps only its Today list; date-range reports are on this one page.
+
 #### settlement
 
 | Method | Path                           | Purpose                   |
@@ -515,6 +517,7 @@ Roles are exact: `admin` does not get the other roles' routes automatically. `PO
 | POST   | `/v1/kyc/crm/agents`                                        |
 | GET    | `/v1/kyc/dashboard`                                         |
 | GET    | `/v1/kyc/officers`                                          |
+| GET    | `/v1/kyc/open`                                              |
 | PATCH  | `/v1/kyc/profile`                                           |
 | POST   | `/v1/kyc/profile/lookup`                                    |
 | GET    | `/v1/kyc/profile/reviews/{reviewId}/documents/{documentId}` |

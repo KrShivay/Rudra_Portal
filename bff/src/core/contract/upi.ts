@@ -11,7 +11,7 @@ import {
 const paise = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const timestamp = z.iso.datetime({ offset: false });
 
-export const upiMobileSchema = z.string().regex(/^[6-9][0-9]{9}$/);
+const upiMobileSchema = z.string().regex(/^[6-9][0-9]{9}$/);
 export const upiLimitsSchema = z.object({
   minAmount: paise.positive(),
   maxAmount: paise.positive(),
@@ -53,7 +53,7 @@ export const createUpiCollectionSchema = z.strictObject({
   consent: z.literal(true),
 });
 
-export const upiCollectionStatuses = [
+const upiCollectionStatuses = [
   "pending",
   "success",
   "failed",
@@ -65,12 +65,7 @@ export const upiCollectionStatuses = [
   "late_credited",
 ] as const;
 export const upiCollectionStatusSchema = z.enum(upiCollectionStatuses);
-export const upiReasonCodes = [
-  "PAYMENT_DECLINED",
-  "CANCELLED",
-  "QR_EXPIRED",
-  "LATE_PAYMENT",
-] as const;
+const upiReasonCodes = ["PAYMENT_DECLINED", "CANCELLED", "QR_EXPIRED", "LATE_PAYMENT"] as const;
 export const upiCollectionSchema = z.object({
   id: z.uuid(),
   clientRef: z.uuid(),
@@ -117,4 +112,3 @@ export type UpiCollection = z.infer<typeof upiCollectionSchema>;
 export type UpiCollectionQuery = z.input<typeof upiCollectionQuerySchema>;
 export type UpiCollectionListQuery = z.output<typeof upiCollectionQuerySchema>;
 export type UpiCollectionPage = z.infer<typeof upiCollectionPageSchema>;
-export type UpiCollectionStatus = z.infer<typeof upiCollectionStatusSchema>;

@@ -252,6 +252,11 @@ export function AddAccount({
           result={result}
           kind="Verification"
           amount={quote.total}
+          statusCheck={{
+            failed: payment.isError,
+            checking: payment.isFetching,
+            onCheck: () => void payment.refetch(),
+          }}
           onClose={verified ? onCancel : () => setDismissed(true)}
           actions={
             verified

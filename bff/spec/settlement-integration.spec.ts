@@ -86,8 +86,17 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
   let accountId: string;
 
   beforeAll(async () => {
-    pg = await new PostgreSqlContainer("postgres:16").start();
-    cache = await new GenericContainer("redis:7").withExposedPorts(6379).start();
+    await Promise.all([
+      new PostgreSqlContainer("postgres:16").start().then((c) => {
+        pg = c;
+      }),
+      new GenericContainer("redis:7")
+        .withExposedPorts(6379)
+        .start()
+        .then((c) => {
+          cache = c;
+        }),
+    ]);
     config.DATABASE_URL = pg.getConnectionUri();
     config.REDIS_URL = `redis://${cache.getHost()}:${cache.getMappedPort(6379)}`;
     config.MONEY_AGENT_LIMIT = 100;
@@ -169,7 +178,7 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
     cookie = `__Host-sid=${(await sessions.create(agentId, "active")).id}`;
     otherCookie = `__Host-sid=${(await sessions.create(otherId, "active")).id}`;
     app = await buildApp(config, { database, redis, core });
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     await app?.close();
@@ -504,6 +513,12 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
       ]),
     );
     expect(
+      (await get(`/v1/reports?service=settlement&from=${day}&to=${day}`, otherCookie)).json(),
+    ).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
+    await owner.db
+      .insert(entitlements)
+      .values({ agentId: otherId, serviceCode: "settlement", enabled: true });
+    expect(
       (await get(`/v1/reports?service=settlement&from=${day}&to=${day}`, otherCookie)).json().items,
     ).toEqual([]);
     const stored = await owner.db.execute(
@@ -516,7 +531,8 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
   it("allows a max-size NEFT plus charges and leaves the daily cap to Core", async () => {
     await owner.db
       .insert(entitlements)
-      .values({ agentId: otherId, serviceCode: "settlement", enabled: true });
+      .values({ agentId: otherId, serviceCode: "settlement", enabled: true })
+      .onConflictDoNothing();
     const added = await add("223456789012", otherCookie);
     expect(added.statusCode).toBe(201);
     await backdate(otherId);

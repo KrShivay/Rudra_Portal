@@ -1,11 +1,16 @@
-import { expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
+import { useStore } from "react-redux";
 import { apiUrl, open } from "./harness";
-import { subscribeApiErrors, type GetHomeApiResponse } from "@rd/api-client";
+import { api, subscribeApiErrors, type GetHomeApiResponse } from "@rd/api-client";
 import { istRange } from "@rd/history";
 import { Component } from "../src/DashboardPage";
 import { Component as Profile } from "../src/ProfilePage";
+
+afterEach(() => {
+  localStorage.clear();
+});
 
 it("shows the available wallet balance, services, notices and the last five transactions", async () => {
   await open(Component, { auth: "settlement-not-enabled" });
@@ -316,10 +321,11 @@ it("uses the displayed service shortcut and ignores inputs and open dialogs", as
   dialog.setAttribute("role", "dialog");
   document.body.append(input);
   try {
+    await screen.findByRole("group", { name: "Most used" });
     const recharge = await screen.findByRole("button", { name: "Recharge" });
     expect(recharge).toHaveAttribute("aria-keyshortcuts", "1");
     fireEvent.keyDown(input, { key: "1" });
-    fireEvent.keyDown(document.body, { key: "4" });
+    fireEvent.keyDown(document.body, { key: "5" });
     document.body.append(dialog);
     fireEvent.keyDown(document.body, { key: "1" });
     expect(router.state.location.pathname).toBe("/");
@@ -528,4 +534,332 @@ it("shows an incident status note on tiles when degraded or down and omits it wh
   expect(recharge).toHaveAccessibleDescription("Slow bank response");
   expect(screen.getByText("Slow bank response")).toBeVisible();
   expect(screen.queryByText("All systems go")).toBeNull();
+});
+
+it("pins favourites in pinned order, orders most-used below, updates shortcuts, and filters unentitled tiles", async () => {
+  localStorage.setItem(
+    "rd-service-favourites:00000000-0000-4000-8000-000000000001",
+    JSON.stringify(["not-in-tiles", "pg"]),
+  );
+  localStorage.setItem("rd-service-favourites:other-agent", JSON.stringify(["cms"]));
+  const { router } = await open(Component, {
+    handlers: [
+      http.get(`${apiUrl}/v1/home`, () =>
+        HttpResponse.json<GetHomeApiResponse>({
+          tiles: [
+            {
+              code: "recharge",
+              titleKey: "services.recharge",
+              icon: "smartphone",
+              route: "/recharge",
+              remote: "recharge",
+              available: true,
+              incident: null,
+            },
+            {
+              code: "bbps",
+              titleKey: "services.bbps",
+              icon: "receipt",
+              route: "/bbps",
+              remote: "bbps",
+              available: true,
+              incident: null,
+            },
+            {
+              code: "bc",
+              titleKey: "services.bc",
+              icon: "bank",
+              route: "/dmt",
+              remote: "dmt",
+              available: true,
+              incident: null,
+            },
+            {
+              code: "pg",
+              titleKey: "services.pg",
+              icon: "card",
+              route: "/pg",
+              remote: "pg",
+              available: true,
+              incident: null,
+            },
+          ],
+          banners: [],
+          notices: [],
+          recentTransactions: [],
+        }),
+      ),
+      http.get(`${apiUrl}/v1/dashboard/summary`, () =>
+        HttpResponse.json({
+          asOf: "2026-11-28T06:00:00Z",
+          today: {
+            volume: 0,
+            count: 0,
+            success: 0,
+            pending: 0,
+            failed: 0,
+            reversed: 0,
+            successRate: null,
+          },
+          yesterday: { volume: 0, count: 0 },
+          last7Days: Array.from({ length: 7 }, (_, index) => ({
+            date: `2026-11-2${index + 1}`,
+            volume: 0,
+            count: 0,
+            success: 0,
+            failed: 0,
+          })),
+          serviceMix: [
+            { service: "settlement", volume: 1000, count: 99 },
+            { service: "bc", volume: 500, count: 12 },
+            { service: "recharge", volume: 200, count: 4 },
+          ],
+          todayReview: [],
+        }),
+      ),
+    ],
+  });
+
+  const launcher = within(screen.getByRole("region", { name: "Start a transaction" }));
+  const favGroup = await launcher.findByRole("group", { name: "Favourites" });
+  expect(
+    within(favGroup)
+      .getAllByRole("button")
+      .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Card payments"]);
+  expect(launcher.queryByRole("button", { name: "Settlement" })).toBeNull();
+  expect(launcher.queryByRole("button", { name: "Cash collection" })).toBeNull();
+
+  const mostUsedGroup = launcher.getByRole("group", { name: "Most used" });
+  expect(
+    within(mostUsedGroup)
+      .getAllByRole("button")
+      .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Money transfer", "Recharge"]);
+
+  const moreGroup = launcher.getByRole("group", { name: "More services" });
+  expect(within(moreGroup).getByRole("button", { name: "Bill payments" })).toBeVisible();
+
+  const bbpsStar = within(
+    within(moreGroup).getByRole("button", { name: "Bill payments" }).parentElement!,
+  ).getByRole("button", { name: "Add to favourites" });
+  expect(bbpsStar).toHaveAttribute("aria-pressed", "false");
+  expect(bbpsStar.tabIndex).not.toBe(-1);
+  fireEvent.click(bbpsStar);
+
+  expect(
+    within(launcher.getByRole("group", { name: "Favourites" }))
+      .getAllByRole("button")
+      .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
+      .map((button) => button.getAttribute("aria-label")),
+  ).toEqual(["Card payments", "Bill payments"]);
+  expect(JSON.parse(localStorage.getItem("rd-service-favourites:other-agent")!)).toEqual(["cms"]);
+
+  expect(launcher.getByRole("button", { name: "Card payments" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "1",
+  );
+  fireEvent.keyDown(document.body, { key: "1" });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/pg"));
+});
+
+it("keeps catalogue order without Favourites or Most used headers when empty", async () => {
+  await open(Component, { home: "empty" });
+  const launcher = within(await screen.findByRole("region", { name: "Start a transaction" }));
+  await launcher.findByRole("button", { name: "Recharge" });
+  expect(launcher.queryByRole("group", { name: "Favourites" })).toBeNull();
+  expect(launcher.queryByRole("group", { name: "Most used" })).toBeNull();
+});
+
+const launcherTiles: GetHomeApiResponse["tiles"] = [
+  {
+    code: "recharge",
+    titleKey: "services.recharge",
+    icon: "smartphone",
+    route: "/recharge",
+    remote: "recharge",
+    available: true,
+    incident: null,
+  },
+  {
+    code: "bbps",
+    titleKey: "services.bbps",
+    icon: "receipt",
+    route: "/bbps",
+    remote: "bbps",
+    available: true,
+    incident: null,
+  },
+  {
+    code: "bc",
+    titleKey: "services.bc",
+    icon: "bank",
+    route: "/dmt",
+    remote: "dmt",
+    available: true,
+    incident: null,
+  },
+  {
+    code: "pg",
+    titleKey: "services.pg",
+    icon: "card",
+    route: "/pg",
+    remote: "pg",
+    available: true,
+    incident: null,
+  },
+];
+
+const summaryBody = (serviceMix: Array<{ service: string; volume: number; count: number }>) => ({
+  asOf: "2026-11-28T06:00:00Z",
+  today: {
+    volume: 0,
+    count: 0,
+    success: 0,
+    pending: 0,
+    failed: 0,
+    reversed: 0,
+    successRate: null,
+  },
+  yesterday: { volume: 0, count: 0 },
+  last7Days: Array.from({ length: 7 }, (_, index) => ({
+    date: `2026-11-2${index + 1}`,
+    volume: 0,
+    count: 0,
+    success: 0,
+    failed: 0,
+  })),
+  serviceMix,
+  todayReview: [],
+});
+
+const serviceLabels = (container: HTMLElement) =>
+  within(container)
+    .getAllByRole("button")
+    .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
+    .map((button) => button.getAttribute("aria-label"));
+
+it("orders by favourites while summary loads, applies most-used once on settle, and ignores background refetches", async () => {
+  localStorage.setItem(
+    "rd-service-favourites:00000000-0000-4000-8000-000000000001",
+    JSON.stringify(["pg"]),
+  );
+  let resolveFirst!: () => void;
+  const firstPending = new Promise<void>((resolve) => {
+    resolveFirst = resolve;
+  });
+  let summaryCalls = 0;
+  let dispatchRefetch!: () => void;
+  function DashboardProbe() {
+    const store = useStore();
+    dispatchRefetch = () =>
+      store.dispatch(api.util.invalidateTags([{ type: "Transaction", id: "LIST" }]));
+    return <Component />;
+  }
+
+  const { router } = await open(DashboardProbe, {
+    handlers: [
+      http.get(`${apiUrl}/v1/home`, () =>
+        HttpResponse.json<GetHomeApiResponse>({
+          tiles: launcherTiles,
+          banners: [],
+          notices: [],
+          recentTransactions: [],
+        }),
+      ),
+      http.get(`${apiUrl}/v1/dashboard/summary`, async () => {
+        summaryCalls += 1;
+        if (summaryCalls === 1) {
+          await firstPending;
+          return HttpResponse.json(
+            summaryBody([
+              { service: "bc", volume: 500, count: 20 },
+              { service: "recharge", volume: 200, count: 5 },
+            ]),
+          );
+        }
+        return HttpResponse.json(
+          summaryBody([
+            { service: "bbps", volume: 900, count: 99 },
+            { service: "recharge", volume: 200, count: 5 },
+          ]),
+        );
+      }),
+    ],
+  });
+
+  const launcher = await screen.findByRole("region", { name: "Start a transaction" });
+  const favGroup = await within(launcher).findByRole("group", { name: "Favourites" });
+  expect(serviceLabels(favGroup)).toEqual(["Card payments"]);
+  expect(within(launcher).queryByRole("group", { name: "Most used" })).toBeNull();
+  expect(serviceLabels(within(launcher).getByRole("group", { name: "More services" }))).toEqual([
+    "Recharge",
+    "Bill payments",
+    "Money transfer",
+  ]);
+  expect(within(launcher).getByRole("button", { name: "Card payments" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "1",
+  );
+  expect(within(launcher).getByRole("button", { name: "Recharge" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "2",
+  );
+
+  resolveFirst();
+  const mostUsed = await within(launcher).findByRole("group", { name: "Most used" });
+  expect(serviceLabels(mostUsed)).toEqual(["Money transfer", "Recharge"]);
+  expect(within(launcher).getByRole("button", { name: "Money transfer" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "2",
+  );
+
+  act(() => dispatchRefetch());
+  await waitFor(() => expect(summaryCalls).toBe(2));
+  expect(serviceLabels(within(launcher).getByRole("group", { name: "Most used" }))).toEqual([
+    "Money transfer",
+    "Recharge",
+  ]);
+  expect(serviceLabels(within(launcher).getByRole("group", { name: "More services" }))).toEqual([
+    "Bill payments",
+  ]);
+
+  fireEvent.keyDown(document.body, { key: "2" });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/dmt"));
+});
+
+it("falls back to favourites then catalogue order when summary errors", async () => {
+  localStorage.setItem(
+    "rd-service-favourites:00000000-0000-4000-8000-000000000001",
+    JSON.stringify(["pg"]),
+  );
+  await open(Component, {
+    handlers: [
+      http.get(`${apiUrl}/v1/home`, () =>
+        HttpResponse.json<GetHomeApiResponse>({
+          tiles: launcherTiles,
+          banners: [],
+          notices: [],
+          recentTransactions: [],
+        }),
+      ),
+      http.get(`${apiUrl}/v1/dashboard/summary`, () => HttpResponse.json({}, { status: 500 })),
+    ],
+  });
+
+  const launcher = await screen.findByRole("region", { name: "Start a transaction" });
+  const favGroup = await within(launcher).findByRole("group", { name: "Favourites" });
+  expect(serviceLabels(favGroup)).toEqual(["Card payments"]);
+  expect(within(launcher).queryByRole("group", { name: "Most used" })).toBeNull();
+  expect(serviceLabels(within(launcher).getByRole("group", { name: "More services" }))).toEqual([
+    "Recharge",
+    "Bill payments",
+    "Money transfer",
+  ]);
+  expect(within(launcher).getByRole("button", { name: "Recharge" })).toHaveAttribute(
+    "aria-keyshortcuts",
+    "2",
+  );
 });

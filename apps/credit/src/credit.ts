@@ -55,7 +55,7 @@ const day = 86_400_000;
 const dateKey = (timestamp: number) => new Date(timestamp).toISOString().slice(0, 10);
 export const istDay = (daysAgo = 0) => dateKey(Date.now() + 330 * 60_000 - daysAgo * day);
 
-export function validDate(value: string) {
+function validDate(value: string) {
   const time = Date.parse(value);
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(time) && dateKey(time) === value;
 }

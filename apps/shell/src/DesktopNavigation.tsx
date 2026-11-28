@@ -108,7 +108,16 @@ export function DesktopNavigation({
 
   const [home, ...overview] = overviewPages;
   return (
-    <Stack component="nav" aria-label="Main navigation" direction="row" gap={0.5}>
+    <Stack
+      component="nav"
+      aria-label="Main navigation"
+      direction="row"
+      useFlexGap
+      flexWrap="wrap"
+      justifyContent="center"
+      gap={0.5}
+      sx={{ minWidth: 0 }}
+    >
       <Button component={NavLink} to={home.path} end sx={navItem}>
         {home.label}
       </Button>

@@ -14,7 +14,7 @@ import {
   useTransactionEvents,
 } from "@rd/platform";
 import { amountInWords, ThemeProvider, ToastProvider } from "@rd/ui";
-import { isValidAadhaar } from "../src/dmt";
+import { isValidAadhaar } from "@rd/ui";
 import { routes } from "../src/routes";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {

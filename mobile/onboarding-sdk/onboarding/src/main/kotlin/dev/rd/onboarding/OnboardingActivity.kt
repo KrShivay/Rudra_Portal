@@ -77,6 +77,7 @@ internal class OnboardingActivity : ComponentActivity() {
         }
     }
     private var restoring = false
+    private var secureWindow = true
 
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         locationGranted = granted
@@ -85,13 +86,22 @@ internal class OnboardingActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        restoring = savedInstanceState != null
+        val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val initialRequest = if (restoring) null else OnboardingContract.readRequest(intent)
+        secureWindow = (if (restoring) {
+            savedInstanceState?.getBoolean(STATE_SECURE_WINDOW, true) ?: true
+        } else {
+            initialRequest?.secureWindow ?: true
+        }) || !debuggable
+        if (secureWindow) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         }
         enableEdgeToEdge()
 
-        restoring = savedInstanceState != null
         val model = viewModel
         OnboardingContract.clearRequest(intent)
         locationGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
@@ -113,6 +123,11 @@ internal class OnboardingActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SECURE_WINDOW, secureWindow)
+    }
+
     private fun returnResult(result: OnboardingResult) {
         if (result == OnboardingResult.Cancelled) {
             setResult(RESULT_CANCELED)
@@ -120,5 +135,9 @@ internal class OnboardingActivity : ComponentActivity() {
             setResult(RESULT_OK, OnboardingContract.resultIntent(result))
         }
         finish()
+    }
+
+    private companion object {
+        const val STATE_SECURE_WINDOW = "onboarding.secureWindow"
     }
 }

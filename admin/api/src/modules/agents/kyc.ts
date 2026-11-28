@@ -21,7 +21,7 @@ import type { AuthService } from "../auth/routes.js";
 export const key = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 export const documentId = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const maxBytes = 5 * 1024 * 1024;
-export const contentType = z.enum(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+const contentType = z.enum(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 export const recordSchema = z.object({
   captured: z
     .array(

@@ -27,9 +27,11 @@ export const officers: GetV1KycOfficersApiResponse = [
 
 export const reasons: GetV1KycReasonsApiResponse = {
   items: [
-    { code: "DOCUMENT_UNREADABLE", label: "Image is unreadable" },
-    { code: "INFORMATION_MISMATCH", label: "Details do not match" },
-    { code: "DOCUMENTS_INCOMPLETE", label: "Documents are incomplete" },
+    { code: "DOCUMENT_UNREADABLE", label: "Document is unreadable" },
+    { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },
+    { code: "DOCUMENT_EXPIRED", label: "Document has expired" },
+    { code: "INFORMATION_MISMATCH", label: "Submitted information does not match" },
+    { code: "OTHER", label: "Other (see remark)" },
   ],
 };
 

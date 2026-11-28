@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useId } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
   useGetPgConfigQuery,
   useListPgAccountsQuery,
@@ -26,7 +26,6 @@ import { money, statuses } from "./pg";
 const tabs = [
   { value: "collect", label: "Collect" },
   { value: "today", label: "Today" },
-  { value: "reports", label: "Reports" },
   { value: "accounts", label: "Accounts" },
 ] as const;
 
@@ -118,34 +117,35 @@ function Collection() {
 
 function PgPage() {
   const [params, setParams] = useSearchParams();
-  const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   const id = useId();
-  const [range, setRange] = useState(() => {
-    const today = istToday();
-    return { from: today, to: today };
-  });
+  if (params.get("tab") === "reports") return <Navigate to="/reports?service=pg" replace />;
+  const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   return (
     <Stack spacing={2}>
       <ServicePaymentHeader
         icon={<ServiceIcon name="card" />}
         title="Card payments"
         description="Collect card and net banking payments from your customers."
+        wrapNavigation
         navigation={
-          <SegmentedTabs
-            revealOptions
-            label="Card payments"
-            value={tab}
-            onChange={(value) => setParams(value === "collect" ? {} : { tab: value })}
-            tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
-          />
+          <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+            <SegmentedTabs
+              revealOptions
+              label="Card payments"
+              value={tab}
+              onChange={(value) => setParams(value === "collect" ? {} : { tab: value })}
+              tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
+            />
+            <Button component={Link} to="/reports?service=pg">
+              All reports
+            </Button>
+          </Stack>
         }
       />
       <Box id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
         {tab === "collect" && <Collection />}
         {tab === "accounts" && <Accounts />}
-        {(tab === "today" || tab === "reports") && (
-          <PgReports key={tab} todayOnly={tab === "today"} range={range} setRange={setRange} />
-        )}
+        {tab === "today" && <PgReports />}
       </Box>
     </Stack>
   );

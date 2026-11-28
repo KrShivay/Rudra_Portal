@@ -76,6 +76,7 @@ export function pgHandlers(
   verifyTpin: (tpin?: string) => Response | null,
   problem: (status: number, code: string) => Response,
   storage?: Storage,
+  seededDetail?: (id: string) => Payment | undefined,
 ) {
   const paymentsKey = `rd-pg-payments:${url("")}`;
   // Only the mock report view persists across the simulated full-page redirect.
@@ -175,7 +176,8 @@ export function pgHandlers(
       const rejected = guard();
       if (rejected) return rejected;
       const payment = payments.get(String(params.id));
-      return payment ? HttpResponse.json(current(payment)) : problem(404, "PG_PAYMENT_NOT_FOUND");
+      const item = payment ? current(payment) : seededDetail?.(String(params.id));
+      return item ? HttpResponse.json(item) : problem(404, "PG_PAYMENT_NOT_FOUND");
     }),
     http.get(url("/pg/payments"), ({ request }) => {
       const rejected = guard();

@@ -17,7 +17,7 @@ export function startupDiagnostic(error: unknown): string {
   });
 }
 
-export const redactionPaths = [
+const redactionPaths = [
   "authorization",
   "cookie",
   "password",
@@ -84,7 +84,7 @@ export function createLogger(
   return Object.assign(logger, { closeLogFile: async () => file?.close() });
 }
 
-export type ActorKind = "staff" | "anonymous";
+type ActorKind = "staff" | "anonymous";
 
 function getRequestActor(request: FastifyRequest): { actorKind: ActorKind; actorId?: string } {
   return request.staff

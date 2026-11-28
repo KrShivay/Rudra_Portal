@@ -263,7 +263,7 @@ export function createKycRepository(db: Db) {
           })
           .where(and(eq(kycSync.id, 1), eq(kycSync.revision, state.revision)))
           .returning();
-        if (!claimed) return;
+        if (!claimed) return null;
         const active = await tx
           .select(officerFields)
           .from(backofficeUsers)
@@ -287,7 +287,12 @@ export function createKycRepository(db: Db) {
             lastOfficer = nextOfficer;
           }
         }
-        await tx.update(kycSync).set({ lastOfficerId: lastOfficer }).where(eq(kycSync.id, 1));
+        const [updated] = await tx
+          .update(kycSync)
+          .set({ lastOfficerId: lastOfficer })
+          .where(eq(kycSync.id, 1))
+          .returning();
+        return updated ?? null;
       });
     },
     assignments: async (id: string) =>
@@ -362,7 +367,7 @@ export function createKycRepository(db: Db) {
     queue: (
       id: string,
       limit: number,
-      filter: { reference?: string; actionable: boolean; sort?: QueueSort },
+      filter: { reference?: string; agentMobile?: string; actionable: boolean; sort?: QueueSort },
       cursor?: ReturnType<typeof decodeCursor>,
     ) =>
       rows(
@@ -372,6 +377,32 @@ export function createKycRepository(db: Db) {
           filter.reference
             ? sql`starts_with(${kycReviews.reviewId}, ${filter.reference})`
             : undefined,
+          filter.agentMobile ? eq(kycReviews.agentMobile, filter.agentMobile) : undefined,
+        ),
+        limit,
+        cursor,
+        filter.sort,
+      ),
+    async assignedElsewhere(reviewId: string, officerId: string) {
+      const [match] = await db
+        .select({ officerId: kycReviews.officerId })
+        .from(kycReviews)
+        .where(byId(reviewId));
+      return Boolean(match?.officerId && match.officerId !== officerId);
+    },
+    openCases: (
+      limit: number,
+      filter: { officerId?: string; unassigned?: boolean; sort?: QueueSort },
+      cursor?: ReturnType<typeof decodeCursor>,
+    ) =>
+      rows(
+        and(
+          open,
+          filter.unassigned
+            ? isNull(kycReviews.officerId)
+            : filter.officerId
+              ? eq(kycReviews.officerId, filter.officerId)
+              : undefined,
         ),
         limit,
         cursor,

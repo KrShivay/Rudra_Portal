@@ -39,6 +39,7 @@ export const reviewReasons = {
     { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },
     { code: "DOCUMENT_EXPIRED", label: "Document has expired" },
     { code: "INFORMATION_MISMATCH", label: "Submitted information does not match" },
+    { code: "OTHER", label: "Other (see remark)" },
   ],
 };
 const reviewNotFound = () => new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found");
@@ -277,11 +278,16 @@ export function decideKycReview(
       if (decision.outcome === "rejected") {
         const documentReason = reason(decision.reasonCode);
         primaryReason ??= documentReason;
-        return { ...doc, status: "rejected", reasonCode: decision.reasonCode };
+        return {
+          ...doc,
+          status: "rejected",
+          reasonCode: decision.reasonCode,
+          field: decision.field ?? null,
+        };
       }
       if (approvedTypes.has(doc.type)) throw invalid("Approved documents must have unique types");
       approvedTypes.add(doc.type);
-      return { ...doc, status: "approved", reasonCode: null };
+      return { ...doc, status: "approved", reasonCode: null, field: null };
     });
 
     const now = new Date();
@@ -292,6 +298,7 @@ export function decideKycReview(
     const decision: KycReviewDecision = {
       outcome: body.outcome,
       reasonCode: body.reasonCode ?? null,
+      field: body.field ?? null,
       remark: body.remark,
       actorRef: body.actorRef,
       decidedAt: now.toISOString(),

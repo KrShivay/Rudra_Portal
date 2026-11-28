@@ -548,7 +548,8 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     { prefix: "/v1" },
   );
   await app.register(
-    async (api) => registerReportRoutes(api, { db: dependencies.database.db, factors, keyring }),
+    async (api) =>
+      registerReportRoutes(api, { db: dependencies.database.db, core, factors, keyring }),
     { prefix: "/v1" },
   );
   await app.register(async (api) => registerRefundRoutes(api, { factors, core }), {
@@ -643,6 +644,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         database: dependencies.database as Database,
         redis: dependencies.redis,
         factors,
+        config,
       }),
     { prefix: "/v1/kyc" },
   );

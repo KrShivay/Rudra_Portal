@@ -97,9 +97,16 @@ internal class OnboardingViewModel(
         }
     }
 
-    fun edit(step: OnboardingStep, target: OnboardingStep) {
+    fun edit(step: OnboardingStep, target: OnboardingStep, field: String? = null) {
         val current = state.value.step ?: return
-        if (current.currentStep == step && target in current.editableSteps) perform { repository.edit(step, target) }
+        if (current.currentStep == step && target in current.editableSteps) {
+            perform {
+                when (val update = repository.edit(step, target)) {
+                    is StepUpdate.Active -> update.copy(state = update.state.copy(focusedField = field))
+                    else -> update
+                }
+            }
+        }
     }
 
     fun resend(step: OnboardingStep) {

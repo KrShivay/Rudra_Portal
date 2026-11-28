@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { IconButton, MenuItem, MenuList } from "@mui/material";
 import PersonOutline from "@mui/icons-material/PersonOutline";
 import BarChartOutlined from "@mui/icons-material/BarChartOutlined";
@@ -6,7 +6,10 @@ import CloseOutlined from "@mui/icons-material/CloseOutlined";
 import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
+import StarBorderOutlined from "@mui/icons-material/StarBorderOutlined";
+import StarOutlined from "@mui/icons-material/StarOutlined";
 import { matchPath, NavLink } from "react-router-dom";
+import { orderServices, type ServiceUsage } from "@rd/platform";
 import { Box, Button, Dialog, ServiceIcon, Stack, ThemeModeSwitch, Typography } from "@rd/ui";
 import {
   activeTint,
@@ -50,6 +53,9 @@ export function MobileNavigation({
   balanceChip,
   onSearch,
   services,
+  favourites = [],
+  serviceMix = [],
+  onToggleFavourite,
   currentPath,
   showSubagents = false,
   onLogout,
@@ -58,11 +64,15 @@ export function MobileNavigation({
   balanceChip: ReactNode;
   onSearch: () => void;
   services: ShellService[];
+  favourites?: readonly string[];
+  serviceMix?: readonly ServiceUsage[];
+  onToggleFavourite?: (code: string) => void;
   currentPath?: string;
   showSubagents?: boolean;
   onLogout: () => void;
 }) {
   const navigation = useRef<HTMLElement>(null);
+  const servicesMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = navigation.current;
     if (!element || typeof ResizeObserver === "undefined") return;
@@ -84,12 +94,46 @@ export function MobileNavigation({
     open: false,
   });
   const { open, sheet } = state;
+  useEffect(() => {
+    if (open && sheet === "services") {
+      servicesMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    }
+  }, [open, sheet]);
   const titleId = useId();
   const title = sheet === "services" ? "Services" : "Account";
   const accountCurrent = ["/profile/*", "/statement", downloadsPage.path, "/subagents/*"].some(
     (path) => matchPath(path, pathname),
   );
   const close = () => setState({ sheet, open: false });
+
+  const ordered = orderServices(services, (service) => service.code, { favourites, serviceMix });
+  const favouriteSet = new Set(favourites);
+  const hasGroups = ordered.favourites.length > 0 || ordered.mostUsed.length > 0;
+  const sections = hasGroups
+    ? [
+        ...(ordered.favourites.length ? [{ label: "Favourites", items: ordered.favourites }] : []),
+        ...(ordered.mostUsed.length ? [{ label: "Most used", items: ordered.mostUsed }] : []),
+        ...(ordered.other.length ? [{ label: "More services", items: ordered.other }] : []),
+      ]
+    : [{ label: undefined, items: ordered.ordered }];
+
+  function handleServicesKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    );
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    if (current === -1) return;
+    let next: HTMLElement | undefined;
+    if (event.key === "ArrowDown") next = items[(current + 1) % items.length];
+    else if (event.key === "ArrowUp") next = items[current <= 0 ? items.length - 1 : current - 1];
+    else if (event.key === "Home") next = items[0];
+    else if (event.key === "End") next = items.at(-1);
+    else return;
+    event.preventDefault();
+    next?.focus();
+  }
 
   return (
     <>
@@ -179,73 +223,146 @@ export function MobileNavigation({
             <CloseOutlined />
           </IconButton>
         </Stack>
-        <MenuList
-          aria-labelledby={titleId}
-          autoFocusItem={open}
-          sx={
-            sheet === "services"
-              ? {
-                  display: "grid",
-                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                  gap: 0.5,
-                  px: 1,
-                  "& .MuiMenuItem-root": { whiteSpace: "normal", gap: 1, borderRadius: 1 },
-                }
-              : undefined
-          }
-        >
-          {sheet === "services" ? (
-            services.length ? (
-              services.map(({ path, icon, name, availability }) => (
-                <MenuItem
-                  key={path}
-                  component={NavLink}
-                  to={path}
-                  selected={currentPath === path}
-                  onClick={(event) => {
-                    if (availability === "not_enabled") event.preventDefault();
-                    else close();
-                  }}
-                  aria-disabled={availability === "not_enabled" || undefined}
-                  title={
-                    availability === "not_enabled"
-                      ? "Ask your distributor or support to enable it"
-                      : undefined
-                  }
-                >
+        {sheet === "services" ? (
+          <Box
+            ref={servicesMenuRef}
+            role="menu"
+            aria-labelledby={titleId}
+            onKeyDown={handleServicesKeyDown}
+            sx={{ px: 1, pb: 1, overflowY: "auto" }}
+          >
+            {ordered.ordered.length ? (
+              sections.map((section, sectionIndex) => {
+                const groupId = `${titleId}-section-${sectionIndex}`;
+                return (
                   <Box
-                    sx={{
-                      color: availability !== "available" ? "text.secondary" : "primary.main",
-                      display: "flex",
-                    }}
+                    key={sectionIndex}
+                    role={section.label ? "group" : undefined}
+                    aria-labelledby={section.label ? groupId : undefined}
+                    sx={{ "& + &": { mt: 1 } }}
                   >
-                    <ServiceIcon name={icon} />
-                  </Box>
-                  <Box
-                    sx={{
-                      minWidth: 0,
-                      overflowWrap: "anywhere",
-                      color: availability !== "available" ? "text.secondary" : undefined,
-                    }}
-                  >
-                    {name}
-                    {availability !== "available" && (
-                      <Typography component="span" variant="caption" display="block">
-                        {availability === "not_enabled"
-                          ? "Not enabled for your account"
-                          : "Temporarily unavailable"}
+                    {section.label && (
+                      <Typography
+                        key="heading"
+                        id={groupId}
+                        component="div"
+                        variant="caption"
+                        color="text.secondary"
+                        fontWeight={600}
+                        sx={{ px: 1.5, py: 0.5 }}
+                      >
+                        {section.label}
                       </Typography>
                     )}
+                    <Box
+                      key="grid"
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                        gap: 0.5,
+                      }}
+                    >
+                      {section.items.map(({ code, path, icon, name, availability }) => {
+                        const isFavourite = favouriteSet.has(code);
+                        return (
+                          <Box
+                            key={path}
+                            sx={{
+                              display: "flex",
+                              alignItems: "center",
+                              minWidth: 0,
+                              borderRadius: 1,
+                            }}
+                          >
+                            <MenuItem
+                              component={NavLink}
+                              to={path}
+                              selected={currentPath === path}
+                              onClick={(event) => {
+                                if (availability === "not_enabled") event.preventDefault();
+                                else close();
+                              }}
+                              aria-disabled={availability === "not_enabled" || undefined}
+                              title={
+                                availability === "not_enabled"
+                                  ? "Ask your distributor or support to enable it"
+                                  : undefined
+                              }
+                              sx={{
+                                flex: 1,
+                                minWidth: 0,
+                                whiteSpace: "normal",
+                                gap: 1,
+                                borderRadius: 1,
+                                px: 1,
+                              }}
+                            >
+                              <Box
+                                sx={{
+                                  color:
+                                    availability !== "available"
+                                      ? "text.secondary"
+                                      : "primary.main",
+                                  display: "flex",
+                                }}
+                              >
+                                <ServiceIcon name={icon} />
+                              </Box>
+                              <Box
+                                sx={{
+                                  minWidth: 0,
+                                  overflowWrap: "anywhere",
+                                  color:
+                                    availability !== "available" ? "text.secondary" : undefined,
+                                }}
+                              >
+                                {name}
+                                {availability !== "available" && (
+                                  <Typography component="span" variant="caption" display="block">
+                                    {availability === "not_enabled"
+                                      ? "Not enabled for your account"
+                                      : "Temporarily unavailable"}
+                                  </Typography>
+                                )}
+                              </Box>
+                            </MenuItem>
+                            {onToggleFavourite && (
+                              <IconButton
+                                size="small"
+                                aria-label={
+                                  isFavourite ? "Remove from favourites" : "Add to favourites"
+                                }
+                                aria-pressed={isFavourite}
+                                onClick={() => onToggleFavourite(code)}
+                                sx={{
+                                  flexShrink: 0,
+                                  color: isFavourite
+                                    ? "var(--rd-fx-brand-text)"
+                                    : "var(--rd-fx-text-tertiary)",
+                                  "&:hover": { color: "var(--rd-fx-brand-text)" },
+                                }}
+                              >
+                                {isFavourite ? (
+                                  <StarOutlined fontSize="small" />
+                                ) : (
+                                  <StarBorderOutlined fontSize="small" />
+                                )}
+                              </IconButton>
+                            )}
+                          </Box>
+                        );
+                      })}
+                    </Box>
                   </Box>
-                </MenuItem>
-              ))
+                );
+              })
             ) : (
-              <MenuItem disabled sx={{ gridColumn: "1 / -1" }}>
-                No services available
-              </MenuItem>
-            )
-          ) : (
-            [...accountPages, ...(showSubagents ? [subagentsPage] : [])].map(({ label, path }) => (
+              <MenuItem disabled>No services available</MenuItem>
+            )}
+          </Box>
+        ) : (
+          <MenuList aria-labelledby={titleId} autoFocusItem={open}>
+            {[...accountPages, ...(showSubagents ? [subagentsPage] : [])].map(({ label, path }) => (
               <MenuItem
                 key={path}
                 component={NavLink}
@@ -256,9 +373,7 @@ export function MobileNavigation({
               >
                 {label}
               </MenuItem>
-            ))
-          )}
-          {sheet === "account" && (
+            ))}
             <MenuItem
               onClick={() => {
                 close();
@@ -267,8 +382,8 @@ export function MobileNavigation({
             >
               Sign out
             </MenuItem>
-          )}
-        </MenuList>
+          </MenuList>
+        )}
         {sheet === "account" && (
           <Stack
             direction="row"

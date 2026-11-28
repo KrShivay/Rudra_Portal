@@ -101,6 +101,9 @@ test-results/
 !/deploy/secrets/*.env.enc
 /deploy/nginx/rendered/
 /deploy/.tmp/
+/deploy/sandbox/.env
+/deploy/sandbox/certs/*
+!/deploy/sandbox/certs/.gitkeep
 
 # Local admin web runtime config override.
 /admin/web/public/config.json
@@ -110,5 +113,9 @@ test-results/
 # Generated release dependency inventories.
 /release/sbom/
 
+# Legacy portal was removed from the repository on 26 Nov 2026 (see tag legacy-final).
 /legacy/
 /mocks/
+
+# Module Federation build diagnostics
+.mf/

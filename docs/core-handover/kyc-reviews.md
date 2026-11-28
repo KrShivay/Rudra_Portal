@@ -666,19 +666,20 @@ Record a final KYC review and all document outcomes
 
 ### Request schema
 
-| In     | Field             | Required | Schema                                        | Applies when |
-| ------ | ----------------- | -------- | --------------------------------------------- | ------------ |
-| path   | `reviewId`        | Yes      | string, pattern `^[A-Za-z0-9_-]{8,64}$`       | —            |
-| header | `X-Request-ID`    | Yes      | string                                        | —            |
-| header | `traceparent`     | No       | string                                        | —            |
-| header | `Idempotency-Key` | Yes      | string, uuid                                  | —            |
-| Body   | `clientRef`       | Yes      | string, uuid                                  | —            |
-| Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$`    | —            |
-| Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`      | —            |
-| Body   | `outcome`         | Yes      | `"approved"`, `"rejected"`                    | —            |
-| Body   | `reasonCode`      | No       | string, pattern `^[A-Z][A-Z0-9_]{1,63}$`      | —            |
-| Body   | `remark`          | Yes      | string, min length `1`, max length `500`      | —            |
-| Body   | `documents`       | Yes      | array, items object or object, max items `30` | —            |
+| In     | Field             | Required | Schema                                                                                                                                                            | Applies when |
+| ------ | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| path   | `reviewId`        | Yes      | string, pattern `^[A-Za-z0-9_-]{8,64}$`                                                                                                                           | —            |
+| header | `X-Request-ID`    | Yes      | string                                                                                                                                                            | —            |
+| header | `traceparent`     | No       | string                                                                                                                                                            | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                                                                                                                                      | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                                                                                                                                      | —            |
+| Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$`                                                                                                                        | —            |
+| Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`                                                                                                                          | —            |
+| Body   | `outcome`         | Yes      | `"approved"`, `"rejected"`                                                                                                                                        | —            |
+| Body   | `reasonCode`      | No       | `"DOCUMENT_UNREADABLE"`, `"KYC_DOCUMENT_MISMATCH"`, `"DOCUMENT_EXPIRED"`, `"INFORMATION_MISMATCH"`, `"OTHER"`                                                     | —            |
+| Body   | `field`           | No       | string, pattern `^[a-z][a-zA-Z0-9_]*\.[a-z][a-zA-Z0-9_]*$`, max length `64`, Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. | —            |
+| Body   | `remark`          | Yes      | string, min length `1`, max length `500`                                                                                                                          | —            |
+| Body   | `documents`       | Yes      | array, items object or object, max items `30`                                                                                                                     | —            |
 
 ### Request example
 
@@ -1149,6 +1150,10 @@ Media type `application/json` using schema `KycReviewReasons`.
     {
       "code": "INFORMATION_MISMATCH",
       "label": "Submitted information does not match"
+    },
+    {
+      "code": "OTHER",
+      "label": "Other (see remark)"
     }
   ]
 }

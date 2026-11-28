@@ -80,7 +80,7 @@ export function TpinDialog({
             alignItems: "center",
             gap: "12px",
             p: "20px 20px 0",
-            fontSize: 17,
+            fontSize: "1.0625rem",
           }}
         >
           <Box

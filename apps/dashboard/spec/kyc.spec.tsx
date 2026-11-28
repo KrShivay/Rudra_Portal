@@ -282,3 +282,69 @@ it("retries a connection failure only after Aadhaar re-entry", async () => {
   press("Send Aadhaar OTP");
   expect(await screen.findByLabelText("Aadhaar OTP")).toBeVisible();
 });
+
+it("shows translated catalogue reason, per-document status, and support contact when rejected", async () => {
+  await open(
+    () => (
+      <>
+        <KycBanner />
+        <KycPage />
+      </>
+    ),
+    {
+      url: "/kyc",
+      requireActive: true,
+      handlers: [
+        http.get(`${apiUrl}/v1/kyc`, () =>
+          HttpResponse.json({
+            status: "rejected",
+            verifiedAt: null,
+            rekycDueAt: null,
+            reason: { code: "DOCUMENT_UNREADABLE", message: "Raw upstream message" },
+            partners: [],
+            session: null,
+            support: { phone: "1800-111-222", email: "kyc-help@example.test" },
+          }),
+        ),
+        http.get(`${apiUrl}/v1/kyc/record`, () =>
+          HttpResponse.json({
+            captured: [],
+            documents: [
+              {
+                documentId: "d_pan_0001",
+                type: "pan_card",
+                label: "PAN card",
+                contentType: "image/png",
+                sizeBytes: 1200,
+                uploadedAt: "2026-11-25T10:00:00.000Z",
+                status: "rejected",
+                reason: "DOCUMENT_UNREADABLE",
+              },
+              {
+                documentId: "d_bank_0001",
+                type: "bank_proof",
+                label: "Cheque or passbook",
+                contentType: "image/png",
+                sizeBytes: 1200,
+                uploadedAt: "2026-11-25T10:00:00.000Z",
+                status: "accepted",
+                reason: null,
+              },
+            ],
+          }),
+        ),
+      ],
+    },
+  );
+  expect(
+    (
+      await screen.findAllByText(
+        /Document is unreadable\. Capture a clear, well-lit photo of the document\./,
+      )
+    ).length,
+  ).toBeGreaterThanOrEqual(2);
+  expect(
+    (await screen.findAllByText(/Support: 1800-111-222 · kyc-help@example\.test/)).length,
+  ).toBeGreaterThanOrEqual(1);
+  expect((await screen.findAllByText("Accepted")).length).toBeGreaterThanOrEqual(1);
+});

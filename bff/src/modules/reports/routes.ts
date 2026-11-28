@@ -6,18 +6,32 @@ import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { sessionCookie } from "../../platform/session.js";
 import type { createFactorService } from "../auth/factors.js";
 import { reportCsv } from "./csv.js";
-import { exportReport, listReport } from "./repository.js";
+import { exportReport, listReport, type ReportCoreClient } from "./repository.js";
 import {
   reportExportQuerySchema,
   reportExportRowCap,
   reportPageSchema,
   reportQuerySchema,
+  type ReportService,
 } from "./types.js";
+
+const coreReportServices = new Set<ReportService>(["upi", "pg", "insurance", "cms", "network"]);
+
+function ensureServiceEntitled(
+  service: ReportService,
+  entitlements: readonly { serviceCode: string; enabled: boolean }[],
+) {
+  if (service === "credit") return;
+  if (!entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === service)) {
+    throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+  }
+}
 
 export async function registerReportRoutes(
   app: FastifyInstance,
   deps: {
     db: Database["db"] | undefined;
+    core?: ReportCoreClient;
     factors: Pick<ReturnType<typeof createFactorService>, "current">;
     keyring: Parameters<typeof listReport>[1];
   },
@@ -43,9 +57,20 @@ export async function registerReportRoutes(
       },
     },
     async (request) => {
-      const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
-      if (!deps.db) throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
-      return listReport(deps.db, deps.keyring, session.agentId, request.query);
+      const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+      ensureServiceEntitled(request.query.service, profile.entitlements);
+      if (coreReportServices.has(request.query.service)) {
+        if (!deps.core)
+          throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+      } else if (!deps.db) {
+        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+      }
+      const traceparent = request.headers.traceparent;
+      const context = {
+        requestId: request.id,
+        ...(typeof traceparent === "string" ? { traceparent } : {}),
+      };
+      return listReport(deps.db!, deps.keyring, session.agentId, request.query, deps.core, context);
     },
   );
   api.get(
@@ -82,9 +107,27 @@ export async function registerReportRoutes(
       },
     },
     async (request, reply) => {
-      const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
-      if (!deps.db) throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
-      const rows = await exportReport(deps.db, deps.keyring, session.agentId, request.query);
+      const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+      ensureServiceEntitled(request.query.service, profile.entitlements);
+      if (coreReportServices.has(request.query.service)) {
+        if (!deps.core)
+          throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+      } else if (!deps.db) {
+        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+      }
+      const traceparent = request.headers.traceparent;
+      const context = {
+        requestId: request.id,
+        ...(typeof traceparent === "string" ? { traceparent } : {}),
+      };
+      const rows = await exportReport(
+        deps.db!,
+        deps.keyring,
+        session.agentId,
+        request.query,
+        deps.core,
+        context,
+      );
       return reply
         .type("text/csv; charset=utf-8")
         .header("Content-Disposition", `attachment; filename="${request.query.service}-report.csv"`)

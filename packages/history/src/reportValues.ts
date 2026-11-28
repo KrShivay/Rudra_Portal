@@ -1,6 +1,14 @@
 import { formatIst } from "@rd/ui";
 import { istTimestamp } from "./dates";
-import { amountLabel, fieldLabel, kindLabels, modeLabels, statuses } from "./labels";
+import {
+  amountLabel,
+  cardTypeLabels,
+  directionLabels,
+  fieldLabel,
+  kindLabels,
+  modeLabels,
+  statuses,
+} from "./labels";
 import type { ReportColumn, ReportRow } from "./reportColumns";
 
 export function reportValue({ key }: ReportColumn, row: ReportRow) {
@@ -9,8 +17,20 @@ export function reportValue({ key }: ReportColumn, row: ReportRow) {
       return undefined;
     case "senderName":
       return row.senderName || row.senderMobile;
+    case "counterpartyName":
+      return row.counterpartyName || row.counterpartyId;
     case "kind":
+      if (row.service === "pg" && row.cardNetwork && row.cardType)
+        return `${row.cardNetwork} ${row.cardType}`;
       return row.kind && kindLabels[row.kind];
+    case "accountNumber":
+      if (row.service === "pg")
+        return row.accountNumber ? `Bank account ${row.accountNumber}` : "Agent wallet";
+      return row.accountNumber;
+    case "transferDirection":
+      return row.transferDirection && directionLabels[row.transferDirection];
+    case "cardType":
+      return row.cardType && cardTypeLabels[row.cardType];
     case "mode":
       return row.mode && modeLabels[row.mode];
     case "category":

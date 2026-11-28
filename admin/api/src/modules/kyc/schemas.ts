@@ -51,7 +51,7 @@ export const dashboardQuery = z.strictObject({
   ...dateFields,
   dateBasis: z.enum(["UTC", "IST"]).optional().describe("Calendar date basis; defaults to UTC"),
 });
-export const queueSort = z.enum(["submitted_desc", "submitted_asc", "status_asc", "status_desc"]);
+const queueSort = z.enum(["submitted_desc", "submitted_asc", "status_asc", "status_desc"]);
 export type QueueSort = z.infer<typeof queueSort>;
 export const reportRangeSchema = z.strictObject(instantFields);
 export const filtersSchema = z.strictObject({
@@ -59,7 +59,7 @@ export const filtersSchema = z.strictObject({
   status: status.optional(),
   agentMobile: mobileSchema.optional(),
 });
-export const paginationSchema = z.strictObject({
+const paginationSchema = z.strictObject({
   cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -73,11 +73,24 @@ export const queueQuery = paginationSchema.extend({
     .regex(/^[A-Za-z0-9_-]+$/)
     .optional()
     .describe("Case reference, exact or prefix"),
+  agentMobile: mobileSchema.optional().describe("Exact 10-digit agent mobile number"),
   actionable: z
     .enum(["true", "false"])
     .default("true")
     .describe("true lists open cases only; false also lists the officer's decided cases"),
 });
+export const openCasesQuery = paginationSchema
+  .extend({
+    sort: queueSort.default("submitted_desc"),
+    officerId: z.uuid().optional().describe("Filter by assigned KYC officer"),
+    unassigned: z
+      .enum(["true", "false"])
+      .default("false")
+      .describe("true lists unassigned open cases only"),
+  })
+  .refine(({ officerId, unassigned }) => !(officerId && unassigned === "true"), {
+    message: "Cannot filter by both officerId and unassigned",
+  });
 export const reportInput = filtersSchema.extend(paginationSchema.shape);
 export type ReportFilters = z.infer<typeof filtersSchema>;
 
@@ -122,6 +135,10 @@ export const queuePage = z.object({
   items: z.array(reportRow),
   nextCursor: z.string().nullable(),
   syncPending: z.boolean().describe("More Core review pages remain in the current scan"),
+  assignedElsewhere: z
+    .boolean()
+    .optional()
+    .describe("True when an exact reference search matched a case assigned to another officer"),
 });
 export const assignment = z.object({
   previousOfficerId: z.uuid().nullable(),

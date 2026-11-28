@@ -1,9 +1,21 @@
 import { z } from "zod";
 import { documentId, fileSchema, key, recordSchema } from "../agents/kyc.js";
 
-// Mirrors the Core draft.21 review contract. The browser supplies no actor reference.
+// Mirrors the Core draft.25 review contract. The browser supplies no actor reference.
 const date = z.iso.datetime();
 const reasonCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/);
+const kycReviewReasonCodes = [
+  "DOCUMENT_UNREADABLE",
+  "KYC_DOCUMENT_MISMATCH",
+  "DOCUMENT_EXPIRED",
+  "INFORMATION_MISMATCH",
+  "OTHER",
+] as const;
+const kycReviewReasonCodeSchema = z.enum(kycReviewReasonCodes);
+const correctionFieldSchema = z
+  .string()
+  .regex(/^[a-z][a-zA-Z0-9_]*\.[a-z][a-zA-Z0-9_]*$/)
+  .max(64);
 export const reviewIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const reviewStatusSchema = z.enum(["pending", "approved", "rejected"]);
 const reviewOutcomeSchema = z.enum(["approved", "rejected"]);
@@ -30,11 +42,12 @@ export const kycReviewsPageSchema = z.object({
   nextCursor: z.string().max(200).nullable(),
 });
 
-export const kycReviewDocumentSchema = recordSchema.shape.documents.element
+const kycReviewDocumentSchema = recordSchema.shape.documents.element
   .omit({ status: true, reason: true })
   .extend({
     status: reviewStatusSchema,
-    reasonCode: reasonCodeSchema.nullable(),
+    reasonCode: kycReviewReasonCodeSchema.nullable(),
+    field: correctionFieldSchema.nullable().optional(),
   });
 const reviewWriteFields = {
   clientRef: z.uuid(),
@@ -53,14 +66,16 @@ const reviewDocumentDecisionSchema = z.discriminatedUnion("outcome", [
   z.strictObject({
     documentId: documentId,
     outcome: z.literal("rejected"),
-    reasonCode: reasonCodeSchema,
+    reasonCode: kycReviewReasonCodeSchema,
+    field: correctionFieldSchema.optional(),
   }),
 ]);
 export const decideKycReviewSchema = z
   .strictObject({
     ...reviewWriteFields,
     outcome: reviewOutcomeSchema,
-    reasonCode: reasonCodeSchema.optional(),
+    reasonCode: kycReviewReasonCodeSchema.optional(),
+    field: correctionFieldSchema.optional(),
     remark: z.string().trim().min(1).max(500),
     documents: z.array(reviewDocumentDecisionSchema).max(30),
   })
@@ -87,9 +102,10 @@ export const decideKycReviewSchema = z
       context.addIssue({ code: "custom", message: "Rejection requires a case or document reason" });
   });
 
-export const kycReviewDecisionSchema = z.object({
+const kycReviewDecisionSchema = z.object({
   outcome: reviewOutcomeSchema,
-  reasonCode: reasonCodeSchema.nullable(),
+  reasonCode: kycReviewReasonCodeSchema.nullable(),
+  field: correctionFieldSchema.nullable().optional(),
   remark: z.string().min(1).max(500),
   actorRef: actorRefSchema,
   decidedAt: date,
@@ -110,7 +126,7 @@ export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
     .optional(),
 });
 export const kycReviewReasonsSchema = z.object({
-  items: z.array(z.object({ code: reasonCodeSchema, label: z.string().min(1).max(200) })),
+  items: z.array(z.object({ code: kycReviewReasonCodeSchema, label: z.string().min(1).max(200) })),
 });
 
 export type ReviewSummary = z.infer<typeof kycReviewSummarySchema>;

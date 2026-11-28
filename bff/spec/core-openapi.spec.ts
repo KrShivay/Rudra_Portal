@@ -226,7 +226,7 @@ describe("Core OpenAPI", () => {
   it("has the required OpenAPI structure and response content", () => {
     expect(doc).toMatchObject({
       openapi: "3.1.0",
-      info: { title: "Core API", version: "1.0.0-draft.23" },
+      info: { title: "Core API", version: "1.0.0-draft.25" },
       paths: expect.any(Object),
       components: { schemas: expect.any(Object), securitySchemes: expect.any(Object) },
     });

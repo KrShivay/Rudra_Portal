@@ -43,7 +43,7 @@ const coreMessages = new Map([
 const operation = "device.booking.created";
 const rate = `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n`;
 
-export async function coreDeviceCall<T>(load: () => Promise<T>): Promise<T> {
+async function coreDeviceCall<T>(load: () => Promise<T>): Promise<T> {
   try {
     return await load();
   } catch (error) {

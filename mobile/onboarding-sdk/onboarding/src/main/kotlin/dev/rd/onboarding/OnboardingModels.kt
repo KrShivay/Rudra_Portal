@@ -71,6 +71,8 @@ data class OnboardingRequest(
     val hostedOrigins: List<String> = emptyList(),
     /** Debug only: resolve the base URL host to this IPv4 address. Ignored unless the host app is debuggable. */
     val debugHostAddress: String? = null,
+    /** Debug only: when false on a debuggable host, omits FLAG_SECURE so tests/demos can capture screens. Ignored in release. */
+    val secureWindow: Boolean = true,
     /** Optional HTTP call logger. Defaults to Logcat when the host is debuggable, or none in release. */
     @Transient val logger: OnboardingLogger? = null,
 ) {

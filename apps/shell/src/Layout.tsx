@@ -14,7 +14,7 @@ import {
 } from "@mui/material";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import MenuOutlined from "@mui/icons-material/MenuOutlined";
-import { useGetHomeQuery, useGetWalletQuery } from "@rd/api-client";
+import { useGetDashboardSummaryQuery, useGetHomeQuery, useGetWalletQuery } from "@rd/api-client";
 import {
   AppBar,
   Box,
@@ -30,7 +30,15 @@ import {
   useThemeMode,
   type ThemeMode,
 } from "@rd/ui";
-import { useSession, useSessionActions, useTransactionEvents } from "@rd/platform";
+import {
+  orderServices,
+  toggleServiceFavourite,
+  useServiceFavourites,
+  useSession,
+  useSessionActions,
+  useSettledServiceMix,
+  useTransactionEvents,
+} from "@rd/platform";
 import { MobileNavigation, mobileNavigationHeight } from "./MobileNavigation";
 import { MobileDrawerNavigation } from "./MobileDrawerNavigation";
 import { DesktopNavigation } from "./DesktopNavigation";
@@ -133,7 +141,7 @@ function AccountMenu({
             {label}
           </MenuItem>
         ))}
-        <ListSubheader component="li" sx={{ lineHeight: "32px" }}>
+        <ListSubheader component="li" sx={{ lineHeight: "2rem" }}>
           {mobile ? "Security" : "Security settings"}
         </ListSubheader>
         {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) => (
@@ -154,7 +162,7 @@ function AccountMenu({
           </MenuItem>
         ))}
         {!mobile && (
-          <ListSubheader component="li" sx={{ lineHeight: "32px" }}>
+          <ListSubheader component="li" sx={{ lineHeight: "2rem" }}>
             Theme
           </ListSubheader>
         )}
@@ -211,6 +219,9 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   };
 
   const home = useGetHomeQuery(undefined, { skip: !agent, refetchOnFocus: true });
+  const summary = useGetDashboardSummaryQuery(undefined, { skip: !agent });
+  const favourites = useServiceFavourites(agent?.id);
+  const serviceMix = useSettledServiceMix(agent ? summary : {}, `${pathname}:${agent?.id ?? ""}`);
   const registeredServices = shellServices(remotes, home.currentData?.tiles);
   const services = registeredServices.map((service) => ({
     ...service,
@@ -222,6 +233,10 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         ? ("not_enabled" as const)
         : service.availability,
   }));
+  const orderedServices = orderServices(services, (service) => service.code, {
+    favourites,
+    serviceMix,
+  }).ordered;
   const currentService = services
     .filter(({ path }) => matchPath({ path, end: false }, pathname))
     .sort((left, right) => right.path.length - left.path.length)[0];
@@ -291,7 +306,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   );
   const search = (
     <ShellSearch
-      services={services}
+      services={orderedServices}
       recent={home.currentData?.recentTransactions}
       shortcutEnabled={!drawerOpen}
       view={searchView}
@@ -461,7 +476,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             disableGutters
             sx={{
               display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) auto minmax(max-content, 1fr)",
+              gridTemplateColumns: "minmax(max-content, 1fr) auto minmax(max-content, 1fr)",
               minHeight: { sm: 64 },
               px: { md: 2, lg: 3 },
               gap: 1,
@@ -506,6 +521,9 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           balanceChip={balanceChip}
           onSearch={() => setSearchView("palette")}
           services={services}
+          favourites={favourites}
+          serviceMix={serviceMix}
+          onToggleFavourite={agent ? (code) => toggleServiceFavourite(agent.id, code) : undefined}
           currentPath={currentService?.path}
           showSubagents={showSubagents}
           onLogout={signOut}
@@ -526,7 +544,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           "@media print": { p: 0 },
         }}
       >
-        <Stack spacing={mobile ? 3 : 1} sx={{ ...contentWidth, flex: 1 }}>
+        <Stack useFlexGap spacing={mobile ? 3 : 1} sx={{ ...contentWidth, flex: 1 }}>
           {!mobile && !isHome && breadcrumbs}
           {currentService && home.isLoading ? (
             <Typography role="status">Loading service…</Typography>
@@ -541,8 +559,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           ) : (
             children
           )}
-          <Box sx={{ flex: 1 }} />
-          <SupportFooter signedIn />
+          <SupportFooter signedIn sx={{ mt: "auto" }} />
         </Stack>
       </Box>
     </Box>

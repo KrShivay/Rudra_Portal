@@ -5,6 +5,8 @@ import { createTransaction, reportApiError, type createApiStore } from "@rd/api-
 import { ServicePageLayout } from "@rd/history";
 import { describeApiError, isInlineApiError, useMoneyForm } from "@rd/platform";
 import {
+  AadhaarField,
+  aadhaarError,
   formColumnSx,
   Alert,
   Amount,
@@ -24,12 +26,10 @@ import {
   Typography,
   useToast,
 } from "@rd/ui";
-import { AadhaarField } from "./AadhaarField";
 import { AepsResultDialog, waitForCashConfirmation, type SubmissionError } from "./AepsResult";
 import { BankField } from "./BankField";
 import CustomerFingerprint from "./CustomerFingerprint";
 import {
-  aadhaarError,
   amountLabel,
   customerConsent,
   digitsOnly,
@@ -122,6 +122,8 @@ export function AepsTransactionForm({
       const fields = getFieldErrors(error);
       if (code === "AGENT_AUTH_REQUIRED") {
         reportApiError(error, { endpointName: "createTransaction" });
+        // Drop any captured PID/attempt state before re-authenticating; return to Customer since Aadhaar was cleared on submit.
+        goToCustomer();
         onAuthenticationRequired();
       } else if (code === "TPIN_LOCKED") {
         failure.current = "locked";
@@ -226,6 +228,10 @@ export function AepsTransactionForm({
 
   function startCapture(proof: BiometricProof) {
     if (busy || finished || !bank || !aadhaar || !consent || amount === undefined) return;
+    if (Date.parse(validUntil) <= Date.now()) {
+      onAuthenticationRequired();
+      return;
+    }
     clearAttempt();
     details.current = {
       ...proof,

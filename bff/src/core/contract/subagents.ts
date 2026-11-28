@@ -8,7 +8,7 @@ const paise = z.number().int().nonnegative().max(100_000_000);
 const name = z.string().trim().min(1).max(50);
 
 export const subAgentStatusSchema = z.enum(["active", "inactive", "pending"]);
-export const subAgentIdSchema = z.uuid();
+const subAgentIdSchema = z.uuid();
 export const subAgentStateSchema = z.object({
   code: z.string().regex(/^[A-Z]{2}$/),
   name: z.string().min(1).max(60),

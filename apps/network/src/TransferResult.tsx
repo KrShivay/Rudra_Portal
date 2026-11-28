@@ -100,6 +100,15 @@ export function TransferResult({
       invoiceLabel="Invoice"
       onInvoice={transfer.status === "success" ? () => setShowInvoice(true) : undefined}
       message={message}
+      statusCheck={
+        transfer.status === "pending"
+          ? {
+              failed: query.isError,
+              checking: query.isFetching,
+              onCheck: () => void query.refetch(),
+            }
+          : undefined
+      }
       actions={<Button onClick={onClose}>Done</Button>}
     />
   );

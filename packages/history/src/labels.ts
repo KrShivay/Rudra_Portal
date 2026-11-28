@@ -21,7 +21,21 @@ export const kindLabels = {
   balance: "Balance enquiry",
   mini_statement: "Mini statement",
   aadhaar_pay: "Aadhaar Pay",
+  card: "Card",
+  net_banking: "Net banking",
+  credit: "Credit to network",
+  inter_network: "Inter-network transfer",
 } satisfies Record<NonNullable<ReportRow["kind"]>, string>;
+
+export const directionLabels = {
+  sent: "Sent",
+  received: "Received",
+} satisfies Record<NonNullable<ReportRow["transferDirection"]>, string>;
+
+export const cardTypeLabels = {
+  debit: "Debit card",
+  credit: "Credit card",
+} satisfies Record<NonNullable<ReportRow["cardType"]>, string>;
 
 export const modeLabels = {
   neft: "NEFT",

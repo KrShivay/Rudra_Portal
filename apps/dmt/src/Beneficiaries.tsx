@@ -18,6 +18,7 @@ import {
 } from "@rd/api-client";
 import {
   formColumnSx,
+  BankMark,
   Box,
   Button,
   Chip,
@@ -414,17 +415,20 @@ function Row({
             onChange={onSelect}
             inputProps={{ "aria-label": item.name }}
           />
-          <Stack sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-            <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-              <Typography fontWeight={600}>{item.name}</Typography>
-              <VerificationChip verified={item.verified} />
+          <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
+            <BankMark name={item.bankName} code={item.ifsc} size="medium" />
+            <Stack sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                <Typography fontWeight={600}>{item.name}</Typography>
+                <VerificationChip verified={item.verified} />
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                {item.bankName} · {account} · {item.ifsc}
+              </Typography>
+              {item.verifiedName && (
+                <Typography variant="body2">Account holder {item.verifiedName}</Typography>
+              )}
             </Stack>
-            <Typography variant="body2" color="text.secondary">
-              {item.bankName} · {account} · {item.ifsc}
-            </Typography>
-            {item.verifiedName && (
-              <Typography variant="body2">Account holder {item.verifiedName}</Typography>
-            )}
           </Stack>
         </Stack>
         <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ pl: { xs: 4, sm: 0 } }}>
@@ -517,6 +521,7 @@ export function Beneficiaries({
             renderOption={(item) => ({
               primary: item.name,
               secondary: details(item),
+              icon: <BankMark name={item.bankName} code={item.ifsc} size="small" />,
               chip: <VerificationChip verified={item.verified} />,
             })}
             onInputChange={(text) => setSearching(Boolean(text.trim()))}

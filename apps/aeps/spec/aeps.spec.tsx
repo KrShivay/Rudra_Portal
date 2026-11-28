@@ -383,19 +383,96 @@ it("retries an incorrect TPIN with the same transaction key after clearing the A
   expect(keys[1]).toBe(keys[0]);
 });
 
-it("returns to daily authentication when a transaction reports AGENT_AUTH_REQUIRED", async () => {
+it("opens a re-authentication dialog when AGENT_AUTH_REQUIRED occurs, keeps permitted form fields, and allows resubmit", async () => {
+  let expired = true;
   await open({
     overrides: [
       http.post(`${apiUrl}/v1/transactions`, () =>
-        HttpResponse.json({ code: "AGENT_AUTH_REQUIRED" }, { status: 409 }),
+        expired ? HttpResponse.json({ code: "AGENT_AUTH_REQUIRED" }, { status: 409 }) : undefined,
       ),
     ],
   });
   await fillCustomer("100");
   await pay();
-  expect(await screen.findByRole("heading", { name: "Authenticate for today" })).toBeVisible();
-  expect(screen.queryByRole("tab")).toBeNull();
-  expect(button("Authenticate")).toBeDisabled();
+  const dialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  expect(dialog).toBeVisible();
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  expect(within(dialog).getByText(/Use your own fingerprint/)).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Detect device" })).toBeEnabled();
+  expect(within(dialog).getByRole("link", { name: /RD service/i })).toBeVisible();
+  expect(within(dialog).getByRole("button", { name: "Authenticate" })).toBeDisabled();
+  expect(screen.getByRole("tab", { name: "Cash withdrawal", hidden: true })).toBeInTheDocument();
+
+  // Cancel closes the dialog and leaves permitted form values intact without Aadhaar or PID.
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("combobox", { name: "Bank" })).toHaveValue("Acorn Bank");
+  expect(screen.getByLabelText("Customer mobile number")).toHaveValue(mobile);
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("100");
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("");
+
+  // Re-enter Aadhaar & consent, resubmit, then authenticate in the dialog and complete.
+  fill("Aadhaar number", aadhaar);
+  await pay();
+  const retryDialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  expired = false;
+  fireEvent.click(within(retryDialog).getByRole("button", { name: "Detect device" }));
+  fireEvent.click(await within(retryDialog).findByRole("button", { name: "Capture" }));
+  await within(retryDialog).findByText(/Biometric captured|Fingerprint captured/i);
+  fireEvent.click(within(retryDialog).getByRole("checkbox", { name: /my fingerprint/ }));
+  fireEvent.click(within(retryDialog).getByRole("button", { name: "Authenticate" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("combobox", { name: "Bank" })).toHaveValue("Acorn Bank");
+  expect(screen.getByLabelText("Customer mobile number")).toHaveValue(mobile);
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("100");
+  fill("Aadhaar number", aadhaar);
+  await pay();
+  expect(await screen.findByRole("dialog", { name: "Cash withdrawal successful" })).toBeVisible();
+});
+
+it("opens re-authentication in a dialog when daily authorization expires mid-flow and returns to the same step", async () => {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout"],
+    shouldAdvanceTime: true,
+  });
+  try {
+    const validUntil = new Date(Date.now() + 5000).toISOString();
+    await open({
+      overrides: [
+        http.get(`${apiUrl}/v1/aeps/authentication`, () =>
+          HttpResponse.json({ authenticated: true, validUntil }),
+        ),
+      ],
+    });
+    await fillCustomer("100");
+    await fingerprintStep();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("heading", { name: "Fingerprint" })).toBeVisible();
+
+    // Attempting customer capture while expired opens the re-auth dialog; authenticating returns to Fingerprint.
+    fireEvent.click(button("Detect device"));
+    fireEvent.click(await screen.findByRole("button", { name: "Capture" }));
+    const reauth = await screen.findByRole("dialog", { name: "Authenticate for today" });
+    fireEvent.click(within(reauth).getByRole("button", { name: "Detect device" }));
+    fireEvent.click(await within(reauth).findByRole("button", { name: "Capture" }));
+    await within(reauth).findByText(/Biometric captured|Fingerprint captured/i);
+    fireEvent.click(within(reauth).getByRole("checkbox", { name: /my fingerprint/ }));
+    fireEvent.click(within(reauth).getByRole("button", { name: "Authenticate" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("heading", { name: "Fingerprint" })).toBeVisible();
+    await capture();
+    await enterTpin();
+    expect(await screen.findByRole("dialog", { name: "Cash withdrawal successful" })).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("shows a failure reason without asking the agent to pay cash", async () => {

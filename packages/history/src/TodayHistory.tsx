@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { Link as RouterLink } from "react-router-dom";
 import { Button, Chip, Stack, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import FilterList from "@mui/icons-material/FilterList";
@@ -11,14 +12,27 @@ import type { ReportLimit, ReportRow, ReportService, ReportState } from "./repor
 import { useReport } from "./useReport";
 
 const filters = [undefined, "success", "pending", "failed"] as const;
+const defaultTransactionHref = (row: ReportRow) =>
+  `/reports?${new URLSearchParams({
+    service: row.service,
+    period: "today",
+    search: row.id,
+    transactionId: row.id,
+  })}`;
 
 export type TodayHistoryProps = {
   service: ReportService;
   title?: string;
+  transactionHref?: (row: ReportRow) => string;
   renderActions?: (row: ReportRow) => ReactNode;
 };
 
-export function TodayHistory({ service, title, renderActions }: TodayHistoryProps) {
+export function TodayHistory({
+  service,
+  title,
+  transactionHref,
+  renderActions,
+}: TodayHistoryProps) {
   const today = useIstToday();
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const filterId = useId();
@@ -85,13 +99,9 @@ export function TodayHistory({ service, title, renderActions }: TodayHistoryProp
           <>
             <Button
               size="small"
-              component="a"
-              href={`/reports?${new URLSearchParams({
-                service: row.service,
-                period: "today",
-                search: row.id,
-                transactionId: row.id,
-              })}`}
+              component={RouterLink}
+              to={(transactionHref ?? defaultTransactionHref)(row)}
+              preventScrollReset
               sx={{ overflowWrap: "anywhere" }}
             >
               Open transaction

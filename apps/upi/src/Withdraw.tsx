@@ -1,14 +1,16 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Checkbox, FormControlLabel, TextField } from "@mui/material";
+import { Link } from "react-router-dom";
 import {
   useCreateUpiCollectionMutation,
   useQuoteUpiMutation,
   type QuoteUpiApiResponse,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
 import {
   Alert,
   Box,
+  Button,
   Chip,
   KeyValueList,
   monoSx,
@@ -52,6 +54,7 @@ export function Withdraw({
   const [quote, setQuote] = useState<Quote>();
   const [consent, setConsent] = useState(false);
   const [failure, setFailure] = useState<string>();
+  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [getQuote, pricing] = useQuoteUpiMutation();
   const [create, creating] = useCreateUpiCollectionMutation();
   // The same key is reused for a retry of the same request, so a lost response never makes two QRs.
@@ -65,6 +68,7 @@ export function Withdraw({
       setQuote(undefined);
       setConsent(false);
       setFailure(undefined);
+      setUnknownSubmission(false);
       key.current = undefined;
     }
     setStep(next);
@@ -102,6 +106,7 @@ export function Withdraw({
   async function generate() {
     if (!quote || !consent) return;
     key.current ??= crypto.randomUUID();
+    setFailure(undefined);
     const result = await create({
       "idempotency-key": key.current,
       body: {
@@ -115,10 +120,17 @@ export function Withdraw({
       const status = (result.error as { status?: unknown }).status;
       // A rejection is final; only an unknown outcome keeps the key for the retry.
       if (typeof status === "number" && status < 500) key.current = undefined;
-      setFailure(describeApiError(result.error).message);
+      if (isUnresolvedMoneyError(result.error)) {
+        setUnknownSubmission(true);
+        setFailure(undefined);
+      } else {
+        setUnknownSubmission(false);
+        setFailure(describeApiError(result.error).message);
+      }
       return;
     }
     key.current = undefined;
+    setUnknownSubmission(false);
     onCreated(result.data);
   }
 
@@ -240,6 +252,20 @@ export function Withdraw({
                   }
                   label={`The customer agrees to withdraw ${amountLabel(quote.amount)} in cash and to pay the fee of ${amountLabel(quote.fee)}.`}
                 />
+                {unknownSubmission && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button component={Link} to="/upi?tab=history" size="small">
+                        Check History
+                      </Button>
+                    }
+                  >
+                    The withdrawal status is unknown and no QR ID was returned. Do not start a new
+                    withdrawal — check History or Reports before trying again, or retry the same
+                    request.
+                  </Alert>
+                )}
                 {failure && <Alert severity="error">{failure}</Alert>}
               </Stack>
             ),

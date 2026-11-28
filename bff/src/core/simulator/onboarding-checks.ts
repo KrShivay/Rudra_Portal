@@ -379,6 +379,8 @@ async function resolveAttempt(
           label: "Signed agreement",
           uploadedAt: nowIso(),
           type: "signed_agreement" as const,
+          reviewStatus: "uploaded" as const,
+          reasonCode: null,
         } satisfies OnboardingDocument;
         app.documents.push(signedDocument);
         app.esign = { ...base, status: "success", failureCode: null, signedDocument };

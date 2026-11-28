@@ -113,6 +113,37 @@ it("keeps credit rows and unknown IDs outside transaction detail", async () => {
   }
 });
 
+it.each([
+  ["upi", "/upi/collections", "customerMobile"],
+  ["pg", "/pg/payments", "reference"],
+  ["insurance", "/insurance/lic/payments", "policyNumber"],
+  ["cms", "/cms/payments", "account"],
+  ["network", "/network/transfers", "counterpartyMobile"],
+] as const)(
+  "resolves seeded %s report rows via their service detail endpoint",
+  async (service, endpoint, field) => {
+    await signIn();
+    const { items, filters } = await report(service);
+    expect(items).toHaveLength(7);
+    if (service === "pg") expect(filters?.map((f) => f.key)).toEqual(["cardType", "cardNetwork"]);
+    if (service === "network") expect(filters?.map((f) => f.key)).toEqual(["transferDirection"]);
+    const row = items.find((item) => item.state === "success") ?? items[0]!;
+    const detail = await fetch(`${api}${endpoint}/${row.id}`);
+    expect(detail.status).toBe(200);
+    const body = (await detail.json()) as Record<string, unknown>;
+    expect(body.id).toBe(row.id);
+    if (field === "counterpartyMobile") {
+      expect((body.counterparty as { mobile: string }).mobile).toBe(row.counterpartyMobile);
+    } else if (field === "reference") {
+      expect(body.providerRef).toBe(row.reference);
+    } else if (field === "account") {
+      expect(body.reference).toBe(row.account);
+    } else {
+      expect(body[field]).toBe(row[field]);
+    }
+  },
+);
+
 it("uses the session transaction when its ID matches a seeded row", async () => {
   await signIn();
   const { items } = await report("recharge");

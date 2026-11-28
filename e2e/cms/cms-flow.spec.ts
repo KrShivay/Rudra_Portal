@@ -176,21 +176,33 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
       .first(),
   ).toBeVisible(outcomeTimeout);
 
-  // Today and Reports list the payment; the invoice reopens from the row.
-  for (const tab of ["today", "reports"]) {
-    await openCms(page, tab);
-    const row = main(page)
-      .getByRole("table", { name: "Cash collection reports" })
-      .getByRole("row")
-      .filter({ hasText: reference.toUpperCase() });
-    await expect(row).toContainText("₹1,250.00", outcomeTimeout);
-    await expect(row).toContainText("₹5.00");
-    await expect(row).toContainText("₹1,255.00");
-    await expect(row).toContainText("Successful");
-    await row.getByRole("button", { name: "Invoice" }).click();
-    await expect(page.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
-    await page.keyboard.press("Escape");
-  }
+  // Today and the shared Reports page list the payment; the invoice reopens from the row.
+  await openCms(page, "today");
+  const todayRow = main(page)
+    .getByRole("table", { name: "Cash collection reports" })
+    .getByRole("row")
+    .filter({ hasText: reference.toUpperCase() });
+  await expect(todayRow).toContainText("₹1,250.00", outcomeTimeout);
+  await expect(todayRow).toContainText("₹5.00");
+  await expect(todayRow).toContainText("₹1,255.00");
+  await expect(todayRow).toContainText("Successful");
+  await todayRow.getByRole("button", { name: "Invoice" }).click();
+  await expect(page.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await main(page).getByRole("link", { name: "All reports" }).click();
+  await expect(page).toHaveURL(/\/reports\?service=cms/);
+  const reportRow = main(page)
+    .getByRole("table", { name: "Report" })
+    .getByRole("row")
+    .filter({ hasText: reference.toUpperCase() });
+  await expect(reportRow).toContainText("₹1,250.00", outcomeTimeout);
+  await expect(reportRow).toContainText("₹5.00");
+  await expect(reportRow).toContainText("₹1,255.00");
+  await expect(reportRow).toContainText("Successful");
+  await reportRow.getByRole("button", { name: "Invoice" }).click();
+  await expect(page.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // The fixed loan cannot be paid again.
   await openCms(page);

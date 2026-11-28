@@ -12,7 +12,12 @@ const select = (name: string) =>
 const options = () => within(screen.getByRole("listbox"));
 
 async function choose(name: string, option: string) {
-  fireEvent.mouseDown(select(name));
+  const control = await waitFor(() => {
+    const found = select(name);
+    expect(found).toBeDefined();
+    return found;
+  });
+  fireEvent.mouseDown(control);
   fireEvent.click(options().getByRole("option", { name: option }));
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 }
@@ -75,20 +80,13 @@ it("shows the entitled services plus Load wallet and falls back to the first ena
     ],
   });
   expect(await screen.findByRole("columnheader", { name: "Beneficiary" })).toBeVisible();
-  const serviceReports = within(
-    screen.getByRole("navigation", { name: "Service reports and history" }),
-  );
-  expect(serviceReports.getByRole("link", { name: "Cash collection" })).toHaveAttribute(
-    "href",
-    "/cms?tab=reports",
-  );
-  expect(serviceReports.queryByRole("link", { name: "Card payments" })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Service reports and history" })).toBeNull();
   fireEvent.mouseDown(select("Service"));
   expect(
     options()
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["Money transfer", "Load wallet"]);
+  ).toEqual(["Money transfer", "Cash collection", "Load wallet"]);
 });
 
 it.each([
@@ -396,7 +394,8 @@ it("applies reference search and sorting across pages, exports the same filters,
 
     const active = router.state.location.search;
     fireEvent.click((await invoiceButtons())[0]!);
-    const dialog = await screen.findByRole("dialog");
+    await screen.findByRole("button", { name: "Print" });
+    const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(router.state.location.search).toBe(active);
@@ -409,4 +408,111 @@ it("applies reference search and sorting across pages, exports the same filters,
     vi.unstubAllGlobals();
     click.mockRestore();
   }
+});
+
+it.each([
+  {
+    service: "upi",
+    column: "Customer mobile",
+    cell: "9999002211",
+    dialogTitle: "UPI cash withdrawal",
+    invoiceText: "UPI202611190001",
+  },
+  {
+    service: "pg",
+    column: "Net settlement",
+    cell: "Visa debit",
+    dialogTitle: "Card payments receipt",
+    invoiceText: "PG-DEMO-1",
+    filterLabel: "Card type",
+    filterOption: "Credit card",
+    filterParam: ["cardType", "credit"],
+  },
+  {
+    service: "insurance",
+    column: "Policy number",
+    cell: "910000101",
+    dialogTitle: "LIC premium receipt",
+    invoiceText: "LIC-DEMO-1",
+  },
+  {
+    service: "cms",
+    column: "Customer reference",
+    cell: "LOAN100230",
+    dialogTitle: "Cash collection receipt",
+    invoiceText: "CMS-DEMO-1",
+  },
+  {
+    service: "network",
+    column: "Direction",
+    cell: "9000000010",
+    dialogTitle: "Credit to network receipt",
+    invoiceText: "Stock top-up",
+    filterLabel: "Direction",
+    filterOption: "Received",
+    filterParam: ["transferDirection", "received"],
+  },
+] as const)(
+  "renders $service reports, support links, dynamic filters, and invoices",
+  async ({
+    service,
+    column,
+    cell,
+    dialogTitle,
+    invoiceText,
+    filterLabel,
+    filterOption,
+    filterParam,
+  }) => {
+    const { router } = await open(Component, {
+      url: `/reports?service=${service}&period=last7`,
+      requireActive: true,
+    });
+    expect(await screen.findByRole("columnheader", { name: column })).toBeVisible();
+    expect(screen.getAllByText(cell).length).toBeGreaterThan(0);
+
+    const supportLinks = screen.getAllByRole("link", { name: "Get help with this transaction" });
+    expect(supportLinks[0]).toHaveAttribute("href", expect.stringContaining(`/support?reference=`));
+    expect(supportLinks[0]).toHaveAttribute("href", expect.stringContaining(`service=${service}`));
+
+    const buttons = await invoiceButtons();
+    fireEvent.click(buttons[0]!);
+    const dialog = await screen.findByRole("dialog", { name: dialogTitle });
+    expect(within(dialog).getByText(invoiceText)).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    if (filterLabel && filterOption && filterParam) {
+      await choose(filterLabel, filterOption);
+      expect(new URLSearchParams(router.state.location.search).get(filterParam[0])).toBe(
+        filterParam[1],
+      );
+      await choose("Service", "Recharge");
+      expect(new URLSearchParams(router.state.location.search).has(filterParam[0])).toBe(false);
+    }
+  },
+);
+
+it("renders dynamic BFF filters for aeps, recharge, bbps, and credit and preserves them in the URL", async () => {
+  const { router } = await open(Component, {
+    url: "/reports?service=aeps&period=last7",
+    requireActive: true,
+  });
+  await screen.findByRole("columnheader", { name: "Customer mobile" });
+  await choose("Type", "Aadhaar Pay");
+  expect(new URLSearchParams(router.state.location.search).get("kind")).toBe("aadhaar_pay");
+  expect(await screen.findByText(/Type: Aadhaar Pay/)).toBeVisible();
+
+  await choose("Service", "Recharge");
+  await choose("Type", "DTH");
+  expect(new URLSearchParams(router.state.location.search).get("kind")).toBe("dth");
+
+  await choose("Service", "Bill payments");
+  expect(new URLSearchParams(router.state.location.search).has("kind")).toBe(false);
+  await choose("Category", "Electricity");
+  expect(new URLSearchParams(router.state.location.search).get("category")).toBe("electricity");
+
+  await choose("Service", "Load wallet");
+  await choose("Mode", "IMPS");
+  expect(new URLSearchParams(router.state.location.search).get("mode")).toBe("imps");
 });

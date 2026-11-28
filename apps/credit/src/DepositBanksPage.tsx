@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router-dom";
+import { Card } from "@mui/material";
 import { api, type ListCreditDepositBanksApiResponse } from "@rd/api-client";
 import {
+  BankMark,
   Box,
   Button,
   EmptyState,
   KeyValueList,
   ServiceIcon,
   ServicePaymentHeader,
-  Panel,
   Skeleton,
   Stack,
   Typography,
@@ -22,11 +23,23 @@ const depositModeLabels = { ...modeLabels, cheque: "Cheque" };
 type Mode = keyof typeof depositModeLabels;
 
 function BankDetails({ bank }: { bank: DepositBank }) {
+  const headingId = useId();
   const [dialog, setDialog] = useState<"branches" | "challan">();
   const details = bank.depositDetails;
   return (
-    <Panel title={bank.bankName} description={`Account ending in ${bank.accountLast4}`}>
-      <Stack spacing={2}>
+    <Card component="section" aria-labelledby={headingId} sx={{ p: 2 }}>
+      <Stack direction="row" gap={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+        <BankMark name={bank.bankName} code={bank.ifsc} size="medium" />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography id={headingId} component="h2" variant="h6">
+            {bank.bankName}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" component="div">
+            {`Account ending in ${bank.accountLast4}`}
+          </Typography>
+        </Box>
+      </Stack>
+      <Stack spacing={2} sx={{ mt: 2 }}>
         <KeyValueList
           rows={[
             ...(details
@@ -80,7 +93,7 @@ function BankDetails({ bank }: { bank: DepositBank }) {
           close={() => setDialog(undefined)}
         />
       )}
-    </Panel>
+    </Card>
   );
 }
 

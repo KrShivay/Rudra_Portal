@@ -58,16 +58,25 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
   const apps: Array<Awaited<ReturnType<typeof buildApp>>> = [];
   const headers = { origin: "http://localhost:3000", "x-requested-with": "portal" };
   beforeAll(async () => {
-    pg = await new PostgreSqlContainer("postgres:16").start();
-    container = await new GenericContainer("redis:7").withExposedPorts(6379).start();
+    await Promise.all([
+      new PostgreSqlContainer("postgres:16").start().then((c) => {
+        pg = c;
+      }),
+      new GenericContainer("redis:7")
+        .withExposedPorts(6379)
+        .start()
+        .then((c) => {
+          container = c;
+        }),
+    ]);
     config = {
       ...testConfig(),
       AUTH_IP_LIMIT: 100,
       AUTH_MOBILE_LIMIT: 100,
       FACTOR_AGENT_LIMIT: 100,
       AUTH_LOCK_THRESHOLD: 2,
-      DATABASE_URL: pg.getConnectionUri(),
-      REDIS_URL: `redis://${container.getHost()}:${container.getMappedPort(6379)}`,
+      DATABASE_URL: pg!.getConnectionUri(),
+      REDIS_URL: `redis://${container!.getHost()}:${container!.getMappedPort(6379)}`,
     };
     database = createDatabase(config);
     redis = createRedis(config);
@@ -296,10 +305,12 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     const results = await Promise.all(
       Array.from({ length: 8 }, () => f.post("/2fa/otp/verify", { id: nextId, code: wrong }, sid)),
     );
+    expect(results.map((r) => r.json().code).sort()).toEqual([
+      ...Array(5).fill("OTP_EXPIRED"),
+      ...Array(config.OTP_ATTEMPTS).fill("OTP_INVALID"),
+    ]);
     const invalid = results.filter((r) => r.json().code === "OTP_INVALID");
-    expect(invalid).toHaveLength(config.OTP_ATTEMPTS);
     expect(invalid.map((r) => r.json().attemptsLeft).sort()).toEqual([0, 1, 2]);
-    expect(results.filter((r) => r.json().code === "OTP_EXPIRED")).toHaveLength(5);
     // The tried-out OTP is deleted: even the correct code no longer works.
     expect((await f.post("/2fa/otp/verify", { id: nextId, code: correct }, sid)).json().code).toBe(
       "OTP_EXPIRED",
@@ -341,7 +352,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       otp.consume(challenge.id, challenge.code, binding),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline && (await redis.get(`otp:${issued.id}`)) !== null)
+      await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await redis.get(`otp:${issued.id}`)).toBeNull();
   });
   const credentialOf = async (id: string) =>

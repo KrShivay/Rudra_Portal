@@ -13,9 +13,11 @@ import {
 } from "@mui/material";
 import { api, type GetCreditAccountsApiResponse } from "@rd/api-client";
 import { ServicePageLayout } from "@rd/history";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
 import {
+  Alert,
   formColumnSx,
+  BankMark,
   Box,
   Button,
   monoSx,
@@ -91,6 +93,7 @@ export function RequestForm({
 }: GetCreditAccountsApiResponse & { visible: boolean; onViewRequests: (id: string) => void }) {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<CreditRequest>();
+  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [resultOpen, setResultOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retryUntil, setRetryUntil] = useState(0);
@@ -148,6 +151,7 @@ export function RequestForm({
   }, [focusField, setFocus, visible]);
 
   function update<Field extends keyof FormValues>(field: Field, value: FormValues[Field]) {
+    setUnknownSubmission(false);
     setValue<keyof FormValues>(field, value);
     clearErrors(field);
   }
@@ -166,6 +170,7 @@ export function RequestForm({
 
   function resetForm() {
     attempt.current = undefined;
+    setUnknownSubmission(false);
     setSubmitted(undefined);
     setResultOpen(false);
     setRetryUntil(0);
@@ -196,16 +201,20 @@ export function RequestForm({
 
     inFlight.current = true;
     setBusy(true);
+    let creatingRequest = false;
     try {
       if (file && !operation.slipId)
         operation.slipId = (await upload({ body: file }).unwrap()).slipId;
+      creatingRequest = true;
       const request = await create({
         body: { ...prepared.body, slipId: operation.slipId },
         "idempotency-key": operation.key,
       }).unwrap();
+      setUnknownSubmission(false);
       setSubmitted(request);
       setResultOpen(true);
     } catch (error) {
+      setUnknownSubmission(creatingRequest && isUnresolvedMoneyError(error));
       const invalid = firstInvalidField(submitFeedback(error));
       if (invalid) {
         if (invalid.field === "slip") attempt.current = undefined;
@@ -274,13 +283,16 @@ export function RequestForm({
                     />
                   }
                   label={
-                    <Box sx={{ overflowWrap: "anywhere" }}>
-                      <Typography fontWeight={700}>{item.bankName}</Typography>
-                      <Typography variant="body2">Account ending {item.accountLast4}</Typography>
-                      <Typography variant="body2" color="text.secondary">
-                        IFSC {item.ifsc}
-                      </Typography>
-                    </Box>
+                    <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
+                      <BankMark name={item.bankName} code={item.ifsc} size="medium" />
+                      <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                        <Typography fontWeight={700}>{item.bankName}</Typography>
+                        <Typography variant="body2">Account ending {item.accountLast4}</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          IFSC {item.ifsc}
+                        </Typography>
+                      </Box>
+                    </Stack>
                   }
                   sx={{ width: "100%", m: 0, alignItems: "flex-start" }}
                 />
@@ -429,6 +441,19 @@ export function RequestForm({
             label="Remarks (optional)"
             inputProps={{ maxLength: 140 }}
           />
+          {unknownSubmission && (
+            <Alert
+              severity="warning"
+              action={
+                <Button component={Link} to="/credit?tab=today" size="small">
+                  Check Today
+                </Button>
+              }
+            >
+              The credit request status is unknown and no request ID was returned. Do not submit
+              again — check Today or Reports before trying again, or retry the same request.
+            </Alert>
+          )}
           {remaining > 0 && (
             <Typography role="timer" variant="body2" color="text.secondary">
               Try again in {remaining} {remaining === 1 ? "second" : "seconds"}.
@@ -542,6 +567,15 @@ export function RequestForm({
                   result.state === "pending"
                     ? "We’ll update your wallet after it is approved."
                     : requestStatus(result).reason
+                }
+                statusCheck={
+                  result.state === "pending"
+                    ? {
+                        failed: detail.isError,
+                        checking: detail.isFetching,
+                        onCheck: () => void detail.refetch(),
+                      }
+                    : undefined
                 }
                 actions={
                   <>

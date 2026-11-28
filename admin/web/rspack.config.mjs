@@ -18,5 +18,33 @@ export default (_, argv) => {
     { test: /\.css$/, type: "css/auto" },
     { test: /\.woff2$/, type: "asset/resource" },
   );
+  if (argv.mode === "production") {
+    // Keep async vendors in two balanced chunks well under maxAssetSize (525 KB) instead of
+    // letting maxSize (which counts untree-shaken source) shatter the bundle into 12 chunks.
+    config.optimization = {
+      ...config.optimization,
+      splitChunks: {
+        chunks: "async",
+        cacheGroups: {
+          default: false,
+          defaultVendors: false,
+          mui: {
+            test: /[\\/]node_modules[\\/](@mui|@emotion|@popperjs|stylis)[\\/]/,
+            name: "mui",
+            chunks: "async",
+            enforce: true,
+            priority: 20,
+          },
+          vendors: {
+            test: /[\\/]node_modules[\\/]/,
+            name: "vendors",
+            chunks: "async",
+            enforce: true,
+            priority: 10,
+          },
+        },
+      },
+    };
+  }
   return config;
 };

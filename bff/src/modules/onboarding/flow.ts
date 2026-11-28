@@ -217,10 +217,20 @@ export function flow(app: OnboardingApplication, email: string | null) {
   };
 }
 
+export function supportFromConfig(
+  config: Pick<Config, "ONBOARDING_SUPPORT_PHONE" | "ONBOARDING_SUPPORT_EMAIL">,
+) {
+  const phone = config.ONBOARDING_SUPPORT_PHONE?.trim() || undefined;
+  const email = config.ONBOARDING_SUPPORT_EMAIL?.trim() || undefined;
+  if (!phone && !email) return undefined;
+  return { ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
+}
+
 export function applicationView(app: OnboardingApplication, email: string | null, config: Config) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- agentId must not reach the applicant
   const { agentId: _agentId, mobile, ...application } = app;
   const state = flow(app, email);
+  const support = supportFromConfig(config);
   return {
     ...application,
     wallet: app.wallet && { ...app.wallet, redirectUrl: hostedUrl(config, app.wallet.redirectUrl) },
@@ -240,6 +250,7 @@ export function applicationView(app: OnboardingApplication, email: string | null
     requiredDocumentTypes: state.requiredDocumentTypes,
     emailVerified: state.emailVerified,
     readyToSubmit: state.readyToSubmit,
+    ...(support ? { support } : {}),
   };
 }
 
@@ -247,8 +258,10 @@ export function applicationStatus(
   app: OnboardingApplication,
   signInReady = false,
   decision?: KycReviewDetail["decisionHistory"][number],
+  support?: { phone?: string; email?: string },
 ) {
   const { applicationId, reviewId, reviewStatus, status } = app;
+  const docById = new Map(app.documents.map((doc) => [doc.documentId, doc]));
   return {
     applicationId,
     reviewId,
@@ -257,14 +270,37 @@ export function applicationStatus(
     rejectionReasons:
       reviewStatus === "rejected" && decision?.outcome === "rejected"
         ? [
-            ...(decision.reasonCode ? [{ code: decision.reasonCode }] : []),
+            ...(decision.reasonCode
+              ? [
+                  {
+                    code: decision.reasonCode,
+                    ...(decision.field ? { field: decision.field } : {}),
+                    ...(decision.reasonCode === "OTHER" && decision.remark
+                      ? { remark: decision.remark }
+                      : {}),
+                  },
+                ]
+              : []),
             ...decision.documents.flatMap((doc) =>
               doc.outcome === "rejected"
-                ? [{ code: doc.reasonCode, documentId: doc.documentId }]
+                ? [
+                    {
+                      code: doc.reasonCode,
+                      documentId: doc.documentId,
+                      ...(docById.get(doc.documentId)?.type
+                        ? { documentType: docById.get(doc.documentId)!.type }
+                        : {}),
+                      ...(doc.field ? { field: doc.field } : {}),
+                      ...(doc.reasonCode === "OTHER" && decision.remark
+                        ? { remark: decision.remark }
+                        : {}),
+                    },
+                  ]
                 : [],
             ),
           ]
         : [],
+    ...(support ? { support } : {}),
   };
 }
 
@@ -277,9 +313,19 @@ const mismatchSections: Partial<
   bank_proof: "bank",
   business_proof: "business",
 };
+const allCorrectionSections = new Set<string>([
+  "personal",
+  "address",
+  "declarations",
+  "business",
+  "pan",
+  "aadhaar",
+  "bank",
+]);
 
 export function correctionsFromReview(review: KycReviewDetail): Correction[] {
   const corrections = new Map<string, Correction>();
+  const decision = review.decisionHistory[0];
   const add = (candidate: object) => {
     const parsed = correctionSchema.safeParse(candidate);
     if (!parsed.success) throw stepUnavailable();
@@ -288,17 +334,65 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
   };
   for (const document of review.documents) {
     if (document.status !== "rejected") continue;
-    add({ kind: "document", key: document.type, reasonCode: document.reasonCode });
+    const remark =
+      document.reasonCode === "OTHER" && decision?.remark ? decision.remark : undefined;
+    add({
+      kind: "document",
+      key: document.type,
+      reasonCode: document.reasonCode,
+      ...(document.field ? { field: document.field } : {}),
+      ...(remark ? { remark } : {}),
+    });
     const type = onboardingDocumentTypeSchema.parse(document.type);
-    if (document.reasonCode === "KYC_DOCUMENT_MISMATCH" && mismatchSections[type])
-      add({ kind: "section", key: mismatchSections[type], reasonCode: document.reasonCode });
+    const fieldSection = document.field?.split(".")[0];
+    if (fieldSection && allCorrectionSections.has(fieldSection)) {
+      add({
+        kind: "section",
+        key: fieldSection,
+        field: document.field,
+        reasonCode: document.reasonCode,
+        ...(remark ? { remark } : {}),
+      });
+    } else if (document.reasonCode === "KYC_DOCUMENT_MISMATCH" && mismatchSections[type]) {
+      add({
+        kind: "section",
+        key: mismatchSections[type],
+        reasonCode: document.reasonCode,
+        ...(remark ? { remark } : {}),
+      });
+    }
   }
-  if (!corrections.size && review.decisionHistory[0]?.reasonCode === "INFORMATION_MISMATCH") {
+  if (decision?.outcome === "rejected" && decision.field) {
+    const fieldSection = decision.field.split(".")[0];
+    if (fieldSection && allCorrectionSections.has(fieldSection)) {
+      const reasonCode = decision.reasonCode ?? "INFORMATION_MISMATCH";
+      add({
+        kind: "section",
+        key: fieldSection,
+        field: decision.field,
+        reasonCode,
+        ...(reasonCode === "OTHER" && decision.remark ? { remark: decision.remark } : {}),
+      });
+    }
+  }
+  if (!corrections.size && decision?.reasonCode === "INFORMATION_MISMATCH") {
     const captured = review.captured.filter(({ key }) =>
       sections.some((section) => section === key),
     );
     if (captured.length === 1)
       add({ kind: "section", key: captured[0]!.key, reasonCode: "INFORMATION_MISMATCH" });
+  }
+  if (!corrections.size && decision?.reasonCode === "OTHER") {
+    const captured = review.captured.filter(({ key }) =>
+      sections.some((section) => section === key),
+    );
+    if (captured.length === 1)
+      add({
+        kind: "section",
+        key: captured[0]!.key,
+        reasonCode: "OTHER",
+        remark: decision.remark,
+      });
   }
   if (!corrections.size || corrections.size > 15) throw stepUnavailable();
   return [...corrections.values()];

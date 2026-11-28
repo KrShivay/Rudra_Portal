@@ -33,10 +33,16 @@ async function open(tab = "", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
   const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
-  const router = createMemoryRouter(routes.routes, {
-    initialEntries: [`/upi${tab ? `?tab=${tab}` : ""}`],
-    future: { v7_relativeSplatPath: true },
-  });
+  const router = createMemoryRouter(
+    [
+      ...routes.routes,
+      { path: "/reports", element: <p data-testid="shared-reports">Shared reports</p> },
+    ],
+    {
+      initialEntries: [`/upi${tab ? `?tab=${tab}` : ""}`],
+      future: { v7_relativeSplatPath: true },
+    },
+  );
   render(
     <ThemeProvider>
       <ToastProvider>
@@ -320,53 +326,7 @@ const historical = {
   completedAt: "2026-01-01T18:31:00Z",
 };
 
-it("finds an earlier IST range, opens its receipt and preserves dates on return", async () => {
-  const requests: URL[] = [];
-  const router = await open("history", [
-    http.get(collectionUrl, ({ request }) => {
-      const url = new URL(request.url);
-      requests.push(url);
-      return HttpResponse.json({
-        items: url.searchParams.get("from") === "2026-01-02" ? [historical] : [],
-        nextCursor: null,
-      });
-    }),
-    http.get(`${collectionUrl}/:id`, () => HttpResponse.json(historical)),
-  ]);
-  fireEvent.click(await screen.findByRole("tab", { name: "Custom" }));
-  await screen.findByLabelText(/From date \(IST\)/);
-  fill("From date (IST)", "2026-01-02");
-  fill("To date (IST)", "2026-01-03");
-  fireEvent.click(button("Apply dates"));
-  const table = await screen.findByRole("table", { name: "UPI withdrawal history" });
-  expect(within(table).getByText("9876543210")).toBeVisible();
-  expect(within(table).getByText("2 Jan 2026, 12:00 am IST")).toBeVisible();
-  expect(
-    requests.some(
-      (url) =>
-        url.searchParams.get("from") === "2026-01-02" &&
-        url.searchParams.get("to") === "2026-01-03",
-    ),
-  ).toBe(true);
-  fireEvent.click(within(table).getByRole("button", { name: "Receipt" }));
-  await screen.findByText(/Payment received. Give/);
-  expect(new URLSearchParams(router.state.location.search).get("id")).toBe(historical.id);
-  expect(new URLSearchParams(router.state.location.search).get("period")).toBe("custom");
-  expect(new URLSearchParams(router.state.location.search).get("from")).toBe("2026-01-02");
-  expect(new URLSearchParams(router.state.location.search).get("to")).toBe("2026-01-03");
-  expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByText("9876543210")).toBeVisible();
-  fireEvent.click(button("View receipt"));
-  const receipt = within(await screen.findByRole("dialog"));
-  expect(receipt.getByText("9876543210")).toBeVisible();
-  expect(receipt.getByText(historical.utr)).toBeVisible();
-  fireEvent.click(receipt.getByRole("button", { name: /Close/ }));
-  fireEvent.click(await screen.findByRole("button", { name: "Back to History" }));
-  expect(await screen.findByLabelText(/From date \(IST\)/)).toHaveValue("2026-01-02");
-  expect(screen.getByLabelText(/To date \(IST\)/)).toHaveValue("2026-01-03");
-});
-
-it("validates custom ranges and clears pagination on date and status changes", async () => {
+it("queries today's IST date, filters by status, paginates, and links to All reports", async () => {
   const requests: URL[] = [];
   await open("history", [
     http.get(collectionUrl, ({ request }) => {
@@ -374,13 +334,18 @@ it("validates custom ranges and clears pagination on date and status changes", a
       return HttpResponse.json({ items: [historical], nextCursor: "page-two" });
     }),
   ]);
-  await screen.findByRole("table", { name: "UPI withdrawal history" });
-  fireEvent.click(button("Next"));
-  await waitFor(() => expect(requests.at(-1)?.searchParams.get("cursor")).toBe("page-two"));
-  fireEvent.click(screen.getByRole("tab", { name: "Yesterday" }));
-  await waitFor(() => expect(requests.at(-1)?.searchParams.has("cursor")).toBe(false));
-  const yesterday = requests.at(-1)?.searchParams.get("from");
-  expect(requests.at(-1)?.searchParams.get("to")).toBe(yesterday);
+  const table = await screen.findByRole("table", { name: "UPI withdrawal history" });
+  expect(within(table).getByText("9876543210")).toBeVisible();
+  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute(
+    "href",
+    "/reports?service=upi",
+  );
+  expect(screen.queryByRole("tab", { name: "Custom" })).toBeNull();
+  expect(screen.queryByLabelText(/From date \(IST\)/)).toBeNull();
+  const initialFrom = requests.at(-1)?.searchParams.get("from");
+  expect(initialFrom).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(requests.at(-1)?.searchParams.get("to")).toBe(initialFrom);
+
   fireEvent.click(button("Next"));
   await waitFor(() => expect(requests.at(-1)?.searchParams.get("cursor")).toBe("page-two"));
   fireEvent.click(
@@ -392,22 +357,18 @@ it("validates custom ranges and clears pagination on date and status changes", a
     expect(requests.at(-1)?.searchParams.get("status")).toBe("success");
     expect(requests.at(-1)?.searchParams.has("cursor")).toBe(false);
   });
-  fireEvent.click(screen.getByRole("tab", { name: "Custom" }));
-  await screen.findByLabelText(/From date \(IST\)/);
-  const count = requests.length;
-  for (const [from, to] of [
-    ["", "2026-01-02"],
-    ["2026-01-03", "2026-01-02"],
-    ["2026-01-01", "2026-02-01"],
-  ]) {
-    fill("From date (IST)", from);
-    fill("To date (IST)", to);
-    fireEvent.click(button("Apply dates"));
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Enter an ordered date range of up to 31 days.",
-    );
-  }
-  expect(requests).toHaveLength(count);
+});
+
+it("redirects legacy UPI history date-range URLs to /reports?service=upi", async () => {
+  const router = await open("history&period=custom&from=2026-01-02&to=2026-01-03");
+  expect(await screen.findByTestId("shared-reports")).toBeVisible();
+  expect(router.state.location.pathname).toBe("/reports");
+  expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({
+    service: "upi",
+    period: "custom",
+    from: "2026-01-02",
+    to: "2026-01-03",
+  });
 });
 
 it.each(["failed", "expired", "cancelled", "late_refunded", "late_credited"])(
@@ -448,4 +409,50 @@ it("does not fetch collections without the UPI entitlement", async () => {
     await screen.findByText("UPI cash withdrawal is unavailable for this account."),
   ).toBeVisible();
   expect(collections).toBe(0);
+});
+
+it("shows unknown-status guidance on an unresolved QR creation and reuses the same key on retry", async () => {
+  const keys: Array<string | null> = [];
+  let attempt = 0;
+  await open("", [
+    http.post(collectionUrl, ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      attempt++;
+      if (attempt === 1) return HttpResponse.error();
+      const now = new Date().toISOString();
+      return HttpResponse.json(
+        {
+          id: crypto.randomUUID(),
+          clientRef: crypto.randomUUID(),
+          customerMobile: "9876543210",
+          amount: 50_000,
+          fee: 250,
+          payable: 50_250,
+          commission: 150,
+          status: "pending",
+          reason: null,
+          qrPayload: "upi://pay?pa=sim@simbank&am=502.50",
+          expiresAt: new Date(Date.now() + 120_000).toISOString(),
+          utr: null,
+          walletCredit: null,
+          createdAt: now,
+          updatedAt: now,
+          paidAt: null,
+          completedAt: null,
+        },
+        { status: 201 },
+      );
+    }),
+  ]);
+  await generate();
+
+  expect(
+    await screen.findByText(
+      /status is unknown.*Do not start a new withdrawal.*History or Reports/i,
+    ),
+  ).toBeVisible();
+  fireEvent.click(button("Generate QR"));
+  expect(await screen.findByRole("img", { name: "UPI QR code for ₹502.50" })).toBeVisible();
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
+  expect(screen.queryByText(/status is unknown/i)).toBeNull();
 });

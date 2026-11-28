@@ -189,7 +189,11 @@ export async function buildApp(
       const transport = createCoreTransport(config);
       api.addHook("onClose", transport.close);
       registerAgentKycRoutes(api, { db, core: core ?? createAgentKycClient(transport) }, auth);
-      registerKycRoutes(api, db, coreReviews ?? createCoreReviews(transport), auth);
+      registerKycRoutes(api, db, coreReviews ?? createCoreReviews(transport), auth, {
+        redis,
+        intervalMs: config.KYC_SYNC_INTERVAL_MS,
+        coreConfigured: Boolean(config.CORE_BASE_URL || coreReviews),
+      });
       registerCreditRoutes(api, createCreditRepository(db, sealer), auth, redis);
       registerDownloadRoutes(api, createDownloadRepository(db), auth);
       registerSupportRoutes(api, createSupportRepository(db, sealer), auth);

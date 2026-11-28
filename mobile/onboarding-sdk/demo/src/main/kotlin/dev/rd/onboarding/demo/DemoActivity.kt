@@ -109,9 +109,15 @@ class DemoActivity : ComponentActivity() {
                 OnboardingRequest(
                     mode, baseUrl = LOCAL_BASE_URL, debugHostAddress = getString(R.string.demo_local_host_address),
                     prefillMobile = rekycMobile.takeIf { mode is OnboardingMode.ReKyc && it.length == 10 },
+                    secureWindow = !BuildConfig.DEBUG,
                 )
             } else {
-                OnboardingRequest(mode, baseUrl = "https://onboarding.example.invalid", backend = OnboardingBackend.SIMULATED)
+                OnboardingRequest(
+                    mode,
+                    baseUrl = "https://onboarding.example.invalid",
+                    backend = OnboardingBackend.SIMULATED,
+                    secureWindow = !BuildConfig.DEBUG,
+                )
             },
         )
     }

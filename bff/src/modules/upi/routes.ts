@@ -53,7 +53,7 @@ const createOperation = "upi.collection.created";
 const cancelOperation = "upi.collection.cancelled";
 const rate = `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n`;
 
-export async function coreUpiCall<T>(load: () => Promise<T>): Promise<T> {
+async function coreUpiCall<T>(load: () => Promise<T>): Promise<T> {
   try {
     return await load();
   } catch (error) {

@@ -523,3 +523,71 @@ it("shows the biller amount rule in the service overview once a biller is chosen
   expect(await panel.findByText("Amount rule")).toBeVisible();
   expect(panel.getByText("Exact bill amount")).toBeVisible();
 });
+
+it("shows unknown-status guidance on an unresolved network submission and clears it on retry", async () => {
+  const keys: Array<string | null> = [];
+  let attempt = 0;
+  await open({
+    handlers: [
+      http.post(transactionsUrl, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        attempt++;
+        if (attempt === 1) return HttpResponse.error();
+        return HttpResponse.json(
+          { ...pending, state: "success", partnerRef: "BBPS-777" },
+          { status: 201 },
+        );
+      }),
+    ],
+  });
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Amount (₹)", "125.00");
+  await submit();
+
+  expect(
+    await main().findByText(/status is unknown.*Do not pay again.*Today or Reports/i),
+  ).toBeVisible();
+  fireEvent.click(await main().findByRole("button", { name: "Retry payment" }));
+  await enterTpin();
+  const result = await resultDialog("Bill payment successful");
+  expect(result.getByText("BBPS-777")).toBeVisible();
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
+  expect(main().queryByText(/status is unknown/i)).toBeNull();
+});
+
+it("surfaces a polling failure notice in BBPS pending and recovers via Check status", async () => {
+  let statusCalls = 0;
+  await open({
+    handlers: [
+      http.post(transactionsUrl, () => HttpResponse.json(pending, { status: 201 })),
+      http.get(`${transactionsUrl}/${pending.id}`, () => {
+        statusCalls++;
+        if (statusCalls === 1) return HttpResponse.error();
+        if (statusCalls === 2) return HttpResponse.json(pending);
+        return HttpResponse.json({
+          ...pending,
+          state: "success",
+          partnerRef: "BBPS-888",
+          completedAt: "2026-11-19T08:01:00Z",
+        });
+      }),
+    ],
+  });
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Amount (₹)", "125.11");
+  await submit();
+
+  const dialog = await screen.findByRole("dialog", { name: "Bill payment pending" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  expect(await screen.findByRole("dialog", { name: "Bill payment successful" })).toBe(dialog);
+  expect(within(dialog).getByText("BBPS-888")).toBeVisible();
+});

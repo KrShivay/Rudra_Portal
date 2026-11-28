@@ -242,6 +242,29 @@ export function CopyableId({
   );
 }
 
+export function PagePagination({
+  page,
+  hasMore,
+  onPageChange,
+}: {
+  page: number;
+  hasMore?: boolean;
+  onPageChange: (next: number) => void;
+}) {
+  if (page <= 1 && !hasMore) return null;
+  return (
+    <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5 }}>
+      <Button size="small" disabled={page === 1} onClick={() => onPageChange(page - 1)}>
+        {m.previous}
+      </Button>
+      <Typography variant="body2">Page {page}</Typography>
+      <Button size="small" disabled={!hasMore} onClick={() => onPageChange(page + 1)}>
+        {m.next}
+      </Button>
+    </Stack>
+  );
+}
+
 export function LocalAdminTable<T>({
   title,
   columns,

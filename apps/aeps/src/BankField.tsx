@@ -1,5 +1,4 @@
-import AccountBalanceOutlined from "@mui/icons-material/AccountBalanceOutlined";
-import { Button, EmptyState, SearchSelect, Stack } from "@rd/ui";
+import { BankMark, Button, EmptyState, SearchSelect, Stack } from "@rd/ui";
 import { useListAepsBanksQuery } from "@rd/api-client";
 import type { AepsBank } from "./api";
 
@@ -41,7 +40,7 @@ export function BankField({
       getOptionKey={(item) => item.iin}
       renderOption={(item) => ({
         primary: item.name,
-        icon: <AccountBalanceOutlined fontSize="small" />,
+        icon: <BankMark name={item.name} code={item.iin} size="small" />,
       })}
       groupBy={(item) => (recentIins.has(item.iin) ? "Recent" : "Banks")}
       error={Boolean(error)}

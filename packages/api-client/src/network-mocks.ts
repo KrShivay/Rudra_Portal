@@ -37,6 +37,7 @@ export function networkHandlers(
   verifyTpin: (tpin: string | undefined) => Response | null,
   problem: (status: number, code: string) => Response,
   distributor: boolean,
+  seededDetail?: (id: string) => Transfer | undefined,
 ) {
   const members: Recipient[] = [
     member(1, "Asha Fictional", "9000000010", "active", true),
@@ -164,7 +165,8 @@ export function networkHandlers(
     http.get(url("/network/transfers/:id"), ({ params }) => {
       const blocked = guard();
       if (blocked) return blocked;
-      const found = transfers().find(({ id }) => id === params.id);
+      const found =
+        transfers().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
       return found ? HttpResponse.json(found) : problem(404, "NETWORK_TRANSFER_NOT_FOUND");
     }),
     http.get(url("/network/transfers"), ({ request }) => {

@@ -119,12 +119,17 @@ function Settlement() {
         <InvoiceDialog
           service="settlement"
           id={transactionId}
-          onClose={() => setParams({ tab: "today" }, { replace: true })}
+          onClose={() => setParams({ tab: "today" }, { replace: true, preventScrollReset: true })}
         />
       )}
       <Stack id={panelId} role="tabpanel" aria-labelledby={panelId + tab} sx={{ minWidth: 0 }}>
         {tab === "today" ? (
-          <TodayHistory service="settlement" />
+          <TodayHistory
+            service="settlement"
+            transactionHref={({ id }) =>
+              `/settlement?tab=today&transactionId=${encodeURIComponent(id)}`
+            }
+          />
         ) : !currentData ? (
           isError ? (
             <EmptyState title="Settlement accounts unavailable">

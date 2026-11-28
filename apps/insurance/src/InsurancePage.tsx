@@ -1,10 +1,10 @@
-import { useId, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
-import { istToday } from "@rd/history";
+import { useId, type ReactNode } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useSession } from "@rd/platform";
 import {
   Alert,
   Box,
+  Button,
   SegmentedTabs,
   ServiceIcon,
   ServicePaymentHeader,
@@ -19,7 +19,6 @@ const tabs = [
   { value: "lic", label: "LIC premium" },
   { value: "renewals", label: "Renewals" },
   { value: "today", label: "Today" },
-  { value: "reports", label: "Reports" },
 ] as const;
 
 function InsuranceAccess({ children }: { children: ReactNode }) {
@@ -48,34 +47,35 @@ function InsuranceAccess({ children }: { children: ReactNode }) {
 
 function InsurancePage() {
   const [params, setParams] = useSearchParams();
-  const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "lic";
   const id = useId();
-  const [range, setRange] = useState(() => {
-    const today = istToday();
-    return { from: today, to: today };
-  });
+  if (params.get("tab") === "reports") return <Navigate to="/reports?service=insurance" replace />;
+  const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "lic";
   return (
     <Stack spacing={2}>
       <ServicePaymentHeader
         icon={<ServiceIcon name="shield" />}
         title="Insurance & LIC"
         description="Pay LIC premiums and track customer renewals."
+        wrapNavigation
         navigation={
-          <SegmentedTabs
-            revealOptions
-            label="Insurance & LIC"
-            value={tab}
-            onChange={(value) => setParams(value === "lic" ? {} : { tab: value })}
-            tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
-          />
+          <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+            <SegmentedTabs
+              revealOptions
+              label="Insurance & LIC"
+              value={tab}
+              onChange={(value) => setParams(value === "lic" ? {} : { tab: value })}
+              tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
+            />
+            <Button component={Link} to="/reports?service=insurance">
+              All reports
+            </Button>
+          </Stack>
         }
       />
       <Box id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
         {tab === "lic" && <LicPremium />}
         {tab === "renewals" && <Renewals />}
-        {(tab === "today" || tab === "reports") && (
-          <LicReports key={tab} todayOnly={tab === "today"} range={range} setRange={setRange} />
-        )}
+        {tab === "today" && <LicReports />}
       </Box>
     </Stack>
   );

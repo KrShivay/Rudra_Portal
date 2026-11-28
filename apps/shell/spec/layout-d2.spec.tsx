@@ -6,6 +6,7 @@ import { Layout } from "../src/Layout";
 
 vi.mock("@rd/api-client", () => ({
   useGetHomeQuery: () => ({ currentData: { tiles: [], recentTransactions: [] } }),
+  useGetDashboardSummaryQuery: () => ({ currentData: undefined }),
   useGetWalletQuery: () => ({ data: { available: 100000, held: 0 } }),
 }));
 vi.mock("@rd/platform", () => ({
@@ -15,6 +16,15 @@ vi.mock("@rd/platform", () => ({
   }),
   useSessionActions: () => ({ logout: vi.fn() }),
   useTransactionEvents: vi.fn(),
+  useServiceFavourites: () => [],
+  useSettledServiceMix: () => undefined,
+  toggleServiceFavourite: vi.fn(),
+  orderServices: <T,>(services: readonly T[]) => ({
+    ordered: [...services],
+    favourites: [],
+    mostUsed: [],
+    other: [...services],
+  }),
 }));
 vi.mock("../src/ShellSearch", () => ({ ShellSearch: () => null }));
 vi.mock("../src/Notifications", () => ({ Notifications: () => null }));
@@ -54,11 +64,12 @@ it("uses a growing content area with the footer after the final page action", ()
     flexDirection: "column",
   });
   const footer = main.querySelector("footer")!;
+  const lastAction = screen.getByRole("button", { name: "Last action" });
   expect(
-    screen.getByRole("button", { name: "Last action" }).compareDocumentPosition(footer) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+    lastAction.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
-  expect(footer.previousElementSibling).toHaveStyle({ flex: "1" });
+  expect(footer).toHaveStyle({ marginTop: "auto" });
+  expect(footer.previousElementSibling).toBe(lastAction);
 });
 
 it("reserves measured mobile navigation clearance and restores it on unmount", () => {

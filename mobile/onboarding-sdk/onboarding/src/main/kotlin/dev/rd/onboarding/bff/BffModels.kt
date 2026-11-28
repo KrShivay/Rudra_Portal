@@ -133,6 +133,13 @@ internal data class AadhaarResultDto(
 }
 
 @Serializable
+internal enum class DocumentReviewStatus {
+    @SerialName("uploaded") UPLOADED,
+    @SerialName("accepted") ACCEPTED,
+    @SerialName("rejected") REJECTED,
+}
+
+@Serializable
 internal data class DocumentDto(
     val documentId: String,
     val label: String? = null,
@@ -141,6 +148,14 @@ internal data class DocumentDto(
     val uploadedAt: String,
     val type: DocumentKind,
     val sha256: String,
+    val reviewStatus: DocumentReviewStatus = DocumentReviewStatus.UPLOADED,
+    val reasonCode: String? = null,
+)
+
+@Serializable
+internal data class SupportDto(
+    val phone: String? = null,
+    val email: String? = null,
 )
 
 @Serializable
@@ -228,6 +243,7 @@ internal data class ApplicationDto(
     val allowedDocumentTypes: List<DocumentKind> = emptyList(),
     val requiredDocumentTypes: List<DocumentKind> = emptyList(),
     val readyToSubmit: Boolean,
+    val support: SupportDto? = null,
 ) {
     override fun toString() = "ApplicationDto"
 }
@@ -243,10 +259,22 @@ internal data class TokenDto(
 }
 
 @Serializable
+internal data class RejectionReasonDto(
+    val code: String,
+    val documentId: String? = null,
+    val documentType: DocumentKind? = null,
+    val field: String? = null,
+    val remark: String? = null,
+)
+
+@Serializable
 internal data class StatusDto(
     val applicationId: String,
     val reviewId: String? = null,
     val status: StatusValue,
+    val signInReady: Boolean = false,
+    val rejectionReasons: List<RejectionReasonDto> = emptyList(),
+    val support: SupportDto? = null,
 )
 
 @Serializable

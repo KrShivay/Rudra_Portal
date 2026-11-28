@@ -192,14 +192,14 @@ const FONTFAMILY_PROPERTY: Record<FontFamilyToken, string> = {
 export const fontFamilyVar = (token: FontFamilyToken) => `var(${FONTFAMILY_PROPERTY[token]})`;
 
 export const fontSize = {
-  "2xs": "10px",
-  xs: "12px",
-  sm: "14px",
-  md: "16px",
-  lg: "18px",
-  xl: "20px",
-  "2xl": "24px",
-  "3xl": "30px",
+  "2xs": "0.625rem",
+  xs: "0.75rem",
+  sm: "0.875rem",
+  md: "1rem",
+  lg: "1.125rem",
+  xl: "1.25rem",
+  "2xl": "1.5rem",
+  "3xl": "1.875rem",
 } as const;
 
 export type FontSizeToken = keyof typeof fontSize;

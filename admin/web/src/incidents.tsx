@@ -3,7 +3,7 @@ import { MenuItem, TableCell, TableRow, TextField } from "@mui/material";
 import { Button, PageHeader, Stack, StatusBadge, Typography } from "@rd/ui";
 import { api, useGetV1IncidentsQuery, type GetV1IncidentsApiResponse } from "./api/generated-api";
 import { LocalAdminTable } from "./AdminTable";
-import { ActionDialog, field } from "./forms";
+import { ActionDialog, field, formatIstDateTime, toLocalDateInput } from "./forms";
 import { messages as m } from "./messages";
 import { useAdminDispatch } from "./store";
 
@@ -36,20 +36,11 @@ const serviceLabels: Record<string, string> = {
   network: "Network",
 };
 
-const istDateTime = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Kolkata",
-});
-
 function formatIst(value: string | null | undefined) {
-  return value ? istDateTime.format(new Date(value)) : m.noDecision;
+  return value ? formatIstDateTime(value) : m.noDecision;
 }
 
-function localDate(value: string) {
-  const date = new Date(value);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
+const localDate = (value: string) => toLocalDateInput(value, 16);
 
 function serviceName(serviceCode: string) {
   return serviceLabels[serviceCode] ?? serviceCode;

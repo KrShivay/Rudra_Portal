@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { addDays, istToday, kycPath, type Staff } from "../src/api";
-import { manager, officer } from "../src/mocks/fixtures";
+import { manager, officer, officers } from "../src/mocks/fixtures";
 import { createMocks } from "../src/mocks/handlers";
 
 const origin = "https://kyc-api.example.test";
@@ -163,7 +163,7 @@ describe("case actions", () => {
       const approve = await screen.findByRole("button", { name: "Approve case" });
       expect(approve).toBeDisabled();
       click("Reject Business photo");
-      select("Business photo rejection reason", "Image is unreadable");
+      select("Business photo rejection reason", "Document is unreadable");
       click("Approve Bank proof");
       fireEvent.change(screen.getByRole("textbox", { name: "Final remark" }), {
         target: { value: "Checked each document." },
@@ -189,9 +189,9 @@ describe("case actions", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Final remark" }), {
       target: { value: "Photo is unreadable." },
     });
-    select("Case rejection reason", "Documents are incomplete");
+    select("Case rejection reason", "Other (see remark)");
     expect(reject).toBeDisabled();
-    select("Business photo rejection reason", "Image is unreadable");
+    select("Business photo rejection reason", "Document is unreadable");
     expect(reject).toBeEnabled();
     click("Reject case");
     expect(screen.getByRole("dialog", { name: "Reject this case?" })).toBeInTheDocument();
@@ -323,6 +323,81 @@ describe("officer queue", () => {
     fireEvent.change(field, { target: { value: "nothing" } });
     click("Search");
     expect(await screen.findByText("No cases match these filters.")).toBeInTheDocument();
+  });
+
+  it("shows the round-robin note, searches by agent mobile and hints when a reference belongs to another officer", async () => {
+    open("/officer/queue", officer);
+    expect(
+      await screen.findByText("New cases are shared between officers in turn."),
+    ).toBeInTheDocument();
+    await screen.findByText("case-k9q3m");
+
+    const mobile = screen.getByRole("searchbox", { name: "Agent mobile" });
+    fireEvent.change(mobile, { target: { value: "12345" } });
+    expect(screen.getByRole("button", { name: "Search" })).toBeDisabled();
+    fireEvent.change(mobile, { target: { value: "9000000001" } });
+    expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
+    click("Search");
+    expect(await screen.findByText("case-k9q3m")).toBeInTheDocument();
+
+    click("Clear filters");
+    await screen.findByText("case-k9q3m");
+
+    server.use(
+      http.get(origin + kycPath + "/queue", () =>
+        HttpResponse.json({
+          items: [],
+          nextCursor: null,
+          syncPending: false,
+          assignedElsewhere: true,
+        }),
+      ),
+    );
+    fireEvent.change(screen.getByRole("searchbox", { name: "Case reference" }), {
+      target: { value: "kr_other_officer_case" },
+    });
+    click("Search");
+    expect(
+      await screen.findByText("This case is assigned to another officer."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("manager open cases", () => {
+  it("lists all open cases, filters by officer or unassigned, and reassigns from the worklist", async () => {
+    open("/manager/dashboard", manager);
+    fireEvent.click(await screen.findByRole("link", { name: "Open cases" }));
+    expect(await screen.findByRole("heading", { name: "Open cases" })).toBeInTheDocument();
+    expect(await screen.findByText("case-k9q3m")).toBeInTheDocument();
+    expect(screen.getByText("case-f2d7n")).toBeInTheDocument();
+    expect(screen.queryByText("case-z4t8n")).not.toBeInTheDocument();
+    expect(screen.queryByText("case-r6m4x")).not.toBeInTheDocument();
+
+    select("Officer", "Unassigned");
+    await screen.findByText("case-f2d7n");
+    expect(screen.queryByText("case-k9q3m")).not.toBeInTheDocument();
+
+    select("Officer", officers[0]!.name);
+    await screen.findByText("case-k9q3m");
+    expect(screen.queryByText("case-f2d7n")).not.toBeInTheDocument();
+
+    click("Clear filters");
+    await screen.findByText("case-f2d7n");
+
+    const row = screen.getByRole("row", { name: /case-k9q3m/ });
+    fireEvent.click(within(row).getByRole("button", { name: "Reassign" }));
+    const dialog = screen.getByRole("dialog", { name: "Reassign case" });
+    await within(dialog).findByRole("button", { name: /^Officer/ });
+    select("Officer", "Second Officer");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason" }), {
+      target: { value: "Load balancing" },
+    });
+    click("Confirm reassignment");
+    await screen.findByText("case-k9q3m");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("row", { name: /case-k9q3m/ })).getByText("Second Officer"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -600,5 +675,62 @@ describe("IST dashboard", () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it("sends X-Request-ID, X-Requested-With, and X-Client headers", async () => {
+    let seen: Headers | undefined;
+    server.use(
+      http.get(origin + "/v1/me", ({ request }) => {
+        seen = request.headers;
+        return HttpResponse.json(officer);
+      }),
+    );
+    open("/", officer);
+    await screen.findByRole("heading", { name: "My queue" });
+    expect(seen?.get("X-Request-ID")).toMatch(/^[a-f0-9-]{36}$/);
+    expect(seen?.get("X-Requested-With")).toBe("admin");
+    expect(seen?.get("X-Client")).toBe("kyc-web@0.0.0");
+  });
+
+  it("shows section-scoped field selects on rejection and sends field in decision payload", async () => {
+    let sentDecision: Record<string, unknown> | undefined;
+    server.use(
+      http.post(origin + "/v1/kyc/reviews/case-k9q3m/decision", async ({ request }) => {
+        sentDecision = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({
+          reviewId: "case-k9q3m",
+          agentId: "00000000-0000-4000-8000-000000000011",
+          agentMobile: "9000000001",
+          agentName: "Fictional Agent",
+          submittedAt: new Date().toISOString(),
+          status: "REJECTED",
+          decidedAt: new Date().toISOString(),
+          version: 2,
+          documentCount: 2,
+          officer: { id: officer.id, name: officer.name },
+        });
+      }),
+    );
+    open("/officer/cases/case-k9q3m", officer);
+    await screen.findByRole("heading", { name: "Case review" });
+    click("Reject Business photo");
+    click("Approve Bank proof");
+    select("Business photo rejection reason", "Document is unreadable");
+    fireEvent.change(screen.getByRole("textbox", { name: "Final remark" }), {
+      target: { value: "Check DOB" },
+    });
+    select("Case rejection reason", "Submitted information does not match");
+    select("Section to correct", "Personal details");
+    fireEvent.mouseDown(screen.getByRole("button", { name: /^Field to correct/ }));
+    expect(screen.queryByRole("option", { name: "IFSC code" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "Date of birth" }));
+    click("Reject case");
+    click("Confirm decision");
+    await waitFor(() => expect(sentDecision).toBeDefined());
+    expect(sentDecision).toMatchObject({
+      outcome: "rejected",
+      reasonCode: "INFORMATION_MISMATCH",
+      field: "personal.dob",
+    });
   });
 });

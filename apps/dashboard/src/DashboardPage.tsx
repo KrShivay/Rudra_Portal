@@ -13,7 +13,15 @@ import {
   type GetHomeApiResponse,
 } from "@rd/api-client";
 import { istRange, reportStatuses } from "@rd/history";
-import { useReadNoticeIds, useSession } from "@rd/platform";
+import {
+  orderServices,
+  toggleServiceFavourite,
+  useReadNoticeIds,
+  useServiceFavourites,
+  useSession,
+  useSettledServiceMix,
+  type OrderedServices,
+} from "@rd/platform";
 import {
   Alert,
   Amount,
@@ -127,7 +135,7 @@ function Balance({
             border: 0,
             backgroundImage: "none",
             "& > div": {
-              fontSize: "clamp(22px, 8vw, 32px)",
+              fontSize: "clamp(1.375rem, 8vw, 2rem)",
               lineHeight: 1.2,
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -450,7 +458,7 @@ function CompactHero({
               height: 36,
               bgcolor: "var(--rd-fx-band-tile-border)",
               color: "inherit",
-              fontSize: 13,
+              fontSize: "0.8125rem",
               fontWeight: 600,
             }}
           >
@@ -570,41 +578,58 @@ function tileIncidentNote(tile: ServiceTile) {
 }
 
 function Services({
-  tiles,
+  ordered,
+  favourites,
+  onToggleFavourite,
   paused,
   onService,
   openServices,
 }: {
-  tiles: ServiceTile[];
+  ordered: OrderedServices<ServiceTile>;
+  favourites: readonly string[];
+  onToggleFavourite?: (code: string) => void;
   paused: boolean;
   onService: (tile: ServiceTile) => void;
   openServices: () => void;
 }) {
   const idPrefix = useId();
-  if (!tiles.length) return <EmptyState title="No services to display" />;
-  return (
-    <ServiceShortcuts
-      idPrefix={idPrefix}
-      onAll={openServices}
-      items={tiles.map((tile, index) => {
-        const disabled = !tile.available || paused;
-        const incident = tileIncidentNote(tile);
-        return {
-          id: tile.code,
-          label: serviceLabel(tile.code, tile.titleKey),
-          hint: disabled
-            ? tile.available
-              ? "Temporarily unavailable. Wait until the pause ends."
-              : "Not enabled for your account. Contact support."
-            : (incident ?? descriptions[tile.code]),
-          icon: serviceIcons[tile.code],
-          disabled,
-          shortcut: !disabled && index < 9 ? String(index + 1) : undefined,
-          onClick: () => onService(tile),
-        };
-      })}
-    />
-  );
+  if (!ordered.ordered.length) return <EmptyState title="No services to display" />;
+  const favouriteSet = new Set(favourites);
+  const toShortcut = (tile: ServiceTile) => {
+    const index = ordered.ordered.indexOf(tile);
+    const disabled = !tile.available || paused;
+    const incident = tileIncidentNote(tile);
+    return {
+      id: tile.code,
+      label: serviceLabel(tile.code, tile.titleKey),
+      hint: disabled
+        ? tile.available
+          ? "Temporarily unavailable. Wait until the pause ends."
+          : "Not enabled for your account. Contact support."
+        : (incident ?? descriptions[tile.code]),
+      icon: serviceIcons[tile.code],
+      disabled,
+      shortcut: !disabled && index < 9 ? String(index + 1) : undefined,
+      favourite: favouriteSet.has(tile.code),
+      onToggleFavourite: onToggleFavourite ? () => onToggleFavourite(tile.code) : undefined,
+      onClick: () => onService(tile),
+    };
+  };
+  const hasGroups = ordered.favourites.length > 0 || ordered.mostUsed.length > 0;
+  const sections = hasGroups
+    ? [
+        ...(ordered.favourites.length
+          ? [{ label: "Favourites", items: ordered.favourites.map(toShortcut) }]
+          : []),
+        ...(ordered.mostUsed.length
+          ? [{ label: "Most used", items: ordered.mostUsed.map(toShortcut) }]
+          : []),
+        ...(ordered.other.length
+          ? [{ label: "More services", items: ordered.other.map(toShortcut) }]
+          : []),
+      ]
+    : [{ items: ordered.ordered.map(toShortcut) }];
+  return <ServiceShortcuts idPrefix={idPrefix} onAll={openServices} sections={sections} />;
 }
 
 const compactServiceIcon = {
@@ -809,11 +834,17 @@ export function Component() {
   const compact = useMediaQuery(useTheme().breakpoints.down("md"), { noSsr: true });
   const agent = session.status === "active" ? session.agent : undefined;
   const read = useReadNoticeIds(agent?.id);
+  const favourites = useServiceFavourites(agent?.id);
   const until = session.status === "active" ? session.moneyBlockedUntil : null;
   const paused = useMoneyPause(until);
   const [selectedService, setSelectedService] = useState<string>();
+  const serviceMix = useSettledServiceMix(summary, agent?.id ?? "");
   const tiles = home.data?.tiles;
-  const compactTiles = tiles?.slice(0, 7) ?? [];
+  const ordered = orderServices(tiles ?? [], (tile) => tile.code, {
+    favourites,
+    serviceMix,
+  });
+  const compactTiles = ordered.ordered.slice(0, 7);
   const updates = home.data && <Updates banners={home.data.banners} />;
   const hasBanners = Boolean(home.data?.banners.length);
   const criticalNotices =
@@ -828,7 +859,7 @@ export function Component() {
     const trigger = document.querySelector<HTMLButtonElement>("[data-home-services-trigger]");
     if (trigger) trigger.click();
     else {
-      const first = tiles?.find(({ available }) => available);
+      const first = ordered.ordered.find(({ available }) => available);
       if (first && !paused) openService(first);
     }
   }
@@ -836,7 +867,7 @@ export function Component() {
   useKeyShortcuts(!paused, (key) => {
     if (key.toLowerCase() === "n") openServices();
     else {
-      const tile = (compact ? compactTiles : tiles)?.[Number(key) - 1];
+      const tile = (compact ? compactTiles : ordered.ordered)[Number(key) - 1];
       if (tile?.available) openService(tile);
       else return false;
     }
@@ -902,9 +933,13 @@ export function Component() {
             </Button>
           }
         >
-          {section("services", "Dashboard unavailable", 56, ({ tiles }) => (
+          {section("services", "Dashboard unavailable", 56, () => (
             <Services
-              tiles={tiles}
+              ordered={ordered}
+              favourites={favourites}
+              onToggleFavourite={
+                agent ? (code) => toggleServiceFavourite(agent.id, code) : undefined
+              }
               paused={paused}
               onService={openService}
               openServices={openServices}

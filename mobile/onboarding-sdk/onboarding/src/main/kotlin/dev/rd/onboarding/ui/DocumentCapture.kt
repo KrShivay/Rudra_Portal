@@ -85,7 +85,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.rd.onboarding.R
 import dev.rd.onboarding.flow.DOCUMENT_MAX_BYTES
+import dev.rd.onboarding.flow.DocumentAcceptanceStatus
 import dev.rd.onboarding.flow.DocumentKind
+import dev.rd.onboarding.flow.DocumentReviewInfo
 import dev.rd.onboarding.flow.OnboardingStep
 import dev.rd.onboarding.flow.OnboardingViewModel
 import dev.rd.onboarding.flow.StepError
@@ -156,16 +158,25 @@ internal fun DocumentCaptureList(
     step.requiredDocuments.forEach { kind ->
         val docId = step.details.documents[kind]
         val uploaded = docId != null
+        val docInfo = step.details.documentStatuses[kind]
+        val (statusTextRes, statusKind) = documentStatusPill(uploaded, docInfo)
         RdSectionCard(
             title = kind.label,
             headerTrailing = {
                 StatusPill(
-                    text = stringResource(if (uploaded) R.string.rd_status_uploaded else R.string.rd_status_required),
-                    kind = if (uploaded) StatusPillKind.SUCCESS else StatusPillKind.PENDING,
+                    text = stringResource(statusTextRes),
+                    kind = statusKind,
                     tag = "status-${kind.name}",
                 )
             },
         ) {
+            if (docInfo?.reviewStatus == DocumentAcceptanceStatus.REJECTED && docInfo.reasonCode != null) {
+                Reason(
+                    reasonCode = docInfo.reasonCode,
+                    support = step.support,
+                    reference = step.reviewId ?: step.applicationRef,
+                )
+            }
             Text(
                 stringResource(when (kind) {
                     DocumentKind.BANK_PROOF -> R.string.rd_doc_bank_hint
@@ -336,6 +347,13 @@ internal fun DocumentThumbnailRow(
             )
         }
     }
+}
+
+internal fun documentStatusPill(uploaded: Boolean, info: DocumentReviewInfo?): Pair<Int, StatusPillKind> = when {
+    !uploaded -> R.string.rd_status_required to StatusPillKind.PENDING
+    info?.reviewStatus == DocumentAcceptanceStatus.ACCEPTED -> R.string.rd_status_accepted to StatusPillKind.SUCCESS
+    info?.reviewStatus == DocumentAcceptanceStatus.REJECTED -> R.string.rd_status_rejected to StatusPillKind.ERROR
+    else -> R.string.rd_status_uploaded to StatusPillKind.SUCCESS
 }
 
 @Composable

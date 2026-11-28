@@ -2,7 +2,7 @@
 
 # Java Core handover
 
-This pack describes Core OpenAPI 1.0.0-draft.23, the HTTP interface between the Node
+This pack describes Core OpenAPI 1.0.0-draft.25, the HTTP interface between the Node
 BFF and Java Core. Core owns wallet balances, the ledger, transaction state and
 payment-partner integrations. The BFF owns agent identity and calls Core on the
 portal's behalf. The simulator implements the Core interface for local testing.
@@ -91,6 +91,10 @@ keeps it pending and looks it up by `clientRef`. The BFF normally sets `deadline
 60 seconds ahead. Core must never start the payment after that deadline. A lookup
 404 after the deadline must mean that the transaction never started.
 
+## Sandbox kit
+
+To run the full portal stack (BFF, worker, admin API, portal shell, remotes, admin web and KYC web) against your Java Core sandbox or the built-in simulator in Docker Compose, see the [sandbox kit guide](../../deploy/sandbox/README.md).
+
 ## Simulator setup
 
 Start the simulator with the [BFF setup instructions](../../bff/README.md). Use a
@@ -170,20 +174,58 @@ CORE_CONTRACT_AGENT_ID=your-sandbox-agent-uuid \
 pnpm core:conformance
 ```
 
-| Environment variable              | Value                                                                                                                            |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `CORE_CONTRACT_BASE_URL`          | Required Core sandbox URL. The spec sends requests to its `/v1` routes.                                                          |
-| `CORE_CONTRACT_AGENT_ID`          | UUID of a funded sandbox agent with no AePS authentication on the test day. Without this, the spec uses generated UUIDs.         |
-| `CORE_CONTRACT_RECHARGE_NUMBER`   | Test mobile number for recharge and lookup.                                                                                      |
-| `CORE_CONTRACT_RECHARGE_OPERATOR` | Test operator code for postpaid recharge.                                                                                        |
-| `CORE_CONTRACT_BBPS_BILLER`       | Test biller ID.                                                                                                                  |
-| `CORE_CONTRACT_BBPS_PARAMS`       | Account lookup parameters for the test biller, as a JSON object with string values.                                              |
-| `CORE_CONTRACT_AEPS_AADHAAR`      | Test Aadhaar accepted by the sandbox.                                                                                            |
-| `CORE_CONTRACT_AEPS_PID`          | Test PID data accepted by the sandbox.                                                                                           |
-| `CORE_CONTRACT_TLS_CERT_FILE`     | Client certificate PEM file. Set together with the key to enable mTLS.                                                           |
-| `CORE_CONTRACT_TLS_KEY_FILE`      | Client private key PEM file. Set together with the certificate.                                                                  |
-| `CORE_CONTRACT_TLS_CA_FILE`       | Optional CA bundle PEM file for server verification. Defaults to Node's trusted CAs.                                             |
-| `CORE_CONTRACT_OPENAPI_URL`       | Optional full HTTP(S) URL of the served JSON document, for example `https://your-java-sandbox/v3/api-docs`. It must be absolute. |
+Run a single service suite with a filter argument:
+
+```sh
+CORE_CONTRACT_BASE_URL=https://your-java-sandbox \
+pnpm core:conformance -- conformance/pg
+```
+
+| Environment variable                  | Value                                                                                                                            |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `CORE_CONTRACT_BASE_URL`              | Required Core sandbox URL. The spec sends requests to its `/v1` routes.                                                          |
+| `CORE_CONTRACT_AGENT_ID`              | UUID of a funded sandbox agent with no AePS authentication on the test day. Without this, the spec uses generated UUIDs.         |
+| `CORE_CONTRACT_RECHARGE_NUMBER`       | Test mobile number for recharge and lookup.                                                                                      |
+| `CORE_CONTRACT_RECHARGE_OPERATOR`     | Test operator code for postpaid recharge.                                                                                        |
+| `CORE_CONTRACT_BBPS_BILLER`           | Test biller ID.                                                                                                                  |
+| `CORE_CONTRACT_BBPS_PARAMS`           | Account lookup parameters for the test biller, as a JSON object with string values.                                              |
+| `CORE_CONTRACT_AEPS_AADHAAR`          | Test Aadhaar accepted by the sandbox.                                                                                            |
+| `CORE_CONTRACT_AEPS_PID`              | Test PID data accepted by the sandbox.                                                                                           |
+| `CORE_CONTRACT_CMS_BILLER`            | Test CMS biller ID for fetch, quote and payment (`conformance/cms`).                                                             |
+| `CORE_CONTRACT_CMS_FIELDS`            | CMS reference lookup parameters as a JSON object with string values (`conformance/cms`).                                         |
+| `CORE_CONTRACT_LIC_POLICY`            | Test LIC policy number for fetch, quote and payment (`conformance/insurance`).                                                   |
+| `CORE_CONTRACT_LIC_EMAIL`             | Policyholder email for LIC fetch (`conformance/insurance`).                                                                      |
+| `CORE_CONTRACT_LIC_DOB`               | Policyholder birth date (`YYYY-MM-DD`) for LIC fetch (`conformance/insurance`).                                                  |
+| `CORE_CONTRACT_PG_BIN`                | Test 6–8 digit card BIN for BIN lookup, card quote and card session (`conformance/pg`).                                          |
+| `CORE_CONTRACT_PG_RETURN_URL`         | Optional HTTPS portal return URL for PG session creation (`conformance/pg`).                                                     |
+| `CORE_CONTRACT_PG_ACCOUNT_NUMBER`     | Test bank account number for PG beneficiary registration (`conformance/pg`).                                                     |
+| `CORE_CONTRACT_PG_IFSC`               | Test IFSC for PG beneficiary registration (`conformance/pg`).                                                                    |
+| `CORE_CONTRACT_PG_ACCOUNT_OTP`        | Test 6-digit OTP to verify a PG beneficiary (`conformance/pg`).                                                                  |
+| `CORE_CONTRACT_UPI_MOBILE`            | Customer 10-digit mobile for UPI quote and collection create (`conformance/upi`).                                                |
+| `CORE_CONTRACT_DISTRIBUTOR_ID`        | UUID of a funded distributor (manager) agent with active sub-agents (`conformance/network`, `conformance/subagents`).            |
+| `CORE_CONTRACT_NETWORK_MEMBER_ID`     | UUID of an active sub-agent in `CORE_CONTRACT_DISTRIBUTOR_ID`'s network (`conformance/network`).                                 |
+| `CORE_CONTRACT_NETWORK_OTHER_MOBILE`  | 10-digit mobile or UUID of an active sub-agent in another distributor's network (`conformance/network`).                         |
+| `CORE_CONTRACT_SUBAGENT_MOBILE`       | Unused 10-digit mobile for sub-agent creation (`conformance/subagents`).                                                         |
+| `CORE_CONTRACT_DEVICE_MODEL`          | Optional available model ID from `/v1/devices/catalogue` (`conformance/devices`).                                                |
+| `CORE_CONTRACT_KYC_AADHAAR`           | Test Aadhaar accepted by sandbox eKYC (`conformance/kyc`).                                                                       |
+| `CORE_CONTRACT_KYC_OTP`               | Test 6-digit Aadhaar OTP accepted by sandbox eKYC (`conformance/kyc`).                                                           |
+| `CORE_CONTRACT_KYC_PID`               | Test RD-service PID payload accepted by sandbox eKYC (`conformance/kyc`).                                                        |
+| `CORE_CONTRACT_KYC_DEVICE_INFO`       | Optional JSON `{ dpId, rdsId, mi, dc }` device info for eKYC (`conformance/kyc`).                                                |
+| `CORE_CONTRACT_KYC_REVIEW_ID`         | Pending KYC review ID for classify, decide and correction checks (`conformance/kyc-reviews`).                                    |
+| `CORE_CONTRACT_KYC_ACTOR_REF`         | Optional staff `actorRef` for KYC review mutations (`conformance/kyc-reviews`, `conformance/onboarding`).                        |
+| `CORE_CONTRACT_ONBOARDING_MOBILE`     | Unused 10-digit applicant mobile for onboarding (`conformance/onboarding`).                                                      |
+| `CORE_CONTRACT_ONBOARDING_PAN`        | Test PAN for onboarding (`conformance/onboarding`).                                                                              |
+| `CORE_CONTRACT_ONBOARDING_AADHAAR`    | Test Aadhaar for onboarding eKYC (`conformance/onboarding`).                                                                     |
+| `CORE_CONTRACT_ONBOARDING_OTP`        | Test 6-digit Aadhaar OTP for onboarding (`conformance/onboarding`).                                                              |
+| `CORE_CONTRACT_ONBOARDING_PINCODE`    | Optional 6-digit postal code accepted by `/v1/onboarding/lookups/pincodes` (`conformance/onboarding`).                           |
+| `CORE_CONTRACT_ONBOARDING_IFSC`       | Optional IFSC accepted by `/v1/onboarding/lookups/ifsc` (`conformance/onboarding`).                                              |
+| `CORE_CONTRACT_ONBOARDING_ACCOUNT`    | Optional bank account number for onboarding penny-drop (`conformance/onboarding`).                                               |
+| `CORE_CONTRACT_ONBOARDING_NAME`       | Optional applicant/holder name matching the test PAN (`conformance/onboarding`).                                                 |
+| `CORE_CONTRACT_ONBOARDING_AUTO_ESIGN` | Set to `1` if the sandbox auto-resolves hosted eSign on poll so `submit` and `rekyc` run externally (`conformance/onboarding`).  |
+| `CORE_CONTRACT_TLS_CERT_FILE`         | Client certificate PEM file. Set together with the key to enable mTLS.                                                           |
+| `CORE_CONTRACT_TLS_KEY_FILE`          | Client private key PEM file. Set together with the certificate.                                                                  |
+| `CORE_CONTRACT_TLS_CA_FILE`           | Optional CA bundle PEM file for server verification. Defaults to Node's trusted CAs.                                             |
+| `CORE_CONTRACT_OPENAPI_URL`           | Optional full HTTP(S) URL of the served JSON document, for example `https://your-java-sandbox/v3/api-docs`. It must be absolute. |
 
 Override fixture values where the sandbox differs from the simulator defaults.
 The wallet test expects spendable funds above 1,000 paise and below 99,999,900
@@ -204,20 +246,48 @@ inputs, and responses must fit the published schemas. The check resolves
 non-recursive local references and treats schema changes it cannot establish as
 compatible as failures. With the URL unset, Vitest skips this check.
 
-### Not covered by the runner
+### Sandbox vs simulator-only suites
 
-The following operations are exercised only against the simulator. The optional
-OpenAPI check still checks their published definitions.
+- **Sandbox + simulator** (`spec/core-contract.spec.ts` and `spec/conformance/*.spec.ts`):
+  Served OpenAPI check, AePS, Recharge, BBPS, Ledger/transactions/change feed, Credit,
+  CMS (`conformance/cms`), Insurance (`conformance/insurance`), PG (`conformance/pg`),
+  UPI (`conformance/upi`), Network (`conformance/network`), Sub-agents (`conformance/subagents`),
+  Devices (`conformance/devices`), Agent KYC (`conformance/kyc`), Back-office KYC reviews
+  (`conformance/kyc-reviews`), and Agent onboarding/re-KYC (`conformance/onboarding`). Cases that
+  require sandbox-specific inputs skip automatically via `it.skipIf` when their `CORE_CONTRACT_*`
+  variable is unset externally.
+- **Simulator-only** (`describe.skipIf(Boolean(CORE_CONTRACT_BASE_URL))`):
+  Settlement and BC / domestic money transfer (`spec/core-contract.spec.ts`), plus the
+  `(simulator fixtures)` blocks in each `spec/conformance/*.spec.ts` file that rely on
+  `/_sim/*` control endpoints, hosted checkout stubs, or direct database time/corruption edits.
+  Agent refund and commission reads (`agent-reports`) remain simulator-tested only.
 
-- DMT
-- Settlement
-- Wave 2 and 3 operations for devices, KYC, sub-agents, UPI, card payments, cash
-  collection, insurance and network
-- Back-office KYC reviews (draft.19)
-- Agent onboarding and re-KYC (draft.20)
-- Staff profile corrections with a new KYC review (draft.21)
-- Final KYC review decision feed for portal provisioning (draft.22)
-- Re-KYC reuse of a signed agreement on file (draft.23)
+### Known gaps
+
+These gaps remain open for external Core sandboxes; an optional `/v1/sandbox/...` test-hook
+convention (disabled outside sandbox) has been proposed in
+[question 97](../CORE_CONTRACT.md#questions-for-the-java-team):
+
+- **Hosted browser flows (PG checkout, Onboarding wallet & eSign)**: `createPgSession`,
+  `startOnboardingWallet`, and `startOnboardingEsign` return a hosted `redirectUrl` with no
+  public `/v1` route to complete the attempt; external sandboxes cannot exercise post-payment PG
+  states or new onboarding `submit` purely via `/v1` unless the sandbox auto-resolves test
+  attempts on poll.
+- **UPI customer payment trigger**: `createUpiCollection` stays `pending` until an external
+  customer pays or the QR expires; there is no public `/v1` trigger for payment, failure, or
+  late-payment transitions (`/_sim/upi/*` is simulator-only).
+- **Sub-agent activation & distributor setup**: `createSubAgent` starts `pending` and
+  `setSubAgentStatus` rejects `pending` with `409 SUBAGENT_STATUS_LOCKED`; no public `/v1`
+  route activates a pending sub-agent or promotes an agent to distributor (`/_sim/subagents/seed`
+  is simulator-only).
+- **Device fulfillment transitions**: `createDeviceBooking` has no public `/v1` route to advance
+  orders to `dispatched`, `delivered`, `cancelled`, or `refunded` (`/_sim/devices/dispatch`
+  is simulator-only).
+- **Partner KYC seeding & simulator record synthesis**: There is no public `/v1` route to assign
+  managed partner KYC items (`/_sim/kyc/partners` is simulator-only). OpenAPI now declares
+  `404 KYC_RECORD_NOT_FOUND` on `getAgentKycRecord` and `getPartnerKycRecord`, while the
+  simulator continues to synthesize records for any agent UUID to support test fixtures and e2e
+  suites.
 
 ## Regenerate
 

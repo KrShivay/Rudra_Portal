@@ -4,6 +4,7 @@ const columns = [
   "id",
   "service",
   "kind",
+  "transferDirection",
   "createdAt",
   "completedAt",
   "state",
@@ -11,6 +12,9 @@ const columns = [
   "fee",
   "gst",
   "total",
+  "settlementAmount",
+  "commission",
+  "walletCredit",
   "reference",
   "reasonCode",
   "operator",
@@ -20,7 +24,10 @@ const columns = [
   "category",
   "customerName",
   "billNumber",
+  "policyNumber",
   "account",
+  "cardType",
+  "cardNetwork",
   "senderMobile",
   "senderName",
   "beneficiaryName",
@@ -31,6 +38,10 @@ const columns = [
   "mode",
   "iin",
   "customerMobile",
+  "counterpartyId",
+  "counterpartyName",
+  "counterpartyMobile",
+  "remarks",
   "companyAccount",
   "utr",
   "depositDate",
@@ -48,7 +59,15 @@ const ist = new Intl.DateTimeFormat("sv-SE", {
   fractionalSecondDigits: 3,
 });
 const timestamps = new Set(["createdAt", "completedAt", "decidedAt"]);
-const money = new Set(["amount", "fee", "gst", "total"]);
+const money = new Set([
+  "amount",
+  "fee",
+  "gst",
+  "total",
+  "settlementAmount",
+  "commission",
+  "walletCredit",
+]);
 
 function csvCell(value: string) {
   const formula = /^(?:\s*[=+@-]|[\t\r\n])/u.test(value);

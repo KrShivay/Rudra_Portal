@@ -4,8 +4,8 @@ import type { Config } from "../../platform/config.js";
 import { agents, agentCredentials, entitlements } from "../../platform/db-schema.js";
 import { dummyPasswordHash, verifyPassword } from "@rd/server-kit/password";
 
-export type SetupItem = "password_change" | "pin_setup" | "tpin_setup";
-export interface Profile {
+type SetupItem = "password_change" | "pin_setup" | "tpin_setup";
+interface Profile {
   id: string;
   mobile: string;
   name: string;
@@ -20,7 +20,7 @@ type AgentProfile = Profile & {
   moneyBlockedUntil: Date | null;
   generation?: number;
 };
-export type LoginResult =
+type LoginResult =
   | { agentId: string; generation?: number }
   | { reason: string; deniedAgentId?: string; wrongPasswordFor?: string; justLocked?: boolean };
 

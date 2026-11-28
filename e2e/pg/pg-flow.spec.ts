@@ -193,21 +193,32 @@ test("collects a card payment through the hosted gateway and invoices it", async
   await page.goto("/statement");
   await expect(main(page).getByText("Card payments").first()).toBeVisible(outcomeTimeout);
 
-  // Today and Reports list the payment; the invoice reopens from the row.
-  for (const tab of ["today", "reports"]) {
-    await openPg(page, tab);
-    const row = main(page)
-      .getByRole("table", { name: "Card payment reports" })
-      .getByRole("row")
-      .filter({ hasText: "Payment successful" })
-      .first();
-    await expect(row).toContainText("Visa debit");
-    await expect(row).toContainText("₹500.00");
-    await expect(row).toContainText("₹2.50");
-    await row.getByRole("button", { name: "Invoice" }).click();
-    await expect(page.getByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
-    await page.keyboard.press("Escape");
-  }
+  // Today and the shared Reports page list the payment; the invoice reopens from the row.
+  await openPg(page, "today");
+  const todayRow = main(page)
+    .getByRole("table", { name: "Card payment reports" })
+    .getByRole("row")
+    .filter({ hasText: "Payment successful" })
+    .first();
+  await expect(todayRow).toContainText("Visa debit");
+  await expect(todayRow).toContainText("₹500.00");
+  await expect(todayRow).toContainText("₹2.50");
+  await todayRow.getByRole("button", { name: "Invoice" }).click();
+  await expect(page.getByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await main(page).getByRole("link", { name: "All reports" }).click();
+  await expect(page).toHaveURL(/\/reports\?service=pg/);
+  const reportRow = main(page)
+    .getByRole("table", { name: "Report" })
+    .getByRole("row")
+    .filter({ hasText: "Successful" })
+    .first();
+  await expect(reportRow).toContainText("₹500.00", outcomeTimeout);
+  await expect(reportRow).toContainText("₹2.50");
+  await reportRow.getByRole("button", { name: "Invoice" }).click();
+  await expect(page.getByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("the hosted page returns the browser to the portal after confirming", async ({

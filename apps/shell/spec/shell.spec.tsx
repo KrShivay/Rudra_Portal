@@ -2,7 +2,9 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { render, screen, cleanup, fireEvent, waitFor, within, act } from "@testing-library/react";
+import { useStore } from "react-redux";
 import {
+  ApiErrorToasts,
   ApiStoreProvider,
   SessionProvider,
   ConfigProvider,
@@ -10,12 +12,12 @@ import {
   type RemoteRoutes,
 } from "@rd/platform";
 import {
+  api,
   reportApiError,
   type GetHomeApiResponse,
   type GetTransactionApiResponse,
 } from "@rd/api-client";
 import { ThemeModeProvider, ToastProvider } from "@rd/ui";
-import { ApiErrorToasts } from "../src/ApiErrorToasts";
 import { Shell } from "../src/Shell";
 import { loadRemoteRoutes, type RemoteRuntime } from "../src/remotes";
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
@@ -31,11 +33,13 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
 });
 const walletUrl = "http://localhost:3001/v1/wallet";
 const homeUrl = "http://localhost:3001/v1/home";
+const summaryUrl = "http://localhost:3001/v1/dashboard/summary";
 const wallet = { currency: "INR", balance: 125_000, held: 25_000, available: 100_000 };
 const home: GetHomeApiResponse = { banners: [], notices: [], tiles: [], recentTransactions: [] };
 const server = setupServer(
   http.get(walletUrl, () => HttpResponse.json(wallet)),
   http.get(homeUrl, () => HttpResponse.json(home)),
+  http.get(summaryUrl, () => HttpResponse.json({ serviceMix: [] })),
   http.get("http://localhost:3001/v1/me", () =>
     HttpResponse.json({
       id: "fixture",
@@ -730,7 +734,7 @@ it("accepts remotes with an empty services array", async () => {
   ]);
 });
 
-it("shows API toast messages with retry timing and skips inline errors", async () => {
+it("shows API toast messages with retry timing, optional Ref, and skips inline errors", async () => {
   fixture(runtimeWithServices());
   await screen.findByLabelText(/^Balance:/);
   act(() => {
@@ -742,9 +746,20 @@ it("shows API toast messages with retry timing and skips inline errors", async (
     });
   });
   expect(screen.queryByText("Wrong OTP")).toBeNull();
-  expect(screen.getByRole("button", { name: "Close" }).closest(".MuiAlert-root")).toHaveTextContent(
-    "Too many requests. Try again in 14 s",
-  );
+  const firstAlert = screen.getByRole("button", { name: "Close" }).closest(".MuiAlert-root");
+  expect(firstAlert).toHaveTextContent("Too many requests. Try again in 14 s");
+  expect(within(firstAlert as HTMLElement).queryByText(/Ref:/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  act(() => {
+    reportApiError({
+      status: 500,
+      data: { detail: "Upstream error." },
+      headers: { requestId: "req-abc-123" },
+    });
+  });
+  const secondAlert = screen.getByRole("button", { name: "Close" }).closest(".MuiAlert-root");
+  expect(secondAlert).toHaveTextContent("Upstream error.");
+  expect(within(secondAlert as HTMLElement).getByText("Ref: req-abc-123")).toBeVisible();
 });
 
 it("opens the three legal documents from the login footer without a session", async () => {
@@ -1035,4 +1050,243 @@ it("ignores unsupported complaint context and arbitrary description URL paramete
     "/support?reference=valid-id&service=unknown&description=DO_NOT_PREFILL",
   );
   expect(await screen.findByRole("textbox", { name: /^Description/ })).toHaveValue("");
+});
+
+it("pins favourites in the mobile launcher, shows Favourites and Most used groups, and supports keyboard", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("max-width"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  server.use(
+    http.get(summaryUrl, () =>
+      HttpResponse.json({
+        serviceMix: [
+          { service: "bc", count: 25 },
+          { service: "settlement", count: 8 },
+          { service: "unentitled", count: 99 },
+        ],
+      }),
+    ),
+  );
+  fixture(runtimeWithServices());
+  const nav = await screen.findByRole("navigation", { name: "Bottom navigation" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const sheet = screen.getByRole("dialog", { name: /^Services$/ });
+
+  const mostUsed = await within(sheet).findByRole("group", { name: "Most used" });
+  expect(
+    within(mostUsed)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Money transfer", "Settlement"]);
+  expect(within(sheet).queryByRole("group", { name: "Favourites" })).toBeNull();
+  expect(within(sheet).queryByRole("menuitem", { name: "unentitled" })).toBeNull();
+
+  const rechargeItem = within(sheet).getByRole("menuitem", { name: /^Recharge$/ });
+  rechargeItem.focus();
+  fireEvent.keyDown(rechargeItem, { key: "ArrowDown" });
+  expect(within(sheet).getByRole("menuitem", { name: /^Bill payments$/ })).toHaveFocus();
+
+  const rechargeStar = within(rechargeItem.parentElement!).getByRole("button", {
+    name: "Add to favourites",
+  });
+  expect(rechargeStar).toHaveAttribute("aria-pressed", "false");
+  expect(rechargeStar.tabIndex).not.toBe(-1);
+  fireEvent.click(rechargeStar);
+
+  const favGroup = within(sheet).getByRole("group", { name: "Favourites" });
+  expect(within(favGroup).getByRole("menuitem", { name: /^Recharge$/ })).toBeVisible();
+  expect(within(favGroup).getByRole("button", { name: "Remove from favourites" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  await waitFor(() => expect(sheet).not.toBeInTheDocument());
+
+  // Persists per agent across re-mount
+  cleanup();
+  fixture(runtimeWithServices());
+  const navReloaded = await screen.findByRole("navigation", { name: "Bottom navigation" });
+  fireEvent.click(within(navReloaded).getByRole("button", { name: "Services" }));
+  const reloadedSheet = screen.getByRole("dialog", { name: /^Services$/ });
+  expect(
+    within(within(reloadedSheet).getByRole("group", { name: "Favourites" })).getByRole("menuitem", {
+      name: /^Recharge$/,
+    }),
+  ).toBeVisible();
+});
+
+it("orders services by favourites then 7-day usage in command search when query is empty", async () => {
+  localStorage.setItem(
+    "rd-service-favourites:fixture",
+    JSON.stringify(["unentitled-code", "settlement", "bbps"]),
+  );
+  server.use(
+    http.get(summaryUrl, () =>
+      HttpResponse.json({
+        serviceMix: [
+          { service: "bc", count: 40 },
+          { service: "recharge", count: 15 },
+          { service: "bbps", count: 90 },
+          { service: "unentitled-code", count: 200 },
+        ],
+      }),
+    ),
+  );
+  fixture(runtimeWithServices());
+  const searchButton = await screen.findByRole("button", { name: "Search" });
+  fireEvent.click(searchButton);
+  const palette = screen.getByRole("dialog", { name: "Search commands" });
+  const servicesGroup = await within(palette).findByRole("group", { name: "Services" });
+  const names = within(servicesGroup)
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+  expect(names.slice(0, 4)).toEqual(["Settlement", "Bill payments", "Money transfer", "Recharge"]);
+  expect(names).not.toContain("unentitled-code");
+});
+
+it("keeps favourites-only order while summary loads, settles once, and ignores background refetches in shell", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("max-width"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  localStorage.setItem("rd-service-favourites:fixture", JSON.stringify(["bbps"]));
+  let resolveFirst!: () => void;
+  const firstPending = new Promise<void>((resolve) => {
+    resolveFirst = resolve;
+  });
+  let summaryCalls = 0;
+  let dispatchRefetch!: () => void;
+  function DashboardProbe() {
+    const store = useStore();
+    dispatchRefetch = () =>
+      store.dispatch(api.util.invalidateTags([{ type: "Transaction", id: "LIST" }]));
+    return <h1>Remote dashboard placeholder</h1>;
+  }
+  const probeContract: RemoteRoutes = {
+    ...contract,
+    routes: [
+      { path: "/dashboard", lazy: async () => ({ Component: DashboardProbe }) },
+      ...contract.routes.filter((route) => route.path !== "/dashboard"),
+    ],
+  };
+  const runtime = { register: vi.fn(), load: vi.fn().mockResolvedValue({ routes: probeContract }) };
+  server.use(
+    http.get(summaryUrl, async () => {
+      summaryCalls += 1;
+      if (summaryCalls === 1) {
+        await firstPending;
+        return HttpResponse.json({
+          serviceMix: [
+            { service: "bc", count: 25 },
+            { service: "settlement", count: 8 },
+          ],
+        });
+      }
+      return HttpResponse.json({
+        serviceMix: [{ service: "recharge", count: 99 }],
+      });
+    }),
+  );
+
+  fixture(runtime);
+  const nav = await screen.findByRole("navigation", { name: "Bottom navigation" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const pendingSheet = screen.getByRole("dialog", { name: /^Services$/ });
+  expect(
+    within(within(pendingSheet).getByRole("group", { name: "Favourites" }))
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Bill payments"]);
+  expect(within(pendingSheet).queryByRole("group", { name: "Most used" })).toBeNull();
+  expect(
+    within(within(pendingSheet).getByRole("group", { name: "More services" }))
+      .getAllByRole("menuitem")
+      .slice(0, 3)
+      .map((item) => item.textContent),
+  ).toEqual(["Recharge", "Money transfer", "Settlement"]);
+  fireEvent.keyDown(pendingSheet, { key: "Escape" });
+  await waitFor(() => expect(pendingSheet).not.toBeInTheDocument());
+
+  resolveFirst();
+  await waitFor(() => expect(summaryCalls).toBe(1));
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const settledSheet = screen.getByRole("dialog", { name: /^Services$/ });
+  const mostUsed = await within(settledSheet).findByRole("group", { name: "Most used" });
+  expect(
+    within(mostUsed)
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Money transfer", "Settlement"]);
+  fireEvent.keyDown(settledSheet, { key: "Escape" });
+  await waitFor(() => expect(settledSheet).not.toBeInTheDocument());
+
+  act(() => dispatchRefetch());
+  await waitFor(() => expect(summaryCalls).toBe(2));
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const refetchedSheet = screen.getByRole("dialog", { name: /^Services$/ });
+  expect(
+    within(within(refetchedSheet).getByRole("group", { name: "Most used" }))
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent),
+  ).toEqual(["Money transfer", "Settlement"]);
+  fireEvent.keyDown(refetchedSheet, { key: "Escape" });
+  await waitFor(() => expect(refetchedSheet).not.toBeInTheDocument());
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Search" }));
+  const palette = screen.getByRole("dialog", { name: "Search commands" });
+  const servicesGroup = within(palette).getByRole("group", { name: "Services" });
+  expect(
+    within(servicesGroup)
+      .getAllByRole("option")
+      .slice(0, 4)
+      .map((option) => option.textContent),
+  ).toEqual(["Bill payments", "Money transfer", "Settlement", "Recharge"]);
+});
+
+it("falls back to favourites then catalogue order in shell when summary errors", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    media,
+    matches: media.includes("max-width"),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  localStorage.setItem("rd-service-favourites:fixture", JSON.stringify(["settlement"]));
+  server.use(http.get(summaryUrl, () => HttpResponse.json({}, { status: 500 })));
+
+  fixture(runtimeWithServices());
+  const nav = await screen.findByRole("navigation", { name: "Bottom navigation" });
+  fireEvent.click(within(nav).getByRole("button", { name: "Services" }));
+  const sheet = screen.getByRole("dialog", { name: /^Services$/ });
+  await within(sheet).findByRole("group", { name: "Favourites" });
+  expect(within(sheet).queryByRole("group", { name: "Most used" })).toBeNull();
+  expect(
+    within(within(sheet).getByRole("group", { name: "More services" }))
+      .getAllByRole("menuitem")
+      .slice(0, 2)
+      .map((item) => item.textContent),
+  ).toEqual(["Recharge", "Bill payments"]);
+  fireEvent.keyDown(sheet, { key: "Escape" });
+  await waitFor(() => expect(sheet).not.toBeInTheDocument());
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Search" }));
+  const palette = screen.getByRole("dialog", { name: "Search commands" });
+  expect(
+    within(within(palette).getByRole("group", { name: "Services" }))
+      .getAllByRole("option")
+      .slice(0, 4)
+      .map((option) => option.textContent),
+  ).toEqual(["Settlement", "Recharge", "Bill payments", "Money transfer"]);
 });

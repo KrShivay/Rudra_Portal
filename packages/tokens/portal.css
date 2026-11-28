@@ -15,11 +15,11 @@
   --rd-fx-space-5: 40px;
   --rd-fx-space-6: 48px;
   --rd-fx-space-8: 64px;
-  --rd-fx-type-page-title: 24px;
-  --rd-fx-type-section-title: 16px;
-  --rd-fx-type-body: 14px;
-  --rd-fx-type-caption: 12px;
-  --rd-fx-type-numeric: 30px;
+  --rd-fx-type-page-title: 1.5rem;
+  --rd-fx-type-section-title: 1rem;
+  --rd-fx-type-body: 0.875rem;
+  --rd-fx-type-caption: 0.75rem;
+  --rd-fx-type-numeric: 1.875rem;
   --rd-fx-elevation-none: none;
   --rd-fx-radius-input: 10px;
   --rd-fx-radius-tile: 12px;
@@ -29,7 +29,7 @@
   --rd-fx-band-link: #C3CCFF;
   --rd-fx-band-positive: #6EE7A8;
   --rd-fx-band-negative: #FDA29B;
-  --rd-fx-type-small: 13px;
+  --rd-fx-type-small: 0.8125rem;
   --rd-fx-background: #F5F6F8;
   --rd-fx-surface: #FFFFFF;
   --rd-fx-surface-raised: #F8F9FB;

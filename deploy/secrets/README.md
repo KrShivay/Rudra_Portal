@@ -56,6 +56,7 @@ runtime config before migration or restart.
 | `DATABASE_URL`                    | PostgreSQL application role URL, private DB server                                                       |
 | `DB_POOL_MAX`                     | Per-process pool size; budget across both APIs                                                           |
 | `DB_STATEMENT_TIMEOUT_MS`         | Database statement timeout                                                                               |
+| `DB_CONNECT_TIMEOUT_SECONDS`      | Seconds to open a new database connection (default 2; fail fast under database trouble)                  |
 | `REDIS_URL`                       | Password-bearing loopback/private Redis URL                                                              |
 | `REDIS_COMMAND_TIMEOUT_MS`        | Redis command timeout                                                                                    |
 | `SESSION_PEPPER`                  | V1 pepper, minimum 32 characters; blank only when retired and current=2                                  |

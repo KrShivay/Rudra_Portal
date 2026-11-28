@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import type { RequestHandler } from "msw";
+import { http, HttpResponse, type RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { createHandlers } from "@rd/api-client/mocks";
 import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
@@ -33,10 +33,16 @@ async function open(path = "/insurance", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
   const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
-  const router = createMemoryRouter(routes.routes, {
-    initialEntries: [path],
-    future: { v7_relativeSplatPath: true },
-  });
+  const router = createMemoryRouter(
+    [
+      ...routes.routes,
+      { path: "/reports", element: <p data-testid="shared-reports">Shared reports</p> },
+    ],
+    {
+      initialEntries: [path],
+      future: { v7_relativeSplatPath: true },
+    },
+  );
   render(
     <ThemeProvider>
       <ToastProvider>
@@ -50,6 +56,7 @@ async function open(path = "/insurance", overrides: RequestHandler[] = []) {
       </ToastProvider>
     </ThemeProvider>,
   );
+  return router;
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -106,4 +113,130 @@ it("displays an already-paid response and keeps the agent on lookup", async () =
   expect(await screen.findByText("This LIC premium has already been paid")).toBeVisible();
   expect(screen.getByLabelText("Policy number")).toHaveValue("123456704");
   expect(screen.queryByLabelText("TPIN")).toBeNull();
+});
+
+it("links to All reports from Today and redirects legacy ?tab=reports URLs", async () => {
+  await open("/insurance?tab=today");
+  await screen.findByRole("heading", { name: "Today’s LIC payments" });
+  expect(screen.queryByRole("tab", { name: "Reports" })).toBeNull();
+  expect(screen.queryByLabelText("From date (IST)")).toBeNull();
+  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute(
+    "href",
+    "/reports?service=insurance",
+  );
+
+  const router = await open("/insurance?tab=reports");
+  expect(await screen.findByTestId("shared-reports")).toBeVisible();
+  expect(router.state.location.pathname + router.state.location.search).toBe(
+    "/reports?service=insurance",
+  );
+});
+
+it("shows unknown-status guidance on an unresolved LIC submission, reuses the key, and keeps 4xx rejections", async () => {
+  const keys: Array<string | null> = [];
+  let attempt = 0;
+  const createdAt = new Date().toISOString();
+  await open("/insurance", [
+    http.post(`${apiUrl}/v1/insurance/lic/payments`, ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      attempt++;
+      if (attempt === 1) return HttpResponse.error();
+      if (attempt === 2) {
+        return HttpResponse.json(
+          { code: "LIC_ALREADY_PAID", detail: "This LIC premium has already been paid." },
+          { status: 409 },
+        );
+      }
+      return HttpResponse.json(
+        {
+          id: crypto.randomUUID(),
+          policyNumber: "123456780",
+          amount: 125_000,
+          fee: 500,
+          total: 125_500,
+          status: "success",
+          reason: null,
+          providerRef: "LIC-999",
+          createdAt,
+          completedAt: createdAt,
+        },
+        { status: 201 },
+      );
+    }),
+  ]);
+  await fillLookup("123456780");
+  await screen.findByText("Simulated LIC customer");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Total wallet debit");
+
+  fill("TPIN", "135790");
+  fireEvent.click(button("Pay premium"));
+  expect(
+    await screen.findByText(/status is unknown.*Do not pay again.*Today or Reports/i),
+  ).toBeVisible();
+
+  fill("TPIN", "135790");
+  fireEvent.click(button("Pay premium"));
+  expect(await screen.findByText("This LIC premium has already been paid.")).toBeVisible();
+  expect(screen.queryByText(/status is unknown/i)).toBeNull();
+
+  fill("TPIN", "135790");
+  fireEvent.click(button("Pay premium"));
+  expect(await screen.findByRole("dialog", { name: "LIC premium payment" })).toBeVisible();
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0], keys[0]]);
+});
+
+it("surfaces a polling failure alert on a pending LIC payment and recovers via Check status", async () => {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const pending = {
+    id,
+    policyNumber: "123456702",
+    amount: 125_000,
+    fee: 500,
+    total: 125_500,
+    status: "pending" as const,
+    reason: null,
+    providerRef: null,
+    createdAt,
+    completedAt: null,
+  };
+  let calls = 0;
+  await open("/insurance", [
+    http.post(`${apiUrl}/v1/insurance/lic/payments`, () =>
+      HttpResponse.json(pending, { status: 201 }),
+    ),
+    http.get(`${apiUrl}/v1/insurance/lic/payments/${id}`, () => {
+      calls++;
+      if (calls === 1) return HttpResponse.error();
+      if (calls === 2) return HttpResponse.json(pending);
+      return HttpResponse.json({
+        ...pending,
+        status: "success",
+        providerRef: "LIC-702",
+        completedAt: createdAt,
+      });
+    }),
+  ]);
+  await fillLookup("123456702");
+  await screen.findByText("Simulated LIC customer");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Total wallet debit");
+  fill("TPIN", "135790");
+  fireEvent.click(button("Pay premium"));
+
+  const dialog = await screen.findByRole("dialog", { name: "LIC premium payment" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible(),
+  );
 });

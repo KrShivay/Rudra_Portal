@@ -14,6 +14,7 @@ import {
   reportStatuses,
   useReport,
   type IstPeriod,
+  type ReportFilter,
   type ReportLimit,
   type ReportRow,
   type ReportService,
@@ -26,7 +27,6 @@ import { useSession } from "@rd/platform";
 import {
   Box,
   Button,
-  Link,
   PageHeader,
   Panel,
   SegmentedTabs,
@@ -39,14 +39,40 @@ import { reportRangeError } from "./report-date-range";
 import { serviceIcons } from "./service-icons";
 import { services } from "./service-labels";
 
-const reportServices = ["recharge", "bbps", "bc", "settlement", "aeps", "credit"] as const;
-const serviceReports = {
-  cms: "/cms?tab=reports",
-  pg: "/pg?tab=reports",
-  insurance: "/insurance?tab=reports",
-  network: "/network",
-  upi: "/upi?tab=history",
-} as const;
+const reportServices = [
+  "recharge",
+  "bbps",
+  "bc",
+  "settlement",
+  "aeps",
+  "upi",
+  "pg",
+  "insurance",
+  "cms",
+  "network",
+  "credit",
+] as const;
+
+const serviceFilterKeys = [
+  "kind",
+  "category",
+  "mode",
+  "transferDirection",
+  "cardType",
+  "cardNetwork",
+] as const satisfies readonly ReportFilter["key"][];
+
+const transactionDetailServices = new Set<ReportService>([
+  "recharge",
+  "bbps",
+  "bc",
+  "settlement",
+  "aeps",
+]);
+
+function supportsReversed(service: ReportService) {
+  return service === "upi" || transactionDetailServices.has(service);
+}
 
 function reportServiceLabel(service: ReportService) {
   return service === "credit" ? "Load wallet" : services[service];
@@ -143,14 +169,17 @@ function ReportResults({
   onLimitChange,
   onSearch,
   onSort,
+  onFiltersChange,
 }: {
-  filters: UseReportArgs;
+  filters: Omit<UseReportArgs, "limit">;
   limit: ReportLimit;
   onLimitChange: (limit: ReportLimit) => void;
   onSearch: (search: string) => void;
   onSort: (sort: ReportSort, direction: SortDirection) => void;
+  onFiltersChange: (filters: readonly ReportFilter[]) => void;
 }) {
-  const { service, from, to, state, search, sort, direction } = filters;
+  const { service, search, sort, direction } = filters;
+  const filterKey = JSON.stringify(filters);
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
   const exportRequest = useRef<AbortController>();
   const [exporting, setExporting] = useState(false);
@@ -162,7 +191,7 @@ function ReportResults({
       exportRequest.current?.abort();
       exportRequest.current = undefined;
     };
-  }, [service, from, to, state, search, sort, direction]);
+  }, [filterKey]);
 
   async function exportCsv() {
     if (exportRequest.current) return;
@@ -171,9 +200,7 @@ function ReportResults({
     setExportError(undefined);
     setExporting(true);
     try {
-      const blob = await dispatch(
-        downloadReportFile({ service, from, to, state, search, sort, direction }, controller),
-      );
+      const blob = await dispatch(downloadReportFile(filters, controller));
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -208,6 +235,9 @@ function ReportResults({
     }
   }
   const report = useReport({ ...filters, limit });
+  useEffect(() => {
+    onFiltersChange(report.filters ?? []);
+  }, [report.filters, onFiltersChange]);
   const [selected, setSelected] = useState<ReportRow>();
   const [params, setParams] = useSearchParams();
   const details = params.get("transactionId");
@@ -246,11 +276,7 @@ function ReportResults({
         retry={report.retry}
         onInvoice={setSelected}
         renderActions={(row) =>
-          service === "credit" ? (
-            <Button component={RouterLink} to={supportHref(row.id, service)} size="small">
-              Get help with this transaction
-            </Button>
-          ) : (
+          transactionDetailServices.has(service) ? (
             <Stack direction="row" gap={1}>
               <Button size="small" onClick={() => setDetails(row.id)}>
                 Details
@@ -261,6 +287,10 @@ function ReportResults({
                 </Button>
               )}
             </Stack>
+          ) : (
+            <Button component={RouterLink} to={supportHref(row.id, service)} size="small">
+              Get help with this transaction
+            </Button>
           )
         }
         pagination={{
@@ -290,6 +320,7 @@ function ReportResults({
 function Reports({ available }: { available: readonly ReportService[] }) {
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [serviceFilters, setServiceFilters] = useState<readonly ReportFilter[]>([]);
   const filterId = useId();
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const service = available.find((value) => value === params.get("service")) ?? available[0];
@@ -299,9 +330,15 @@ function Reports({ available }: { available: readonly ReportService[] }) {
     ? { from: params.get("from") ?? "", to: params.get("to") ?? "" }
     : istRange(period);
   const availableStates = reportStates.filter(
-    (value) => value !== "reversed" || service !== "credit",
+    (value) => value !== "reversed" || supportsReversed(service),
   );
   const state = availableStates.find((value) => value === params.get("state"));
+  const activeServiceFilters = Object.fromEntries(
+    serviceFilterKeys.map((key) => [key, params.get(key)?.trim() || undefined]),
+  ) as Partial<Record<ReportFilter["key"], string>>;
+  const hasServiceFilters = serviceFilterKeys.some(
+    (key) => activeServiceFilters[key] !== undefined,
+  );
   const search = params.get("search")?.trim().slice(0, 120) || undefined;
   const sort = reportSorts.find((value) => value === params.get("sort"));
   const direction = (["asc", "desc"] as const).find((value) => value === params.get("direction"));
@@ -316,20 +353,40 @@ function Reports({ available }: { available: readonly ReportService[] }) {
     if (next.toString() !== params.toString()) setParams(next, { preventScrollReset: true });
   }
 
+  const clearedServiceFilters = Object.fromEntries(
+    serviceFilterKeys.map((key) => [key, null]),
+  ) as Record<ReportFilter["key"], null>;
+
+  const activeFilterLabels = serviceFilters.flatMap((filter) => {
+    const value = activeServiceFilters[filter.key];
+    if (!value) return [];
+    const option = filter.options.find((item) => item.value === value);
+    return option ? [`${filter.label}: ${option.label}`] : [];
+  });
+
   const scope = (
     <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
       <Typography variant="body2" color="var(--rd-fx-muted)" sx={{ overflowWrap: "anywhere" }}>
-        {reportServiceLabel(service)} · {state ? reportStatuses[state].label : "All statuses"} ·{" "}
+        {reportServiceLabel(service)} · {state ? reportStatuses[state].label : "All statuses"}
+        {activeFilterLabels.map((label) => ` · ${label}`).join("")} ·{" "}
         {range.from && range.to
           ? `${range.from}${range.from === range.to ? "" : ` to ${range.to}`}`
           : "Choose dates"}{" "}
         (created date, IST){search && ` · Reference: ${search}`}
       </Typography>
-      {(service !== available[0] || period !== "today" || state || search) && (
+      {(service !== available[0] || period !== "today" || state || search || hasServiceFilters) && (
         <Button
           size="small"
           onClick={() =>
-            update({ service: null, period: null, from: null, to: null, state: null, search: null })
+            update({
+              service: null,
+              period: null,
+              from: null,
+              to: null,
+              state: null,
+              search: null,
+              ...clearedServiceFilters,
+            })
           }
         >
           Clear filters
@@ -360,12 +417,12 @@ function Reports({ available }: { available: readonly ReportService[] }) {
             value={service}
             sx={{ minWidth: { sm: 175 } }}
             onChange={(event) => {
-              const next = event.target.value;
-              update(
-                next === "credit" && state === "reversed"
-                  ? { service: next, state: null }
-                  : { service: next },
-              );
+              const next = event.target.value as ReportService;
+              update({
+                service: next,
+                ...clearedServiceFilters,
+                ...(!supportsReversed(next) && state === "reversed" ? { state: null } : {}),
+              });
             }}
           >
             {available.map((value) => (
@@ -396,6 +453,29 @@ function Reports({ available }: { available: readonly ReportService[] }) {
             ))}
           </TextField>
         </Box>
+        {serviceFilters.map((filter) => (
+          <TextField
+            key={filter.key}
+            id={`report-filter-${filter.key}`}
+            label={filter.label}
+            select
+            size="small"
+            value={
+              filter.options.some(({ value }) => value === activeServiceFilters[filter.key])
+                ? (activeServiceFilters[filter.key] ?? "")
+                : ""
+            }
+            sx={{ minWidth: { sm: 145 } }}
+            onChange={(event) => update({ [filter.key]: event.target.value || null })}
+          >
+            <MenuItem value="">All</MenuItem>
+            {filter.options.map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        ))}
         <Box sx={{ minWidth: 0, maxWidth: "100%" }}>
           <SegmentedTabs
             revealOptions
@@ -459,11 +539,23 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         {(!custom || !reportRangeError(range)) && (
           <ReportResults
             key={service}
-            filters={{ service, ...range, state, search, sort, direction }}
+            filters={{
+              service,
+              ...range,
+              state,
+              ...(activeServiceFilters as Omit<
+                UseReportArgs,
+                "service" | "from" | "to" | "state" | "search" | "sort" | "direction" | "limit"
+              >),
+              search,
+              sort,
+              direction,
+            }}
             limit={limit}
             onLimitChange={(value) => update({ limit: String(value) })}
             onSearch={(value) => update({ search: value || null })}
             onSort={(sort, direction) => update({ sort, direction })}
+            onFiltersChange={setServiceFilters}
           />
         )}
       </Stack>
@@ -476,9 +568,6 @@ export function Component() {
   const entitlements = session.status === "active" ? session.agent.entitlements : [];
   const enabled = (service: string) =>
     entitlements.some(({ serviceCode, enabled }) => serviceCode === service && enabled);
-  const otherReports = (Object.keys(serviceReports) as (keyof typeof serviceReports)[]).filter(
-    enabled,
-  );
 
   return (
     <Stack
@@ -488,25 +577,6 @@ export function Component() {
     >
       {reportLayout}
       <PageHeader title="Reports" />
-      {otherReports.length > 0 && (
-        <Stack
-          component="nav"
-          aria-label="Service reports and history"
-          direction="row"
-          flexWrap="wrap"
-          gap={1}
-          sx={{ flexShrink: 0 }}
-        >
-          <Typography variant="body2" color="var(--rd-fx-muted)">
-            Service reports and history
-          </Typography>
-          {otherReports.map((service) => (
-            <Link key={service} component={RouterLink} to={serviceReports[service]} variant="body2">
-              {services[service]}
-            </Link>
-          ))}
-        </Stack>
-      )}
       {session.status === "active" && (
         <Reports
           available={reportServices.filter((service) => service === "credit" || enabled(service))}

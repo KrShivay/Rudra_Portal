@@ -74,6 +74,7 @@ export * from "./errors";
 export * from "./money-form";
 export * from "./transaction-events";
 export * from "./notice-read";
+export * from "./service-favourites";
 export const useLanguage = () => ({ language: "en" as const });
 export async function loadAppConfig(fetcher: typeof fetch = fetch): Promise<AppConfig> {
   const response = await fetcher("/config.json", { cache: "no-store", credentials: "same-origin" });
@@ -121,3 +122,4 @@ export function ConfigGate({
   return <ConfigProvider config={state.config}>{children(state.config)}</ConfigProvider>;
 }
 export * from "./biometric";
+export { ApiErrorToasts } from "./ApiErrorToasts";

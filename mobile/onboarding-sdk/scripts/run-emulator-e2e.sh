@@ -111,6 +111,7 @@ touch "$results/gradle-start"
 status=0
 ANDROID_SERIAL="$serial" ./gradlew :demo:connectedDebugAndroidTest "-PonboardingLocalCa=$ca" \
     "-PonboardingLocalHost=$local_host" \
+    -Pandroid.testInstrumentationRunnerArguments.class=dev.rd.onboarding.demo.LocalDeployOnboardingTest \
     2>&1 | tee "$results/gradle.log" || status=$?
 for kind in reports outputs; do
     source_dir="demo/build/$kind/androidTest-results/connected"

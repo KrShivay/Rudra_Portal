@@ -9,7 +9,7 @@ import {
 } from "@rd/api-client";
 
 export type AepsBank = ListAepsBanksApiResponse["items"][number];
-export type AepsReceipt = NonNullable<GetTransactionApiResponse["aepsReceipt"]>;
+type AepsReceipt = NonNullable<GetTransactionApiResponse["aepsReceipt"]>;
 export type AepsKind = AepsReceipt["kind"];
 export type MiniStatementRow = NonNullable<AepsReceipt["miniStatement"]>[number];
 export type BiometricProof = AuthenticateAepsAgentApiArg["body"];

@@ -34,7 +34,12 @@ export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
         size="small"
         aria-label={label}
         onClick={() => void copy()}
-        sx={{ minWidth: 0, "@media print": { display: "none" } }}
+        sx={{
+          minWidth: 0,
+          flexShrink: 0,
+          whiteSpace: "nowrap",
+          "@media print": { display: "none" },
+        }}
       >
         Copy
       </Button>

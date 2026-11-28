@@ -65,7 +65,7 @@ export function ServicePaymentHeader({
             variant="h1"
             sx={(theme) => ({
               [theme.breakpoints.down("md")]: {
-                fontSize: "calc(var(--rd-fx-type-page-title) - 4px)",
+                fontSize: "calc(var(--rd-fx-type-page-title) - 0.25rem)",
                 lineHeight: 1.2,
               },
             })}
@@ -214,7 +214,11 @@ export function PaymentAmountField({
               ₹
             </InputAdornment>
           ),
-          sx: { fontWeight: 700, fontSize: { xs: 26, sm: 32 }, fontVariantNumeric: "tabular-nums" },
+          sx: {
+            fontWeight: 700,
+            fontSize: { xs: "1.625rem", sm: "2rem" },
+            fontVariantNumeric: "tabular-nums",
+          },
         }}
       />
       {available !== undefined && (

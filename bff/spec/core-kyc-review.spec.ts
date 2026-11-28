@@ -70,8 +70,13 @@ describe("Core KYC review contract", () => {
   it("validates the outcome, unique document decisions, reason, actor and final remark", () => {
     for (const decision of [
       body,
-      { ...body, outcome: "rejected", reasonCode: "INFORMATION_MISMATCH" },
-      { ...body, outcome: "rejected", documents: [rejectedDoc] },
+      { ...body, outcome: "rejected", reasonCode: "INFORMATION_MISMATCH", field: "personal.dob" },
+      { ...body, outcome: "rejected", reasonCode: "OTHER" },
+      {
+        ...body,
+        outcome: "rejected",
+        documents: [{ ...rejectedDoc, field: "pan.pan" }],
+      },
     ])
       expect(decideKycReviewSchema.safeParse(decision).success).toBe(true);
     for (const decision of [
@@ -199,6 +204,10 @@ it("registers the simulator routes and validates requests before querying storag
     expect(reasons.json().items).toContainEqual({
       code: "DOCUMENT_UNREADABLE",
       label: "Document is unreadable",
+    });
+    expect(reasons.json().items).toContainEqual({
+      code: "OTHER",
+      label: "Other (see remark)",
     });
     const range = await app.inject({
       url: "/v1/kyc/reviews",

@@ -11,7 +11,7 @@ export const ticketFilters = z.object({
   page: z.coerce.number<number>().int().min(1).max(10000).default(1),
 });
 
-export const ticketSummary = z.object({
+const ticketSummary = z.object({
   id: z.uuid(),
   agent: z.object({ id: z.uuid(), name: z.string(), mobileMasked: z.string() }),
   subject: z.string(),

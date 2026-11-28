@@ -1,10 +1,10 @@
-import { useId, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
-import { istToday } from "@rd/history";
+import { useId, type ReactNode } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useSession } from "@rd/platform";
 import {
   Alert,
   Box,
+  Button,
   SegmentedTabs,
   ServiceIcon,
   ServicePaymentHeader,
@@ -17,7 +17,6 @@ import { CmsReports } from "./CmsReports";
 const tabs = [
   { value: "collect", label: "Collect" },
   { value: "today", label: "Today" },
-  { value: "reports", label: "Reports" },
 ] as const;
 
 function CmsAccess({ children }: { children: ReactNode }) {
@@ -44,35 +43,36 @@ function CmsAccess({ children }: { children: ReactNode }) {
 
 function CmsPage() {
   const [params, setParams] = useSearchParams();
-  const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   const id = useId();
-  const [range, setRange] = useState(() => {
-    const today = istToday();
-    return { from: today, to: today };
-  });
+  if (params.get("tab") === "reports") return <Navigate to="/reports?service=cms" replace />;
+  const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   return (
     <Stack spacing={2}>
       <ServicePaymentHeader
         icon={<ServiceIcon name="payments" />}
         title="Cash collection"
         description="Collect cash from customers on behalf of lenders."
+        wrapNavigation
         navigation={
-          <SegmentedTabs
-            revealOptions
-            label="Cash collection"
-            value={tab}
-            onChange={(value) => setParams(value === "collect" ? {} : { tab: value })}
-            tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
-          />
+          <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+            <SegmentedTabs
+              revealOptions
+              label="Cash collection"
+              value={tab}
+              onChange={(value) => setParams(value === "collect" ? {} : { tab: value })}
+              tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
+            />
+            <Button component={Link} to="/reports?service=cms">
+              All reports
+            </Button>
+          </Stack>
         }
       />
       <Box id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
         <Box hidden={tab !== "collect"}>
           <Collect />
         </Box>
-        {(tab === "today" || tab === "reports") && (
-          <CmsReports key={tab} todayOnly={tab === "today"} range={range} setRange={setRange} />
-        )}
+        {tab === "today" && <CmsReports />}
       </Box>
     </Stack>
   );

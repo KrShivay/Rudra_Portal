@@ -51,7 +51,7 @@ function TransferProgress({ step }: { step: number }) {
           aria-current={index === step ? "step" : undefined}
           sx={{
             color: index <= step ? "text.primary" : "text.secondary",
-            fontSize: 13,
+            fontSize: "0.8125rem",
             fontWeight: index === step ? 700 : 500,
           }}
         >
@@ -592,12 +592,17 @@ export function Component() {
         />
         {history ? (
           <>
-            <TodayHistory service="bc" />
+            <TodayHistory
+              service="bc"
+              transactionHref={({ id }) => `/dmt?tab=today&transactionId=${encodeURIComponent(id)}`}
+            />
             {transactionId && (
               <InvoiceDialog
                 service="bc"
                 id={transactionId}
-                onClose={() => setParams({ tab: "today" }, { replace: true })}
+                onClose={() =>
+                  setParams({ tab: "today" }, { replace: true, preventScrollReset: true })
+                }
               />
             )}
           </>

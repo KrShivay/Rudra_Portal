@@ -515,3 +515,96 @@ it("shows the detected operator and circle in the service overview", async () =>
   expect(panel.getByText("Circle")).toBeVisible();
   expect(panel.queryByText("Wallet balance")).toBeNull();
 });
+
+it("shows unknown-status guidance on an unresolved network submission and clears it on retry", async () => {
+  const keys: Array<string | null> = [];
+  let attempt = 0;
+  const date = new Date().toISOString();
+  await open("/recharge", [
+    http.post(apiUrl + "/v1/transactions", ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      attempt++;
+      if (attempt === 1) return HttpResponse.error();
+      return HttpResponse.json(
+        {
+          id: crypto.randomUUID(),
+          service: "recharge",
+          amount: 12500,
+          state: "success",
+          reason: null,
+          partnerRef: "OP-456",
+          createdAt: date,
+          updatedAt: date,
+          completedAt: date,
+          reversedAt: null,
+        },
+        { status: 201 },
+      );
+    }),
+  ]);
+  await mobileDraft("125.00");
+  await showTpin("125.00");
+  await enterTpin("135790");
+
+  const main = within(await screen.findByRole("main"));
+  expect(
+    await main.findByText(/status is unknown.*Do not pay again.*Today or Reports/i),
+  ).toBeVisible();
+  expect(main.queryByRole("button", { name: "New transaction" })).toBeNull();
+
+  fireEvent.click(button("Pay ₹125.00"));
+  await enterTpin("135790");
+  expect(await screen.findByRole("dialog", { name: "Recharge successful" })).toBeVisible();
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
+  expect(main.queryByText(/status is unknown/i)).toBeNull();
+});
+
+it("surfaces a polling failure notice in Recharge pending and recovers via Check status", async () => {
+  const id = crypto.randomUUID();
+  const date = new Date().toISOString();
+  const pending: TransactionView = {
+    id,
+    service: "recharge",
+    amount: 12511,
+    state: "pending",
+    reason: null,
+    partnerRef: null,
+    createdAt: date,
+    updatedAt: date,
+    completedAt: null,
+    reversedAt: null,
+  };
+  let statusCalls = 0;
+  await open("/recharge", [
+    http.post(apiUrl + "/v1/transactions", () => HttpResponse.json(pending, { status: 201 })),
+    http.get(apiUrl + `/v1/transactions/${id}`, () => {
+      statusCalls++;
+      if (statusCalls === 1) return HttpResponse.error();
+      if (statusCalls === 2) return HttpResponse.json(pending);
+      return HttpResponse.json({
+        ...pending,
+        state: "success",
+        partnerRef: "OP-789",
+        completedAt: date,
+      });
+    }),
+  ]);
+  await mobileDraft("125.11");
+  await showTpin("125.11");
+  await enterTpin("135790");
+
+  const dialog = await screen.findByRole("dialog", { name: "Recharge pending" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  const checkButton = within(dialog).getByRole("button", { name: "Check status" });
+  fireEvent.click(checkButton);
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  expect(await screen.findByRole("dialog", { name: "Recharge successful" })).toBe(dialog);
+  expect(within(dialog).getByText("OP-789")).toBeVisible();
+});

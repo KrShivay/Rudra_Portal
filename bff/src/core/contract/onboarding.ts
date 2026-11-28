@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  correctionFieldSchema,
   kycDocumentFileSchema,
   kycDocumentIdSchema,
   kycDocumentSchema,
@@ -7,7 +8,7 @@ import {
   kycOtpStartSchema,
   kycOtpVerifySchema,
   kycReviewParamsSchema,
-  kycReviewReasonsSchema,
+  kycReviewReasonCodeSchema,
   kycSessionSchema,
 } from "./kyc.js";
 import { dmtIfscParamsSchema } from "./schemas.js";
@@ -61,7 +62,7 @@ export const onboardingPersonalSchema = z.strictObject({
     .optional(),
 });
 
-export const onboardingAddressSchema = z.strictObject({
+const onboardingAddressSchema = z.strictObject({
   line1: text(160),
   line2: text(160).optional(),
   pincode,
@@ -105,7 +106,8 @@ export const onboardingDocumentTypeSchema = z.enum([
   "signed_agreement",
 ]);
 const uploadType = onboardingDocumentTypeSchema.exclude(["signed_agreement"]);
-export const onboardingDocumentSchema = kycDocumentSchema
+const onboardingDocumentReviewStatusSchema = z.enum(["uploaded", "accepted", "rejected"]);
+const onboardingDocumentSchema = kycDocumentSchema
   .pick({
     documentId: true,
     label: true,
@@ -113,7 +115,12 @@ export const onboardingDocumentSchema = kycDocumentSchema
     sizeBytes: true,
     uploadedAt: true,
   })
-  .extend({ type: onboardingDocumentTypeSchema, sha256 });
+  .extend({
+    type: onboardingDocumentTypeSchema,
+    sha256,
+    reviewStatus: onboardingDocumentReviewStatusSchema.default("uploaded"),
+    reasonCode: kycReviewReasonCodeSchema.nullable().optional(),
+  });
 
 export const onboardingRegisterDocumentSchema = onboardingWriteSchema.extend({
   ...kycDocumentFileSchema.pick({ contentType: true, sizeBytes: true, contentBase64: true }).shape,
@@ -121,7 +128,7 @@ export const onboardingRegisterDocumentSchema = onboardingWriteSchema.extend({
   sha256,
 });
 
-const reasonCode = kycReviewReasonsSchema.shape.items.element.shape.code;
+const reasonCode = kycReviewReasonCodeSchema;
 const correctionSection = z.enum([
   "personal",
   "address",
@@ -135,9 +142,17 @@ const correction = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("section"),
     key: correctionSection,
+    field: correctionFieldSchema.optional(),
     reasonCode,
+    remark: z.string().trim().min(1).max(500).optional(),
   }),
-  z.strictObject({ kind: z.literal("document"), key: onboardingDocumentTypeSchema, reasonCode }),
+  z.strictObject({
+    kind: z.literal("document"),
+    key: onboardingDocumentTypeSchema,
+    field: correctionFieldSchema.optional(),
+    reasonCode,
+    remark: z.string().trim().min(1).max(500).optional(),
+  }),
 ]);
 
 export const onboardingCreateRekycSchema = z.strictObject({
@@ -180,7 +195,7 @@ const otpSession = kycSessionSchema.pick({
   sendsLeft: true,
 });
 
-export const onboardingAadhaarResultSchema = z.object({
+const onboardingAadhaarResultSchema = z.object({
   aadhaarMasked: otpSession.shape.aadhaarMasked,
   name,
   dob: z.iso.date(),

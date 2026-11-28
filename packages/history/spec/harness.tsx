@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -36,10 +37,18 @@ export async function signIn() {
 export function show(
   children: ReactNode,
   store = createApiStore({ apiUrl, onUnauthorized: vi.fn() }),
+  initialEntries = ["/"],
 ) {
   return render(
     <Provider store={store}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <ThemeProvider>
+        <MemoryRouter
+          initialEntries={initialEntries}
+          future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+        >
+          {children}
+        </MemoryRouter>
+      </ThemeProvider>
     </Provider>,
   );
 }

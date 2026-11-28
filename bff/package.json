@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "core:conformance": "node -e \"if (!process.env.CORE_CONTRACT_BASE_URL?.trim()) { console.error('Set CORE_CONTRACT_BASE_URL to your Core sandbox URL.'); process.exit(1); }\" && vitest run spec/core-contract.spec.ts --reporter=verbose",
+    "core:conformance": "node scripts/core-conformance.mjs",
     "openapi": "node --import tsx scripts/openapi.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env scripts/migrate.ts",

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
 import { apiUrl, server, show, signIn } from "./harness";
 import { api, createApiStore, type ListReportApiResponse } from "@rd/api-client";
 import { http, HttpResponse } from "msw";
@@ -226,6 +227,45 @@ it("refreshes Today after the Transaction LIST invalidation sent by SSE", async 
     `/reports?service=recharge&period=today&search=${row.id}&transactionId=${row.id}`,
   );
   expect(requests).toHaveLength(2);
+});
+
+it("navigates to Reports client-side by default and honors a custom transactionHref", async () => {
+  await signIn();
+  function PathProbe() {
+    const location = useLocation();
+    return <div data-testid="location">{location.pathname + location.search}</div>;
+  }
+  const view = show(
+    <>
+      <PathProbe />
+      <TodayHistory service="recharge" />
+    </>,
+    undefined,
+    ["/recharge?tab=today"],
+  );
+  const link = (await screen.findAllByRole("link", { name: "Open transaction" }))[0]!;
+  const target = link.getAttribute("href")!;
+  expect(target).toMatch(/^\/reports\?service=recharge&period=today&/);
+  fireEvent.click(link);
+  expect(screen.getByTestId("location")).toHaveTextContent(target);
+  view.unmount();
+
+  show(
+    <>
+      <PathProbe />
+      <TodayHistory
+        service="aeps"
+        transactionHref={({ id: txId }) => `/aeps?tab=today&transactionId=${txId}`}
+      />
+    </>,
+    undefined,
+    ["/aeps?tab=today"],
+  );
+  const inPlace = (await screen.findAllByRole("link", { name: "Open transaction" }))[0]!;
+  const inPlaceTarget = inPlace.getAttribute("href")!;
+  expect(inPlaceTarget).toMatch(/^\/aeps\?tab=today&transactionId=/);
+  fireEvent.click(inPlace);
+  expect(screen.getByTestId("location")).toHaveTextContent(inPlaceTarget);
 });
 
 it("searches row data even when the reference column is hidden, and counts matches on the page", async () => {

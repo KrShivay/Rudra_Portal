@@ -1,14 +1,7 @@
-import { randomUUID } from "node:crypto";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
-import type { Redis } from "ioredis";
 import { z } from "zod";
-import {
-  CoreOutcomeUnknownError,
-  CoreProblemError,
-  CoreUnavailableError,
-  type CoreClient,
-} from "../../core/contract/client.js";
+import type { CoreClient } from "../../core/contract/client.js";
 import {
   pgAccountSchema,
   pgAccountsSchema,
@@ -27,24 +20,19 @@ import {
   pgSessionSchema,
   pgVerifyAccountSchema,
 } from "../../core/contract/pg.js";
-import type { Config } from "../../platform/config.js";
-import type { Database } from "../../platform/db.js";
 import { auditLog } from "../../platform/db-schema.js";
-import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
-import { sessionCookie, type Session } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { ApplicationError } from "../../platform/errors.js";
+import {
+  createCoreCaller,
+  createServiceContext,
+  idempotencyHeadersSchema,
+  requestContext,
+  routeErrors,
+  tpinSchema,
+  type RouteLimitConfig,
+  type ServiceRouteDeps,
+} from "../bill-collect/routes.js";
 
-const errors = {
-  401: problemSchema,
-  403: problemSchema,
-  404: problemSchema,
-  409: problemSchema,
-  413: problemSchema,
-  422: problemSchema,
-  429: problemSchema,
-  503: problemSchema,
-};
 const coreMessages = new Map([
   ["PG_BIN_UNSUPPORTED", "This card is not supported"],
   ["PG_PAYMENT_NOT_FOUND", "Payment not found"],
@@ -58,38 +46,13 @@ const coreMessages = new Map([
   ["QUOTE_INVALID", "The fee changed. Review a new quote before continuing"],
   ["IDEMPOTENCY_CONFLICT", "Payment details changed"],
 ]);
-const tpin = z
-  .string()
-  .regex(/^\d{6}$/)
-  .optional();
-const idempotencyHeaders = z.object({ "idempotency-key": z.uuid() }).passthrough();
-const sessionBody = z.discriminatedUnion("method", [
-  pgPaymentRequestSchema.options[0].extend({ tpin }),
-  pgPaymentRequestSchema.options[1].extend({ tpin }),
-]);
-const context = (r: FastifyRequest) => ({
-  requestId: r.id,
-  ...(typeof r.headers.traceparent === "string" ? { traceparent: r.headers.traceparent } : {}),
-});
 
-async function corePgCall<T>(load: () => Promise<T>): Promise<T> {
-  try {
-    return await load();
-  } catch (error) {
-    if (error instanceof CoreProblemError && error.status < 500) {
-      const message = coreMessages.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
-    }
-    if (
-      error instanceof CoreUnavailableError ||
-      error instanceof CoreOutcomeUnknownError ||
-      error instanceof CoreProblemError
-    )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
-    throw error;
-  }
-}
+const sessionBody = z.discriminatedUnion("method", [
+  pgPaymentRequestSchema.options[0].extend({ tpin: tpinSchema }),
+  pgPaymentRequestSchema.options[1].extend({ tpin: tpinSchema }),
+]);
+
+const corePgCall = createCoreCaller(coreMessages);
 
 export function isAllowedRedirect(
   redirectUrl: string | null | undefined,
@@ -105,7 +68,7 @@ export function isAllowedRedirect(
 
 export async function registerPgRoutes(
   app: FastifyInstance,
-  deps: {
+  deps: ServiceRouteDeps & {
     core: Pick<
       CoreClient,
       | "getPgConfig"
@@ -119,56 +82,19 @@ export async function registerPgRoutes(
       | "verifyPgAccount"
       | "setPgAccountStatus"
     >;
-    database: Database;
-    redis: Redis;
-    config: Config;
-    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
   },
 ) {
-  const { core, database, redis, config, factors } = deps;
+  const { core, database, config, factors } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const sessions = new WeakMap<FastifyRequest, Session>();
-  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS);
-  const session = (r: FastifyRequest) => sessions.get(r)!;
-  const agentId = (r: FastifyRequest) => session(r).agentId;
-  const audit = (r: FastifyRequest, action: string, target?: string) => ({
-    actorId: agentId(r),
-    action,
-    requestId: r.id,
-    target,
-  });
+  const { session, agentId, audit, executeIdempotent } = createServiceContext(api, "pg", deps);
   const returnUrl = new URL("/pg/return", config.PORTAL_ORIGIN).href;
-
-  api.addHook("preValidation", async (r, reply) => {
-    const { session, profile } = await factors.current(r.cookies[sessionCookie], true);
-    if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === "pg"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
-    const { pgBucket, pgLimit } = r.routeOptions.config as { pgBucket?: string; pgLimit?: number };
-    if (pgBucket && profile.required.length)
-      throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
-        required: profile.required,
-      });
-    const key = `rl:pg:${pgBucket ?? "read"}:${session.agentId}`;
-    const count = Number(
-      await redis.eval(
-        "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],60) end; return n",
-        1,
-        key,
-      ),
-    );
-    if (count > (pgLimit ?? 240)) {
-      reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
-    }
-    sessions.set(r, session);
-  });
 
   api.get(
     "/config",
     {
-      schema: { operationId: "getPgConfig", response: { 200: pgConfigSchema, ...errors } },
+      schema: { operationId: "getPgConfig", response: { 200: pgConfigSchema, ...routeErrors } },
     },
-    (r) => corePgCall(() => core.getPgConfig(agentId(r), context(r))),
+    (r) => corePgCall(() => core.getPgConfig(agentId(r), requestContext(r))),
   );
 
   api.post(
@@ -178,10 +104,10 @@ export async function registerPgRoutes(
       schema: {
         operationId: "lookupPgBin",
         body: pgBinRequestSchema,
-        response: { 200: pgCardSchema, ...errors },
+        response: { 200: pgCardSchema, ...routeErrors },
       },
     },
-    (r) => corePgCall(() => core.lookupPgBin(agentId(r), r.body, context(r))),
+    (r) => corePgCall(() => core.lookupPgBin(agentId(r), r.body, requestContext(r))),
   );
 
   api.post(
@@ -191,10 +117,10 @@ export async function registerPgRoutes(
       schema: {
         operationId: "quotePg",
         body: pgQuoteRequestSchema,
-        response: { 200: pgQuoteSchema, ...errors },
+        response: { 200: pgQuoteSchema, ...routeErrors },
       },
     },
-    (r) => corePgCall(() => core.quotePg(agentId(r), r.body, context(r))),
+    (r) => corePgCall(() => core.quotePg(agentId(r), r.body, requestContext(r))),
   );
 
   api.get(
@@ -203,10 +129,10 @@ export async function registerPgRoutes(
       schema: {
         operationId: "listPgPayments",
         querystring: pgHistoryQuerySchema,
-        response: { 200: pgHistorySchema, ...errors },
+        response: { 200: pgHistorySchema, ...routeErrors },
       },
     },
-    (r) => corePgCall(() => core.listPgPayments(agentId(r), r.query, context(r))),
+    (r) => corePgCall(() => core.listPgPayments(agentId(r), r.query, requestContext(r))),
   );
 
   api.get(
@@ -215,33 +141,38 @@ export async function registerPgRoutes(
       schema: {
         operationId: "getPgPayment",
         params: pgIdSchema,
-        response: { 200: pgPaymentSchema, ...errors },
+        response: { 200: pgPaymentSchema, ...routeErrors },
       },
     },
-    (r) => corePgCall(() => core.getPgPayment(agentId(r), r.params.id, context(r))),
+    (r) => corePgCall(() => core.getPgPayment(agentId(r), r.params.id, requestContext(r))),
   );
 
   api.get(
     "/accounts",
     {
-      schema: { operationId: "listPgAccounts", response: { 200: pgAccountsSchema, ...errors } },
+      schema: {
+        operationId: "listPgAccounts",
+        response: { 200: pgAccountsSchema, ...routeErrors },
+      },
     },
-    (r) => corePgCall(() => core.listPgAccounts(agentId(r), context(r))),
+    (r) => corePgCall(() => core.listPgAccounts(agentId(r), requestContext(r))),
   );
 
   api.post(
     "/accounts",
     {
-      config: { pgBucket: "add-account", pgLimit: 5 },
+      config: { bucket: "add-account", limit: 5 } satisfies RouteLimitConfig,
       bodyLimit: 4096,
       schema: {
         operationId: "addPgAccount",
         body: pgAddAccountSchema,
-        response: { 200: pgAccountSchema, ...errors },
+        response: { 200: pgAccountSchema, ...routeErrors },
       },
     },
     async (r) => {
-      const account = await corePgCall(() => core.addPgAccount(agentId(r), r.body, context(r)));
+      const account = await corePgCall(() =>
+        core.addPgAccount(agentId(r), r.body, requestContext(r)),
+      );
       await database.db.insert(auditLog).values(audit(r, "pg.account.registered", account.id));
       return account;
     },
@@ -250,18 +181,18 @@ export async function registerPgRoutes(
   api.post(
     "/accounts/:id/verify",
     {
-      config: { pgBucket: "otp", pgLimit: 8 },
+      config: { bucket: "otp", limit: 8 } satisfies RouteLimitConfig,
       bodyLimit: 1024,
       schema: {
         operationId: "verifyPgAccount",
         params: pgIdSchema,
         body: pgVerifyAccountSchema,
-        response: { 200: pgAccountSchema, ...errors },
+        response: { 200: pgAccountSchema, ...routeErrors },
       },
     },
     async (r) => {
       const account = await corePgCall(() =>
-        core.verifyPgAccount(agentId(r), r.params.id, r.body, context(r)),
+        core.verifyPgAccount(agentId(r), r.params.id, r.body, requestContext(r)),
       );
       await database.db.insert(auditLog).values(audit(r, "pg.account.verified", account.id));
       return account;
@@ -271,14 +202,14 @@ export async function registerPgRoutes(
   api.put(
     "/accounts/:id/status",
     {
-      config: { pgBucket: "account-status", pgLimit: 10 },
+      config: { bucket: "account-status", limit: 10 } satisfies RouteLimitConfig,
       bodyLimit: 1024,
       schema: {
         operationId: "setPgAccountStatus",
         params: pgIdSchema,
-        headers: idempotencyHeaders,
-        body: pgAccountStatusSchema.extend({ tpin }),
-        response: { 200: pgAccountSchema, ...errors },
+        headers: idempotencyHeadersSchema,
+        body: pgAccountStatusSchema.extend({ tpin: tpinSchema }),
+        response: { 200: pgAccountSchema, ...routeErrors },
       },
     },
     async (r) => {
@@ -290,7 +221,7 @@ export async function registerPgRoutes(
         r.headers["idempotency-key"],
       );
       const account = await corePgCall(() =>
-        core.setPgAccountStatus(agentId(r), r.params.id, { status }, context(r)),
+        core.setPgAccountStatus(agentId(r), r.params.id, { status }, requestContext(r)),
       );
       await database.db.insert(auditLog).values(audit(r, `pg.account.${status}`, account.id));
       return account;
@@ -300,59 +231,28 @@ export async function registerPgRoutes(
   api.post(
     "/sessions",
     {
-      config: { pgBucket: "create", pgLimit: config.MONEY_AGENT_LIMIT },
+      config: { bucket: "create", limit: config.MONEY_AGENT_LIMIT } satisfies RouteLimitConfig,
       bodyLimit: 4096,
       schema: {
         operationId: "createPgSession",
-        headers: idempotencyHeaders,
+        headers: idempotencyHeadersSchema,
         body: sessionBody,
-        response: { 200: pgSessionSchema, 201: pgSessionSchema, ...errors },
+        response: { 200: pgSessionSchema, 201: pgSessionSchema, ...routeErrors },
       },
     },
-    async (r, reply) => {
-      const id = agentId(r);
-      const key = r.headers["idempotency-key"];
-      const { tpin, ...payment } = r.body;
-      await factors.verifyTpin(session(r), tpin, { requestId: r.id, ip: r.ip }, key);
-      const hash = requestHash(payment);
-      const lock = await idem.acquire(id, key);
-      if (!lock) {
-        reply.header("Retry-After", "1");
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
-      }
-      try {
-        const operation = "pg.session.requested";
-        const existing = await idem.find(id, key);
-        if (
-          existing &&
-          (existing.operation !== operation ||
-            existing.requestHash !== hash ||
-            !existing.resourceId)
-        )
-          throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed");
-        const clientRef = existing?.resourceId ?? randomUUID();
-        if (!existing) {
-          const createdAt = new Date();
-          await database.db.transaction(async (tx) => {
-            await idem.insert(tx, {
-              agentId: id,
-              key,
-              operation,
-              requestHash: hash,
-              resourceId: clientRef,
-              responseStatus: 201,
-              createdAt,
-              expiresAt: new Date(createdAt.getTime() + config.IDEMPOTENCY_TTL_SECONDS * 1000),
-            });
-            await tx.insert(auditLog).values({
-              ...audit(r, operation, clientRef),
-              meta: { amount: payment.amount, fee: payment.expectedFee, method: payment.method },
-            });
-          });
-        }
-        try {
+    (request, reply) =>
+      executeIdempotent({
+        request,
+        reply,
+        operation: "pg.session.requested",
+        auditMeta: (payment) => ({
+          amount: payment.amount,
+          fee: payment.expectedFee,
+          method: payment.method,
+        }),
+        submit: async ({ agentId: id, payload, clientRef }) => {
           const result = await corePgCall(() =>
-            core.createPgSession(id, { ...payment, clientRef, returnUrl }, context(r)),
+            core.createPgSession(id, { ...payload, clientRef, returnUrl }, requestContext(request)),
           );
           if (
             !isAllowedRedirect(
@@ -362,17 +262,8 @@ export async function registerPgRoutes(
             )
           )
             throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Hosted payment unavailable");
-          return await reply.code(existing || result.replayed ? 200 : 201).send(result.session);
-        } catch (error) {
-          if (!existing && error instanceof ApplicationError && error.status < 500)
-            await idem.delete(id, key);
-          if (error instanceof ApplicationError && error.status === 503)
-            reply.header("Retry-After", "1");
-          throw error;
-        }
-      } finally {
-        await idem.release(id, key, lock);
-      }
-    },
+          return { resource: result.session, replayed: result.replayed };
+        },
+      }),
   );
 }

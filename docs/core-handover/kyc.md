@@ -1063,6 +1063,23 @@ Media type `application/json` using schema `AgentKycRecord`.
 }
 ```
 
+#### HTTP 404 `KYC_RECORD_NOT_FOUND`
+
+Simulator — Call an external Core sandbox with an unknown agent UUID (the local simulator synthesizes records for any UUID).
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "KYC record not found",
+  "status": 404,
+  "code": "KYC_RECORD_NOT_FOUND",
+  "detail": "KYC record not found",
+  "requestId": "java-handover-001"
+}
+```
+
 #### HTTP 422 `VALIDATION_ERROR`
 
 Simulator — Send a malformed agent ID.
@@ -1314,6 +1331,23 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 403,
   "code": "KYC_PARTNER_NOT_ALLOWED",
   "detail": "This agent is not managed by you",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `KYC_RECORD_NOT_FOUND`
+
+Simulator — Call an external Core sandbox with an unknown agent UUID (the local simulator synthesizes records for any UUID).
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "KYC record not found",
+  "status": 404,
+  "code": "KYC_RECORD_NOT_FOUND",
+  "detail": "KYC record not found",
   "requestId": "java-handover-001"
 }
 ```

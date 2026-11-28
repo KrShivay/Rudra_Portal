@@ -33,7 +33,7 @@ it("renders an inline brand mark, payment details and the completion time in IST
   expect(receipt.getByText("Completed", { exact: true, selector: "span" })).toBeVisible();
   expect(receipt.getByText("Transaction ID", { selector: "footer dt" })).toBeVisible();
   expect(receipt.getByText("txn-456", { selector: "footer dd span" })).toHaveStyle({
-    fontSize: "12px",
+    fontSize: "0.75rem",
   });
   expect(receipt.getByRole("button", { name: "Copy Transaction ID" })).toBeVisible();
   expect(

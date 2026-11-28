@@ -18,7 +18,7 @@
     "bff:test": "pnpm --filter @rd/bff test",
     "bff:typecheck": "pnpm --filter @rd/bff typecheck",
     "bff:lint": "pnpm --filter @rd/bff lint",
-    "verify:v2": "pnpm bff:typecheck && pnpm bff:lint && pnpm bff:test && pnpm frontend:typecheck && pnpm frontend:lint && pnpm frontend:test && pnpm frontend:build && pnpm api:check && pnpm admin:typecheck && pnpm admin:lint && pnpm admin:test && pnpm admin:openapi:check && pnpm admin:web:typecheck && pnpm admin:web:lint && pnpm admin:web:test && pnpm admin:web:build && pnpm admin:web:codegen:check && pnpm kyc:web:typecheck && pnpm kyc:web:lint && pnpm kyc:web:test && pnpm kyc:web:build && pnpm kyc:web:codegen:check",
+    "verify:v2": "pnpm bff:typecheck && pnpm bff:lint && pnpm bff:test && pnpm frontend:typecheck && pnpm frontend:lint && pnpm frontend:test && pnpm frontend:build && pnpm api:check && pnpm admin:typecheck && pnpm admin:lint && pnpm admin:test && pnpm admin:openapi:check && pnpm admin:web:typecheck && pnpm admin:web:lint && pnpm admin:web:test && pnpm admin:web:build && pnpm admin:web:codegen:check && pnpm kyc:web:typecheck && pnpm kyc:web:lint && pnpm kyc:web:test && pnpm kyc:web:build && pnpm kyc:web:codegen:check && pnpm knip",
     "shell:dev": "pnpm --filter @rd/shell dev",
     "start:v2": "pnpm --parallel --filter @rd/shell --filter @rd/dashboard --filter @rd/credit --filter @rd/recharge --filter @rd/bbps --filter @rd/dmt --filter @rd/aeps --filter @rd/settlement --filter @rd/upi --filter @rd/pg --filter @rd/insurance --filter @rd/cms --filter @rd/network dev",
     "api:generate": "pnpm --filter @rd/api-client generate",
@@ -44,6 +44,8 @@
     "deploy:local:status": "bash deploy/local/status.sh",
     "deploy:local:credentials": "bash deploy/local/credentials.sh",
     "deploy:local:otp": "bash deploy/local/otp.sh",
+    "sandbox:up": "docker compose -f deploy/sandbox/docker-compose.yml up -d",
+    "sandbox:down": "docker compose -f deploy/sandbox/docker-compose.yml down",
     "test:visual": "pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.visual.config.ts",
     "test:v2:smoke": "pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.config.ts",
     "deploy:check": "bash deploy/scripts/check.sh",
@@ -79,6 +81,7 @@
     "test:dashboard:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.dashboard.config.ts",
     "test:support:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.support.config.ts",
     "test:profile:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.profile.config.ts",
+    "test:journeys:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.journeys.config.ts",
     "test:devices:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.devices.config.ts",
     "test:onboarding:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.onboarding.config.ts",
     "test:onboarding:emulator": "bash mobile/onboarding-sdk/scripts/run-emulator-e2e.sh",
@@ -89,11 +92,15 @@
     "test:insurance:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.insurance.config.ts",
     "test:cms:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.cms.config.ts",
     "test:network:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.network.config.ts",
+    "test:layout:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.layout.config.ts",
     "sbom:release": "node scripts/release-sbom.mjs",
     "audit:gate": "node scripts/audit-gate.mjs",
-    "test:audit-gate": "node --test scripts/tests/audit-gate.test.mjs"
+    "test:audit-gate": "node --test scripts/tests/audit-gate.test.mjs",
+    "knip": "knip",
+    "assets:unused": "node scripts/find-unused-assets.mjs"
   },
   "devDependencies": {
+    "knip": "6.48.0",
     "prettier": "3.9.10"
   }
 }

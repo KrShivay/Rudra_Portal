@@ -116,7 +116,7 @@ function RequireSetup({ children }: PropsWithChildren) {
     return <Navigate to="/setup" replace />;
   return <>{children}</>;
 }
-export function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteObject[] {
+function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteObject[] {
   const children: RouteObject[] = remotes.flatMap((remote): RouteObject[] => {
     const error = <RemoteError name={remote.name} retry={retry} />;
     if (remote.failed)

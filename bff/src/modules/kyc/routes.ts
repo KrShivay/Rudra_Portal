@@ -25,11 +25,14 @@ import {
   partnerKycPageSchema,
   partnerKycQuerySchema,
 } from "../../core/contract/kyc.js";
+import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { auditLog } from "../../platform/db-schema.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { sessionCookie } from "../../platform/session.js";
 import type { createFactorService } from "../auth/factors.js";
+import { supportFromConfig } from "../onboarding/flow.js";
+import { supportSchema } from "../onboarding/schemas.js";
 
 const errors = {
   401: problemSchema,
@@ -54,6 +57,7 @@ const coreMessages = new Map([
   ["KYC_BIOMETRIC_MISMATCH", "The fingerprint did not match. Capture it again"],
   ["KYC_DEVICE_NOT_REGISTERED", "This biometric device is not registered. Use a registered device"],
   ["KYC_PARTNER_NOT_ALLOWED", "Partner KYC is not available for this account"],
+  ["KYC_RECORD_NOT_FOUND", "The KYC record was not found"],
   ["KYC_DOCUMENT_NOT_FOUND", "The document was not found"],
 ]);
 const rate = `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n`;
@@ -76,7 +80,7 @@ const fileExtensions = {
 const badDocument = () =>
   new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded");
 // Decode and check a Core document. Never log the bytes or the Core filename.
-export function decodeKycDocument(file: KycDocumentFile) {
+function decodeKycDocument(file: KycDocumentFile) {
   const data = verifiedKycDocumentBytes(file);
   if (!data) throw badDocument();
   const base = file.filename
@@ -127,7 +131,7 @@ const context = (r: FastifyRequest) => ({
 
 type Reply = { header: (name: string, value: string) => unknown };
 
-export async function coreKycCall<T>(load: () => Promise<T>, reply?: Reply): Promise<T> {
+async function coreKycCall<T>(load: () => Promise<T>, reply?: Reply): Promise<T> {
   try {
     return await load();
   } catch (error) {
@@ -171,6 +175,7 @@ export async function registerKycRoutes(
     database: Database;
     redis: Redis;
     factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    config?: Pick<Config, "ONBOARDING_SUPPORT_PHONE" | "ONBOARDING_SUPPORT_EMAIL">;
   },
 ) {
   const { core, redis } = deps;
@@ -238,10 +243,20 @@ export async function registerKycRoutes(
 
   api.get(
     "",
-    { schema: { operationId: "getAgentKyc", response: { 200: agentKycSchema, ...errors } } },
+    {
+      schema: {
+        operationId: "getAgentKyc",
+        response: { 200: agentKycSchema.extend({ support: supportSchema.optional() }), ...errors },
+      },
+    },
     async (r, reply) => {
       await throttle(r, reply, "read");
-      return coreKycCall(() => core.getAgentKyc(agents.get(r)!.agentId, context(r)), reply);
+      const kyc = await coreKycCall(
+        () => core.getAgentKyc(agents.get(r)!.agentId, context(r)),
+        reply,
+      );
+      const support = deps.config ? supportFromConfig(deps.config) : undefined;
+      return support ? { ...kyc, support } : kyc;
     },
   );
 

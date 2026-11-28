@@ -58,7 +58,7 @@ export function KpiTile({
         sx={{
           ...tabularNumerals,
           fontSize: cssVar("fx-type-numeric"),
-          lineHeight: "38px",
+          lineHeight: "2.375rem",
           letterSpacing: "-.03em",
           fontWeight: 600,
         }}

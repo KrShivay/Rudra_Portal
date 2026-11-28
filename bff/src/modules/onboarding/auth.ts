@@ -16,7 +16,6 @@ import { correctionsFromReview } from "./flow.js";
 import type { OnboardingRepository } from "./repository.js";
 import { rekycSchema, startSchema } from "./schemas.js";
 
-export const onboardingPrefix = "/v1/onboarding";
 export const applicantAuthorization = /^Bearer oa_/i;
 const tokenPattern = /^Bearer (oa_[a-zA-Z0-9_-]{43})$/i;
 const idleSeconds = 15 * 60;
@@ -50,7 +49,7 @@ export interface EmailOtpSender {
   send(email: string, code: string, challengeId: string, mobile: string): Promise<void>;
 }
 
-export const applicantRequired = () =>
+const applicantRequired = () =>
   new ApplicationError(401, "APPLICANT_REQUIRED", "An applicant bearer token is required");
 export function fakeEmailSender(config: Config, log: () => void): EmailOtpSender {
   const available = () => config.TEST_AUTH_ENABLED || config.NODE_ENV !== "production";

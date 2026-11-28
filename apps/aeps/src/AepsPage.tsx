@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Chip } from "@mui/material";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@rd/ui";
 import { useGetAepsAuthenticationQuery } from "@rd/api-client";
 import { AepsAccess } from "./AepsAccess";
-import { AgentAuthentication } from "./AgentAuthentication";
+import { AgentAuthentication, AgentAuthenticationDialog } from "./AgentAuthentication";
 import { AepsTransactionForm } from "./AepsTransactionForm";
 import { kindLabel, kinds } from "./aeps";
 import type { AepsKind } from "./api";
@@ -34,23 +34,44 @@ function Aeps() {
   const tab = tabs.find((value) => value === params.get("tab")) ?? "withdrawal";
   const transactionId = tab === "today" ? params.get("transactionId") : null;
   const id = useId();
-  const [required, setRequired] = useState(false);
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [wasAuthenticated, setWasAuthenticated] = useState(false);
   const [expired, setExpired] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const wasReauthOpen = useRef(false);
   const status = query.currentData;
   const validUntil = status?.validUntil;
-  const authenticated =
-    !required &&
+  const serverAuthenticated = Boolean(
     status?.authenticated &&
     validUntil &&
     validUntil !== expired &&
-    Date.parse(validUntil) > Date.now();
+    Date.parse(validUntil) > Date.now(),
+  );
+  const authenticated = serverAuthenticated || wasAuthenticated;
 
   useEffect(() => {
-    if (!validUntil || !authenticated) return;
-    const timer = setTimeout(() => setExpired(validUntil), Date.parse(validUntil) - Date.now());
+    if (serverAuthenticated && !wasAuthenticated) setWasAuthenticated(true);
+  }, [serverAuthenticated, wasAuthenticated]);
+
+  useEffect(() => {
+    if (wasReauthOpen.current && !reauthOpen && document.activeElement === document.body) {
+      panelRef.current?.focus();
+    }
+    wasReauthOpen.current = reauthOpen;
+  }, [reauthOpen]);
+
+  useEffect(() => {
+    if (!validUntil || !serverAuthenticated) return;
+    const timer = setTimeout(
+      () => {
+        setExpired(validUntil);
+        setReauthOpen(true);
+      },
+      Date.parse(validUntil) - Date.now(),
+    );
     return () => clearTimeout(timer);
-  }, [authenticated, validUntil]);
+  }, [serverAuthenticated, validUntil]);
 
   function selectTab(value: AepsKind | "today") {
     const next = new URLSearchParams(params);
@@ -107,24 +128,36 @@ function Aeps() {
           <InvoiceDialog
             service="aeps"
             id={transactionId}
-            onClose={() => setParams({ tab: "today" }, { replace: true })}
+            onClose={() => setParams({ tab: "today" }, { replace: true, preventScrollReset: true })}
           />
         </Suspense>
       )}
-      {query.isLoading ? (
+      {query.isLoading && !wasAuthenticated ? (
         <Typography role="status">Checking AePS authentication…</Typography>
-      ) : query.isError && !required && !status ? (
+      ) : query.isError && !wasAuthenticated && !status ? (
         <Stack alignItems="center">
           <EmptyState title="AePS authentication unavailable" />
           <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
             Retry
           </Button>
         </Stack>
-      ) : authenticated ? (
-        <Stack id={id + "-panel"} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
+      ) : authenticated && validUntil ? (
+        <Stack
+          ref={panelRef}
+          tabIndex={-1}
+          id={id + "-panel"}
+          role="tabpanel"
+          aria-labelledby={id + tab}
+          sx={{ minWidth: 0, outline: "none" }}
+        >
           {tab === "today" ? (
             <Suspense fallback={<Typography role="status">Loading history…</Typography>}>
-              <TodayHistory service="aeps" />
+              <TodayHistory
+                service="aeps"
+                transactionHref={({ id: rowId }) =>
+                  `/aeps?tab=today&transactionId=${encodeURIComponent(rowId)}`
+                }
+              />
             </Suspense>
           ) : (
             <AepsTransactionForm
@@ -132,7 +165,7 @@ function Aeps() {
               kind={tab}
               validUntil={validUntil}
               onBusyChange={setBusy}
-              onAuthenticationRequired={() => setRequired(true)}
+              onAuthenticationRequired={() => setReauthOpen(true)}
             />
           )}
         </Stack>
@@ -140,10 +173,19 @@ function Aeps() {
         <AgentAuthentication
           onAuthenticated={() => {
             setExpired(undefined);
-            setRequired(false);
+            setReauthOpen(false);
+            setWasAuthenticated(true);
           }}
         />
       )}
+      <AgentAuthenticationDialog
+        open={reauthOpen}
+        onAuthenticated={() => {
+          setExpired(undefined);
+          setReauthOpen(false);
+        }}
+        onCancel={() => setReauthOpen(false)}
+      />
     </Stack>
   );
 }

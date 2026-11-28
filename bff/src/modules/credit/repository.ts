@@ -11,7 +11,7 @@ type CreditRecord = { row: CreditRow; account: CreditView["account"] };
 export type CreditDb = Database["db"];
 export type CreditTx = Parameters<Parameters<CreditDb["transaction"]>[0]>[0];
 
-export function creditView({ row, account }: CreditRecord): CreditView {
+function creditView({ row, account }: CreditRecord): CreditView {
   return {
     id: row.id,
     account,

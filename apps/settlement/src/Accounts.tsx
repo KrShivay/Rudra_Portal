@@ -5,6 +5,7 @@ import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { deleteSettlementAccount, type createApiStore } from "@rd/api-client";
 import { describeApiError, useSessionActions } from "@rd/platform";
 import {
+  BankMark,
   Box,
   Button,
   Chip,
@@ -213,11 +214,14 @@ export function Accounts({
 
 function AccountDetails({ account }: { account: Account }) {
   return (
-    <Box sx={{ overflowWrap: "anywhere" }}>
-      <Typography fontWeight={700}>{account.holderName}</Typography>
-      <Typography variant="body2" color="text.secondary">
-        {account.bankName} · {account.ifsc} · {account.accountNumber}
-      </Typography>
-    </Box>
+    <Stack direction="row" alignItems="center" gap={1.5} sx={{ minWidth: 0 }}>
+      <BankMark name={account.bankName} code={account.ifsc} size="medium" />
+      <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        <Typography fontWeight={700}>{account.holderName}</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {account.bankName} · {account.ifsc} · {account.accountNumber}
+        </Typography>
+      </Box>
+    </Stack>
   );
 }

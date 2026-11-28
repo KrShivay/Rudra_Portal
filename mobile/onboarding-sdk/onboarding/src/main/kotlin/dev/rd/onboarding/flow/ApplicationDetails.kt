@@ -140,15 +140,39 @@ internal enum class CorrectionSection(val step: OnboardingStep) {
 @Serializable
 internal sealed interface Correction {
     val reasonCode: String
+    val field: String?
+    val remark: String?
 
     @Serializable
     @SerialName("section")
-    data class Section(val key: CorrectionSection, override val reasonCode: String) : Correction
+    data class Section(
+        val key: CorrectionSection,
+        override val reasonCode: String,
+        override val field: String? = null,
+        override val remark: String? = null,
+    ) : Correction
 
     @Serializable
     @SerialName("document")
-    data class Document(val key: DocumentKind, override val reasonCode: String) : Correction
+    data class Document(
+        val key: DocumentKind,
+        override val reasonCode: String,
+        override val field: String? = null,
+        override val remark: String? = null,
+    ) : Correction
 }
+
+internal enum class DocumentAcceptanceStatus { UPLOADED, ACCEPTED, REJECTED }
+
+internal data class DocumentReviewInfo(
+    val reviewStatus: DocumentAcceptanceStatus = DocumentAcceptanceStatus.UPLOADED,
+    val reasonCode: String? = null,
+)
+
+internal data class SupportContact(
+    val phone: String? = null,
+    val email: String? = null,
+)
 
 internal data class PincodeLookup(val pincode: String, val state: String, val district: String, val tehsils: List<String>)
 internal data class IfscLookup(val ifsc: String, val bankName: String, val branch: String)
@@ -164,6 +188,7 @@ internal data class ApplicationDetails(
     val bankCheck: BankCheck? = null,
     val bankOcr: BankOcr? = null,
     val documents: Map<DocumentKind, String> = emptyMap(),
+    val documentStatuses: Map<DocumentKind, DocumentReviewInfo> = emptyMap(),
     val aadhaarVerified: Boolean = false,
     val agreementConsent: Boolean = false,
 )

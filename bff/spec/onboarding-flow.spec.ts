@@ -123,6 +123,7 @@ describe("re-KYC corrections", () => {
     sizeBytes: 1024,
     uploadedAt,
     sha256: "a".repeat(64),
+    reviewStatus: "uploaded" as const,
   };
   const bankProof = {
     ...priorAgreement,
@@ -205,6 +206,54 @@ describe("re-KYC corrections", () => {
     expect(corrections).toEqual([
       { kind: "document", key: "bank_proof", reasonCode: "KYC_DOCUMENT_MISMATCH" },
       { kind: "section", key: "bank", reasonCode: "KYC_DOCUMENT_MISMATCH" },
+    ]);
+    const fieldCorrections = correctionsFromReview(
+      review({
+        documents: [
+          {
+            documentId: "d1",
+            type: "bank_proof",
+            status: "rejected",
+            reasonCode: "OTHER",
+            field: "bank.ifsc",
+          },
+        ] as never,
+        decisionHistory: [
+          {
+            outcome: "rejected",
+            reasonCode: "OTHER",
+            field: "personal.dob",
+            remark: "Verify IFSC and DOB",
+            actorRef: "staff_1",
+            decidedAt: "2026-11-27T00:00:00.000Z",
+            version: 2,
+            documents: [],
+          },
+        ] as never,
+      }),
+    );
+    expect(fieldCorrections).toEqual([
+      {
+        kind: "document",
+        key: "bank_proof",
+        reasonCode: "OTHER",
+        field: "bank.ifsc",
+        remark: "Verify IFSC and DOB",
+      },
+      {
+        kind: "section",
+        key: "bank",
+        field: "bank.ifsc",
+        reasonCode: "OTHER",
+        remark: "Verify IFSC and DOB",
+      },
+      {
+        kind: "section",
+        key: "personal",
+        field: "personal.dob",
+        reasonCode: "OTHER",
+        remark: "Verify IFSC and DOB",
+      },
     ]);
     expect(() => correctionsFromReview(review({}))).toThrow(/unavailable/);
   });

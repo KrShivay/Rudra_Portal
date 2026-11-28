@@ -1,5 +1,8 @@
 import { createAction } from "@reduxjs/toolkit";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import pkg from "../../package.json";
+
+const clientHeader = `admin-web@${pkg.version}`;
 
 export const sessionEnded = createAction("session/ended");
 export const passwordRequired = createAction("session/passwordRequired");
@@ -10,7 +13,10 @@ export const emptyApi = createApi({
       baseUrl: api.extra as string,
       credentials: "include",
       prepareHeaders: (headers) => {
+        headers.set("X-Request-ID", crypto.randomUUID());
         headers.set("X-Requested-With", "admin");
+        headers.set("X-Client", clientHeader);
+        return headers;
       },
     });
     const result = await query(args, api, options);

@@ -72,7 +72,7 @@ export async function recordDeviceBooking(
 }
 
 type Event = DeviceBookingDetail["events"][number];
-export function deviceDispatch(row: Row, now: Date) {
+function deviceDispatch(row: Row, now: Date) {
   const events: Event[] = [];
   const add = (status: Event["status"], date: Date) => {
     events.push({ status, at: date.toISOString() });

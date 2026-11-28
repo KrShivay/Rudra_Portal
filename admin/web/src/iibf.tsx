@@ -29,9 +29,9 @@ import {
   useGetV1IibfCertificatesQuery,
   usePostV1IibfCertificatesByAgentIdDecisionMutation,
 } from "./api/generated-api";
-import { AdminTable, StatusFilters } from "./AdminTable";
+import { AdminTable, PagePagination, StatusFilters } from "./AdminTable";
 import { peopleFieldProps, peopleIdFont } from "./agents";
-import { field, QueryError, useSubmission } from "./forms";
+import { decodeBase64Blob, field, formatIstDateTime, QueryError, useSubmission } from "./forms";
 import { messages as m } from "./messages";
 
 type Status = "pending_review" | "approved" | "rejected";
@@ -45,12 +45,7 @@ const statusOptions = (Object.keys(badges) as Status[]).map((value) => ({
   label: badges[value].label,
 }));
 const extensions = { "application/pdf": "pdf", "image/png": "png", "image/jpeg": "jpg" } as const;
-const dateTime = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Kolkata",
-});
-const format = (value: string) => dateTime.format(new Date(value));
+const format = formatIstDateTime;
 
 function useCertificateUrl(contentType?: keyof typeof extensions, data?: string) {
   const [preview, setPreview] = useState<{ url?: string; canPreview: boolean }>();
@@ -60,10 +55,10 @@ function useCertificateUrl(contentType?: keyof typeof extensions, data?: string)
     let closed = false;
     let url: string | undefined;
     async function prepare(type: keyof typeof extensions, encoded: string) {
-      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-      const blob = new Blob([bytes], {
-        type: type === "application/pdf" ? "application/octet-stream" : type,
-      });
+      const blob = decodeBase64Blob(
+        encoded,
+        type === "application/pdf" ? "application/octet-stream" : type,
+      );
       const prepared = type === "application/pdf" ? await createPdfPreviewBlob(blob) : blob;
       if (closed) return;
       url = URL.createObjectURL(prepared ?? blob);
@@ -344,19 +339,7 @@ export function IibfCertificates({ role }: { role: string }) {
             }}
           />
         }
-        pagination={
-          (page > 1 || data?.hasMore) && (
-            <Stack direction="row" alignItems="center" gap={1} sx={{ p: 1.5 }}>
-              <Button size="small" disabled={page === 1} onClick={() => setPage(page - 1)}>
-                Previous
-              </Button>
-              <Typography variant="body2">Page {page}</Typography>
-              <Button size="small" disabled={!data?.hasMore} onClick={() => setPage(page + 1)}>
-                Next
-              </Button>
-            </Stack>
-          )
-        }
+        pagination={<PagePagination page={page} hasMore={data?.hasMore} onPageChange={setPage} />}
       >
         {data?.items.map((row) => (
           <TableRow key={row.agent.id} hover>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { http, HttpResponse, type RequestHandler } from "msw";
@@ -33,10 +33,16 @@ async function open(path = "/cms", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
   const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
-  const router = createMemoryRouter(routes.routes, {
-    initialEntries: [path],
-    future: { v7_relativeSplatPath: true },
-  });
+  const router = createMemoryRouter(
+    [
+      ...routes.routes,
+      { path: "/reports", element: <p data-testid="shared-reports">Shared reports</p> },
+    ],
+    {
+      initialEntries: [path],
+      future: { v7_relativeSplatPath: true },
+    },
+  );
   render(
     <ThemeProvider>
       <ToastProvider>
@@ -50,6 +56,7 @@ async function open(path = "/cms", overrides: RequestHandler[] = []) {
       </ToastProvider>
     </ThemeProvider>,
   );
+  return router;
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -150,14 +157,77 @@ it("validates the amount for an open collection and formats the fee", async () =
   expect(screen.getByText("₹152.50")).toBeVisible();
 });
 
-it("retains the applied IST report dates while switching tabs", async () => {
-  await open("/cms?tab=reports");
-  await screen.findByLabelText("From date (IST)");
-  fill("From date (IST)", "2026-10-01");
-  fill("To date (IST)", "2026-10-02");
-  fireEvent.click(button("Apply dates"));
-  fireEvent.click(screen.getByRole("tab", { name: "Today" }));
-  fireEvent.click(screen.getByRole("tab", { name: "Reports" }));
-  expect(await screen.findByLabelText("From date (IST)")).toHaveValue("2026-10-01");
-  expect(screen.getByLabelText("To date (IST)")).toHaveValue("2026-10-02");
+it("links to All reports from Today and redirects legacy ?tab=reports URLs", async () => {
+  await open("/cms?tab=today");
+  await screen.findByRole("heading", { name: "Today’s collections" });
+  expect(screen.queryByRole("tab", { name: "Reports" })).toBeNull();
+  expect(screen.queryByLabelText("From date (IST)")).toBeNull();
+  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute(
+    "href",
+    "/reports?service=cms",
+  );
+
+  const router = await open("/cms?tab=reports");
+  expect(await screen.findByTestId("shared-reports")).toBeVisible();
+  expect(router.state.location.pathname + router.state.location.search).toBe(
+    "/reports?service=cms",
+  );
+});
+
+it("surfaces a polling failure alert on a pending CMS payment and recovers via Check status", async () => {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const pending = {
+    id,
+    billerId: "loan",
+    billerName: "Example Finance",
+    reference: "LOAN1002",
+    amount: 45_000,
+    fee: 200,
+    total: 45_200,
+    status: "pending" as const,
+    reason: null,
+    providerRef: null,
+    createdAt,
+    completedAt: null,
+  };
+  let calls = 0;
+  await open("/cms", [
+    http.post(`${apiUrl}/v1/cms/payments`, () => HttpResponse.json(pending, { status: 201 })),
+    http.get(`${apiUrl}/v1/cms/payments/${id}`, () => {
+      calls++;
+      if (calls === 1) return HttpResponse.error();
+      if (calls === 2) return HttpResponse.json(pending);
+      return HttpResponse.json({
+        ...pending,
+        status: "success",
+        providerRef: "CMS-1002",
+        completedAt: createdAt,
+      });
+    }),
+  ]);
+  await selectBiller("Example Finance");
+  fill("Loan reference", "LOAN1002");
+  fill("Registered mobile", "9000000000");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Amount due");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Total wallet debit");
+  fill("TPIN", "135790");
+  fireEvent.click(button("Confirm collection"));
+
+  const dialog = await screen.findByRole("dialog", { name: "Cash collection payment" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible(),
+  );
 });

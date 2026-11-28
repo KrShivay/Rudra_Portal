@@ -68,6 +68,7 @@ async function open(tab = "payout", overrides: RequestHandler[] = []) {
       </ToastProvider>
     </ThemeProvider>,
   );
+  return router;
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -151,6 +152,34 @@ it("quotes a payout, preserves the draft on Back, and shows the full UTR and acc
   expect(row).toHaveTextContent(existing);
   expect(within(row).getByRole("cell", { name: "Payout" })).toBeVisible();
   expect(within(row).getByRole("button", { name: "Invoice" })).toBeEnabled();
+});
+
+it("opens a Today transaction in place and returns focus when closing", async () => {
+  const router = await open("payout");
+  await reviewPayout();
+  fireEvent.click(await screen.findByRole("button", { name: "Continue to TPIN" }));
+  await enterTpin();
+  const result = within(await screen.findByRole("dialog", { name: "Payout successful" }));
+  const utr = result.getByText(/^UTR-SET-/).textContent!;
+  fireEvent.click(result.getByRole("button", { name: "Close" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Today" }));
+  const row = await screen.findByRole("row", { name: new RegExp(utr) });
+  const link = within(row).getByRole("link", { name: "Open transaction" });
+  expect(link).toHaveAttribute(
+    "href",
+    expect.stringMatching(/^\/settlement\?tab=today&transactionId=/),
+  );
+  link.focus();
+  fireEvent.click(link);
+  expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("today");
+  expect(new URLSearchParams(router.state.location.search).get("transactionId")).toBeTruthy();
+  const receipt = await screen.findByRole("dialog", { name: "Receipt" });
+  expect(within(receipt).getByText(utr)).toBeVisible();
+  fireEvent.click(within(receipt).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("today");
+  expect(new URLSearchParams(router.state.location.search).has("transactionId")).toBe(false);
+  expect(link).toHaveFocus();
 });
 
 it("shows cooldown accounts and disables selection", async () => {
@@ -243,29 +272,42 @@ it("opens Accounts from the empty payout state", async () => {
   expect(await screen.findByRole("button", { name: "Add account" })).toBeEnabled();
 });
 
-it("replaces an expired quote before enabling TPIN", async () => {
-  let quotes = 0;
-  await open("payout", [
-    http.post(`${apiUrl}/v1/settlement/quote`, () =>
-      HttpResponse.json({
-        quoteRef: crypto.randomUUID(),
-        amount: 20_000,
-        fee: ++quotes === 1 ? 600 : 300,
-        gst: quotes === 1 ? 108 : 54,
-        total: quotes === 1 ? 20_708 : 20_354,
-        expiresAt: new Date(Date.now() + (quotes === 1 ? 700 : 300_000)).toISOString(),
-      }),
-    ),
-  ]);
-  await reviewPayout();
-  expect(await screen.findByRole("timer")).toHaveTextContent("Quote expires in");
-  const renew = await screen.findByRole("button", { name: "Get new quote" }, { timeout: 2000 });
-  expect(screen.queryByRole("button", { name: "Continue to TPIN" })).toBeNull();
-  fireEvent.click(renew);
-  expect(await screen.findByRole("button", { name: "Continue to TPIN" })).toBeEnabled();
-  expect(screen.getByRole("region", { name: "Review payout" })).toHaveTextContent(
-    "Total debited from wallet: ₹203.54",
-  );
+it("shows Quote expired at zero and replaces an expired quote before enabling TPIN", async () => {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout"],
+    shouldAdvanceTime: true,
+  });
+  try {
+    let quotes = 0;
+    await open("payout", [
+      http.post(`${apiUrl}/v1/settlement/quote`, () =>
+        HttpResponse.json({
+          quoteRef: crypto.randomUUID(),
+          amount: 20_000,
+          fee: ++quotes === 1 ? 600 : 300,
+          gst: quotes === 1 ? 108 : 54,
+          total: quotes === 1 ? 20_708 : 20_354,
+          expiresAt: new Date(Date.now() + (quotes === 1 ? 2000 : 300_000)).toISOString(),
+        }),
+      ),
+    ]);
+    await reviewPayout();
+    expect(await screen.findByRole("timer")).toHaveTextContent("Quote expires in 0:02");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(screen.getByRole("timer")).toHaveTextContent("Quote expired");
+    const renew = await screen.findByRole("button", { name: "Get new quote" });
+    expect(screen.queryByRole("button", { name: "Continue to TPIN" })).toBeNull();
+    fireEvent.click(renew);
+    expect(await screen.findByRole("button", { name: "Continue to TPIN" })).toBeEnabled();
+    expect(screen.getByRole("timer")).toHaveTextContent("Quote expires in 5:00");
+    expect(screen.getByRole("region", { name: "Review payout" })).toHaveTextContent(
+      "Total debited from wallet: ₹203.54",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("keeps the TPIN dialog open after a rejected PIN", async () => {
@@ -475,4 +517,66 @@ it("confirms deletion with TPIN and lists deleted accounts in the collapsed sect
   await waitFor(() => expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1));
   fireEvent.click(within(deleted).getByText("Deleted accounts (1)"));
   expect(within(deleted).getByText(new RegExp(existing))).toBeVisible();
+});
+
+it("surfaces a polling failure notice in Payout pending and recovers via Check status", async () => {
+  const id = "00000000-0000-4000-8000-000000000082";
+  const detail: TransactionView = {
+    id,
+    service: "settlement",
+    amount: 20_708,
+    state: "pending",
+    partnerRef: null,
+    reason: null,
+    createdAt: now,
+    updatedAt: now,
+    completedAt: null,
+    reversedAt: null,
+  };
+  let statusCalls = 0;
+  await open("payout", [
+    http.post(`${apiUrl}/v1/transactions`, () => HttpResponse.json(detail, { status: 201 })),
+    http.get(`${apiUrl}/v1/transactions/${id}`, () => {
+      statusCalls++;
+      if (statusCalls === 1) return HttpResponse.error();
+      if (statusCalls === 2) return HttpResponse.json(detail);
+      return HttpResponse.json({
+        ...detail,
+        state: "success",
+        partnerRef: "BANK-202",
+        completedAt: now,
+        settlementReceipt: {
+          kind: "payout",
+          amount: 20_000,
+          fee: 600,
+          gst: 108,
+          total: 20_708,
+          bankRef: "BANK-202",
+          utr: "UTR-SET-202",
+          accountNumber: existing,
+          bankName: "Fictional Bank",
+          ifsc: "FICT0000001",
+          holderName: "Fictional Agent",
+          completedAt: now,
+        },
+      });
+    }),
+  ]);
+  await reviewPayout();
+  fireEvent.click(await screen.findByRole("button", { name: "Continue to TPIN" }));
+  await enterTpin();
+
+  const dialog = await screen.findByRole("dialog", { name: "Payout pending" });
+  expect(
+    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+    ).toBeNull(),
+  );
+  fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
+  expect(await screen.findByRole("dialog", { name: "Payout successful" })).toBe(dialog);
+  expect(within(dialog).getByText("UTR-SET-202")).toBeVisible();
 });

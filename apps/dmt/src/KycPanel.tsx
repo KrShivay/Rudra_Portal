@@ -3,9 +3,17 @@ import { useStore } from "react-redux";
 import { Checkbox, FormControlLabel, FormHelperText, Tab, Tabs } from "@mui/material";
 import { reportApiError, useVerifyDmtKycOtpMutation, type createApiStore } from "@rd/api-client";
 import { BiometricCapturePanel, isInlineApiError, useBiometricCapture } from "@rd/platform";
-import { formColumnSx, Box, Button, Stack, Typography, useToast } from "@rd/ui";
-import { AadhaarField } from "./AadhaarField";
-import { aadhaarError, dmtErrorMessage, KYC_CONSENT, type Sender } from "./dmt";
+import {
+  AadhaarField,
+  aadhaarError,
+  formColumnSx,
+  Box,
+  Button,
+  Stack,
+  Typography,
+  useToast,
+} from "@rd/ui";
+import { dmtErrorMessage, KYC_CONSENT, type Sender } from "./dmt";
 import { startKycOtp, submitKycBiometric } from "./kyc-requests";
 import { OtpStep } from "./OtpStep";
 

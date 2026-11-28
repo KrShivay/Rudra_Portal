@@ -33,6 +33,67 @@ const panel = { p: { xs: 2, sm: 2.5 }, minWidth: 0, overflowWrap: "anywhere" } a
 const reasonLabel = (reasons: Reason[], code: string) =>
   reasons.find((reason) => reason.code === code)?.label ?? code;
 
+const sectionLabels: Record<string, string> = {
+  personal: "Personal details",
+  address: "Address",
+  declarations: "Declarations",
+  business: "Business details",
+  pan: "PAN",
+  aadhaar: "Aadhaar",
+  bank: "Bank account",
+};
+
+const sectionFields: Record<string, readonly { key: string; label: string }[]> = {
+  personal: [
+    { key: "personal.name", label: "Full name" },
+    { key: "personal.dob", label: "Date of birth" },
+    { key: "personal.email", label: "Email" },
+    { key: "personal.gender", label: "Gender" },
+    { key: "personal.education", label: "Education" },
+    { key: "personal.maritalStatus", label: "Marital status" },
+    { key: "personal.religion", label: "Religion" },
+    { key: "personal.referralCode", label: "Referral code" },
+    { key: "personal.employeeCode", label: "Employee code" },
+  ],
+  address: [
+    { key: "address.line1", label: "Address line 1" },
+    { key: "address.line2", label: "Address line 2" },
+    { key: "address.pincode", label: "PIN code" },
+    { key: "address.state", label: "State" },
+    { key: "address.district", label: "District" },
+    { key: "address.tehsil", label: "Tehsil" },
+  ],
+  declarations: [
+    { key: "declarations.politicallyExposed", label: "Politically exposed" },
+    { key: "declarations.selfDeclared", label: "Self declaration" },
+  ],
+  business: [
+    { key: "business.name", label: "Business name" },
+    { key: "business.category", label: "Business category" },
+    { key: "business.gstin", label: "GSTIN" },
+  ],
+  pan: [
+    { key: "pan.name", label: "Name on PAN" },
+    { key: "pan.pan", label: "PAN number" },
+  ],
+  aadhaar: [{ key: "aadhaar.aadhaar", label: "Aadhaar number" }],
+  bank: [
+    { key: "bank.accountNumber", label: "Account number" },
+    { key: "bank.ifsc", label: "IFSC code" },
+    { key: "bank.holderName", label: "Account holder name" },
+  ],
+};
+
+const documentSection: Record<string, string> = {
+  pan_card: "pan",
+  aadhaar_front: "aadhaar",
+  aadhaar_back: "aadhaar",
+  bank_proof: "bank",
+  business_proof: "business",
+  shop_photo: "address",
+  selfie_with_store: "address",
+};
+
 function readViewed(key: string) {
   try {
     const value: unknown = JSON.parse(sessionStorage.getItem(key) ?? "[]");
@@ -94,24 +155,34 @@ export function CaseReview({
   );
   const query = useQuery(load);
   const { state } = useLocation();
-  // Return to the queue with the filters and page the officer left.
+  // Return to the queue or open-cases worklist with the filters and page the reviewer left.
   const queueSearch =
     typeof state?.queue === "string" && /^\?[\w=,&%-]*$/.test(state.queue) ? state.queue : "";
+  const openSearch =
+    mode === "manager" && typeof state?.open === "string" && /^\?[\w=,&%-]*$/.test(state.open)
+      ? state.open
+      : undefined;
   return (
     <Stack gap={2}>
       <Button
         component={Link}
         to={
-          mode === "manager"
-            ? "/manager/report"
-            : mode === "queue"
-              ? "/officer/queue" + queueSearch
-              : "/officer/report"
+          openSearch !== undefined
+            ? "/manager/open" + openSearch
+            : mode === "manager"
+              ? "/manager/report"
+              : mode === "queue"
+                ? "/officer/queue" + queueSearch
+                : "/officer/report"
         }
         startIcon={<ArrowBackOutlined />}
         sx={{ alignSelf: "start" }}
       >
-        {mode === "queue" ? "Back to my queue" : "Back to report"}
+        {openSearch !== undefined
+          ? "Back to open cases"
+          : mode === "queue"
+            ? "Back to my queue"
+            : "Back to report"}
       </Button>
       {query.error ? (
         <RequestError error={query.error} retry={query.reload} />
@@ -150,10 +221,12 @@ function Review({
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const [draft, setDraft] = useState<
-    Partial<Record<string, { outcome: Outcome; reasonCode?: string }>>
+    Partial<Record<string, { outcome: Outcome; reasonCode?: Reason["code"]; field?: string }>>
   >({});
   const [remark, setRemark] = useState("");
-  const [reasonCode, setReason] = useState("");
+  const [reasonCode, setReason] = useState<Reason["code"] | "">("");
+  const [caseSection, setCaseSection] = useState("");
+  const [caseField, setCaseField] = useState("");
   const [confirmation, setConfirmation] = useState<{ outcome: Outcome; clientRef: string }>();
   const [reassign, setReassign] = useState(false);
   const [viewer, setViewer] = useState<CaseDocument>();
@@ -170,7 +243,14 @@ function Review({
     const selected = draft[documentId];
     if (selected?.outcome === "approved") return [{ documentId, outcome: "approved" }];
     if (selected?.reasonCode)
-      return [{ documentId, outcome: "rejected", reasonCode: selected.reasonCode }];
+      return [
+        {
+          documentId,
+          outcome: "rejected",
+          reasonCode: selected.reasonCode,
+          ...(selected.field ? { field: selected.field } : {}),
+        },
+      ];
     return [];
   });
   const reviewed = documents.length === current.documents.length;
@@ -199,10 +279,10 @@ function Review({
     });
   }
 
-  function mark(file: CaseDocument, outcome: Outcome, code?: string) {
+  function mark(file: CaseDocument, outcome: Outcome, code?: Reason["code"], field?: string) {
     setDraft((previous) => ({
       ...previous,
-      [file.documentId]: { outcome, reasonCode: code },
+      [file.documentId]: { outcome, reasonCode: code, field },
     }));
   }
 
@@ -213,7 +293,8 @@ function Review({
         expectedVersion: current.version,
         clientRef: confirmation.clientRef,
         outcome: confirmation.outcome,
-        reasonCode: confirmation.outcome === "rejected" ? reasonCode : undefined,
+        reasonCode: confirmation.outcome === "rejected" && reasonCode ? reasonCode : undefined,
+        field: confirmation.outcome === "rejected" && caseField ? caseField : undefined,
         remark: remark.trim(),
         documents,
       });
@@ -359,12 +440,41 @@ function Review({
                         </Button>
                       </Stack>
                       {selected?.outcome === "rejected" && (
-                        <ReasonSelect
-                          label={`${file.label} rejection reason`}
-                          reasons={reasons}
-                          value={selected.reasonCode ?? ""}
-                          change={(code) => mark(file, "rejected", code)}
-                        />
+                        <>
+                          <ReasonSelect
+                            label={`${file.label} rejection reason`}
+                            reasons={reasons}
+                            value={selected.reasonCode ?? ""}
+                            change={(code) =>
+                              mark(file, "rejected", code as Reason["code"], selected.field)
+                            }
+                          />
+                          {selected.reasonCode && documentSection[file.type] && (
+                            <TextField
+                              select
+                              size="small"
+                              label={`${file.label} field to correct`}
+                              value={selected.field ?? ""}
+                              onChange={(event) =>
+                                mark(
+                                  file,
+                                  "rejected",
+                                  selected.reasonCode,
+                                  event.target.value || undefined,
+                                )
+                              }
+                            >
+                              <MenuItem value="">Whole document / no specific field</MenuItem>
+                              {(sectionFields[documentSection[file.type]] ?? []).map(
+                                ({ key, label }) => (
+                                  <MenuItem key={key} value={key}>
+                                    {label}
+                                  </MenuItem>
+                                ),
+                              )}
+                            </TextField>
+                          )}
+                        </>
                       )}
                     </>
                   )}
@@ -379,6 +489,11 @@ function Review({
                       <CaseBadge status={file.status === "approved" ? "APPROVED" : "REJECTED"} />
                       {file.reasonCode && (
                         <Typography>{reasonLabel(reasons, file.reasonCode)}</Typography>
+                      )}
+                      {file.field && (
+                        <Typography variant="body2" color="text.secondary">
+                          Field: {file.field}
+                        </Typography>
                       )}
                     </>
                   )}
@@ -412,7 +527,14 @@ function Review({
               label="Case rejection reason"
               size="small"
               value={reasonCode}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value as Reason["code"] | "";
+                setReason(next);
+                if (!next) {
+                  setCaseSection("");
+                  setCaseField("");
+                }
+              }}
             >
               <MenuItem value="">Select a reason</MenuItem>
               {reasons.map((reason) => (
@@ -421,6 +543,41 @@ function Review({
                 </MenuItem>
               ))}
             </TextField>
+            {reasonCode && (
+              <TextField
+                select
+                label="Section to correct (optional)"
+                size="small"
+                value={caseSection}
+                onChange={(event) => {
+                  setCaseSection(event.target.value);
+                  setCaseField("");
+                }}
+              >
+                <MenuItem value="">No specific section</MenuItem>
+                {Object.entries(sectionLabels).map(([key, label]) => (
+                  <MenuItem key={key} value={key}>
+                    {label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            {reasonCode && caseSection && (
+              <TextField
+                select
+                label="Field to correct (optional)"
+                size="small"
+                value={caseField}
+                onChange={(event) => setCaseField(event.target.value)}
+              >
+                <MenuItem value="">Whole section / no specific field</MenuItem>
+                {(sectionFields[caseSection] ?? []).map(({ key, label }) => (
+                  <MenuItem key={key} value={key}>
+                    {label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
             <Stack direction="row" gap={1} flexWrap="wrap">
               <Button
                 variant="contained"
@@ -467,6 +624,7 @@ function Review({
                       },
                     ]
                   : []),
+                ...(decision.field ? [{ label: "Field", value: decision.field }] : []),
                 { label: "Final remark", value: decision.remark },
               ]}
             />
@@ -559,14 +717,14 @@ function MutationError({ error, reload }: { error: unknown; reload: () => void }
   );
 }
 
-function ReassignDialog({
+export function ReassignDialog({
   detail,
   api,
   reload,
   close,
   saved,
 }: {
-  detail: CaseDetail;
+  detail: Pick<CaseDetail, "reviewId" | "officer">;
   api: KycApi;
   reload: () => void;
   close: () => void;

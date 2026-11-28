@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ApiStoreProvider, ConfigGate, SessionProvider, type AppConfig } from "@rd/platform";
+import {
+  ApiErrorToasts,
+  ApiStoreProvider,
+  ConfigGate,
+  SessionProvider,
+  type AppConfig,
+} from "@rd/platform";
 import { ThemeModeProvider, ToastProvider } from "@rd/ui";
-import { ApiErrorToasts } from "./ApiErrorToasts";
 import { Shell } from "./Shell";
 function Start({ config }: { config: AppConfig }) {
   const [ready, setReady] = useState(false);

@@ -139,13 +139,17 @@ export function registerOnboardingRoutes(app: FastifyInstance, sql: Sql) {
       },
       async handler(request, reply) {
         reply.header("Cache-Control", "no-store");
-        if (operation.responses[201]) reply.code(201);
         try {
           // Fastify validated params and body against this operation's schemas.
-          return await handlers[id](request.params as never, request.body as never, {
+          const result = await handlers[id](request.params as never, request.body as never, {
             key: request.headers["idempotency-key"],
             requestId: request.headers["x-request-id"],
           });
+          if (id === "createOnboardingApplication" || id === "createRekycApplication") {
+            const { app: created, replayed } = result as { app: unknown; replayed: boolean };
+            return await reply.code(replayed ? 200 : 201).send(created);
+          }
+          return result;
         } catch (error) {
           if (error instanceof KycRetryError) reply.header("Retry-After", error.retryAfter);
           throw error;

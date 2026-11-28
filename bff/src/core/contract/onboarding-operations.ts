@@ -36,10 +36,11 @@ export const onboardingOperations = {
   createOnboardingApplication: {
     method: "POST",
     path: "/v1/onboarding/applications",
-    summary: "Create an onboarding application",
+    summary: "Create an onboarding application (201 new, 200 idempotent replay)",
     body: onboardingCreateSchema,
     requiresIdempotencyKey: true,
     responses: {
+      200: onboardingApplicationSchema,
       201: onboardingApplicationSchema,
       409: coreProblemSchema,
       422: coreProblemSchema,
@@ -49,10 +50,15 @@ export const onboardingOperations = {
   createRekycApplication: {
     method: "POST",
     path: "/v1/onboarding/applications/rekyc",
-    summary: "Create a correction application from a final KYC review",
+    summary:
+      "Create a correction application from a final KYC review (201 new, 200 idempotent replay)",
     body: onboardingCreateRekycSchema,
     requiresIdempotencyKey: true,
-    responses: { 201: onboardingApplicationSchema, ...writeErrors },
+    responses: {
+      200: onboardingApplicationSchema,
+      201: onboardingApplicationSchema,
+      ...writeErrors,
+    },
   },
   getOnboardingApplication: {
     method: "GET",

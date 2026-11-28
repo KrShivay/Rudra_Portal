@@ -62,3 +62,36 @@ it("auto-hides each toast before displaying the next", () => {
     vi.useRealTimers();
   }
 });
+
+it("shows a selectable Ref line when reference is present and omits it otherwise", () => {
+  function RefControls() {
+    const { notify } = useToast();
+    return (
+      <>
+        <button onClick={() => notify({ message: "Failed", reference: "req-42" })}>With ref</button>
+        <button onClick={() => notify({ message: "Failed", reference: "req-43" })}>
+          Same failure
+        </button>
+        <button onClick={() => notify({ message: "Plain failure" })}>Without ref</button>
+      </>
+    );
+  }
+  render(
+    <ThemeProvider>
+      <ToastProvider>
+        <RefControls />
+      </ToastProvider>
+    </ThemeProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "With ref" }));
+  // A burst of the same message from different requests collapses into the first toast.
+  fireEvent.click(screen.getByRole("button", { name: "Same failure" }));
+  const ref = screen.getByText("Ref: req-42");
+  expect(ref).toBeVisible();
+  expect(ref).toHaveStyle({ userSelect: "text" });
+  fireEvent.click(close());
+  expect(screen.queryByText("Ref: req-43")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Without ref" }));
+  expect(alert()).toHaveTextContent("Plain failure");
+  expect(screen.queryByText(/Ref:/)).toBeNull();
+});

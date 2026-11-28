@@ -115,7 +115,11 @@ export function createRspackConfig({
     },
     module: {
       rules: [
-        { test: /\.svg$/, resourceQuery: /^\?raw$/, type: "asset/source" },
+        {
+          test: /\.svg$/,
+          oneOf: [{ resourceQuery: /^\?raw$/, type: "asset/source" }, { type: "asset/resource" }],
+        },
+        { test: /\.png$/, type: "asset/resource" },
         {
           test: /\.[jt]sx?$/,
           exclude: /node_modules/,

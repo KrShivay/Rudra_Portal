@@ -1,6 +1,7 @@
 import { Link as RouterLink } from "react-router-dom";
 import { useGetAgentKycQuery } from "@rd/api-client";
 import { Alert, Button } from "@rd/ui";
+import { describeKycReason, formatKycSupport } from "./kyc-reasons";
 
 const text = {
   not_started: "Complete your KYC to keep using all services.",
@@ -13,6 +14,11 @@ const text = {
 export function KycBanner() {
   const { data } = useGetAgentKycQuery();
   if (!data || data.status === "verified") return null;
+  const rejectionDetail =
+    data.status === "rejected" && data.reason
+      ? describeKycReason(data.reason.code, data.reason.message)
+      : text[data.status];
+  const support = data.status === "rejected" ? formatKycSupport(data.support) : null;
   return (
     <Alert
       severity="warning"
@@ -24,7 +30,7 @@ export function KycBanner() {
         </Button>
       }
     >
-      {text[data.status]}
+      {support ? `${rejectionDetail} ${support}` : rejectionDetail}
     </Alert>
   );
 }

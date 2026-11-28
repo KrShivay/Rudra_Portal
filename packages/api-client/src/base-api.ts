@@ -6,6 +6,9 @@ import {
   type FetchBaseQueryError,
   type FetchBaseQueryMeta,
 } from "@reduxjs/toolkit/query/react";
+import pkg from "../package.json";
+
+const clientHeader = `portal@${pkg.version}`;
 
 export interface ClientOptions {
   apiUrl: string;
@@ -56,6 +59,7 @@ export const portalBaseQuery: BaseQueryFn<
     prepareHeaders(headers) {
       headers.set("X-Request-ID", crypto.randomUUID());
       headers.set("X-Requested-With", "portal");
+      headers.set("X-Client", clientHeader);
       return headers;
     },
   });

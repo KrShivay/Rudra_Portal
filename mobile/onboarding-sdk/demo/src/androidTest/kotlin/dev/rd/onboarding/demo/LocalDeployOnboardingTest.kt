@@ -180,7 +180,7 @@ class LocalDeployOnboardingTest {
 
     private fun choose(tag: String, label: String) {
         tap(tag)
-        awaitNode(label, hasText(label)).performClick()
+        awaitNode(label, hasText(label) and !hasTestTag(tag)).performClick()
     }
 
     private fun fill(tag: String, text: String) {

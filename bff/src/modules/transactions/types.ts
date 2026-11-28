@@ -20,7 +20,7 @@ import { settlementReceiptSchema } from "../settlement/receipts.js";
 export const bffReasonCodes = [...reasonCodes, "CORE_REJECTED", "CORE_UNAVAILABLE"] as const;
 
 const timestamp = z.iso.datetime({ offset: false });
-export const rechargeReceiptSchema = z.object({
+const rechargeReceiptSchema = z.object({
   kind: rechargeKindSchema,
   operatorName: z.string().max(80),
   circleName: z.string().max(80).optional(),
@@ -43,7 +43,7 @@ export const transactionViewSchema = z.object({
   completedAt: timestamp.nullable(),
   reversedAt: timestamp.nullable(),
 });
-export const bbpsReceiptSchema = bbpsResultSchema.extend({
+const bbpsReceiptSchema = bbpsResultSchema.extend({
   billerName: bbpsBillerSchema.shape.name,
   category: bbpsBillerSchema.shape.category,
   params: z.record(z.string().max(64), z.string().max(128)),
@@ -52,7 +52,7 @@ export const bbpsReceiptSchema = bbpsResultSchema.extend({
   amount: z.number().int().positive(),
   completedAt: timestamp,
 });
-export const dmtReceiptSchema = bcResultSchema
+const dmtReceiptSchema = bcResultSchema
   .pick({
     bankRef: true,
     utr: true,
@@ -72,7 +72,7 @@ export const dmtReceiptSchema = bcResultSchema
     fee: z.number().int().min(0),
     completedAt: timestamp,
   });
-export const aepsReceiptSchema = aepsResultSchema.omit({ customerName: true }).extend({
+const aepsReceiptSchema = aepsResultSchema.omit({ customerName: true }).extend({
   kind: aepsKindSchema,
   customerMobile: z.string().regex(/^[0-9]{10}$/),
   amount: z.number().int().nonnegative(),
@@ -121,7 +121,7 @@ export const createTransactionRequestSchema = createTransactionBodySchema
     },
     { path: ["amount"], message: "Invalid amount for this service or transaction kind" },
   );
-export type CreateTransactionBody = z.infer<typeof createTransactionBodySchema>;
+type CreateTransactionBody = z.infer<typeof createTransactionBodySchema>;
 
 export interface CreateTransactionInput extends CreateTransactionBody {
   agentId: string;

@@ -1,0 +1,188 @@
+{
+  "$schema": "https://unpkg.com/knip@6.48.0/schema.json",
+  "ignoreFiles": ["mobile/**"],
+  "ignoreIssues": {
+    "packages/api-client/src/generated-*.ts": [
+      "files",
+      "exports",
+      "types",
+      "nsExports",
+      "nsTypes",
+      "enumMembers",
+      "duplicates"
+    ],
+    "packages/tokens/src/index.ts": [
+      "files",
+      "exports",
+      "types",
+      "nsExports",
+      "nsTypes",
+      "enumMembers",
+      "duplicates"
+    ],
+    "packages/tokens/*.css": ["files", "exports", "types"],
+    "admin/web/src/api/generated-api.ts": [
+      "files",
+      "exports",
+      "types",
+      "nsExports",
+      "nsTypes",
+      "enumMembers",
+      "duplicates"
+    ],
+    "kyc/web/src/api/generated-api.ts": [
+      "files",
+      "exports",
+      "types",
+      "nsExports",
+      "nsTypes",
+      "enumMembers",
+      "duplicates"
+    ],
+    "bff/src/core/contract/schemas.ts": ["duplicates"],
+    "bff/src/core/contract/simulator-control.ts": ["duplicates"]
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "scripts/tests/*.mjs", "deploy/scripts/*.mjs", "e2e/**/*.ts"],
+      "project": ["scripts/**/*.mjs", "deploy/scripts/*.mjs", "e2e/**/*.ts"],
+      "ignoreBinaries": ["typecheck", "lint", "build"],
+      "ignoreDependencies": ["@playwright/test", "postgres", "drizzle-orm"]
+    },
+    "apps/shell": {
+      "entry": ["src/index.ts", "rspack.config.mjs", "spec/**/*.spec.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"],
+      "ignoreDependencies": [
+        "@mui/icons-material",
+        "@mui/styled-engine",
+        "@mui/system",
+        "@playwright/test",
+        "@reduxjs/toolkit",
+        "@testing-library/react",
+        "react-redux"
+      ]
+    },
+    "apps/dashboard": {
+      "entry": [
+        "src/index.ts",
+        "src/standalone.tsx",
+        "src/routes.ts",
+        "rspack.config.mjs",
+        "spec/**/*.spec.{ts,tsx}"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"],
+      "ignoreDependencies": [
+        "@mui/icons-material",
+        "@mui/styled-engine",
+        "@mui/system",
+        "@mui/utils",
+        "@reduxjs/toolkit",
+        "@testing-library/react",
+        "react-router"
+      ]
+    },
+    "apps/*": {
+      "entry": [
+        "src/index.ts",
+        "src/standalone.tsx",
+        "src/routes.ts",
+        "rspack.config.mjs",
+        "spec/**/*.spec.{ts,tsx}"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"],
+      "ignoreDependencies": [
+        "@mui/icons-material",
+        "@mui/styled-engine",
+        "@mui/system",
+        "@reduxjs/toolkit",
+        "@testing-library/react",
+        "react-redux",
+        "react-router"
+      ]
+    },
+    "packages/api-client": {
+      "entry": ["src/index.tsx", "src/mocks.ts", "scripts/generate.mjs", "spec/**/*.spec.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "spec/**/*.{ts,tsx}"]
+    },
+    "packages/config": {
+      "entry": [
+        "eslint.mjs",
+        "vitest.mjs",
+        "vitest.config.mjs",
+        "portal-brand.ts",
+        "rspack.mjs",
+        "bundle-budget.mjs",
+        "setup.ts"
+      ],
+      "project": ["*.{ts,mjs}"],
+      "ignoreDependencies": ["@mui/icons-material"]
+    },
+    "packages/history": {
+      "entry": ["src/index.tsx", "spec/**/*.spec.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["react-router-dom"]
+    },
+    "packages/platform": {
+      "entry": ["src/index.tsx", "src/standalone.tsx", "spec/**/*.spec.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"],
+      "ignoreDependencies": ["@testing-library/react"]
+    },
+    "packages/server-kit": {
+      "entry": ["src/*.js", "src/*.d.ts", "spec/**/*.spec.ts"],
+      "project": ["src/**/*.{js,d.ts}", "spec/**/*.ts"]
+    },
+    "packages/tokens": {
+      "entry": ["src/index.ts", "gen-tokens.test.mjs"],
+      "project": ["src/**/*.{ts,tsx}", "*.mjs"]
+    },
+    "packages/ui": {
+      "entry": ["src/index.tsx", "spec/**/*.spec.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"],
+      "ignoreDependencies": [
+        "@fontsource-variable/inter",
+        "@fontsource-variable/jetbrains-mono",
+        "@mui/icons-material",
+        "@mui/utils",
+        "@testing-library/react"
+      ]
+    },
+    "bff": {
+      "drizzle": false,
+      "entry": [
+        "src/server.ts",
+        "src/worker.ts",
+        "src/simulator.ts",
+        "src/core/simulator/schema.ts",
+        "src/tools/*.ts",
+        "scripts/*.ts",
+        "spec/**/*.spec.ts"
+      ],
+      "project": ["src/**/*.ts", "scripts/**/*.ts", "spec/**/*.ts"]
+    },
+    "admin/api": {
+      "entry": ["src/server.ts", "src/tools/*.ts", "scripts/*.ts", "spec/**/*.spec.ts"],
+      "project": ["src/**/*.ts", "scripts/**/*.ts", "spec/**/*.ts"]
+    },
+    "admin/web": {
+      "entry": [
+        "src/index.ts",
+        "rspack.config.mjs",
+        "scripts/generate.mjs",
+        "spec/**/*.spec.{ts,tsx}"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "spec/**/*.{ts,tsx,mjs}"],
+      "ignoreDependencies": ["@mui/styled-engine", "@mui/system", "@testing-library/react"]
+    },
+    "kyc/web": {
+      "entry": [
+        "src/index.ts",
+        "rspack.config.mjs",
+        "scripts/generate.mjs",
+        "scripts/budget.mjs",
+        "spec/**/*.spec.{ts,tsx}"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "spec/**/*.{ts,tsx,mjs}"],
+      "ignoreDependencies": ["@mui/styled-engine", "@mui/system", "@testing-library/react"]
+    }
+  }
+}

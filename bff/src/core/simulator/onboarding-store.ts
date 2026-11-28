@@ -41,6 +41,11 @@ function applicationResponse(app: Draft): OnboardingApplication {
   const { gstinCheck } = app;
   return {
     ...app,
+    documents: app.documents.map((doc) => ({
+      ...doc,
+      reviewStatus: doc.reviewStatus ?? "uploaded",
+      reasonCode: doc.reasonCode ?? null,
+    })),
     sections: {
       ...app.sections,
       ...(business?.gstin && { business: { ...business, gstin: maskGstin(business.gstin) } }),
@@ -52,8 +57,7 @@ function applicationResponse(app: Draft): OnboardingApplication {
 export const invalid = (message: string) => new ApplicationError(422, "VALIDATION_ERROR", message);
 export const conflict = (message: string) =>
   new ApplicationError(409, "ONBOARDING_STATE_CONFLICT", message);
-export const missing = () =>
-  new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Application not found");
+const missing = () => new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Application not found");
 
 export function reviewDocument(
   { documentId, label, contentType, sizeBytes, uploadedAt }: KycReviewDocument,
@@ -62,7 +66,17 @@ export function reviewDocument(
 ) {
   if (!file) throw missingFile();
   const sha256 = sha(Buffer.from(file.contentBase64, "base64"));
-  return { documentId, label, contentType, sizeBytes, uploadedAt, type, sha256 };
+  return {
+    documentId,
+    label,
+    contentType,
+    sizeBytes,
+    uploadedAt,
+    type,
+    sha256,
+    reviewStatus: "accepted" as const,
+    reasonCode: null,
+  };
 }
 
 export async function inheritRekycAgreement(sql: Sql | Tx, state: State) {
@@ -144,13 +158,39 @@ export async function saveApplication(tx: Tx, state: State) {
 }
 
 export async function getApplication(sql: Sql, id: string) {
-  const [row] = await sql<{ state: State; review_status: Draft["reviewStatus"] }[]>`
-    select a.state, r.status as review_status from onboarding_applications a
+  const [row] = await sql<
+    {
+      state: State;
+      review_status: Draft["reviewStatus"];
+      review_documents: KycReviewDocument[] | null;
+    }[]
+  >`
+    select a.state, r.status as review_status, r.documents as review_documents from onboarding_applications a
     left join kyc_reviews r on r.review_id=a.state->'app'->>'reviewId'
     where a.application_id=${id}`;
   if (!row) throw missing();
   await inheritRekycAgreement(sql, row.state);
-  return applicationResponse({ ...row.state.app, reviewStatus: row.review_status });
+  const reviewDocs = new Map((row.review_documents ?? []).map((doc) => [doc.documentId, doc]));
+  const documents = row.state.app.documents.map((doc) => {
+    const reviewed = reviewDocs.get(doc.documentId);
+    if (!reviewed) return doc;
+    const reviewStatus: Draft["documents"][number]["reviewStatus"] =
+      reviewed.status === "approved"
+        ? "accepted"
+        : reviewed.status === "rejected"
+          ? "rejected"
+          : "uploaded";
+    return {
+      ...doc,
+      reviewStatus,
+      reasonCode: reviewed.status === "rejected" ? reviewed.reasonCode : null,
+    };
+  });
+  return applicationResponse({
+    ...row.state.app,
+    documents,
+    reviewStatus: row.review_status,
+  });
 }
 
 interface WriteKey {
@@ -172,25 +212,25 @@ async function write(
   const ref = body.clientRef.toLowerCase();
   // The receipt holds the response only. Aadhaar and OTP are never persisted in plaintext.
   const hash = sha(JSON.stringify([action, id, body]));
-  const { receipt } = await sql.begin(async (tx) => {
+  const { receipt, replayed } = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`onboarding:${ref}`}, 0))`;
     const [saved] = await tx<{ request_hash: string; receipt: Receipt }[]>`
       select request_hash, receipt from onboarding_writes where client_ref=${ref}`;
     if (saved) {
       if (saved.request_hash !== hash)
         throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused");
-      return { receipt: saved.receipt };
+      return { receipt: saved.receipt, replayed: true };
     }
     const result = await perform(tx);
     await tx`insert into onboarding_writes (client_ref, application_id, request_hash, receipt)
       values (${ref}, ${result.applicationId}, ${hash}, ${tx.json(result.receipt)})`;
-    return result;
+    return { ...result, replayed: false };
   });
   if ("error" in receipt) {
     const { status, code, detail } = receipt.error;
     throw new ApplicationError(status, code, detail);
   }
-  return applicationResponse(receipt.app);
+  return { app: applicationResponse(receipt.app), replayed };
 }
 
 export interface WriteContext {
@@ -217,7 +257,7 @@ export function createApplication(
   });
 }
 
-export function changeApplication(
+export async function changeApplication(
   sql: Sql,
   action: OnboardingOperationId,
   id: string,
@@ -225,7 +265,7 @@ export function changeApplication(
   { key, requestId }: WriteContext,
   mutate: (tx: Tx, state: State) => void | ApplicationError | Promise<void | ApplicationError>,
 ) {
-  return write(sql, action, id, body, key, requestId, async (tx) => {
+  const { app } = await write(sql, action, id, body, key, requestId, async (tx) => {
     const state = await lockApplication(tx, id);
     if (state.app.status !== "draft") throw conflict("Application is already submitted");
     if (state.app.version !== body.expectedVersion)
@@ -242,6 +282,7 @@ export function changeApplication(
       : { app: applicationResponse(state.app) };
     return { applicationId: id, receipt };
   });
+  return app;
 }
 
 export const newDocumentId = () => `d_${randomUUID()}`;

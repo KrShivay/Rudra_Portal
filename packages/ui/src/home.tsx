@@ -50,7 +50,7 @@ export function PageHeader({
             variant="h1"
             sx={(theme) => ({
               [theme.breakpoints.down("md")]: {
-                fontSize: "calc(var(--rd-fx-type-page-title) - 4px)",
+                fontSize: "calc(var(--rd-fx-type-page-title) - 0.25rem)",
                 lineHeight: 1.2,
               },
             })}

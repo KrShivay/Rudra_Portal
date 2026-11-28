@@ -55,6 +55,11 @@ const mobileContext = {
   bc: ["beneficiaryName", "accountNumber", "senderName"],
   settlement: ["holderName", "accountNumber"],
   aeps: ["customerMobile", "bankName"],
+  upi: ["customerMobile", "utr"],
+  pg: ["cardNetwork", "reference"],
+  insurance: ["policyNumber", "reference"],
+  cms: ["biller", "account"],
+  network: ["counterpartyName", "counterpartyMobile"],
   credit: ["companyAccount"],
 } as const satisfies Record<ReportService, readonly (keyof ReportRow)[]>;
 const extraDetails = [
@@ -329,7 +334,15 @@ function ReportTableContent({
             setSearch(value);
             setLocalPage(1);
           }}
-          states={service === "credit" ? states.slice(0, 3) : states}
+          states={
+            service === "credit" ||
+            service === "pg" ||
+            service === "insurance" ||
+            service === "cms" ||
+            service === "network"
+              ? states.slice(0, 3)
+              : states
+          }
           state={state}
           onState={(value) => {
             setState(value);

@@ -241,6 +241,8 @@ export async function registerDocument(
     sizeBytes,
     uploadedAt: nowIso(),
     sha256: body.sha256,
+    reviewStatus: "uploaded",
+    reasonCode: null,
   });
   if (body.type === "bank_proof") app.bankOcr = null;
 }

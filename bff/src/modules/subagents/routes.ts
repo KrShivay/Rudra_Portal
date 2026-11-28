@@ -61,7 +61,7 @@ const readLimit = 120;
 const writeLimit = 30;
 const windowSeconds = 60;
 
-export async function coreSubAgentCall<T>(load: () => Promise<T>, reply?: FastifyReply) {
+async function coreSubAgentCall<T>(load: () => Promise<T>, reply?: FastifyReply) {
   try {
     return await load();
   } catch (error) {

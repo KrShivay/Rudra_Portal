@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useStore } from "react-redux";
 import { Checkbox, FormControlLabel, FormHelperText, TextField } from "@mui/material";
 import {
+  useGetAgentKycRecordQuery,
   useResendAgentKycOtpMutation,
   useVerifyAgentKycOtpMutation,
   type createApiStore,
@@ -9,62 +10,29 @@ import {
 } from "@rd/api-client";
 import { BiometricCapturePanel, describeApiError, useBiometricCapture } from "@rd/platform";
 import {
+  aadhaarError,
   Alert,
   Box,
   Button,
+  digitsOnly,
+  groupAadhaar,
   OtpInput,
   ResendTimer,
   Stack,
+  StatusBadge,
   Typography,
   useRemainingSeconds,
 } from "@rd/ui";
+import { describeKycReason, formatKycSupport } from "./kyc-reasons";
 import { startKycOtp, submitKycBiometric } from "./kyc-requests";
 
 type Store = ReturnType<typeof createApiStore>;
 type Session = NonNullable<GetAgentKycApiResponse["session"]>;
-export const KYC_CONSENT =
+const KYC_CONSENT =
   "I consent to use my Aadhaar number and fingerprint to verify my identity (eKYC). They are used only for this verification and are not stored by this portal.";
 const captureOptions = { fType: 2, fCount: 1, env: "P", timeoutMs: 15_000 } as const;
 const rdServiceGuide =
   "https://www.uidai.gov.in/en/ecosystem/authentication-devices-documents/biometric-devices.html";
-const digits = (value: string) => value.replace(/\D/g, "").slice(0, 12);
-const group = (value: string) => value.replace(/(\d{4})(?=\d)/g, "$1 ");
-
-function verhoeff(value: string) {
-  const d = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
-    [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
-    [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
-    [4, 0, 1, 2, 3, 9, 5, 6, 7, 8],
-    [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
-    [6, 5, 9, 8, 7, 1, 0, 4, 3, 2],
-    [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
-    [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
-    [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
-  ];
-  const p = [
-    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-    [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
-    [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
-    [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
-    [9, 4, 5, 3, 1, 2, 6, 8, 7, 0],
-    [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
-    [2, 7, 9, 3, 8, 0, 6, 4, 1, 5],
-    [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
-  ];
-  let c = 0;
-  [...value].reverse().forEach((char, index) => {
-    c = d[c]![p[index % 8]![Number(char)]!]!;
-  });
-  return c === 0;
-}
-export function aadhaarError(value: string) {
-  if (value.length !== 12) return "Enter the 12-digit Aadhaar number.";
-  if (value[0] === "0" || value[0] === "1" || !verhoeff(value))
-    return "This Aadhaar number is not valid. Check it and try again.";
-  return undefined;
-}
 const message = (failure: unknown) => describeApiError(failure).message;
 
 function AadhaarStep({
@@ -131,8 +99,8 @@ function AadhaarStep({
       <TextField
         label="Aadhaar number"
         inputRef={aadhaarInput}
-        value={group(aadhaar)}
-        onChange={(event) => setAadhaar(digits(event.target.value))}
+        value={groupAadhaar(aadhaar)}
+        onChange={(event) => setAadhaar(digitsOnly(event.target.value, 12))}
         error={Boolean(errors.aadhaar)}
         helperText={errors.aadhaar ?? "12 digits. It is hidden while you type."}
         sx={{ maxWidth: 360 }}
@@ -308,6 +276,52 @@ function BiometricStep({ session, onDone }: { session: Session; onDone: () => vo
   );
 }
 
+const docStatusBadge = {
+  accepted: ["success", "Accepted"],
+  pending: ["pending", "Uploaded"],
+  rejected: ["failed", "Rejected"],
+} as const;
+
+function RejectionSummary({ status }: { status: GetAgentKycApiResponse }) {
+  const { data: record } = useGetAgentKycRecordQuery(undefined, {
+    skip: status.status !== "rejected",
+  });
+  if (status.status !== "rejected") return null;
+  const reasonText = status.reason
+    ? describeKycReason(status.reason.code, status.reason.message)
+    : null;
+  const support = formatKycSupport(status.support);
+  return (
+    <Stack spacing={1.5}>
+      {reasonText && (
+        <Alert severity="error">{support ? `${reasonText} ${support}` : reasonText}</Alert>
+      )}
+      {!!record?.documents.length && (
+        <Stack component="ul" spacing={0.75} sx={{ m: 0, pl: 2 }}>
+          {record.documents.map((doc) => {
+            const [tone, label] = docStatusBadge[doc.status];
+            return (
+              <Box
+                component="li"
+                key={doc.documentId}
+                sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}
+              >
+                <Typography variant="body2">{doc.label}</Typography>
+                <StatusBadge status={tone} label={label} />
+                {doc.status === "rejected" && doc.reason && (
+                  <Typography variant="body2" color="error.main">
+                    {describeKycReason(doc.reason, doc.reason)}
+                  </Typography>
+                )}
+              </Box>
+            );
+          })}
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
 export function KycFlow({
   status,
   onFinished,
@@ -317,7 +331,17 @@ export function KycFlow({
 }) {
   const [session, setSession] = useState<Session | null>(status.session);
   const rekyc = status.status === "rekyc_due" || session?.mode === "rekyc";
-  if (!session) return <AadhaarStep rekyc={rekyc} onStarted={setSession} />;
-  if (session.step === "otp") return <OtpStep session={session} onSession={setSession} />;
-  return <BiometricStep session={session} onDone={onFinished} />;
+  const step = !session ? (
+    <AadhaarStep rekyc={rekyc} onStarted={setSession} />
+  ) : session.step === "otp" ? (
+    <OtpStep session={session} onSession={setSession} />
+  ) : (
+    <BiometricStep session={session} onDone={onFinished} />
+  );
+  return (
+    <Stack spacing={2}>
+      <RejectionSummary status={status} />
+      {step}
+    </Stack>
+  );
 }

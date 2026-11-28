@@ -10,7 +10,7 @@ export const tabularNumerals = {
 } as const;
 export const monoSx = {
   fontFamily: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace',
-  fontSize: "12px",
+  fontSize: "0.75rem",
   letterSpacing: "-.01em",
   fontFeatureSettings: "normal",
 } as const;
@@ -56,22 +56,24 @@ export function createPortalTheme(mode: PaletteMode = "light") {
       info: { main: c["status-info-fg"] },
     },
     typography: {
+      htmlFontSize: 16,
+      fontSize: 14,
       fontFamily:
         '"Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
       h1: {
         ...headings,
         fontSize: shared["type-page-title"],
-        lineHeight: "32px",
+        lineHeight: "2rem",
         letterSpacing: "-.02em",
       },
       h2: { ...headings, fontSize: fontSize["2xl"] },
       h3: { ...headings, fontSize: fontSize.xl },
       h4: { ...headings, fontSize: fontSize.lg },
       h5: { ...headings, fontSize: fontSize.lg },
-      h6: { ...headings, fontSize: shared["type-section-title"], lineHeight: "24px" },
-      body1: { fontSize: shared["type-body"], lineHeight: "20px" },
-      body2: { fontSize: shared["type-small"], lineHeight: "18px" },
-      caption: { fontSize: shared["type-caption"], lineHeight: "16px", fontWeight: 500 },
+      h6: { ...headings, fontSize: shared["type-section-title"], lineHeight: "1.5rem" },
+      body1: { fontSize: shared["type-body"], lineHeight: "1.25rem" },
+      body2: { fontSize: shared["type-small"], lineHeight: "1.125rem" },
+      caption: { fontSize: shared["type-caption"], lineHeight: "1rem", fontWeight: 500 },
       button: { fontSize: shared["type-body"], fontWeight: 500, textTransform: "none" },
     },
     spacing: Number.parseInt(shared["space-1"], 10),

@@ -267,4 +267,22 @@ class ApplicationScreensTest {
         compose.onNodeWithTag("viewer-close").assertIsDisplayed().performClick()
         compose.onNodeWithTag("viewer-close").assertDoesNotExist()
     }
+
+    @Test fun submittedScreenShowsReviewReferenceAsSelectableTextInEnglishAndHindi() {
+        val step = StepState(
+            OnboardingStep.APPLICATION_RECEIVED,
+            emptySet(),
+            canGoBack = false,
+            applicationRef = "app-123",
+            reviewId = "kr_test-review-123",
+        )
+        var locale by mutableStateOf(OnboardingLocale.EN)
+        compose.setContent {
+            val model = remember { OnboardingViewModel(null, FakeOnboardingRepository({ 0L }), { 0L }) }
+            OnboardingTheme { OnboardingNavigation(OnboardingUiState(step = step, locale = locale), model) }
+        }
+        compose.onNodeWithTag("review-reference").assertTextEquals("Reference: kr_test-review-123").assertIsDisplayed()
+        compose.runOnIdle { locale = OnboardingLocale.HI }
+        compose.onNodeWithTag("review-reference").assertTextEquals("संदर्भ: kr_test-review-123").assertIsDisplayed()
+    }
 }

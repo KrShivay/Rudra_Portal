@@ -101,3 +101,24 @@ export function isInlineApiError(error: unknown): boolean {
     return false;
   return INLINE_API_ERROR_CODES.some((inlineCode) => inlineCode === code);
 }
+
+export function isUnresolvedMoneyError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const problem = error as {
+    status?: unknown;
+    originalStatus?: unknown;
+    data?: { code?: unknown } | null;
+  };
+  const status = problem.originalStatus ?? problem.status;
+  const code = problem.data && typeof problem.data === "object" ? problem.data.code : undefined;
+  if (
+    code === "TPIN_LOCKED" ||
+    code === "MONEY_COOLDOWN" ||
+    code === "REQUEST_IN_PROGRESS" ||
+    code === "TPIN_INVALID" ||
+    status === 503
+  ) {
+    return false;
+  }
+  return typeof status !== "number" || status >= 500;
+}

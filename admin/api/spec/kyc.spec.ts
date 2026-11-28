@@ -6,10 +6,12 @@ import {
   decodeCursor,
   encodeCursor,
   instantRange,
+  openCasesQuery,
   queueQuery,
   dashboardQuery,
   submissionRange,
 } from "../src/modules/kyc/schemas.js";
+import { startKycSyncScheduler } from "../src/modules/kyc/sync-scheduler.js";
 import { createCoreTransport } from "../src/platform/core.js";
 import { loadConfig } from "../src/platform/config.js";
 import { fakeEnv, testConfig } from "./helpers.js";
@@ -159,4 +161,64 @@ it("allowlists queue sort values and round-trips status cursors", () => {
     ...row,
     submittedAt: new Date(row.submittedAt),
   });
+});
+
+it("validates officer mobile search and manager open-cases filters", () => {
+  expect(queueQuery.parse({ agentMobile: "9876543210" }).agentMobile).toBe("9876543210");
+  expect(queueQuery.safeParse({ agentMobile: "1234567890" }).success).toBe(false);
+  expect(queueQuery.safeParse({ agentMobile: "98765" }).success).toBe(false);
+  expect(openCasesQuery.parse({ unassigned: "true" }).unassigned).toBe("true");
+  expect(openCasesQuery.parse({ officerId: randomUUID() }).unassigned).toBe("false");
+  expect(openCasesQuery.safeParse({ officerId: randomUUID(), unassigned: "true" }).success).toBe(
+    false,
+  );
+});
+
+it("skips a background sync tick when the Redis lock is held by another instance", async () => {
+  const held = new Map<string, string>();
+  const redis = {
+    set: vi.fn(async (key: string, value: string) => {
+      if (held.has(key)) return null;
+      held.set(key, value);
+      return "OK";
+    }),
+    eval: vi.fn(async (_script: string, _numKeys: number, key: string, value: string) => {
+      if (held.get(key) !== value) return 0;
+      held.delete(key);
+      return 1;
+    }),
+    del: vi.fn(async (key: string) => {
+      held.delete(key);
+      return 1;
+    }),
+  } as unknown as Parameters<typeof startKycSyncScheduler>[0]["redis"];
+  const logger = {
+    info: vi.fn(),
+    debug: vi.fn(),
+    warn: vi.fn(),
+  } as unknown as Parameters<typeof startKycSyncScheduler>[0]["logger"];
+  let releaseFirst!: () => void;
+  const firstDone = new Promise<void>((resolve) => {
+    releaseFirst = resolve;
+  });
+  const sync = vi.fn(async () => {
+    await firstDone;
+    return { syncPending: false, pages: 1 };
+  });
+  const first = startKycSyncScheduler({ intervalMs: 60_000, redis, logger, sync });
+  const second = startKycSyncScheduler({ intervalMs: 60_000, redis, logger, sync });
+  try {
+    const firstRun = first.tick();
+    await Promise.resolve();
+    await expect(second.tick()).resolves.toBe(false);
+    releaseFirst();
+    await expect(firstRun).resolves.toBe(true);
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(logger.info).toHaveBeenCalledWith(
+      { pages: 1, syncPending: false },
+      "KYC background sync completed",
+    );
+  } finally {
+    await Promise.all([first.stop(), second.stop()]);
+  }
 });

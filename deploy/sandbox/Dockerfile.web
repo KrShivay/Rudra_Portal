@@ -1,0 +1,21 @@
+FROM node:22-slim AS builder
+WORKDIR /src
+RUN corepack enable && corepack prepare pnpm@11.13.1 --activate
+COPY . .
+RUN pnpm install --frozen-lockfile \
+  && pnpm frontend:build \
+  && pnpm admin:web:build \
+  && pnpm kyc:web:build \
+  && mkdir -p /srv/rudra/portal /srv/rudra/admin /srv/rudra/kyc \
+  && for app in shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network; do \
+       cp -r "apps/$app/dist" "/srv/rudra/portal/$app"; \
+     done \
+  && cp -r admin/web/dist /srv/rudra/admin/web \
+  && cp -r kyc/web/dist /srv/rudra/kyc/web
+
+FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
+COPY --from=builder --chown=101:101 /srv/rudra /srv/rudra
+COPY deploy/sandbox/web-entrypoint.sh /docker-entrypoint.d/99-sandbox-web.sh
+USER root
+RUN chmod 755 /docker-entrypoint.d/99-sandbox-web.sh
+USER 101

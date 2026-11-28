@@ -84,8 +84,17 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
   let otherCookie: string;
 
   beforeAll(async () => {
-    pg = await new PostgreSqlContainer("postgres:16").start();
-    cache = await new GenericContainer("redis:7").withExposedPorts(6379).start();
+    await Promise.all([
+      new PostgreSqlContainer("postgres:16").start().then((c) => {
+        pg = c;
+      }),
+      new GenericContainer("redis:7")
+        .withExposedPorts(6379)
+        .start()
+        .then((c) => {
+          cache = c;
+        }),
+    ]);
     config.DATABASE_URL = pg.getConnectionUri();
     config.REDIS_URL = `redis://${cache.getHost()}:${cache.getMappedPort(6379)}`;
     config.MONEY_AGENT_LIMIT = 100;
@@ -159,7 +168,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     cookie = `__Host-sid=${(await sessions.create(agentId, "active")).id}`;
     otherCookie = `__Host-sid=${(await sessions.create(otherId, "active")).id}`;
     app = await buildApp(config, { database, redis, core: { ...core, listAepsBanks: listBanks } });
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     await app?.close();

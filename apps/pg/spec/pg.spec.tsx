@@ -33,10 +33,16 @@ async function open(path = "/pg", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
   const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
-  const router = createMemoryRouter(routes.routes, {
-    initialEntries: [path],
-    future: { v7_relativeSplatPath: true },
-  });
+  const router = createMemoryRouter(
+    [
+      ...routes.routes,
+      { path: "/reports", element: <p data-testid="shared-reports">Shared reports</p> },
+    ],
+    {
+      initialEntries: [path],
+      future: { v7_relativeSplatPath: true },
+    },
+  );
   render(
     <ThemeProvider>
       <ToastProvider>
@@ -50,6 +56,7 @@ async function open(path = "/pg", overrides: RequestHandler[] = []) {
       </ToastProvider>
     </ThemeProvider>,
   );
+  return router;
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -144,4 +151,103 @@ it("shows the exact net wallet credit at review without a repeated balance card"
     credit.nextElementSibling?.textContent,
   );
   expect(screen.queryByText("Available balance")).toBeNull();
+});
+
+it("links to All reports from Today and redirects legacy ?tab=reports URLs", async () => {
+  await open("/pg?tab=today");
+  await screen.findByRole("heading", { name: "Today's payments" });
+  expect(screen.queryByRole("tab", { name: "Reports" })).toBeNull();
+  expect(screen.queryByLabelText("From date (IST)")).toBeNull();
+  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute(
+    "href",
+    "/reports?service=pg",
+  );
+
+  const router = await open("/pg?tab=reports");
+  expect(await screen.findByTestId("shared-reports")).toBeVisible();
+  expect(router.state.location.pathname + router.state.location.search).toBe("/reports?service=pg");
+});
+
+it("shows unknown-status guidance on an unresolved PG session, reuses the key on retry, and keeps 4xx rejections", async () => {
+  const keys: Array<string | null> = [];
+  let attempt = 0;
+  const sessionId = "42953e99-d24f-4878-a13e-832729b77917";
+  const at = new Date().toISOString();
+  await open("/pg", [
+    http.post(`${apiUrl}/v1/pg/sessions`, ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      attempt++;
+      if (attempt === 1) return HttpResponse.error();
+      if (attempt === 2) {
+        return HttpResponse.json(
+          { code: "PG_ACCOUNT_NOT_ACTIVE", detail: "The selected settlement account is inactive." },
+          { status: 409 },
+        );
+      }
+      return HttpResponse.json(
+        {
+          id: sessionId,
+          amount: 50_000,
+          fee: 500,
+          settlementAmount: 49_500,
+          method: "card",
+          card: { network: "Visa", type: "debit" },
+          accountId: null,
+          accountLast4: null,
+          providerRef: null,
+          createdAt: at,
+          expiresAt: at,
+          completedAt: null,
+          reason: null,
+          status: "pending",
+          redirectUrl: null,
+        },
+        { status: 201 },
+      );
+    }),
+    http.get(`${apiUrl}/v1/pg/payments/${sessionId}`, () =>
+      HttpResponse.json({
+        id: sessionId,
+        amount: 50_000,
+        fee: 500,
+        settlementAmount: 49_500,
+        method: "card",
+        card: { network: "Visa", type: "debit" },
+        accountId: null,
+        accountLast4: null,
+        providerRef: null,
+        createdAt: at,
+        expiresAt: at,
+        completedAt: null,
+        reason: null,
+        status: "pending",
+      }),
+    ),
+  ]);
+
+  await screen.findByLabelText("First 6–8 digits of the card");
+  fill("First 6–8 digits of the card", "400000");
+  fireEvent.click(button("Next"));
+  await screen.findByLabelText("Amount (₹)");
+  fill("Amount (₹)", "500");
+  fireEvent.mouseDown(screen.getByLabelText("Settlement destination"));
+  fireEvent.click(await screen.findByRole("option", { name: "Agent wallet" }));
+  fireEvent.click(button("Next"));
+  await screen.findByLabelText("TPIN");
+
+  fill("TPIN", "135790");
+  fireEvent.click(button("Open payment gateway"));
+  expect(
+    await screen.findByText(/status is unknown.*Do not pay again.*Today or Reports/i),
+  ).toBeVisible();
+
+  fill("TPIN", "135790");
+  fireEvent.click(button("Open payment gateway"));
+  expect(await screen.findByText("The selected settlement account is inactive.")).toBeVisible();
+  expect(screen.queryByText(/status is unknown/i)).toBeNull();
+
+  fill("TPIN", "135790");
+  fireEvent.click(button("Open payment gateway"));
+  expect(await screen.findByText("Payment pending")).toBeVisible();
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0], keys[0]]);
 });

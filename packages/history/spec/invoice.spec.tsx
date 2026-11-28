@@ -346,3 +346,123 @@ it("prints and shares the credit request slip using the report row", async () =>
   expect(text).toContain("UTR: EXAM261119006789");
   expect(text).toContain("Status: Pending");
 });
+
+it.each([
+  {
+    service: "upi" as const,
+    endpoint: `/v1/upi/collections/${id}`,
+    payload: {
+      id,
+      clientRef: id,
+      customerMobile: "9999002211",
+      amount: 10000,
+      fee: 100,
+      payable: 10100,
+      commission: 60,
+      status: "success",
+      reason: null,
+      qrPayload: "upi://pay?tr=1",
+      expiresAt: completedAt,
+      utr: "UPI202611190001",
+      walletCredit: 10160,
+      createdAt: completedAt,
+      updatedAt: completedAt,
+      paidAt: completedAt,
+      completedAt,
+    },
+    title: "UPI cash withdrawal",
+    expected: ["9999002211", "UPI202611190001"],
+  },
+  {
+    service: "pg" as const,
+    endpoint: `/v1/pg/payments/${id}`,
+    payload: {
+      id,
+      method: "card",
+      amount: 20000,
+      fee: 150,
+      settlementAmount: 19850,
+      card: { type: "debit", network: "Visa" },
+      status: "success",
+      reason: null,
+      accountId: id,
+      accountLast4: "3456",
+      providerRef: "PG-DEMO-1",
+      createdAt: completedAt,
+      expiresAt: completedAt,
+      completedAt,
+    },
+    title: "Card payments receipt",
+    expected: ["Visa debit", "PG-DEMO-1", "Bank account ending in 3456"],
+  },
+  {
+    service: "insurance" as const,
+    endpoint: `/v1/insurance/lic/payments/${id}`,
+    payload: {
+      id,
+      policyNumber: "910000101",
+      amount: 125000,
+      fee: 500,
+      total: 125500,
+      status: "success",
+      reason: null,
+      providerRef: "LIC-DEMO-1",
+      createdAt: completedAt,
+      completedAt,
+    },
+    title: "LIC premium receipt",
+    expected: ["910000101", "LIC-DEMO-1"],
+  },
+  {
+    service: "cms" as const,
+    endpoint: `/v1/cms/payments/${id}`,
+    payload: {
+      id,
+      billerId: "loan",
+      billerName: "Example Finance",
+      reference: "LOAN100234",
+      amount: 125000,
+      fee: 500,
+      total: 125500,
+      status: "success",
+      reason: null,
+      providerRef: "CMS-DEMO-1",
+      createdAt: completedAt,
+      completedAt,
+    },
+    title: "Cash collection receipt",
+    expected: ["Example Finance", "LOAN100234", "CMS-DEMO-1"],
+  },
+  {
+    service: "network" as const,
+    endpoint: `/v1/network/transfers/${id}`,
+    payload: {
+      id,
+      kind: "credit",
+      direction: "sent",
+      counterparty: {
+        id: "00000000-0000-4000-8000-000000000001",
+        name: "Asha",
+        mobile: "9000000010",
+      },
+      amount: 20000,
+      fee: 0,
+      total: 20000,
+      remarks: "Stock top-up",
+      status: "success",
+      reason: null,
+      createdAt: completedAt,
+      completedAt,
+    },
+    title: "Credit to network receipt",
+    expected: ["Asha", "9000000010", "Stock top-up"],
+  },
+])(
+  "renders the $service receipt via its service detail endpoint",
+  async ({ service, endpoint, payload, title, expected }) => {
+    server.use(http.get(apiUrl + endpoint, () => HttpResponse.json(payload)));
+    show(<InvoiceDialog service={service} id={id} onClose={vi.fn()} />);
+    const dialog = within(await screen.findByRole("dialog", { name: title }));
+    for (const text of expected) expect(dialog.getByText(text)).toBeVisible();
+  },
+);

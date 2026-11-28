@@ -13,7 +13,12 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  useGetCmsPaymentQuery,
+  useGetLicPaymentQuery,
+  useGetNetworkTransferQuery,
+  useGetPgPaymentQuery,
   useGetTransactionQuery,
+  useGetUpiCollectionQuery,
   useListBbpsCategoriesQuery,
   type GetTransactionApiResponse,
 } from "@rd/api-client";
@@ -24,14 +29,18 @@ import {
   KeyValueList,
   PortalBrand,
   ReceiptDialog,
+  receiptShareText,
+  ServicePaymentReceipt,
   StatusBadge,
   tabularNumerals,
 } from "@rd/ui";
+import { ServicePaymentResult } from "./ServicePaymentResult";
 import { amountLabel, modeLabels, statuses } from "./labels";
 import { receiptContent } from "./receiptContent";
 import type { ReportRow, ReportService, ReportState } from "./reportColumns";
 
 type PaymentService = Exclude<ReportService, "credit">;
+type CoreService = "upi" | "pg" | "insurance" | "cms" | "network";
 
 export type InvoiceDialogProps = {
   onClose: () => void;
@@ -177,18 +186,64 @@ const reasons = {
   CORE_UNAVAILABLE: "The wallet service was unavailable.",
 } satisfies Record<NonNullable<GetTransactionApiResponse["reason"]>["code"], string>;
 
+function ReceiptFallbackDialog({
+  loading,
+  onRetry,
+  onClose,
+}: {
+  loading: boolean;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby={titleId}>
+      <DialogTitle id={titleId}>Receipt</DialogTitle>
+      <DialogContent>
+        {loading ? (
+          <Box role="status" aria-label="Loading receipt">
+            <Skeleton height={80} />
+          </Box>
+        ) : (
+          <Stack alignItems="center">
+            <EmptyState title="Receipt unavailable" />
+            <Button onClick={onRetry} size="small" variant="outlined">
+              Retry
+            </Button>
+          </Stack>
+        )}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function fallback(
+  query: { isFetching: boolean; isUninitialized: boolean; refetch: () => unknown },
+  onClose: () => void,
+) {
+  return (
+    <ReceiptFallbackDialog
+      loading={query.isFetching || query.isUninitialized}
+      onRetry={() => void query.refetch()}
+      onClose={onClose}
+    />
+  );
+}
+
 function PaymentInvoice({
   service,
   id,
   settlementRow,
   onClose,
 }: {
-  service: PaymentService;
+  service: Exclude<PaymentService, CoreService>;
   id: string;
   settlementRow?: ReportRow;
   onClose: () => void;
 }) {
-  const titleId = useId();
   const refreshedAt = useRef<string>();
   const query = useGetTransactionQuery(
     { id },
@@ -235,27 +290,220 @@ function PaymentInvoice({
     );
   }
 
+  return fallback(query, onClose);
+}
+
+function UpiInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const query = useGetUpiCollectionQuery({ id }, { refetchOnMountOrArgChange: true });
+  const collection = query.currentData;
+  if (!collection) return fallback(query, onClose);
+  const status =
+    collection.status === "late_refunded"
+      ? "reversed"
+      : collection.status === "late_credited"
+        ? "success"
+        : collection.status === "expired" || collection.status === "cancelled"
+          ? "failed"
+          : collection.status;
+  const message =
+    collection.status === "late_refunded"
+      ? "Paid after the QR expired; refunded to the customer."
+      : collection.status === "late_credited"
+        ? `Paid after the QR expired; ${amountLabel(collection.walletCredit ?? collection.payable)} credited to your wallet.`
+        : collection.reason?.message;
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby={titleId}>
-      <DialogTitle id={titleId}>Receipt</DialogTitle>
-      <DialogContent>
-        {isFetching || query.isUninitialized ? (
-          <Box role="status" aria-label="Loading receipt">
-            <Skeleton height={80} />
-          </Box>
-        ) : (
-          <Stack alignItems="center">
-            <EmptyState title="Receipt unavailable" />
-            <Button onClick={() => void refetch()} size="small" variant="outlined">
-              Retry
-            </Button>
-          </Stack>
-        )}
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Close</Button>
-      </DialogActions>
-    </Dialog>
+    <ServicePaymentReceipt
+      open
+      onClose={onClose}
+      title="UPI cash withdrawal"
+      status={status}
+      amount={collection.amount}
+      id={collection.id}
+      timestamp={collection.completedAt ?? collection.updatedAt}
+      reference={collection.utr ? { label: "UPI reference", value: collection.utr } : undefined}
+      customerCollection={false}
+      wide
+      message={message}
+    >
+      <KeyValueList
+        rows={[
+          { label: "Customer mobile", value: collection.customerMobile },
+          { label: "Customer fee", value: amountLabel(collection.fee) },
+          { label: "Paid by customer", value: amountLabel(collection.payable) },
+          { label: "Commission", value: amountLabel(collection.commission) },
+          { label: "Wallet credit", value: amountLabel(collection.walletCredit ?? 0) },
+        ]}
+      />
+    </ServicePaymentReceipt>
+  );
+}
+
+function PgInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const query = useGetPgPaymentQuery({ id }, { refetchOnMountOrArgChange: true });
+  const payment = query.currentData;
+  if (!payment) return fallback(query, onClose);
+  const method = payment.card ? `${payment.card.network} ${payment.card.type}` : "Net banking";
+  const destination = payment.accountLast4
+    ? `Bank account ending in ${payment.accountLast4}`
+    : "Agent wallet";
+  const success = payment.status === "success" && Boolean(payment.completedAt);
+  const title = success ? "Card payments receipt" : "Card payment";
+  const rows: [string, string][] = [
+    ["Method", method],
+    ["Gateway fee", amountLabel(payment.fee)],
+    ["Net settlement", amountLabel(payment.settlementAmount)],
+    ["Destination", destination],
+    ...(payment.providerRef
+      ? [["Gateway reference", payment.providerRef] as [string, string]]
+      : []),
+  ];
+  return (
+    <ServicePaymentReceipt
+      open
+      onClose={onClose}
+      title={title}
+      status={payment.status === "expired" ? "failed" : payment.status}
+      amount={payment.amount}
+      id={payment.id}
+      idLabel="Payment ID"
+      timestamp={payment.completedAt ?? payment.createdAt}
+      customerCollection={false}
+      reference={
+        payment.providerRef ? { label: "Gateway reference", value: payment.providerRef } : undefined
+      }
+      message={
+        payment.reason === "SESSION_EXPIRED"
+          ? "The payment session expired."
+          : payment.reason === "PAYMENT_DECLINED"
+            ? "The payment was declined."
+            : undefined
+      }
+      shareText={
+        success && payment.completedAt
+          ? receiptShareText({
+              brand: brandName,
+              title,
+              rows,
+              amount: payment.amount,
+              reference: payment.id,
+              completedAt: payment.completedAt,
+            })
+          : undefined
+      }
+    >
+      <KeyValueList
+        rows={[
+          { label: "Method", value: method },
+          { label: "Gateway fee", value: amountLabel(payment.fee) },
+          { label: "Net settlement", value: amountLabel(payment.settlementAmount) },
+          { label: "Destination", value: destination },
+        ]}
+      />
+    </ServicePaymentReceipt>
+  );
+}
+
+function InsuranceInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const query = useGetLicPaymentQuery({ id }, { refetchOnMountOrArgChange: true });
+  const payment = query.currentData;
+  if (!payment) return fallback(query, onClose);
+  return (
+    <ServicePaymentResult
+      initial={payment}
+      invoice={payment.status === "success"}
+      onClose={onClose}
+      tag="Insurance"
+      useGetQuery={useGetLicPaymentQuery}
+      paymentTitle="LIC premium payment"
+      receiptTitle="LIC premium receipt"
+      referenceLabel="LIC reference"
+      declinedMessage="LIC declined this payment."
+      receiptRows={(item) => [
+        { label: "Policy number", value: item.policyNumber },
+        { label: "Premium", value: amountLabel(item.amount) },
+        { label: "Service fee", value: amountLabel(item.fee) },
+      ]}
+    />
+  );
+}
+
+function CmsInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const query = useGetCmsPaymentQuery({ id }, { refetchOnMountOrArgChange: true });
+  const payment = query.currentData;
+  if (!payment) return fallback(query, onClose);
+  return (
+    <ServicePaymentResult
+      initial={payment}
+      invoice={payment.status === "success"}
+      onClose={onClose}
+      tag="Cms"
+      useGetQuery={useGetCmsPaymentQuery}
+      paymentTitle="Cash collection payment"
+      receiptTitle="Cash collection receipt"
+      referenceLabel="Provider reference"
+      declinedMessage="The biller declined this payment."
+      receiptRows={(item) => [
+        { label: "Biller", value: item.billerName },
+        { label: "Customer reference", value: item.reference },
+        { label: "Collected amount", value: amountLabel(item.amount) },
+        { label: "Service fee", value: amountLabel(item.fee) },
+      ]}
+    />
+  );
+}
+
+function NetworkInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const query = useGetNetworkTransferQuery({ id }, { refetchOnMountOrArgChange: true });
+  const transfer = query.currentData;
+  if (!transfer) return fallback(query, onClose);
+  const title = transfer.kind === "credit" ? "Credit to network" : "Inter-network transfer";
+  const sent = transfer.direction === "sent";
+  const success = transfer.status === "success" && Boolean(transfer.completedAt);
+  const rows: [string, string][] = [
+    [sent ? "Recipient" : "Sender", transfer.counterparty.name ?? transfer.counterparty.id],
+    [sent ? "Recipient ID" : "Sender ID", transfer.counterparty.id],
+    ...(transfer.counterparty.mobile
+      ? [["Mobile number", transfer.counterparty.mobile] as [string, string]]
+      : []),
+    ["Amount", amountLabel(transfer.amount)],
+    ...(sent ? [["Service fee", amountLabel(transfer.fee)] as [string, string]] : []),
+    ...(transfer.remarks ? [["Remarks", transfer.remarks] as [string, string]] : []),
+  ];
+  return (
+    <ServicePaymentReceipt
+      open
+      onClose={onClose}
+      title={success ? title + " receipt" : title}
+      status={transfer.status}
+      amount={transfer.total}
+      id={transfer.id}
+      idLabel="Transfer ID"
+      timestamp={transfer.completedAt ?? transfer.createdAt}
+      customerCollection={false}
+      message={
+        transfer.status === "pending"
+          ? "The transfer is processing."
+          : transfer.reason === "INSUFFICIENT_BALANCE"
+            ? "Insufficient available wallet balance."
+            : transfer.reason === "PARTNER_DECLINED"
+              ? "The transfer was declined."
+              : undefined
+      }
+      shareText={
+        success && transfer.completedAt
+          ? receiptShareText({
+              brand: brandName,
+              title,
+              rows,
+              amount: transfer.total,
+              reference: transfer.id,
+              completedAt: transfer.completedAt,
+            })
+          : undefined
+      }
+    >
+      <KeyValueList rows={rows.map(([label, value]) => ({ label, value }))} />
+    </ServicePaymentReceipt>
   );
 }
 
@@ -290,13 +538,26 @@ export function InvoiceDialog(props: InvoiceDialogProps) {
   if (props.service === "credit") return <CreditInvoice row={props.row} onClose={props.onClose} />;
 
   const id = props.row ? props.row.id : props.id;
-  return (
-    <PaymentInvoice
-      key={id}
-      service={props.service}
-      id={id}
-      settlementRow={props.service === "settlement" ? props.row : undefined}
-      onClose={props.onClose}
-    />
-  );
+  switch (props.service) {
+    case "upi":
+      return <UpiInvoice key={id} id={id} onClose={props.onClose} />;
+    case "pg":
+      return <PgInvoice key={id} id={id} onClose={props.onClose} />;
+    case "insurance":
+      return <InsuranceInvoice key={id} id={id} onClose={props.onClose} />;
+    case "cms":
+      return <CmsInvoice key={id} id={id} onClose={props.onClose} />;
+    case "network":
+      return <NetworkInvoice key={id} id={id} onClose={props.onClose} />;
+    default:
+      return (
+        <PaymentInvoice
+          key={id}
+          service={props.service}
+          id={id}
+          settlementRow={props.service === "settlement" ? props.row : undefined}
+          onClose={props.onClose}
+        />
+      );
+  }
 }

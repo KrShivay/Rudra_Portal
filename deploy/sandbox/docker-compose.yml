@@ -1,0 +1,379 @@
+name: rd-sandbox
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: bff
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run bash deploy/sandbox/init.sh first}
+      POSTGRES_DB: bff
+    volumes:
+      - sandbox-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bff -d bff"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Run bash deploy/sandbox/init.sh first}
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?Run bash deploy/sandbox/init.sh first}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --save
+      - ""
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - sandbox-redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.bff
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: ${DEPLOY_ENV:-test}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/bff
+      SIM_DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/coresim
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        node --input-type=module -e '
+          import postgres from "postgres";
+          const sql = postgres("postgres://bff:" + process.env.POSTGRES_PASSWORD + "@postgres:5432/postgres", { max: 1 });
+          try {
+            const rows = await sql`select 1 from pg_database where datname = '\''coresim'\''`;
+            if (!rows.length) await sql.unsafe("CREATE DATABASE coresim");
+          } finally {
+            await sql.end();
+          }
+        '
+        node migrate.mjs
+        node migrate.mjs --simulator
+    restart: "no"
+
+  web:
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.web
+    environment:
+      SANDBOX_PORTAL_PORT: ${SANDBOX_PORTAL_PORT:-13000}
+      SANDBOX_API_PORT: ${SANDBOX_API_PORT:-13001}
+      SANDBOX_SIM_PORT: ${SANDBOX_SIM_PORT:-13201}
+      SANDBOX_ADMIN_PORT: ${SANDBOX_ADMIN_PORT:-13300}
+      SANDBOX_ADMIN_API_PORT: ${SANDBOX_ADMIN_API_PORT:-13301}
+      SANDBOX_KYC_PORT: ${SANDBOX_KYC_PORT:-13302}
+      SANDBOX_DASHBOARD_PORT: ${SANDBOX_DASHBOARD_PORT:-13010}
+      SANDBOX_CREDIT_PORT: ${SANDBOX_CREDIT_PORT:-13011}
+      SANDBOX_RECHARGE_PORT: ${SANDBOX_RECHARGE_PORT:-13012}
+      SANDBOX_BBPS_PORT: ${SANDBOX_BBPS_PORT:-13013}
+      SANDBOX_DMT_PORT: ${SANDBOX_DMT_PORT:-13014}
+      SANDBOX_AEPS_PORT: ${SANDBOX_AEPS_PORT:-13015}
+      SANDBOX_SETTLEMENT_PORT: ${SANDBOX_SETTLEMENT_PORT:-13016}
+      SANDBOX_UPI_PORT: ${SANDBOX_UPI_PORT:-13017}
+      SANDBOX_PG_PORT: ${SANDBOX_PG_PORT:-13018}
+      SANDBOX_INSURANCE_PORT: ${SANDBOX_INSURANCE_PORT:-13019}
+      SANDBOX_CMS_PORT: ${SANDBOX_CMS_PORT:-13020}
+      SANDBOX_NETWORK_PORT: ${SANDBOX_NETWORK_PORT:-13021}
+    ports:
+      - "127.0.0.1:${SANDBOX_PORTAL_PORT:-13000}:${SANDBOX_PORTAL_PORT:-13000}"
+      - "127.0.0.1:${SANDBOX_API_PORT:-13001}:${SANDBOX_API_PORT:-13001}"
+      - "127.0.0.1:${SANDBOX_SIM_PORT:-13201}:${SANDBOX_SIM_PORT:-13201}"
+      - "127.0.0.1:${SANDBOX_ADMIN_PORT:-13300}:${SANDBOX_ADMIN_PORT:-13300}"
+      - "127.0.0.1:${SANDBOX_ADMIN_API_PORT:-13301}:${SANDBOX_ADMIN_API_PORT:-13301}"
+      - "127.0.0.1:${SANDBOX_KYC_PORT:-13302}:${SANDBOX_KYC_PORT:-13302}"
+      - "127.0.0.1:${SANDBOX_DASHBOARD_PORT:-13010}:${SANDBOX_DASHBOARD_PORT:-13010}"
+      - "127.0.0.1:${SANDBOX_CREDIT_PORT:-13011}:${SANDBOX_CREDIT_PORT:-13011}"
+      - "127.0.0.1:${SANDBOX_RECHARGE_PORT:-13012}:${SANDBOX_RECHARGE_PORT:-13012}"
+      - "127.0.0.1:${SANDBOX_BBPS_PORT:-13013}:${SANDBOX_BBPS_PORT:-13013}"
+      - "127.0.0.1:${SANDBOX_DMT_PORT:-13014}:${SANDBOX_DMT_PORT:-13014}"
+      - "127.0.0.1:${SANDBOX_AEPS_PORT:-13015}:${SANDBOX_AEPS_PORT:-13015}"
+      - "127.0.0.1:${SANDBOX_SETTLEMENT_PORT:-13016}:${SANDBOX_SETTLEMENT_PORT:-13016}"
+      - "127.0.0.1:${SANDBOX_UPI_PORT:-13017}:${SANDBOX_UPI_PORT:-13017}"
+      - "127.0.0.1:${SANDBOX_PG_PORT:-13018}:${SANDBOX_PG_PORT:-13018}"
+      - "127.0.0.1:${SANDBOX_INSURANCE_PORT:-13019}:${SANDBOX_INSURANCE_PORT:-13019}"
+      - "127.0.0.1:${SANDBOX_CMS_PORT:-13020}:${SANDBOX_CMS_PORT:-13020}"
+      - "127.0.0.1:${SANDBOX_NETWORK_PORT:-13021}:${SANDBOX_NETWORK_PORT:-13021}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:${SANDBOX_PORTAL_PORT:-13000}/ >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  core-sim:
+    profiles: ["simulator"]
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.bff
+    network_mode: "service:web"
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: test
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SIM_HOST: 127.0.0.1
+      SIM_PORT: "3201"
+      SIM_DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/coresim
+    depends_on:
+      web:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/simulator.js"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3201/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bff:
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.bff
+    network_mode: "service:web"
+    volumes:
+      - ./certs:/etc/rudra/certs:ro
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: ${DEPLOY_ENV:-test}
+      TEST_AUTH_ENABLED: ${TEST_AUTH_ENABLED:-true}
+      HOST: 127.0.0.1
+      PORT: "3001"
+      TRUST_PROXY: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORTAL_ORIGIN: http://localhost:${SANDBOX_PORTAL_PORT:-13000}
+      DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/bff
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SESSION_PEPPER: ${SESSION_PEPPER:?Run bash deploy/sandbox/init.sh first}
+      IDENTITY_PEPPER_V1: ${IDENTITY_PEPPER_V1:?Run bash deploy/sandbox/init.sh first}
+      DATA_KEY_V1: ${DATA_KEY_V1:?Run bash deploy/sandbox/init.sh first}
+      EMAIL_TRANSPORT: fake
+      CORE_BASE_URL: ${CORE_BASE_URL:-http://127.0.0.1:3201}
+      CORE_TLS_CA_FILE: ${CORE_TLS_CA_FILE:-}
+      CORE_TLS_CERT_FILE: ${CORE_TLS_CERT_FILE:-}
+      CORE_TLS_KEY_FILE: ${CORE_TLS_KEY_FILE:-}
+    depends_on:
+      web:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/server.js"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.bff
+    network_mode: "service:web"
+    volumes:
+      - ./certs:/etc/rudra/certs:ro
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: ${DEPLOY_ENV:-test}
+      TEST_AUTH_ENABLED: ${TEST_AUTH_ENABLED:-true}
+      HOST: 127.0.0.1
+      PORT: "3001"
+      WORKER_METRICS_PORT: "9401"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PORTAL_ORIGIN: http://localhost:${SANDBOX_PORTAL_PORT:-13000}
+      DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/bff
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SESSION_PEPPER: ${SESSION_PEPPER:?Run bash deploy/sandbox/init.sh first}
+      IDENTITY_PEPPER_V1: ${IDENTITY_PEPPER_V1:?Run bash deploy/sandbox/init.sh first}
+      DATA_KEY_V1: ${DATA_KEY_V1:?Run bash deploy/sandbox/init.sh first}
+      EMAIL_TRANSPORT: fake
+      CORE_BASE_URL: ${CORE_BASE_URL:-http://127.0.0.1:3201}
+      CORE_TLS_CA_FILE: ${CORE_TLS_CA_FILE:-}
+      CORE_TLS_CERT_FILE: ${CORE_TLS_CERT_FILE:-}
+      CORE_TLS_KEY_FILE: ${CORE_TLS_KEY_FILE:-}
+    depends_on:
+      web:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/worker.js"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:9401/metrics').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  admin-api:
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.admin-api
+    network_mode: "service:web"
+    volumes:
+      - ./certs:/etc/rudra/certs:ro
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: ${DEPLOY_ENV:-test}
+      ADMIN_HOST: 127.0.0.1
+      ADMIN_PORT: "3301"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ADMIN_WEB_ORIGIN: http://localhost:${SANDBOX_ADMIN_PORT:-13300}
+      KYC_WEB_ORIGIN: http://localhost:${SANDBOX_KYC_PORT:-13302}
+      DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/bff
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      ADMIN_SESSION_PEPPER: ${ADMIN_SESSION_PEPPER:?Run bash deploy/sandbox/init.sh first}
+      ADMIN_BOOTSTRAP_TOKEN: ${ADMIN_BOOTSTRAP_TOKEN:-}
+      IDENTITY_PEPPER_V1: ${IDENTITY_PEPPER_V1:?Run bash deploy/sandbox/init.sh first}
+      DATA_KEY_V1: ${DATA_KEY_V1:?Run bash deploy/sandbox/init.sh first}
+      CORE_BASE_URL: ${CORE_BASE_URL:-http://127.0.0.1:3201}
+      CORE_TLS_CA_FILE: ${CORE_TLS_CA_FILE:-}
+      CORE_TLS_CERT_FILE: ${CORE_TLS_CERT_FILE:-}
+      CORE_TLS_KEY_FILE: ${CORE_TLS_KEY_FILE:-}
+    depends_on:
+      web:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["node", "dist/server.js"]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3301/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  seed-bff:
+    profiles: ["simulator"]
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.bff
+    network_mode: "service:web"
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: test
+      TEST_AUTH_ENABLED: "true"
+      PORTAL_ORIGIN: http://localhost:${SANDBOX_PORTAL_PORT:-13000}
+      DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/bff
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SESSION_PEPPER: ${SESSION_PEPPER:?Run bash deploy/sandbox/init.sh first}
+      IDENTITY_PEPPER_V1: ${IDENTITY_PEPPER_V1:?Run bash deploy/sandbox/init.sh first}
+      DATA_KEY_V1: ${DATA_KEY_V1:?Run bash deploy/sandbox/init.sh first}
+      CORE_BASE_URL: http://127.0.0.1:3201
+      TEST_FIXTURE_PASSWORD: ${TEST_FIXTURE_PASSWORD:?Run bash deploy/sandbox/init.sh first}
+      TEST_FIXTURE_PIN: ${TEST_FIXTURE_PIN:?Run bash deploy/sandbox/init.sh first}
+      TEST_FIXTURE_TPIN: ${TEST_FIXTURE_TPIN:?Run bash deploy/sandbox/init.sh first}
+    depends_on:
+      core-sim:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        node dist/tools/test-agents.js
+        node --input-type=module -e '
+          import postgres from "postgres";
+          const sql = postgres(process.env.DATABASE_URL, { max: 1 });
+          try {
+            await sql`
+              INSERT INTO public.entitlements (agent_id, service_code, enabled)
+              SELECT agent_id, service, true
+              FROM public.test_agents, unnest(ARRAY['\''settlement'\'', '\''upi'\'', '\''pg'\'', '\''insurance'\'', '\''cms'\'']) AS service
+              WHERE fixture = '\''ready'\''
+              UNION ALL
+              SELECT agent_id, '\''network'\'', true
+              FROM public.test_agents
+              WHERE fixture IN ('\''ready'\'', '\''distributor'\'')
+              ON CONFLICT (agent_id, service_code) DO UPDATE SET enabled = EXCLUDED.enabled
+            `;
+          } finally {
+            await sql.end();
+          }
+        '
+    restart: "no"
+
+  seed-admin:
+    profiles: ["simulator"]
+    build:
+      context: ../..
+      dockerfile: deploy/sandbox/Dockerfile.admin-api
+    network_mode: "service:web"
+    environment:
+      NODE_ENV: production
+      DEPLOY_ENV: test
+      ADMIN_WEB_ORIGIN: http://localhost:${SANDBOX_ADMIN_PORT:-13300}
+      KYC_WEB_ORIGIN: http://localhost:${SANDBOX_KYC_PORT:-13302}
+      DATABASE_URL: postgres://bff:${POSTGRES_PASSWORD}@postgres:5432/bff
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      ADMIN_SESSION_PEPPER: ${ADMIN_SESSION_PEPPER:?Run bash deploy/sandbox/init.sh first}
+      IDENTITY_PEPPER_V1: ${IDENTITY_PEPPER_V1:?Run bash deploy/sandbox/init.sh first}
+      DATA_KEY_V1: ${DATA_KEY_V1:?Run bash deploy/sandbox/init.sh first}
+      ADMIN_FIXTURE_PASSWORD: ${ADMIN_FIXTURE_PASSWORD:?Run bash deploy/sandbox/init.sh first}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    command: ["node", "dist/tools/fixtures.js"]
+    restart: "no"
+
+volumes:
+  sandbox-postgres:
+  sandbox-redis:

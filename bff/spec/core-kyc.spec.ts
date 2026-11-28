@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { coreOperations } from "../src/core/contract/paths.js";
+import { coreErrorCodes } from "../src/core/contract/schemas.js";
 import {
   agentKycRecordSchema,
   agentKycSchema,
@@ -185,6 +186,43 @@ it("validates the KYC record and document file shapes", () => {
     "getAgentKycDocument",
     "getPartnerKycRecord",
     "getPartnerKycDocument",
-  ] as const)
+  ] as const) {
     expect(coreOperations[id]).toMatchObject({ method: "GET" });
+    expect(coreOperations[id].responses).toHaveProperty("404");
+  }
+  expect(coreErrorCodes).toContain("KYC_RECORD_NOT_FOUND");
+});
+
+it("surfaces 404 KYC_RECORD_NOT_FOUND from Core on agent and partner record reads", async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  for (let i = 0; i < 2; i++) {
+    fetcher.mockResolvedValueOnce(
+      Response.json(
+        {
+          type: "about:blank",
+          title: "Not Found",
+          status: 404,
+          code: "KYC_RECORD_NOT_FOUND",
+          detail: "KYC record not found",
+          requestId: "r",
+        },
+        { status: 404 },
+      ),
+    );
+  }
+  const core = createHttpCoreClient(testConfig(), { fetch: fetcher });
+  try {
+    await expect(core.getAgentKycRecord(agentId, { requestId: "r" })).rejects.toMatchObject({
+      status: 404,
+      code: "KYC_RECORD_NOT_FOUND",
+    });
+    await expect(
+      core.getPartnerKycRecord(agentId, sessionRef, { requestId: "r" }),
+    ).rejects.toMatchObject({
+      status: 404,
+      code: "KYC_RECORD_NOT_FOUND",
+    });
+  } finally {
+    await core.close();
+  }
 });

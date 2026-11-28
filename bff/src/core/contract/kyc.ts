@@ -18,6 +18,19 @@ export const kycStatusSchema = z.enum([
   "rekyc_due",
 ]);
 const reasonCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/);
+const kycReviewReasonCodes = [
+  "DOCUMENT_UNREADABLE",
+  "KYC_DOCUMENT_MISMATCH",
+  "DOCUMENT_EXPIRED",
+  "INFORMATION_MISMATCH",
+  "OTHER",
+] as const;
+export const kycReviewReasonCodeSchema = z.enum(kycReviewReasonCodes);
+export const correctionFieldSchema = z
+  .string()
+  .regex(/^[a-z][a-zA-Z0-9_]*\.[a-z][a-zA-Z0-9_]*$/)
+  .max(64)
+  .describe("Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc.");
 export const kycReasonSchema = z.object({
   code: reasonCodeSchema,
   message: z.string().max(200),
@@ -228,7 +241,8 @@ export const kycReviewDocumentSchema = kycDocumentSchema
   .omit({ status: true, reason: true })
   .extend({
     status: reviewStatusSchema,
-    reasonCode: reasonCodeSchema.nullable(),
+    reasonCode: kycReviewReasonCodeSchema.nullable(),
+    field: correctionFieldSchema.nullable().optional(),
   });
 const reviewWriteFields = {
   clientRef: z.uuid(),
@@ -248,14 +262,16 @@ const reviewDocumentDecisionSchema = z.discriminatedUnion("outcome", [
   z.strictObject({
     documentId: kycDocumentIdSchema,
     outcome: z.literal("rejected"),
-    reasonCode: reasonCodeSchema,
+    reasonCode: kycReviewReasonCodeSchema,
+    field: correctionFieldSchema.optional(),
   }),
 ]);
 export const decideKycReviewSchema = z
   .strictObject({
     ...reviewWriteFields,
     outcome: reviewOutcomeSchema,
-    reasonCode: reasonCodeSchema.optional(),
+    reasonCode: kycReviewReasonCodeSchema.optional(),
+    field: correctionFieldSchema.optional(),
     remark: z.string().trim().min(1).max(500),
     documents: z.array(reviewDocumentDecisionSchema).max(30),
   })
@@ -284,14 +300,15 @@ export const decideKycReviewSchema = z
 
 export const kycReviewDecisionSchema = z.object({
   outcome: reviewOutcomeSchema,
-  reasonCode: reasonCodeSchema.nullable(),
+  reasonCode: kycReviewReasonCodeSchema.nullable(),
+  field: correctionFieldSchema.nullable().optional(),
   remark: z.string().min(1).max(500),
   actorRef: actorRefSchema,
   decidedAt: date,
   version: versionSchema,
   documents: z.array(reviewDocumentDecisionSchema).max(30),
 });
-export const kycProfileFieldsSchema = z.strictObject({
+const kycProfileFieldsSchema = z.strictObject({
   name: z.string().trim().min(1).max(100).optional(),
   email: z.email().max(254).optional(),
   dob: z.iso.date().describe("Date of birth, at least 18 years before submission (UTC)").optional(),
@@ -336,7 +353,7 @@ export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
   correction: profileCorrectionMetadata.optional(),
 });
 export const kycReviewReasonsSchema = z.object({
-  items: z.array(z.object({ code: reasonCodeSchema, label: z.string().min(1).max(200) })),
+  items: z.array(z.object({ code: kycReviewReasonCodeSchema, label: z.string().min(1).max(200) })),
 });
 
 export type KycReviewsQuery = z.output<typeof kycReviewsQuerySchema>;

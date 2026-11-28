@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.23`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.25`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -26,7 +26,7 @@ Amounts are integer paise, currency is INR, and timestamps are ISO 8601 UTC with
 Core IDs are opaque strings of at most 64 characters; `clientRef` and `agentId` are UUIDs.
 The BFF generates `clientRef`. Pagination cursors are opaque strings up to 200 characters.
 Statement pages default to 50 entries, maximum 100; the `from`/`to` window is at most
-`statementMaxDays` (93 days). Change pages default to 100, maximum 500.
+93 days. Change pages default to 100, maximum 500.
 The create amount must be positive and no greater than 100,000,000 paise, with two
 exceptions. AePS balance and mini statement use zero. A settlement payout can exceed
 the cap by up to the fee and GST from its quote. Service and agent limits are separate
@@ -433,7 +433,7 @@ The feed contains every transaction state change in Core commit order, oldest fi
 Items contain the latest state of each changed transaction, so one transaction can appear
 more than once. The cursor is opaque; pass `nextCursor` as `after` on the next call,
 including after an empty page. Deliver at least once; consumers must handle duplicates.
-Retain history for at least `changesRetentionDays` (7 days). One BFF consumer reads the
+Retain history for at least 7 days. One BFF consumer reads the
 feed every few seconds, with a default five-second interval, and stores its cursor.
 Reversals reach the BFF through this feed.
 
@@ -502,6 +502,7 @@ Errors use RFC 9457 `application/problem+json` with `type`, `title`, integer `st
 | `KYC_BIOMETRIC_MISMATCH`    | 422         | The fingerprint did not match or its quality was too low.                     |
 | `KYC_DEVICE_NOT_REGISTERED` | 422         | The biometric device is not registered with the identity provider.            |
 | `KYC_PARTNER_NOT_ALLOWED`   | 403         | The agent does not manage partner KYC.                                        |
+| `KYC_RECORD_NOT_FOUND`      | 404         | No KYC record exists for this agent or partner.                               |
 | `NOT_FOUND`                 | 404         | Resource or route is unknown.                                                 |
 | `IDEMPOTENCY_CONFLICT`      | 409         | A key was reused with a different body.                                       |
 | `ALREADY_DECIDED`           | 409         | The credit request has a terminal outcome incompatible with this decision.    |
@@ -803,7 +804,9 @@ A document is returned as JSON with the file in `contentBase64`, plus `contentTy
 JSON-only, as for the IIBF certificate. The BFF checks the content type and the file
 signature, then serves the bytes with `Content-Disposition: inline`, `Cache-Control:
 no-store` and `X-Content-Type-Options: nosniff`; it never logs bytes, values or filenames.
-`documentId` is opaque (`[A-Za-z0-9_-]`, 8 to 64 characters). Unknown IDs are `404
+`documentId` is opaque (`[A-Za-z0-9_-]`, 8 to 64 characters). Unknown records are `404
+KYC_RECORD_NOT_FOUND` (draft.24; the local simulator still synthesizes records for any agent
+ID to support fixtures and e2e tests); unknown document IDs are `404
 KYC_DOCUMENT_NOT_FOUND`; a partner the agent does not manage is `403
 KYC_PARTNER_NOT_ALLOWED`. The simulator generates five documents per agent (PDF and PNG,
 one of them rejected, one of a type the UI has never seen, `shop_photo_night`), from the
@@ -858,8 +861,11 @@ Deciding returns the updated summary.
 
 The officer supplies a case outcome, one decision for each exact document ID, and a
 final `remark` of 1–500 characters after trimming. Approval requires every document
-approved. Each rejected document requires a catalogue `reasonCode`. Case rejection
-requires a case reason or at least one rejected document with a reason. Approved
+approved. Each rejected document requires a catalogue `reasonCode` (from the closed
+`GET /v1/kyc/reasons` enum: `DOCUMENT_UNREADABLE`, `KYC_DOCUMENT_MISMATCH`,
+`DOCUMENT_EXPIRED`, `INFORMATION_MISMATCH`, or `OTHER` with the remark) and may
+include an optional `field` key (e.g. `personal.dob`, `bank.ifsc`). Case rejection
+requires a case reason (and optional `field`) or at least one rejected document with a reason. Approved
 documents must have unique types, including in a rejected case. Invalid decisions or
 unknown reason codes return `422 VALIDATION_ERROR`. Missing reviews and file references
 return `404 KYC_REVIEW_NOT_FOUND` and `404 KYC_DOCUMENT_NOT_FOUND` respectively.
@@ -952,7 +958,7 @@ Paths in the table are relative to `/v1/onboarding`. In application-scoped paths
 | `POST /applications/{id}/submit`                 | Validate the application and create a pending KYC review atomically.             |
 
 Writes return the application at the committed version. Creation returns HTTP 201
-at version 1. All writes carry `X-Request-ID` and an `Idempotency-Key` UUID equal
+at version 1, and an identical replay returns HTTP 200 (draft.24). All writes carry `X-Request-ID` and an `Idempotency-Key` UUID equal
 to `clientRef`. The key is scoped across onboarding writes. The same operation,
 path and body replay the saved response. Changing any of those returns
 `409 IDEMPOTENCY_CONFLICT`. A committed invalid OTP guess also replays with the
@@ -1015,7 +1021,10 @@ registered evidence. Core returns `status: submitted`, `reviewId` and
 `reviewStatus: pending`. Subsequent reads follow the review's final outcome.
 
 A re-KYC create request includes `sourceReviewId` and at least one unique section
-or document target with a reason from the draft.19 catalogue. Submit creates a
+or document target with a reason from the draft.19/draft.25 closed catalogue (`OTHER`
+may carry a free `remark`) and an optional `field` key (e.g. `personal.dob`, `bank.ifsc`).
+Each application document also exposes `reviewStatus` (`uploaded`, `accepted`, or
+`rejected`) and, when rejected, `reasonCode`. Submit creates a
 new review on the same `agentId`. The prior review remains final. Only listed
 sections and documents are editable, and each listed correction must be complete.
 Draft `1.0.0-draft.23` requires Core to carry forward a signed agreement from the
@@ -1515,3 +1524,12 @@ A balance below the total fails with `INSUFFICIENT_BALANCE`.
 96. Re-KYC agreements: which Core records identify reusable agreements for imported
     or staff-created reviews, and how does Core link the original consent metadata
     and exclude rejected or superseded versions?
+97. Sandbox test hooks: would Core consider an optional sandbox-only test-hook
+    convention (for example `/v1/sandbox/...` mirroring our `/_sim/*` controls,
+    disabled outside sandbox) so conformance and integration suites can trigger
+    non-`/v1` state transitions without manual intervention? Four flows lack a
+    public `/v1` trigger:
+    - Hosted browser flows (`createPgSession`, `startOnboardingWallet`, `startOnboardingEsign`): completing, failing, or cancelling a pending `redirectUrl` attempt.
+    - UPI customer payment triggers: settling, failing, expiring, or late-paying a pending `createUpiCollection` QR.
+    - Sub-agent activation & distributor setup: promoting an agent to distributor/manager and activating a `pending` `createSubAgent` record.
+    - Device fulfilment transitions: advancing a `createDeviceBooking` order through `dispatched`, `delivered`, `cancelled`, and `refunded`.

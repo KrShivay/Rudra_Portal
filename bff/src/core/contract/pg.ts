@@ -11,8 +11,8 @@ const amount = paise.positive();
 const timestamp = z.iso.datetime();
 export const pgIdSchema = z.object({ id: z.uuid() });
 export const corePgIdSchema = agentParamsSchema.extend(pgIdSchema.shape);
-export const pgMethodSchema = z.enum(["card", "net_banking"]);
-export const pgCardTypeSchema = z.enum(["debit", "credit"]);
+const pgMethodSchema = z.enum(["card", "net_banking"]);
+const pgCardTypeSchema = z.enum(["debit", "credit"]);
 export const pgBinRequestSchema = z.strictObject({ bin: z.string().regex(/^\d{6,8}$/) });
 export const pgCardSchema = z.object({
   type: pgCardTypeSchema,
@@ -74,7 +74,7 @@ export const createPgSessionSchema = z.discriminatedUnion("method", [
   pgPaymentRequestSchema.options[0].extend(coreSessionFields),
   pgPaymentRequestSchema.options[1].extend(coreSessionFields),
 ]);
-export const pgStatusSchema = z.enum(["pending", "success", "failed", "expired"]);
+const pgStatusSchema = z.enum(["pending", "success", "failed", "expired"]);
 export const pgPaymentSchema = pgQuoteSchema.extend({
   id: z.uuid(),
   status: pgStatusSchema,
@@ -123,7 +123,5 @@ export const pgAccountStatusSchema = z.strictObject({ status: z.enum(["active", 
 
 export type CreatePgSession = z.infer<typeof createPgSessionSchema>;
 export type PgQuoteRequest = z.infer<typeof pgQuoteRequestSchema>;
-export type PgPayment = z.infer<typeof pgPaymentSchema>;
-export type PgAccount = z.infer<typeof pgAccountSchema>;
 export type PgAddAccount = z.infer<typeof pgAddAccountSchema>;
 export type PgHistoryQuery = z.output<typeof pgHistoryQuerySchema>;

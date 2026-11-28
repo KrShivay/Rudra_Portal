@@ -118,14 +118,44 @@ describe("Core onboarding contract", () => {
     ).toBe(false);
   });
 
-  it("forwards request and idempotency headers and reads the parsed creation response", async () => {
+  it("forwards request and idempotency headers and reads 201 and 200 creation responses", async () => {
     const draft = onboardingApplicationSchema.parse(newApplication(applicant).app);
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(draft, { status: 201 }));
+    const rekycBody = {
+      clientRef: randomUUID(),
+      sourceReviewId: "kr_example",
+      corrections: [
+        {
+          kind: "section" as const,
+          key: "declarations" as const,
+          reasonCode: "INFORMATION_MISMATCH" as const,
+        },
+      ],
+    };
+    const rekycDraft = {
+      ...draft,
+      sourceReviewId: rekycBody.sourceReviewId,
+      corrections: rekycBody.corrections,
+    };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(draft, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(draft, { status: 200 }))
+      .mockResolvedValueOnce(Response.json(rekycDraft, { status: 201 }))
+      .mockResolvedValueOnce(Response.json(rekycDraft, { status: 200 }));
     const core = createHttpCoreClient(testConfig(), { fetch: fetcher });
     try {
       await expect(
         core.createOnboardingApplication(applicant, { requestId: "onboarding-create" }),
       ).resolves.toEqual(draft);
+      await expect(
+        core.createOnboardingApplication(applicant, { requestId: "onboarding-replay" }),
+      ).resolves.toEqual(draft);
+      await expect(
+        core.createRekycApplication(rekycBody, { requestId: "rekyc-create" }),
+      ).resolves.toEqual(rekycDraft);
+      await expect(
+        core.createRekycApplication(rekycBody, { requestId: "rekyc-replay" }),
+      ).resolves.toEqual(rekycDraft);
       const [url, init] = fetcher.mock.calls[0]!;
       expect(new URL(String(url)).pathname).toBe("/v1/onboarding/applications");
       expect(init).toMatchObject({

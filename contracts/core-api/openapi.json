@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Core API",
-    "version": "1.0.0-draft.23"
+    "version": "1.0.0-draft.25"
   },
   "paths": {
     "/v1/agents/{agentId}/network/members/search": {
@@ -5200,6 +5200,16 @@
               }
             }
           },
+          "404": {
+            "description": "Problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Problem response",
             "content": {
@@ -5382,6 +5392,16 @@
             }
           },
           "403": {
+            "description": "Problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
             "description": "Problem response",
             "content": {
               "application/problem+json": {
@@ -10021,8 +10041,8 @@
     "/v1/onboarding/applications": {
       "post": {
         "operationId": "createOnboardingApplication",
-        "summary": "Create an onboarding application",
-        "description": "Create an onboarding application",
+        "summary": "Create an onboarding application (201 new, 200 idempotent replay)",
+        "description": "Create an onboarding application (201 new, 200 idempotent replay)",
         "parameters": [
           {
             "name": "X-Request-ID",
@@ -10062,6 +10082,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingApplication"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Successful response",
             "content": {
@@ -10117,8 +10147,8 @@
     "/v1/onboarding/applications/rekyc": {
       "post": {
         "operationId": "createRekycApplication",
-        "summary": "Create a correction application from a final KYC review",
-        "description": "Create a correction application from a final KYC review",
+        "summary": "Create a correction application from a final KYC review (201 new, 200 idempotent replay)",
+        "description": "Create a correction application from a final KYC review (201 new, 200 idempotent replay)",
         "parameters": [
           {
             "name": "X-Request-ID",
@@ -10158,6 +10188,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingApplication"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Successful response",
             "content": {
@@ -15404,7 +15444,19 @@
           },
           "reasonCode": {
             "type": "string",
-            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+            "enum": [
+              "DOCUMENT_UNREADABLE",
+              "KYC_DOCUMENT_MISMATCH",
+              "DOCUMENT_EXPIRED",
+              "INFORMATION_MISMATCH",
+              "OTHER"
+            ]
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+            "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
           },
           "remark": {
             "type": "string",
@@ -15447,7 +15499,19 @@
                     },
                     "reasonCode": {
                       "type": "string",
-                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                      "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
                     }
                   },
                   "required": [
@@ -15855,7 +15919,26 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                "enum": [
+                  "DOCUMENT_UNREADABLE",
+                  "KYC_DOCUMENT_MISMATCH",
+                  "DOCUMENT_EXPIRED",
+                  "INFORMATION_MISMATCH",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
               },
               {
                 "type": "null"
@@ -15891,7 +15974,26 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                "enum": [
+                  "DOCUMENT_UNREADABLE",
+                  "KYC_DOCUMENT_MISMATCH",
+                  "DOCUMENT_EXPIRED",
+                  "INFORMATION_MISMATCH",
+                  "OTHER"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
               },
               {
                 "type": "null"
@@ -15953,7 +16055,19 @@
                     },
                     "reasonCode": {
                       "type": "string",
-                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                      "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
                     }
                   },
                   "required": [
@@ -15990,7 +16104,13 @@
               "properties": {
                 "code": {
                   "type": "string",
-                  "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                  "enum": [
+                    "DOCUMENT_UNREADABLE",
+                    "KYC_DOCUMENT_MISMATCH",
+                    "DOCUMENT_EXPIRED",
+                    "INFORMATION_MISMATCH",
+                    "OTHER"
+                  ]
                 },
                 "label": {
                   "type": "string",
@@ -22636,6 +22756,7 @@
               "KYC_BIOMETRIC_MISMATCH",
               "KYC_DEVICE_NOT_REGISTERED",
               "KYC_PARTNER_NOT_ALLOWED",
+              "KYC_RECORD_NOT_FOUND",
               "KYC_DOCUMENT_NOT_FOUND",
               "KYC_REVIEW_NOT_FOUND",
               "KYC_REVIEW_CLOSED",
@@ -23044,9 +23165,26 @@
                         "bank"
                       ]
                     },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                      "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
+                    },
                     "reasonCode": {
                       "type": "string",
-                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    "remark": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
                     }
                   },
                   "required": [
@@ -23076,9 +23214,26 @@
                         "signed_agreement"
                       ]
                     },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                      "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
+                    },
                     "reasonCode": {
                       "type": "string",
-                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    "remark": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
                     }
                   },
                   "required": [
@@ -23305,6 +23460,32 @@
                 "sha256": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
+                },
+                "reviewStatus": {
+                  "default": "uploaded",
+                  "type": "string",
+                  "enum": [
+                    "uploaded",
+                    "accepted",
+                    "rejected"
+                  ]
+                },
+                "reasonCode": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -23314,7 +23495,8 @@
                 "sizeBytes",
                 "uploadedAt",
                 "type",
-                "sha256"
+                "sha256",
+                "reviewStatus"
               ],
               "additionalProperties": false
             }
@@ -24047,9 +24229,26 @@
                         "bank"
                       ]
                     },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                      "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
+                    },
                     "reasonCode": {
                       "type": "string",
-                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    "remark": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
                     }
                   },
                   "required": [
@@ -24079,9 +24278,26 @@
                         "signed_agreement"
                       ]
                     },
+                    "field": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-zA-Z0-9_]*\\.[a-z][a-zA-Z0-9_]*$",
+                      "description": "Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc."
+                    },
                     "reasonCode": {
                       "type": "string",
-                      "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                      "enum": [
+                        "DOCUMENT_UNREADABLE",
+                        "KYC_DOCUMENT_MISMATCH",
+                        "DOCUMENT_EXPIRED",
+                        "INFORMATION_MISMATCH",
+                        "OTHER"
+                      ]
+                    },
+                    "remark": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
                     }
                   },
                   "required": [
@@ -24237,6 +24453,32 @@
                   "sha256": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "reviewStatus": {
+                    "default": "uploaded",
+                    "type": "string",
+                    "enum": [
+                      "uploaded",
+                      "accepted",
+                      "rejected"
+                    ]
+                  },
+                  "reasonCode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "DOCUMENT_UNREADABLE",
+                          "KYC_DOCUMENT_MISMATCH",
+                          "DOCUMENT_EXPIRED",
+                          "INFORMATION_MISMATCH",
+                          "OTHER"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "required": [
@@ -24246,7 +24488,8 @@
                   "sizeBytes",
                   "uploadedAt",
                   "type",
-                  "sha256"
+                  "sha256",
+                  "reviewStatus"
                 ],
                 "additionalProperties": false
               }

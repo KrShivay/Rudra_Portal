@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { INLINE_API_ERROR_CODES, isInlineApiError } from "../src/errors";
+import { INLINE_API_ERROR_CODES, isInlineApiError, isUnresolvedMoneyError } from "../src/errors";
 
 it.each(INLINE_API_ERROR_CODES.filter((code) => code !== "VALIDATION_ERROR"))(
   "keeps field-bound 422 %s inline",
@@ -50,4 +50,27 @@ it.each([
   [false, undefined],
 ])("returns %s for %j", (inline, error) => {
   expect(isInlineApiError(error)).toBe(inline);
+});
+
+it.each([
+  [true, { status: "FETCH_ERROR" }],
+  [true, { status: "TIMEOUT_ERROR" }],
+  [true, new Error("Network failure")],
+  [true, { status: "PARSING_ERROR", originalStatus: 502 }],
+  [true, { status: 500 }],
+  [true, { status: 504, data: { detail: "Gateway timeout" } }],
+  [false, { status: 503 }],
+  [false, { status: "PARSING_ERROR", originalStatus: 503 }],
+  [false, { status: 409, data: { code: "REQUEST_IN_PROGRESS" } }],
+  [false, { status: 500, data: { code: "REQUEST_IN_PROGRESS" } }],
+  [false, { status: 423, data: { code: "TPIN_LOCKED" } }],
+  [false, { status: 429, data: { code: "MONEY_COOLDOWN" } }],
+  [false, { status: 422, data: { code: "TPIN_INVALID" } }],
+  [false, { status: 429 }],
+  [false, { status: 422, data: { code: "ACCOUNT_REJECTED" } }],
+  [false, { status: "PARSING_ERROR", originalStatus: 401 }],
+  [false, undefined],
+  [false, null],
+])("isUnresolvedMoneyError returns %s for %j", (unresolved, error) => {
+  expect(isUnresolvedMoneyError(error)).toBe(unresolved);
 });

@@ -46,7 +46,7 @@ function summary({
     reasonCodes: [
       ...new Set(
         [decisionHistory.at(-1)?.reasonCode, ...documents.map((file) => file.reasonCode)].filter(
-          (code): code is string => !!code,
+          (code): code is NonNullable<typeof code> => !!code,
         ),
       ),
     ],
@@ -133,7 +133,48 @@ export function createMocks(origin: string) {
         if (!isOfficer()) return deny();
         const params = new URL(request.url).searchParams;
         const reference = params.get("reference");
+        const agentMobile = params.get("agentMobile");
         const actionable = params.get("actionable") !== "false";
+        const sort = params.get("sort") ?? "submitted_desc";
+        const direction = sort.endsWith("_asc") ? 1 : -1;
+        const items = cases
+          .filter(
+            (item) =>
+              canRead(item) &&
+              (!actionable || isOpen(item.status)) &&
+              (!reference || item.reviewId.startsWith(reference)) &&
+              (!agentMobile || item.agentMobile === agentMobile),
+          )
+          .sort(
+            (left, right) =>
+              direction *
+              ((sort.startsWith("status_") ? left.status.localeCompare(right.status) : 0) ||
+                left.submittedAt.localeCompare(right.submittedAt) ||
+                left.reviewId.localeCompare(right.reviewId)),
+          )
+          .map(summary);
+        const result = page(
+          items,
+          params.get("cursor") ?? undefined,
+          Number(params.get("limit") ?? "25"),
+        );
+        const matchedElsewhere =
+          !items.length &&
+          reference &&
+          !agentMobile &&
+          cases.some(
+            (item) => item.reviewId === reference && item.officer && item.officer.id !== staff?.id,
+          );
+        return HttpResponse.json({
+          ...result,
+          ...(matchedElsewhere ? { assignedElsewhere: true } : {}),
+        });
+      }),
+      http.get(path("/open"), ({ request }) => {
+        if (!isManager()) return deny();
+        const params = new URL(request.url).searchParams;
+        const officerId = params.get("officerId");
+        const unassigned = params.get("unassigned") === "true";
         const sort = params.get("sort") ?? "submitted_desc";
         const direction = sort.endsWith("_asc") ? 1 : -1;
         return HttpResponse.json(
@@ -141,9 +182,8 @@ export function createMocks(origin: string) {
             cases
               .filter(
                 (item) =>
-                  canRead(item) &&
-                  (!actionable || isOpen(item.status)) &&
-                  (!reference || item.reviewId.startsWith(reference)),
+                  isOpen(item.status) &&
+                  (unassigned ? !item.officer : !officerId || item.officer?.id === officerId),
               )
               .sort(
                 (left, right) =>

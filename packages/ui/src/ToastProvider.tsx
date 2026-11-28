@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useState, type PropsWithChildren } from "react";
-import { Alert, Box, Snackbar, type AlertColor } from "@mui/material";
+import { Alert, Box, Snackbar, Typography, type AlertColor } from "@mui/material";
 import { visuallyHidden } from "@mui/utils";
 
-type Notification = { message: string; severity?: AlertColor };
+type Notification = { message: string; severity?: AlertColor; reference?: string };
 const ToastContext = createContext<((toast: Notification) => void) | null>(null);
 
 export function ToastProvider({ children }: PropsWithChildren) {
@@ -10,6 +10,7 @@ export function ToastProvider({ children }: PropsWithChildren) {
   const current = queue[0];
 
   const notify = useCallback((toast: Notification) => {
+    // Same message collapses even with a different request Ref (one toast per failure burst).
     setQueue((items) => (items.at(-1)?.message === toast.message ? items : [...items, toast]));
   }, []);
 
@@ -48,6 +49,22 @@ export function ToastProvider({ children }: PropsWithChildren) {
             onClose={dismiss}
           >
             {current.message}
+            {current.reference && (
+              <Typography
+                variant="caption"
+                component="div"
+                sx={(theme) => ({
+                  mt: 0.25,
+                  userSelect: "text",
+                  color:
+                    theme.palette.mode === "dark"
+                      ? "var(--rd-fx-background)"
+                      : "var(--rd-neutral-0-a900)",
+                })}
+              >
+                Ref: {current.reference}
+              </Typography>
+            )}
           </Alert>
         </Snackbar>
       )}

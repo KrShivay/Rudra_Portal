@@ -26,6 +26,13 @@ test("token generator reproduces portal outputs", () => {
         name,
       );
     }
+    const fintechCss = readFileSync(join(root, "packages/tokens/fintech.css"), "utf8");
+    assert.match(fintechCss, /--rd-fx-type-page-title:\s*1\.5rem;/);
+    assert.match(fintechCss, /--rd-fx-type-body:\s*0\.875rem;/);
+    assert.match(fintechCss, /--rd-fx-type-small:\s*0\.8125rem;/);
+    const indexTs = readFileSync(join(root, "packages/tokens/src/index.ts"), "utf8");
+    assert.match(indexTs, /sm:\s*"0\.875rem"/);
+    assert.match(indexTs, /"2xl":\s*"1\.5rem"/);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

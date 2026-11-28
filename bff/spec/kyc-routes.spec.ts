@@ -307,6 +307,19 @@ describe("KYC routes", () => {
       new CoreProblemError(403, "KYC_PARTNER_NOT_ALLOWED"),
     );
     expect((await app.inject(`/v1/kyc/partners/${partnerId}/record`)).statusCode).toBe(403);
+    allowed.core.getPartnerKycRecord.mockRejectedValueOnce(
+      new CoreProblemError(404, "KYC_RECORD_NOT_FOUND"),
+    );
+    const missingPartner = await app.inject(`/v1/kyc/partners/${partnerId}/record`);
+    expect([missingPartner.statusCode, missingPartner.json().code]).toEqual([
+      404,
+      "KYC_RECORD_NOT_FOUND",
+    ]);
+    allowed.core.getAgentKycRecord.mockRejectedValueOnce(
+      new CoreProblemError(404, "KYC_RECORD_NOT_FOUND"),
+    );
+    const missingOwn = await app.inject("/v1/kyc/record");
+    expect([missingOwn.statusCode, missingOwn.json().code]).toEqual([404, "KYC_RECORD_NOT_FOUND"]);
     expect((await app.inject("/v1/kyc/partners/not-a-uuid/record")).statusCode).toBe(422);
   });
 });

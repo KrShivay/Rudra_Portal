@@ -9,7 +9,7 @@ import type {
 type Collection = GetUpiCollectionApiResponse;
 type Created = { collection: Collection; payAt: number | null; lateAt: number | null };
 
-export const upiMockLimits: GetUpiLimitsApiResponse = {
+const upiMockLimits: GetUpiLimitsApiResponse = {
   minAmount: 10_000,
   maxAmount: 500_000,
   step: 10_000,
@@ -21,7 +21,7 @@ export const upiMockLimits: GetUpiLimitsApiResponse = {
 const feeOf = (amount: number) => Math.round((amount * 5) / 1000);
 const commissionOf = (amount: number) => Math.round((amount * 3) / 1000);
 
-export const upiMockQuote = (amount: number): QuoteUpiApiResponse => ({
+const upiMockQuote = (amount: number): QuoteUpiApiResponse => ({
   amount,
   fee: feeOf(amount),
   payable: amount + feeOf(amount),
@@ -80,6 +80,7 @@ export function upiHandlers(
   url: (path: string) => string,
   authorize: () => Response | null,
   problem: (status: number, error: string) => Response,
+  seededDetail?: (id: string) => Collection | undefined,
 ) {
   const collections: Created[] = [];
   const keys = new Map<string, Created>();
@@ -179,7 +180,8 @@ export function upiHandlers(
       const denied = authorize();
       if (denied) return denied;
       const found = find(params.id);
-      return found ? HttpResponse.json(current(found)) : problem(404, "UPI_COLLECTION_NOT_FOUND");
+      const item = found ? current(found) : seededDetail?.(String(params.id));
+      return item ? HttpResponse.json(item) : problem(404, "UPI_COLLECTION_NOT_FOUND");
     }),
     http.post(url("/upi/collections/:id/cancel"), ({ params }) => {
       const denied = authorize();

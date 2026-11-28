@@ -12,7 +12,7 @@ import {
   type QuoteLicPremiumApiResponse,
 } from "@rd/api-client";
 import { istToday, ServicePageLayout } from "@rd/history";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
 
 import {
   Alert,
@@ -60,6 +60,7 @@ export function LicPremium() {
   const [tpin, setTpin] = useState("");
   const [tpinError, setTpinError] = useState(false);
   const [error, setError] = useState("");
+  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [payment, setPayment] = useState<Payment>();
   const attempt = useRef<string>();
   const [fetchPolicy, fetching] = useFetchLicPolicyMutation();
@@ -75,6 +76,7 @@ export function LicPremium() {
       const found = await fetchPolicy({ body: { ...values, email: values.email.trim() } }).unwrap();
       setPolicy(found);
       setQuote(undefined);
+      setUnknownSubmission(false);
       attempt.current = undefined;
       return true;
     } catch (failure) {
@@ -91,6 +93,7 @@ export function LicPremium() {
       const fresh = await getQuote({ body: { fetchRef: policy.fetchRef } }).unwrap();
       if (quote?.total !== fresh.total) attempt.current = undefined;
       setQuote(fresh);
+      setUnknownSubmission(false);
       return true;
     } catch (failure) {
       setError(describeApiError(failure).message);
@@ -117,9 +120,16 @@ export function LicPremium() {
       setValidated(false);
       setPolicy(undefined);
       setQuote(undefined);
+      setUnknownSubmission(false);
       attempt.current = undefined;
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const code = (failure as { data?: { code?: string } } | undefined)?.data?.code;
+      if (isUnresolvedMoneyError(failure)) {
+        setUnknownSubmission(true);
+      } else {
+        if (code !== "TPIN_INVALID") setUnknownSubmission(false);
+        setError(describeApiError(failure).message);
+      }
     } finally {
       paying.reset();
     }
@@ -155,7 +165,7 @@ export function LicPremium() {
         rules={[
           ["Payment source", "Agent wallet"],
           ["Confirmation", "Your six-digit TPIN"],
-          ["Receipt", "Available in Today and Reports after payment succeeds"],
+          ["Receipt", "Available in Today and All reports after payment succeeds"],
         ]}
         form={
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
@@ -175,6 +185,7 @@ export function LicPremium() {
                     }
                     onChange={() => {
                       setError("");
+                      setUnknownSubmission(false);
                       setTpin("");
                       setTpinError(false);
                       setStep(0);
@@ -185,6 +196,7 @@ export function LicPremium() {
               }
               onStepChange={(next) => {
                 setError("");
+                setUnknownSubmission(false);
                 setTpin("");
                 setTpinError(false);
                 setStep(next);
@@ -280,6 +292,21 @@ export function LicPremium() {
                 },
               ]}
             />
+            {unknownSubmission && (
+              <Alert
+                severity="warning"
+                sx={{ mt: 2 }}
+                action={
+                  <Button component={Link} to="/insurance?tab=today" size="small">
+                    Check Today
+                  </Button>
+                }
+              >
+                The premium payment status is unknown and no payment ID was returned. Do not pay
+                again — check Today or Reports before trying again, or retry the same payment with a
+                fresh TPIN.
+              </Alert>
+            )}
             {error && (
               <Alert
                 severity="error"

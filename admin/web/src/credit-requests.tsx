@@ -25,7 +25,7 @@ import {
   type GetV1CreditRequestsByIdApiResponse as CreditRequest,
   type PostV1CreditRequestsByIdDecisionApiArg,
 } from "./api/generated-api";
-import { ActionDialog, field, QueryError } from "./forms";
+import { ActionDialog, field, formatIstDateTime, QueryError } from "./forms";
 import { messages as m } from "./messages";
 import { useAdminDispatch } from "./store";
 import { SlipPreview } from "./credit-slip";
@@ -36,13 +36,8 @@ type Reason = Extract<Decision, { decision: "reject" }>["reasonCode"];
 const reasons = Object.keys(m.rejectionReasons) as Reason[];
 const istOffset = 330 * 60_000;
 const dayMs = 86_400_000;
-const istDateTime = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Kolkata",
-});
 const money = (paise: number) => formatInr(paise / 100);
-const dateTime = (value: string) => istDateTime.format(new Date(value));
+const dateTime = formatIstDateTime;
 const decisionButtonSx = { minHeight: 40, borderRadius: "var(--rd-fx-radius-pill)" };
 
 function defaultFilters(): Filters {

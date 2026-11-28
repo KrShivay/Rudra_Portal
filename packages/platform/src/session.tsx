@@ -35,6 +35,27 @@ type Actions = {
 const SessionContext = createContext<Session>({ status: "anonymous" });
 const ActionsContext = createContext<Actions | null>(null);
 const UnauthorizedContext = createContext<{ current: () => boolean } | null>(null);
+const activeSessionKey = "rd:active-session";
+
+function hadActiveSession() {
+  try {
+    return (
+      typeof sessionStorage !== "undefined" && sessionStorage.getItem(activeSessionKey) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setActiveSessionFlag(active: boolean) {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    if (active) sessionStorage.setItem(activeSessionKey, "1");
+    else sessionStorage.removeItem(activeSessionKey);
+  } catch {
+    // Storage may be unavailable in restricted contexts.
+  }
+}
 
 export function ApiStoreProvider({ children }: PropsWithChildren) {
   const { apiUrl } = useAppConfig();
@@ -61,6 +82,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const noticeRef = useRef<SessionNotice | undefined>(undefined);
   const update = useCallback((next: Session) => {
     if (next.status !== "loading") lastStatus.current = next.status;
+    if (next.status === "active") setActiveSessionFlag(true);
+    else if (next.status === "anonymous") setActiveSessionFlag(false);
     setSession(next);
   }, []);
   useEffect(() => {
@@ -87,6 +110,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const refresh = useCallback(
     async (notice?: SessionNotice, options?: { background?: boolean }) => {
       noticeRef.current = notice;
+      if (notice === "logged_out") setActiveSessionFlag(false);
       const token = ++generation.current;
       // Keep the current route mounted while refreshing after a successful credential change.
       if (!options?.background) update({ status: "loading" });
@@ -129,12 +153,19 @@ export function SessionProvider({ children }: PropsWithChildren) {
           return;
         }
       }
-      update(notice ? { status: "anonymous", notice } : { status: "anonymous" });
+      const errorStatus =
+        error && typeof error === "object" && "status" in error ? error.status : undefined;
+      const resolvedNotice =
+        notice ?? (errorStatus === 401 && hadActiveSession() ? "expired" : undefined);
+      update(
+        resolvedNotice ? { status: "anonymous", notice: resolvedNotice } : { status: "anonymous" },
+      );
     },
     [store, update],
   );
   const logout = useCallback(async () => {
     ++generation.current;
+    setActiveSessionFlag(false);
     try {
       await store.dispatch(api.endpoints.logout.initiate({ body: null })).unwrap();
     } finally {

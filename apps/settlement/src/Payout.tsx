@@ -10,6 +10,7 @@ import {
 import { InvoiceDialog, ServicePageLayout, type ServicePageLayoutProps } from "@rd/history";
 import {
   Amount,
+  BankMark,
   Box,
   Button,
   EmptyState,
@@ -27,7 +28,7 @@ import {
   Typography,
 } from "@rd/ui";
 import { PaymentResult, useSettlementPayment } from "./Payment";
-import { RefreshQuote } from "./QuoteSummary";
+import { quoteExpiryLabel, RefreshQuote } from "./QuoteSummary";
 import {
   accountLabel,
   amountLabel,
@@ -243,6 +244,7 @@ export function Payout({
                           {isCoolingDown(option) && <Box>{availableFrom(option)}</Box>}
                         </>
                       ),
+                      icon: <BankMark name={option.bankName} code={option.ifsc} size="small" />,
                     })}
                   />
                 </MuiThemeProvider>
@@ -332,12 +334,7 @@ export function Payout({
                 <Typography fontWeight={700}>
                   Total debited from wallet: {amountLabel(quote.total)}
                 </Typography>
-                {!result && (
-                  <Typography role="timer">
-                    Quote expires in {Math.floor(remaining / 60)}:
-                    {String(remaining % 60).padStart(2, "0")}
-                  </Typography>
-                )}
+                {!result && <Typography role="timer">{quoteExpiryLabel(remaining)}</Typography>}
               </Stack>
             ),
           },
@@ -370,6 +367,11 @@ export function Payout({
           result={result}
           kind="Payout"
           amount={quote.amount}
+          statusCheck={{
+            failed: payment.isError,
+            checking: payment.isFetching,
+            onCheck: () => void payment.refetch(),
+          }}
           onClose={() => setDismissed(true)}
           onInvoice={
             result.state === "success" && result.settlementReceipt

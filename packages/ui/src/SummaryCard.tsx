@@ -82,7 +82,7 @@ export function SummaryCard({
           {avatar ?? (initials || <PersonOutline fontSize="small" />)}
         </Avatar>
         <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{name}</Typography>
+          <Typography sx={{ fontSize: "0.9375rem", fontWeight: 600 }}>{name}</Typography>
           {detail != null && (
             <Typography component="div" variant="body2" color="text.secondary">
               {detail}

@@ -49,6 +49,7 @@ const envSchema = z.object({
   DATABASE_URL: urlWithProtocol(["postgres:", "postgresql:"]),
   DB_POOL_MAX: positiveInt(10),
   DB_STATEMENT_TIMEOUT_MS: positiveInt(5000),
+  DB_CONNECT_TIMEOUT_SECONDS: positiveInt(2),
   REDIS_URL: urlWithProtocol(["redis:", "rediss:"]),
   REDIS_COMMAND_TIMEOUT_MS: positiveInt(1000),
   SESSION_PEPPER: z.union([z.literal(""), z.string().min(32)]),
@@ -153,6 +154,18 @@ const envSchema = z.object({
     .pipe(
       z.array(urlWithProtocol(["https:"]).refine((value) => URL.parse(value)?.origin === value)),
     )
+    .optional(),
+  ONBOARDING_SUPPORT_PHONE: z
+    .string()
+    .trim()
+    .transform((value) => value || undefined)
+    .pipe(z.string().min(5).max(32).optional())
+    .optional(),
+  ONBOARDING_SUPPORT_EMAIL: z
+    .string()
+    .trim()
+    .transform((value) => value || undefined)
+    .pipe(z.email().max(254).optional())
     .optional(),
   IDEMPOTENCY_LOCK_MS: positiveInt(30_000),
   MONEY_AGENT_LIMIT: positiveInt(30),

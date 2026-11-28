@@ -29,6 +29,7 @@ import {
   hostedUrl,
   incomplete,
   stepUnavailable,
+  supportFromConfig,
 } from "./flow.js";
 import type { OnboardingRepository } from "./repository.js";
 import {
@@ -71,7 +72,7 @@ import {
 } from "./schemas.js";
 
 // Core accepts up to 5 MiB decoded per file.
-export const onboardingDocumentMaxBytes = 5 * 1024 * 1024;
+const onboardingDocumentMaxBytes = 5 * 1024 * 1024;
 const consentWindowMs = { past: 15 * 60_000, future: 60_000 };
 const lookupTtl = { pincode: 24 * 3600, ifsc: 7 * 24 * 3600 };
 
@@ -364,10 +365,13 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     },
     async (request, reply) => {
       const { current } = await load(request, reply);
+      const support = supportFromConfig(config);
       if (current.reviewStatus === "approved" && !current.sourceReviewId)
         return applicationStatus(
           current,
           await repository.signInReady(current.agentId, current.applicationId),
+          undefined,
+          support,
         );
       if (current.reviewStatus === "rejected" && current.reviewId) {
         const review = await callCore(reply, () =>
@@ -379,9 +383,9 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
             "UPSTREAM_INVALID",
             "KYC review did not match the application",
           );
-        return applicationStatus(current, false, review.decisionHistory[0]);
+        return applicationStatus(current, false, review.decisionHistory[0], support);
       }
-      return applicationStatus(current);
+      return applicationStatus(current, false, undefined, support);
     },
   );
   api.put(

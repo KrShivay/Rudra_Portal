@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { serviceCodeSchema } from "./schemas.js";
 
-export const scenarios = [
+const scenarios = [
   "success", // immediate success
   "pending_success", // pending, then success after pendingMs
   "pending_failure", // pending, then failed (PARTNER_DECLINED) after pendingMs
@@ -13,7 +13,7 @@ export const scenarios = [
   "timeout", // transaction is created, but the HTTP response is delayed past latencyMs
   "unavailable", // 503 SERVICE_UNAVAILABLE with Retry-After, nothing created
 ] as const;
-export const scenarioSchema = z.enum(scenarios);
+const scenarioSchema = z.enum(scenarios);
 export type Scenario = z.infer<typeof scenarioSchema>;
 
 // Rules match createTransaction calls; the newest matching rule wins, then amount triggers,

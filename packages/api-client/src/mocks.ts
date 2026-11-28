@@ -18,8 +18,13 @@ import { profileHandlers } from "./profile-mocks";
 import { dmtHandlers, dmtVerificationTrigger, type DmtReceiptSource } from "./dmt-mocks";
 import {
   recentReportTransactions,
+  reportCmsPaymentDetail,
+  reportLicPaymentDetail,
+  reportNetworkTransferDetail,
+  reportPgPaymentDetail,
   reportsHandlers,
   reportTransactionDetail,
+  reportUpiCollectionDetail,
 } from "./reports-mocks";
 import { createSettlementMocks } from "./settlement-mocks";
 import { loginHistoryHandlers } from "./login-history-mocks";
@@ -1071,6 +1076,7 @@ export function createHandlers(
       problem,
       reportsNow,
       settlementMock.reportRows,
+      entitled,
     ),
     ...agentReportHandlers(
       url,
@@ -1139,6 +1145,7 @@ export function createHandlers(
         (write && auth.required.length ? problem(403, "SETUP_REQUIRED") : null),
       verifyTpin,
       problem,
+      (id) => reportLicPaymentDetail(id, reportsNow),
     ),
     ...cmsHandlers(
       url,
@@ -1149,6 +1156,7 @@ export function createHandlers(
         (write && auth.required.length ? problem(403, "SETUP_REQUIRED") : null),
       verifyTpin,
       problem,
+      (id) => reportCmsPaymentDetail(id, reportsNow),
     ),
     ...networkHandlers(
       url,
@@ -1160,6 +1168,7 @@ export function createHandlers(
       verifyTpin,
       problem,
       role === "distributor",
+      (id) => reportNetworkTransferDetail(id, reportsNow),
     ),
     ...pgHandlers(
       url,
@@ -1171,6 +1180,7 @@ export function createHandlers(
       verifyTpin,
       problem,
       storage,
+      (id) => reportPgPaymentDetail(id, reportsNow),
     ),
     ...upiHandlers(
       url,
@@ -1182,6 +1192,7 @@ export function createHandlers(
           : null) ??
         (entitled.includes("upi") ? null : problem(403, "SERVICE_NOT_ENABLED")),
       problem,
+      (id) => reportUpiCollectionDetail(id, reportsNow),
     ),
     ...dmtHandlers(url, () => session("active"), problem, dmtSource),
     ...settlementMock.handlers(

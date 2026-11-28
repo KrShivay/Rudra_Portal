@@ -1,4 +1,7 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query";
+import pkg from "../../package.json";
+
+const clientHeader = `kyc-web@${pkg.version}`;
 
 export const emptyApi = createApi({
   reducerPath: "kycApi",
@@ -11,7 +14,10 @@ export const emptyApi = createApi({
       redirect: "error",
       referrerPolicy: "no-referrer",
       prepareHeaders: (headers) => {
+        headers.set("X-Request-ID", crypto.randomUUID());
         headers.set("X-Requested-With", "admin");
+        headers.set("X-Client", clientHeader);
+        return headers;
       },
     });
     const binary =

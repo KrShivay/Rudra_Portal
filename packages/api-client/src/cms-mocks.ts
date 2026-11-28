@@ -53,6 +53,7 @@ export function cmsHandlers(
   guard: (write?: boolean) => Response | null,
   verifyTpin: (tpin: string | undefined) => Response | null,
   problem: (status: number, code: string) => Response,
+  seededDetail?: (id: string) => Payment | undefined,
 ) {
   const fetches = new Map<string, Reference>();
   const attempts = new Map<string, { fetchRef: string; payment: Payment }>();
@@ -192,7 +193,8 @@ export function cmsHandlers(
     http.get(url("/cms/payments/:id"), ({ params }) => {
       const blocked = guard();
       if (blocked) return blocked;
-      const payment = payments().find(({ id }) => id === params.id);
+      const payment =
+        payments().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
       return payment ? HttpResponse.json(payment) : problem(404, "CMS_PAYMENT_NOT_FOUND");
     }),
     http.get(url("/cms/payments"), ({ request }) => {

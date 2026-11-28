@@ -16,7 +16,7 @@ type Sql = postgres.Sql;
 type Row = postgres.Row;
 
 // Deterministic fictional behaviour (see docs/CORE_CONTRACT.md, "FOS / sub-agent management").
-export const subAgentStates = [
+const subAgentStates = [
   ["AN", "Andaman and Nicobar Islands"],
   ["AP", "Andhra Pradesh"],
   ["AR", "Arunachal Pradesh"],

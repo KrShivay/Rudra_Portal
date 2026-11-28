@@ -10,7 +10,7 @@ import { messages as m } from "./messages";
 import { ProfileEdit } from "./ProfileEdit";
 import { ToolPage } from "./Tools";
 import { Reports } from "./Reports";
-import { Dashboard, Officers, Queue } from "./Worklists";
+import { Dashboard, Officers, OpenCases, Queue } from "./Worklists";
 
 const tools: (PageLink & { grant: KycGrant })[] = [
   { path: "/agent-crm", label: "Agent CRM", grant: "kyc_crm_agent" },
@@ -94,6 +94,7 @@ export function App({ adminApiUrl }: { adminApiUrl: string }) {
     ...(manager
       ? [
           { path: "/manager/dashboard", label: "Dashboard" },
+          { path: "/manager/open", label: "Open cases" },
           { path: "/manager/report", label: "Report" },
           { path: "/manager/officers", label: "Officers activity" },
         ]
@@ -167,6 +168,7 @@ export function App({ adminApiUrl }: { adminApiUrl: string }) {
             {manager && (
               <>
                 <Route path="/manager/dashboard" element={<Dashboard api={api} />} />
+                <Route path="/manager/open" element={<OpenCases api={api} />} />
                 <Route path="/manager/officers" element={<Officers api={api} />} />
                 <Route
                   path="/manager/report"

@@ -2,6 +2,12 @@ import type { QuoteSettlementApiResponse as Quote } from "@rd/api-client";
 import { Box, Button, Stack, Typography } from "@rd/ui";
 import { amountLabel, formColumns } from "./settlement";
 
+export function quoteExpiryLabel(remaining: number) {
+  return remaining > 0
+    ? `Quote expires in ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
+    : "Quote expired";
+}
+
 export function QuoteSummary({
   quote,
   fields,
@@ -33,9 +39,7 @@ export function QuoteSummary({
       </Box>
       {remaining !== undefined && (
         <Typography variant="body2" color="text.secondary" role="timer">
-          {remaining > 0
-            ? `Quote expires in ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`
-            : "Quote expired"}
+          {quoteExpiryLabel(remaining)}
         </Typography>
       )}
     </>

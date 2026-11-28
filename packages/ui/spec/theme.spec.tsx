@@ -41,6 +41,16 @@ it("builds distinct light/dark themes from the shared tokens", () => {
   expect(createPortalTheme("dark").palette.primary.main).toBe(fintech.dark.primary);
   expect(createPortalTheme("dark").palette.background.default).toBe(fintech.dark.background);
 });
+it("expresses theme typography sizes and line-heights in rem with a 16px root basis", () => {
+  const { typography } = createPortalTheme("light");
+  expect(typography.htmlFontSize).toBe(16);
+  expect(typography.pxToRem(16)).toBe("1rem");
+  expect(typography.pxToRem(14)).toBe("0.875rem");
+  expect(typography.body1.fontSize).toBe("0.875rem");
+  expect(typography.body1.lineHeight).toBe("1.25rem");
+  expect(typography.h1.fontSize).toBe("1.5rem");
+  expect(typography.h1.lineHeight).toBe("2rem");
+});
 it("renders content and feedback wrappers within the theme", () => {
   render(
     <ThemeProvider>

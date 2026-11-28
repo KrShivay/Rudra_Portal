@@ -10,7 +10,7 @@ export const securityEvents = [
   "factor_locked",
   "tpin_changed",
 ] as const;
-export type SecurityEvent = (typeof securityEvents)[number];
+type SecurityEvent = (typeof securityEvents)[number];
 
 export interface SecurityAlertChannel {
   send(agentId: string, event: SecurityEvent): Promise<void>;

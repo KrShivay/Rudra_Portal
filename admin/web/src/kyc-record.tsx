@@ -3,7 +3,7 @@ import { skipToken } from "@reduxjs/toolkit/query";
 import { Skeleton } from "@mui/material";
 import { KycRecordView, Stack } from "@rd/ui";
 import { api, useGetV1AgentsByIdKycQuery } from "./api/generated-api";
-import { QueryError } from "./forms";
+import { decodeBase64Blob, QueryError } from "./forms";
 import { messages as m } from "./messages";
 import { useAdminDispatch } from "./store";
 
@@ -20,8 +20,7 @@ export function AgentKycRecord({ agentId }: { agentId: string }) {
           { subscribe: false, forceRefetch: true },
         ),
       ).unwrap();
-      const bytes = Uint8Array.from(atob(file.contentBase64), (char) => char.charCodeAt(0));
-      return new Blob([bytes], { type: file.contentType });
+      return decodeBase64Blob(file.contentBase64, file.contentType);
     },
     [agentId, dispatch],
   );

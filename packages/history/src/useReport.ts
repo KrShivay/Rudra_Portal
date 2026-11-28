@@ -8,12 +8,33 @@ export function useReport({
   from,
   to,
   state,
+  kind,
+  category,
+  mode,
+  transferDirection,
+  cardType,
+  cardNetwork,
   search,
   sort,
   direction,
   limit = 25,
 }: UseReportArgs) {
-  const key = JSON.stringify([service, from, to, state, search, sort, direction, limit]);
+  const key = JSON.stringify([
+    service,
+    from,
+    to,
+    state,
+    kind,
+    category,
+    mode,
+    transferDirection,
+    cardType,
+    cardNetwork,
+    search,
+    sort,
+    direction,
+    limit,
+  ]);
   const [pagination, setPagination] = useState<{ key: string; cursors: string[] }>({
     key,
     cursors: [],
@@ -23,7 +44,23 @@ export function useReport({
   if (pagination.key !== key) setPagination({ key, cursors });
 
   const query = useListReportQuery(
-    { service, from, to, state, search, sort, direction, limit, cursor: cursors.at(-1) },
+    {
+      service,
+      from,
+      to,
+      state,
+      kind,
+      category,
+      mode,
+      transferDirection,
+      cardType,
+      cardNetwork,
+      search,
+      sort,
+      direction,
+      limit,
+      cursor: cursors.at(-1),
+    },
     { refetchOnMountOrArgChange: true },
   );
   const next = query.currentData?.nextCursor;
@@ -33,6 +70,7 @@ export function useReport({
   return {
     rows: query.currentData?.items ?? [],
     counts: query.currentData?.counts,
+    filters: query.currentData?.filters,
     page: cursors.length + 1,
     hasNext: Boolean(next),
     loading,

@@ -47,7 +47,10 @@ const server = setupServer(
   http.post(`${url}/v1/logout`, () => HttpResponse.json({ status: "ok" })),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  sessionStorage.clear();
+});
 afterAll(() => server.close());
 function Wrap({ children }: { children: React.ReactNode }) {
   return (
@@ -311,4 +314,83 @@ it("shows invalid credential errors while remaining anonymous", async () => {
   await screen.findByText("anonymous");
   fireEvent.click(screen.getByText("submit login"));
   expect(await screen.findByText("credentials error")).toBeVisible();
+});
+
+it("shows an expiry notice once after a reload when the tab had an active session", async () => {
+  const first = render(
+    <Wrap>
+      <Display />
+    </Wrap>,
+  );
+  expect(await screen.findByText("active")).toBeVisible();
+  first.unmount();
+
+  server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+  const reloaded = render(
+    <Wrap>
+      <Display />
+    </Wrap>,
+  );
+  expect(await screen.findByText("anonymous:expired")).toBeVisible();
+  reloaded.unmount();
+
+  render(
+    <Wrap>
+      <Display />
+    </Wrap>,
+  );
+  expect(await screen.findByText("anonymous")).toBeVisible();
+});
+
+it("does not show an expiry notice after explicit logout and reload", async () => {
+  const first = render(
+    <Wrap>
+      <Display />
+    </Wrap>,
+  );
+  expect(await screen.findByText("active")).toBeVisible();
+  fireEvent.click(screen.getByText("logout"));
+  expect(await screen.findByText("anonymous:logged_out")).toBeVisible();
+  first.unmount();
+
+  server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+  render(
+    <Wrap>
+      <Display />
+    </Wrap>,
+  );
+  expect(await screen.findByText("anonymous")).toBeVisible();
+});
+
+it("does not show an expiry notice after logging out everywhere from this tab and reloading", async () => {
+  function RevokeProbe() {
+    const session = useSession();
+    const { refresh } = useSessionActions();
+    return (
+      <>
+        <p>
+          {session.status}
+          {session.status === "anonymous" && session.notice ? `:${session.notice}` : ""}
+        </p>
+        <button onClick={() => void refresh("logged_out")}>revoke all</button>
+      </>
+    );
+  }
+  const first = render(
+    <Wrap>
+      <RevokeProbe />
+    </Wrap>,
+  );
+  expect(await screen.findByText("active")).toBeVisible();
+  server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+  fireEvent.click(screen.getByText("revoke all"));
+  expect(await screen.findByText("anonymous:logged_out")).toBeVisible();
+  first.unmount();
+
+  render(
+    <Wrap>
+      <Display />
+    </Wrap>,
+  );
+  expect(await screen.findByText("anonymous")).toBeVisible();
 });

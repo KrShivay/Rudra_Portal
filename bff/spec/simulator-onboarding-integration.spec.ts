@@ -184,9 +184,10 @@ describe.skipIf(!docker)("onboarding simulator", () => {
   it("creates, reads, serializes competing writes, replays keys and resets selected fixtures", async () => {
     const payload = { ...applicant, clientRef: ref() };
     const created = await Promise.all([post(base, payload), post(base, payload)]);
-    expect(created.map(({ statusCode }) => statusCode)).toEqual([201, 201]);
+    expect(created.map(({ statusCode }) => statusCode).sort()).toEqual([200, 201]);
     const draft = onboardingApplicationSchema.parse(created[0]!.json());
     expect(created[1]!.json()).toEqual(draft);
+    expect((await post(base, payload)).statusCode).toBe(200);
     expect(await get(draft)).toEqual(draft);
     const changed = await post(base, { ...payload, locale: "hi" });
     expect(changed.statusCode).toBe(409);
@@ -471,8 +472,16 @@ describe.skipIf(!docker)("onboarding simulator", () => {
       (await createCorrection(sourceReviewId, [{ ...correction, reasonCode: "UNKNOWN" }]))
         .statusCode,
     ).toBe(422);
-    const created = await createCorrection(sourceReviewId, [correction]);
+    const rekycPayload = {
+      clientRef: ref(),
+      sourceReviewId,
+      corrections: [correction],
+    };
+    const created = await post(`${base}/rekyc`, rekycPayload);
     expect(created.statusCode, created.body).toBe(201);
+    const rekycReplay = await post(`${base}/rekyc`, rekycPayload);
+    expect(rekycReplay.statusCode, rekycReplay.body).toBe(200);
+    expect(rekycReplay.json()).toEqual(created.json());
     let rekyc = onboardingApplicationSchema.parse(created.json());
     expect(rekyc).toMatchObject({
       agentId: draft.agentId,
@@ -546,7 +555,11 @@ describe.skipIf(!docker)("onboarding simulator", () => {
     });
     expect(created.statusCode, created.body).toBe(201);
     let correction = onboardingApplicationSchema.parse(created.json());
-    const signed = original.documents.find(({ type }) => type === "signed_agreement")!;
+    const signed = {
+      ...original.documents.find(({ type }) => type === "signed_agreement")!,
+      // Inherited from an approved review, so its reviewStatus is accepted.
+      reviewStatus: "accepted" as const,
+    };
     expect(correction).toMatchObject({ agreementConsent: original.agreementConsent, esign: null });
     expect(correction.documents).toContainEqual(signed);
     correction = await change(correction, "sections", {

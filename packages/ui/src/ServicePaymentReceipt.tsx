@@ -54,6 +54,7 @@ export function ServicePaymentReceipt({
   children,
   actions,
   statusAction,
+  statusCheck,
   onInvoice,
   onClose,
   onNew,
@@ -77,6 +78,7 @@ export function ServicePaymentReceipt({
   children?: ReactNode;
   actions?: ReactNode;
   statusAction?: ReactNode;
+  statusCheck?: { failed?: boolean; checking?: boolean; onCheck: () => void };
   onInvoice?: () => void;
   onClose: () => void;
   onNew?: () => void;
@@ -84,6 +86,18 @@ export function ServicePaymentReceipt({
 }) {
   const titleId = useId();
   const pending = status === "pending";
+  const resolvedStatusAction =
+    statusAction ??
+    (pending && statusCheck ? (
+      <Button
+        variant="contained"
+        disabled={statusCheck.checking}
+        onClick={statusCheck.onCheck}
+        sx={{ flexBasis: "100%" }}
+      >
+        Check status
+      </Button>
+    ) : undefined);
   const success = status === "success";
   const canPrint = success || pending;
   const collect = success ? "Collected from customer" : "Collect from customer";
@@ -149,7 +163,7 @@ export function ServicePaymentReceipt({
             }}
           >
             {amount !== undefined && (
-              <Typography component="div" sx={{ fontSize: 28, lineHeight: 1.25 }}>
+              <Typography component="div" sx={{ fontSize: "1.75rem", lineHeight: 1.25 }}>
                 <Amount value={amount / 100} variant="hero" />
               </Typography>
             )}
@@ -235,6 +249,11 @@ export function ServicePaymentReceipt({
               {message}
             </Typography>
           )}
+          {pending && statusCheck?.failed && (
+            <Typography role="alert" variant="body2">
+              Couldn&apos;t get the latest status. Check again before retrying.
+            </Typography>
+          )}
           {children}
         </Stack>
       </DialogContent>
@@ -269,7 +288,7 @@ export function ServicePaymentReceipt({
         {actions ?? <Button onClick={onClose}>Close</Button>}
         {onNew && (
           <Button
-            variant={statusAction ? "outlined" : "contained"}
+            variant={resolvedStatusAction ? "outlined" : "contained"}
             aria-keyshortcuts="N"
             onClick={onNew}
             sx={{ flexBasis: "100%", borderRadius: "var(--rd-fx-radius-pill)" }}
@@ -280,7 +299,7 @@ export function ServicePaymentReceipt({
             </Box>
           </Button>
         )}
-        {statusAction}
+        {resolvedStatusAction}
       </DialogActions>
     </Dialog>
   );

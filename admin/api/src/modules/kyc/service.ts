@@ -10,16 +10,18 @@ export function createKycService(
   core: CoreReviews,
 ) {
   // Coalesce simultaneous list requests in this process. The database cursor claim covers replicas.
-  let inFlight: Promise<boolean> | undefined;
-  async function syncPage(requestId: string) {
-    const state = await repository.syncState();
-    const page = await core.list(state.cursor, requestId);
-    if (state.cursor && page.nextCursor === state.cursor) throw coreUnavailable();
+  let inFlight: Promise<{ syncPending: boolean; pages: number }> | undefined;
+
+  async function enrichPage(cursor: string | null, requestId: string) {
+    const page = await core.list(cursor, requestId);
+    if (cursor && page.nextCursor === cursor) throw coreUnavailable();
     const terminal = page.items.filter(({ status }) => status !== "pending");
     const versions = new Map(
-      (await repository.projectedVersions(terminal.map(({ reviewId }) => reviewId))).map(
-        ({ reviewId, version }) => [reviewId, version],
-      ),
+      terminal.length
+        ? (await repository.projectedVersions(terminal.map(({ reviewId }) => reviewId))).map(
+            ({ reviewId, version }) => [reviewId, version],
+          )
+        : [],
     );
     const items = await Promise.all(
       page.items.map(async (summary) => {
@@ -35,8 +37,24 @@ export function createKycService(
         return { summary, reasonCodes: [] };
       }),
     );
-    await repository.applyPage(state, page.nextCursor, items);
-    return Boolean((await repository.syncState()).cursor);
+    return { nextCursor: page.nextCursor, items };
+  }
+
+  async function syncPage(requestId: string) {
+    const state = await repository.syncState();
+    // Always fetch and apply the newest page first so fresh reviews are never blocked behind an older scan.
+    const newest = await enrichPage(null, requestId);
+    if (!state.cursor) {
+      await repository.applyPage(state, newest.nextCursor, newest.items);
+      return { syncPending: Boolean((await repository.syncState()).cursor), pages: 1 };
+    }
+    const nextState = await repository.applyPage(state, state.cursor, newest.items);
+    if (!nextState) {
+      return { syncPending: Boolean((await repository.syncState()).cursor), pages: 1 };
+    }
+    const older = await enrichPage(state.cursor, requestId);
+    await repository.applyPage(nextState, older.nextCursor, older.items);
+    return { syncPending: Boolean((await repository.syncState()).cursor), pages: 2 };
   }
 
   async function coreDetail(id: string, requestId: string) {
@@ -52,15 +70,20 @@ export function createKycService(
     return current?.officer ?? null;
   }
 
-  function sync(requestId: string) {
+  function syncWithCounts(requestId: string) {
     inFlight ??= syncPage(requestId).finally(() => {
       inFlight = undefined;
     });
     return inFlight;
   }
 
+  function sync(requestId: string) {
+    return syncWithCounts(requestId).then((result) => result.syncPending);
+  }
+
   return {
     sync,
+    syncWithCounts,
     async exportSyncPending(requestId: string) {
       const state = await repository.syncState();
       // Export the report projection after its scan completes. Do not restart a completed scan.

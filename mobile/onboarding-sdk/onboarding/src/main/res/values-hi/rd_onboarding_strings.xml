@@ -167,6 +167,7 @@
     <string name="rd_step_changed">यह आवेदन बदल गया है। चरण देखकर फिर कोशिश करें।</string>
     <string name="rd_reason_unknown">इस जानकारी में सुधार चाहिए। मदद के लिए सहायता से संपर्क करें और आवेदन संदर्भ साझा करें।</string>
     <string name="rd_application_reference">आवेदन संदर्भ: %1$s</string>
+    <string name="rd_review_reference">संदर्भ: %1$s</string>
     <string name="rd_reference_label">आवेदन संदर्भ</string>
     <string name="rd_copy_reference">संदर्भ कॉपी करें</string>
     <string name="rd_open_settings">सेटिंग खोलें</string>
@@ -189,7 +190,12 @@
     <string name="rd_dob_select">जन्म तिथि चुनें</string>
     <string name="rd_ok">ठीक है</string>
     <string name="rd_status_uploaded">अपलोड हो गया</string>
+    <string name="rd_status_accepted">स्वीकृत</string>
+    <string name="rd_status_rejected">अस्वीकृत</string>
     <string name="rd_status_required">आवश्यक</string>
+    <string name="rd_reason_other">सुधार आवश्यक है। विवरण की समीक्षा करें और पुनः सबमिट करें।</string>
+    <string name="rd_support_contact">सहायता: %1$s</string>
+    <string name="rd_correction_field">फ़ील्ड: %1$s</string>
     <string name="rd_status_verified">सत्यापित</string>
     <string name="rd_status_pending">लंबित</string>
     <string name="rd_tap_to_view">देखने के लिए टैप करें</string>

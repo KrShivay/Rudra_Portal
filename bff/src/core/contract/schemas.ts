@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.23";
+export const coreContractVersion = "1.0.0-draft.25";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -12,7 +12,7 @@ export const paymentServiceCodeSchema = z.enum(paymentServiceCodes);
 export const serviceCodeSchema = z.enum(serviceCodes);
 export type ServiceCode = z.infer<typeof serviceCodeSchema>;
 
-export const transactionStates = ["pending", "success", "failed", "reversed"] as const;
+const transactionStates = ["pending", "success", "failed", "reversed"] as const;
 export const transactionStateSchema = z.enum(transactionStates);
 export type TransactionState = z.infer<typeof transactionStateSchema>;
 
@@ -84,6 +84,7 @@ export const coreErrorCodes = [
   "KYC_BIOMETRIC_MISMATCH",
   "KYC_DEVICE_NOT_REGISTERED",
   "KYC_PARTNER_NOT_ALLOWED",
+  "KYC_RECORD_NOT_FOUND",
   "KYC_DOCUMENT_NOT_FOUND",
   "KYC_REVIEW_NOT_FOUND",
   "KYC_REVIEW_CLOSED",
@@ -168,8 +169,6 @@ export const statementQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type StatementQuery = z.infer<typeof statementQuerySchema>;
-// Maximum statement window; longer reports are exports (P3).
-export const statementMaxDays = 93;
 
 export const statementEntrySchema = z.object({
   id: z.string().max(64),
@@ -269,7 +268,7 @@ export const rechargePlansSchema = z.object({
   version: z.string().min(1).max(64),
 });
 
-export const bbpsCategorySchema = z.object({
+const bbpsCategorySchema = z.object({
   code: z.string().min(1).max(32),
   name: z.string().min(1).max(80),
 });
@@ -751,8 +750,6 @@ export const changesPageSchema = z.object({
   nextCursor: z.string().max(200),
 });
 export type ChangesPage = z.infer<typeof changesPageSchema>;
-// Core keeps at least this much feed history.
-export const changesRetentionDays = 7;
 
 export const agentParamsSchema = z.object({ agentId: z.uuid() });
 export const transactionParamsSchema = z.object({ id: z.string().min(1).max(64) });
@@ -772,7 +769,7 @@ const agentReportServices = z
   .describe("Comma-separated payment service codes. Omit for all payment services.")
   .optional();
 
-export const refundStatusSchema = z.enum(["pending", "refunded", "reversed", "released"]);
+const refundStatusSchema = z.enum(["pending", "refunded", "reversed", "released"]);
 export const refundQueryFields = agentReportDatesSchema.extend({
   status: refundStatusSchema.optional(),
   cursor: z.string().min(1).max(200).optional(),
@@ -782,7 +779,7 @@ export const refundsQuerySchema = refundQueryFields
   .extend({ services: agentReportServices })
   .refine(agentReportWindow, agentReportWindowMessage);
 export const refundParamsSchema = agentParamsSchema.extend(transactionParamsSchema.shape);
-export const refundSummarySchema = z.object({
+const refundSummarySchema = z.object({
   id: z.string().min(1).max(64),
   service: paymentServiceCodeSchema,
   status: refundStatusSchema,

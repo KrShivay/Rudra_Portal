@@ -19,7 +19,7 @@ export type Profile = PostV1KycProfileLookupApiResponse;
 export type Correction = PatchV1KycProfileApiArg["body"];
 export type Staff = GetV1MeApiResponse;
 export type KycGrant = NonNullable<Staff["grants"]>[number];
-export type Dashboard = GetV1KycDashboardApiResponse;
+type Dashboard = GetV1KycDashboardApiResponse;
 export type OfficerActivity = Dashboard["officers"][number];
 export type CaseSummary = GetV1KycQueueApiResponse["items"][number];
 export type CaseStatus = CaseSummary["status"];
@@ -35,11 +35,6 @@ export type ReportRequest = PostV1KycReportsApiArg["body"];
 export const kycPath = "/v1/kyc";
 export const isOpen = (status: CaseStatus) => status === "PENDING" || status === "ASSIGNED";
 const dayMs = 86_400_000;
-export const today = () => new Date().toISOString().slice(0, 10);
-export const recentRange = (days: number) => ({
-  submittedFrom: new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10),
-  submittedTo: today(),
-});
 
 // Staff reports use IST calendar days; the API takes exact instants.
 export const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -56,7 +51,14 @@ export type QueueSort = NonNullable<GetV1KycQueueApiArg["sort"]>;
 export type QueueFilter = {
   cursor?: string;
   reference?: string;
+  agentMobile?: string;
   actionable: boolean;
+  sort?: QueueSort;
+};
+export type OpenCasesFilter = {
+  cursor?: string;
+  officerId?: string;
+  unassigned?: boolean;
   sort?: QueueSort;
 };
 
@@ -156,11 +158,24 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
         ),
       ),
     logout: () => read(dispatch(e.postV1Logout.initiate(undefined, untracked))),
-    queue: ({ cursor, reference, actionable, sort }: QueueFilter, signal: AbortSignal) =>
+    queue: (
+      { cursor, reference, agentMobile, actionable, sort }: QueueFilter,
+      signal: AbortSignal,
+    ) =>
       read(
         dispatch(
           e.getV1KycQueue.initiate(
-            { cursor, reference, sort, actionable: actionable ? "true" : "false" },
+            { cursor, reference, agentMobile, sort, actionable: actionable ? "true" : "false" },
+            fresh,
+          ),
+        ),
+        signal,
+      ),
+    openCases: ({ cursor, officerId, unassigned, sort }: OpenCasesFilter, signal: AbortSignal) =>
+      read(
+        dispatch(
+          e.getV1KycOpen.initiate(
+            { cursor, officerId, sort, unassigned: unassigned ? "true" : "false" },
             fresh,
           ),
         ),

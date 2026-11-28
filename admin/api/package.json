@@ -29,7 +29,6 @@
     "ioredis": "5.8.2",
     "pino": "10.4.0",
     "@fastify/cookie": "11.0.2",
-    "@node-rs/argon2": "2.2.2",
     "@rd/server-kit": "workspace:*",
     "undici": "6.29.1"
   },

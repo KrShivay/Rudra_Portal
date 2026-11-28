@@ -204,7 +204,7 @@ export function Collect() {
         payment={{ preview }}
         rules={[
           ["Payment source", "Agent wallet"],
-          ["Receipt", "Available in Today and Reports after payment succeeds"],
+          ["Receipt", "Available in Today and All reports after payment succeeds"],
         ]}
         form={
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>

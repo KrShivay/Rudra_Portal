@@ -4,6 +4,7 @@ export type ReportRow = ListReportApiResponse["items"][number];
 export type ReportService = ListReportApiArg["service"];
 export type ReportState = ReportRow["state"];
 export type ReportLimit = NonNullable<ListReportApiArg["limit"]>;
+export type ReportFilter = NonNullable<ListReportApiResponse["filters"]>[number];
 
 export type ReportColumn = {
   key: keyof ReportRow | "invoice";
@@ -85,6 +86,68 @@ const columns = {
     amount,
     status,
     { key: "reference", label: "RRN", format: "text" },
+    invoice,
+  ],
+  upi: [
+    transactionId,
+    dateTime,
+    { key: "customerMobile", label: "Customer mobile", format: "text" },
+    amount,
+    { key: "fee", label: "Fee", format: "money" },
+    { key: "total", label: "Customer pays", format: "money" },
+    { key: "commission", label: "Commission", format: "money" },
+    { key: "walletCredit", label: "Wallet credit", format: "money" },
+    status,
+    { key: "utr", label: "UPI reference", format: "text" },
+    invoice,
+  ],
+  pg: [
+    transactionId,
+    dateTime,
+    { key: "kind", label: "Method", format: "text" },
+    { key: "accountNumber", label: "Destination", format: "text" },
+    amount,
+    { key: "fee", label: "Fee", format: "money" },
+    { key: "settlementAmount", label: "Net settlement", format: "money" },
+    status,
+    { key: "reference", label: "Gateway reference", format: "text" },
+    invoice,
+  ],
+  insurance: [
+    transactionId,
+    dateTime,
+    { key: "policyNumber", label: "Policy number", format: "text" },
+    { key: "amount", label: "Premium", format: "money" },
+    { key: "fee", label: "Fee", format: "money" },
+    { key: "total", label: "Total", format: "money" },
+    status,
+    { key: "reference", label: "LIC reference", format: "text" },
+    invoice,
+  ],
+  cms: [
+    transactionId,
+    dateTime,
+    { key: "biller", label: "Biller", format: "text" },
+    { key: "account", label: "Customer reference", format: "text" },
+    amount,
+    { key: "fee", label: "Fee", format: "money" },
+    { key: "total", label: "Total", format: "money" },
+    status,
+    { key: "reference", label: "Provider reference", format: "text" },
+    invoice,
+  ],
+  network: [
+    transactionId,
+    dateTime,
+    type,
+    { key: "transferDirection", label: "Direction", format: "text" },
+    { key: "counterpartyName", label: "Agent", format: "text" },
+    { key: "counterpartyMobile", label: "Agent mobile", format: "text" },
+    amount,
+    { key: "fee", label: "Fee", format: "money" },
+    { key: "total", label: "Total", format: "money" },
+    status,
+    { key: "remarks", label: "Remarks", format: "text" },
     invoice,
   ],
   credit: [

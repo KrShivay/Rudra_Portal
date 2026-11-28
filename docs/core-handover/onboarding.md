@@ -8,7 +8,7 @@ Core owns application versions, evidence and partner outcomes. The BFF owns appl
 
 ## `POST /v1/onboarding/applications`
 
-Create an onboarding application
+Create an onboarding application (201 new, 200 idempotent replay)
 
 ### Request schema
 
@@ -47,6 +47,42 @@ Content-Type: application/json
 Send an idempotency key equal to `clientRef`. Replay the same operation, path and body to recover the committed response. Application updates also require the latest `expectedVersion`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). Use the same key and body on a retry.
 
 ### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same body and `Idempotency-Key`; Core returns the saved draft.
+
+Media type `application/json` using schema `OnboardingApplication`.
+
+```json
+{
+  "applicationId": "85fbbd9c-def2-4d85-a670-af719be6bce1",
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "mobile": "9999000001",
+  "panMasked": "XXXXXX123A",
+  "agentType": "agent",
+  "locale": "en",
+  "version": 1,
+  "status": "draft",
+  "sourceReviewId": null,
+  "reviewId": null,
+  "reviewStatus": null,
+  "corrections": [],
+  "correctedSections": [],
+  "sections": {},
+  "documents": [],
+  "panCheck": null,
+  "aadhaarOtp": null,
+  "aadhaar": null,
+  "wallet": null,
+  "gstinCheck": null,
+  "bankCheck": null,
+  "bankOcr": null,
+  "agreementConsent": null,
+  "agreement": null,
+  "esign": null
+}
+```
 
 #### HTTP 201
 
@@ -141,7 +177,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 ## `POST /v1/onboarding/applications/rekyc`
 
-Create a correction application from a final KYC review
+Create a correction application from a final KYC review (201 new, 200 idempotent replay)
 
 ### Request schema
 
@@ -182,6 +218,48 @@ Content-Type: application/json
 Send an idempotency key equal to `clientRef`. Replay the same operation, path and body to recover the committed response. Application updates also require the latest `expectedVersion`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). Use the same key and body on a retry.
 
 ### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same body and `Idempotency-Key`; Core returns the saved correction draft.
+
+Media type `application/json` using schema `OnboardingApplication`.
+
+```json
+{
+  "applicationId": "85fbbd9c-def2-4d85-a670-af719be6bce1",
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "mobile": "9999000001",
+  "panMasked": "XXXXXX123A",
+  "agentType": "agent",
+  "locale": "en",
+  "version": 1,
+  "status": "draft",
+  "sourceReviewId": "kr_example01",
+  "reviewId": null,
+  "reviewStatus": null,
+  "corrections": [
+    {
+      "kind": "document",
+      "key": "bank_proof",
+      "reasonCode": "DOCUMENT_UNREADABLE"
+    }
+  ],
+  "correctedSections": [],
+  "sections": {},
+  "documents": [],
+  "panCheck": null,
+  "aadhaarOtp": null,
+  "aadhaar": null,
+  "wallet": null,
+  "gstinCheck": null,
+  "bankCheck": null,
+  "bankOcr": null,
+  "agreementConsent": null,
+  "agreement": null,
+  "esign": null
+}
+```
 
 #### HTTP 201
 
@@ -670,7 +748,9 @@ Media type `application/json` using schema `OnboardingApplication`.
       "uploadedAt": "2026-11-21T09:00:00.000Z",
       "contentType": "application/pdf",
       "sizeBytes": 15,
-      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad",
+      "reviewStatus": "uploaded",
+      "reasonCode": null
     }
   ],
   "panCheck": null,
@@ -2795,7 +2875,9 @@ Media type `application/json` using schema `OnboardingApplication`.
       "uploadedAt": "2026-11-21T09:00:00.000Z",
       "contentType": "application/pdf",
       "sizeBytes": 15,
-      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad",
+      "reviewStatus": "uploaded",
+      "reasonCode": null
     }
   ],
   "panCheck": null,
@@ -3528,7 +3610,9 @@ Media type `application/json` using schema `OnboardingEsign`.
     "uploadedAt": "2026-11-21T09:00:00.000Z",
     "contentType": "application/pdf",
     "sizeBytes": 15,
-    "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+    "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad",
+    "reviewStatus": "uploaded",
+    "reasonCode": null
   }
 }
 ```
@@ -3687,7 +3771,9 @@ Media type `application/json` using schema `OnboardingApplication`.
       "uploadedAt": "2026-11-21T09:00:00.000Z",
       "contentType": "application/pdf",
       "sizeBytes": 15,
-      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad",
+      "reviewStatus": "uploaded",
+      "reasonCode": null
     }
   ],
   "panCheck": null,
@@ -3718,7 +3804,9 @@ Media type `application/json` using schema `OnboardingApplication`.
       "uploadedAt": "2026-11-21T09:00:00.000Z",
       "contentType": "application/pdf",
       "sizeBytes": 15,
-      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad"
+      "sha256": "14bcd090baf31edba64e9cbd8cdfc15f943344aa72cb3675ad8e91bfcbce03ad",
+      "reviewStatus": "uploaded",
+      "reasonCode": null
     }
   }
 }

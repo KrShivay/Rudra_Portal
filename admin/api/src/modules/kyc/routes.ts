@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
 import { z } from "zod";
 import { appendAudit, auditContext } from "../../platform/audit.js";
 import { coreUnavailable } from "../../platform/core.js";
@@ -43,6 +44,7 @@ import {
   filtersSchema,
   officer,
   instantRange,
+  openCasesQuery,
   queuePage,
   queueQuery,
   reportInput,
@@ -50,6 +52,7 @@ import {
   submissionRange,
 } from "./schemas.js";
 import { createKycService } from "./service.js";
+import { startKycSyncScheduler } from "./sync-scheduler.js";
 
 function page<Row extends { submittedAt: string; reviewId: string }>(
   rows: Row[],
@@ -112,10 +115,20 @@ export function registerKycRoutes(
   db: Database["db"],
   core: CoreReviews,
   auth: AuthService,
+  syncOptions?: { redis: Redis; intervalMs: number; coreConfigured: boolean },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const repository = createKycRepository(db);
   const service = createKycService(repository, core);
+  if (syncOptions?.coreConfigured && syncOptions.intervalMs > 0) {
+    const scheduler = startKycSyncScheduler({
+      intervalMs: syncOptions.intervalMs,
+      redis: syncOptions.redis,
+      logger: app.log,
+      sync: service.syncWithCounts,
+    });
+    app.addHook("onClose", scheduler.stop);
+  }
   const mine = auth.requireRole("kyc_officer");
   const manager = auth.requireRole("kyc_manager");
   const read = auth.requireRole("kyc_officer", "kyc_manager");
@@ -134,16 +147,48 @@ export function registerKycRoutes(
       },
     },
     async (request) => {
-      const { limit, cursor, reference, actionable, sort } = request.query;
+      const { limit, cursor, reference, agentMobile, actionable, sort } = request.query;
+      const after = decodeCursor(cursor);
+      if (after && sort.startsWith("status_") && !after.status)
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"]);
+      const syncPending = await service.sync(request.id);
+      const rows = await repository.queue(
+        request.staff!.user.id,
+        limit + 1,
+        { reference, agentMobile, actionable: actionable === "true", sort },
+        after,
+      );
+      const assignedElsewhere =
+        rows.length === 0 && reference && !agentMobile
+          ? await repository.assignedElsewhere(reference, request.staff!.user.id)
+          : false;
+      return {
+        ...page(rows, limit, syncPending, sort.startsWith("status_")),
+        ...(assignedElsewhere ? { assignedElsewhere: true } : {}),
+      };
+    },
+  );
+
+  api.get(
+    "/kyc/open",
+    {
+      preHandler: manager,
+      schema: {
+        summary: "List all open reviews across officers for KYC managers",
+        querystring: openCasesQuery,
+        response: { 200: queuePage, ...errors },
+      },
+    },
+    async (request) => {
+      const { limit, cursor, officerId, unassigned, sort } = request.query;
       const after = decodeCursor(cursor);
       if (after && sort.startsWith("status_") && !after.status)
         throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"]);
       const syncPending = await service.sync(request.id);
       return page(
-        await repository.queue(
-          request.staff!.user.id,
+        await repository.openCases(
           limit + 1,
-          { reference, actionable: actionable === "true", sort },
+          { officerId, unassigned: unassigned === "true", sort },
           after,
         ),
         limit,

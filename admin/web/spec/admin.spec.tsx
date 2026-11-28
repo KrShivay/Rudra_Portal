@@ -1094,3 +1094,18 @@ it("shows the KYC record on demand with dynamic sections and documents", async (
   expect(fileReads).toBe(1); // reopening reuses the loaded file
   expect(createObjectURL).toHaveBeenCalled();
 });
+
+it("sends X-Request-ID, X-Requested-With, and X-Client headers", async () => {
+  let seen: Headers | undefined;
+  server.use(
+    http.get(origin + "/v1/me", ({ request }) => {
+      seen = request.headers;
+      return HttpResponse.json(me("admin"));
+    }),
+  );
+  open("/");
+  await waitFor(() => expect(seen).toBeDefined());
+  expect(seen?.get("X-Request-ID")).toMatch(/^[a-f0-9-]{36}$/);
+  expect(seen?.get("X-Requested-With")).toBe("admin");
+  expect(seen?.get("X-Client")).toBe("admin-web@0.0.0");
+});

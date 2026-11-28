@@ -58,8 +58,17 @@ describe.skipIf(!available)("Agent profile with PostgreSQL and Redis", () => {
   };
 
   beforeAll(async () => {
-    pg = await new PostgreSqlContainer("postgres:16").start();
-    cache = await new GenericContainer("redis:7").withExposedPorts(6379).start();
+    await Promise.all([
+      new PostgreSqlContainer("postgres:16").start().then((c) => {
+        pg = c;
+      }),
+      new GenericContainer("redis:7")
+        .withExposedPorts(6379)
+        .start()
+        .then((c) => {
+          cache = c;
+        }),
+    ]);
     config.DATABASE_URL = pg.getConnectionUri();
     config.REDIS_URL = `redis://${cache.getHost()}:${cache.getMappedPort(6379)}`;
     owner = createDatabase(config);
@@ -98,7 +107,7 @@ describe.skipIf(!available)("Agent profile with PostgreSQL and Redis", () => {
     cookie = `${sessionCookie}=${(await sessions.create(agentId, "active")).id}`;
     otherCookie = `${sessionCookie}=${(await sessions.create(otherId, "active")).id}`;
     app = await buildApp(config, { database, redis });
-  }, 60_000);
+  }, 120_000);
 
   afterAll(async () => {
     await app?.close();

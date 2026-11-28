@@ -1,5 +1,6 @@
 package dev.rd.onboarding.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
@@ -46,6 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -99,6 +104,19 @@ internal class FormDraft(val state: StepState, private val viewModel: Onboarding
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.focusOnCorrection(focused: Boolean): Modifier {
+    if (!focused) return this
+    val focusRequester = remember { FocusRequester() }
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(focused) {
+        bringIntoView.bringIntoView()
+        focusRequester.requestFocus()
+    }
+    return this.bringIntoViewRequester(bringIntoView).focusRequester(focusRequester)
+}
+
 @Composable
 internal fun Field(
     label: Int,
@@ -108,6 +126,7 @@ internal fun Field(
     max: Int,
     keyboard: KeyboardType = KeyboardType.Text,
     tag: String? = null,
+    focused: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
@@ -115,6 +134,7 @@ internal fun Field(
         label = { Text(stringResource(label)) },
         modifier = Modifier.fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
+            .focusOnCorrection(focused)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         enabled = !busy,
         singleLine = true,
@@ -301,6 +321,7 @@ internal fun DobField(
     value: String,
     busy: Boolean,
     nowMillis: () -> Long = System::currentTimeMillis,
+    focused: Boolean = false,
     onSelect: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -332,6 +353,7 @@ internal fun DobField(
         interactionSource = interactionSource,
         modifier = Modifier.fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
+            .focusOnCorrection(focused)
             .testTag("dob")
             .semantics {
                 onClick(label = openLabel) {
@@ -432,10 +454,11 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
         name.trim(), dob.trim(), email.trim(), Gender.entries.firstOrNull { it.name == gender },
         education.optional(), marital.optional(), religion.optional(), referral.optional(), employee.optional(),
     )
+    val focus = form.state.focusedField
     RdSectionCard(title = R.string.rd_section_identity) {
-        Field(R.string.rd_name, name, { name = it }, busy, 100, tag = "personal-name")
-        DobField(dob, busy) { dob = it }
-        Field(R.string.rd_email, email, { email = it }, busy, 50, KeyboardType.Email)
+        Field(R.string.rd_name, name, { name = it }, busy, 100, tag = "personal-name", focused = focus == "personal.name")
+        DobField(dob, busy, focused = focus == "personal.dob") { dob = it }
+        Field(R.string.rd_email, email, { email = it }, busy, 50, KeyboardType.Email, focused = focus == "personal.email")
         Picker(
             R.string.rd_gender, "gender", gender,
             listOf(
@@ -448,13 +471,13 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
         ) { gender = it }
     }
     RdSectionCard(title = R.string.rd_section_contact_profile) {
-        Field(R.string.rd_education, education, { education = it }, busy, 80)
-        Field(R.string.rd_marital, marital, { marital = it }, busy, 80)
-        Field(R.string.rd_religion, religion, { religion = it }, busy, 80)
+        Field(R.string.rd_education, education, { education = it }, busy, 80, focused = focus == "personal.education")
+        Field(R.string.rd_marital, marital, { marital = it }, busy, 80, focused = focus == "personal.maritalStatus")
+        Field(R.string.rd_religion, religion, { religion = it }, busy, 80, focused = focus == "personal.religion")
     }
     RdSectionCard(title = R.string.rd_section_optional_codes) {
-        Field(R.string.rd_referral, referral, { referral = it }, busy, 6)
-        Field(R.string.rd_employee, employee, { employee = it }, busy, 100)
+        Field(R.string.rd_referral, referral, { referral = it }, busy, 6, focused = focus == "personal.referralCode")
+        Field(R.string.rd_employee, employee, { employee = it }, busy, 100, focused = focus == "personal.employeeCode")
     }
     ValidatedContinue(Validators.isPersonal(details), busy, onBack) { submit(details) }
 }
@@ -474,9 +497,10 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
     val samePostal = address.pincode == pincode && address.state == state &&
         address.district == district && address.tehsil == tehsil
 
+    val focus = step.focusedField
     RdSectionCard(title = R.string.rd_section_address) {
-        Field(R.string.rd_line1, line1, { line1 = it }, busy, 160, tag = "address-line1")
-        Field(R.string.rd_line2, line2, { line2 = it }, busy, 160)
+        Field(R.string.rd_line1, line1, { line1 = it }, busy, 160, tag = "address-line1", focused = focus == "address.line1")
+        Field(R.string.rd_line2, line2, { line2 = it }, busy, 160, focused = focus == "address.line2")
     }
     RdSectionCard(title = R.string.rd_section_region) {
         Field(
@@ -491,6 +515,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                 }
             },
             busy, 6, KeyboardType.Number, "pincode",
+            focused = focus == "address.pincode",
         )
         OutlinedButton(
             onClick = { model.lookup(step.currentStep, LookupKind.POSTAL, pincode) },
@@ -555,12 +580,13 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
     var category by form.value(CATEGORY, initial.category)
     var gstin by remember(initial.gstin) { mutableStateOf(initial.gstin.orEmpty()) }
     val details = BusinessDetails(name.trim(), category, gstin.optional())
+    val focus = form.state.focusedField
     RdSectionCard(title = R.string.rd_section_business) {
-        Field(R.string.rd_business_name, name, { name = it }, busy, 100, tag = "business-name")
+        Field(R.string.rd_business_name, name, { name = it }, busy, 100, tag = "business-name", focused = focus == "business.name")
         Picker(R.string.rd_category, "business-category", category, form.state.businessCategories.map { it to categoryName(it) }, busy) {
             category = it
         }
-        Field(R.string.rd_gstin, gstin, { gstin = Validators.upperCode(it, 15) }, busy, 15, tag = "gstin")
+        Field(R.string.rd_gstin, gstin, { gstin = Validators.upperCode(it, 15) }, busy, 15, tag = "gstin", focused = focus == "business.gstin")
         if (gstin.isNotEmpty() && !Validators.isGstin(gstin)) StepErrorText(stringResource(R.string.rd_invalid_gstin))
     }
     ValidatedContinue(Validators.isBusiness(details), busy, onBack) { submit(details) }
@@ -592,13 +618,14 @@ internal fun BankForm(
     var holder by (draft?.value(HOLDER_NAME, initial.holderName) ?: localHolder)
     val result = BankAccount(account, ifsc, holder.trim())
     val confirmedBranch = branch?.takeIf { it.ifsc == ifsc }
+    val focus = draft?.state?.focusedField
     RdSectionCard(title = R.string.rd_section_bank) {
         Field(
             R.string.rd_account_number, account, { account = Validators.digits(it, 18) }, busy,
-            18, KeyboardType.NumberPassword, "account",
+            18, KeyboardType.NumberPassword, "account", focused = focus == "bank.accountNumber",
         )
-        Field(R.string.rd_account_holder, holder, { holder = it }, busy, 35, tag = "holder")
-        Field(R.string.rd_ifsc, ifsc, { ifsc = Validators.upperCode(it, 11) }, busy, 11, tag = "ifsc")
+        Field(R.string.rd_account_holder, holder, { holder = it }, busy, 35, tag = "holder", focused = focus == "bank.holderName")
+        Field(R.string.rd_ifsc, ifsc, { ifsc = Validators.upperCode(it, 11) }, busy, 11, tag = "ifsc", focused = focus == "bank.ifsc")
         OutlinedButton(
             onClick = { onLookup(ifsc) },
             enabled = !busy && Validators.isIfsc(ifsc),

@@ -27,7 +27,7 @@ const configSchema = z.object({
   ),
   KYC_WEB_ORIGIN: z.preprocess(
     (value) => (value === "" ? undefined : value),
-    urlWithProtocol(["https:"])
+    urlWithProtocol(["http:", "https:"])
       .refine((value) => URL.parse(value)?.origin === value)
       .optional(),
   ),
@@ -59,6 +59,11 @@ const configSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().regex(/\S/).optional(),
   ),
+  KYC_SYNC_INTERVAL_MS: z.preprocess(
+    (value) =>
+      value === "" ? undefined : typeof value === "string" && !value.trim() ? NaN : value,
+    z.coerce.number().int().min(0).max(3_600_000).default(15_000),
+  ),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   ...logFileConfig,
 });
@@ -78,6 +83,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const config = result.data;
   if (config.KYC_WEB_ORIGIN === config.ADMIN_WEB_ORIGIN)
     throw new ConfigurationError(["KYC_WEB_ORIGIN"], "must differ from ADMIN_WEB_ORIGIN");
+  if (config.KYC_WEB_ORIGIN) {
+    const kycUrl = URL.parse(config.KYC_WEB_ORIGIN);
+    const isLocalHttp =
+      config.DEPLOY_ENV !== "production" &&
+      kycUrl?.protocol === "http:" &&
+      (kycUrl.hostname === "localhost" || kycUrl.hostname === "127.0.0.1");
+    if (kycUrl?.protocol !== "https:" && !isLocalHttp)
+      throw new ConfigurationError(["KYC_WEB_ORIGIN"]);
+  }
   const key = `IDENTITY_PEPPER_V${config.IDENTITY_PEPPER_CURRENT_VERSION}` as const;
   if (!config[key]) throw new ConfigurationError([key]);
   if (config.DEPLOY_ENV === "production" && config.CORE_BASE_URL) {

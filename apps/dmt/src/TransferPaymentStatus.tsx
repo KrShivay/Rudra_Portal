@@ -200,7 +200,7 @@ export function TransferPaymentStatus({
                   borderColor: "divider",
                 }}
               >
-                <Typography component="div" sx={{ fontSize: 28, lineHeight: 1.25 }}>
+                <Typography component="div" sx={{ fontSize: "1.75rem", lineHeight: 1.25 }}>
                   <Amount value={quote.amount / 100} variant="hero" />
                 </Typography>
                 <Typography variant="body2" color="text.secondary">

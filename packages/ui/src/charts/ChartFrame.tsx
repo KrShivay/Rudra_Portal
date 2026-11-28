@@ -5,11 +5,11 @@ import { cssVar } from "@rd/tokens";
 import { focusRing, tabularNumerals } from "../theme";
 
 const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 20 });
-export const formatChartValue = (value: number) => number.format(value);
+const formatChartValue = (value: number) => number.format(value);
 
 export type ChartDatum = { label: string; value: number };
 export type ChartProps = { label: string; formatValue?: (value: number) => string };
-export type ChartRow = { label: string; values: readonly (number | null)[] };
+type ChartRow = { label: string; values: readonly (number | null)[] };
 
 type Props = ChartProps & {
   rows: readonly ChartRow[];

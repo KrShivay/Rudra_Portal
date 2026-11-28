@@ -30,7 +30,7 @@ import {
 } from "@rd/ui";
 
 type Status = GetDeviceBookingApiResponse["status"];
-export const statusLabels: Record<Status, string> = {
+const statusLabels: Record<Status, string> = {
   pending: "Pending",
   failed: "Failed",
   booked: "Booked",
@@ -52,7 +52,7 @@ const badge = {
   "pending" | "failed" | "info" | "success" | "neutral" | "reversed"
 >;
 
-export const BookingStatus = ({ status }: { status: Status }) => (
+const BookingStatus = ({ status }: { status: Status }) => (
   <StatusBadge status={badge[status]} label={statusLabels[status]} />
 );
 

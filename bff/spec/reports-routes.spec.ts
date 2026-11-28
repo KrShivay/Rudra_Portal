@@ -4,6 +4,8 @@ import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeReportCursor, encodeReportCursor } from "../src/modules/reports/pagination.js";
 import { registerReportRoutes } from "../src/modules/reports/routes.js";
+import type { ReportCoreClient } from "../src/modules/reports/repository.js";
+import { reportServices } from "../src/modules/reports/types.js";
 import { ApplicationError, mapError } from "../src/platform/errors.js";
 import { createKeyring } from "../src/platform/keyring.js";
 import { seal } from "../src/platform/sealed.js";
@@ -18,13 +20,35 @@ describe("report routes", () => {
   let app: FastifyInstance;
   const current = vi.fn();
   const select = vi.fn();
+  const core: ReportCoreClient = {
+    listUpiCollections: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    listPgPayments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    listLicPayments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    listCmsPayments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    listNetworkTransfers: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+  };
   const url = "/v1/reports";
   const query = { service: "credit", from: "2026-01-01", to: "2026-01-31", state: "reversed" };
   const headers = { cookie: `${sessionCookie}=report-session` };
+  const allEntitlements = reportServices
+    .filter((serviceCode) => serviceCode !== "credit")
+    .map((serviceCode) => ({ serviceCode, enabled: true }));
 
   beforeEach(async () => {
-    current.mockReset().mockResolvedValue({ session: { agentId } });
+    current.mockReset().mockResolvedValue({
+      session: { agentId },
+      profile: { entitlements: allEntitlements },
+    });
     select.mockReset();
+    vi.mocked(core.listUpiCollections)
+      .mockReset()
+      .mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(core.listPgPayments).mockReset().mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(core.listLicPayments).mockReset().mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(core.listCmsPayments).mockReset().mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(core.listNetworkTransfers)
+      .mockReset()
+      .mockResolvedValue({ items: [], nextCursor: null });
     app = Fastify();
     app.setValidatorCompiler(validatorCompiler);
     app.setSerializerCompiler(serializerCompiler);
@@ -39,7 +63,7 @@ describe("report routes", () => {
       transaction: (run: (tx: { select: typeof select }) => unknown) => run({ select }),
     } as unknown as Parameters<typeof registerReportRoutes>[1]["db"];
     await app.register(
-      async (api) => registerReportRoutes(api, { db, keyring, factors: { current } }),
+      async (api) => registerReportRoutes(api, { db, core, keyring, factors: { current } }),
       {
         prefix: "/v1",
       },
@@ -74,11 +98,30 @@ describe("report routes", () => {
     ["direction", "up"],
     ["search", " "],
     ["search", "x".repeat(121)],
+    ["kind", "prepaid"],
+    ["transferDirection", "sent"],
   ])("rejects an invalid %s of %j", async (field, value) => {
     const response = await app.inject({ url, headers, query: { ...query, [field]: value } });
     expect(response.statusCode).toBe(422);
     expect(response.json()).toMatchObject({ code: "VALIDATION_ERROR" });
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it("rejects services the agent is not entitled to on both report and export routes", async () => {
+    current.mockResolvedValue({
+      session: { agentId },
+      profile: { entitlements: [{ serviceCode: "upi", enabled: false }] },
+    });
+    for (const path of [url, url + "/export"]) {
+      const response = await app.inject({
+        url: path,
+        headers,
+        query: { service: "upi", from: query.from, to: query.to },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
+    }
+    expect(core.listUpiCollections).not.toHaveBeenCalled();
   });
 
   it("requires an active session", async () => {
@@ -98,6 +141,18 @@ describe("report routes", () => {
       items: [],
       nextCursor: null,
       counts: { pending: 0, success: 0, failed: 0, reversed: 0 },
+      filters: [
+        {
+          key: "mode",
+          label: "Mode",
+          options: [
+            { value: "neft", label: "NEFT" },
+            { value: "rtgs", label: "RTGS" },
+            { value: "imps", label: "IMPS" },
+            { value: "cash", label: "Cash deposit" },
+          ],
+        },
+      ],
     });
     expect(current).toHaveBeenCalledWith("report-session", true);
     expect(select).not.toHaveBeenCalled();
@@ -229,6 +284,84 @@ describe("report routes", () => {
       items: [expected],
       nextCursor: null,
       counts: { success: 1 },
+    });
+  });
+
+  it("paginates, filters, sorts and exports Core-backed service reports", async () => {
+    const ts1 = "2026-01-15T10:00:00.000Z";
+    const ts2 = "2026-01-15T11:00:00.000Z";
+    vi.mocked(core.listPgPayments).mockResolvedValue({
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000001",
+          method: "card",
+          amount: 50000,
+          fee: 250,
+          settlementAmount: 49750,
+          card: { type: "debit", network: "Visa" },
+          status: "success",
+          reason: null,
+          accountId: null,
+          accountLast4: "1234",
+          providerRef: "PG-1",
+          createdAt: ts1,
+          expiresAt: ts1,
+          completedAt: ts1,
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000002",
+          method: "card",
+          amount: 10000,
+          fee: 200,
+          settlementAmount: 9800,
+          card: { type: "credit", network: "Mastercard" },
+          status: "expired",
+          reason: "SESSION_EXPIRED",
+          accountId: null,
+          accountLast4: null,
+          providerRef: null,
+          createdAt: ts2,
+          expiresAt: ts2,
+          completedAt: ts2,
+        },
+      ],
+      nextCursor: null,
+    });
+    const response = await app.inject({
+      url,
+      headers,
+      query: {
+        service: "pg",
+        from: query.from,
+        to: query.to,
+        cardType: "credit",
+        cardNetwork: "Mastercard",
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      service: "pg",
+      counts: { pending: 0, success: 0, failed: 1, reversed: 0 },
+      items: [
+        {
+          id: "00000000-0000-4000-8000-000000000002",
+          state: "failed",
+          cardType: "credit",
+          cardNetwork: "Mastercard",
+          settlementAmount: 9800,
+        },
+      ],
+      filters: [
+        { key: "cardType", label: "Card type" },
+        {
+          key: "cardNetwork",
+          label: "Card network",
+          options: [
+            { value: "Mastercard", label: "Mastercard" },
+            { value: "Visa", label: "Visa" },
+          ],
+        },
+      ],
     });
   });
 });

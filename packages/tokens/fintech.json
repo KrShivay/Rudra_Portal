@@ -11,11 +11,11 @@
     "space-5": "40px",
     "space-6": "48px",
     "space-8": "64px",
-    "type-page-title": "24px",
-    "type-section-title": "16px",
-    "type-body": "14px",
-    "type-caption": "12px",
-    "type-numeric": "30px",
+    "type-page-title": "1.5rem",
+    "type-section-title": "1rem",
+    "type-body": "0.875rem",
+    "type-caption": "0.75rem",
+    "type-numeric": "1.875rem",
     "elevation-none": "none",
     "radius-input": "10px",
     "radius-tile": "12px",
@@ -25,7 +25,7 @@
     "band-link": "#C3CCFF",
     "band-positive": "#6EE7A8",
     "band-negative": "#FDA29B",
-    "type-small": "13px"
+    "type-small": "0.8125rem"
   },
   "light": {
     "background": "#F5F6F8",

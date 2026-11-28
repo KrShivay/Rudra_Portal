@@ -1,5 +1,8 @@
-import { Box, Button, Typography } from "@mui/material";
+import { useId } from "react";
+import { Box, Button, IconButton, Typography } from "@mui/material";
 import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
+import StarBorderOutlined from "@mui/icons-material/StarBorderOutlined";
+import StarOutlined from "@mui/icons-material/StarOutlined";
 import { ServiceIcon } from "./ServiceIcon";
 
 const mobile = "@media (max-width: 599.95px)";
@@ -22,115 +25,221 @@ export type ServiceShortcut = {
   icon: Parameters<typeof ServiceIcon>[0]["name"];
   disabled: boolean;
   shortcut?: string;
+  favourite?: boolean;
+  onToggleFavourite?: () => void;
   onClick: () => void;
 };
+
+export type ServiceShortcutSection = {
+  label?: string;
+  items: readonly ServiceShortcut[];
+};
+
+const gridSx = {
+  display: "grid",
+  gap: "12px",
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
+  [mobile]: { gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "12px 4px" },
+} as const;
 
 /** Service shortcut grid: cards on desktop, a four-column icon grid below 600 px. */
 export function ServiceShortcuts({
   items,
+  sections,
   idPrefix,
   onAll,
 }: {
-  items: readonly ServiceShortcut[];
+  items?: readonly ServiceShortcut[];
+  sections?: readonly ServiceShortcutSection[];
   idPrefix: string;
   onAll: () => void;
 }) {
+  const groupPrefix = useId();
+  const visibleSections = (sections ?? (items ? [{ items }] : [])).filter(
+    (section) => section.items.length > 0,
+  );
+
   return (
-    <Box
-      sx={{
-        display: "grid",
-        gap: "12px",
-        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
-        [mobile]: { gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "12px 4px" },
-      }}
-    >
-      {items.map(({ id, label, hint, icon, disabled, shortcut, onClick }) => {
-        const hintId = `${idPrefix}-${id}`;
+    <>
+      {visibleSections.map((section, sectionIndex) => {
+        const isLast = sectionIndex === visibleSections.length - 1;
+        const groupId = `${groupPrefix}-${sectionIndex}`;
         return (
-          <Button
-            key={id}
-            variant="outlined"
-            color="inherit"
-            disabled={disabled}
-            aria-label={label}
-            aria-describedby={hintId}
-            aria-keyshortcuts={shortcut}
-            onClick={onClick}
-            sx={{
-              minWidth: 0,
-              justifyContent: "flex-start",
-              gap: 1.25,
-              p: 1.25,
-              textAlign: "start",
-              lineHeight: 1.25,
-              borderColor: "divider",
-              borderRadius: "var(--rd-fx-radius-tile)",
-              bgcolor: "var(--rd-fx-surface-raised)",
-              overflowWrap: "anywhere",
-              "&.Mui-disabled": {
-                color: "text.secondary",
-                borderColor: "divider",
-                "& [data-service-icon]": { color: "inherit", bgcolor: "var(--rd-fx-track)" },
-              },
-              [mobile]: {
-                p: 0,
-                flexDirection: "column",
-                gap: 0.5,
-                border: 0,
-                bgcolor: "transparent",
-                textAlign: "center",
-                fontSize: 12,
-                alignSelf: "start",
-              },
-            }}
+          <Box
+            key={sectionIndex}
+            role={section.label ? "group" : undefined}
+            aria-labelledby={section.label ? groupId : undefined}
+            sx={{ "& + &": { mt: 2 } }}
           >
-            <Box component="span" data-service-icon sx={iconTile}>
-              <ServiceIcon name={icon} />
-            </Box>
-            <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
-              {label}
+            {section.label && (
               <Typography
-                id={hintId}
-                component="span"
+                key="heading"
+                id={groupId}
+                component="h3"
                 variant="caption"
                 color="text.secondary"
-                display="block"
-                sx={disabled ? undefined : { [mobile]: { display: "none" } }}
+                fontWeight={600}
+                sx={{ mb: 1 }}
               >
-                {hint}
+                {section.label}
               </Typography>
-            </Box>
-            {shortcut && (
-              <Box
-                component="kbd"
-                aria-hidden="true"
-                sx={{
-                  px: 0.5,
-                  border: 1,
-                  borderColor: "divider",
-                  borderRadius: "4px",
-                  [mobile]: { display: "none" },
-                }}
-              >
-                {shortcut}
-              </Box>
             )}
-          </Button>
+            <Box key="grid" sx={gridSx}>
+              {section.items.map(
+                ({
+                  id,
+                  label,
+                  hint,
+                  icon,
+                  disabled,
+                  shortcut,
+                  favourite,
+                  onToggleFavourite,
+                  onClick,
+                }) => {
+                  const hintId = `${idPrefix}-${id}`;
+                  return (
+                    <Box
+                      key={id}
+                      sx={{
+                        display: "flex",
+                        alignItems: "center",
+                        minWidth: 0,
+                        border: 1,
+                        borderColor: "divider",
+                        borderRadius: "var(--rd-fx-radius-tile)",
+                        bgcolor: "var(--rd-fx-surface-raised)",
+                        "&:hover": { borderColor: "var(--rd-fx-border-strong)" },
+                        ...(disabled && {
+                          color: "text.secondary",
+                          "& [data-service-icon]": {
+                            color: "inherit",
+                            bgcolor: "var(--rd-fx-track)",
+                          },
+                        }),
+                        [mobile]: {
+                          position: "relative",
+                          flexDirection: "column",
+                          border: 0,
+                          bgcolor: "transparent",
+                          alignSelf: "start",
+                        },
+                      }}
+                    >
+                      <Button
+                        variant="text"
+                        color="inherit"
+                        disabled={disabled}
+                        aria-label={label}
+                        aria-describedby={hintId}
+                        aria-keyshortcuts={shortcut}
+                        onClick={onClick}
+                        sx={{
+                          flex: 1,
+                          minWidth: 0,
+                          justifyContent: "flex-start",
+                          gap: 1.25,
+                          p: 1.25,
+                          pr: onToggleFavourite ? 0.5 : 1.25,
+                          textAlign: "start",
+                          lineHeight: 1.25,
+                          borderRadius: "var(--rd-fx-radius-tile)",
+                          overflowWrap: "anywhere",
+                          "&.Mui-disabled": { color: "text.secondary" },
+                          [mobile]: {
+                            width: "100%",
+                            p: 0,
+                            flexDirection: "column",
+                            gap: 0.5,
+                            textAlign: "center",
+                            fontSize: "0.75rem",
+                          },
+                        }}
+                      >
+                        <Box component="span" data-service-icon sx={iconTile}>
+                          <ServiceIcon name={icon} />
+                        </Box>
+                        <Box component="span" sx={{ flex: 1, minWidth: 0 }}>
+                          {label}
+                          <Typography
+                            id={hintId}
+                            component="span"
+                            variant="caption"
+                            color="text.secondary"
+                            display="block"
+                            sx={disabled ? undefined : { [mobile]: { display: "none" } }}
+                          >
+                            {hint}
+                          </Typography>
+                        </Box>
+                        {shortcut && (
+                          <Box
+                            component="kbd"
+                            aria-hidden="true"
+                            sx={{
+                              px: 0.5,
+                              border: 1,
+                              borderColor: "divider",
+                              borderRadius: "4px",
+                              [mobile]: { display: "none" },
+                            }}
+                          >
+                            {shortcut}
+                          </Box>
+                        )}
+                      </Button>
+                      {onToggleFavourite && (
+                        <IconButton
+                          size="small"
+                          aria-label={favourite ? "Remove from favourites" : "Add to favourites"}
+                          aria-pressed={Boolean(favourite)}
+                          onClick={onToggleFavourite}
+                          sx={{
+                            mr: 0.75,
+                            flexShrink: 0,
+                            color: favourite
+                              ? "var(--rd-fx-brand-text)"
+                              : "var(--rd-fx-text-tertiary)",
+                            "&:hover": { color: "var(--rd-fx-brand-text)" },
+                            [mobile]: { position: "absolute", top: -4, right: -4, mr: 0 },
+                          }}
+                        >
+                          {favourite ? (
+                            <StarOutlined fontSize="small" />
+                          ) : (
+                            <StarBorderOutlined fontSize="small" />
+                          )}
+                        </IconButton>
+                      )}
+                    </Box>
+                  );
+                },
+              )}
+              {isLast && (
+                <Button
+                  onClick={onAll}
+                  aria-label="All services"
+                  sx={{
+                    display: "none",
+                    [mobile]: {
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 0.5,
+                      p: 0,
+                      minWidth: 0,
+                    },
+                  }}
+                >
+                  <Box component="span" sx={iconTile}>
+                    <GridViewOutlined />
+                  </Box>
+                  All
+                </Button>
+              )}
+            </Box>
+          </Box>
         );
       })}
-      <Button
-        onClick={onAll}
-        aria-label="All services"
-        sx={{
-          display: "none",
-          [mobile]: { display: "flex", flexDirection: "column", gap: 0.5, p: 0, minWidth: 0 },
-        }}
-      >
-        <Box component="span" sx={iconTile}>
-          <GridViewOutlined />
-        </Box>
-        All
-      </Button>
-    </Box>
+    </>
   );
 }
