@@ -1,3 +1,4 @@
+import type { OnboardingConfig } from "@rd/server-kit/onboarding-config";
 import { sql } from "drizzle-orm";
 import type { CashBranch, DepositDetails } from "../modules/credit/deposit-schemas.js";
 import {
@@ -38,6 +39,10 @@ export const agents = pgTable(
   "agents",
   {
     id: uuid().primaryKey().defaultRandom(),
+    agentCode: bigint("agent_code", { mode: "bigint" })
+      .notNull()
+      .unique()
+      .default(sql`nextval('agent_code_seq')`),
     mobile: text().notNull().unique(),
     name: text().notNull(),
     role: text().notNull().default("agent"),
@@ -540,6 +545,29 @@ export const serviceIncidents = pgTable(
     check(
       "service_incidents_date_range_check",
       sql`${table.endsAt} is null or ${table.endsAt} > ${table.startsAt}`,
+    ),
+  ],
+);
+
+export const onboardingConfigs = pgTable(
+  "onboarding_configs",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    version: integer().notNull().unique(),
+    status: text().$type<"draft" | "published" | "retired">().notNull(),
+    body: jsonb().$type<OnboardingConfig>().notNull(),
+    checksum: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdBy: text("created_by").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("onboarding_configs_single_published_idx")
+      .on(table.status)
+      .where(sql`${table.status} = 'published'`),
+    check(
+      "onboarding_configs_status_check",
+      sql`${table.status} in ('draft','published','retired')`,
     ),
   ],
 );

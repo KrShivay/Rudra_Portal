@@ -296,11 +296,10 @@ describe.skipIf(!available)("Recharge with Redis, PostgreSQL and the Core simula
     expect(reversed).toMatchObject({ state: "reversed", reason: { code: "PARTNER_REVERSED" } });
     expect(reversed.receipt).toBeUndefined();
     const today = istDay(new Date());
-    const history = await get(
-      `/transactions?service=recharge&state=reversed&from=${today}&to=${today}`,
-    );
+    const history = await get(`/transactions?service=recharge&from=${today}&to=${today}`);
     expect(history.statusCode).toBe(200);
-    expect(history.json().items).toEqual([expect.objectContaining({ id: reversal.id })]);
+    expect(history.json().items).toContainEqual(expect.objectContaining({ id: pending.id }));
+    expect(history.json().items).not.toContainEqual(expect.objectContaining({ id: reversal.id }));
     expect(
       (await get(`/transactions?service=recharge&from=${today}&to=${today}`, otherCookie)).json()
         .items,
@@ -316,6 +315,52 @@ describe.skipIf(!available)("Recharge with Redis, PostgreSQL and the Core simula
     expect(response.json()).toMatchObject({
       state: "failed",
       reason: { code: "PARTNER_DECLINED" },
+    });
+  });
+
+  it("supports OTT operators, plans, payment + receipt, and DTH customer info", async () => {
+    const ottOps = await get("/recharge/operators?kind=ott");
+    expect(ottOps.statusCode).toBe(200);
+    expect(ottOps.json().items[0]).toMatchObject({
+      code: "STREAM_PLUS",
+      kind: "ott",
+      minAmountPaise: expect.any(Number),
+      maxAmountPaise: expect.any(Number),
+    });
+    const ottPlans = await get("/recharge/ott/plans?operatorCode=STREAM_PLUS");
+    expect(ottPlans.statusCode).toBe(200);
+    const ottPlan = ottPlans.json().items[0];
+    const ottPaid = await post(
+      {
+        kind: "ott",
+        operatorCode: "STREAM_PLUS",
+        number: "9876543210",
+        email: "viewer@example.com",
+        planId: ottPlan.id,
+      },
+      ottPlan.amount,
+    );
+    expect(ottPaid.statusCode).toBe(201);
+    expect(ottPaid.json().state).toBe("success");
+    const ottReceipt = await get(`/transactions/${ottPaid.json().id}`);
+    expect(ottReceipt.json().receipt).toMatchObject({
+      kind: "ott",
+      operatorName: "StreamPlus",
+      number: "9876543210",
+      amount: ottPlan.amount,
+    });
+
+    const dthInfo = await app.inject({
+      method: "POST",
+      url: "/v1/recharge/dth/customer-info",
+      headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      payload: { operatorCode: "DEMO_DTH", number: "VC123456" },
+    });
+    expect(dthInfo.statusCode).toBe(200);
+    expect(dthInfo.json()).toMatchObject({
+      operatorCode: "DEMO_DTH",
+      number: "VC123456",
+      customerName: "Asha Rao",
     });
   });
 });

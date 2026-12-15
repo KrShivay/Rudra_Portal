@@ -2,7 +2,7 @@
 
 # Java Core handover
 
-This pack describes Core OpenAPI 1.0.0-draft.25, the HTTP interface between the Node
+This pack describes Core OpenAPI 1.0.0-draft.30, the HTTP interface between the Node
 BFF and Java Core. Core owns wallet balances, the ledger, transaction state and
 payment-partner integrations. The BFF owns agent identity and calls Core on the
 portal's behalf. The simulator implements the Core interface for local testing.
@@ -10,17 +10,43 @@ portal's behalf. The simulator implements the Core interface for local testing.
 See the [OpenAPI document](../../contracts/core-api/openapi.json), the
 [Core contract](../CORE_CONTRACT.md) and the [BFF HTTP client](../../bff/src/core/http-client.ts).
 
+## Recent changes (`1.0.0-draft.30`)
+
+- `POST /v1/bbps/payments/quote` fixes the convenience fee, total wallet debit
+  and whether payer details are required. New BBPS payments carry the quote reference.
+- BBPS bill fetch can return a card network and last four digits. See the
+  [draft.30 BBPS handover note](bbps-draft-30.md) for the porting gaps and Java questions.
+
+### Previous (`1.0.0-draft.29`)
+
+- `POST /v1/onboarding/applications/{applicationId}/submit` takes optional
+  `captureContext` for new onboarding and re-KYC. Store the snapshot atomically
+  with the pending review and return it in `GET /v1/kyc/reviews/{reviewId}`.
+  The BFF supplies `serverIp` and the captured device, location and geocode.
+  Exclude `captureContext` from the idempotency fingerprint. A replay returns
+  the original receipt and keeps the first request's context.
+  Older reviews can omit the field. Keep capture data out of logs.
+- API values are English. Use codes for choices, Latin script for free text
+  and English geocoding.
+
+### Previous (`1.0.0-draft.28`)
+
+- `PUT /v1/onboarding/applications/{applicationId}/sections` (address) and `OnboardingApplication.sections.address`: added optional `entryMode` (`"lookup" | "manual"`, default `"lookup"`) so applicants who enter their state, district, and tehsil manually carry the flag end-to-end; a subsequent lookup-mode save resets it to `"lookup"`.
+- `GET /v1/kyc/reviews/{reviewId}`: added optional `addressEntryMode` (`"lookup" | "manual"`) and `captured` address `entry_mode` field so KYC officers can see when an address was entered manually and verify it against the address proof.
+
+Previous (`1.0.0-draft.27`): `returnUrl` and `openInBrowser` on hosted wallet and eSign attempts.
+
 ## Operations
 
 | Path group                                      | Operations |
 | ----------------------------------------------- | ---------: |
 | [Recharge](recharge.md)                         |          4 |
-| [BBPS](bbps.md)                                 |          3 |
+| [BBPS](bbps.md)                                 |          4 |
 | [BC / domestic money transfer](bc.md)           |         11 |
 | [Settlement](settlement.md)                     |          4 |
 | [AePS](aeps.md)                                 |          3 |
 | [Device booking](devices.md)                    |          4 |
-| [Agents, wallet and statements](agents.md)      |          6 |
+| [Agents, wallet and statements](agents.md)      |          7 |
 | [Network credit and transfers](network.md)      |          8 |
 | [Cash collection](cms.md)                       |          6 |
 | [Insurance and LIC premiums](insurance.md)      |          6 |
@@ -31,7 +57,7 @@ See the [OpenAPI document](../../contracts/core-api/openapi.json), the
 | [Back-office KYC reviews](kyc-reviews.md)       |          8 |
 | [Agent onboarding and re-KYC](onboarding.md)    |         25 |
 | [Transactions and change feed](transactions.md) |          6 |
-| **Total**                                       |    **126** |
+| **Total**                                       |    **128** |
 
 The service pages include the request fields, representative wire payloads and how to
 exercise each documented response status. Credit decisions share the transaction path
@@ -44,8 +70,7 @@ their service; wallet, statement, refund and commission routes stay on the agent
   set it to the private HTTPS origin and configure the production mTLS files.
 - Core validates the BFF client certificate. The BFF verifies the Core server with
   `CORE_TLS_CA_FILE` and presents `CORE_TLS_CERT_FILE` and `CORE_TLS_KEY_FILE`.
-  The OpenAPI security scheme still contains a bearer placeholder. The current
-  production BFF config and client use mTLS.
+  The OpenAPI security scheme is `mutualTLS` (draft.31); no bearer token is sent.
 - Send `X-Request-ID` on every call. The simulator echoes it in the response header,
   and errors echo it in `problem.requestId`. Propagate `traceparent` when supplied.
   The BFF sends `Accept: application/json` and uses `Content-Type: application/json`

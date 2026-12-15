@@ -1,5 +1,7 @@
 import { useEffect, useId, useState } from "react";
-import { Box, Dialog, DialogContent, DialogTitle, TextField } from "@mui/material";
+import { Box, DialogContent, DialogTitle, IconButton, TextField } from "@mui/material";
+import Close from "@mui/icons-material/Close";
+import { Dialog } from "./Dialog";
 
 export type CommandItem = {
   id: string;
@@ -50,7 +52,12 @@ export function CommandPalette({
   const id = useId();
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby={id}>
-      <DialogTitle id={id}>{title}</DialogTitle>
+      <DialogTitle id={id} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        {title}
+        <IconButton aria-label="Close search" onClick={onClose} sx={{ ml: "auto" }}>
+          <Close />
+        </IconButton>
+      </DialogTitle>
       {open && <CommandResults items={items} onClose={onClose} />}
     </Dialog>
   );

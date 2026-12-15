@@ -256,7 +256,11 @@ test("credit shows declined, insufficient balance and pending outcomes", async (
   await confirm(page, credentials);
   const declined = result(page, credit);
   await expect(declined.getByRole("status")).toContainText("Failed", outcomeTimeout);
-  await expect(declined.getByText("The transfer was declined.")).toBeVisible();
+  await expect(
+    declined.getByText(
+      "The partner bank or operator declined this request. Check the details or try again later.",
+    ),
+  ).toBeVisible();
   await declined.getByRole("button", { name: "Done" }).click();
   expect(await readBalance(page)).toBe(1_000_000);
 
@@ -266,7 +270,11 @@ test("credit shows declined, insufficient balance and pending outcomes", async (
   await confirm(page, credentials);
   const short = result(page, credit);
   await expect(short.getByRole("status")).toContainText("Failed", outcomeTimeout);
-  await expect(short.getByText("Insufficient available wallet balance.")).toBeVisible();
+  await expect(
+    short.getByText(
+      "Your wallet balance is too low for this transaction. Add funds and try again.",
+    ),
+  ).toBeVisible();
   await short.getByRole("button", { name: "Done" }).click();
   expect(await readBalance(page)).toBe(5_000);
 
@@ -275,7 +283,9 @@ test("credit shows declined, insufficient balance and pending outcomes", async (
   await creditToReady(page, "99.02");
   await confirm(page, credentials);
   const pending = result(page, credit);
-  await expect(pending.getByText("The transfer is processing.")).toBeVisible(outcomeTimeout);
+  await expect(
+    pending.getByText("Network transfer is processing. Check Today for the latest status."),
+  ).toBeVisible(outcomeTimeout);
   await expect(pending.getByRole("status")).toContainText("Success", { timeout: 45_000 });
   await pending.getByRole("button", { name: "Done" }).click();
   await expect(balanceChip(page)).toHaveAttribute(
@@ -307,7 +317,9 @@ test("an inter-network transfer shows the fee and covers success, declined and p
   );
   await main(page).getByLabel("Agent ID or mobile number").fill("9999000002");
   await next(page).click();
-  await expect(main(page).getByRole("alert")).toBeVisible(outcomeTimeout);
+  const notFoundDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(notFoundDialog).toBeVisible(outcomeTimeout);
+  await notFoundDialog.getByRole("button", { name: "Close" }).click();
   await expect(main(page).getByLabel("Amount (₹)")).toHaveCount(0);
 
   // Success: ₹2 fee on top of the amount.
@@ -336,7 +348,11 @@ test("an inter-network transfer shows the fee and covers success, declined and p
   await confirm(page, credentials);
   const declined = result(page, inter);
   await expect(declined.getByRole("status")).toContainText("Failed", outcomeTimeout);
-  await expect(declined.getByText("The transfer was declined.")).toBeVisible();
+  await expect(
+    declined.getByText(
+      "The partner bank or operator declined this request. Check the details or try again later.",
+    ),
+  ).toBeVisible();
   await declined.getByRole("button", { name: "Done" }).click();
   expect(await readBalance(page)).toBe(1_000_000 - 25_200);
 
@@ -344,7 +360,9 @@ test("an inter-network transfer shows the fee and covers success, declined and p
   await toInterReview(page, bharat(), "100");
   await confirm(page, credentials);
   const pending = result(page, inter);
-  await expect(pending.getByText("The transfer is processing.")).toBeVisible(outcomeTimeout);
+  await expect(
+    pending.getByText("Network transfer is processing. Check Today for the latest status."),
+  ).toBeVisible(outcomeTimeout);
   await expect(pending.getByRole("status")).toContainText("Success", { timeout: 45_000 });
   await pending.getByRole("button", { name: "Done" }).click();
   await expect(balanceChip(page)).toHaveAttribute(

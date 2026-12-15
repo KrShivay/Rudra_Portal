@@ -1,0 +1,26 @@
+export const shellMessages = {
+  en: {
+    subjectRequired: "Enter at least 3 characters.",
+    descriptionRequired: "Enter at least 10 characters.",
+    mobileRequired: "Enter your 10-digit mobile number.",
+    passwordRequired: "Enter your password.",
+    captchaRequired: "Enter the answer shown above.",
+    currentPasswordRequired: "Enter your current password.",
+    newPasswordRequired: "Enter a new password with at least 12 characters.",
+    pinRequired: "Enter a 6-digit PIN.",
+    tpinRequired: "Enter a 6-digit TPIN.",
+    codeMismatch: "Enter the same code in both fields.",
+  },
+  hi: {
+    subjectRequired: "कम से कम 3 अक्षरों का विषय दर्ज करें।",
+    descriptionRequired: "कम से कम 10 अक्षरों का विवरण दर्ज करें।",
+    mobileRequired: "अपना 10 अंकों का मोबाइल नंबर दर्ज करें।",
+    passwordRequired: "अपना पासवर्ड दर्ज करें।",
+    captchaRequired: "ऊपर दिखाया गया उत्तर दर्ज करें।",
+    currentPasswordRequired: "अपना वर्तमान पासवर्ड दर्ज करें।",
+    newPasswordRequired: "कम से कम 12 अक्षरों का नया पासवर्ड दर्ज करें।",
+    pinRequired: "6 अंकों का PIN दर्ज करें।",
+    tpinRequired: "6 अंकों का TPIN दर्ज करें।",
+    codeMismatch: "दोनों फ़ील्ड में एक ही कोड दर्ज करें।",
+  },
+} as const;

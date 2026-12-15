@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "money_parity" jsonb;

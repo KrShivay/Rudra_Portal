@@ -201,6 +201,7 @@ it("logs matched route templates, actor kinds, status, ms and requestId without 
       completeLogin: vi.fn(),
       profile: async () => ({
         id: agentId,
+        agentCode: "10000001",
         mobile: "9999999999",
         name: "Fictional Agent",
         role: "agent",

@@ -1,22 +1,33 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { TableCell, TableRow, TextField, Tooltip } from "@mui/material";
+import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
+import ErrorOutline from "@mui/icons-material/ErrorOutline";
+import HourglassEmptyOutlined from "@mui/icons-material/HourglassEmptyOutlined";
+import PaymentsOutlined from "@mui/icons-material/PaymentsOutlined";
+import { Skeleton, TableCell, TableRow, TextField, Tooltip } from "@mui/material";
 import {
   Alert,
   Amount,
   Box,
   Button,
+  CopyableId,
+  DataTable,
+  DetailDrawer,
+  FilterBar,
   KeyValueList,
   PageHeader,
+  PagePagination,
   Panel,
   Stack,
+  StatCard,
   StatusBadge,
+  StatusFilters,
   Typography,
+  formatDate,
   formatInr,
   monoSx,
-  tabularNumerals,
+  statusLabel,
 } from "@rd/ui";
-import { useLocation, useNavigate } from "react-router-dom";
-import { AdminTable, CopyableId, StatusFilters } from "./AdminTable";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   api,
   useGetV1CreditRequestsByIdQuery,
@@ -25,10 +36,11 @@ import {
   type GetV1CreditRequestsByIdApiResponse as CreditRequest,
   type PostV1CreditRequestsByIdDecisionApiArg,
 } from "./api/generated-api";
-import { ActionDialog, field, formatIstDateTime, QueryError } from "./forms";
-import { messages as m } from "./messages";
-import { useAdminDispatch } from "./store";
 import { SlipPreview } from "./credit-slip";
+import { ActionDialog, field, formatIstDateTime, QueryError } from "./forms";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
+import { useAdminDispatch } from "./store";
 
 type Filters = Omit<GetV1CreditRequestsApiArg, "cursor">;
 type Decision = PostV1CreditRequestsByIdDecisionApiArg["body"];
@@ -49,9 +61,9 @@ function defaultFilters(): Filters {
 }
 
 const stateBadges = {
-  pending: { label: m.states.pending, status: "pending" },
+  pending: { label: statusLabel("pending"), status: "pending" },
   success: { label: m.states.success, status: "success" },
-  failed: { label: m.states.failed, status: "failed" },
+  failed: { label: statusLabel("failed"), status: "failed" },
   rejected: { label: m.rejected, status: "failed" },
   cancelled: { label: m.cancelledByAgent, status: "neutral" },
 } as const;
@@ -72,9 +84,9 @@ function requestDisplay({ state, reason, decisionStatus }: CreditRequest) {
 }
 
 const stateFilters = [
-  { value: "pending", label: m.states.pending },
+  { value: "pending", label: statusLabel("pending") },
   { value: "success", label: m.states.success },
-  { value: "failed", label: m.states.failed },
+  { value: "failed", label: statusLabel("failed") },
 ] as const;
 const decisionBadges = {
   none: "neutral",
@@ -102,16 +114,17 @@ export function CreditRequests({
   const [filters, setFilters] = useState(defaultFilters);
   const [invalidDates, setInvalidDates] = useState(false);
   const [cursors, setCursors] = useState<{ cursor: string; previousCount: number }[]>([]);
+  const [formKey, setFormKey] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
-  // History state keeps the request ID out of the page URL.
-  const selected: string | undefined = location.state?.requestId;
+  const [searchParams] = useSearchParams();
+  const queryRequestId = searchParams.get("requestId") ?? undefined;
+  // History state or ?requestId= deep link opens the detail drawer without leaving the queue.
+  const selected: string | undefined = queryRequestId ?? location.state?.requestId;
   const fromList = Boolean(location.state?.fromList);
-  const query = useGetV1CreditRequestsQuery(
-    { ...filters, cursor: cursors.at(-1)?.cursor },
-    { skip: !!selected && !fromList },
-  );
+  const query = useGetV1CreditRequestsQuery({ ...filters, cursor: cursors.at(-1)?.cursor });
   const page = query.currentData;
+  const items = page?.items ?? [];
   const offset = cursors.reduce((count, entry) => count + entry.previousCount, 0);
   const lastOpener = useRef<HTMLButtonElement | null>(null);
 
@@ -122,8 +135,33 @@ export function CreditRequests({
     }
   }, [selected]);
 
-  function open(id: string) {
-    navigate(".", { state: { requestId: id, fromList: true } });
+  function open(id: string, replace = false) {
+    navigate(".", { replace, state: { requestId: id, fromList: true } });
+  }
+
+  function closeDrawer() {
+    if (queryRequestId) {
+      navigate(location.pathname, { replace: true, state: null });
+    } else if (fromList) {
+      navigate(-1);
+    } else {
+      navigate(".", { replace: true, state: null });
+    }
+  }
+
+  function toggleStateFilter(target: "pending" | "success" | "failed") {
+    setCursors([]);
+    setFilters((prev) => ({
+      ...prev,
+      state: prev.state === target ? undefined : target,
+    }));
+  }
+
+  function clearFilters() {
+    setCursors([]);
+    setInvalidDates(false);
+    setFilters(defaultFilters());
+    setFormKey((k) => k + 1);
   }
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -144,253 +182,372 @@ export function CreditRequests({
     });
   }
 
+  const pendingItems = items.filter((item) => item.state === "pending");
+  const pendingPaise = pendingItems.reduce((sum, item) => sum + item.amount, 0);
+  const approvedCount = items.filter((item) => item.state === "success").length;
+  const failedCount = items.filter((item) => item.state === "failed").length;
+  const kpiLoading = query.isFetching && !page;
+
+  const selectedIndex = selected ? items.findIndex((item) => item.id === selected) : -1;
+  const hasPrev = selectedIndex > 0;
+  const hasNext = selectedIndex >= 0 && selectedIndex < items.length - 1;
+  const hasActiveFilters = Boolean(filters.agent || filters.state);
+
   return (
     <>
-      <Box hidden={!!selected}>
-        <Stack spacing={2}>
-          <PageHeader title={m.creditRequests} />
-          <AdminTable
-            title={m.creditRequests}
-            columns={[
-              m.agent,
-              { label: m.amount, numeric: true },
-              m.mode,
-              m.utr,
-              m.requestId,
-              m.depositDate,
-              m.state,
-              m.decisionStatus,
-            ]}
-            query={query}
-            loading={query.isFetching && !page}
-            empty={page?.items.length === 0 ? m.noCreditRequests : undefined}
-            toolbar={
-              <>
+      <Stack spacing={2.5}>
+        <PageHeader
+          title={m.creditRequests}
+          subtitle="Review agent deposit requests, reconcile UTRs, and record approval decisions."
+        />
+
+        <Box
+          aria-label="Credit request summary"
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "repeat(2, minmax(0, 1fr))",
+              md: "repeat(4, minmax(0, 1fr))",
+            },
+            gap: 1.5,
+          }}
+        >
+          {kpiLoading ? (
+            <>
+              <StatCard label="Pending" loading compact tone="pending" />
+              <StatCard label="Pending total" loading compact tone="info" />
+              <StatCard label="Approved" loading compact tone="success" />
+              <StatCard label="Failed / Rejected" loading compact tone="failed" />
+            </>
+          ) : (
+            <>
+              <StatCard
+                label="Pending"
+                value={pendingItems.length}
+                caption="Click to filter pending"
+                tone="pending"
+                compact
+                icon={<HourglassEmptyOutlined fontSize="small" color="warning" />}
+                active={filters.state === "pending"}
+                onClick={() => toggleStateFilter("pending")}
+              />
+              <StatCard
+                label="Pending total"
+                amount={pendingPaise / 100}
+                caption="In current view"
+                tone="info"
+                compact
+                icon={<PaymentsOutlined fontSize="small" color="info" />}
+                active={filters.state === "pending"}
+                onClick={() => toggleStateFilter("pending")}
+              />
+              <StatCard
+                label="Approved"
+                value={approvedCount}
+                caption="Click to filter approved"
+                tone="success"
+                compact
+                icon={<CheckCircleOutline fontSize="small" color="success" />}
+                active={filters.state === "success"}
+                onClick={() => toggleStateFilter("success")}
+              />
+              <StatCard
+                label="Failed / Rejected"
+                value={failedCount}
+                caption="Click to filter failed"
+                tone="failed"
+                compact
+                icon={<ErrorOutline fontSize="small" color="error" />}
+                active={filters.state === "failed"}
+                onClick={() => toggleStateFilter("failed")}
+              />
+            </>
+          )}
+        </Box>
+
+        <DataTable
+          title={m.creditRequests}
+          columns={[
+            m.submittedAt,
+            { label: m.amount, numeric: true },
+            m.agent,
+            m.state,
+            m.decisionStatus,
+            `${m.mode} / ${m.depositDate}`,
+            m.utr,
+            m.requestId,
+          ]}
+          mobileCards
+          showCompactToggle
+          loading={query.isFetching && !page}
+          error={query.isError ? describeError(query.error).text : undefined}
+          onRetry={() => void query.refetch()}
+          retryLabel={m.retry}
+          empty={page?.items.length === 0 ? m.noCreditRequests : undefined}
+          emptyDescription="Try another agent, status or date range."
+          emptyAction={
+            hasActiveFilters ? (
+              <Button size="small" variant="outlined" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+          toolbar={
+            <FilterBar
+              key={formKey}
+              label="Filter credit requests"
+              hasActiveFilters={hasActiveFilters}
+              onClear={clearFilters}
+            >
+              <Stack
+                component="form"
+                autoComplete="off"
+                onSubmit={search}
+                gap={1}
+                sx={{ minWidth: 0 }}
+              >
                 <Stack
-                  component="form"
-                  autoComplete="off"
-                  onSubmit={search}
+                  direction={{ xs: "column", sm: "row" }}
+                  flexWrap="wrap"
                   gap={1}
-                  sx={{ minWidth: 0 }}
+                  alignItems={{ sm: "center" }}
                 >
+                  <TextField
+                    id="credit-agent-search"
+                    name="agent"
+                    size="small"
+                    label={m.agentSearch}
+                    defaultValue={filters.agent ?? ""}
+                    inputProps={{ maxLength: 120 }}
+                    sx={{ minWidth: { sm: 200 } }}
+                  />
                   <Stack
+                    component="div"
+                    role="group"
+                    aria-label={m.creationDateRange}
                     direction={{ xs: "column", sm: "row" }}
-                    flexWrap="wrap"
                     gap={1}
-                    alignItems={{ sm: "center" }}
                   >
                     <TextField
-                      id="credit-agent-search"
-                      name="agent"
+                      id="credit-date-from"
+                      name="from"
+                      label={m.dateFrom}
                       size="small"
-                      label={m.agentSearch}
-                      inputProps={{ maxLength: 120 }}
+                      type="date"
+                      defaultValue={filters.from}
+                      required
+                      error={invalidDates}
+                      InputLabelProps={{ shrink: true }}
+                      sx={{ flex: 1, minWidth: 0 }}
                     />
-                    <Stack
-                      component="div"
-                      role="group"
-                      aria-label={m.creationDateRange}
-                      direction={{ xs: "column", sm: "row" }}
-                      gap={1}
-                    >
-                      <TextField
-                        id="credit-date-from"
-                        name="from"
-                        label={m.dateFrom}
-                        size="small"
-                        type="date"
-                        defaultValue={filters.from}
-                        required
-                        error={invalidDates}
-                        InputLabelProps={{ shrink: true }}
-                        sx={{ flex: 1, minWidth: 0 }}
-                      />
-                      <TextField
-                        id="credit-date-to"
-                        name="to"
-                        label={m.dateTo}
-                        size="small"
-                        type="date"
-                        defaultValue={filters.to}
-                        required
-                        error={invalidDates}
-                        InputLabelProps={{ shrink: true }}
-                        sx={{ flex: 1, minWidth: 0 }}
-                      />
-                    </Stack>
-                    <Button
-                      type="submit"
-                      variant="outlined"
-                      sx={{ alignSelf: { xs: "start", sm: "center" } }}
-                    >
-                      {m.search}
-                    </Button>
+                    <TextField
+                      id="credit-date-to"
+                      name="to"
+                      label={m.dateTo}
+                      size="small"
+                      type="date"
+                      defaultValue={filters.to}
+                      required
+                      error={invalidDates}
+                      InputLabelProps={{ shrink: true }}
+                      sx={{ flex: 1, minWidth: 0 }}
+                    />
                   </Stack>
-                  {invalidDates && (
-                    <Typography role="alert" color="error">
-                      {m.dateWindow}
-                    </Typography>
-                  )}
+                  <Button
+                    type="submit"
+                    variant="outlined"
+                    size="small"
+                    sx={{ alignSelf: { xs: "start", sm: "center" } }}
+                  >
+                    {m.search}
+                  </Button>
                 </Stack>
-                <StatusFilters
-                  all={m.allStates}
-                  options={stateFilters}
-                  value={filters.state ?? ""}
-                  onChange={(state) => {
-                    setCursors([]);
-                    setFilters({ ...filters, state: state || undefined });
-                  }}
-                />
-              </>
-            }
-            pagination={
-              (!!page?.items.length || cursors.length > 0) && (
-                <Stack
-                  direction="row"
-                  flexWrap="wrap"
-                  alignItems="center"
-                  justifyContent="flex-end"
-                  gap={1}
-                  sx={{ px: 2, py: 0.5, borderTop: 1, borderColor: "divider", ...tabularNumerals }}
-                >
-                  <Typography variant="body2" color="text.secondary" aria-live="polite">
-                    {page?.items.length ? `${offset + 1}–${offset + page.items.length}` : undefined}
+                {invalidDates && (
+                  <Typography role="alert" variant="caption" color="error">
+                    {m.dateWindow}
                   </Typography>
-                  <Button
-                    disabled={!cursors.length || query.isFetching}
-                    onClick={() => setCursors(cursors.slice(0, -1))}
-                  >
-                    {m.previous}
-                  </Button>
-                  <Button
-                    disabled={!page?.nextCursor || query.isFetching}
-                    onClick={() => {
-                      if (page?.nextCursor)
-                        setCursors([
-                          ...cursors,
-                          { cursor: page.nextCursor, previousCount: page.items.length },
-                        ]);
-                    }}
-                  >
-                    {m.next}
-                  </Button>
-                </Stack>
-              )
-            }
-          >
-            {page?.items.map((row) => {
-              const display = requestDisplay(row);
-              return (
-                <TableRow
-                  key={row.id}
-                  hover
-                  onClick={(event) => {
-                    if (!(event.target instanceof Element && event.target.closest("button"))) {
-                      lastOpener.current = event.currentTarget.querySelector("th button");
-                      open(row.id);
-                    }
-                  }}
-                  sx={{ cursor: "pointer" }}
-                >
-                  <TableCell component="th" scope="row">
-                    <Stack direction="row" alignItems="center" gap={0.75} sx={{ maxWidth: 210 }}>
-                      <Tooltip title={row.agent.name}>
-                        <Button
-                          size="small"
-                          sx={{ p: 0, minWidth: 0 }}
-                          onClick={(event) => {
-                            lastOpener.current = event.currentTarget;
-                            open(row.id);
+                )}
+              </Stack>
+              <StatusFilters
+                all={m.allStates}
+                options={stateFilters}
+                value={filters.state ?? ""}
+                onChange={(state) => {
+                  setCursors([]);
+                  setFilters({ ...filters, state: state || undefined });
+                }}
+              />
+            </FilterBar>
+          }
+          pagination={
+            (!!page?.items.length || cursors.length > 0) && (
+              <PagePagination
+                page={cursors.length + 1}
+                hasMore={!query.isFetching && !!page?.nextCursor}
+                range={page?.items.length ? `${offset + 1}–${offset + page.items.length}` : ""}
+                onPageChange={(next) => {
+                  if (next <= cursors.length) setCursors(cursors.slice(0, -1));
+                  else if (page?.nextCursor)
+                    setCursors([
+                      ...cursors,
+                      { cursor: page.nextCursor, previousCount: page.items.length },
+                    ]);
+                }}
+              />
+            )
+          }
+        >
+          {items.map((row) => {
+            const display = requestDisplay(row);
+            return (
+              <TableRow
+                key={row.id}
+                hover
+                selected={row.id === selected}
+                onClick={(event) => {
+                  if (!(event.target instanceof Element && event.target.closest("button"))) {
+                    lastOpener.current = event.currentTarget.querySelector("th button");
+                    open(row.id);
+                  }
+                }}
+                sx={{ cursor: "pointer" }}
+              >
+                <TableCell sx={{ whiteSpace: "nowrap" }}>{dateTime(row.createdAt)}</TableCell>
+                <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                  <Amount value={row.amount / 100} />
+                </TableCell>
+                <TableCell component="th" scope="row">
+                  <Stack spacing={0.25} sx={{ maxWidth: 180, minWidth: 0 }}>
+                    <Tooltip title={row.agent.name}>
+                      <Button
+                        size="small"
+                        sx={{ p: 0, minWidth: 0, maxWidth: "100%", justifyContent: "flex-start" }}
+                        onClick={(event) => {
+                          lastOpener.current = event.currentTarget;
+                          open(row.id);
+                        }}
+                      >
+                        <Typography
+                          component="span"
+                          variant="inherit"
+                          sx={{
+                            whiteSpace: { xs: "normal", sm: "nowrap" },
+                            overflowWrap: "anywhere",
+                            textAlign: "start",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
                           }}
                         >
-                          <Typography component="span" variant="inherit" noWrap>
-                            {row.agent.name}
-                          </Typography>
-                        </Button>
-                      </Tooltip>
-                      <Typography variant="caption" color="text.secondary" noWrap>
-                        {row.agent.mobileMasked}
-                      </Typography>
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Amount value={row.amount / 100} />
-                  </TableCell>
-                  <TableCell>{m.modes[row.mode]}</TableCell>
-                  <TableCell>
-                    {row.utr ? (
-                      <CopyableId value={row.utr} label={m.utr} maxWidth="12ch" />
-                    ) : (
-                      m.none
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <CopyableId value={row.id} label={m.requestId} maxWidth="9ch" />
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: "nowrap" }}>{row.depositDate}</TableCell>
-                  <TableCell>
-                    {display.badge}
-                    {display.showListReason && display.reason && (
-                      <Typography
-                        component="div"
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ mt: 0.25, maxWidth: 140, overflowWrap: "anywhere" }}
-                      >
-                        {display.reason}
-                      </Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <DecisionStatus row={row} />
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </AdminTable>
-        </Stack>
-      </Box>
-      {selected && (
-        <RequestDetail
-          key={selected}
-          id={selected}
-          canDecide={role === "manager"}
-          adminApiUrl={adminApiUrl}
-          close={() => (fromList ? navigate(-1) : navigate(".", { replace: true, state: null }))}
-          refreshList={fromList ? query.refetch : undefined}
-        />
-      )}
+                          {row.agent.name}
+                          <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+                            {" · View request"}
+                          </Box>
+                        </Typography>
+                      </Button>
+                    </Tooltip>
+                    <Typography variant="caption" color="text.secondary" noWrap>
+                      {row.agent.mobileMasked}
+                    </Typography>
+                  </Stack>
+                </TableCell>
+                <TableCell>
+                  {display.badge}
+                  {display.showListReason && display.reason && (
+                    <Typography
+                      component="div"
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ mt: 0.25, maxWidth: 140, overflowWrap: "anywhere" }}
+                    >
+                      {display.reason}
+                    </Typography>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <DecisionStatus row={row} />
+                </TableCell>
+                <TableCell data-desktop>
+                  <Stack spacing={0.25}>
+                    <Typography variant="body2" noWrap>
+                      {m.modes[row.mode]}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" noWrap>
+                      {formatDate(row.depositDate)}
+                    </Typography>
+                  </Stack>
+                </TableCell>
+                <TableCell data-desktop>
+                  {row.utr ? <CopyableId value={row.utr} label={m.utr} maxWidth="12ch" /> : m.none}
+                </TableCell>
+                <TableCell data-desktop>
+                  <CopyableId value={row.id} label={m.requestId} maxWidth="9ch" />
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </DataTable>
+      </Stack>
+
+      <RequestDetailDrawer
+        id={selected}
+        canDecide={role === "manager"}
+        adminApiUrl={adminApiUrl}
+        close={closeDrawer}
+        onPrev={hasPrev ? () => open(items[selectedIndex - 1].id, true) : undefined}
+        onNext={hasNext ? () => open(items[selectedIndex + 1].id, true) : undefined}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
+        refreshList={query.refetch}
+      />
     </>
   );
 }
 
-function RequestDetail({
+function RequestDetailDrawer({
   id,
   canDecide,
   adminApiUrl,
   close,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
   refreshList,
 }: {
-  id: string;
+  id?: string;
   canDecide: boolean;
   adminApiUrl: string;
   close: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  hasPrev: boolean;
+  hasNext: boolean;
   refreshList?: () => unknown;
 }) {
   const dispatch = useAdminDispatch();
-  const args = { id };
-  const { data: cached } = api.endpoints.getV1CreditRequestsById.useQueryState(args);
+  const args = { id: id ?? "" };
+  const { data: cached } = api.endpoints.getV1CreditRequestsById.useQueryState(args, {
+    skip: !id,
+  });
   const queued = cached?.decisionStatus === "queued";
   const [timedOut, setTimedOut] = useState(false);
   const detail = useGetV1CreditRequestsByIdQuery(args, {
+    skip: !id,
     pollingInterval: queued && !timedOut ? 2_000 : 0,
     refetchOnMountOrArgChange: true,
   });
-  const row = detail.currentData;
+  const row = id ? detail.currentData : undefined;
   const [decision, setDecision] = useState<Decision["decision"]>();
   const sawQueue = useRef(false);
 
   useEffect(() => {
+    setDecision(undefined);
+    setTimedOut(false);
+    sawQueue.current = false;
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
     if (queued) {
       sawQueue.current = true;
       const timeout = window.setTimeout(() => setTimedOut(true), 30_000);
@@ -402,10 +559,27 @@ function RequestDetail({
     ) {
       sawQueue.current = false;
       void refreshList?.();
+      if (row.decisionStatus === "conflict") {
+        showOutcome({
+          severity: "error",
+          title: "Decision conflict",
+          message: m.conflict,
+        });
+      } else {
+        showOutcome({
+          severity: "success",
+          title: row.state === "success" ? "Credit request approved" : "Credit request rejected",
+          message:
+            row.state === "success"
+              ? "The credit request was approved."
+              : "The credit request was rejected.",
+        });
+      }
     }
-  }, [queued, row?.decisionStatus, refreshList]);
+  }, [id, queued, row?.decisionStatus, row?.state, refreshList]);
 
   async function submit(body: Decision) {
+    if (!id) return;
     try {
       const result = await dispatch(
         api.endpoints.postV1CreditRequestsByIdDecision.initiate({ id, body }, { track: false }),
@@ -413,16 +587,27 @@ function RequestDetail({
       dispatch(api.util.updateQueryData("getV1CreditRequestsById", { id }, () => result));
       setDecision(undefined);
       void refreshList?.();
+      if (result.decisionStatus === "queued") {
+        showOutcome({
+          severity: "pending",
+          title: "Decision queued",
+          message: "The decision has been queued and is awaiting Core confirmation.",
+        });
+      } else if (result.decisionStatus === "applied") {
+        showOutcome({
+          severity: "success",
+          title: result.state === "success" ? "Credit request approved" : "Credit request rejected",
+          message:
+            result.state === "success"
+              ? "The credit request was approved."
+              : "The credit request was rejected.",
+        });
+      }
     } catch (error) {
       void detail.refetch();
       throw error;
     }
   }
-
-  const heading = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    heading.current?.focus();
-  }, []);
 
   const decisionAlerts = (
     <>
@@ -438,40 +623,84 @@ function RequestDetail({
     </>
   );
   const actionable = row?.state === "pending" && row.decisionStatus === "none" && !detail.isError;
+  const display = row ? requestDisplay(row) : undefined;
+  const deepLink = id
+    ? `${window.location.origin}/credit/requests?requestId=${encodeURIComponent(id)}`
+    : undefined;
 
   return (
-    <Stack component="section" aria-label={m.requestDetail} spacing={2}>
-      <Box ref={heading} tabIndex={-1}>
-        <PageHeader
-          title={m.requestDetail}
-          actions={
-            <Button
-              variant="outlined"
-              onClick={close}
-              sx={{ ...decisionButtonSx, alignSelf: "start" }}
-            >
-              Back to credit requests
+    <>
+      <DetailDrawer
+        open={Boolean(id)}
+        onClose={close}
+        title={m.requestDetail}
+        subtitle={row ? `${row.agent.name} · ${row.agent.mobileMasked}` : undefined}
+        status={display?.badge}
+        loading={Boolean(id) && detail.isFetching && !row}
+        onPrev={onPrev}
+        onNext={onNext}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
+        prevLabel="Previous credit request"
+        nextLabel="Next credit request"
+        deepLinkHref={deepLink}
+        deepLinkLabel="Open credit request link"
+        copyLinkText={deepLink}
+        copyLinkLabel="Copy request link"
+        footer={
+          <Stack
+            direction="row"
+            flexWrap="wrap"
+            alignItems="center"
+            justifyContent="space-between"
+            gap={1}
+          >
+            <Button variant="outlined" onClick={close} sx={decisionButtonSx}>
+              {m.close}
             </Button>
-          }
-        />
-      </Box>
-      {detail.isLoading && <Typography role="status">{m.loading}</Typography>}
-      {detail.isError && <QueryError error={detail.error} retry={detail.refetch} />}
-      {row && (
-        <Box
-          sx={{
-            display: "grid",
-            gap: 2,
-            alignItems: "start",
-            gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 3fr) minmax(0, 2fr)" },
-          }}
-        >
-          <Panel title="Request facts">
+            {canDecide && row && (
+              <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
+                {actionable ? (
+                  <>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      sx={decisionButtonSx}
+                      onClick={() => setDecision("reject")}
+                    >
+                      {m.reject}
+                    </Button>
+                    <Button
+                      variant="contained"
+                      sx={decisionButtonSx}
+                      onClick={() => setDecision("approve")}
+                    >
+                      {m.approve}
+                    </Button>
+                  </>
+                ) : (
+                  <Typography variant="body2" color="text.secondary">
+                    No decision actions available.
+                  </Typography>
+                )}
+              </Stack>
+            )}
+          </Stack>
+        }
+      >
+        {detail.isLoading && (
+          <Stack role="status" aria-label={m.loading} spacing={2}>
+            <Skeleton variant="rounded" animation={false} height={112} />
+            <Skeleton variant="rounded" animation={false} height={180} />
+          </Stack>
+        )}
+        {detail.isError && <QueryError error={detail.error} retry={detail.refetch} />}
+        {row && (
+          <Stack spacing={2}>
+            {decisionAlerts}
             <RequestFields row={row} />
-          </Panel>
-          <Stack spacing={2} sx={{ minWidth: 0 }}>
             <Panel title={m.slip}>
-              {row.hasSlip ? (
+              {row.hasSlip && id ? (
                 <SlipPreview
                   id={id}
                   pdf={row.slipContentType === "application/pdf"}
@@ -481,49 +710,20 @@ function RequestDetail({
                 <Typography color="text.secondary">No deposit slip attached.</Typography>
               )}
             </Panel>
-            {canDecide ? (
-              <Panel title="Decision">
-                <Stack spacing={1}>
-                  {decisionAlerts}
-                  {actionable ? (
-                    <Stack direction="row" flexWrap="wrap" gap={1}>
-                      <Button
-                        variant="contained"
-                        sx={decisionButtonSx}
-                        onClick={() => setDecision("approve")}
-                      >
-                        {m.approve}
-                      </Button>
-                      <Button
-                        variant="outlined"
-                        color="error"
-                        sx={decisionButtonSx}
-                        onClick={() => setDecision("reject")}
-                      >
-                        {m.reject}
-                      </Button>
-                    </Stack>
-                  ) : (
-                    <Typography color="text.secondary">No decision actions available.</Typography>
-                  )}
-                </Stack>
-              </Panel>
-            ) : (
-              decisionAlerts
-            )}
           </Stack>
-          {decision && (
-            <DecisionDialog
-              key={decision}
-              decision={decision}
-              row={row}
-              close={() => setDecision(undefined)}
-              submit={submit}
-            />
-          )}
-        </Box>
+        )}
+      </DetailDrawer>
+
+      {row && decision && (
+        <DecisionDialog
+          key={decision}
+          decision={decision}
+          row={row}
+          close={() => setDecision(undefined)}
+          submit={submit}
+        />
       )}
-    </Stack>
+    </>
   );
 }
 
@@ -542,29 +742,18 @@ function RequestFields({ row }: { row: CreditRequest }) {
           overflowWrap: "anywhere",
         }}
       >
-        <Stack
-          direction="row"
-          gap={1}
-          alignItems="center"
-          justifyContent="space-between"
-          width="100%"
-        >
-          <Typography variant="caption" color="text.secondary">
-            {m.amount}
-          </Typography>
-          {display.badge}
-        </Stack>
+        <Typography variant="caption" color="text.secondary">
+          {m.amount}
+        </Typography>
         <Typography
           component="div"
           sx={{ fontSize: "var(--rd-fx-type-numeric)", lineHeight: 1.25 }}
         >
           <Amount value={row.amount / 100} variant="hero" />
         </Typography>
-        <Typography variant="body2" color="text.secondary">
-          {row.agent.name} · {row.agent.mobileMasked}
-        </Typography>
       </Stack>
       <KeyValueList
+        layout="grid"
         rows={[
           {
             label: m.requestId,
@@ -591,7 +780,7 @@ function RequestFields({ row }: { row: CreditRequest }) {
             ),
             copyText: row.utr ?? undefined,
           },
-          { label: m.depositDate, value: row.depositDate },
+          { label: m.depositDate, value: formatDate(row.depositDate) },
           { label: m.branch, value: row.branch ?? m.none },
           { label: m.remarks, value: row.remarks ?? m.none },
           { label: m.slip, value: row.hasSlip ? m.yes : m.no },

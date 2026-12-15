@@ -1,11 +1,12 @@
 import { and, asc, eq, lte } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import { coreFeedCursors, transactions } from "../../platform/db-schema.js";
-import type { TransactionView } from "./types.js";
+import { moneyParitySchema, type TransactionView } from "./types.js";
 
 export type TransactionRow = typeof transactions.$inferSelect;
 export function transactionView(row: TransactionRow): TransactionView {
   return {
+    ...(moneyParitySchema.safeParse(row.moneyParity).data ?? {}),
     id: row.id,
     service: row.service as TransactionView["service"],
     amount: row.amount,
@@ -36,7 +37,13 @@ export function createTransactionRepository(database: Database) {
           await database.db
             .update(transactions)
             .set(changes)
-            .where(and(eq(transactions.id, row.id), eq(transactions.state, row.state)))
+            .where(
+              and(
+                eq(transactions.id, row.id),
+                eq(transactions.state, row.state),
+                changes.moneyParity ? eq(transactions.updatedAt, row.updatedAt) : undefined,
+              ),
+            )
             .returning()
         )[0] ?? null
       );

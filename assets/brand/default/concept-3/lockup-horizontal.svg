@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80" fill="none">
+  <defs>
+    <linearGradient id="c3h-grad-a" x1="24" y1="83" x2="64" y2="25" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="c3h-grad-b" x1="44" y1="54" x2="84" y2="83" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="100%" stop-color="#27272A"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-8, -14)">
+    <path d="M24.2 79.4L49.4 27.6C51.2 23.9 56.8 23.9 58.6 27.6L64.8 40.4L56.2 58.2L54 53.6L39.6 83H26.4C24.4 83 23.3 81 24.2 79.4Z" fill="url(#c3h-grad-a)"/>
+    <path d="M58.8 48.2L66.8 31.8L83.8 79.4C84.7 81 83.6 83 81.6 83H68.4L62.2 70H46.8L51.4 60.5H62.8L58.8 48.2Z" fill="url(#c3h-grad-b)"/>
+    <rect x="46" y="75" width="16" height="8" rx="4" fill="#10B981"/>
+  </g>
+  <text x="96" y="53" fill="#18181B" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.03em">Agent</text>
+</svg>

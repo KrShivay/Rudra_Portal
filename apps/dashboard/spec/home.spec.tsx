@@ -12,10 +12,15 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it("shows the available wallet balance, services, notices and the last five transactions", async () => {
+it("masks the available wallet balance by default and reveals on toggle, showing services, notices and the last five transactions", async () => {
   await open(Component, { auth: "settlement-not-enabled" });
+  const balanceRegion = screen.getByRole("region", { name: "Wallet balance" });
+  expect(await within(balanceRegion).findByText("₹ ••••")).toBeVisible();
+  expect(balanceRegion).not.toHaveTextContent("12,480.50");
+  expect(screen.queryByText("Held ₹20.00")).toBeNull();
+  fireEvent.click(within(balanceRegion).getByRole("button", { name: "Show balance" }));
   expect(await screen.findByText("Held ₹20.00")).toBeVisible();
-  expect(screen.getByRole("region", { name: "Wallet balance" })).toHaveTextContent("₹12,480.50");
+  expect(balanceRegion).toHaveTextContent("₹12,480.50");
   expect(await screen.findByRole("link", { name: "Review transactions" })).toHaveAttribute(
     "href",
     "/statement",
@@ -35,7 +40,7 @@ it("shows the available wallet balance, services, notices and the last five tran
   expect(notices.queryByRole("button", { name: /mark all read/i })).toBeNull();
   const table = within(await screen.findByRole("table", { name: "Recent transactions" }));
   expect(table.getAllByRole("row")).toHaveLength(6);
-  expect(table.getByText("Pending")).toBeVisible();
+  expect(table.getAllByText("Success").length).toBeGreaterThanOrEqual(1);
   expect(table.getAllByRole("button", { name: "Invoice" })).toHaveLength(5);
   expect(await table.findAllByText("•••• 5678")).toHaveLength(2);
   expect(table.queryByText("1200345678")).toBeNull();
@@ -47,7 +52,7 @@ it("shows the available wallet balance, services, notices and the last five tran
   expect(addMoney).toHaveTextContent("Add money");
   expect(screen.getByText("Held ₹20.00")).toBeVisible();
   expect(screen.getByRole("heading", { name: /Critical notice\. AePS paused/i })).toBeVisible();
-  const settlement = screen.getByRole("button", { name: "Settlement" });
+  const settlement = screen.getByRole("button", { name: /^Settlement/ });
   expect(settlement).toBeDisabled();
   expect(settlement).toHaveAccessibleDescription("Not enabled for your account. Contact support.");
   const critical = within(screen.getByRole("region", { name: "Critical notices" }));
@@ -72,7 +77,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
     const services = screen.getByRole("region", { name: "Start a transaction" });
     const all = await within(services).findByRole("button", { name: "All services" });
     expect(within(services).getAllByRole("button")).toHaveLength(8);
-    expect(within(services).getByRole("button", { name: "Settlement" })).toBeDisabled();
+    expect(within(services).getByRole("button", { name: /^Settlement/ })).toBeDisabled();
     fireEvent.click(all);
     expect(openServices).toHaveBeenCalledOnce();
 
@@ -82,7 +87,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
       "href",
       "/credit",
     );
-    expect(await within(hero).findByText("92.5%")).toBeVisible();
+    expect(within(hero).queryByText("92.5%")).toBeNull();
     const recent = await screen.findByRole("list", { name: "Recent transactions" });
     const sections = [
       hero,
@@ -98,7 +103,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
         Node.DOCUMENT_POSITION_FOLLOWING,
       );
     }
-    expect(within(services).getByRole("button", { name: "Recharge" })).toBeEnabled();
+    expect(within(services).getByRole("button", { name: /^Recharge/ })).toBeEnabled();
     expect(within(services).getByText("Not enabled. Contact support.")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Notices" })).queryByText("AePS paused"),
@@ -108,12 +113,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
     expect(rows.queryByRole("button", { name: "Copy transaction ID" })).toBeNull();
     expect(rows.queryByRole("button", { name: "Invoice" })).toBeNull();
     expect(recent).not.toHaveTextContent(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i);
-    const pending = screen.getByRole("tab", { name: /^Pending/ });
-    fireEvent.click(pending);
-    expect(rows.getAllByRole("button", { name: /Pending$/ })).toHaveLength(
-      rows.getAllByRole("button", { name: "Details" }).length,
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "All recent" }));
+    expect(screen.queryByRole("tab", { name: /^Pending/ })).toBeNull();
     const [row] = await rows.findAllByRole("button", { name: /•••• 5678 ·/ });
     fireEvent.click(row);
     const print = await screen.findByRole("button", { name: "Print" });
@@ -129,16 +129,19 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
   }
 });
 
-it("renders the summary KPIs and accessible seven-day charts", async () => {
+it("renders the summary KPIs and accessible seven-day charts without success rate or pending/failed stats", async () => {
   await open(Component);
-  expect(await screen.findByText("1 pending · 3 failed")).toBeVisible();
+  await waitFor(() =>
+    expect(screen.getByRole("region", { name: "Today's volume" })).toHaveTextContent("₹26,348.00"),
+  );
   const volume = screen.getByRole("region", { name: "Today's volume" });
-  expect(volume).toHaveTextContent("₹26,348.00");
   expect(volume).toHaveTextContent("22.3% vs 7-day average");
   expect(screen.getByRole("region", { name: "Transactions today" })).toHaveTextContent(
     /41.*10 vs yesterday/,
   );
-  expect(screen.getByRole("region", { name: "Success rate" })).toHaveTextContent("92.5%");
+  expect(screen.queryByRole("region", { name: "Success rate" })).toBeNull();
+  expect(screen.queryByText(/\d+\s+pending/i)).toBeNull();
+  expect(screen.queryByText(/\d+\s+failed/i)).toBeNull();
   expect(screen.getByRole("img", { name: "Today's volume trend, 7 data points" })).toBeVisible();
   expect(
     await screen.findByRole("img", { name: "Volume, last 7 days (IST), 7 data points" }),
@@ -146,36 +149,10 @@ it("renders the summary KPIs and accessible seven-day charts", async () => {
   expect(await screen.findAllByRole("meter")).toHaveLength(5);
 });
 
-it("links to today's pending and failed reports for the services that have matching rows", async () => {
-  const requested: string[] = [];
-  const { from, to } = istRange("today");
-  await open(Component, {
-    auth: "settlement-not-enabled",
-    handlers: [
-      http.get(`${apiUrl}/v1/reports`, ({ request }) => {
-        requested.push(request.url);
-        return HttpResponse.json({ message: "Unexpected report request" }, { status: 500 });
-      }),
-    ],
-  });
-  for (const [label, service, state] of [
-    ["Review Money transfer · Pending", "bc", "pending"],
-    ["Review Bill payments · Failed", "bbps", "failed"],
-  ]) {
-    const link = await screen.findByRole("link", { name: label });
-    const url = new URL(link.getAttribute("href")!, apiUrl);
-    expect(url.pathname).toBe("/reports");
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      service,
-      state,
-      period: "custom",
-      from,
-      to,
-    });
-  }
-  expect(requested.filter((url) => new URL(url).searchParams.has("state"))).toEqual([]);
-  expect(screen.queryByRole("link", { name: /^Review (Recharge|Settlement)/ })).toBeNull();
-  expect(screen.getAllByRole("link", { name: /^Review .* ·/ })).toHaveLength(2);
+it("does not show pending or failed review links on home", async () => {
+  await open(Component, { auth: "settlement-not-enabled" });
+  await screen.findByRole("region", { name: "Recent transactions" });
+  expect(screen.queryByRole("link", { name: /^Review .* ·/ })).toBeNull();
 });
 
 it("masks the number from the IST report row and opens the matching invoice", async () => {
@@ -256,14 +233,13 @@ it("navigates to a dedicated remote tile and keeps the coming-soon dialog for da
     "href",
     "/recharge?tab=today",
   );
-  fireEvent.click(await screen.findByRole("button", { name: "Recharge" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Recharge/ }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/recharge"));
-  fireEvent.click(screen.getByRole("button", { name: "AePS" }));
+  fireEvent.click(screen.getByRole("button", { name: /^AePS/ }));
   expect(screen.getByRole("dialog", { name: "AePS" })).toBeVisible();
 });
 
-it("filters recent rows and treats an unknown outcome as pending", async () => {
-  const states = ["success", "pending", "unknown", "failed", "reversed"] as const;
+it("renders recent transactions without status filter tabs", async () => {
   await open(Component, {
     handlers: [
       http.get(`${apiUrl}/v1/home`, () =>
@@ -271,28 +247,21 @@ it("filters recent rows and treats an unknown outcome as pending", async () => {
           tiles: [],
           banners: [],
           notices: [],
-          recentTransactions: states.map((state, index) => ({
+          recentTransactions: [0, 1].map((index) => ({
             id: `transaction-${index}`,
             service: "recharge",
             amount: 100,
             createdAt: "2026-11-18T18:40:00Z",
-            state,
+            state: "success",
           })),
         }),
       ),
     ],
   });
-  const pending = await screen.findByRole("tab", { name: "Pending recent (2)" });
-  fireEvent.click(pending);
-  expect(pending).toHaveAttribute("aria-selected", "true");
-  const table = within(screen.getByRole("table", { name: "Recent transactions" }));
-  expect(table.getAllByText("Pending")).toHaveLength(2);
-  expect(table.getByText("transaction-2")).toBeVisible();
-  fireEvent.click(screen.getByRole("tab", { name: "Failed recent (1)" }));
-  expect(table.getAllByRole("row")).toHaveLength(2);
-  expect(table.getByText("Failed")).toBeVisible();
-  fireEvent.click(screen.getByRole("tab", { name: "All recent" }));
-  expect(table.getAllByRole("row")).toHaveLength(6);
+  const table = within(await screen.findByRole("table", { name: "Recent transactions" }));
+  expect(table.getAllByRole("row")).toHaveLength(3);
+  expect(screen.queryByRole("tab", { name: /Pending recent/ })).toBeNull();
+  expect(screen.queryByRole("tab", { name: /Failed recent/ })).toBeNull();
 });
 
 it("opens the marked shell services trigger with N or All services", async () => {
@@ -322,7 +291,7 @@ it("uses the displayed service shortcut and ignores inputs and open dialogs", as
   document.body.append(input);
   try {
     await screen.findByRole("group", { name: "Most used" });
-    const recharge = await screen.findByRole("button", { name: "Recharge" });
+    const recharge = await screen.findByRole("button", { name: /^Recharge/ });
     expect(recharge).toHaveAttribute("aria-keyshortcuts", "1");
     fireEvent.keyDown(input, { key: "1" });
     fireEvent.keyDown(document.body, { key: "5" });
@@ -340,7 +309,7 @@ it("uses the displayed service shortcut and ignores inputs and open dialogs", as
 
 it("opens the settlement remote from the home tile", async () => {
   const { router } = await open(Component);
-  fireEvent.click(await screen.findByRole("button", { name: "Settlement" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Settlement/ }));
   await waitFor(() => expect(router.state.location.pathname).toBe("/settlement"));
 });
 
@@ -368,8 +337,9 @@ it("shows named loading states for the wallet and dashboard sections", async () 
 
 it("renders the empty state for every absent content section", async () => {
   await open(Component, { home: "empty" });
+  expect(await screen.findByText("₹ ••••")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show balance" }));
   expect(await screen.findByText("Held ₹0.00")).toBeVisible();
-  expect(await screen.findByText("—")).toBeVisible();
   expect(await screen.findByText("No volume in the last 7 days")).toBeVisible();
   expect(await screen.findByText("No service volume in the last 7 days")).toBeVisible();
   expect(await screen.findByText("No recent transactions")).toBeVisible();
@@ -394,7 +364,7 @@ it("recovers from a home server error with retry", async () => {
         name: "Retry",
       }),
     ).toBeEnabled();
-    expect(await screen.findByText("Held ₹20.00")).toBeVisible();
+    expect(await screen.findByText("₹ ••••")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
     const message = "The service is temporarily unavailable. Please try again.";
     expect(screen.queryByText(message)).toBeNull();
@@ -423,8 +393,8 @@ it("retries a failed summary from a chart panel while home stays usable", async 
   });
   const volume = within(screen.getByRole("region", { name: "Volume, last 7 days" }));
   expect(await volume.findByText("Volume, last 7 days unavailable")).toBeVisible();
-  expect(await screen.findByRole("button", { name: "Settlement" })).toBeEnabled();
-  expect(await screen.findByText("Held ₹20.00")).toBeVisible();
+  expect(await screen.findByRole("button", { name: /^Settlement/ })).toBeEnabled();
+  expect(await screen.findByText("₹ ••••")).toBeVisible();
   fireEvent.click(volume.getByRole("button", { name: "Retry" }));
   expect(await volume.findByRole("img", { name: /Volume, last 7 days/ })).toBeVisible();
 });
@@ -441,9 +411,9 @@ it("shows the wallet failure and retry while home data remains visible", async (
 it("renders profile details and reveals the mobile only on request", async () => {
   await open(Profile);
   expect(await screen.findByRole("heading", { name: "Fictional Agent" })).toBeVisible();
+  expect(screen.getAllByText("Active").length).toBeGreaterThanOrEqual(1);
   for (const text of [
-    "active",
-    "Services",
+    "Enabled services",
     "Recharge",
     "Bill payments",
     "AePS",
@@ -466,9 +436,13 @@ it("renders profile details and reveals the mobile only on request", async () =>
   );
   expect(screen.getByText("••••••0001")).toBeVisible();
   expect(screen.queryByText("9000000001")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Reveal mobile" }));
+  const showMobile = screen.getByRole("button", { name: "Show mobile number" });
+  expect(showMobile).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(showMobile);
   expect(screen.getByText("9000000001")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Hide mobile" }));
+  const hideMobile = screen.getByRole("button", { name: "Hide mobile number" });
+  expect(hideMobile).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(hideMobile);
   expect(screen.queryByText("9000000001")).toBeNull();
 });
 
@@ -477,12 +451,12 @@ it("shows the IST cooldown and keeps service tiles visible and disabled", async 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     /Money transactions paused until .* IST/,
   );
-  const recharge = await screen.findByRole("button", { name: "Recharge" });
+  const recharge = await screen.findByRole("button", { name: /^Recharge/ });
   expect(recharge).toBeDisabled();
   expect(recharge).toHaveAccessibleDescription(
     "Temporarily unavailable. Wait until the pause ends.",
   );
-  const settlement = screen.getByRole("button", { name: "Settlement" });
+  const settlement = screen.getByRole("button", { name: /^Settlement/ });
   expect(settlement).toBeDisabled();
   expect(settlement).toHaveAccessibleDescription("Not enabled for your account. Contact support.");
   expect(await screen.findByRole("link", { name: "Today's statement" })).toBeEnabled();
@@ -530,7 +504,7 @@ it("shows an incident status note on tiles when degraded or down and omits it wh
       ),
     ],
   });
-  const recharge = await screen.findByRole("button", { name: "Recharge" });
+  const recharge = await screen.findByRole("button", { name: /^Recharge/ });
   expect(recharge).toHaveAccessibleDescription("Slow bank response");
   expect(screen.getByText("Slow bank response")).toBeVisible();
   expect(screen.queryByText("All systems go")).toBeNull();
@@ -626,24 +600,24 @@ it("pins favourites in pinned order, orders most-used below, updates shortcuts, 
     within(favGroup)
       .getAllByRole("button")
       .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
-      .map((button) => button.getAttribute("aria-label")),
+      .map((button) => button.querySelector("span:nth-child(2)")?.firstChild?.textContent),
   ).toEqual(["Card payments"]);
-  expect(launcher.queryByRole("button", { name: "Settlement" })).toBeNull();
-  expect(launcher.queryByRole("button", { name: "Cash collection" })).toBeNull();
+  expect(launcher.queryByRole("button", { name: /^Settlement/ })).toBeNull();
+  expect(launcher.queryByRole("button", { name: /^Cash collection/ })).toBeNull();
 
   const mostUsedGroup = launcher.getByRole("group", { name: "Most used" });
   expect(
     within(mostUsedGroup)
       .getAllByRole("button")
       .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
-      .map((button) => button.getAttribute("aria-label")),
+      .map((button) => button.querySelector("span:nth-child(2)")?.firstChild?.textContent),
   ).toEqual(["Money transfer", "Recharge"]);
 
   const moreGroup = launcher.getByRole("group", { name: "More services" });
-  expect(within(moreGroup).getByRole("button", { name: "Bill payments" })).toBeVisible();
+  expect(within(moreGroup).getByRole("button", { name: /^Bill payments/ })).toBeVisible();
 
   const bbpsStar = within(
-    within(moreGroup).getByRole("button", { name: "Bill payments" }).parentElement!,
+    within(moreGroup).getByRole("button", { name: /^Bill payments/ }).parentElement!,
   ).getByRole("button", { name: "Add to favourites" });
   expect(bbpsStar).toHaveAttribute("aria-pressed", "false");
   expect(bbpsStar.tabIndex).not.toBe(-1);
@@ -653,11 +627,11 @@ it("pins favourites in pinned order, orders most-used below, updates shortcuts, 
     within(launcher.getByRole("group", { name: "Favourites" }))
       .getAllByRole("button")
       .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
-      .map((button) => button.getAttribute("aria-label")),
+      .map((button) => button.querySelector("span:nth-child(2)")?.firstChild?.textContent),
   ).toEqual(["Card payments", "Bill payments"]);
   expect(JSON.parse(localStorage.getItem("rd-service-favourites:other-agent")!)).toEqual(["cms"]);
 
-  expect(launcher.getByRole("button", { name: "Card payments" })).toHaveAttribute(
+  expect(launcher.getByRole("button", { name: /^Card payments/ })).toHaveAttribute(
     "aria-keyshortcuts",
     "1",
   );
@@ -668,7 +642,7 @@ it("pins favourites in pinned order, orders most-used below, updates shortcuts, 
 it("keeps catalogue order without Favourites or Most used headers when empty", async () => {
   await open(Component, { home: "empty" });
   const launcher = within(await screen.findByRole("region", { name: "Start a transaction" }));
-  await launcher.findByRole("button", { name: "Recharge" });
+  await launcher.findByRole("button", { name: /^Recharge/ });
   expect(launcher.queryByRole("group", { name: "Favourites" })).toBeNull();
   expect(launcher.queryByRole("group", { name: "Most used" })).toBeNull();
 });
@@ -739,7 +713,7 @@ const serviceLabels = (container: HTMLElement) =>
   within(container)
     .getAllByRole("button")
     .filter((button) => !button.getAttribute("aria-label")?.includes("favourites"))
-    .map((button) => button.getAttribute("aria-label"));
+    .map((button) => button.querySelector("span:nth-child(2)")?.firstChild?.textContent);
 
 it("orders by favourites while summary loads, applies most-used once on settle, and ignores background refetches", async () => {
   localStorage.setItem(
@@ -799,11 +773,11 @@ it("orders by favourites while summary loads, applies most-used once on settle, 
     "Bill payments",
     "Money transfer",
   ]);
-  expect(within(launcher).getByRole("button", { name: "Card payments" })).toHaveAttribute(
+  expect(within(launcher).getByRole("button", { name: /^Card payments/ })).toHaveAttribute(
     "aria-keyshortcuts",
     "1",
   );
-  expect(within(launcher).getByRole("button", { name: "Recharge" })).toHaveAttribute(
+  expect(within(launcher).getByRole("button", { name: /^Recharge/ })).toHaveAttribute(
     "aria-keyshortcuts",
     "2",
   );
@@ -811,7 +785,7 @@ it("orders by favourites while summary loads, applies most-used once on settle, 
   resolveFirst();
   const mostUsed = await within(launcher).findByRole("group", { name: "Most used" });
   expect(serviceLabels(mostUsed)).toEqual(["Money transfer", "Recharge"]);
-  expect(within(launcher).getByRole("button", { name: "Money transfer" })).toHaveAttribute(
+  expect(within(launcher).getByRole("button", { name: /^Money transfer/ })).toHaveAttribute(
     "aria-keyshortcuts",
     "2",
   );
@@ -858,7 +832,7 @@ it("falls back to favourites then catalogue order when summary errors", async ()
     "Bill payments",
     "Money transfer",
   ]);
-  expect(within(launcher).getByRole("button", { name: "Recharge" })).toHaveAttribute(
+  expect(within(launcher).getByRole("button", { name: /^Recharge/ })).toHaveAttribute(
     "aria-keyshortcuts",
     "2",
   );

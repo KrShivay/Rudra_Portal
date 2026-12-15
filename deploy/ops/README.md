@@ -8,8 +8,8 @@ docker compose -f deploy/ops/compose.yml ps
 docker compose -f deploy/ops/compose.yml down
 ```
 
-Named volumes retain Prometheus metrics for 15 days, Grafana state, and Jaeger
-traces for 48 hours across restarts.
+Named volumes retain Prometheus metrics for 15 days, Grafana state, Jaeger
+traces for 48 hours, and Loki logs for 7 days (`168h`) across restarts.
 
 | Service                      | URL                           |
 | ---------------------------- | ----------------------------- |
@@ -17,11 +17,13 @@ traces for 48 hours across restarts.
 | Prometheus alerts            | http://127.0.0.1:9090/alerts  |
 | Grafana                      | http://127.0.0.1:3000         |
 | Jaeger                       | http://127.0.0.1:16686        |
+| Loki                         | http://127.0.0.1:3100         |
 | Collector OTLP/HTTP base URL | http://127.0.0.1:4318         |
 
 Grafana starts with its default local login (`admin` / `admin`). The Rudra
-folder has API overview, Money and Core per service, and Worker, queues and SSE
-dashboards. Grafana Explore also has the Jaeger datasource.
+folder has **API overview**, **Money and Core**, **Worker, queues and SSE**,
+and **Logs** dashboards. Grafana Explore has Prometheus, Jaeger, and Loki
+datasources linked together.
 
 ## Scrapes
 
@@ -63,6 +65,43 @@ server span and Core client span should share a trace ID with the correlated
 pino entry. Select `rd-worker` for transaction status processing and worker
 Core calls. Admin API exposes request metrics and would need its own
 OpenTelemetry dependencies and setup for tracing.
+
+## Logs (Loki + Alloy)
+
+Grafana Alloy (`deploy/ops/alloy.alloy`) tails `${OPS_LOG_DIR:-$HOME/.rudra-local/logs}/*.log`
+read-only and ships pino JSON logs to Loki (`deploy/ops/loki.yml`, single-binary
+filesystem storage, 7-day retention). Before shipping, Alloy scrubs fields
+matching `authorization|cookie|token|pin|tpin|otp|password|aadhaar|pan|pidData`
+as defence in depth. Only low-cardinality fields (`service`, `level`, `env`)
+are indexed as labels; `reqId`, `requestId`, `traceId`, `trace_id`, `code`,
+`reason`, `agentId`, and `route` are stored as structured metadata.
+
+To override the tailed log directory (e.g. for testing):
+
+```sh
+OPS_LOG_DIR="$HOME/Documents/ai-work/Rudra/tmp/ops-logs" docker compose -f deploy/ops/compose.yml up -d loki alloy grafana
+```
+
+To search every log line for one request ID:
+
+1. Open Grafana (`http://127.0.0.1:3000`) → **Dashboards → Rudra → Logs**.
+2. Paste the request ID into the **Request ID** variable at the top (or filter
+   by **Service**).
+3. Click **View Trace in Jaeger** on any log line with a `traceId`/`trace_id` to
+   jump to Jaeger, or use **Logs for this span** in Jaeger to jump back to Loki.
+
+## Error tracking (Sentry, opt-in)
+
+Full self-hosted Sentry requires ~16 GB RAM and is not part of the default
+`compose.yml`. See [deploy/ops/sentry/README.md](sentry/README.md) and
+`deploy/ops/sentry/setup.sh` to install the pinned `getsentry/self-hosted`
+release outside the repo.
+
+Planned SDK runtime variables (OBS-2..4, documented in `deploy/secrets/README.md`):
+
+- `SENTRY_DSN` — optional Sentry DSN per service; empty disables reporting.
+- `SENTRY_ENVIRONMENT` — environment tag (`local`, `test`, `production`).
+- `SENTRY_TRACES_SAMPLE_RATE` — trace sample rate (`0`..`1`).
 
 ## Alert checks
 

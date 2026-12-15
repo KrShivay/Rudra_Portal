@@ -2,6 +2,24 @@ import type { Redis } from "ioredis";
 import { Counter, Gauge, type Registry } from "prom-client";
 
 const contention = new WeakMap<Redis, Counter>();
+const sideEffects = new WeakMap<Redis, Counter<"operation">>();
+
+type SideEffect =
+  | "idempotency_release"
+  | "transaction_publish"
+  | "transaction_schedule"
+  | "credit_publish"
+  | "receipt_prepare";
+export type RedisEffectLogger = { warn(obj: object, msg: string): void };
+
+export function recordRedisSideEffectFailure(
+  redis: Redis,
+  operation: SideEffect,
+  logger?: RedisEffectLogger,
+) {
+  sideEffects.get(redis)?.inc({ operation });
+  logger?.warn({ operation }, "Redis side effect failed");
+}
 
 export function recordLockContention(redis: Redis) {
   contention.get(redis)?.inc();
@@ -46,6 +64,12 @@ export function createRedisMetrics(registry: Registry) {
     help: "Idempotency lock attempts rejected because a lock already exists",
     registers,
   });
+  const effects = new Counter({
+    name: "bff_redis_side_effect_failures_total",
+    help: "Redis failures handled without discarding a money outcome",
+    labelNames: ["operation"] as const,
+    registers,
+  });
   function observe(redis: Redis, role: "app" | "subscriber" | "queue" | "queue_metrics") {
     errors.inc({ role }, 0);
     const commands = new WeakSet<object>();
@@ -61,6 +85,7 @@ export function createRedisMetrics(registry: Registry) {
     redis.duplicate = (options) => observe(duplicate(options), role);
     if (role === "app") {
       contention.set(redis, locks);
+      sideEffects.set(redis, effects);
       appRedis = redis;
     }
     return redis;

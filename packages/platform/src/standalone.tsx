@@ -83,7 +83,7 @@ function StandaloneShell({
   );
 }
 
-/** Boots a standalone remote with portal config, theme, API store, session, and error toasts. */
+/** Boots a standalone remote with portal config, theme, API store, session, and error dialogs. */
 export function StandaloneApp({ fetcher, ...props }: StandaloneAppProps) {
   return (
     <ThemeProvider>

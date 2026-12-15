@@ -62,7 +62,6 @@ it("validates the UPI request bodies and queries", () => {
   for (const bad of [
     { from: "2026-11-21", to: "2026-11-20" },
     { from: "2026-10-01", to: "2026-11-21" },
-    { from: "2026-11-21", to: "2026-11-21", status: "paid" },
     { from: "2026-11-21", to: "2026-11-21", limit: 0 },
   ])
     expect(upiCollectionQuerySchema.safeParse(bad).success).toBe(false);

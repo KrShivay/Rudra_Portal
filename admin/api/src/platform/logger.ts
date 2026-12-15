@@ -18,6 +18,9 @@ export function startupDiagnostic(error: unknown): string {
 }
 
 const redactionPaths = [
+  "captureContext",
+  "*.captureContext",
+  "*.body.captureContext",
   "authorization",
   "cookie",
   "password",
@@ -25,6 +28,8 @@ const redactionPaths = [
   "newPassword",
   "pan",
   "*.pan",
+  "agentPan",
+  "*.agentPan",
   "dob",
   "panHmac",
   "dobHmac",
@@ -50,15 +55,24 @@ const redactionPaths = [
   "REDIS_URL",
   "mobile",
   "mobileNumber",
+  "agentMobile",
   "account",
   "accountNumber",
   "*.mobile",
   "*.mobileNumber",
+  "*.agentMobile",
   "*.account",
   "*.accountNumber",
   "req.headers.authorization",
   "req.headers.cookie",
   "res.headers['set-cookie']",
+  "err.query",
+  "err.parameters",
+  "err.detail",
+  "err.args",
+  "err.command",
+  "err.where",
+  "err.internal_query",
 ];
 
 export function createLogger(

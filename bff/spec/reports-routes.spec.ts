@@ -28,7 +28,7 @@ describe("report routes", () => {
     listNetworkTransfers: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
   };
   const url = "/v1/reports";
-  const query = { service: "credit", from: "2026-01-01", to: "2026-01-31", state: "reversed" };
+  const query = { service: "credit", from: "2026-01-01", to: "2026-01-31" };
   const headers = { cookie: `${sessionCookie}=report-session` };
   const allEntitlements = reportServices
     .filter((serviceCode) => serviceCode !== "credit")
@@ -75,17 +75,14 @@ describe("report routes", () => {
   it.each(["2026-02-01", "2025-12-31"])("rejects an invalid IST range ending %s", async (to) => {
     const response = await app.inject({ url, headers, query: { ...query, to } });
     expect(response.statusCode).toBe(422);
-    expect(response.json()).toMatchObject({
-      code: "VALIDATION_ERROR",
-      detail: "Select an IST date range of up to 31 days",
-    });
+    expect(response.json().code).toBe("VALIDATION_ERROR");
     expect(select).not.toHaveBeenCalled();
   });
 
   it("rejects a bad cursor even when the filter cannot match", async () => {
     const response = await app.inject({ url, headers, query: { ...query, cursor: "bad-cursor" } });
     expect(response.statusCode).toBe(422);
-    expect(response.json()).toMatchObject({ code: "VALIDATION_ERROR", detail: "Invalid cursor" });
+    expect(response.json().code).toBe("VALIDATION_ERROR");
     expect(select).not.toHaveBeenCalled();
   });
 
@@ -132,7 +129,15 @@ describe("report routes", () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it("accepts 31 inclusive days and returns an empty credit page for reversed", async () => {
+  it("accepts 31 inclusive days and returns an empty credit page", async () => {
+    const emptyRows = Object.assign(Promise.resolve([{ count: 0 }]), {
+      orderBy: vi.fn().mockReturnValue({ limit: vi.fn().mockResolvedValue([]) }),
+    });
+    select.mockReturnValue({
+      from: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnValue(emptyRows),
+    });
     const response = await app.inject({ url, headers, query });
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toBe("no-store");
@@ -140,7 +145,7 @@ describe("report routes", () => {
       service: "credit",
       items: [],
       nextCursor: null,
-      counts: { pending: 0, success: 0, failed: 0, reversed: 0 },
+      counts: { success: 0 },
       filters: [
         {
           key: "mode",
@@ -155,7 +160,6 @@ describe("report routes", () => {
       ],
     });
     expect(current).toHaveBeenCalledWith("report-session", true);
-    expect(select).not.toHaveBeenCalled();
   });
 
   it("returns a bounded CSV with no pagination arguments", async () => {
@@ -168,15 +172,49 @@ describe("report routes", () => {
     const response = await app.inject({
       url: url + "/export",
       headers,
-      query: { ...query, state: "success", search: "ref" },
+      query: { ...query, search: "ref" },
     });
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers["content-type"]).toContain("text/csv");
     expect(response.headers["content-disposition"]).toContain("credit-report.csv");
-    expect(response.body).toContain('"createdAt (IST)"');
-    expect(response.body).not.toContain("\r\n");
+    expect(response.body).toBe(
+      '\uFEFF"Date & time (IST)","Company account","Amount","Mode","Deposit date","Request ID","UTR"',
+    );
     expect(limit).toHaveBeenCalledWith(5001);
     expect(select).toHaveBeenCalledTimes(1);
+  });
+
+  it("exports IST timestamps, full identifiers, and escaped spreadsheet formulas", async () => {
+    const utr = "00001234567890123456";
+    const limit = vi.fn().mockResolvedValue([
+      {
+        id: agentId,
+        state: "success",
+        amount: 12345,
+        createdAt: new Date("2026-01-15T18:35:00.123Z"),
+        mode: "neft",
+        utr,
+        depositDate: "2026-01-15",
+        bankName: '=HYPERLINK("x")',
+        accountLast4: "0001",
+      },
+    ]);
+    select.mockReturnValue({
+      from: vi.fn().mockReturnThis(),
+      innerJoin: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      orderBy: vi.fn().mockReturnThis(),
+      limit,
+    });
+    const response = await app.inject({
+      url: url + "/export",
+      headers,
+      query,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.body.split("\r\n").slice(1)).toEqual([
+      `"2026-01-16 00:05:00,123","'=HYPERLINK(""x"") ••0001","123.45","neft","2026-01-15","${agentId}","${utr}"`,
+    ]);
   });
 
   it("rejects over-cap CSV without projecting any rows", async () => {
@@ -191,10 +229,11 @@ describe("report routes", () => {
     const response = await app.inject({
       url: url + "/export",
       headers,
-      query: { ...query, state: "success" },
+      query,
     });
     expect(response.statusCode, response.body).toBe(422);
-    expect(response.json().detail).toContain("5000");
+    expect(response.json().code).toBe("VALIDATION_ERROR");
+    expect(limit).toHaveBeenCalledWith(5001);
   });
 
   it.each([
@@ -263,12 +302,17 @@ describe("report routes", () => {
         ...credit,
       },
     ];
+    const whereResult = Object.assign(Promise.resolve([{ count: 1 }]), {
+      orderBy: vi.fn().mockReturnValue({
+        limit: service === "credit" ? vi.fn().mockResolvedValue(rows) : vi.fn().mockReturnThis(),
+        leftJoin: vi.fn().mockResolvedValue(rows),
+      }),
+    });
     select.mockReturnValue({
       from: vi.fn().mockReturnThis(),
-      where: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnValue(whereResult),
       innerJoin: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
-      groupBy: vi.fn().mockResolvedValue([{ state: "success", count: 1 }]),
       limit: service === "credit" ? vi.fn().mockResolvedValue(rows) : vi.fn().mockReturnThis(),
       leftJoin: vi.fn().mockResolvedValue(rows),
     });
@@ -315,6 +359,22 @@ describe("report routes", () => {
           fee: 200,
           settlementAmount: 9800,
           card: { type: "credit", network: "Mastercard" },
+          status: "success",
+          reason: null,
+          accountId: null,
+          accountLast4: null,
+          providerRef: "PG-2",
+          createdAt: ts2,
+          expiresAt: ts2,
+          completedAt: ts2,
+        },
+        {
+          id: "00000000-0000-4000-8000-000000000003",
+          method: "card",
+          amount: 10000,
+          fee: 200,
+          settlementAmount: 9800,
+          card: { type: "credit", network: "Mastercard" },
           status: "expired",
           reason: "SESSION_EXPIRED",
           accountId: null,
@@ -341,11 +401,11 @@ describe("report routes", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       service: "pg",
-      counts: { pending: 0, success: 0, failed: 1, reversed: 0 },
+      counts: { success: 1 },
       items: [
         {
           id: "00000000-0000-4000-8000-000000000002",
-          state: "failed",
+          state: "success",
           cardType: "credit",
           cardNetwork: "Mastercard",
           settlementAmount: 9800,
@@ -371,7 +431,7 @@ describe("report cursors", () => {
     const cursor = encodeReportCursor("12000", agentId, "amount", "asc");
     expect(decodeReportCursor(cursor, "amount", "asc")).toEqual(["12000", agentId]);
     expect(() => decodeReportCursor(cursor, "amount", "desc")).toThrow("Invalid cursor");
-    expect(() => decodeReportCursor(cursor, "status", "asc")).toThrow("Invalid cursor");
+    expect(() => decodeReportCursor(cursor, "date", "asc")).toThrow("Invalid cursor");
     const overflow = encodeReportCursor("9223372036854775808", agentId, "amount", "asc");
     expect(() => decodeReportCursor(overflow, "amount", "asc")).toThrow("Invalid cursor");
   });

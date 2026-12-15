@@ -22,7 +22,7 @@ type Snapshot = z.infer<typeof snapshotSchema>;
 const key = (agentId: string, quoteRef: string) => `dmt:quote:${agentId}:${quoteRef}`;
 const invalid = () =>
   new ApplicationError(422, "QUOTE_INVALID", "Get a new quote before paying", {
-    fieldErrors: { "details.quoteRef": "Get a new quote before paying" },
+    fieldErrors: { "details.quoteRef": "FIELD_NEW_QUOTE" },
   });
 
 export function createDmtQuotes(redis: Redis, now = Date.now) {

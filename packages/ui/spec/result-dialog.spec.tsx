@@ -35,7 +35,7 @@ it("updates the icon and the live status inside the same result dialog", () => {
   rerender(view("success"));
   expect(pendingIcon).not.toBeInTheDocument();
   expect(within(dialog).getByRole("img", { name: "Successful" })).toBeVisible();
-  expect(live).toHaveTextContent("Successful");
+  expect(live).toHaveTextContent("Success");
 
   rerender(view("failed"));
   expect(within(dialog).getByRole("img", { name: "Failed" })).toBeVisible();
@@ -47,7 +47,8 @@ it("renders rupees, the reference, the message and the configured actions", () =
   const dialog = screen.getByRole("dialog", { name: "Payment result" });
   expect(dialog).toHaveStyle({ maxWidth: "420px" });
   expect(dialog).toHaveTextContent("₹125.50");
-  expect(within(dialog).getByText("Reference: ABC123")).toBeVisible();
+  expect(within(dialog).getByText("Reference", { selector: "dt" })).toBeVisible();
+  expect(within(dialog).getByText("ABC123", { selector: "dd" })).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Copy Reference" })).toBeVisible();
   expect(dialog).toHaveTextContent("Check your transaction details.");
   const receipt = within(dialog).getByRole("button", { name: "View receipt" });
@@ -59,7 +60,7 @@ it("renders rupees, the reference, the message and the configured actions", () =
   expect(closeButton).toHaveClass("MuiButton-text");
   fireEvent.click(closeButton);
   fireEvent.keyDown(dialog, { key: "Escape" });
-  expect(close).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledOnce();
 });
 
 it("renders wide result content below the message", () => {

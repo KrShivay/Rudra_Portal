@@ -12,18 +12,26 @@ import {
 import { coreOperations } from "../../core/contract/paths.js";
 import {
   dmtIfscInfoSchema,
+  dmtSenderFields,
+  dmtChunkParamsSchema,
+  dmtChunkSchema,
   dmtRegisterSenderSchema,
   dmtVerifySenderSchema,
   type CoreErrorCode,
 } from "../../core/contract/schemas.js";
 import { createCatalogueCache } from "../../platform/catalogue-cache.js";
 import type { Database } from "../../platform/db.js";
-import { dmtBeneficiaryAccounts, entitlements } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
+import {
+  dmtBeneficiaryAccounts,
+  dmtReceipts,
+  entitlements,
+  transactions,
+} from "../../platform/db-schema.js";
+import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import type { createKeyring } from "../../platform/keyring.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
 import { seal, unseal } from "../../platform/sealed.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { DmtQuotes } from "./quotes.js";
 
 const errors = {
@@ -79,16 +87,18 @@ export async function registerDmtRoutes(
     database: Database;
     redis: Redis;
     keyring: Pick<ReturnType<typeof createKeyring>, "encrypt" | "decrypt">;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     now?: () => number;
   },
 ) {
   const { core } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const cached = createCatalogueCache(deps.redis, "dmt", deps.now);
   const agentIds = new WeakMap<FastifyRequest, string>();
   api.addHook("preValidation", async (request, reply) => {
-    const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session } = await currentFor(request, true);
     const [row] = await deps.database.db
       .select({ enabled: entitlements.enabled })
       .from(entitlements)
@@ -119,6 +129,10 @@ export async function registerDmtRoutes(
       return await load();
     } catch (error) {
       if (error instanceof CoreProblemError && error.status >= 400 && error.status < 500) {
+        if (error.code === "AMOUNT_OUT_OF_RANGE")
+          throw new ApplicationError(422, error.code, "Amount is outside the allowed limits", {
+            fieldErrors: { amount: "FIELD_PG_AMOUNT_RANGE" },
+          });
         const message = passthrough[error.code];
         if (message) throw new ApplicationError(error.status, error.code, message);
         throw new ApplicationError(
@@ -137,16 +151,10 @@ export async function registerDmtRoutes(
         (error instanceof CoreProblemError && error.status >= 500)
       ) {
         const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
-        const problem = mapError(
-          new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable"),
-          request.id,
-        );
-        void reply
-          .header("Retry-After", String(retry))
-          .code(503)
-          .type("application/problem+json")
-          .send(problem);
-        return;
+        // Throw rather than send here: a handler that sends and then resolves undefined is
+        // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
+        reply.header("Retry-After", String(retry));
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
       }
       throw error;
     }
@@ -177,6 +185,103 @@ export async function registerDmtRoutes(
     (r, reply) => read(() => core.getDmtSender(r.body.mobile, context(r)), r, reply),
   );
 
+  api.get(
+    "/config",
+    {
+      schema: {
+        operationId: "getDmtConfig",
+        response: { 200: coreOperations.getDmtConfig.responses[200], ...errors },
+      },
+    },
+    (r, reply) => read(() => core.getDmtConfig(context(r)), r, reply),
+  );
+  api.get(
+    "/banks",
+    {
+      schema: {
+        operationId: "listDmtBanks",
+        response: { 200: coreOperations.listDmtBanks.responses[200], ...errors },
+      },
+    },
+    (r, reply) => read(() => core.listDmtBanks(context(r)), r, reply),
+  );
+  api.get(
+    "/transfers/:clientRef/chunks/:chunkId",
+    {
+      schema: {
+        operationId: "getDmtChunk",
+        params: dmtChunkParamsSchema,
+        response: {
+          200: dmtChunkSchema.extend({
+            message: z.string().optional(),
+            receipt: z
+              .object({
+                kind: z.literal("transfer"),
+                amount: dmtChunkSchema.shape.amount,
+                fee: dmtChunkSchema.shape.fee,
+                bankRef: dmtChunkSchema.shape.reference,
+                completedAt: dmtChunkSchema.shape.completedAt,
+                senderMobile: z.string(),
+                beneficiaryName: z.string(),
+                bankName: z.string(),
+                accountNumber: z.string(),
+                ifsc: z.string(),
+                mode: z.string().nullable(),
+              })
+              .optional(),
+          }),
+          ...errors,
+        },
+      },
+    },
+    (r, reply) =>
+      read(
+        async () => {
+          const agentId = agentIds.get(r)!;
+          const { clientRef, chunkId } = r.params;
+          const chunk = await core.getDmtChunk(agentId, clientRef, chunkId, context(r));
+          const message = outcomeMessage(
+            "bc",
+            chunk.state,
+            r.headers["accept-language"],
+            chunk.reasonCode ?? undefined,
+          );
+          if (chunk.state !== "success") return { ...chunk, message };
+          const [row] = await deps.database.db
+            .select({
+              senderMobile: dmtReceipts.senderMobileEnc,
+              beneficiaryName: dmtReceipts.beneficiaryName,
+              bankName: dmtReceipts.bankName,
+              accountNumber: dmtReceipts.accountNumberEnc,
+              ifsc: dmtReceipts.ifsc,
+              mode: dmtReceipts.mode,
+            })
+            .from(dmtReceipts)
+            .innerJoin(transactions, eq(transactions.id, dmtReceipts.transactionId))
+            .where(and(eq(transactions.id, clientRef), eq(transactions.agentId, agentId)))
+            .limit(1);
+          return {
+            ...chunk,
+            message,
+            ...(row && {
+              receipt: {
+                ...row,
+                kind: "transfer" as const,
+                amount: chunk.amount,
+                fee: chunk.fee,
+                bankRef: chunk.reference,
+                completedAt: chunk.completedAt,
+                senderMobile: unseal(deps.keyring, row.senderMobile),
+                accountNumber: unseal(deps.keyring, row.accountNumber),
+              },
+            }),
+          };
+        },
+        r,
+        reply,
+      ),
+  );
+
   const register = coreOperations.registerDmtSender;
   api.post(
     "/senders",
@@ -192,7 +297,22 @@ export async function registerDmtRoutes(
     (r, reply) =>
       respond(
         201,
-        () => core.registerDmtSender({ ...r.body, agentId: agentIds.get(r)! }, context(r)),
+        async () => {
+          const config = await core.getDmtConfig(context(r));
+          const missing = config.requiredSenderFields.filter((field) => !r.body[field]);
+          if (missing.length)
+            throw new ApplicationError(
+              422,
+              "VALIDATION_ERROR",
+              "Sender registration fields are required",
+              {
+                fieldErrors: Object.fromEntries(
+                  missing.map((field) => [field, dmtSenderFields[field]]),
+                ),
+              },
+            );
+          return core.registerDmtSender({ ...r.body, agentId: agentIds.get(r)! }, context(r));
+        },
         r,
         reply,
       ),

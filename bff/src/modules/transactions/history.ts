@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { paymentServiceCodeSchema, transactionStateSchema } from "../../core/contract/schemas.js";
+import { paymentServiceCodeSchema } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
 import { transactions } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
@@ -16,7 +16,6 @@ export const transactionHistoryQuery = z.object({
   to: z.iso.date(),
   cursor: z.string().max(200).optional(),
   service: paymentServiceCodeSchema.optional(),
-  state: transactionStateSchema.optional(),
 });
 export const transactionHistoryPage = z.object({
   items: z.array(transactionViewSchema),
@@ -57,7 +56,7 @@ export async function listTransactionHistory(
         gte(transactions.createdAt, from),
         lt(transactions.createdAt, until),
         query.service ? eq(transactions.service, query.service) : undefined,
-        query.state ? eq(transactions.state, query.state) : undefined,
+        eq(transactions.state, "success"),
         before,
       ),
     )

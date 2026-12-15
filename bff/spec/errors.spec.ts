@@ -1,9 +1,16 @@
 import { MaxRetriesPerRequestError } from "ioredis/built/errors/index.js";
+import { paiseBound } from "@rd/server-kit/validation-fields";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../src/app.js";
+import { CoreProblemError } from "../src/core/contract/client.js";
+import { OtpRetryError } from "../src/modules/auth/otp.js";
+import { validateSectionWithConfig } from "../src/modules/onboarding/config-validation.js";
+import { defaultOnboardingConfig } from "../src/modules/onboarding/default-config.js";
+import { callCore } from "../src/modules/onboarding/core.js";
 import { ApplicationError, mapError, problemSchema } from "../src/platform/errors.js";
 import { createRedis } from "../src/platform/redis.js";
+import { memoryRedis } from "./auth-fixture.js";
 import { testConfig } from "./helpers.js";
 
 const logs = vi.hoisted(() => [] as string[]);
@@ -25,6 +32,117 @@ it("maps zod errors to a stable 422 problem", () => {
     code: "VALIDATION_ERROR",
     requestId: "req-1",
   });
+});
+
+it("localizes schema issues without echoing submitted values or schema internals", () => {
+  const result = z
+    .object({
+      body: z.object({
+        payer: z.object({ mobile: z.string().regex(/^private-pattern$/) }),
+        missing: z.string(),
+        short: z
+          .string()
+          .min(10)
+          .regex(/^ignored-second-issue$/),
+        long: z.string().max(4),
+        exact: z.string().length(6),
+        email: z.email(),
+        date: z.iso.date(),
+        count: z.number().min(5),
+        amount: z.number().max(2_500_000, { error: paiseBound }),
+        option: z.enum(["private-option"]),
+        type: z.number(),
+      }),
+    })
+    .safeParse({
+      body: {
+        payer: { mobile: "private-value" },
+        short: "a",
+        long: "too long",
+        exact: "a",
+        email: "not-an-email",
+        date: "not-a-date",
+        count: 1,
+        amount: 2_500_001,
+        option: "wrong",
+        type: "wrong",
+      },
+    });
+  expect(mapError(result.error, "r").fieldErrors).toEqual({
+    "payer.mobile": "Check the format and try again",
+    missing: "Fill in this field",
+    short: "Enter at least 10 characters",
+    long: "Enter up to 4 characters",
+    exact: "Enter exactly 6 characters",
+    email: "Enter a valid email address",
+    date: "Enter a valid date",
+    count: "Enter 5 or more",
+    amount: "Enter ₹25,000 or less",
+    option: "Select a valid option",
+    type: "Enter a number",
+  });
+  expect(mapError(result.error, "r", "hi").fieldErrors).toEqual({
+    "payer.mobile": "फ़ॉर्मैट जाँचें और फिर कोशिश करें",
+    missing: "यह फ़ील्ड भरें",
+    short: "कम से कम 10 अक्षर डालें",
+    long: "अधिकतम 4 अक्षर डालें",
+    exact: "ठीक 6 अक्षर डालें",
+    email: "सही ईमेल पता डालें",
+    date: "सही तारीख डालें",
+    count: "5 या उससे ज़्यादा डालें",
+    amount: "₹25,000 या उससे कम डालें",
+    option: "सही विकल्प चुनें",
+    type: "संख्या डालें",
+  });
+});
+
+it("keeps deliberate field messages when a validation error is attached as the cause", () => {
+  const { error: cause } = z
+    .object({
+      querystring: z.object({ email: z.email(), limit: z.number().lt(10) }),
+    })
+    .safeParse({ querystring: { email: "invalid", limit: 10 } });
+  const error = new ApplicationError(422, "VALIDATION_ERROR", "Invalid", {
+    fieldErrors: { email: "FIELD_LATIN_SCRIPT", another: "FIELD_REQUIRED" },
+  });
+  error.cause = cause;
+  expect(mapError(error, "r", "hi").fieldErrors).toEqual({
+    email: "अंग्रेज़ी अक्षरों में लिखें",
+    limit: "10 से कम डालें",
+    another: "यह फ़ील्ड भरें",
+  });
+});
+
+it("returns localized field errors for an invalid login body", async () => {
+  const config = testConfig();
+  const { redis } = memoryRedis(config);
+  const app = await buildApp(config, { database: { ping: async () => {} }, redis });
+  try {
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/login",
+      headers: {
+        origin: config.PORTAL_ORIGIN,
+        "x-requested-with": "portal",
+        "accept-language": "hi-IN",
+      },
+      payload: { mobile: 123, captcha: { id: "bad", answer: {} } },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.headers["content-language"]).toBe("hi");
+    expect(response.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      fieldErrors: {
+        mobile: "टेक्स्ट डालें",
+        password: "यह फ़ील्ड भरें",
+        "captcha.id": "फ़ॉर्मैट जाँचें और फिर कोशिश करें",
+        "captcha.answer": "टेक्स्ट डालें",
+      },
+    });
+  } finally {
+    await app.close();
+    redis.disconnect();
+  }
 });
 it("hides unknown error details", () => {
   const problem = mapError(new Error("secret database details"), "req-2");
@@ -52,7 +170,6 @@ it("returns the 503 problem and retry header for ioredis unavailability", async 
       expect(response.json()).toMatchObject({
         status: 503,
         code: "SERVICE_UNAVAILABLE",
-        detail: "Service Unavailable",
       });
     }
   } finally {
@@ -67,7 +184,10 @@ it("keeps deliberate application errors and stable overload codes", () => {
   expect(mapError({ statusCode: 429, message: "private" }, "req-3")).toMatchObject({
     status: 429,
     code: "RATE_LIMITED",
-    detail: "Too Many Requests",
+  });
+  expect(mapError({ statusCode: "415" }, "req-3")).toMatchObject({
+    status: 415,
+    code: "UNSUPPORTED_MEDIA_TYPE",
   });
 });
 it("emits attemptsLeft and required only when set", () => {
@@ -102,7 +222,6 @@ it("logs unexpected errors with the route template and preserves application err
     expect(response.statusCode).toBe(500);
     expect(response.json()).toMatchObject({
       code: "INTERNAL_ERROR",
-      detail: "An unexpected error occurred.",
     });
     expect(response.body).not.toContain("fake failure");
     const expected = await app.inject("/test-expected");
@@ -125,6 +244,87 @@ it("logs unexpected errors with the route template and preserves application err
     expect(failures[1]).toMatchObject({ code: "NOT_READY" });
     expect(failures[1]).not.toHaveProperty("err");
     expect(failures[1]).not.toHaveProperty("route");
+  } finally {
+    await app.close();
+    redis.disconnect();
+  }
+});
+
+it("negotiates problem details and preserves headers and codes for Core errors", async () => {
+  const config = testConfig();
+  const redis = createRedis(config);
+  const app = await buildApp(config, { database: { ping: async () => {} }, redis });
+  app.get("/test-core-problem", { config: { rateLimit: false } }, async (_request, reply) => {
+    reply.header("Vary", "Origin");
+    return callCore(reply, async () => {
+      throw new CoreProblemError(422, "KYC_OTP_EXPIRED");
+    });
+  });
+  try {
+    for (const [header, language] of [
+      [undefined, "en"],
+      ["hi", "hi"],
+      ["hi-IN", "hi"],
+      ["fr, en-GB;q=0.1, hi;q=1", "en"],
+      ["fr, HI-in;q=0.1, en;q=1", "hi"],
+      ["fr, es", "en"],
+    ] as const) {
+      const response = await app.inject({
+        url: "/test-core-problem",
+        headers: header ? { "Accept-Language": header } : {},
+      });
+      expect(response.statusCode).toBe(422);
+      expect(response.headers["content-language"]).toBe(language);
+      expect(response.headers.vary).toBe("Origin, Accept-Language");
+      expect(response.json()).toMatchObject({
+        title: "Unprocessable Content",
+        code: "KYC_OTP_EXPIRED",
+        detail:
+          language === "hi"
+            ? "Aadhaar OTP की समय सीमा खत्म हो गई है। नया OTP मँगाएँ।"
+            : "The Aadhaar OTP has expired. Request a new one.",
+      });
+    }
+  } finally {
+    await app.close();
+    redis.disconnect();
+  }
+});
+
+it("formats Hindi field errors and cooldowns using catalogue parameters", async () => {
+  const config = testConfig();
+  const redis = createRedis(config);
+  const app = await buildApp(config, { database: { ping: async () => {} }, redis });
+  app.get("/test-fields", { config: { rateLimit: false } }, async () =>
+    validateSectionWithConfig(
+      "personal",
+      { name: "Sample Agent", dob: "2020-01-01", email: "agent@example.test" },
+      defaultOnboardingConfig,
+      new Date("2026-12-04T00:00:00Z"),
+    ),
+  );
+  app.get("/test-cooldown", { config: { rateLimit: false } }, async () => {
+    throw new OtpRetryError("OTP_RESEND_COOLDOWN", 17);
+  });
+  try {
+    const headers = { "Accept-Language": "hi" };
+    const fields = await app.inject({ url: "/test-fields", headers });
+    expect(fields.statusCode).toBe(422);
+    expect(fields.headers["content-language"]).toBe("hi");
+    expect(fields.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      fieldErrors: {
+        "data.dob": "आपकी उम्र कम से कम 18 साल होनी चाहिए",
+        "data.education": "यह फ़ील्ड भरें",
+      },
+    });
+    const cooldown = await app.inject({ url: "/test-cooldown", headers });
+    expect(cooldown.statusCode).toBe(429);
+    expect(cooldown.headers["retry-after"]).toBe("17");
+    expect(cooldown.json()).toMatchObject({
+      code: "OTP_RESEND_COOLDOWN",
+      detail: "आप 17 सेकंड बाद नया OTP मँगा सकते हैं।",
+    });
   } finally {
     await app.close();
     redis.disconnect();

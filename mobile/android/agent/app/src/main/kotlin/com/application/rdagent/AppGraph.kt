@@ -1,0 +1,206 @@
+package com.application.rdagent
+
+import android.content.Context
+import android.os.Build
+import com.application.rdagent.common.ServiceConfig
+import com.application.rdagent.common.api.generated.AppSessionResponseEntitlementsItem
+import com.application.rdagent.common.money.MoneySubmitter
+import com.application.rdagent.common.money.PendingMoneyStore
+import com.application.rdagent.common.net.AppTransport
+import com.application.rdagent.common.session.AgentSessionManager
+import com.application.rdagent.common.session.AndroidKeystoreDeviceKeys
+import com.application.rdagent.common.session.AppAuthApi
+import com.application.rdagent.common.session.DeviceKeys
+import com.application.rdagent.common.session.TokenStore
+import dev.rd.kit.core.config.BrandConfig
+import dev.rd.kit.core.repo.BundledBrand
+import dev.rd.kit.core.store.SecureStore
+import dev.rd.kit.ui.theme.KitAppearance
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Lightweight app-scoped dependency graph (no DI framework).
+ */
+object AppGraph {
+    private const val UI_PREFS_NAME = "rdagent.ui.settings"
+    private const val KEY_APPEARANCE = "appearance"
+    private const val KEY_LANGUAGE = "language"
+
+    lateinit var appContext: Context
+        private set
+
+    lateinit var backendFactory: AppBackendFactory
+        private set
+
+    private val mutableSessionGeneration = MutableStateFlow(0)
+    val sessionGeneration: StateFlow<Int> = mutableSessionGeneration.asStateFlow()
+
+    lateinit var secureStore: SecureStore
+        private set
+
+    lateinit var tokenStore: TokenStore
+        private set
+
+    lateinit var deviceKeys: DeviceKeys
+        private set
+
+    lateinit var transport: AppTransport
+        private set
+
+    lateinit var authApi: AppAuthApi
+        private set
+
+    lateinit var session: AgentSessionManager
+        private set
+
+    lateinit var pendingMoneyStore: PendingMoneyStore
+        private set
+
+    lateinit var tpinController: TpinController
+        private set
+
+    lateinit var moneySubmitter: MoneySubmitter
+        private set
+
+    private val mutableSessionNotice = MutableStateFlow<String?>(null)
+    val sessionNotice: StateFlow<String?> = mutableSessionNotice.asStateFlow()
+
+    private val mutableTpinSetupRequired = MutableStateFlow(false)
+    val tpinSetupRequired: StateFlow<Boolean> = mutableTpinSetupRequired.asStateFlow()
+
+    private val mutableServices = MutableStateFlow(ServiceConfig())
+    /** Modules the backend enables for this agent; empty until the session info loads. */
+    val services: StateFlow<ServiceConfig> = mutableServices.asStateFlow()
+
+    private val mutableMoneyBlockedUntil = MutableStateFlow<String?>(null)
+    /** ISO time until which money submits are blocked (new device or factor change), else null. */
+    val moneyBlockedUntil: StateFlow<String?> = mutableMoneyBlockedUntil.asStateFlow()
+
+    private val mutableBrandConfig = MutableStateFlow<BrandConfig>(BundledBrand.default)
+    val brandConfig: StateFlow<BrandConfig> = mutableBrandConfig.asStateFlow()
+
+    private val mutableAppearance = MutableStateFlow(KitAppearance.System)
+    val appearance: StateFlow<KitAppearance> = mutableAppearance.asStateFlow()
+
+    private val mutableLanguage = MutableStateFlow("en")
+    val language: StateFlow<String> = mutableLanguage.asStateFlow()
+
+    fun setAppearance(next: KitAppearance) {
+        mutableAppearance.value = next
+        if (::appContext.isInitialized) {
+            appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_APPEARANCE, next.name)
+                .apply()
+        }
+    }
+
+    fun setLanguage(code: String) {
+        val normalized = if (code == "hi") "hi" else "en"
+        mutableLanguage.value = normalized
+        if (::appContext.isInitialized) {
+            appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LANGUAGE, normalized)
+                .apply()
+        }
+    }
+
+    val deviceModel: String
+        get() = "${Build.MANUFACTURER} ${Build.MODEL}"
+            .replace(Regex("[^\\x20-\\x7e]"), "")
+            .trim()
+            .ifBlank { "Android" }
+            .take(200)
+
+    val appVersion: String
+        get() = BuildConfig.VERSION_NAME.take(64)
+
+    fun init(context: Context) {
+        if (::appContext.isInitialized) return
+        appContext = context.applicationContext
+        backendFactory = createBackendFactory()
+
+        backendFactory.initialize(appContext)
+
+        val uiPrefs = appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+        uiPrefs.getString(KEY_APPEARANCE, null)?.let { name ->
+            runCatching { KitAppearance.valueOf(name) }.getOrNull()?.let { mutableAppearance.value = it }
+        }
+        uiPrefs.getString(KEY_LANGUAGE, null)?.let { lang ->
+            mutableLanguage.value = if (lang == "hi") "hi" else "en"
+        }
+
+        secureStore = SecureStore(File(appContext.filesDir, "rdagent/session"))
+        tokenStore = TokenStore(secureStore)
+        deviceKeys = AndroidKeystoreDeviceKeys()
+        tpinController = TpinController()
+
+        rebuildSessionGraph()
+    }
+
+    /** Loads entitlements and the money block from `GET /app/auth/v1/session`. Call after unlock. */
+    suspend fun refreshSessionInfo() {
+        val headers = session.authHeaders() ?: return
+        val info = authApi.session(headers)
+        mutableServices.value = serviceConfigOf(info.entitlements)
+        mutableMoneyBlockedUntil.value = info.moneyBlockedUntil
+    }
+
+    /** The single module host; see [AppAgentHost]. */
+    val agentHost: AppAgentHost by lazy { AppAgentHost(this) }
+
+    fun clearSessionInfo() {
+        mutableServices.value = ServiceConfig()
+        mutableMoneyBlockedUntil.value = null
+        allAgentModules.forEach { it.onSessionEnded() }
+    }
+
+    fun setSessionNotice(message: String?) {
+        mutableSessionNotice.value = message
+    }
+
+    fun clearSessionNotice() {
+        mutableSessionNotice.value = null
+    }
+
+    fun setTpinSetupRequired(required: Boolean) {
+        mutableTpinSetupRequired.value = required
+    }
+
+    fun rebuildPendingStoreForDevice(deviceId: String?) {
+        val scope = deviceId?.takeIf { it.isNotBlank() } ?: "unbound"
+        val scopedStore = SecureStore(File(appContext.filesDir, "rdagent/pending-$scope"))
+        pendingMoneyStore = PendingMoneyStore(scopedStore)
+        moneySubmitter = MoneySubmitter(
+            transport = transport,
+            session = session,
+            tpin = tpinController,
+            pending = pendingMoneyStore,
+        )
+    }
+
+    internal fun rebuildSessionGraph() {
+        transport = backendFactory.createTransport()
+        authApi = AppAuthApi(transport)
+        session = AgentSessionManager(
+            api = authApi,
+            tokens = tokenStore,
+            keys = deviceKeys,
+            unlockIdleSeconds = backendFactory.unlockIdleSeconds,
+        )
+        rebuildPendingStoreForDevice(tokenStore.deviceId)
+        mutableSessionGeneration.value += 1
+    }
+}
+
+/** Backend entitlement codes → module ids (as the web shell: `bc` is DMT; wallet top-up needs no entitlement). */
+internal fun serviceConfigOf(entitlements: List<AppSessionResponseEntitlementsItem>): ServiceConfig =
+    ServiceConfig(
+        entitlements.filter { it.enabled }
+            .map { if (it.serviceCode == "bc") "dmt" else it.serviceCode }
+            .toSet() + "credit",
+    )

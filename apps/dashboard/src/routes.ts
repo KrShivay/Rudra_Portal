@@ -14,8 +14,7 @@ const history = groupRoutes(() => import(/* webpackChunkName: "history" */ "./hi
 
 export const routes = {
   routes: [
-    // Home already loads the history details; keep them in one compressed chunk.
-    { path: "/dashboard", lazy: () => import(/* webpackChunkName: "history" */ "./DashboardPage") },
+    history("/dashboard", "Dashboard"),
     history("/reports", "Reports"),
     account("/profile", "Profile"),
     account("/downloads", "Downloads"),

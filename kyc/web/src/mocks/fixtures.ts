@@ -74,6 +74,7 @@ export function fixtureCases(): CaseDetail[] {
       agentId: `20000000-0000-4000-8000-00000000000${index + 1}`,
       agentName: "Demo Applicant",
       agentMobile,
+      agentPanMasked: `XXXXXX23${index + 1}F`,
       status,
       version,
       submittedAt,
@@ -88,7 +89,34 @@ export function fixtureCases(): CaseDetail[] {
         {
           key: "business",
           title: "Business",
-          fields: [{ key: "shop", label: "Shop name", value: "Example Store", masked: false }],
+          fields: [
+            { key: "shop", label: "Shop name", value: "Example Store", masked: false },
+            { key: "category", label: "category", value: "retail", masked: false },
+            { key: "gstin_status", label: "Gstin status", value: "active", masked: false },
+          ],
+        },
+        {
+          key: "declarations",
+          title: "Declarations",
+          fields: [
+            {
+              key: "politically_exposed",
+              label: "politicallyExposed",
+              value: "false",
+              masked: false,
+            },
+          ],
+        },
+        {
+          key: "address",
+          title: "Address",
+          fields: [
+            { key: "line1", label: "line1", value: "18 Sample Lane", masked: false },
+            { key: "pincode", label: "pincode", value: "560001", masked: false },
+            { key: "state", label: "state", value: "Karnataka", masked: false },
+            { key: "district", label: "district", value: "Bengaluru", masked: false },
+            { key: "tehsil", label: "tehsil", value: "North", masked: false },
+          ],
         },
       ],
       documents,

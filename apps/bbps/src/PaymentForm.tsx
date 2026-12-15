@@ -6,11 +6,20 @@ import {
   api,
   createTransaction,
   useFetchBbpsBillMutation,
+  useQuoteBbpsPaymentMutation,
+  type QuoteBbpsPaymentApiResponse,
   useGetWalletQuery,
   type createApiStore,
 } from "@rd/api-client";
 import { InvoiceDialog } from "@rd/history";
-import { isInlineApiError, isUnresolvedMoneyError, useMoneyForm } from "@rd/platform";
+import {
+  isInlineApiError,
+  isUnresolvedMoneyError,
+  useLeaveGuard,
+  useMoneyForm,
+  useOutcomeSupport,
+  WalletBalance,
+} from "@rd/platform";
 import {
   Alert,
   formColumnSx,
@@ -18,7 +27,10 @@ import {
   Box,
   Button,
   Chip,
-  formatIst,
+  fieldWidth,
+  focusFirstError,
+  formatDate,
+  KeyValueList,
   maskPaymentAccount,
   monoSx,
   Paper,
@@ -26,6 +38,7 @@ import {
   PaymentBreakdown,
   PaymentDetails,
   PaymentOverview,
+  SearchSelect,
   ServicePaymentLayout,
   ServicePaymentReceipt,
   Stack,
@@ -37,9 +50,11 @@ import {
 } from "@rd/ui";
 import { BillerPicker, Categories } from "./BillCatalogue";
 import { CategoryIcon } from "./CategoryIcon";
+import { emptyPayer, PayerFields } from "./PayerFields";
 import {
   amountHint,
   amountLabel,
+  paramFormatHint,
   paymentAmount,
   reasonText,
   validParam,
@@ -51,7 +66,7 @@ import {
 
 type Values = { params: string[]; amount: string };
 type ParamName = `params.${number}`;
-type FieldName = ParamName | "amount" | "quote";
+type FieldName = ParamName | "amount" | "quote" | "paymentQuote" | "payer";
 type FieldError = { name: FieldName; message: string };
 const emptyValues: Values = { params: [], amount: "" };
 const expiredQuote = "This bill quote expired. Fetch the bill again.";
@@ -62,12 +77,15 @@ function fieldFeedback(error: unknown, biller: Biller): FieldError | undefined {
   const first = biller.params.length ? "params.0" : "quote";
   if (data?.code === "BILL_NOT_FOUND")
     return { name: first, message: "No bill was found for these account details." };
+  const fields = data?.fieldErrors;
+  if (fields?.["details.quoteRef"])
+    return { name: "paymentQuote", message: fields["details.quoteRef"] };
+  if (fields?.["details.payer"]) return { name: "payer", message: fields["details.payer"] };
   if (data?.code === "AMOUNT_NOT_ALLOWED")
     return {
       name: "amount",
       message: data.fieldErrors?.amount ?? "Enter an amount allowed by the biller.",
     };
-  const fields = data?.fieldErrors;
   if (!fields) return;
   if (fields["details.fetchRef"]) return { name: "quote", message: fields["details.fetchRef"] };
   for (const [index, { name }] of biller.params.entries()) {
@@ -101,16 +119,29 @@ export function PaymentForm({ active }: { active: boolean }) {
   const [bill, setBill] = useState<Bill>();
   const [quoteNotice, setQuoteNotice] = useState<string>();
   const [review, setReview] = useState<Payment>();
+  const [quote, setQuote] = useState<QuoteBbpsPaymentApiResponse>();
+  const [payerNotice, setPayerNotice] = useState<string>();
+  const confirmStep = quote?.payerRequired ? 4 : 3;
+  const payerForm = useForm({ defaultValues: emptyPayer });
+  const resetPayer = payerForm.reset;
+  const [quotePayment, quoting] = useQuoteBbpsPaymentMutation();
   const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
   const [fetchBill, fetching] = useFetchBbpsBillMutation();
+  const [focusTick, setFocusTick] = useState(0);
   const { control, clearErrors, getValues, reset, setError, setValue, trigger, watch } =
     useForm<Values>({
       defaultValues: emptyValues,
     });
 
+  useEffect(() => {
+    if (focusTick === 0) return;
+    focusFirstError();
+  }, [focusTick]);
+
   const lastFailure = useRef<{ error: unknown; handled: boolean }>();
+  const support = useOutcomeSupport();
   const money = useMoneyForm<Payment>(async (args) => {
     lastFailure.current = undefined;
     try {
@@ -153,7 +184,15 @@ export function PaymentForm({ active }: { active: boolean }) {
     if (!postTpinError || !failure || failure.handled) return;
     failure.handled = true;
     if (inlineError) {
-      if (inlineError.name === "quote") {
+      let next = 2;
+      if (inlineError.name === "payer") {
+        setPayerNotice(inlineError.message);
+        next = 3;
+      } else if (inlineError.name === "paymentQuote") {
+        setQuoteNotice(inlineError.message);
+        setQuote(undefined);
+        resetPayer(emptyPayer);
+      } else if (inlineError.name === "quote") {
         setBill(undefined);
         setQuoteNotice(inlineError.message);
         setValue("amount", "");
@@ -162,11 +201,24 @@ export function PaymentForm({ active }: { active: boolean }) {
       }
       lastFailure.current = undefined;
       resetMoney();
-      setStep(2);
-    } else if (kind === "retry" || kind === "cooldown" || kind === "locked") {
+      setStep(next);
+    } else if (
+      (kind === "retry" || kind === "cooldown" || kind === "locked") &&
+      !isUnresolvedMoneyError(failure.error)
+    ) {
       notify({ message: postTpinError });
     }
-  }, [failure, inlineError, kind, notify, postTpinError, resetMoney, setError, setValue]);
+  }, [
+    failure,
+    inlineError,
+    kind,
+    notify,
+    postTpinError,
+    resetMoney,
+    resetPayer,
+    setError,
+    setValue,
+  ]);
 
   const processing = Boolean(postTpinError && kind === "processing");
   const finalError = postTpinError && kind === "final" && !inlineError ? postTpinError : undefined;
@@ -180,12 +232,29 @@ export function PaymentForm({ active }: { active: boolean }) {
   }[status];
   const message = processing
     ? "The payment status is still unknown."
-    : status === "pending"
-      ? "The status will update here."
-      : result && status !== "success"
-        ? reasonText(result)
-        : finalError;
-  const busy = fetching.isLoading || money.pending || money.dialogProps.open;
+    : (result?.message ??
+      (status === "pending"
+        ? "The status will update here."
+        : result && status !== "success"
+          ? reasonText(result)
+          : finalError));
+  const busy = fetching.isLoading || quoting.isLoading || money.pending || money.dialogProps.open;
+  const hasFinalResult = Boolean(result && result.state !== "pending");
+  const leaveGuard = useLeaveGuard(
+    !hasFinalResult &&
+      (busy ||
+        unknownSubmission ||
+        step > 0 ||
+        Boolean(category) ||
+        Boolean(biller) ||
+        Boolean(bill)),
+    {
+      title: "Leave this bill payment?",
+      message: unknownSubmission
+        ? "This payment's status is unknown. Check Today before trying again."
+        : "Your entered bill payment details will be lost if you leave now.",
+    },
+  );
   const keepAttempt = kind === "retry" || kind === "processing";
   const paramNames = biller?.params.map((_, index): ParamName => `params.${index}`) ?? [];
 
@@ -199,6 +268,9 @@ export function PaymentForm({ active }: { active: boolean }) {
     setCategory(undefined);
     setBiller(undefined);
     setReview(undefined);
+    setQuote(undefined);
+    resetPayer(emptyPayer);
+    setPayerNotice(undefined);
     setReceiptId(undefined);
     setDismissed(false);
     setStep(0);
@@ -210,13 +282,16 @@ export function PaymentForm({ active }: { active: boolean }) {
       setBill(undefined);
       setQuoteNotice(undefined);
       setReview(undefined);
+      setQuote(undefined);
+      resetPayer(emptyPayer);
+      setPayerNotice(undefined);
       setBiller(selected);
     }
     setStep(2);
   }
 
   function changeStep(next: number) {
-    if (step === 3 && next < 3) {
+    if (step === confirmStep && next < confirmStep) {
       lastFailure.current = undefined;
       setUnknownSubmission(false);
       resetMoney();
@@ -235,7 +310,11 @@ export function PaymentForm({ active }: { active: boolean }) {
   }
 
   async function fetchCurrentBill(selected: Biller) {
-    if (fetching.isLoading || !(await trigger(paramNames, { shouldFocus: true }))) return;
+    if (fetching.isLoading) return;
+    if (!(await trigger(paramNames, { shouldFocus: true }))) {
+      setFocusTick((t) => t + 1);
+      return;
+    }
     setQuoteNotice(undefined);
     setBill(undefined);
     setValue("amount", "");
@@ -252,12 +331,14 @@ export function PaymentForm({ active }: { active: boolean }) {
     } catch (error) {
       const feedback = fieldFeedback(error, selected);
       if (feedback?.name === "quote") setQuoteNotice(feedback.message);
-      else if (feedback)
+      else if (feedback && feedback.name !== "paymentQuote" && feedback.name !== "payer") {
         setError(
           feedback.name,
           { type: "server", message: feedback.message },
           { shouldFocus: true },
         );
+        setFocusTick((t) => t + 1);
+      }
     }
   }
 
@@ -268,30 +349,91 @@ export function PaymentForm({ active }: { active: boolean }) {
       return false;
     }
     const exact = bill && biller.amountRule === "exact";
-    if (!(await trigger(exact ? paramNames : [...paramNames, "amount"], { shouldFocus: true })))
+    if (!(await trigger(exact ? paramNames : [...paramNames, "amount"], { shouldFocus: true }))) {
+      setFocusTick((t) => t + 1);
       return false;
+    }
     const input = exact ? (bill.amount / 100).toFixed(2) : getValues("amount");
     const { amount } = paymentAmount(biller, input, bill);
     if (amount === undefined) return false;
+    setQuoteNotice(undefined);
+    setQuote(undefined);
+    setReview(undefined);
+    resetPayer(emptyPayer);
+    setPayerNotice(undefined);
+    const details = {
+      billerId: biller.id,
+      params: getParams(biller),
+      ...(bill && { fetchRef: bill.fetchRef }),
+    };
+    try {
+      const quoted = await quotePayment({ body: { ...details, billAmount: amount } }).unwrap();
+      setQuote(quoted);
+      setReview({
+        service: "bbps",
+        amount: quoted.total,
+        details: { ...details, quoteRef: quoted.quoteRef },
+      });
+      return true;
+    } catch (error) {
+      const feedback = fieldFeedback(error, biller);
+      if (feedback?.name === "quote") {
+        setBill(undefined);
+        setValue("amount", "");
+        setQuoteNotice(feedback.message);
+      } else if (feedback && feedback.name !== "paymentQuote" && feedback.name !== "payer") {
+        setError(
+          feedback.name,
+          { type: "server", message: feedback.message },
+          { shouldFocus: true },
+        );
+        setFocusTick((t) => t + 1);
+      } else if (isInlineApiError(error)) {
+        setQuoteNotice(
+          feedback?.message ?? "Check the bill details and amount, then review again.",
+        );
+      }
+      return false;
+    }
+  }
+
+  async function preparePayer() {
+    if (!review) return false;
+    if (!(await payerForm.trigger(undefined, { shouldFocus: true }))) {
+      setFocusTick((t) => t + 1);
+      return false;
+    }
+    const { line1, pinCode, postOffice, name, ...identity } = payerForm.getValues();
+    setPayerNotice(undefined);
     setReview({
-      service: "bbps",
-      amount,
+      ...review,
       details: {
-        billerId: biller.id,
-        params: getParams(biller),
-        ...(bill && { fetchRef: bill.fetchRef }),
+        ...review.details,
+        payer: {
+          ...identity,
+          name: name.trim(),
+          address: { line1: line1.trim(), pinCode, postOffice },
+        },
       },
     });
     return true;
   }
 
   function submitReview() {
-    if (!review || busy || (postTpinError && kind === "cooldown")) return;
+    if (!review || !quote || busy || (postTpinError && kind === "cooldown")) return;
     // An uncertain attempt keeps its original body and idempotency key for retries.
     if (!keepAttempt && bill && Date.parse(bill.expiresAt) <= Date.now()) {
       setBill(undefined);
       setValue("amount", "");
       setQuoteNotice(expiredQuote);
+      changeStep(2);
+      return;
+    }
+    if (!keepAttempt && Date.parse(quote.expiresAt) <= Date.now()) {
+      setQuoteNotice("This payment quote expired. Review the payment again.");
+      resetPayer(emptyPayer);
+      setQuote(undefined);
+      setReview(undefined);
       changeStep(2);
       return;
     }
@@ -322,8 +464,8 @@ export function PaymentForm({ active }: { active: boolean }) {
     </>
   );
   const customReviewAction = hasResult || keepAttempt;
-  const stepBusy = busy || Boolean(step === 3 && postTpinError && kind === "cooldown");
-  const changeDisabled = stepBusy || (step === 3 && customReviewAction);
+  const stepBusy = busy || Boolean(step === confirmStep && postTpinError && kind === "cooldown");
+  const changeDisabled = stepBusy || (step === confirmStep && customReviewAction);
   const exact = biller?.amountRule === "exact" ? bill : undefined;
   const input = watch("amount");
   const fetchedAmount = bill ? (bill.amount / 100).toFixed(2) : "";
@@ -353,7 +495,13 @@ export function PaymentForm({ active }: { active: boolean }) {
         active && (
           <PaymentOverview
             amount={
-              hasResult ? undefined : step === 3 ? review?.amount : step === 2 ? amount : undefined
+              hasResult
+                ? undefined
+                : step === confirmStep
+                  ? review?.amount
+                  : step === 2
+                    ? amount
+                    : undefined
             }
             balance={wallet.currentData}
             reportHref="/reports?service=bbps"
@@ -368,28 +516,25 @@ export function PaymentForm({ active }: { active: boolean }) {
                     ? [{ label: "Customer name", value: bill.customerName }]
                     : []),
                   ...(bill.billNumber ? [{ label: "Bill number", value: bill.billNumber }] : []),
+                  ...(bill.card
+                    ? [
+                        {
+                          label: "Card",
+                          value: `${bill.card.network.toUpperCase()} · ••••${bill.card.last4}`,
+                        },
+                      ]
+                    : []),
                   ...(bill.dueDate
                     ? [
                         {
                           label: "Due date",
-                          value: (
-                            <time dateTime={bill.dueDate}>
-                              {new Intl.DateTimeFormat("en-IN", {
-                                dateStyle: "medium",
-                                timeZone: "Asia/Kolkata",
-                              }).format(new Date(`${bill.dueDate}T00:00:00+05:30`))}
-                            </time>
-                          ),
+                          value: <time dateTime={bill.dueDate}>{formatDate(bill.dueDate)}</time>,
                         },
                       ]
                     : []),
                   { label: "Amount due", value: amountLabel(bill.amount) },
                 ]}
-              >
-                <Typography variant="caption" color="text.secondary">
-                  Quote valid until {formatIst(bill.expiresAt)}
-                </Typography>
-              </PaymentDetails>
+              />
             )}
           </PaymentOverview>
         )
@@ -397,7 +542,12 @@ export function PaymentForm({ active }: { active: boolean }) {
       form={
         <Paper
           variant="outlined"
-          sx={{ p: { xs: 2, sm: 3 }, minWidth: 0, borderRadius: "var(--rd-fx-radius-card)" }}
+          sx={{
+            p: { xs: 2, sm: 3 },
+            minWidth: 0,
+            borderRadius: "var(--rd-fx-radius-card)",
+            gridColumn: step === 0 ? { lg: "1 / -1" } : undefined,
+          }}
         >
           <Box
             sx={{
@@ -442,7 +592,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                         changeDisabled={changeDisabled}
                       />
                     )}
-                    {review && step === 3 && (
+                    {review && step === confirmStep && (
                       <SummaryCard
                         title="Account details"
                         name={
@@ -476,8 +626,9 @@ export function PaymentForm({ active }: { active: boolean }) {
                     : "Fetch bill"
                   : "Review payment"
               }
+              busyLabel={biller?.fetchRequired && !bill ? "Fetching bill…" : "Checking…"}
               busy={stepBusy}
-              hideActions={step < 2 || (step === 3 && customReviewAction)}
+              hideActions={step < 2 || (step === confirmStep && customReviewAction)}
               steps={[
                 {
                   label: "Category",
@@ -519,40 +670,70 @@ export function PaymentForm({ active }: { active: boolean }) {
                           py: 0.5,
                         }}
                       >
-                        {biller.params.map((param, index) => (
-                          <Controller
-                            key={param.name}
-                            control={control}
-                            name={`params.${index}`}
-                            rules={{
-                              validate: (value) =>
-                                validParam(param, value) ||
-                                `Check the ${param.label.toLowerCase()}.`,
-                            }}
-                            render={({ field: { ref, onChange, ...field }, fieldState }) => (
-                              <TextField
-                                {...field}
-                                id={`bbps-param-${index}`}
-                                inputRef={ref}
-                                label={param.label}
-                                size="small"
-                                autoComplete="off"
-                                required={param.required}
-                                disabled={fetching.isLoading}
-                                inputProps={{ maxLength: param.maxLength }}
-                                error={Boolean(fieldState.error)}
-                                helperText={fieldState.error?.message}
-                                onChange={(event) => {
-                                  onChange(event);
-                                  clearErrors([field.name, "amount"]);
-                                  setBill(undefined);
-                                  setQuoteNotice(undefined);
-                                  if (biller.fetchRequired) setValue("amount", "");
-                                }}
-                              />
-                            )}
-                          />
-                        ))}
+                        {biller.params.map((param, index) => {
+                          const hint = paramFormatHint(param);
+                          return (
+                            <Controller
+                              key={param.name}
+                              control={control}
+                              name={`params.${index}`}
+                              rules={{
+                                validate: (value) =>
+                                  validParam(param, value) ||
+                                  `Enter ${value.trim() ? "a valid " : ""}${param.label.toLowerCase()} (${hint}).`,
+                              }}
+                              render={({ field: { ref, onChange, ...field }, fieldState }) =>
+                                param.options?.length ? (
+                                  <Box sx={{ maxWidth: fieldWidth.name }}>
+                                    <SearchSelect
+                                      name={field.name}
+                                      inputRef={ref}
+                                      showOptionsBelowMinChars
+                                      label={param.label}
+                                      options={param.options}
+                                      value={
+                                        param.options.find((opt) => opt.key === field.value) ?? null
+                                      }
+                                      getOptionKey={(opt) => opt.key}
+                                      getOptionLabel={(opt) => `${opt.value} (${opt.key})`}
+                                      onChange={(selected) => {
+                                        onChange(selected?.key ?? "");
+                                        clearErrors([field.name, "amount"]);
+                                        setBill(undefined);
+                                        setQuoteNotice(undefined);
+                                        if (biller.fetchRequired) setValue("amount", "");
+                                      }}
+                                      error={Boolean(fieldState.error)}
+                                      helperText={fieldState.error?.message ?? hint}
+                                    />
+                                  </Box>
+                                ) : (
+                                  <TextField
+                                    {...field}
+                                    id={`bbps-param-${index}`}
+                                    inputRef={ref}
+                                    label={param.label}
+                                    size="small"
+                                    autoComplete="off"
+                                    required={param.required}
+                                    disabled={fetching.isLoading}
+                                    inputProps={{ maxLength: param.maxLength }}
+                                    sx={{ maxWidth: fieldWidth.name }}
+                                    error={Boolean(fieldState.error)}
+                                    helperText={fieldState.error?.message ?? hint}
+                                    onChange={(event) => {
+                                      onChange(event);
+                                      clearErrors([field.name, "amount"]);
+                                      setBill(undefined);
+                                      setQuoteNotice(undefined);
+                                      if (biller.fetchRequired) setValue("amount", "");
+                                    }}
+                                  />
+                                )
+                              }
+                            />
+                          );
+                        })}
                       </Box>
                       {quoteNotice && (
                         <Typography variant="body2" color="error">
@@ -571,7 +752,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                               }}
                               render={({ field: { ref, onChange, ...field }, fieldState }) => (
                                 <PaymentAmountField
-                                  available={wallet.currentData?.available}
+                                  balanceSlot={<WalletBalance skip={!active} />}
                                   {...field}
                                   id="bbps-amount"
                                   inputRef={ref}
@@ -611,58 +792,42 @@ export function PaymentForm({ active }: { active: boolean }) {
                               </Button>
                             </Stack>
                           )}
-                          {exact && wallet.currentData && (
-                            <Typography variant="body2" color="text.secondary">
-                              Available to spend {amountLabel(wallet.currentData.available)}
-                            </Typography>
-                          )}
+                          {exact && wallet.currentData && <WalletBalance skip={!active} />}
                           {exact && (
                             <Typography variant="body2" color="text.secondary">
                               {amountInWords(exact.amount)}
                             </Typography>
-                          )}
-                          {amount !== undefined && <PaymentBreakdown amount={amount} />}
-                          {bill && (
-                            <PaymentDetails
-                              title="Fetched bill summary"
-                              rows={[
-                                ...biller.params.map((param, index) => ({
-                                  label: param.label,
-                                  value: getValues(`params.${index}`) || "Not provided",
-                                })),
-                                {
-                                  label: "Customer name",
-                                  value: bill.customerName || "Not provided",
-                                },
-                                {
-                                  label: "Due date",
-                                  value: bill.dueDate
-                                    ? new Intl.DateTimeFormat("en-IN", {
-                                        dateStyle: "medium",
-                                        timeZone: "Asia/Kolkata",
-                                      }).format(new Date(`${bill.dueDate}T00:00:00+05:30`))
-                                    : "Not provided",
-                                },
-                                {
-                                  label: "Amount",
-                                  value:
-                                    amount === undefined
-                                      ? amountLabel(bill.amount)
-                                      : amountLabel(amount),
-                                },
-                              ]}
-                            />
                           )}
                         </Stack>
                       )}
                     </Stack>
                   ),
                 },
+                ...(quote?.payerRequired
+                  ? [
+                      {
+                        label: "Payer details",
+                        validate: preparePayer,
+                        content: (
+                          <>
+                            {payerNotice && <Alert severity="error">{payerNotice}</Alert>}
+                            <PayerFields form={payerForm} />
+                          </>
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   label: "Confirm",
                   content: (
                     <>
-                      {review && <PaymentBreakdown amount={review.amount} />}
+                      {quote && (
+                        <PaymentBreakdown
+                          amount={quote.billAmount}
+                          fee={quote.fee}
+                          total={quote.total}
+                        />
+                      )}
                       {!hasResult && unknownSubmission && (
                         <Alert severity="warning">
                           The bill payment status is unknown and no transaction ID was returned. Do
@@ -671,15 +836,26 @@ export function PaymentForm({ active }: { active: boolean }) {
                         </Alert>
                       )}
                       {customReviewAction && (
-                        <Button
-                          variant="contained"
-                          disabled={busy}
-                          aria-keyshortcuts="Enter"
-                          onClick={hasResult ? () => setDismissed(false) : submitReview}
-                          sx={{ alignSelf: "flex-end", ...actionStyles }}
+                        <Stack
+                          direction={{ xs: "column", sm: "row" }}
+                          gap={1}
+                          justifyContent="flex-end"
                         >
-                          {hasResult ? "View result" : "Retry payment"}
-                        </Button>
+                          <Button
+                            variant={hasFinalResult || finalError ? "outlined" : "contained"}
+                            disabled={busy}
+                            aria-keyshortcuts="Enter"
+                            onClick={hasResult ? () => setDismissed(false) : submitReview}
+                            sx={actionStyles}
+                          >
+                            {hasResult ? "View result" : "Retry payment"}
+                          </Button>
+                          {(hasFinalResult || finalError) && (
+                            <Button variant="contained" onClick={newTransaction} sx={actionStyles}>
+                              New payment
+                            </Button>
+                          )}
+                        </Stack>
                       )}
                     </>
                   ),
@@ -714,6 +890,11 @@ export function PaymentForm({ active }: { active: boolean }) {
                   result?.partnerRef ? { label: "BBPS ref", value: result.partnerRef } : undefined
                 }
                 message={message}
+                support={
+                  status !== "success"
+                    ? support(result?.completedAt ?? result?.createdAt)
+                    : undefined
+                }
                 statusCheck={
                   status === "pending" && result
                     ? { failed: isError, checking: isFetching, onCheck: () => void refetch() }
@@ -722,7 +903,16 @@ export function PaymentForm({ active }: { active: boolean }) {
                 onInvoice={result?.state === "success" ? () => setReceiptId(result.id) : undefined}
                 onNew={newTransaction}
                 onClose={() => setDismissed(true)}
-              />
+              >
+                {quote && (
+                  <KeyValueList
+                    rows={[
+                      { label: "Bill amount", value: amountLabel(quote.billAmount) },
+                      { label: "Convenience fee", value: amountLabel(quote.fee) },
+                    ]}
+                  />
+                )}
+              </ServicePaymentReceipt>
             )}
             {active && receiptId && (
               <InvoiceDialog
@@ -731,6 +921,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                 onClose={() => setReceiptId(undefined)}
               />
             )}
+            {leaveGuard}
           </Box>
         </Paper>
       }

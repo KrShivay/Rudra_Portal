@@ -327,14 +327,15 @@ it("prints and shares the credit request slip using the report row", async () =>
     reference: null,
     reasonCode: null,
   };
-  show(<InvoiceDialog service="credit" row={row} onClose={vi.fn()} />);
+  const close = vi.fn();
+  show(<InvoiceDialog service="credit" row={row} onClose={close} />);
   const slip = within(screen.getByRole("dialog", { name: "Credit request slip" }));
   for (const value of [
     id,
     "Example Bank ••0001",
     "NEFT",
     "EXAM261119006789",
-    "2026-11-19",
+    "19 Nov 2026",
     "₹125.00",
     "Pending",
   ])
@@ -345,6 +346,10 @@ it("prints and shares the credit request slip using the report row", async () =>
   const text = share();
   expect(text).toContain("UTR: EXAM261119006789");
   expect(text).toContain("Status: Pending");
+  fireEvent.keyDown(slip.getByRole("button", { name: "Close" }), { key: "Escape" });
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(slip.getByRole("button", { name: "Close" }));
+  expect(close).toHaveBeenCalledOnce();
 });
 
 it.each([

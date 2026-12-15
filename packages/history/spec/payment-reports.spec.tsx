@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -24,21 +24,17 @@ afterEach(() => {
 
 type Row = { id: string; status: "pending" | "success" | "failed"; label: string };
 
-it("queries today's IST date, filters by status, and paginates with cursors", () => {
+it("queries today's IST date and paginates with cursors", () => {
   const refetch = vi.fn();
   const today = istToday();
-  const calls: Array<{ from: string; to: string; status?: string; cursor?: string }> = [];
+  const calls: Array<{ from: string; to: string; cursor?: string }> = [];
 
   render(
     <MemoryRouter>
       <ThemeProvider>
-        <PaymentReports<Row, Row["status"]>
+        <PaymentReports<Row>
           title="Today’s payments"
           tableLabel="Sample reports"
-          statuses={[
-            { value: "pending", label: "Pending" },
-            { value: "success", label: "Successful" },
-          ]}
           columns={[{ key: "label", label: "Item", render: (item) => item.label }]}
           useQuery={(arg) => {
             calls.push(arg);
@@ -67,14 +63,18 @@ it("queries today's IST date, filters by status, and paginates with cursors", ()
   expect(screen.getByRole("table", { name: "Sample reports" })).toBeVisible();
   expect(calls.at(-1)).toMatchObject({ from: today, to: today });
   expect(screen.queryByLabelText("From date (IST)")).toBeNull();
+  expect(screen.queryByLabelText("Status")).toBeNull();
 
-  fireEvent.mouseDown(screen.getByLabelText("Status"));
-  fireEvent.click(screen.getByRole("option", { name: "Successful" }));
-  expect(calls.at(-1)?.status).toBe("success");
-
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  const pagination = within(screen.getByRole("navigation", { name: "Report pagination" }));
+  const next = pagination.getByRole("button", { name: "Next page" });
+  const previous = pagination.getByRole("button", { name: "Previous page" });
+  expect(pagination.getByText("Page 1 · 1–1")).toHaveAttribute("aria-live", "polite");
+  expect(previous).toBeDisabled();
+  fireEvent.click(next);
   expect(calls.at(-1)?.cursor).toBe("cur-2");
-  fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+  expect(pagination.getByText(/^Page 2 · \d+–\d+ of \d+$/)).toBeVisible();
+  expect(next).toBeDisabled();
+  fireEvent.click(previous);
   expect(calls.at(-1)?.cursor).toBeUndefined();
 
   fireEvent.click(screen.getByRole("button", { name: "Invoice" }));

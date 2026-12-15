@@ -3,7 +3,6 @@ import { Avatar, IconButton, Tooltip } from "@mui/material";
 import AccountCircleOutlined from "@mui/icons-material/AccountCircleOutlined";
 import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
 import CloseOutlined from "@mui/icons-material/CloseOutlined";
-import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import KeyOutlined from "@mui/icons-material/KeyOutlined";
@@ -13,7 +12,16 @@ import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import ShieldOutlined from "@mui/icons-material/ShieldOutlined";
 import VerifiedUserOutlined from "@mui/icons-material/VerifiedUserOutlined";
 import { NavLink } from "react-router-dom";
-import { Box, Button, PortalBrand, ServiceIcon, Stack, StatusBadge, Typography } from "@rd/ui";
+import {
+  Box,
+  Button,
+  DownloadOutlined,
+  PortalBrand,
+  ServiceIcon,
+  Stack,
+  StatusBadge,
+  Typography,
+} from "@rd/ui";
 import {
   activeTint,
   downloadsPage,
@@ -52,7 +60,7 @@ function DrawerLink({
   label,
   icon,
   availability,
-  current,
+  current = true,
   onClose,
 }: {
   path: string;
@@ -144,6 +152,7 @@ export function MobileDrawerNavigation({
               <DrawerLink
                 key={page.path}
                 {...page}
+                current={page.path !== "/dashboard"}
                 icon={<Icon fontSize="small" />}
                 onClose={onClose}
               />
@@ -187,7 +196,6 @@ export function MobileDrawerNavigation({
           {showSubagents && (
             <DrawerLink
               {...subagentsPage}
-              current
               icon={<GroupsOutlined fontSize="small" />}
               onClose={onClose}
             />

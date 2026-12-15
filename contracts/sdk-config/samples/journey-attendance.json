@@ -1,0 +1,208 @@
+{
+  "kind": "journey",
+  "schemaVersion": 1,
+  "id": "attendance",
+  "version": 1,
+  "minSdkVersion": "1.0.0",
+  "title": {
+    "key": "journey.attendance.title",
+    "en": "Daily Attendance"
+  },
+  "entry": {
+    "title": {
+      "key": "journey.attendance.entry.title",
+      "en": "Mark Daily Attendance"
+    },
+    "purpose": {
+      "key": "journey.attendance.entry.purpose",
+      "en": "Record your check-in or check-out with a live selfie and current location."
+    },
+    "estimate": {
+      "key": "journey.attendance.entry.estimate",
+      "en": "Takes about 30 seconds"
+    }
+  },
+  "allowedOrigins": [],
+  "offline": {
+    "drafts": false,
+    "queue": false,
+    "maxAgeHours": 1
+  },
+  "prefill": {
+    "serviceType": "host.attendanceServiceType",
+    "deviceCommId": "host.deviceCommId"
+  },
+  "submitTargets": {
+    "attendanceSubmit": {
+      "endpoint": "bff:/sdk/attendance/v1/events",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "bff:/sdk/files/v1",
+        "fileField": "file",
+        "resultPath": "fileRef",
+        "fileNamePattern": "attendance_<userId>_<timestamp>.jpg"
+      },
+      "staticFields": {
+        "requestFrom": "mobile",
+        "deviceType": "mobile"
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "ok",
+        "equals": true
+      },
+      "messagePath": "message",
+      "referencePath": "eventId"
+    }
+  },
+  "startStep": "location_gate",
+  "steps": [
+    {
+      "id": "location_gate",
+      "kind": "form",
+      "title": {
+        "key": "journey.attendance.step.locationGate.title",
+        "en": "Confirm Location"
+      },
+      "group": {
+        "key": "journey.attendance.group.location",
+        "en": "Location check"
+      },
+      "pages": [
+        {
+          "id": "location_page",
+          "fields": [
+            {
+              "key": "attendanceBanner",
+              "type": "infoBanner",
+              "label": {
+                "key": "journey.attendance.field.banner.label",
+                "en": "Your current GPS location and a live selfie are recorded for daily attendance."
+              }
+            },
+            {
+              "key": "attendanceLocation",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "blockMock": true,
+                "requirePrecise": true,
+                "maxAgeMs": 10000,
+                "timeoutMs": 15000,
+                "disclosure": {
+                  "key": "journey.attendance.location.disclosure",
+                  "en": "Precise location is used to record your attendance check-in or check-out."
+                }
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.attendance.field.location.required",
+                    "en": "Location fix is required to mark attendance."
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": "liveness_selfie"
+    },
+    {
+      "id": "liveness_selfie",
+      "kind": "capture",
+      "title": {
+        "key": "journey.attendance.step.selfie.title",
+        "en": "Live Selfie"
+      },
+      "group": {
+        "key": "journey.attendance.group.selfie",
+        "en": "Live selfie"
+      },
+      "outputKey": "selfieCapture",
+      "required": true,
+      "capture": {
+        "mode": "LIVENESS",
+        "lens": "FRONT",
+        "overlay": "OVAL",
+        "instructions": {
+          "key": "journey.attendance.capture.selfie.instructions",
+          "en": "Look at the camera and follow the on-screen prompt."
+        },
+        "allowGallery": false,
+        "count": { "min": 1, "max": 1 },
+        "compression": {
+          "maxDimension": 1280,
+          "quality": 75,
+          "maxBytes": 2097152
+        },
+        "face": {
+          "minSizeRatio": 0.35,
+          "maxSizeRatio": 0.8,
+          "maxEulerY": 15,
+          "maxEulerZ": 15,
+          "minEyeOpenProb": 0.6,
+          "stableHoldMs": 700
+        },
+        "liveness": {
+          "challenges": ["BLINK", "SMILE", "TURN_LEFT", "TURN_RIGHT"],
+          "challengeCount": 2,
+          "smileThreshold": 0.8,
+          "yawThreshold": 20,
+          "timeoutMs": 15000,
+          "maxAttempts": 3
+        }
+      },
+      "next": "confirm_attendance"
+    },
+    {
+      "id": "confirm_attendance",
+      "kind": "review",
+      "title": {
+        "key": "journey.attendance.step.confirm.title",
+        "en": "Confirm Attendance"
+      },
+      "group": {
+        "key": "journey.attendance.group.confirm",
+        "en": "Confirm and submit"
+      },
+      "editableSteps": ["liveness_selfie"],
+      "next": "submit_attendance"
+    },
+    {
+      "id": "submit_attendance",
+      "kind": "submit",
+      "title": {
+        "key": "journey.attendance.step.submit.title",
+        "en": "Submitting Attendance"
+      },
+      "targetId": "attendanceSubmit",
+      "next": "attendance_result"
+    },
+    {
+      "id": "attendance_result",
+      "kind": "result",
+      "title": {
+        "key": "journey.attendance.step.result.title",
+        "en": "Attendance Recorded"
+      },
+      "messageSource": "serverOrDefault",
+      "defaultMessage": {
+        "key": "journey.attendance.result.default",
+        "en": "Your attendance has been marked successfully."
+      },
+      "actions": [
+        {
+          "label": {
+            "key": "journey.attendance.action.done",
+            "en": "Done"
+          },
+          "kind": "done"
+        }
+      ]
+    }
+  ]
+}

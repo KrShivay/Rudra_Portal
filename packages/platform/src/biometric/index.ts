@@ -10,3 +10,4 @@ export {
 } from "./rd-service";
 export { useBiometricCapture, type BiometricCapture } from "./useBiometricCapture";
 export { BiometricCapturePanel, type BiometricCapturePanelProps } from "./BiometricCapturePanel";
+export { kycCaptureOptions, kycDeviceInfo, rdServiceGuide } from "./kyc-device";

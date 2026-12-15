@@ -12,7 +12,7 @@ const source = await generateEndpoints({
   exportName: "api",
   // Binary content is fetched outside the JSON client.
   filterEndpoints: (_name, operation) =>
-    operation.path.startsWith("/v1/") &&
+    (operation.path.startsWith("/v1/") || operation.path.startsWith("/admin/i18n/v1/")) &&
     ![
       "/v1/credit/slips/view",
       "/v1/kyc/reviews/{reviewId}/documents/{documentId}",

@@ -15,6 +15,10 @@ This describes the v2 code in the workspace. See the [data, scalability and secu
 
 The agent browser sends credentialed HTTPS requests to the BFF. Admin traffic goes through the admin API. See the [BFF reference](bff/README.md), [admin API guide](admin/api/README.md), [Core contract](docs/CORE_CONTRACT.md) and [deployment runbook](deploy/RUNBOOK.md).
 
+## Ownership
+
+The portal team (us) owns the frontend, BFF, back office, KYC portal, Android agent app and SDKs; the Java team owns Core later (wallet/ledger of record, transactions, partner and bank integrations), and until then the Core simulator answers the same contract. The project owner owns all decisions, test acceptance and compliance sign-off. The legacy portals already meet NPCI requirements in production; agents, credentials, balances and history start fresh in v2.
+
 ## Frontend delivery and conventions
 
 1. The shell reads public runtime settings and remote manifest URLs from `/config.json`, then registers remotes at runtime.

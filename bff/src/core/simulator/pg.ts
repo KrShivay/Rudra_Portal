@@ -1,6 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import type { z } from "zod";
+import { requestHash } from "../../platform/idempotency.js";
+import { lookupIfsc } from "./bc.js";
+import { defaultPgConfig, type PgConfig } from "./pg-config.js";
+import { consumePgPaymentOtp, pgVerifiedCustomer } from "./pg-customers.js";
 import {
   pgAccountSchema,
   pgPaymentSchema,
@@ -8,27 +12,13 @@ import {
   type PgAddAccount,
   type PgHistoryQuery,
   type PgQuoteRequest,
-  type pgConfigSchema,
+  pgBankVerificationSchema,
+  type pgPennyDropSchema,
 } from "../contract/pg.js";
 import { ApplicationError } from "../../platform/errors.js";
 
-const minAmount = 10_000;
-const maxAmount = 5_000_000;
-const sessionValiditySeconds = 180;
-const pgConfig = {
-  minAmount,
-  maxAmount,
-  sessionValiditySeconds,
-  feeSlabs: [
-    { method: "card", cardType: "debit", minAmount, maxAmount: 200_000, basisPoints: 50 },
-    { method: "card", cardType: "debit", minAmount: 200_001, maxAmount, basisPoints: 90 },
-    { method: "card", cardType: "credit", minAmount, maxAmount, basisPoints: 200 },
-    { method: "net_banking", cardType: null, minAmount, maxAmount, basisPoints: 100 },
-  ],
-} satisfies z.infer<typeof pgConfigSchema>;
-
-export function getPgConfig() {
-  return pgConfig;
+export function getPgConfig(config = defaultPgConfig) {
+  return config;
 }
 
 export function lookupPgBin(bin: string) {
@@ -44,65 +34,178 @@ export function lookupPgBin(bin: string) {
   }
 }
 
-export function quotePg(input: PgQuoteRequest) {
+export function quotePg(input: PgQuoteRequest, config: PgConfig = defaultPgConfig) {
   const { amount, method } = input;
   const card = method === "card" ? lookupPgBin(input.bin) : null;
-  const slab = pgConfig.feeSlabs.find(
+  const limits = input.category
+    ? config.categories.find(({ id }) => id === input.category)
+    : config;
+  if (!limits)
+    throw new ApplicationError(422, "PG_CATEGORY_UNAVAILABLE", "Payment category is unavailable");
+  if (amount < limits.minAmount || amount > limits.maxAmount)
+    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount outside PG limits");
+  const slabs = config.feeSlabs.filter(
     (row) =>
       row.method === method &&
       row.cardType === (card?.type ?? null) &&
+      (!row.category || row.category === input.category) &&
+      (!row.scheme || row.scheme === card?.network) &&
       row.minAmount <= amount &&
       row.maxAmount >= amount,
   );
-  if (!slab) throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount outside PG limits");
+  const score = (slab: (typeof slabs)[number]) =>
+    Number(!!slab.category) * 2 + Number(!!slab.scheme);
+  const slab = slabs.sort((a, b) => score(b) - score(a))[0];
+  if (!slab) throw new ApplicationError(422, "PG_METHOD_UNAVAILABLE", "Payment method unavailable");
   const fee = Math.round((amount * slab.basisPoints) / 10000);
-  return { method, amount, fee, settlementAmount: amount - fee, card };
+  return {
+    method,
+    amount,
+    fee,
+    settlementAmount: amount - fee,
+    card,
+    category: input.category ?? null,
+    last4: method === "card" ? (input.last4 ?? null) : null,
+  };
 }
 
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
+export function pgDestination(row: postgres.Row) {
+  return {
+    accountNumber: row.account_number,
+    holderName: row.holder_name,
+    bankName: row.bank_name,
+    ifsc: row.ifsc,
+    accountType: row.account_type,
+  };
+}
+
 function accountView(row: postgres.Row) {
   return pgAccountSchema.parse({
+    ...pgDestination(row),
     id: row.id,
-    holderName: row.holder_name,
     last4: row.last4,
-    ifsc: row.ifsc,
     status: row.status,
     otpExpiresAt: row.otp_expires_at?.toISOString() ?? null,
   });
 }
 
-export async function listPgAccounts(sql: postgres.Sql, agentId: string) {
-  const rows =
-    await sql`select * from pg_accounts where agent_id=${agentId} order by holder_name,id`;
+export async function listPgAccounts(
+  sql: postgres.Sql,
+  agentId: string,
+  customerId: string | null = null,
+) {
+  if (customerId) await pgVerifiedCustomer(sql, agentId, customerId);
+  const rows = await sql`select * from pg_accounts where agent_id=${agentId}
+    and customer_id is not distinct from ${customerId}::uuid order by holder_name,id`;
   return { items: rows.map(accountView) };
 }
 
-export async function addPgAccount(sql: postgres.Sql, agentId: string, input: PgAddAccount) {
-  const owner = agentId.toLowerCase();
-  const fingerprint = digest([owner, input.accountNumber, input.ifsc]);
-  return sql.begin(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtextextended(${"pg-accounts:" + owner},0))`;
-    const [existing] = await tx`select * from pg_accounts
-      where agent_id=${agentId} and fingerprint=${fingerprint} for update`;
-    const now = Date.now();
-    const expiry = new Date(now + 5 * 60_000);
-    if (existing) {
-      if (existing.status !== "pending" || existing.otp_expires_at.getTime() > now)
-        return accountView(existing);
-      const [renewed] = await tx`update pg_accounts set otp_expires_at=${expiry}, attempts=0
-        where id=${existing.id} returning *`;
-      return accountView(renewed!);
-    }
-    const [usage] = await tx`select count(*) as count from pg_accounts where agent_id=${agentId}`;
-    if (Number(usage!.count) >= 10)
-      throw new ApplicationError(409, "PG_ACCOUNT_LIMIT", "Beneficiary limit reached");
-    const [created] = await tx`insert into pg_accounts (id, agent_id, fingerprint, holder_name,
-      last4, ifsc, status, otp_expires_at) values (${randomUUID()},${agentId},${fingerprint},
-      ${input.holderName},${input.accountNumber.slice(-4)},${input.ifsc},'pending',${expiry})
-      returning *`;
-    return accountView(created!);
+export function lookupPgIfsc(ifsc: string) {
+  try {
+    return { ifsc, bankName: lookupIfsc(ifsc).bank };
+  } catch (error) {
+    if (!(error instanceof ApplicationError) || error.status !== 404) throw error;
+    throw new ApplicationError(422, "PG_IFSC_NOT_FOUND", "IFSC not found");
+  }
+}
+
+export async function verifyPgBankAccount(
+  sql: postgres.Sql,
+  agentId: string,
+  input: z.infer<typeof pgPennyDropSchema>,
+  customerId: string | null = null,
+) {
+  if (customerId) await pgVerifiedCustomer(sql, agentId, customerId);
+  const { bankName } = lookupPgIfsc(input.ifsc);
+  if (input.accountNumber.endsWith("00"))
+    throw new ApplicationError(
+      422,
+      "PG_PENNY_DROP_FAILED",
+      "The bank could not verify the account",
+    );
+  const names = ["ASHA FICTIONAL", "RAVI FICTIONAL", "MEERA FICTIONAL"];
+  const nameIndex = parseInt(digest(input.accountNumber).slice(0, 2), 16) % names.length;
+  const details = { ...input, bankName, holderName: names[nameIndex]! };
+  const verificationId = randomUUID();
+  const expiresAt = new Date(Date.now() + 5 * 60_000);
+  await sql`insert into pg_bank_verifications (id,agent_id,customer_id,details,expires_at)
+    values (${verificationId},${agentId},${customerId},${sql.json(details)},${expiresAt})`;
+  return pgBankVerificationSchema.parse({
+    ...details,
+    verificationId,
+    expiresAt: expiresAt.toISOString(),
   });
+}
+
+export async function addPgAccount(
+  sql: postgres.Sql,
+  agentId: string,
+  { verificationId }: PgAddAccount,
+  customerId: string | null = null,
+) {
+  const owner = agentId.toLowerCase();
+  return sql.begin(async (tx) => {
+    if (customerId) await pgVerifiedCustomer(tx, agentId, customerId);
+    await tx`select pg_advisory_xact_lock(hashtextextended(${"pg-accounts:" + owner},0))`;
+    const [verification] = await tx`select * from pg_bank_verifications where id=${verificationId}
+      and agent_id=${agentId} and customer_id is not distinct from ${customerId}::uuid for update`;
+    if (!verification) return accountMissing();
+    if (verification.account_id) {
+      const [saved] = await tx`select * from pg_accounts where id=${verification.account_id}`;
+      return accountView(saved!);
+    }
+    if (verification.expires_at <= new Date())
+      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Run penny-drop again");
+    const { accountNumber, holderName, bankName, ifsc, accountType } =
+      pgBankVerificationSchema.parse({
+        ...verification.details,
+        verificationId,
+        expiresAt: verification.expires_at.toISOString(),
+      });
+    const fingerprint = digest(
+      customerId
+        ? [owner, accountNumber, ifsc, customerId.toLowerCase()]
+        : [owner, accountNumber, ifsc],
+    );
+    const [existing] = await tx`select id from pg_accounts where agent_id=${agentId}
+      and fingerprint=${fingerprint} for update`;
+    if (!existing) {
+      const [usage] = await tx`select count(*) as count from pg_accounts where agent_id=${agentId}
+        and customer_id is not distinct from ${customerId}::uuid`;
+      if (Number(usage!.count) >= 10)
+        throw new ApplicationError(409, "PG_ACCOUNT_LIMIT", "Beneficiary limit reached");
+    }
+    const accountId = existing?.id ?? randomUUID();
+    const [saved] = await tx`insert into pg_accounts
+      (id,agent_id,customer_id,fingerprint,account_number,holder_name,bank_name,ifsc,account_type,last4,status)
+      values (${accountId},${agentId},${customerId},${fingerprint},${accountNumber},${holderName},${bankName},
+        ${ifsc},${accountType},${accountNumber.slice(-4)},'active')
+      on conflict (id) do update set account_number=excluded.account_number,
+        holder_name=excluded.holder_name,bank_name=excluded.bank_name,account_type=excluded.account_type,
+        status='active',otp_expires_at=null returning *`;
+    await tx`update pg_bank_verifications set account_id=${accountId} where id=${verificationId}`;
+    return accountView(saved!);
+  });
+}
+
+export async function activePgAccount(
+  tx: postgres.Sql | postgres.TransactionSql,
+  agentId: string,
+  id: string,
+  customerId: string | null = null,
+) {
+  const [account] = await tx`select * from pg_accounts where agent_id=${agentId} and id=${id}
+    and customer_id is not distinct from ${customerId}::uuid for share`;
+  if (!account) return accountMissing();
+  if (account.status !== "active" || !account.account_number)
+    throw new ApplicationError(
+      409,
+      "PG_ACCOUNT_NOT_ACTIVE",
+      "Choose an active penny-drop verified account",
+    );
+  return account;
 }
 
 function accountMissing(): never {
@@ -112,7 +215,7 @@ function accountMissing(): never {
 export async function verifyPgAccount(sql: postgres.Sql, agentId: string, id: string, otp: string) {
   const result = await sql.begin(async (tx) => {
     const [row] =
-      await tx`select * from pg_accounts where agent_id=${agentId} and id=${id} for update`;
+      await tx`select * from pg_accounts where agent_id=${agentId} and customer_id is null and id=${id} for update`;
     if (!row) return accountMissing();
     if (row.status !== "pending") return accountView(row);
     if (row.otp_expires_at.getTime() <= Date.now())
@@ -139,7 +242,7 @@ export async function setPgAccountStatus(
 ) {
   return sql.begin(async (tx) => {
     const [row] =
-      await tx`select * from pg_accounts where agent_id=${agentId} and id=${id} for update`;
+      await tx`select * from pg_accounts where agent_id=${agentId} and customer_id is null and id=${id} for update`;
     if (!row) return accountMissing();
     if (row.status === "pending")
       throw new ApplicationError(409, "PG_ACCOUNT_NOT_ACTIVE", "Verify the beneficiary first");
@@ -152,6 +255,15 @@ export async function setPgAccountStatus(
 function paymentView(row: postgres.Row) {
   return pgPaymentSchema.parse({
     ...row.quote,
+    ...(row.destination ?? {
+      accountNumber: null,
+      holderName: null,
+      bankName: null,
+      ifsc: null,
+      accountType: null,
+    }),
+    mode: row.mode ?? (row.account_id ? "settle_now" : "settle_later"),
+    customerMobile: row.customer_mobile,
     id: row.id,
     status: row.status,
     reason: row.reason,
@@ -187,15 +299,25 @@ async function resolvePayment(tx: postgres.TransactionSql, row: postgres.Row, no
     : pgScenario(row.quote.amount) === "failed"
       ? "failed"
       : "success";
-  if (outcome === "success" && !row.account_id) {
+  if (outcome === "success" && !row.account_id && row.quote.settlementAmount > 0) {
     const net = row.quote.settlementAmount as number;
-    const [wallet] = await tx`insert into wallets (agent_id,balance,updated_at)
-      values (${row.agent_id},${net},${now})
-      on conflict (agent_id) do update set balance=wallets.balance+${net},updated_at=${now}
-      returning balance`;
-    await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
-      values (${"wallet:" + row.agent_id},'credit',${net},${wallet!.balance},'Card payments',${now}),
-      ('partner:pg','debit',${net},null,'Card payments',${now})`;
+    if (row.mode === "settle_later") {
+      const [wallet] =
+        await tx`insert into pg_wallets (agent_id,balance) values (${row.agent_id},${net})
+        on conflict (agent_id) do update set balance=pg_wallets.balance+${net} returning balance`;
+      await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
+        values (${"pg-wallet:" + row.agent_id},'credit',${net},${wallet!.balance},'PG collection',${now}),
+        ('partner:pg','debit',${net},null,'PG collection',${now})`;
+    } else {
+      // Pre-draft.36 sessions already promised a credit to the main wallet.
+      const [wallet] = await tx`insert into wallets (agent_id,balance,updated_at)
+        values (${row.agent_id},${net},${now})
+        on conflict (agent_id) do update set balance=wallets.balance+${net},updated_at=${now}
+        returning balance`;
+      await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
+        values (${"wallet:" + row.agent_id},'credit',${net},${wallet!.balance},'Card payments',${now}),
+        ('partner:pg','debit',${net},null,'Card payments',${now})`;
+    }
   }
   const reason = outcome === "failed" ? "PAYMENT_DECLINED" : expired ? "SESSION_EXPIRED" : null;
   const providerRef = outcome === "success" ? `PG-${row.id}` : null;
@@ -209,15 +331,23 @@ export async function createPgSession(
   agentId: string,
   input: CreatePgSession,
   hostedOrigin: string,
+  config = defaultPgConfig,
 ) {
   const clientRef = input.clientRef.toLowerCase();
-  const hash = digest({ ...input, clientRef, accountId: input.accountId?.toLowerCase() ?? null });
+  const hash = requestHash({
+    ...input,
+    clientRef,
+    accountId: input.accountId?.toLowerCase() ?? null,
+    ...(input.mode === "settle_now" && {
+      customerId: input.customerId.toLowerCase(),
+      otpRef: input.otpRef.toLowerCase(),
+    }),
+  });
   const lockKey = `pg-session:${agentId.toLowerCase()}:${clientRef}`;
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${lockKey},0))`;
     const [existing] = await tx`select * from pg_payments
       where agent_id=${agentId} and client_ref=${input.clientRef} for update`;
-    const now = new Date();
     const view = (row: postgres.Row) => ({
       ...paymentView(row),
       redirectUrl:
@@ -228,27 +358,36 @@ export async function createPgSession(
     if (existing) {
       if (existing.request_hash !== hash)
         throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed");
-      return { session: view(await resolvePayment(tx, existing, now)), replayed: true };
+      return { session: view(await resolvePayment(tx, existing, new Date())), replayed: true };
     }
-    const quote = quotePg(input);
+    const quote = quotePg(input, config);
     if (quote.fee !== input.expectedFee)
       throw new ApplicationError(422, "QUOTE_INVALID", "The payment fee has changed");
     let last4: string | null = null;
-    if (input.accountId) {
-      const [account] = await tx`select * from pg_accounts
-        where agent_id=${agentId} and id=${input.accountId} for share`;
-      if (!account) return accountMissing();
-      if (account.status !== "active")
-        throw new ApplicationError(409, "PG_ACCOUNT_NOT_ACTIVE", "Choose an active beneficiary");
+    let destination: ReturnType<typeof pgDestination> | null = null;
+    let mobile: string;
+    if (input.mode === "settle_now") {
+      const customer = await pgVerifiedCustomer(tx, agentId, input.customerId, true);
+      if (!customer.email)
+        throw new ApplicationError(409, "PG_EMAIL_REQUIRED", "Add the customer email first");
+      mobile = customer.mobile;
+      const account = await activePgAccount(tx, agentId, input.accountId, input.customerId);
       last4 = account.last4;
+      destination = pgDestination(account);
+      await consumePgPaymentOtp(tx, input.customerId, input.otpRef, input, new Date());
+    } else {
+      mobile = input.customerMobile;
     }
+    const now = new Date();
     const expires = new Date(
-      now.getTime() + (pgScenario(quote.amount) === "expired" ? 10 : sessionValiditySeconds) * 1000,
+      now.getTime() +
+        (pgScenario(quote.amount) === "expired" ? 10 : config.sessionValiditySeconds) * 1000,
     );
     const [row] = await tx`insert into pg_payments (id,agent_id,client_ref,request_hash,
-      checkout_token,account_id,account_last4,quote,status,return_url,created_at,expires_at)
+      checkout_token,account_id,account_last4,destination,mode,customer_mobile,quote,status,return_url,created_at,expires_at)
       values (${randomUUID()},${agentId},${input.clientRef},${hash},${randomUUID()},${input.accountId},
-      ${last4},${tx.json(quote)},'pending',${input.returnUrl},${now},${expires}) returning *`;
+      ${last4},${destination ? tx.json(destination) : null},${input.mode},${mobile},${tx.json(quote)},
+      'pending',${input.returnUrl},${now},${expires}) returning *`;
     return { session: view(row!), replayed: false };
   });
 }
@@ -266,8 +405,17 @@ export async function getPgPayment(sql: postgres.Sql, agentId: string, id: strin
   });
 }
 
+export async function findPgPayment(sql: postgres.Sql, agentId: string, clientRef: string) {
+  return sql.begin(async (tx) => {
+    const [row] =
+      await tx`select * from pg_payments where agent_id=${agentId} and client_ref=${clientRef.toLowerCase()} for update`;
+    if (!row) return paymentMissing();
+    return paymentView(await resolvePayment(tx, row, new Date()));
+  });
+}
+
 export async function listPgPayments(sql: postgres.Sql, agentId: string, query: PgHistoryQuery) {
-  const { from, to, status, cursor, limit } = query;
+  const { from, to, cursor, limit } = query;
   const now = new Date();
   return sql.begin(async (tx) => {
     const due = await tx`select * from pg_payments where agent_id=${agentId} and status='pending'
@@ -278,11 +426,11 @@ export async function listPgPayments(sql: postgres.Sql, agentId: string, query: 
       ? await tx`select created_at,id from pg_payments where agent_id=${agentId} and id=${cursor}`
       : [];
     if (cursor && !after)
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid payment cursor");
+      throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid payment cursor");
     const rows = await tx`select * from pg_payments where agent_id=${agentId}
       and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
       and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
-      ${status ? tx`and status=${status}` : tx``}
+      and status='success'
       ${after ? tx`and (created_at,id) < (${after.created_at},${after.id}::uuid)` : tx``}
       order by created_at desc,id desc limit ${limit + 1}`;
     const items = rows.slice(0, limit).map(paymentView);

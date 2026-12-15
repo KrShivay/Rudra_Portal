@@ -15,6 +15,7 @@ import dev.rd.onboarding.flow.PersonalDetails
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonClassDiscriminator
 
 // Wire models for /v1/onboarding, written against contracts/bff-api/openapi.json.
 // OpenApiContractTest fails when a field or enum value used here is missing from that file.
@@ -106,6 +107,7 @@ internal data class MobileChallengeDto(
     val expiresIn: Int,
     val resendIn: Int? = null,
     val sendsLeft: Int,
+    val message: String? = null,
 ) {
     override fun toString() = "MobileChallengeDto"
 }
@@ -150,6 +152,7 @@ internal data class DocumentDto(
     val sha256: String,
     val reviewStatus: DocumentReviewStatus = DocumentReviewStatus.UPLOADED,
     val reasonCode: String? = null,
+    val subtype: String? = null,
 )
 
 @Serializable
@@ -165,6 +168,9 @@ internal data class WalletDto(
     val status: CheckStatus,
     val failureCode: String? = null,
     val identity: AadhaarResultDto? = null,
+    val openInBrowser: Boolean = false,
+    val allowedOrigins: List<String> = emptyList(),
+    val returnUrl: String? = null,
 ) {
     override fun toString() = "WalletDto(status=$status)"
 }
@@ -176,6 +182,9 @@ internal data class EsignDto(
     val status: CheckStatus,
     val failureCode: String? = null,
     val signedDocument: DocumentDto? = null,
+    val openInBrowser: Boolean = false,
+    val allowedOrigins: List<String> = emptyList(),
+    val returnUrl: String? = null,
 ) {
     override fun toString() = "EsignDto(status=$status)"
 }
@@ -184,7 +193,12 @@ internal data class EsignDto(
 internal data class GstinCheckDto(val gstin: String, val status: PanStatus, val legalName: String)
 
 @Serializable
-internal data class BankFieldsDto(val accountNumber: String, val ifsc: String, val holderName: String) {
+internal data class BankFieldsDto(
+    val accountNumber: String,
+    val ifsc: String,
+    val holderName: String,
+    val accountType: String? = null,
+) {
     override fun toString() = "BankFieldsDto"
 }
 
@@ -248,6 +262,36 @@ internal data class ApplicationDto(
     override fun toString() = "ApplicationDto"
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@JsonClassDiscriminator("state")
+@Serializable
+internal sealed interface VerifiedApplicantDto {
+    @Serializable
+    @SerialName("new")
+    class New(val accessToken: String, val expiresIn: Int) : VerifiedApplicantDto
+
+    @Serializable
+    @SerialName("draft")
+    class Draft(val accessToken: String, val expiresIn: Int, val application: ApplicationDto) : VerifiedApplicantDto
+
+    @Serializable
+    @SerialName("rejected")
+    class Rejected(val accessToken: String, val expiresIn: Int, val application: ApplicationDto) : VerifiedApplicantDto
+
+    @Serializable
+    @SerialName("submitted")
+    class Submitted(
+        val reference: String,
+        val submittedAt: String? = null,
+        val accessToken: String? = null,
+        val expiresIn: Int? = null,
+    ) : VerifiedApplicantDto
+
+    @Serializable
+    @SerialName("registered")
+    data object Registered : VerifiedApplicantDto
+}
+
 @Serializable
 internal data class TokenDto(
     val accessToken: String,
@@ -294,14 +338,17 @@ internal data class IfscDto(val ifsc: String, val bank: String, val branch: Stri
 // ---- Requests
 
 @Serializable
-internal data class StartBody(val mobile: String, val pan: String, val agentType: AgentType, val locale: ApiLocale) {
+internal data class StartBody(val mobile: String, val pan: String, val locale: ApiLocale) {
     override fun toString() = "StartBody"
 }
 
 @Serializable
-internal data class RekycBody(val sourceReviewId: String, val mobile: String) {
+internal data class RekycBody(val sourceReviewId: String? = null, val mobile: String) {
     override fun toString() = "RekycBody"
 }
+
+@Serializable
+internal data class CreateApplicationBody(val agentType: AgentType)
 
 @Serializable
 internal data class OtpBody(val otp: String) {
@@ -351,6 +398,7 @@ internal data class WalletBody(val expectedVersion: Long, val consent: Boolean)
 @Serializable
 internal data class BankStartBody(
     val expectedVersion: Long,
+    val accountType: String? = null,
     val accountNumber: String,
     val ifsc: String,
     val holderName: String,

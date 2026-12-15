@@ -119,7 +119,7 @@ test("books an RD device with a TPIN and follows it to delivery", async ({ page,
   );
   await enterTpin(page, tpin);
   const booking = (await (await created).json()) as { id: string };
-  await expect(page.getByText("Booked 1 × RD Fingerprint Scanner").first()).toBeVisible();
+  await expect(page.getByText("Device booked.").first()).toBeVisible();
   const row = rowFor(page, booking.id);
   await expect(row.getByText("Booked", { exact: true })).toBeVisible();
   await balance(page, start - unit);
@@ -195,6 +195,6 @@ test("a one-use unavailable rule shows a retryable error and the same order then
   await balance(page, start);
   await form.getByRole("button", { name: "Continue to TPIN" }).click();
   await enterTpin(page, tpin);
-  await expect(page.getByText("Booked 1 × RD Fingerprint Scanner").first()).toBeVisible();
+  await expect(page.getByText("Device booked.").first()).toBeVisible();
   await balance(page, start - unit);
 });

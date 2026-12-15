@@ -66,7 +66,13 @@ internal fun MockWebServer.enqueueChallenge() =
     enqueueJson(MobileChallengeDto.serializer(), MobileChallengeDto(SESSION_ID, CHALLENGE_ID, 300, 30, 3))
 
 internal fun MockWebServer.enqueueToken(app: ApplicationDto, expiresIn: Int = 900) =
-    enqueueJson(TokenDto.serializer(), TokenDto(TOKEN, "Bearer", expiresIn, app))
+    enqueueVerified(
+        if (app.sourceReviewId == null) VerifiedApplicantDto.Draft(TOKEN, expiresIn, app)
+        else VerifiedApplicantDto.Rejected(TOKEN, expiresIn, app),
+    )
+
+internal fun MockWebServer.enqueueVerified(applicant: VerifiedApplicantDto) =
+    enqueueJson(VerifiedApplicantDto.serializer(), applicant)
 
 internal fun MockWebServer.next(): RecordedRequest = takeRequest(5, java.util.concurrent.TimeUnit.SECONDS)
     ?: error("No request reached the server")

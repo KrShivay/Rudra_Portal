@@ -16,6 +16,7 @@ import { upiHandlers } from "./upi-mocks";
 import { kycHandlers, type KycMockStatus } from "./kyc-mocks";
 import { profileHandlers } from "./profile-mocks";
 import { dmtHandlers, dmtVerificationTrigger, type DmtReceiptSource } from "./dmt-mocks";
+import { mockOutcomeMessage } from "./mock-messages";
 import {
   recentReportTransactions,
   reportCmsPaymentDetail,
@@ -58,6 +59,8 @@ export type AuthMockScenario =
   | "otp-resend-limit"
   | "session-expired"
   | "transaction-retry"
+  | "aeps-withdrawal-declined"
+  | "aeps-withdrawal-pending-decline"
   | "bbps-not-enabled"
   | "recharge-not-enabled"
   | "settlement-not-enabled"
@@ -409,7 +412,10 @@ export function createHandlers(
   const transactions = new Map<string, GetTransactionApiResponse>();
   const supportTickets: CreateSupportTicketApiResponse[] = [];
   function summary(view: GetTransactionApiResponse) {
-    const copy = { ...view };
+    const copy = {
+      ...view,
+      message: view.message ?? mockOutcomeMessage(view.service, view.state, view.reason?.code),
+    };
     delete copy.receipt;
     delete copy.bbpsReceipt;
     delete copy.dmtReceipt;
@@ -418,6 +424,31 @@ export function createHandlers(
     return copy;
   }
   const dmtSource: DmtReceiptSource = {};
+  function groupedDmt(view: GetTransactionApiResponse): GetTransactionApiResponse {
+    const chunks = dmtSource.chunks?.(view.id);
+    if (!chunks) return view;
+    const pending = chunks.some(({ state }) => state === "pending");
+    const successful = chunks.filter(({ state }) => state === "success");
+    const completedAt = pending
+      ? null
+      : chunks.reduce<string | null>(
+          (last, chunk) =>
+            chunk.completedAt && (!last || chunk.completedAt > last) ? chunk.completedAt : last,
+          null,
+        );
+    return {
+      ...view,
+      amount: pending
+        ? view.amount
+        : successful.reduce((total, chunk) => total + chunk.amount + chunk.fee, 0),
+      state: pending ? "pending" : successful.length ? "success" : "failed",
+      completedAt,
+      updatedAt: completedAt ?? view.updatedAt,
+      partnerRef: null,
+      dmtReceipt: undefined,
+      dmtChunks: chunks.map(({ receipt: _receipt, ...chunk }) => chunk),
+    };
+  }
   const pendingRecharges = new Map<
     string,
     { at: number; receipt: NonNullable<GetTransactionApiResponse["receipt"]> }
@@ -494,6 +525,18 @@ export function createHandlers(
             required === "pending" ? "ALREADY_ACTIVE" : "TWO_FACTOR_REQUIRED",
           )
         : null;
+  const creditMock = creditHandlers(
+    url,
+    scenario,
+    () =>
+      session("active") ??
+      (auth.required.length
+        ? problem(403, "SETUP_REQUIRED", undefined, { required: auth.required })
+        : null),
+    problem,
+    verifyTpin,
+    reportsNow,
+  );
   const verify = async (request: Request, expected: Method) => {
     const denied = failure() ?? session("pending");
     if (denied) return denied;
@@ -601,6 +644,7 @@ export function createHandlers(
           name: "Fictional Agent",
           role,
           entitlements: entitled.map((serviceCode) => ({ serviceCode, enabled: true })),
+          agentCode: "10000001",
           required: auth.required,
           moneyBlockedUntil,
         }),
@@ -797,7 +841,10 @@ export function createHandlers(
             Date.parse(item.createdAt) < to,
         );
       return HttpResponse.json({
-        items: items.slice(offset, offset + 25).map(summary),
+        items: items
+          .slice(offset, offset + 25)
+          .map(groupedDmt)
+          .map(summary),
         nextCursor: items.length > offset + 25 ? String(offset + 25) : null,
       });
     }),
@@ -805,9 +852,24 @@ export function createHandlers(
       const denied = session("active");
       if (denied) return denied;
       const view = [...transactions.values()].find((item) => item.id === params.id);
-      if (view) return HttpResponse.json(latest(view));
+      if (view) {
+        const current = groupedDmt(latest(view));
+        return HttpResponse.json({
+          ...current,
+          message:
+            current.message ??
+            mockOutcomeMessage(current.service, current.state, current.reason?.code),
+        });
+      }
       const seeded = reportTransactionDetail(String(params.id), reportsNow);
-      return seeded ? HttpResponse.json(seeded) : problem(404, "TRANSACTION_NOT_FOUND");
+      return seeded
+        ? HttpResponse.json({
+            ...seeded,
+            message:
+              seeded.message ??
+              mockOutcomeMessage(seeded.service, seeded.state, seeded.reason?.code),
+          })
+        : problem(404, "TRANSACTION_NOT_FOUND");
     }),
     http.post(url("/transactions"), async ({ request }) => {
       const denied = session("active");
@@ -835,7 +897,7 @@ export function createHandlers(
       const rejected = verifyTpin(supplied);
       if (rejected) return rejected;
       const replay = transactions.get(key);
-      if (replay) return HttpResponse.json(summary(latest(replay)), { status: 200 });
+      if (replay) return HttpResponse.json(summary(groupedDmt(latest(replay))), { status: 200 });
       const aeps = service === "aeps" ? aepsMock.receiptDetails(details, amount) : undefined;
       if (service === "aeps") {
         if (!aeps) return problem(422, "VALIDATION_ERROR");
@@ -885,28 +947,42 @@ export function createHandlers(
       }
       if (service === "bc" || aeps) {
         const trigger =
-          (service === "bc" ? dmtVerificationTrigger(details) : undefined) ?? amount % 100;
+          (service === "bc" ? dmtVerificationTrigger(details) : undefined) ??
+          (aeps && details.kind === "withdrawal" && scenario === "aeps-withdrawal-declined"
+            ? 13
+            : aeps &&
+                details.kind === "withdrawal" &&
+                scenario === "aeps-withdrawal-pending-decline"
+              ? 12
+              : amount % 100);
         const delayed = trigger === 11 || trigger === 12;
         const at = Date.now() + (delayed ? 1300 : 0);
         const completedAt = new Date(at).toISOString();
         const failed = trigger === 12 || trigger === 13;
         const bankRef = (aeps ? "RRN-" : "BANK-") + view.id.slice(0, 8).toUpperCase();
-        const aepsReceipt = failed ? undefined : aeps?.(bankRef, completedAt);
+        const capturedAeps = aeps?.(bankRef, completedAt);
+        const aepsReceipt = failed ? undefined : capturedAeps;
+        const handoff =
+          failed && aeps && details.kind === "withdrawal"
+            ? { service: "upi_cash_withdrawal" as const, amount }
+            : undefined;
         const dmtReceipt =
-          failed || aeps ? undefined : dmtSource.build?.(details, amount, bankRef, completedAt);
+          failed || aeps
+            ? undefined
+            : dmtSource.build?.(details, amount, bankRef, completedAt, view.id);
         const final: GetTransactionApiResponse = {
           ...view,
           updatedAt: completedAt,
           completedAt,
           ...(aepsReceipt || dmtReceipt
             ? { state: "success", partnerRef: bankRef, aepsReceipt, dmtReceipt }
-            : { state: "failed", reason: { code: "PARTNER_DECLINED" } }),
+            : { state: "failed", reason: { code: "PARTNER_DECLINED" }, handoff }),
         };
         if (delayed) pendingBills.set(view.id, { at, final });
         else Object.assign(view, final);
       }
       if (bbps && !bbps.error) {
-        const trigger = amount % 100;
+        const trigger = bbps.billAmount % 100;
         const delayed = trigger === 11 || trigger === 12;
         const at = Date.now() + (delayed ? 1300 : 0);
         const completedAt = new Date(at).toISOString();
@@ -934,9 +1010,12 @@ export function createHandlers(
         else Object.assign(view, final);
       }
       transactions.set(key, view);
-      return HttpResponse.json(summary(service === "settlement" ? latest(view) : view), {
-        status: 201,
-      });
+      return HttpResponse.json(
+        summary(groupedDmt(service === "settlement" ? latest(view) : view)),
+        {
+          status: 201,
+        },
+      );
     }),
     http.get(url("/2fa"), () => failure() ?? session("pending") ?? HttpResponse.json({ methods })),
     http.post(url("/2fa/otp"), () => {
@@ -1077,6 +1156,7 @@ export function createHandlers(
       reportsNow,
       settlementMock.reportRows,
       entitled,
+      creditMock.reportRows,
     ),
     ...agentReportHandlers(
       url,
@@ -1088,7 +1168,7 @@ export function createHandlers(
       entitled,
       reportsNow,
     ),
-    ...creditHandlers(url, scenario, () => session("active"), problem),
+    ...creditMock.handlers,
     ...profileHandlers(
       url,
       () =>
@@ -1193,6 +1273,7 @@ export function createHandlers(
         (entitled.includes("upi") ? null : problem(403, "SERVICE_NOT_ENABLED")),
       problem,
       (id) => reportUpiCollectionDetail(id, reportsNow),
+      (tpin) => (auth.required.length ? problem(403, "SETUP_REQUIRED") : verifyTpin(tpin)),
     ),
     ...dmtHandlers(url, () => session("active"), problem, dmtSource),
     ...settlementMock.handlers(
@@ -1203,6 +1284,7 @@ export function createHandlers(
         (auth.required.length ? problem(403, "SETUP_REQUIRED") : null) ??
         (entitled.includes("settlement") ? null : problem(403, "SERVICE_NOT_ENABLED")),
       verifyTpin,
+      code,
     ),
     ...aepsMock.handlers(
       url,

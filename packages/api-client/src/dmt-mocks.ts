@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   AddDmtBeneficiaryApiArg,
   GetDmtSenderApiArg,
@@ -7,6 +8,8 @@ import type {
   ListDmtBeneficiariesApiArg,
   ListDmtBeneficiariesApiResponse,
   QuoteDmtApiArg,
+  GetDmtConfigApiResponse,
+  GetDmtChunkApiResponse,
   RegisterDmtSenderApiArg,
   StartDmtKycOtpApiArg,
   SubmitDmtKycBiometricApiArg,
@@ -40,11 +43,14 @@ export function dmtVerificationTrigger(details: Record<string, unknown>) {
 }
 
 export type DmtReceiptSource = {
+  config?: GetDmtConfigApiResponse;
+  chunks?: (clientRef: string) => GetDmtChunkApiResponse[] | undefined;
   build?: (
     details: Record<string, unknown>,
     total: number,
     bankRef: string,
     completedAt: string,
+    clientRef?: string,
   ) => DmtReceipt | undefined;
 };
 
@@ -96,12 +102,46 @@ export function dmtHandlers(
   const accounts = new Map<string, string>([
     ["00000000-0000-4000-8000-000000000301", "1234567890"],
   ]);
-  const quotes = new Map<string, { amount: number; fee: number }>();
+  const config: GetDmtConfigApiResponse = source.config ?? {
+    splitEnabled: true,
+    chunkAmount: 500_000,
+    requiredSenderFields: [],
+  };
+  const quotes = new Map<
+    string,
+    { amount: number; fee: number; chunks: { amount: number; fee: number }[] }
+  >();
+  const chunkResults = new Map<
+    string,
+    {
+      entries: GetDmtChunkApiResponse[];
+      pendingReceipt: GetDmtChunkApiResponse["receipt"];
+      settleAt: number;
+    }
+  >();
+  source.chunks = (clientRef) => {
+    const tracked = chunkResults.get(clientRef);
+    if (!tracked) return;
+    if (Date.now() >= tracked.settleAt) {
+      tracked.entries = tracked.entries.map((chunk) =>
+        chunk.state === "pending"
+          ? {
+              ...chunk,
+              state: "success",
+              completedAt: new Date(tracked.settleAt).toISOString(),
+              message: mockOutcomeMessage("bc", "success"),
+              receipt: tracked.pendingReceipt,
+            }
+          : chunk,
+      );
+    }
+    return tracked.entries;
+  };
   const verifications = new Map<
     string,
     { mobile: string; account: Account; verifiedName: string; completedAt: number }
   >();
-  source.build = (details, total, bankRef, completedAt) => {
+  source.build = (details, total, bankRef, completedAt, clientRef) => {
     const mobile = String(details.senderMobile);
     if (details.kind === "verify" && details.account) {
       const account = details.account as Partial<Account>;
@@ -157,6 +197,37 @@ export function dmtHandlers(
     }
     const quote = quotes.get(String(details.quoteRef));
     const mode = details.mode === "neft" ? "neft" : "imps";
+    if (clientRef && quote && quote.chunks.length > 1) {
+      const settleAt = Date.now() + 3000;
+      let pendingReceipt: GetDmtChunkApiResponse["receipt"];
+      const partial = base.accountNumber.endsWith("73");
+      const chunks = quote.chunks.map((chunk, index): GetDmtChunkApiResponse => {
+        const id = crypto.randomUUID();
+        const state =
+          partial && index === 1 ? "pending" : partial && index === 2 ? "failed" : "success";
+        const reference = `DMT-${id}`;
+        const receipt = {
+          ...base,
+          ...chunk,
+          kind: "transfer" as const,
+          bankRef: reference,
+          mode,
+          completedAt: state === "pending" ? new Date(settleAt).toISOString() : completedAt,
+        };
+        if (state === "pending") pendingReceipt = receipt;
+        return {
+          ...chunk,
+          id,
+          reference,
+          state,
+          reasonCode: state === "failed" ? "PARTNER_DECLINED" : null,
+          completedAt: state === "pending" ? null : completedAt,
+          message: mockOutcomeMessage("bc", state),
+          ...(state === "success" && { receipt }),
+        };
+      });
+      chunkResults.set(clientRef, { entries: chunks, pendingReceipt, settleAt });
+    }
     return {
       ...base,
       kind: "transfer",
@@ -177,6 +248,23 @@ export function dmtHandlers(
   const route = (path: string) => url("/dmt" + path);
 
   return [
+    http.get(route("/config"), () => session() ?? HttpResponse.json(config)),
+    http.get(route("/banks"), () => {
+      const banks = new Map(
+        Object.entries(ifscTable).map(([code, entry]) => [code.slice(0, 4), entry.bank]),
+      );
+      return (
+        session() ??
+        HttpResponse.json({ items: [...banks].map(([ifscPrefix, name]) => ({ ifscPrefix, name })) })
+      );
+    }),
+    http.get(route("/transfers/:clientRef/chunks/:chunkId"), ({ params }) => {
+      const denied = session();
+      if (denied) return denied;
+      const chunks = source.chunks?.(String(params.clientRef));
+      const chunk = chunks?.find(({ id }) => id === params.chunkId);
+      return chunk ? HttpResponse.json(chunk) : problem(404, "NOT_FOUND");
+    }),
     http.post(route("/senders/lookup"), async ({ request }) => {
       const unauthorized = session();
       if (unauthorized) return unauthorized;
@@ -188,6 +276,26 @@ export function dmtHandlers(
       const denied = session();
       if (denied) return denied;
       const body = (await request.json()) as RegisterDmtSenderApiArg["body"];
+      const missing = config.requiredSenderFields.filter((field) => !body[field]);
+      if (missing.length) {
+        const messages = {
+          address: "Enter a valid address.",
+          dateOfBirth: "Enter your date of birth.",
+          pincode: "Enter a six-digit PIN code.",
+        };
+        return HttpResponse.json(
+          {
+            type: "about:blank",
+            title: "Validation error",
+            status: 422,
+            code: "VALIDATION_ERROR",
+            detail: "Sender registration fields are required.",
+            requestId: "mock-dmt",
+            fieldErrors: Object.fromEntries(missing.map((field) => [field, messages[field]])),
+          },
+          { status: 422, headers: { "Content-Type": "application/problem+json" } },
+        );
+      }
       if (known(body.mobile)?.status === "active") return problem(409, "SENDER_EXISTS");
       senders.set(body.mobile, {
         mobile: body.mobile,
@@ -348,17 +456,29 @@ export function dmtHandlers(
       const amount = body.kind === "transfer" ? body.amount : 0;
       if (body.kind === "transfer" && amount > sender.limits.available)
         return problem(422, "VALIDATION_ERROR");
+      const chunks = [];
+      for (
+        let remaining = config.splitEnabled ? amount : 0;
+        remaining > 0;
+        remaining -= config.chunkAmount
+      ) {
+        const value = Math.min(config.chunkAmount, remaining);
+        chunks.push({ amount: value, fee: Math.min(5000, 1000 + Math.round(value / 100)) });
+      }
       const fee =
         body.kind === "verify"
           ? 300
-          : Math.min(5000, Math.max(1000, 1000 + Math.round(amount / 100)));
+          : config.splitEnabled
+            ? chunks.reduce((total, chunk) => total + chunk.fee, 0)
+            : Math.min(5000, 1000 + Math.round(amount / 100));
       const quoteRef = crypto.randomUUID();
-      quotes.set(quoteRef, { amount, fee });
+      quotes.set(quoteRef, { amount, fee, chunks });
       return HttpResponse.json({
         quoteRef,
         amount,
         fee,
         total: amount + fee,
+        ...(chunks.length && { split: { chunkCount: chunks.length, chunks } }),
         expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
       });
     }),

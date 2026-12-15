@@ -231,7 +231,13 @@ describe.skipIf(!dockerAvailable)("simulator HTTP and ledger", () => {
       let paid = response.json();
       if (pending) {
         expect(paid).toMatchObject({ state: "pending", result: null });
-        const early = await post(accounts, { agentId, ...account, verificationRef: paid.id });
+        const early = await post(accounts, {
+          agentId,
+          ...account,
+          verificationRef: paid.id,
+          holderName: "Asha Fictional",
+          otpVerified: false,
+        });
         expect(early.statusCode).toBe(422);
         expect(early.json()).toMatchObject({ code: "VERIFICATION_INVALID" });
         await resolveDue(store, new Date());
@@ -244,6 +250,8 @@ describe.skipIf(!dockerAvailable)("simulator HTTP and ledger", () => {
         agentId,
         ...account,
         verificationRef: paid.result.verificationRef,
+        holderName: paid.result.verifiedName,
+        otpVerified: false,
       });
       expect(add.statusCode).toBe(201);
       return add.json().id;
@@ -353,5 +361,187 @@ describe.skipIf(!dockerAvailable)("simulator HTTP and ledger", () => {
     expect((await app.inject({ method: "POST", url: "/_sim/reset" })).statusCode).toBe(204);
     expect((await app.inject(`/v1/transactions/${id}`)).statusCode).toBe(404);
     expect(await client`select 1 from ledger_entries where transaction_id=${id}`).toHaveLength(0);
+  });
+});
+
+describe.skipIf(!dockerAvailable)("settlement and credit parity in the simulator", () => {
+  let container: StartedPostgreSqlContainer;
+  let app: Awaited<ReturnType<typeof buildSimulator>>;
+
+  beforeAll(async () => {
+    container = await new PostgreSqlContainer("postgres:16").start();
+    const url = container.getConnectionUri();
+    await migrateSimulator(url);
+    app = await buildSimulator(
+      simulatorConfigSchema.parse({
+        SIM_DATABASE_URL: url,
+        SETTLEMENT_PAYOUT_WAIT_HOURS: 0,
+        NODE_ENV: "test",
+        LOG_LEVEL: "silent",
+      }),
+    );
+  });
+
+  afterAll(async () => {
+    await app?.close();
+    await container?.stop();
+  });
+
+  const accountPath = "/v1/settlement/accounts";
+  const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+  const create = (agentId: string, details: object, service: string, amount: number) => {
+    const clientRef = randomUUID();
+    return app.inject({
+      method: "POST",
+      url: "/v1/transactions",
+      headers: { "idempotency-key": clientRef },
+      payload: {
+        clientRef,
+        agentId,
+        service,
+        amount,
+        deadline: new Date(Date.now() + 60000).toISOString(),
+        details,
+      },
+    });
+  };
+
+  it("requires mismatch OTP attestation and allows immediate payout with zero wait", async () => {
+    const agentId = randomUUID();
+    const account = { accountNumber: "A12345B", ifsc: "FICT0000001" };
+    const result = await create(agentId, { kind: "verify", account }, "settlement", 354);
+    expect(result.statusCode, result.body).toBe(201);
+    const { verificationRef, verifiedName } = result.json().result;
+    const check = { ...account, agentId, verificationRef, holderName: "Different Name" };
+    expect((await post(`${accountPath}/check`, check)).json()).toEqual({
+      otpFlag: 1,
+      verifiedName,
+    });
+    const same = { ...check, holderName: verifiedName.toLowerCase().replace(" ", "./") };
+    expect((await post(`${accountPath}/check`, same)).json().otpFlag).toBe(0);
+    expect((await post(accountPath, { ...check, otpVerified: false })).json().code).toBe(
+      "VERIFICATION_INVALID",
+    );
+    const added = await post(accountPath, { ...check, otpVerified: true });
+    expect(added.statusCode, added.body).toBe(201);
+    const saved = added.json();
+    expect(saved).toMatchObject({
+      status: "active",
+      holderName: verifiedName,
+      accountMasked: "XXXXXX345B",
+    });
+    expect(saved.payoutAllowedAt).toBe(saved.addedAt);
+    expect((await post(accountPath, { ...check, otpVerified: true })).json()).toEqual(saved);
+    expect(
+      (
+        await post("/v1/settlement/quote", {
+          agentId,
+          kind: "payout",
+          accountId: saved.id,
+          amount: 10000,
+          mode: "neft",
+        })
+      ).statusCode,
+    ).toBe(200);
+  });
+
+  it("keeps manual accounts pending, handles denial and admission, and returns IFSC directory entries", async () => {
+    const agentId = randomUUID();
+    const manual = {
+      agentId,
+      bankName: "Fictional Bank",
+      ifsc: "FICT0000001",
+      accountNumber: "127111",
+      holderName: "Asha Fictional",
+      slipId: randomUUID(),
+    };
+    const failed = await post(`${accountPath}/manual`, {
+      ...manual,
+      bankName: "Demo Bank of India",
+    });
+    expect(failed.json().code).toBe("BANK_IFSC_MISMATCH");
+    const created = await post(`${accountPath}/manual`, manual);
+    expect(created.statusCode, created.body).toBe(201);
+    const account = created.json();
+    const retry = await post(`${accountPath}/manual`, manual);
+    expect(retry.json()).toEqual(account);
+    expect(account).toMatchObject({ status: "pending", payoutAllowedAt: null });
+    expect(
+      (await post(`${accountPath}/manual`, { ...manual, slipId: randomUUID() })).json().code,
+    ).toBe("ACCOUNT_EXISTS");
+    const quote = (accountId: string) =>
+      post("/v1/settlement/quote", {
+        agentId,
+        kind: "payout",
+        accountId,
+        amount: 10000,
+        mode: "neft",
+      });
+    expect((await quote(account.id)).json().code).toBe("ACCOUNT_NOT_READY");
+    const decide = (id: string, decision: string, remarks?: string) =>
+      post(simulatorControlPaths.settlementAccountDecision.replace(":id", id), {
+        agentId,
+        decision,
+        remarks,
+      });
+    expect((await decide(account.id, "deny", "Slip unclear")).json()).toMatchObject({
+      status: "denied",
+      remarks: "Slip unclear",
+    });
+    expect((await decide(account.id, "approve")).json().code).toBe("ALREADY_DECIDED");
+    expect((await quote(account.id)).json().code).toBe("ACCOUNT_NOT_READY");
+    const replacement = (
+      await post(`${accountPath}/manual`, { ...manual, slipId: randomUUID() })
+    ).json();
+    expect((await decide(replacement.id, "approve")).json().status).toBe("active");
+    expect((await quote(replacement.id)).statusCode).toBe(200);
+    const list = await app.inject(`${accountPath}?agentId=${agentId}`);
+    expect(list.json().items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: account.id, status: "denied" }),
+        expect.objectContaining({ id: replacement.id, status: "active" }),
+      ]),
+    );
+    expect(
+      (
+        await app.inject("/v1/settlement/banks/FICT/states/DELHI/districts/NEW_DELHI/branches")
+      ).json(),
+    ).toEqual({ items: [{ id: "FICT0000001", name: "Main Branch", ifsc: "FICT0000001" }] });
+  });
+
+  it("edits credit reconciliation data once and uses the new UTR on approval", async () => {
+    const agentId = randomUUID();
+    const details = {
+      accountRef: "parity_account",
+      mode: "neft",
+      utr: "PREVREF100",
+      depositDate: "2026-12-11",
+    };
+    const response = await create(agentId, details, "credit", 12000);
+    expect(response.statusCode, response.body).toBe(201);
+    const request = response.json();
+    expect(
+      (await create(agentId, { ...details, utr: "DUPLREF100" }, "credit", 13000)).statusCode,
+    ).toBe(201);
+    const url = `/v1/credit/requests/${request.id}`;
+    const edit = { agentId, clientRef: randomUUID(), utr: "EDITREF100", depositDate: "2026-12-12" };
+    const patch = (payload: typeof edit, key = payload.clientRef) =>
+      app.inject({ method: "PATCH", url, headers: { "idempotency-key": key }, payload });
+    expect((await patch(edit, randomUUID())).statusCode).toBe(422);
+    expect((await patch({ ...edit, utr: "DUPLREF100" })).json().code).toBe("DUPLICATE_UTR");
+    expect((await patch(edit)).statusCode).toBe(204);
+    expect((await patch(edit)).statusCode).toBe(204);
+    expect((await patch({ ...edit, utr: "EDITREF200" })).json().code).toBe("IDEMPOTENCY_CONFLICT");
+    const approved = await post(`/v1/transactions/${request.id}/decision`, {
+      decision: "approve",
+      decidedBy: randomUUID(),
+    });
+    expect(approved.json()).toMatchObject({
+      state: "success",
+      partnerRef: edit.utr,
+      amount: 12000,
+    });
+    expect((await patch(edit)).statusCode).toBe(204);
+    expect((await patch({ ...edit, clientRef: randomUUID() })).json().code).toBe("ALREADY_DECIDED");
   });
 });

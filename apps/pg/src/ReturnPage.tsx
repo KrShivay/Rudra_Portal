@@ -1,23 +1,16 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, useGetPgPaymentQuery } from "@rd/api-client";
 import { useDispatch } from "react-redux";
-import {
-  Alert,
-  Button,
-  KeyValueList,
-  ServiceIcon,
-  ServicePaymentHeader,
-  Panel,
-  Stack,
-  StatusBadge,
-  Typography,
-} from "@rd/ui";
+import { Alert, Button, Panel, ServiceIcon, ServicePaymentHeader, Stack } from "@rd/ui";
+import { TopUpReturn } from "./AddFunds";
 import { PgAccess } from "./PgPage";
-import { PgReceipt } from "./PgReceipt";
-import { destinationLabel, methodLabel, money, statuses, validId } from "./pg";
+import { PgLoad, usePgMessages } from "./PgForm";
+import { PaymentOutcome } from "./PaymentOutcome";
+import { validId } from "./pg";
 
 function Result({ id }: { id: string }) {
+  const msg = usePgMessages();
   const { currentData } = api.endpoints.getPgPayment.useQueryState({ id });
   const query = useGetPgPaymentQuery(
     { id },
@@ -28,84 +21,32 @@ function Result({ id }: { id: string }) {
     },
   );
   const payment = query.currentData;
-  const [receipt, setReceipt] = useState(false);
+  const navigate = useNavigate();
   const dispatch = useDispatch();
+  const status = payment?.status;
   useEffect(() => {
-    if (payment?.status === "success")
+    if (status === "success")
       dispatch(
         api.util.invalidateTags([
           { type: "Transaction", id: "LIST" },
           { type: "Pg", id: "PAYMENTS" },
         ]),
       );
-  }, [dispatch, payment?.status]);
+  }, [dispatch, status]);
+
   return (
-    <Panel title="Payment status">
+    <Panel title={msg.status}>
       <Stack spacing={2}>
-        {query.isError && (
-          <Alert
-            severity="error"
-            action={<Button onClick={() => void query.refetch()}>Retry</Button>}
-          >
-            The payment status could not be loaded. Check Today before starting another payment.
-          </Alert>
-        )}
-        {!payment && query.isFetching && (
-          <Typography role="status">Checking payment status…</Typography>
-        )}
+        {query.isError && <PgLoad retry={() => void query.refetch()} />}
+        {!query.isError && !payment && <PgLoad />}
         {payment && (
-          <>
-            <StatusBadge
-              status={statuses[payment.status].badge}
-              label={statuses[payment.status].label}
-            />
-            {payment.status === "pending" && (
-              <Typography role="status">
-                The result is not yet confirmed. Check this screen or Today before starting another
-                payment.
-              </Typography>
-            )}
-            {payment.status === "success" && (
-              <Typography>Payment completed. View the receipt here or find it in Today.</Typography>
-            )}
-            {payment.status === "failed" && (
-              <Typography>
-                Payment did not complete. Check Today for this payment before trying again.
-              </Typography>
-            )}
-            {payment.status === "expired" && (
-              <Typography>
-                The hosted session expired or was left without a confirmed payment. Check Today
-                before trying again.
-              </Typography>
-            )}
-            <KeyValueList
-              rows={[
-                { label: "Payment ID", value: payment.id, copyText: payment.id },
-                { label: "Method", value: methodLabel(payment) },
-                { label: "Amount", value: money(payment.amount) },
-                { label: "Gateway fee", value: money(payment.fee) },
-                { label: "Net settlement", value: money(payment.settlementAmount) },
-                { label: "Destination", value: destinationLabel(payment) },
-                ...(payment.providerRef
-                  ? [
-                      {
-                        label: "Gateway reference",
-                        value: payment.providerRef,
-                        copyText: payment.providerRef,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-            {payment.status === "success" && (
-              <Button onClick={() => setReceipt(true)}>View receipt</Button>
-            )}
-            {receipt && <PgReceipt payment={payment} onClose={() => setReceipt(false)} />}
-          </>
+          <PaymentOutcome
+            payment={payment}
+            onClose={() => navigate("/pg?tab=today", { replace: true })}
+          />
         )}
-        <Button component={Link} to="/pg?tab=today">
-          Back to payments
+        <Button component={Link} to="/pg?tab=today" replace>
+          {msg.backToPayments}
         </Button>
       </Stack>
     </Panel>
@@ -113,32 +54,41 @@ function Result({ id }: { id: string }) {
 }
 
 export function Component() {
+  const msg = usePgMessages();
   const [params] = useSearchParams();
   const id = params.get("id") ?? "";
+  const topUpId = params.get("topUpId") ?? "";
+  const customerId = params.get("customerId") ?? "";
   return (
     <PgAccess>
-      <Stack spacing={2}>
-        <ServicePaymentHeader
-          icon={<ServiceIcon name="card" />}
-          navigation={null}
-          title="Card payments"
-          description="Collect card and net banking payments from your customers."
-        />
-        {validId(id) ? (
-          <Result key={id} id={id} />
-        ) : (
-          <Alert
-            severity="error"
-            action={
-              <Button component={Link} to="/pg?tab=today">
-                Back to payments
-              </Button>
-            }
-          >
-            The payment reference is missing or invalid.
-          </Alert>
-        )}
-      </Stack>
+      {validId(customerId) && !id && !topUpId ? (
+        <Navigate to={`/pg?customerId=${encodeURIComponent(customerId)}`} replace />
+      ) : (
+        <Stack spacing={2}>
+          <ServicePaymentHeader
+            icon={<ServiceIcon name="card" />}
+            navigation={null}
+            title={msg.title}
+            description={msg.description}
+          />
+          {validId(topUpId) ? (
+            <TopUpReturn key={topUpId} id={topUpId} />
+          ) : validId(id) ? (
+            <Result key={id} id={id} />
+          ) : (
+            <Alert
+              severity="error"
+              action={
+                <Button component={Link} to="/pg" replace>
+                  {msg.backToPayments}
+                </Button>
+              }
+            >
+              {msg.invalidReturn}
+            </Alert>
+          )}
+        </Stack>
+      )}
     </PgAccess>
   );
 }

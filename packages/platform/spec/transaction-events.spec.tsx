@@ -31,6 +31,7 @@ const active = (epoch: number): Session => ({
   epoch,
   agent: {
     id: "agent",
+    agentCode: "10000001",
     mobile: "9000000001",
     name: "Fictional",
     role: "agent",

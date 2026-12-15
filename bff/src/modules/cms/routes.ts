@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { z } from "zod";
 import type { CoreClient } from "../../core/contract/client.js";
 import {
   cmsBillersSchema,
@@ -24,6 +25,10 @@ import {
   type ServiceRouteDeps,
 } from "../bill-collect/routes.js";
 
+import { moneyProblemSchema } from "../../platform/errors.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
+import { callMoneySubmit } from "../../platform/money-create.js";
+
 const coreMessages = new Map([
   ["CMS_BILLER_NOT_FOUND", "Biller not found"],
   ["CMS_REFERENCE_NOT_FOUND", "No customer reference matches these details"],
@@ -35,6 +40,8 @@ const coreMessages = new Map([
   ["IDEMPOTENCY_CONFLICT", "Payment details changed"],
   ["VALIDATION_ERROR", "Check the biller's required fields"],
 ]);
+
+const cmsPaymentResponseSchema = cmsPaymentSchema.extend({ message: z.string().optional() });
 
 const coreCmsCall = createCoreCaller(coreMessages);
 
@@ -113,10 +120,23 @@ export async function registerCmsRoutes(
       schema: {
         operationId: "getCmsPayment",
         params: cmsPaymentIdSchema,
-        response: { 200: cmsPaymentSchema, ...routeErrors },
+        response: { 200: cmsPaymentResponseSchema, ...routeErrors },
       },
     },
-    (r) => coreCmsCall(() => core.getCmsPayment(agentId(r), r.params.id, requestContext(r))),
+    async (r) => {
+      const payment = await coreCmsCall(() =>
+        core.getCmsPayment(agentId(r), r.params.id, requestContext(r)),
+      );
+      return {
+        ...payment,
+        message: outcomeMessage(
+          "cms",
+          payment.status,
+          r.headers["accept-language"],
+          payment.reason,
+        ),
+      };
+    },
   );
 
   api.post(
@@ -128,7 +148,12 @@ export async function registerCmsRoutes(
         operationId: "payCms",
         headers: idempotencyHeadersSchema,
         body: cmsPayRequestSchema.extend({ tpin: tpinSchema }),
-        response: { 200: cmsPaymentSchema, 201: cmsPaymentSchema, ...routeErrors },
+        response: {
+          200: cmsPaymentResponseSchema,
+          201: cmsPaymentResponseSchema,
+          ...routeErrors,
+          500: moneyProblemSchema,
+        },
       },
     },
     (request, reply) =>
@@ -137,10 +162,22 @@ export async function registerCmsRoutes(
         reply,
         operation: "cms.payment.requested",
         normalizeKey: true,
+        schema: cmsPaymentResponseSchema,
+        present: (payment) => ({
+          ...payment,
+          message: outcomeMessage(
+            "cms",
+            payment.status,
+            request.headers["accept-language"],
+            payment.reason,
+          ),
+        }),
         auditMeta: (payment) => ({ total: payment.expectedTotal }),
         submit: async ({ agentId: id, payload, clientRef }) => {
           const result = await coreCmsCall(() =>
-            core.payCms(id, { ...payload, clientRef }, requestContext(request)),
+            callMoneySubmit(() =>
+              core.payCms(id, { ...payload, clientRef }, requestContext(request)),
+            ),
           );
           return { resource: result.payment, replayed: result.replayed };
         },

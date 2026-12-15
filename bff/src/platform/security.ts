@@ -15,6 +15,10 @@ export function registerResponseSecurityHeaders(app: FastifyInstance) {
     if ((path === "/v1" || path.startsWith("/v1/")) && !reply.hasHeader("cache-control")) {
       reply.header("Cache-Control", "no-store");
     }
+    const rawPath = request.url.split("?", 1)[0] ?? "";
+    if (rawPath === "/app" || rawPath.startsWith("/app/")) {
+      reply.header("Cache-Control", "no-store");
+    }
     if (!reply.hasHeader("x-content-type-options")) {
       reply.header("X-Content-Type-Options", "nosniff");
     }
@@ -38,8 +42,8 @@ export async function registerSecurity(
     referrerPolicy: { policy: "no-referrer" },
   });
   await app.register(cookie);
-  await app.register(cors, {
-    origin: (origin, done) => {
+  const strictCors = {
+    origin: (origin: string | undefined, done: (err: Error | null, allow: boolean) => void) => {
       if (origin && origin !== config.PORTAL_ORIGIN) {
         done(new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden"), false);
       } else done(null, origin === config.PORTAL_ORIGIN);
@@ -55,6 +59,27 @@ export async function registerSecurity(
       "traceparent",
     ],
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+  };
+  const hostedSimOrigins = new Set([
+    ...config.HOSTED_PROVIDERS.aadhaarWallet.allowedOrigins,
+    ...config.HOSTED_PROVIDERS.esign.allowedOrigins,
+  ]);
+  await app.register(cors, {
+    delegator: (req, callback) => {
+      const origin = req.headers.origin;
+      const host = req.headers.host?.split(":")[0];
+      const originHostname = origin ? URL.parse(origin)?.hostname : undefined;
+      if (
+        config.DEPLOY_ENV !== "production" &&
+        req.url.startsWith("/_sim/onboarding/hosted/") &&
+        origin &&
+        (origin === "null" || hostedSimOrigins.has(origin) || (host && originHostname === host))
+      ) {
+        callback(null, { origin: false });
+        return;
+      }
+      callback(null, strictCors);
+    },
   });
   app.addHook("preValidation", async (request) => {
     const route = request.routeOptions.url;

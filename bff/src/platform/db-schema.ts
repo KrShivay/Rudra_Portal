@@ -1,14 +1,19 @@
+import type { CaptureContext } from "../core/contract/capture-context.js";
 import { sql } from "drizzle-orm";
 import type { CashBranch, DepositDetails } from "../modules/credit/deposit-schemas.js";
+import type { OnboardingConfig } from "../modules/onboarding/config-schema.js";
 import {
   pgTable,
   pgSchema,
+  pgSequence,
   uuid,
   varchar,
   text,
   inet,
+  doublePrecision,
   jsonb,
   timestamp,
+  smallint,
   integer,
   primaryKey,
   uniqueIndex,
@@ -59,10 +64,16 @@ export const outbox = pgTable(
   ],
 );
 
+export const agentCodeSeq = pgSequence("agent_code_seq", { startWith: 10000001 });
+
 export const agents = pgTable(
   "agents",
   {
     id: uuid().primaryKey().defaultRandom(),
+    agentCode: bigint("agent_code", { mode: "bigint" })
+      .notNull()
+      .unique()
+      .default(sql`nextval('agent_code_seq')`),
     mobile: text().notNull().unique(),
     name: text().notNull(),
     role: text().notNull().default("agent"),
@@ -224,6 +235,7 @@ export const pushTokens = pgTable(
     platform: text().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastUsed: timestamp("last_used", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (table) => [
     index("push_tokens_agent_idx").on(table.agentId),
@@ -253,6 +265,7 @@ export const transactions = pgTable(
     state: text().notNull(),
     reasonCode: text("reason_code"),
     coreId: text("core_id").unique(),
+    moneyParity: jsonb("money_parity"),
     partnerRef: text("partner_ref"),
     deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -298,6 +311,12 @@ export const bbpsReceipts = pgTable("bbps_receipts", {
   billNumber: text("bill_number"),
   // Sealed JSON of the full biller params; null on rows from before it existed.
   paramsEnc: text("params_enc"),
+  paymentSummary: jsonb("payment_summary").$type<{
+    billAmount: number;
+    fee: number;
+    card?: { last4: string; network: "visa" | "mastercard" | "rupay" | "amex" | "other" };
+    payerDocumentMasked?: string;
+  }>(),
 });
 
 export const dmtReceipts = pgTable("dmt_receipts", {
@@ -322,12 +341,39 @@ export const dmtBeneficiaryAccounts = pgTable("dmt_beneficiary_accounts", {
   accountNumberEnc: text("account_number_enc").notNull(),
 });
 
+export const settlementSlips = pgTable(
+  "settlement_slips",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    contentType: text("content_type", {
+      enum: ["image/png", "image/jpeg", "application/pdf"],
+    }).notNull(),
+    size: integer().notNull(),
+    sha256: text().notNull(),
+    dataEnc: text("data_enc").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "settlement_slips_type_check",
+      sql`${t.contentType} in ('image/png','image/jpeg','application/pdf')`,
+    ),
+    check("settlement_slips_size_check", sql`${t.size} between 1 and 1048576`),
+  ],
+);
+
 export const settlementAccounts = pgTable("settlement_accounts", {
   accountId: uuid("account_id").primaryKey(),
   agentId: uuid("agent_id")
     .notNull()
     .references(() => agents.id),
   accountNumberEnc: text("account_number_enc").notNull(),
+  slipId: uuid("slip_id")
+    .unique()
+    .references(() => settlementSlips.id),
 });
 
 export const settlementReceipts = pgTable(
@@ -376,6 +422,7 @@ export const idempotencyKeys = pgTable(
     requestHash: text("request_hash").notNull(),
     resourceId: uuid("resource_id"),
     responseStatus: integer("response_status").notNull(),
+    responseEnc: text("response_enc"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
@@ -436,6 +483,7 @@ export const creditSlips = pgTable(
     sha256: text().notNull(),
     data: bytea(),
     dataEnc: text("data_enc"),
+    expiredAt: timestamp("expired_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -454,6 +502,9 @@ export const creditSlips = pgTable(
 export const creditRequests = pgTable(
   "credit_requests",
   {
+    wallet: text({ enum: ["main", "pg"] })
+      .notNull()
+      .default("main"),
     id: uuid().primaryKey().defaultRandom(),
     agentId: uuid("agent_id")
       .notNull()
@@ -466,6 +517,7 @@ export const creditRequests = pgTable(
     utr: text(),
     depositDate: date("deposit_date").notNull(),
     branch: text(),
+    branchCode: text("branch_code"),
     remarks: text(),
     slipId: uuid("slip_id")
       .unique()
@@ -480,16 +532,14 @@ export const creditRequests = pgTable(
     decidedAt: timestamp("decided_at", { withTimezone: true }),
   },
   (t) => [
+    check("credit_requests_wallet_check", sql`${t.wallet} in ('main','pg')`),
     check("credit_requests_mode_check", sql`${t.mode} in ('neft','rtgs','imps','cash')`),
     check("credit_requests_amount_check", sql`${t.amount} > 0`),
     check(
       "credit_requests_utr_check",
       sql`(${t.utr} is null and ${t.mode} = 'cash') or (${t.utr} is not null and ${t.utr} ~ '^[A-Z0-9]{6,22}$')`,
     ),
-    check(
-      "credit_requests_branch_check",
-      sql`${t.branch} is null or (${t.mode} = 'cash' and char_length(${t.branch}) <= 60)`,
-    ),
+    check("credit_requests_branch_check", sql`char_length(${t.branch}) <= 60`),
     check("credit_requests_remarks_check", sql`char_length(${t.remarks}) <= 140`),
     check("credit_requests_state_check", sql`${t.state} in ('pending','success','failed')`),
     uniqueIndex("credit_requests_account_utr_idx")
@@ -499,6 +549,48 @@ export const creditRequests = pgTable(
     index("credit_requests_unknown_idx")
       .on(t.updatedAt)
       .where(sql`${t.state} = 'pending' and ${t.coreId} is null`),
+  ],
+);
+
+export const creditEdits = pgTable(
+  "credit_edits",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => creditRequests.id),
+    slipId: uuid("slip_id")
+      .notNull()
+      .references(() => creditSlips.id),
+    previousSlipId: uuid("previous_slip_id").references(() => creditSlips.id),
+    previous: jsonb()
+      .$type<{
+        depositDate: string;
+        utr: string | null;
+        branch: string | null;
+        branchCode: string | null;
+        remarks: string | null;
+      }>()
+      .notNull(),
+    depositDate: date("deposit_date").notNull(),
+    utr: text(),
+    branch: text().notNull(),
+    branchCode: text("branch_code").notNull(),
+    remarks: text().notNull(),
+    status: text({ enum: ["queued", "applied", "rejected"] })
+      .notNull()
+      .default("queued"),
+    errorCode: text("error_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [
+    check("credit_edits_status_check", sql`${t.status} in ('queued','applied','rejected')`),
+    uniqueIndex("credit_edits_queued_request_idx")
+      .on(t.requestId)
+      .where(sql`${t.status} = 'queued'`),
+    index("credit_edits_slip_idx").on(t.slipId),
+    index("credit_edits_previous_slip_idx").on(t.previousSlipId),
   ],
 );
 
@@ -867,6 +959,8 @@ export const onboardingBindings = pgTable("onboarding_bindings", {
   pendingEnc: text("pending_enc"),
   applicationId: uuid("application_id").unique(),
   verifiedEmailEnc: text("verified_email_enc"),
+  panHash: text("pan_hash").unique(),
+  configVersion: integer("config_version"),
 });
 
 export const onboardingDocuments = pgTable(
@@ -880,4 +974,227 @@ export const onboardingDocuments = pgTable(
     dataEnc: text("data_enc").notNull(),
   },
   (table) => [primaryKey({ columns: [table.applicationId, table.type, table.sha256] })],
+);
+
+// Readers showing context must filter status = 'active' unless serving audit or KYC review.
+export const onboardingRequestContext = pgTable(
+  "onboarding_request_context",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    applicationId: uuid("application_id"),
+    sessionId: uuid("session_id"),
+    challengeId: uuid("challenge_id"),
+    requestId: text("request_id").notNull(),
+    route: text().notNull(),
+    method: text().notNull(),
+    androidId: text("android_id"),
+    installId: uuid("install_id"),
+    app: text(),
+    device: jsonb().$type<{ manufacturer: string; model: string }>(),
+    os: text(),
+    networkType: text("network_type"),
+    carrier: text(),
+    latitude: doublePrecision(),
+    longitude: doublePrecision(),
+    accuracyM: bigint("accuracy_m", { mode: "number" }),
+    precise: boolean(),
+    mock: boolean(),
+    fixAt: timestamp("fix_at", { withTimezone: true }),
+    geocode: jsonb().$type<CaptureContext["geocode"]>(),
+    serverIp: inet("server_ip").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    status: text().notNull().default("active"),
+    statusChangedAt: timestamp("status_changed_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("onboarding_request_context_application_created_idx").on(
+      table.applicationId,
+      table.createdAt,
+    ),
+    index("onboarding_request_context_active_created_idx")
+      .on(table.createdAt)
+      .where(sql`${table.status} = 'active'`),
+    check(
+      "onboarding_request_context_status_check",
+      sql`${table.status} in ('active','retention_expired')`,
+    ),
+  ],
+);
+
+export const onboardingConfigs = pgTable(
+  "onboarding_configs",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    version: integer().notNull().unique(),
+    status: text().notNull(),
+    body: jsonb().$type<OnboardingConfig>().notNull(),
+    checksum: text().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    createdBy: text("created_by").notNull(),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("onboarding_configs_single_published_idx")
+      .on(table.status)
+      .where(sql`${table.status} = 'published'`),
+    check(
+      "onboarding_configs_status_check",
+      sql`${table.status} in ('draft','published','retired')`,
+    ),
+  ],
+);
+
+export const standaloneServices = ["cms", "insurance", "pg", "upi", "network"] as const;
+export type StandaloneService = (typeof standaloneServices)[number];
+
+export const standaloneStatuses = [
+  "unconfirmed",
+  "pending",
+  "success",
+  "failed",
+  "expired",
+  "cancelled",
+  "late_refunded",
+  "late_credited",
+] as const;
+export type StandaloneStatus = (typeof standaloneStatuses)[number];
+
+export const standaloneTransactions = pgTable(
+  "standalone_transactions",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    service: text().$type<StandaloneService>().notNull(),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    coreId: text("core_id"),
+    status: text().$type<StandaloneStatus>().notNull(),
+    reasonCode: text("reason_code"),
+    deadlineAt: timestamp("deadline_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
+    checkAttempts: integer("check_attempts").notNull().default(0),
+  },
+  (t) => [
+    check(
+      "standalone_transactions_service_check",
+      sql`${t.service} in ('cms','insurance','pg','upi','network')`,
+    ),
+    check(
+      "standalone_transactions_status_check",
+      sql`${t.status} in ('unconfirmed','pending','success','failed','expired','cancelled','late_refunded','late_credited')`,
+    ),
+    uniqueIndex("standalone_transactions_agent_idem_idx").on(t.agentId, t.idempotencyKey),
+    uniqueIndex("standalone_transactions_service_core_idx")
+      .on(t.service, t.coreId)
+      .where(sql`${t.coreId} is not null`),
+    index("standalone_transactions_pending_check_idx")
+      .on(t.nextCheckAt)
+      .where(sql`${t.status} in ('unconfirmed','pending')`),
+    index("standalone_transactions_agent_created_idx").on(t.agentId, t.createdAt.desc()),
+  ],
+);
+
+export type StandaloneTransactionRow = typeof standaloneTransactions.$inferSelect;
+export * from "../modules/sdk/schema.js";
+
+export const appDevices = pgTable(
+  "app_devices",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    installId: text("install_id").notNull(),
+    model: text().notNull(),
+    appVersion: text("app_version").notNull(),
+    publicKey: text("public_key").notNull(),
+    biometricPublicKey: text("biometric_public_key"),
+    status: text({ enum: ["active", "revoked"] })
+      .notNull()
+      .default("active"),
+    revokedReason: text("revoked_reason"),
+    boundAt: timestamp("bound_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("app_devices_status_check", sql`${table.status} in ('active', 'revoked')`),
+    uniqueIndex("app_devices_one_active_idx")
+      .on(table.agentId)
+      .where(sql`${table.status} = 'active'`),
+  ],
+);
+
+export const appRefreshTokens = pgTable(
+  "app_refresh_tokens",
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    familyId: uuid("family_id").notNull(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => appDevices.id),
+    generation: integer().notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    status: text({ enum: ["active", "rotated", "revoked"] })
+      .notNull()
+      .default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedReason: text("revoked_reason"),
+  },
+  (table) => [
+    check(
+      "app_refresh_tokens_status_check",
+      sql`${table.status} in ('active', 'rotated', 'revoked')`,
+    ),
+    index("app_refresh_tokens_device_idx").on(table.deviceId),
+    index("app_refresh_tokens_family_history_idx").on(table.familyId, table.createdAt),
+    uniqueIndex("app_refresh_tokens_active_family_idx")
+      .on(table.familyId)
+      .where(sql`${table.status} = 'active'`),
+  ],
+);
+
+export const appPins = pgTable(
+  "app_pins",
+  {
+    agentId: uuid("agent_id")
+      .primaryKey()
+      .references(() => agents.id),
+    pinHash: text("pin_hash").notNull(),
+    failedCount: integer("failed_count").notNull().default(0),
+    failedDay: date("failed_day"),
+    lockedAt: timestamp("locked_at", { withTimezone: true }),
+    generation: integer().notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    status: text({ enum: ["active", "reset"] })
+      .notNull()
+      .default("active"),
+  },
+  (table) => [check("app_pins_status_check", sql`${table.status} in ('active', 'reset')`)],
+);
+
+export const appAuthSettings = pgTable(
+  "app_auth_settings",
+  {
+    id: smallint().primaryKey(),
+    simBinding: text("sim_binding", { enum: ["off", "required"] })
+      .notNull()
+      .default("off"),
+    unlockIdleSeconds: integer("unlock_idle_seconds").notNull().default(300),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("app_auth_settings_single_row_check", sql`${table.id} = 1`),
+    check("app_auth_settings_sim_binding_check", sql`${table.simBinding} in ('off', 'required')`),
+  ],
 );

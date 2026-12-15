@@ -22,6 +22,7 @@ import {
 import { createProofRepository, fixtureProofs } from "../auth/proofs.js";
 import { hashPassword } from "@rd/server-kit/password";
 import type { SmsSender } from "../auth/otp.js";
+import { SmsDeliveryError } from "../notifications/sms-delivery.js";
 import type { EmailOtpSender } from "../onboarding/auth.js";
 
 // Host-level opt-in: a copied env file alone cannot enable test auth on another server.
@@ -91,8 +92,7 @@ export function testInboxSender(
   return {
     available: () => true,
     async send(mobile, code, challengeId) {
-      if (!(await isFixtureMobile(mobile)))
-        throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable");
+      if (!(await isFixtureMobile(mobile))) throw new SmsDeliveryError("TEST_MODE_NUMBER");
       await inbox.deliver(mobile, challengeId, code);
     },
   };

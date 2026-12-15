@@ -1,16 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createCoreReviews } from "../src/modules/kyc/core.js";
+import { createKycService } from "../src/modules/kyc/service.js";
 import { reportCsv, verifiedDocument } from "../src/modules/kyc/content.js";
 import {
   decodeCursor,
+  detailResponse,
   encodeCursor,
+  filtersSchema,
   instantRange,
   openCasesQuery,
   queueQuery,
   dashboardQuery,
   submissionRange,
 } from "../src/modules/kyc/schemas.js";
+import {
+  classifyKycReviewDocumentSchema,
+  kycReviewDetailSchema,
+  profileSubject,
+  quickUploadInputSchema,
+} from "../src/modules/kyc/core-schemas.js";
 import { startKycSyncScheduler } from "../src/modules/kyc/sync-scheduler.js";
 import { createCoreTransport } from "../src/platform/core.js";
 import { loadConfig } from "../src/platform/config.js";
@@ -163,15 +172,70 @@ it("allowlists queue sort values and round-trips status cursors", () => {
   });
 });
 
-it("validates officer mobile search and manager open-cases filters", () => {
+it("validates officer mobile or PAN search and manager open-cases filters", () => {
   expect(queueQuery.parse({ agentMobile: "9876543210" }).agentMobile).toBe("9876543210");
+  expect(queueQuery.parse({ agentMobile: " abcde1234f " }).agentMobile).toBe("ABCDE1234F");
+  expect(queueQuery.parse({ agentPan: "abcde1234f" }).agentPan).toBe("ABCDE1234F");
   expect(queueQuery.safeParse({ agentMobile: "1234567890" }).success).toBe(false);
   expect(queueQuery.safeParse({ agentMobile: "98765" }).success).toBe(false);
+  expect(queueQuery.safeParse({ agentMobile: "9876543210", agentPan: "ABCDE1234F" }).success).toBe(
+    false,
+  );
+  expect(
+    filtersSchema.parse({
+      from: "2026-11-01T00:00:00Z",
+      until: "2026-11-02T00:00:00Z",
+      agentMobile: "abcde1234f",
+    }).agentMobile,
+  ).toBe("ABCDE1234F");
+  expect(
+    filtersSchema.safeParse({
+      from: "2026-11-01T00:00:00Z",
+      until: "2026-11-02T00:00:00Z",
+      agentMobile: "9876543210",
+      agentPan: "ABCDE1234F",
+    }).success,
+  ).toBe(false);
+  expect(profileSubject.parse({ agentMobile: "abcde1234f" }).agentMobile).toBe("ABCDE1234F");
+  expect(profileSubject.parse({ agentPan: "abcde1234f" }).agentPan).toBe("ABCDE1234F");
+  expect(profileSubject.safeParse({}).success).toBe(false);
+  expect(
+    profileSubject.safeParse({ agentMobile: "9876543210", agentPan: "ABCDE1234F" }).success,
+  ).toBe(false);
   expect(openCasesQuery.parse({ unassigned: "true" }).unassigned).toBe("true");
   expect(openCasesQuery.parse({ officerId: randomUUID() }).unassigned).toBe("false");
   expect(openCasesQuery.safeParse({ officerId: randomUUID(), unassigned: "true" }).success).toBe(
     false,
   );
+});
+
+it("resolves agents by PAN or mobile via Core POST /v1/agents/lookup without an idempotency key", async () => {
+  const agentId = randomUUID();
+  const payload = {
+    agentId,
+    mobile: "9999000001",
+    mobileMasked: "XXXXXX0001",
+    panMasked: "XXXXXX234F",
+    name: "Ravi Fictional",
+    status: "active",
+  };
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(payload))
+    .mockResolvedValueOnce(Response.json({ code: "NOT_FOUND" }, { status: 404 }));
+  const client = createCoreReviews(createCoreTransport(coreConfig, fetcher));
+  await expect(client.lookupAgent({ pan: "ABCDE1234F" }, requestId)).resolves.toEqual(payload);
+  const [url, options] = fetcher.mock.calls[0]!;
+  expect(String(url)).toBe("https://core.invalid/v1/agents/lookup");
+  expect(options).toMatchObject({
+    method: "POST",
+    body: JSON.stringify({ pan: "ABCDE1234F" }),
+  });
+  expect((options?.headers as Record<string, string>)["idempotency-key"]).toBeUndefined();
+  await expect(client.lookupAgent({ pan: "ZZZZZ9999Z" }, requestId)).rejects.toMatchObject({
+    status: 404,
+    code: "NOT_FOUND",
+  });
 });
 
 it("skips a background sync tick when the Redis lock is held by another instance", async () => {
@@ -221,4 +285,109 @@ it("skips a background sync tick when the Redis lock is held by another instance
   } finally {
     await Promise.all([first.stop(), second.stop()]);
   }
+});
+
+it("passes captureContext and the captured address entry mode through the review detail", async () => {
+  const agentId = randomUUID();
+  const captureContext = {
+    device: {
+      manufacturer: "Samsung",
+      model: "A53",
+      os: "android;14;34",
+      appVersion: "1.0.0+1",
+      installId: randomUUID(),
+    },
+    geo: {
+      latitude: 28.613939,
+      longitude: 77.209023,
+      accuracyM: 12,
+      fixAt: "2026-12-02T11:40:00.000Z",
+      mock: false,
+      precision: "precise",
+    },
+    geocode: null,
+    serverIp: "2001:db8::1",
+  };
+  const baseDetail = {
+    reviewId,
+    agentId,
+    agentMobile: "9999000001",
+    agentName: "Fictional test",
+    submittedAt: "2026-11-01T00:00:00.000Z",
+    status: "pending" as const,
+    decidedAt: null,
+    version: 1,
+    documentCount: 0,
+    captureContext,
+    captured: [
+      {
+        key: "address",
+        title: "Address",
+        fields: [
+          { key: "line1", label: "Line 1", value: "1 Main St", masked: false },
+          { key: "entry_mode", label: "Entry mode", value: "manual", masked: false },
+        ],
+      },
+    ],
+    documents: [],
+    decisionHistory: [],
+  };
+  const service = createKycService(
+    {
+      current: async () => [{ officer: null }],
+      assignments: async () => [],
+    } as never,
+    {
+      detail: async () => kycReviewDetailSchema.parse(baseDetail),
+    } as never,
+  );
+  const result = await service.detail(
+    { actor: { id: actor, role: "kyc_manager" } as never, requestId, ip: "127.0.0.1" },
+    reviewId,
+  );
+  expect(detailResponse.parse(result)).toMatchObject({
+    addressEntryMode: "manual",
+    captureContext,
+  });
+  expect(
+    kycReviewDetailSchema.parse({ ...baseDetail, captureContext: undefined }).captureContext,
+  ).toBeUndefined();
+});
+
+it("accepts 8-digit agentCode, manager officerId filter, and the 3 legacy document types", () => {
+  expect(profileSubject.parse({ agentCode: "10000001" })).toEqual({ agentCode: "10000001" });
+  expect(() => profileSubject.parse({ agentCode: "1234567" })).toThrow();
+  expect(() =>
+    profileSubject.parse({ agentMobile: "9999000001", agentCode: "10000001" }),
+  ).toThrow();
+  expect(queueQuery.parse({ agentCode: "10000001" })).toMatchObject({ agentCode: "10000001" });
+  const officerId = randomUUID();
+  expect(
+    filtersSchema.parse({
+      from: "2026-11-01T00:00:00Z",
+      until: "2026-11-02T00:00:00Z",
+      agentCode: "10000001",
+      officerId,
+    }),
+  ).toMatchObject({ agentCode: "10000001", officerId });
+  for (const type of ["aadhaar_photo", "business_goods_photo", "employee_photo_with_owner"]) {
+    expect(
+      classifyKycReviewDocumentSchema.parse({ clientRef, expectedVersion: 1, type }),
+    ).toMatchObject({ type });
+  }
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+  expect(
+    quickUploadInputSchema.parse({
+      agentMobile: "9999000001",
+      imageType: "employee_photo_with_owner",
+      remarks: "Retake clear photo",
+      clientRef,
+      file: {
+        filename: "employee.png",
+        contentType: "image/png",
+        sizeBytes: png.length,
+        contentBase64: png.toString("base64"),
+      },
+    }),
+  ).toMatchObject({ imageType: "employee_photo_with_owner" });
 });

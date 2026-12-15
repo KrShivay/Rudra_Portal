@@ -37,6 +37,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.rd.onboarding.R
+import dev.rd.onboarding.flow.SmsDelivery
+import dev.rd.onboarding.flow.SmsDeliveryReason
+import dev.rd.onboarding.flow.SmsDeliveryStatus
 import dev.rd.onboarding.flow.Validators
 
 @Composable
@@ -50,13 +53,18 @@ internal fun MobilePanScreen(
     var mobile by remember { mutableStateOf(initialMobile) }
     var pan by remember { mutableStateOf(initialPan) }
     var submitted by remember { mutableStateOf(false) }
+    var attemptTrigger by remember { mutableStateOf(0) }
     val focus = LocalFocusManager.current
+    val mobileInvalid = submitted && !Validators.isMobile(mobile)
+    val panInvalid = submitted && !Validators.isPan(pan)
     val submit: () -> Unit = {
         if (!busy) {
             submitted = true
             if (Validators.isMobile(mobile) && Validators.isPan(pan)) {
                 focus.clearFocus()
                 onContinue(mobile, pan)
+            } else {
+                attemptTrigger++
             }
         }
     }
@@ -66,16 +74,18 @@ internal fun MobilePanScreen(
             value = mobile,
             onValueChange = { mobile = Validators.mobileInput(it) },
             label = R.string.rd_mobile,
-            error = R.string.rd_invalid_mobile.takeIf { submitted && !Validators.isMobile(mobile) },
+            error = R.string.rd_invalid_mobile.takeIf { mobileInvalid },
             keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
             enabled = !busy,
             tag = "mobile",
+            focused = mobileInvalid,
+            focusTrigger = attemptTrigger,
         )
         ContactField(
             value = pan,
             onValueChange = { pan = Validators.panInput(it) },
             label = R.string.rd_pan,
-            error = R.string.rd_invalid_pan.takeIf { submitted && !Validators.isPan(pan) },
+            error = R.string.rd_invalid_pan.takeIf { panInvalid },
             keyboard = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
                 autoCorrectEnabled = false,
@@ -84,9 +94,73 @@ internal fun MobilePanScreen(
             actions = KeyboardActions(onDone = { submit() }),
             enabled = !busy,
             tag = "pan",
+            focused = !mobileInvalid && panInvalid,
+            focusTrigger = attemptTrigger,
         )
     }
     StepButtons(busy, onContinue = submit, onBack = onBack)
+}
+
+@Composable
+internal fun ResumeIdentifierScreen(
+    initialIdentifier: String,
+    busy: Boolean,
+    onContinue: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    var identifier by remember { mutableStateOf(initialIdentifier) }
+    var submitted by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val submit: () -> Unit = {
+        if (!busy) {
+            submitted = true
+            Validators.normalizeIdentifier(identifier)?.let { normalized ->
+                focus.clearFocus()
+                onContinue(normalized)
+            }
+        }
+    }
+    val detected = Validators.detectIdentifier(identifier)
+    val error = if (submitted && detected == null) {
+        when (Validators.detectIdentifierHint(identifier)) {
+            Validators.IdentifierKind.MOBILE -> R.string.rd_invalid_mobile
+            Validators.IdentifierKind.PAN -> R.string.rd_invalid_pan
+            null -> R.string.rd_invalid_identifier
+        }
+    } else null
+
+    RdSectionCard {
+        Text(
+            stringResource(R.string.rd_continue_application_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ContactField(
+            value = identifier,
+            onValueChange = { identifier = Validators.identifierInput(it) },
+            label = R.string.rd_mobile_or_pan,
+            error = error,
+            keyboard = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            actions = KeyboardActions(onDone = { submit() }),
+            enabled = !busy,
+            tag = "resume-identifier",
+        )
+        if (detected != null) {
+            StatusPill(
+                text = stringResource(
+                    if (detected == Validators.IdentifierKind.MOBILE) R.string.rd_detected_mobile
+                    else R.string.rd_detected_pan,
+                ),
+                kind = StatusPillKind.SUCCESS,
+                tag = "detected-identifier",
+            )
+        }
+    }
+    StepButtons(busy, continueLabel = R.string.rd_send_code, onContinue = submit, onBack = onBack)
 }
 
 @Composable
@@ -139,6 +213,8 @@ private fun ContactField(
     enabled: Boolean,
     tag: String,
     actions: KeyboardActions = KeyboardActions.Default,
+    focused: Boolean = false,
+    focusTrigger: Int = 0,
 ) {
     OutlinedTextField(
         value = value,
@@ -149,10 +225,23 @@ private fun ContactField(
         supportingText = error?.let { text -> { Text(stringResource(text)) } },
         singleLine = true,
         shape = FieldShape,
-        keyboardOptions = keyboard,
+        keyboardOptions = keyboard.copy(hintLocales = EnglishKeyboardLocales),
         keyboardActions = actions,
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).testTag(tag),
+        modifier = Modifier.fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .focusOnCorrection(focused, focusTrigger)
+            .testTag(tag),
     )
+}
+
+@Composable
+internal fun otpDeliveryError(delivery: SmsDelivery?): String? {
+    if (delivery?.status != SmsDeliveryStatus.FAILED) return null
+    return when (delivery.reason) {
+        SmsDeliveryReason.TEST_MODE_NUMBER -> delivery.message ?: stringResource(R.string.rd_sms_delivery_failed)
+        SmsDeliveryReason.PROVIDER_UNAVAILABLE -> stringResource(R.string.rd_sms_provider_unavailable)
+        SmsDeliveryReason.DELIVERY_FAILED, null -> stringResource(R.string.rd_sms_delivery_failed)
+    }
 }
 
 @Composable
@@ -163,6 +252,9 @@ internal fun OtpScreen(
     onResend: () -> Unit,
     onBack: () -> Unit,
     canResend: Boolean = true,
+    resumeNotice: Boolean = false,
+    deliveryError: String? = null,
+    onChangeNumber: (() -> Unit)? = null,
 ) {
     var code by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
@@ -182,19 +274,26 @@ internal fun OtpScreen(
     val formatError = submitted && !Validators.isOtp(code)
 
     RdSectionCard {
+        if (resumeNotice) {
+            Text(
+                stringResource(R.string.rd_resume_otp_notice),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("resume-otp-notice"),
+            )
+        }
         Text(stringResource(R.string.rd_otp_hint), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            stringResource(R.string.rd_demo_otp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         BasicTextField(
             value = code,
             onValueChange = { code = Validators.otpInput(it) },
             enabled = !busy,
             singleLine = true,
             modifier = Modifier.fillMaxWidth().testTag("otp").semantics { contentDescription = label },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword,
+                imeAction = ImeAction.Done,
+                hintLocales = EnglishKeyboardLocales,
+            ),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             visualTransformation = PasswordVisualTransformation(),
             interactionSource = interactionSource,
@@ -245,6 +344,14 @@ internal fun OtpScreen(
         )
         if (formatError) {
             StepErrorText(stringResource(R.string.rd_invalid_otp_format))
+        }
+        if (deliveryError != null) {
+            StepErrorText(deliveryError)
+            if (onChangeNumber != null) {
+                TextButton(onClick = onChangeNumber, enabled = !busy) {
+                    Text(stringResource(R.string.rd_otp_change_number))
+                }
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),

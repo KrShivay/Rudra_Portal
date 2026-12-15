@@ -95,8 +95,15 @@ export function createKycService(
         coreDetail(id, context.requestId),
         repository.assignments(id),
       ]);
+      const rawEntryMode = detail.captured
+        .find((entry) => entry.key === "address")
+        ?.fields.find((entry) => entry.key === "entry_mode")?.value;
+      const addressEntryMode =
+        detail.addressEntryMode ??
+        (rawEntryMode === "manual" || rawEntryMode === "lookup" ? rawEntryMode : undefined);
       return {
         ...detail,
+        ...(addressEntryMode ? { addressEntryMode } : {}),
         status: localReviewStatus(detail.status, officer?.id ?? null),
         officer,
         assignments,

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useGetTransactionQuery, type TransactionView } from "@rd/api-client";
+import { useLanguage, useOutcomeSupport } from "@rd/platform";
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableRow } from "@mui/material";
-import { Amount, Button, Paper, ServicePaymentReceipt, Typography, formatIst } from "@rd/ui";
+import { Amount, Button, Paper, ServicePaymentReceipt, Typography, formatDateTime } from "@rd/ui";
 import {
   amountLabel,
   directionLabel,
@@ -11,6 +12,7 @@ import {
   statementDateLabel,
   takesAmount,
 } from "./aeps";
+import { aepsMessages } from "./messages";
 import { getAepsReceipt, type AepsKind, type MiniStatementRow } from "./api";
 
 const InvoiceDialog = lazy(() =>
@@ -66,8 +68,11 @@ export function AepsResultDialog({
   onClose: () => void;
   onNew: () => void;
 }) {
+  const { language } = useLanguage();
+  const msg = aepsMessages[language];
   const [polling, setPolling] = useState(initial?.state === "pending");
   const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const support = useOutcomeSupport();
   const refreshedAt = useRef<string>();
   // The shell feeds transaction events into the same cache entry. Polling also covers MSW.
   const { currentData, fulfilledTimeStamp, isFetching, isError, refetch } = useGetTransactionQuery(
@@ -95,12 +100,13 @@ export function AepsResultDialog({
 
   const pending = status === "pending";
   const title =
-    kindLabel[kind] +
+    (kind === "cash_deposit" ? msg.cashDeposit : kindLabel[kind]) +
     (status === "success" ? " successful" : pending && !initial ? " status unknown" : " " + status);
   const lastCheckedAt = fulfilledTimeStamp ?? (initial && Date.parse(initial.createdAt));
   const reference = receipt?.rrn ?? result?.partnerRef;
   const message =
     error?.message ??
+    result?.message ??
     (status === "pending"
       ? "Check the transaction status before trying again."
       : (status === "failed" || status === "reversed") && result
@@ -120,6 +126,9 @@ export function AepsResultDialog({
         reference={reference ? { label: "RRN", value: reference } : undefined}
         customerCollection={false}
         message={message}
+        support={
+          status !== "success" ? support(result?.completedAt ?? result?.createdAt) : undefined
+        }
         wide={kind === "mini_statement"}
         onClose={onClose}
         onInvoice={showReceipt ? () => setInvoiceOpen(true) : undefined}
@@ -149,7 +158,7 @@ export function AepsResultDialog({
       >
         {pending && lastCheckedAt && (
           <Typography variant="caption" color="text.secondary">
-            Last checked {formatIst(new Date(lastCheckedAt).toISOString())}
+            Last checked {formatDateTime(new Date(lastCheckedAt).toISOString())}
           </Typography>
         )}
         {pending && isError && (
@@ -160,10 +169,25 @@ export function AepsResultDialog({
         {pending && kind === "withdrawal" && (
           <Typography fontWeight={600}>{waitForCashConfirmation}</Typography>
         )}
+        {status === "failed" &&
+          kind === "withdrawal" &&
+          result?.handoff?.service === "upi_cash_withdrawal" && (
+            <Button
+              component={Link}
+              variant="contained"
+              to={`/upi?amount=${result.handoff.amount}`}
+            >
+              {msg.upiHandoff}
+            </Button>
+          )}
         {status === "success" && (
           <>
             {takesAmount(kind) && (
-              <Typography>{amountLabel(amount)} credited to your wallet.</Typography>
+              <Typography>
+                {kind === "cash_deposit"
+                  ? msg.deposited(amountLabel(amount))
+                  : `${amountLabel(amount)} credited to your wallet.`}
+              </Typography>
             )}
             {kind === "withdrawal" && (
               <Typography>Pay {amountLabel(amount)} cash to the customer.</Typography>

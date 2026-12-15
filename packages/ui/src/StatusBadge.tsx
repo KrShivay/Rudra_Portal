@@ -16,10 +16,34 @@ const outcomes = {
 
 const badges = {
   ...outcomes,
-  success: { ...outcomes.success, label: "Successful" },
   info: { label: "Info", icon: InfoOutlined },
   neutral: { label: "Neutral", icon: RemoveCircleOutline },
 } as const;
+
+const STATUS_LABELS: Record<string, string> = {
+  success: "Success",
+  successful: "Success",
+  completed: "Success",
+  pending: "Pending",
+  processing: "Pending",
+  failed: "Failed",
+  failure: "Failed",
+  error: "Failed",
+  reversed: "Reversed",
+  active: "Active",
+  enabled: "Active",
+  inactive: "Inactive",
+  disabled: "Inactive",
+  info: "Info",
+  neutral: "Neutral",
+  unknown: "Unknown",
+};
+
+/** Normalize a status code to one consistent Title-case word. */
+export function statusLabel(status?: string | null): string {
+  if (!status) return "Unknown";
+  return STATUS_LABELS[status.trim().toLowerCase()] ?? "Unknown";
+}
 
 export type StatusBadgeProps = { status: keyof typeof badges; label?: string };
 export type StatusPillProps = { status?: string | null };
@@ -57,7 +81,7 @@ export function StatusBadge({ status, label }: StatusBadgeProps) {
       }}
     >
       <Icon aria-hidden="true" sx={{ fontSize: 13, flexShrink: 0 }} />
-      {label ?? badge.label}
+      {label ?? statusLabel(status)}
     </Box>
   );
 }

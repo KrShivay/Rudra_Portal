@@ -11,8 +11,10 @@ import {
   type onboardingAadhaarOtpVerifySchema,
   type onboardingBankConsentSchema,
   type onboardingBankStartSchema,
+  type onboardingEsignStartSchema,
   type onboardingPanCheckSchema,
   type onboardingPanDeclarationSchema,
+  type onboardingWalletStartSchema,
 } from "../contract/onboarding.js";
 import { lookupIfsc } from "./bc.js";
 import { KycRetryError, kycTestAadhaar } from "./kyc.js";
@@ -200,16 +202,56 @@ async function saveAttempt(
       ${new Date(Date.now() + pendingMs)}, ${scenario}, ${tx.json(result)})`;
 }
 
-const hosted = (kind: "wallet" | "esign") => {
+type HostedModeRule = {
+  kind?: "wallet" | "esign";
+  openInBrowser: boolean;
+  remaining?: number;
+};
+
+let hostedModeRules: HostedModeRule[] = [];
+
+export function setOnboardingHostedMode(rule: HostedModeRule) {
+  hostedModeRules = [
+    ...hostedModeRules.filter((existing) => existing.kind !== rule.kind),
+    { ...rule },
+  ];
+}
+
+export function resetOnboardingHostedMode() {
+  hostedModeRules = [];
+}
+
+function consumeOpenInBrowser(kind: "wallet" | "esign"): boolean {
+  for (let i = hostedModeRules.length - 1; i >= 0; i -= 1) {
+    const rule = hostedModeRules[i]!;
+    if (rule.kind && rule.kind !== kind) continue;
+    const result = rule.openInBrowser;
+    if (rule.remaining !== undefined) {
+      rule.remaining -= 1;
+      if (rule.remaining <= 0) hostedModeRules.splice(i, 1);
+    }
+    return result;
+  }
+  return false;
+}
+
+const hosted = (kind: "wallet" | "esign", hostedOrigin: string = onboardingHostedOrigin) => {
   const attemptId = randomUUID();
+  const openInBrowser = consumeOpenInBrowser(kind);
   return {
     attemptId,
-    redirectUrl: `${onboardingHostedOrigin}/${kind}/${attemptId}`,
+    redirectUrl: `${hostedOrigin}/_sim/onboarding/hosted/${kind}/${attemptId}`,
     failureCode: null,
+    ...(openInBrowser ? { openInBrowser: true } : {}),
   };
 };
 
-export async function startWallet(tx: Tx, state: State) {
+export async function startWallet(
+  tx: Tx,
+  state: State,
+  body?: Pick<z.infer<typeof onboardingWalletStartSchema>, "returnUrl">,
+  hostedOrigin: string = onboardingHostedOrigin,
+) {
   allowCorrection(state, "section", "aadhaar");
   const { app } = state;
   if (app.aadhaar || app.wallet?.status === "pending")
@@ -221,7 +263,12 @@ export async function startWallet(tx: Tx, state: State) {
     : app.panMasked?.endsWith("X")
       ? "cancelled"
       : "success";
-  app.wallet = { ...hosted("wallet"), status: "pending", identity: null };
+  const base = hosted("wallet", hostedOrigin);
+  if (body?.returnUrl) {
+    state.hostedReturnUrls ??= {};
+    state.hostedReturnUrls[base.attemptId] = body.returnUrl;
+  }
+  app.wallet = { ...base, status: "pending", identity: null };
   await saveAttempt(tx, state, "wallet", app.wallet, scenario);
 }
 
@@ -272,6 +319,7 @@ export async function startBank(
   const pending = last === "2" || last === "3" || last === "5";
   const base: Bank = {
     attemptId: randomUUID(),
+    ...(body.accountType ? { accountType: body.accountType } : {}),
     accountMasked: mask(body.accountNumber),
     ifsc: body.ifsc,
     holderName: body.holderName,
@@ -301,7 +349,12 @@ export async function acceptBankMismatch(
   await tx`update onboarding_attempts set result=${tx.json(check)} where attempt_id=${attemptId}`;
 }
 
-export async function startEsign(tx: Tx, state: State) {
+export async function startEsign(
+  tx: Tx,
+  state: State,
+  body?: Pick<z.infer<typeof onboardingEsignStartSchema>, "returnUrl">,
+  hostedOrigin: string = onboardingHostedOrigin,
+) {
   const { app } = state;
   if (hasInheritedAgreement(app)) throw conflict("A signed agreement is already on file");
   if (!app.agreementConsent || !app.agreement) throw conflict("Generate an agreement before eSign");
@@ -317,7 +370,12 @@ export async function startEsign(tx: Tx, state: State) {
       : app.mobile.endsWith("7")
         ? "failed"
         : "success";
-  app.esign = { ...hosted("esign"), status: "pending", signedDocument: null };
+  const base = hosted("esign", hostedOrigin);
+  if (body?.returnUrl) {
+    state.hostedReturnUrls ??= {};
+    state.hostedReturnUrls[base.attemptId] = body.returnUrl;
+  }
+  app.esign = { ...base, status: "pending", signedDocument: null };
   await saveAttempt(tx, state, "esign", app.esign, scenario);
 }
 
@@ -393,6 +451,45 @@ async function resolveAttempt(
       return app.esign;
     }
   }
+}
+
+export async function readHostedOnboardingAttempt(
+  sql: Sql,
+  kind: "wallet" | "esign",
+  attemptId: string,
+) {
+  const [row] = await sql<{ application_id: string; scenario: PartnerScenario; result: Attempt }[]>`
+    select application_id, scenario, result from onboarding_attempts
+    where attempt_id=${attemptId} and kind=${kind}`;
+  if (!row) throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found");
+  const [appRow] = await sql<{ state: State }[]>`
+    select state from onboarding_applications where application_id=${row.application_id}`;
+  const returnUrl = appRow?.state.hostedReturnUrls?.[attemptId] ?? null;
+  return { status: row.result.status, scenario: row.scenario, returnUrl };
+}
+
+export async function completeHostedOnboardingAttempt(
+  sql: Sql,
+  kind: "wallet" | "esign",
+  attemptId: string,
+  outcome: "success" | "cancelled" | "failed",
+) {
+  return sql.begin(async (tx) => {
+    const [row] = await tx<{ application_id: string; result: Attempt }[]>`
+      select application_id, result from onboarding_attempts
+      where attempt_id=${attemptId} and kind=${kind}`;
+    if (!row) throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found");
+    const state = await lockApplication(tx, row.application_id);
+    const returnUrl = state.hostedReturnUrls?.[attemptId] ?? null;
+    if (row.result.status !== "pending") {
+      return { status: row.result.status, returnUrl };
+    }
+    const result = await resolveAttempt(tx, state, kind, row.result, outcome);
+    state.app.version += 1;
+    await saveApplication(tx, state);
+    await tx`update onboarding_attempts set result=${tx.json(result)} where attempt_id=${attemptId}`;
+    return { status: result.status, returnUrl };
+  });
 }
 
 export async function pollAttempt(

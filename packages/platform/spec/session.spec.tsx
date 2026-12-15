@@ -15,6 +15,7 @@ import {
   SessionProvider,
   useSession,
   useSessionActions,
+  useSupportIdentity,
 } from "../src/index";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
@@ -32,6 +33,7 @@ const url = "https://api.example.test";
 const config = { apiUrl: url, remotes: {}, flags: {} };
 const agent = {
   id: "fictional",
+  agentCode: "10000001",
   mobile: "9000000001",
   name: "Fictional",
   role: "agent",
@@ -61,6 +63,22 @@ function Wrap({ children }: { children: React.ReactNode }) {
     </ConfigProvider>
   );
 }
+function SupportIdentity() {
+  return <output>{JSON.stringify(useSupportIdentity())}</output>;
+}
+it("uses the numeric agent code and masked mobile for support", async () => {
+  render(
+    <Wrap>
+      <SupportIdentity />
+    </Wrap>,
+  );
+  expect(
+    await screen.findByText(
+      JSON.stringify({ agentCode: agent.agentCode, maskedMobile: "••••0001" }),
+    ),
+  ).toBeVisible();
+});
+
 function Display() {
   const session = useSession();
   const { refresh, logout } = useSessionActions();

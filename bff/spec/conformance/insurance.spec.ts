@@ -175,7 +175,10 @@ describe.skipIf(!runtimeAvailable)("Core Insurance conformance", () => {
           licHistorySchema,
         )
       ).body;
-      expect(history.items.some((item) => item.id === settled.id)).toBe(true);
+      // History is success-only.
+      expect(history.items.some((item) => item.id === settled.id)).toBe(
+        settled.status === "success",
+      );
     },
   );
 
@@ -296,23 +299,9 @@ describe.skipIf(!runtimeAvailable)("Core Insurance conformance", () => {
           licHistorySchema,
         )
       ).body;
-      expect(firstPage.items).toHaveLength(1);
-      expect(firstPage.nextCursor).not.toBeNull();
-      const secondPage = (
-        await call(
-          `${base(agent)}/lic/payments?${new URLSearchParams({
-            from: day,
-            to: day,
-            limit: "1",
-            cursor: firstPage.nextCursor!,
-          })}`,
-          200,
-          licHistorySchema,
-        )
-      ).body;
-      expect(secondPage.items).toHaveLength(1);
-      expect(secondPage.items[0]!.id).not.toBe(firstPage.items[0]!.id);
-      expect(secondPage.nextCursor).toBeNull();
+      // History is success-only: the declined payment stays out.
+      expect(firstPage.items.map(({ id }) => id)).toEqual([settled.id]);
+      expect(firstPage.nextCursor).toBeNull();
 
       const poor = randomUUID();
       await call(

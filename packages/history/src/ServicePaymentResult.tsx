@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { useStore } from "react-redux";
 import { api } from "@rd/api-client";
-import { brandName, Button, KeyValueList, receiptShareText, ServicePaymentReceipt } from "@rd/ui";
+import {
+  brandName,
+  Button,
+  KeyValueList,
+  receiptShareText,
+  ServicePaymentReceipt,
+  type OutcomeSupport,
+} from "@rd/ui";
 
 export type ServicePaymentRecord = {
   id: string;
@@ -10,9 +17,11 @@ export type ServicePaymentRecord = {
   fee: number;
   total: number;
   providerRef: string | null;
-  reason: "INSUFFICIENT_BALANCE" | "PARTNER_DECLINED" | null;
+  // Core may send other bounded reason codes (draft.31).
+  reason: string | null;
   createdAt: string;
   completedAt: string | null;
+  message?: string;
 };
 
 export type ServicePaymentResultProps<T extends ServicePaymentRecord> = {
@@ -28,6 +37,7 @@ export type ServicePaymentResultProps<T extends ServicePaymentRecord> = {
   receiptTitle: string;
   referenceLabel: string;
   declinedMessage: string;
+  support?: OutcomeSupport;
   receiptRows: (payment: T) => Array<{ label: string; value: string }>;
 };
 
@@ -42,6 +52,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
   receiptTitle,
   referenceLabel,
   declinedMessage,
+  support,
   receiptRows,
 }: ServicePaymentResultProps<T>) {
   const [showInvoice, setShowInvoice] = useState(invoice);
@@ -92,7 +103,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
       </ServicePaymentReceipt>
     );
   }
-  const message =
+  const fallbackMessage =
     status === "pending"
       ? "Payment is processing. You can also check its status in Today."
       : payment.reason === "INSUFFICIENT_BALANCE"
@@ -100,6 +111,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
         : payment.reason === "PARTNER_DECLINED"
           ? declinedMessage
           : undefined;
+  const message = payment.message ?? fallbackMessage;
   return (
     <ServicePaymentReceipt
       open
@@ -116,6 +128,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
         status === "success" && payment.completedAt ? () => setShowInvoice(true) : undefined
       }
       message={message}
+      support={status !== "success" ? support : undefined}
       statusCheck={
         status === "pending" && query.refetch
           ? {

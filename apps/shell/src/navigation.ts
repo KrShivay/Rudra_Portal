@@ -1,5 +1,5 @@
 import type { GetHomeApiResponse } from "@rd/api-client";
-import type { RemoteRoutes } from "@rd/platform";
+import { serviceIcons, serviceLabels, type RemoteRoutes } from "@rd/platform";
 import type { LoadedRemote } from "./remotes";
 
 export const overviewPages = [
@@ -54,45 +54,63 @@ const catalogue = [
   },
   {
     code: "recharge",
-    name: "Recharge",
+    name: serviceLabels.recharge,
     path: "/recharge",
-    icon: "smartphone",
+    icon: serviceIcons.recharge,
     entitlement: "recharge",
   },
-  { code: "bbps", name: "Bill payments", path: "/bbps", icon: "receipt", entitlement: "bbps" },
-  { code: "bc", name: "Money transfer", path: "/dmt", icon: "transfer", entitlement: "bc" },
+  {
+    code: "bbps",
+    name: serviceLabels.bbps,
+    path: "/bbps",
+    icon: serviceIcons.bbps,
+    entitlement: "bbps",
+  },
+  { code: "bc", name: serviceLabels.bc, path: "/dmt", icon: serviceIcons.bc, entitlement: "bc" },
   {
     code: "settlement",
-    name: "Settlement",
+    name: serviceLabels.settlement,
     path: "/settlement",
-    icon: "settlement",
+    icon: serviceIcons.settlement,
     entitlement: "settlement",
   },
-  { code: "aeps", name: "AePS", path: "/aeps", icon: "fingerprint", entitlement: "aeps" },
-  { code: "pg", name: "Card payments", path: "/pg", icon: "card", entitlement: "pg" },
+  {
+    code: "aeps",
+    name: serviceLabels.aeps,
+    path: "/aeps",
+    icon: serviceIcons.aeps,
+    entitlement: "aeps",
+  },
+  { code: "pg", name: serviceLabels.pg, path: "/pg", icon: serviceIcons.pg, entitlement: "pg" },
   {
     code: "insurance",
-    name: "Insurance & LIC",
+    name: serviceLabels.insurance,
     path: "/insurance",
-    icon: "shield",
+    icon: serviceIcons.insurance,
     entitlement: "insurance",
   },
   {
     code: "cms",
-    name: "Cash collection",
+    name: serviceLabels.cms,
     path: "/cms",
-    icon: "payments",
+    icon: serviceIcons.cms,
     entitlement: "cms",
   },
   {
     code: "network",
-    name: "Network transfers",
+    name: serviceLabels.network,
     path: "/network",
-    icon: "hub",
+    icon: serviceIcons.network,
     entitlement: "network",
   },
-  { code: "upi", name: "UPI cash withdrawal", path: "/upi", icon: "qr", entitlement: "upi" },
-  { code: "credit", name: "Wallet top-up", path: "/credit", icon: "wallet" },
+  {
+    code: "upi",
+    name: serviceLabels.upi,
+    path: "/upi",
+    icon: serviceIcons.upi,
+    entitlement: "upi",
+  },
+  { code: "credit", name: "Wallet top-up", path: "/credit", icon: serviceIcons.credit },
 ] satisfies Service[];
 
 const serviceRank = new Map(catalogue.map(({ code }, index) => [code, index]));

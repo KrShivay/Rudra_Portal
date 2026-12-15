@@ -187,11 +187,12 @@ spec) fails when it is stale. The Java-facing description is docs/CORE_CONTRACT.
 | `CORE_TLS_CERT_FILE` | Path to the BFF's PEM client certificate chain. Required in production.                                                  |
 | `CORE_TLS_KEY_FILE`  | Path to the BFF's PEM client private key. Required in production.                                                        |
 
-Set `PG_REDIRECT_ORIGINS` to allow specific hosted payment gateway origins and
-`ONBOARDING_REDIRECT_ORIGINS` to allow specific onboarding wallet and eSign
-origins. Both take comma-separated exact origins. An empty list uses the
-HTTPS-only check in production. Onboarding defaults to
-`https://onboarding.example` in local and test.
+Set `HOSTED_PROVIDERS` (JSON object keyed by `aadhaarWallet`, `esign`, and `pg`)
+to configure `allowedOrigins` (exact HTTPS origins), optional `openInBrowser`
+(default `false`), and `returnPath`. When unset, production enforces HTTPS-only
+while local and test default onboarding to `https://onboarding.example` and
+allow any PG origin. `PG_REDIRECT_ORIGINS` and `ONBOARDING_REDIRECT_ORIGINS`
+are deprecated fallbacks for one release (logged as warnings at startup).
 
 For HTTPS in local or test, set the client certificate and key to enable mTLS.
 If the CA file is omitted, the client uses Node's default trust store. The API and
@@ -219,6 +220,13 @@ TXN_FEED_INTERVAL_MS, which is how reversals arrive. Changes fan out by Redis pu
 `txn:<agent>` to SSE streams. SSE checks the session on each heartbeat without extending the
 idle timeout and closes when the session ends or rotates (login factors and PIN/TPIN setup rotate it): clients must
 reconnect and refetch after a rotation.
+
+On money submits, Redis failures in session, rate-limit, TPIN and first-use lock checks
+return 503 before the request is sent. After a durable reservation, Redis cleanup and
+notifications cannot replace the recorded outcome. Transaction status is recovered from
+Postgres and Core, and direct Core submits replay a confirmed response for the same
+Idempotency-Key. A 500 `OUTCOME_UNKNOWN` means the payment may have been processed and
+the agent should check its status before submitting again.
 
 SMS is now queued: the API encrypts `{mobile, code, challengeId}` with the data keyring into
 the `sms` queue and the worker delivers (fake sender, or the test inbox with test auth). The
@@ -343,29 +351,74 @@ for errors and simulator inputs.
 ## Onboarding applicant API (`/v1/onboarding`, P8 A2 and A5)
 
 Serves the Android onboarding SDK before an agent exists, on top of the Core
-draft.20 onboarding operations ([CORE_CONTRACT](../docs/CORE_CONTRACT.md#agent-onboarding-and-re-kyc),
+draft.29 onboarding operations ([CORE_CONTRACT](../docs/CORE_CONTRACT.md#agent-onboarding-and-re-kyc),
 approved [flow](../docs/p8-onboarding-flow.md)). Code: `src/modules/onboarding`
 (`auth.ts` identity and tokens, `flow.ts` step rules and views, `routes.ts`).
-The migration is 0033 (`onboarding_bindings`, `onboarding_documents`; app grants in
-`deploy/sql/runtime-grants.sql`).
+Migrations 0033 and 0037 define `onboarding_bindings`, `onboarding_documents` and
+the nullable keyed PAN lookup. Migration 0038 adds `onboarding_request_context`.
+Migration 0039 adds its retention status and active-row index. The hourly
+`onboarding-retention` worker marks context older than one calendar month as
+`retention_expired` and leaves the rows available for audit and KYC review.
+The app role can insert a row after each response, including before OTP and
+when context is absent. Rows use the matched route template and Fastify's
+trusted-proxy IP. Failed inserts are counted and logged without capture data.
 
-- **Identity.** `POST /sessions` (mobile, PAN, agent type, `en`/`hi`) or
-  `POST /rekyc-sessions` (mobile, `sourceReviewId`) sends an SMS OTP and returns
-  `sessionId`. `POST /sessions/{id}/otp/resend|verify` finishes it and returns an
-  applicant bearer token plus the application. The OTP uses the shared
-  per-flow limits (3 sends, 3 tries per OTP, 6 wrong entries, 15 minutes) bound to the
-  mobile, so a second device resumes by repeating the start and verify. Wrong PAN on
-  resume, a mobile that already is an agent (new sign-up), or a re-KYC for another
-  agent's review all fail verify with `403 ONBOARDING_NOT_ELIGIBLE`. Per-IP and per-mobile quotas
-  use `AUTH_IP_LIMIT`, `AUTH_MOBILE_LIMIT` and `AUTH_WINDOW_SECONDS`; every
-  applicant request adds 120 per minute per mobile, with tighter buckets for
-  Aadhaar, wallet, bank, OCR, GSTIN, eSign, email OTP and uploads.
-- **Token.** `Authorization: Bearer oa_...` (never a cookie, so no CSRF pair). Stored
-  only as SHA-256 in Redis, scoped to one application, 15 minutes idle (each use
-  slides it), 2 hours absolute, revoked by `POST /logout`. Agent routes reject it with
-  `401 APPLICANT_TOKEN_NOT_ACCEPTED` and onboarding routes ignore agent cookies
-  (`401 APPLICANT_REQUIRED`). The host reads the final decision by repeating OTP
-  after the token ends.
+Every SDK call may send the headers below. JSON requests may also send a
+top-level `context` with the device, app, OS, network, and optional location
+and English geocode. GETs and file uploads use headers. When both sources
+provide Android ID, installation ID, coordinates, mock, or precision, the
+values must agree. Device and location context is redacted in request logs.
+User-entered free text and context use Latin script. BFF replies with
+`422 VALIDATION_ERROR` and the field name for non-Latin text.
+
+| Header          | Format                                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `X-Device-Id`   | Android ID, 1–64 letters, digits, underscores or hyphens                                                                                                       |
+| `X-Install-Id`  | Installation UUID                                                                                                                                              |
+| `X-App`         | `<package>@<versionName>+<versionCode>;sdk=<sdkVersion>`, up to 200 characters                                                                                 |
+| `X-Device`      | `<manufacturer>;<model>`, percent-encode each part, up to 200 characters                                                                                       |
+| `X-OS`          | `android;<release>;<apiLevel>`                                                                                                                                 |
+| `X-Network`     | `<wifi\|cellular\|none\|other>;<carrier>`, percent-encode the carrier, which may be empty                                                                      |
+| `X-Geo`         | `<lat>;<lon>;<accuracyM>;<fixEpochMs>;<mock>;<precision>`, six decimal places at most, integer accuracy, mock `0` or `1`, precision `precise` or `approximate` |
+| `X-Geo-Address` | Percent-encoded formatted address, up to 500 characters after decoding                                                                                         |
+
+`ONBOARDING_BLOCK_MOCK_LOCATION` defaults to `true`. Onboarding, resume and
+re-KYC challenge responses and session-token responses include
+`policy.blockMockLocation`. When enabled, a mock fix gets
+`403 MOCK_LOCATION_BLOCKED` and an onboarding audit entry.
+
+- **Identity.** `POST /sessions` takes mobile, PAN and locale (`en` or `hi`).
+  It accepts and ignores the legacy `agentType` field. It always sends the SMS OTP
+  to the supplied mobile and returns the same challenge shape. Only after
+  `POST /sessions/{id}/otp/verify` does the BFF resolve the applicant's state.
+  `new` returns an entry bearer token. `draft` returns an application and application
+  token. `submitted` returns the reference and submission date. It also returns
+  an application token when the pending review belongs to an application bound
+  to the verified mobile. `rejected` opens or resumes the correction application
+  and returns it with its token. `registered` requires no further onboarding.
+  PAN ownership checks run after OTP and return `403 ONBOARDING_PAN_IN_USE` if
+  the PAN belongs to a different mobile.
+- **Separate entry routes.** `POST /rekyc-sessions` accepts mobile and an optional
+  `sourceReviewId`. Without a review ID, verify looks up the agent's latest
+  review and requires a rejection. `POST /resume-sessions` remains available for
+  identifier-only callers. It accepts a mobile or PAN, sends a code only when
+  it can resolve the linked mobile, and always returns the same generic
+  challenge message. The SDK uses `POST /sessions` for its Get started entry.
+  Reservations store a keyed HMAC of the PAN in `onboarding_bindings.pan_hash`.
+  Older bindings without a hash can still be opened by their mobile.
+- **Limits and tokens.** The shared OTP flow allows 3 sends, 3 tries per OTP,
+  and 6 wrong entries in 15 minutes. Quotas use `AUTH_IP_LIMIT`,
+  `AUTH_MOBILE_LIMIT` and `AUTH_WINDOW_SECONDS`. Applicant requests allow 120
+  per minute per mobile, with tighter limits on selected operations.
+  `Authorization: Bearer oa_...` uses hashed Redis token keys, a 15-minute
+  sliding idle timeout and a 2-hour absolute limit. `POST /logout` revokes the
+  token. Agent endpoints reject applicant bearer tokens, and onboarding
+  endpoints require applicant authentication independently of agent cookies.
+- **Creation.** `POST /application` accepts `{agentType}` using the entry token
+  returned for `new`. It reserves one application for the verified mobile and
+  PAN, using the same reservation and Core reference on a retry. It returns
+  the application and its bearer token. An entry token cannot read or edit
+  an application.
 - **Application.** `GET /application` returns Core's record with masked values
   (mobile, PAN, Aadhaar, GSTIN, email), `currentStep`, `completedSteps`,
   `allowedNextSteps`, `editableSections`, `allowedDocumentTypes`,
@@ -386,10 +439,12 @@ The migration is 0033 (`onboarding_bindings`, `onboarding_documents`; app grants
   (+ `GET agreement/{documentId}` PDF), `esign` (+ `GET esign/{attemptId}`). Aadhaar
   and OTP values are forwarded to Core only: not logged, audited, cached or stored.
   Wallet and eSign URLs are returned only when their origin is allowed by
-  `ONBOARDING_REDIRECT_ORIGINS` (exact HTTPS origins; empty means HTTPS-only in production
-  and the fixture origin elsewhere); otherwise the call fails with 503 without
-  a URL. The app polls status and reads the application again, since a poll can advance
-  its version. Lookups `GET /lookups/pincodes/{pincode}` and `/lookups/ifsc/{ifsc}`
+  `HOSTED_PROVIDERS` (`aadhaarWallet` / `esign` `allowedOrigins`, exact HTTPS origins;
+  empty means HTTPS-only in production, and local/test defaults to the fixture origin);
+  otherwise the call fails with 503 without a URL. The effective `openInBrowser` flag
+  equals `Boolean(attempt.openInBrowser) || provider.openInBrowser`, and BFF sends a
+  validated BFF-controlled `returnUrl` to Core. The app polls status and reads the
+  application again, since a poll can advance its version. Lookups `GET /lookups/pincodes/{pincode}` and `/lookups/ifsc/{ifsc}`
   are cached in Redis (24 hours and 7 days, successes only).
 - **Documents.** `POST /application/documents?type=&expectedVersion=` takes the raw
   file with `Content-Type` `image/png`, `image/jpeg` or `application/pdf` (the same
@@ -421,6 +476,25 @@ The migration is 0033 (`onboarding_bindings`, `onboarding_documents`; app grants
   an information mismatch). Only the listed sections and documents are editable and
   required; the other routes return 409. An approved review without corrections cannot
   start a session.
+- **Config.** Migration 0042 adds `onboarding_configs` (`draft` / `published` / `retired`,
+  with a partial unique index enforcing one `published` row and no deletes) and
+  `onboarding_bindings.config_version`. On startup the BFF seeds version 1 from
+  `src/modules/onboarding/default-config.ts` if the table is empty (idempotent via
+  `ON CONFLICT DO NOTHING`). `GET /v1/onboarding/config` is public (IP rate-limited,
+  strong `ETag` from SHA-256 checksum, `Cache-Control: no-cache`, `304` on
+  `If-None-Match`) and returns `{ version, config }`; with an applicant application
+  bearer token it returns the version pinned to that application (existing null
+  bindings default to version 1). Applications pin the current published version on
+  creation (`POST /application` and re-KYC). Published config is cached in-process
+  for 10 s (`ONBOARDING_CONFIG_CACHE_TTL_MS`) and invalidated across instances via
+  Redis pub/sub (`bff:<DEPLOY_ENV>:onboarding:config-updated`); immutable versioned
+  snapshots are cached by version. Section writes (`PUT /application/sections/:section`)
+  and `flow.ts` validate fields and skip disabled or `when`-excluded toggleable steps
+  using the application's pinned config. Manage versions from the CLI with
+  `pnpm --filter @rd/bff onboarding-config:show` and
+  `pnpm --filter @rd/bff onboarding-config:publish <file.json>` (which validates,
+  retires the previous published version without deleting it, publishes the new
+  version, and writes an `onboarding.config.published` entry to `audit_log`).
 - **Audit and metrics.** Actions `onboarding.*` have no actor and carry
   `applicationId`, `kind`, `section` or `type` only (never mobile, PAN, email or
   codes). `bff_onboarding_events_total{event}` counts them next to the standard
@@ -460,23 +534,27 @@ the worker needs token reads. Continue using a separate migrator owner.
 
 New config keys (schema, example and deployment inventory share the parity test):
 
-| Key                  | Default | Bound / purpose                                                              |
-| -------------------- | ------- | ---------------------------------------------------------------------------- |
-| CAPTCHA_TTL_SECONDS  | 300     | Maximum 600; security question lifetime                                      |
-| OTP_TTL_SECONDS      | 300     | Maximum 300; challenge lifetime                                              |
-| OTP_ATTEMPTS         | 3       | Maximum 10; tries per OTP (P3a.1)                                            |
-| OTP_RESEND_SECONDS   | 30      | Positive; resend cooldown                                                    |
-| OTP_FLOW_MAX_SENDS   | 3       | Sends per flow (login 2FA session or recovery binding); 1–10                 |
-| OTP_FLOW_MAX_WRONG   | 6       | Wrong entries across one flow; 1–30                                          |
-| OTP_FLOW_TTL_SECONDS | 900     | Flow state lifetime in Redis                                                 |
-| RECOVERY_TTL_SECONDS | 300     | Maximum 600; reset capability lifetime                                       |
-| EMAIL_TRANSPORT      | fake    | `fake` or `smtp`. Production mode requires SMTP unless test auth is enabled. |
-| SMTP_HOST            | unset   | Required with SMTP. The dev example uses `127.0.0.1`.                        |
-| SMTP_PORT            | 587     | SMTP server port. The dev example uses 1025.                                 |
-| SMTP_SECURE          | false   | `true` for implicit TLS. With `false`, use STARTTLS when offered.            |
-| SMTP_USER            | unset   | Optional SMTP username. Set along with `SMTP_PASSWORD`.                      |
-| SMTP_PASSWORD        | unset   | Optional SMTP password. Set along with `SMTP_USER`.                          |
-| EMAIL_FROM           | unset   | Required sender with SMTP. Local stacks use `no-reply@v2.localhost`.         |
+| Key                      | Default | Bound / purpose                                                                                            |
+| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------- |
+| CAPTCHA_TTL_SECONDS      | 300     | Maximum 600; security question lifetime                                                                    |
+| OTP_TTL_SECONDS          | 300     | Maximum 300; challenge lifetime                                                                            |
+| OTP_ATTEMPTS             | 3       | Maximum 10; tries per OTP (P3a.1)                                                                          |
+| OTP_RESEND_SECONDS       | 30      | Positive; resend cooldown                                                                                  |
+| OTP_FLOW_MAX_SENDS       | 3       | Sends per flow (login 2FA session or recovery binding); 1–10                                               |
+| OTP_FLOW_MAX_WRONG       | 6       | Wrong entries across one flow; 1–30                                                                        |
+| OTP_FLOW_TTL_SECONDS     | 900     | Flow state lifetime in Redis                                                                               |
+| RECOVERY_TTL_SECONDS     | 300     | Maximum 600; reset capability lifetime                                                                     |
+| SMS_TRANSPORT            | fake    | `fake` (local/test only) or `gateway`. `DEPLOY_ENV=production` rejects `fake`.                             |
+| PUSH_TRANSPORT           | fake    | `fake` (local/test only) or `fcm`. `DEPLOY_ENV=production` rejects `fake`.                                 |
+| FCM_PROJECT_ID           | unset   | Required when `PUSH_TRANSPORT=fcm`; Firebase project ID for FCM HTTP v1.                                   |
+| FCM_SERVICE_ACCOUNT_FILE | unset   | Required when `PUSH_TRANSPORT=fcm`; path to readable service-account JSON (`client_email`, `private_key`). |
+| EMAIL_TRANSPORT          | fake    | `fake` or `smtp`. `DEPLOY_ENV=production` and production mode require SMTP (unless test auth).             |
+| SMTP_HOST                | unset   | Required with SMTP. The dev example uses `127.0.0.1`.                                                      |
+| SMTP_PORT                | 587     | SMTP server port. The dev example uses 1025.                                                               |
+| SMTP_SECURE              | false   | `true` for implicit TLS. With `false`, use STARTTLS when offered.                                          |
+| SMTP_USER                | unset   | Optional SMTP username. Set along with `SMTP_PASSWORD`.                                                    |
+| SMTP_PASSWORD            | unset   | Optional SMTP password. Set along with `SMTP_USER`.                                                        |
+| EMAIL_FROM               | unset   | Required sender with SMTP. Local stacks use `no-reply@v2.localhost`.                                       |
 
 All new writes require the existing Origin/header CSRF pair. Responses are
 no-store. Regenerate using `pnpm api:generate`; `pnpm api:check` checks OpenAPI,
@@ -654,3 +732,24 @@ To trace a single request across BFF, admin-api and Core simulator logs:
 ```sh
 grep "<requestId>" /var/log/rudra/bff/bff-*.log /var/log/rudra/admin-api/admin-api.log /var/log/rudra/core-sim/core-sim.log
 ```
+
+## App surface (`/app`)
+
+The Android agent app signs in under `/app/auth/v1` using password, captcha and one-time SMS proof. It then binds a P-256 device key and sets or verifies a six-digit app PIN. A full sign-in on the same installation resets the app PIN. The web PIN is independent. The app can register a separate P-256 key for biometric unlock.
+
+App sessions use `Authorization: Bearer app_…`. Access tokens have a ten-minute Redis TTL. The BFF also checks the active device, refresh family and credential generation on each guarded request. Refresh is device-signed and rotates the token. Replayed refresh tokens revoke the family. A new device binding revokes the previous device and its families. App requests have no cookie or CSRF requirement.
+
+Dashboard, wallet, reports, transactions, profile and push-token routes share the portal handlers under `/app/{domain}/v1`. They retain the existing route suffixes, including repeated segments such as `/app/wallet/v1/wallet` and `/app/dashboard/v1/dashboard/summary`. Recharge and BBPS share the portal handlers under `/app/recharge/v1` and `/app/bbps/v1`. Credit, settlement, network and UPI share the portal handlers under `/app/credit/v1`, `/app/settlement/v1`, `/app/network/v1` and `/app/upi/v1`. WP15 will address the portal path layout. These app operations use the `appBearer` OpenAPI security scheme. They skip web PIN setup and enforce password and TPIN setup wherever the shared handler requires account setup.
+
+Recharge, BBPS and settlement payments use `POST /app/transactions/v1/transactions`. Settlement account deletion, network transfers, credit request creation and UPI collection creation also require a valid TPIN on the app surface, including retries with the same `Idempotency-Key`. Credit slips use a raw PNG, JPEG or PDF request body. `GET /app/auth/v1/session` returns service entitlements and the expiry of any active money cooldown.
+
+DMT, CMS, PG and AePS share the portal handlers under `/app/dmt/v1`, `/app/cms/v1`, `/app/pg/v1` and `/app/aeps/v1`. Submit DMT and AePS transactions through `POST /app/transactions/v1/transactions`. The app uses the same TPIN checks as the portal for these transactions, CMS payments, PG hosted sessions and PG beneficiary status changes.
+
+Open the PG hosted page using the `redirectUrl` from `POST /app/pg/v1/sessions`. The configured PG return URL, whose default path is `/pg/return`, is a portal page that expects a browser session. The app can intercept that navigation and fetch status with `GET /app/pg/v1/payments/{id}` using the ID returned when the session was created. Bill-collect and insurance remain portal services.
+
+The following portal endpoints stay on `/v1`:
+
+- `GET /v1/transactions/events` streams events and revalidates the portal cookie session throughout the connection.
+- `GET /v1/me/sessions` and `POST /v1/me/sessions/revoke` manage portal sessions. `POST /v1/logout` clears the portal session cookie. Other web sign-in and factor flows that issue or rotate cookies also stay under `/v1`. The app manages its device session through `/app/auth/v1`.
+
+The seeded `app_auth_settings` row defaults to SMS OTP. Setting `sim_binding` to `required` enables verification by outbound device SMS. Configure `APP_SIM_BINDING_NUMBER` for this mode and `APP_SMS_INBOUND_SECRET` for live inbound delivery. The provider posts to `/partner/sms/v1/inbound` with `X-Signature` containing the hex HMAC-SHA256 of the raw JSON body. Local development can simulate inbound delivery at `/_sim/app/sms/inbound` when both runtime and deployment environments are outside production.

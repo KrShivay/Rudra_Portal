@@ -37,7 +37,10 @@ export const newest = (...items: (Collection | undefined)[]) =>
     );
 
 export function parseRupees(input: string) {
-  return /^[1-9]\d{0,6}$/.test(input) ? Number(input) * 100 : undefined;
+  if (!/^\d+(\.\d{1,2})?$/.test(input)) return undefined;
+  const [whole, fraction = ""] = input.split(".");
+  const amount = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : undefined;
 }
 
 export const validMobile = (mobile: string) => /^[6-9]\d{9}$/.test(mobile);

@@ -7,9 +7,16 @@ import {
   applicationStatus,
   correctionsFromReview,
   flow,
+  hostedAttemptView,
+  hostedReturnUrl,
   hostedUrl,
+  validateHostedReturnUrl,
 } from "../src/modules/onboarding/flow.js";
+import { defaultHostedProviders } from "../src/platform/hosted-providers.js";
 import { scopedClientRef } from "../src/modules/onboarding/core.js";
+import { maxDobIsoKolkata, sectionBody } from "../src/modules/onboarding/schemas.js";
+import { validateSectionWithConfig } from "../src/modules/onboarding/config-validation.js";
+import { defaultOnboardingConfig } from "../src/modules/onboarding/default-config.js";
 import { testConfig } from "./helpers.js";
 
 const fresh = (agentType: "agent" | "distributor" = "agent"): OnboardingApplication =>
@@ -21,7 +28,7 @@ const fresh = (agentType: "agent" | "distributor" = "agent"): OnboardingApplicat
     locale: "en",
   }).app as OnboardingApplication;
 
-describe("hosted redirect allowlist", () => {
+describe("hosted redirect allowlist, return URLs and flag precedence", () => {
   const base = testConfig();
   const allow = (value: string, overrides: Partial<typeof base> = {}) =>
     hostedUrl({ ...base, ...overrides }, value);
@@ -33,16 +40,92 @@ describe("hosted redirect allowlist", () => {
     expect(() => allow("not a url")).toThrow();
   });
   it("limits to the configured exact origins", () => {
-    const config = { ONBOARDING_REDIRECT_ORIGINS: ["https://wallet.partner.example"] };
+    const config = {
+      HOSTED_PROVIDERS: {
+        ...base.HOSTED_PROVIDERS,
+        aadhaarWallet: {
+          ...base.HOSTED_PROVIDERS.aadhaarWallet,
+          allowedOrigins: ["https://wallet.partner.example"],
+        },
+      },
+    };
     expect(allow("https://wallet.partner.example/s", config)).toBeTruthy();
     expect(() => allow("https://onboarding.example/s", config)).toThrow();
     expect(() => allow("https://wallet.partner.example.evil.example/s", config)).toThrow();
     expect(() => allow("https://wallet.partner.example:8443/s", config)).toThrow();
   });
-  it("is HTTPS-only in production with an empty list", () => {
-    const config = { DEPLOY_ENV: "production" as const, ONBOARDING_REDIRECT_ORIGINS: [] };
-    expect(allow("https://hosted.partner.example/s", config)).toBeTruthy();
-    expect(() => allow("http://hosted.partner.example/s", config)).toThrow();
+  it("denies all origins when allowedOrigins is empty, even in production", () => {
+    const config = {
+      DEPLOY_ENV: "production" as const,
+      HOSTED_PROVIDERS: defaultHostedProviders("production"),
+    };
+    expect(() => allow("https://hosted.partner.example/s", config)).toThrow(
+      /origin is unavailable/,
+    );
+    expect(() => allow("http://hosted.partner.example/s", config)).toThrow(/origin is unavailable/);
+  });
+  it("builds BFF-controlled returnUrls and rejects foreign origins or mismatched paths", () => {
+    const prod = {
+      ...base,
+      DEPLOY_ENV: "production" as const,
+      PORTAL_ORIGIN: "https://portal.example.test",
+      HOSTED_PROVIDERS: defaultHostedProviders("production"),
+    };
+    expect(hostedReturnUrl(prod, "aadhaarWallet")).toBe(
+      "https://portal.example.test/onboarding/return/wallet",
+    );
+    expect(hostedReturnUrl(prod, "esign")).toBe(
+      "https://portal.example.test/onboarding/return/esign",
+    );
+    expect(() =>
+      validateHostedReturnUrl(
+        prod,
+        "aadhaarWallet",
+        "https://evil.example/onboarding/return/wallet",
+      ),
+    ).toThrow(/return origin/i);
+    expect(() =>
+      validateHostedReturnUrl(prod, "aadhaarWallet", "https://portal.example.test/other"),
+    ).toThrow(/return origin/i);
+    expect(() =>
+      validateHostedReturnUrl(
+        prod,
+        "aadhaarWallet",
+        "http://portal.example.test/onboarding/return/wallet",
+      ),
+    ).toThrow(/return origin/i);
+    expect(() =>
+      validateHostedReturnUrl(
+        prod,
+        "aadhaarWallet",
+        "https://portal.example.test/onboarding/return/wallet#frag",
+      ),
+    ).toThrow(/return origin/i);
+  });
+  it("computes openInBrowser as Core flag OR registry flag and forwards allowedOrigins", () => {
+    const attempt = {
+      attemptId: randomUUID(),
+      redirectUrl: "https://onboarding.example/_sim/onboarding/hosted/wallet/1",
+    };
+    expect(hostedAttemptView(base, "aadhaarWallet", attempt)).toMatchObject({
+      openInBrowser: false,
+      allowedOrigins: ["https://onboarding.example"],
+      returnUrl: "https://portal.example.test/onboarding/return/wallet",
+    });
+    expect(
+      hostedAttemptView(base, "aadhaarWallet", { ...attempt, openInBrowser: true }).openInBrowser,
+    ).toBe(true);
+    const registryBrowser = {
+      ...base,
+      HOSTED_PROVIDERS: {
+        ...base.HOSTED_PROVIDERS,
+        aadhaarWallet: { ...base.HOSTED_PROVIDERS.aadhaarWallet, openInBrowser: true },
+      },
+    };
+    expect(
+      hostedAttemptView(registryBrowser, "aadhaarWallet", { ...attempt, openInBrowser: false })
+        .openInBrowser,
+    ).toBe(true);
   });
 });
 
@@ -266,5 +349,46 @@ describe("client references", () => {
     expect(one).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-a[0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(scopedClientRef("app-1", key.toUpperCase())).toBe(one);
     expect(scopedClientRef("app-2", key)).not.toBe(one);
+  });
+});
+
+describe("personal section validation (OB-07, OB-08)", () => {
+  it("computes the 18+ cutoff in Asia/Kolkata including leap-day clamping", () => {
+    // 2026-12-03T18:35:00Z is 2026-12-04 00:05 IST
+    expect(maxDobIsoKolkata(new Date("2026-12-03T18:35:00Z"))).toBe("2008-12-04");
+    // 2026-12-03T18:25:00Z is 2026-12-03 23:55 IST
+    expect(maxDobIsoKolkata(new Date("2026-12-03T18:25:00Z"))).toBe("2008-12-03");
+    // Leap day 2024-02-29 minus 18 years clamps to 2006-02-28
+    expect(maxDobIsoKolkata(new Date("2024-02-29T10:00:00Z"))).toBe("2006-02-28");
+  });
+
+  it("rejects under-18 DOB and missing education with defaultOnboardingConfig", () => {
+    const valid = {
+      name: "Sample Agent",
+      dob: maxDobIsoKolkata(),
+      email: "agent@example.test",
+      education: "Graduate",
+    };
+    expect(() =>
+      validateSectionWithConfig("personal", valid, defaultOnboardingConfig),
+    ).not.toThrow();
+    expect(sectionBody.safeParse({ expectedVersion: 1, data: valid }).success).toBe(true);
+
+    const under18 = { ...valid, dob: "2020-01-01" };
+    expect(() => validateSectionWithConfig("personal", under18, defaultOnboardingConfig)).toThrow(
+      /The request does not match the expected schema/,
+    );
+    try {
+      validateSectionWithConfig("personal", under18, defaultOnboardingConfig);
+    } catch (err) {
+      expect((err as { extras?: { fieldErrors?: unknown } }).extras?.fieldErrors).toEqual({
+        "data.dob": { key: "FIELD_MIN_AGE", params: { min: 18 } },
+      });
+    }
+
+    const noEducation = { name: "Sample Agent", dob: "1990-01-01", email: "agent@example.test" };
+    expect(() =>
+      validateSectionWithConfig("personal", noEducation, defaultOnboardingConfig),
+    ).toThrow(/The request does not match the expected schema/);
   });
 });

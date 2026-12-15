@@ -1,0 +1,92 @@
+local.file_match "rudra_logs" {
+  path_targets = [
+    { "__path__" = "/var/log/rudra/*.log" },
+  ]
+  sync_period = "5s"
+}
+
+loki.source.file "rudra" {
+  targets       = local.file_match.rudra_logs.targets
+  forward_to    = [loki.process.pino.receiver]
+  tail_from_end = false
+}
+
+loki.process "pino" {
+  // Defence-in-depth redaction before shipping: scrub sensitive JSON fields even if an app logs them.
+  // In Alloy stage.replace, the single capture group is what gets replaced.
+  // pin/pan match whole keys only, so spanId, company or mapping are kept.
+  stage.replace {
+    expression = "(?i)\"(?:[a-z0-9_]*(?:authorization|cookie|token|password|tpin|otp|aadhaar|pidData)[a-z0-9_]*|(?:new_?|old_?|current_?)?pin|pan(?:_?number)?)\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|-?[0-9]+(?:\\.[0-9]+)?|true|false|null)"
+    replace    = "\"[REDACTED]\""
+  }
+
+  // Extract low-cardinality service name from launchd log filename (<prefix>.<service>[.<port>].<out|err>.log).
+  stage.regex {
+    source     = "filename"
+    expression = "^.*/(?:local\\.v2\\.)?(?P<service>[a-zA-Z0-9_-]+?)(?:\\.[0-9]+)?(?:\\.out|\\.err)?\\.log$"
+  }
+
+  stage.json {
+    expressions = {
+      level     = "level",
+      env       = "env",
+      reqId     = "reqId",
+      requestId = "requestId",
+      traceId   = "traceId",
+      trace_id  = "trace_id",
+      code      = "code",
+      reason    = "reason",
+      agentId   = "agentId",
+      route     = "route",
+      time      = "time",
+    }
+  }
+
+  // Normalize pino numeric levels (10..60) to readable level names.
+  stage.template {
+    source   = "level"
+    template = "{{ if eq .Value \"10\" }}trace{{ else if eq .Value \"20\" }}debug{{ else if eq .Value \"30\" }}info{{ else if eq .Value \"40\" }}warn{{ else if eq .Value \"50\" }}error{{ else if eq .Value \"60\" }}fatal{{ else }}{{ .Value }}{{ end }}"
+  }
+
+  // Only low-cardinality labels are indexed.
+  stage.labels {
+    values = {
+      service = "",
+      level   = "",
+      env     = "",
+    }
+  }
+
+  // Drop filename label to avoid per-file stream cardinality.
+  stage.label_drop {
+    values = ["filename"]
+  }
+
+  // High-cardinality correlation fields stay as structured metadata, never labels.
+  stage.structured_metadata {
+    values = {
+      reqId     = "",
+      requestId = "",
+      traceId   = "",
+      trace_id  = "",
+      code      = "",
+      reason    = "",
+      agentId   = "",
+      route     = "",
+    }
+  }
+
+  stage.timestamp {
+    source            = "time"
+    format            = "UnixMs"
+    action_on_failure = "skip"
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

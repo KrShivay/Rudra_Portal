@@ -1,4 +1,5 @@
-import { onboardingHostedOrigin, type OnboardingApplication } from "./contract/onboarding.js";
+import type { PgTransferResponse } from "./contract/pg-transfers.js";
+import type { OnboardingApplication } from "./contract/onboarding.js";
 import type { OnboardingOperationId } from "./contract/onboarding-operations.js";
 import { SpanKind } from "@opentelemetry/api";
 import { readFileSync } from "node:fs";
@@ -18,6 +19,24 @@ import { coreHeaders, coreProblemSchema, serviceCodeSchema } from "./contract/sc
 import type { CoreKey, CoreMetrics, CoreOutcome } from "./metrics.js";
 import { createBreaker } from "./resilience/breaker.js";
 import { createBulkhead } from "./resilience/bulkhead.js";
+
+const isoOffsetDatetimePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?[+-]\d{2}:\d{2}$/;
+
+// Java serializers may emit explicit offsets (+00:00, +05:30) despite the Z contract rule.
+function normalizeCoreTimestamps(value: unknown): unknown {
+  if (typeof value === "string") {
+    if (!isoOffsetDatetimePattern.test(value)) return value;
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? value : new Date(ms).toISOString();
+  }
+  if (Array.isArray(value)) return value.map(normalizeCoreTimestamps);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = normalizeCoreTimestamps(v);
+    return out;
+  }
+  return value;
+}
 
 export function createHttpCoreClient(
   config: Config,
@@ -141,13 +160,16 @@ export function createHttpCoreClient(
           if (signal.aborted) throw error;
           throw new CoreOutcomeUnknownError("invalid_response");
         }
+        // A report table contains display strings, even when a cell resembles a timestamp.
+        const normalized =
+          id === "getPgReport" && response.ok ? data : normalizeCoreTimestamps(data);
         if (response.status >= 200 && response.status < 300) {
           const schema = operation.responses[response.status];
-          const result = schema?.safeParse(data);
+          const result = schema?.safeParse(normalized);
           if (!result?.success) throw new CoreOutcomeUnknownError("invalid_response");
           return { value: result.data, status: response.status };
         }
-        const problem = coreProblemSchema.safeParse(data);
+        const problem = coreProblemSchema.safeParse(normalized);
         if (!problem.success || response.status < 400 || response.status >= 600)
           throw new CoreOutcomeUnknownError("invalid_response");
         const retryHeader = response.headers.get("retry-after");
@@ -155,12 +177,20 @@ export function createHttpCoreClient(
           retryHeader && /^\d+$/.test(retryHeader.trim()) ? Number(retryHeader) : undefined;
         if (response.status === 503) throw new CoreUnavailableError("upstream_503", retryAfter);
         if (
-          id === "findTransaction" &&
           response.status === 404 &&
-          problem.data.code === "TRANSACTION_NOT_FOUND"
+          ((id === "findTransaction" && problem.data.code === "TRANSACTION_NOT_FOUND") ||
+            (id === "findNetworkTransfer" && problem.data.code === "NETWORK_TRANSFER_NOT_FOUND") ||
+            (id === "findCmsPayment" && problem.data.code === "CMS_PAYMENT_NOT_FOUND") ||
+            (id === "findLicPayment" && problem.data.code === "LIC_PAYMENT_NOT_FOUND") ||
+            (id === "findPgPayment" && problem.data.code === "PG_PAYMENT_NOT_FOUND"))
         )
           return { value: null, status: response.status };
-        throw new CoreProblemError(response.status, problem.data.code, retryAfter);
+        throw new CoreProblemError(
+          response.status,
+          problem.data.code,
+          retryAfter,
+          problem.data.availableAt,
+        );
       } catch (error) {
         if (context.signal?.aborted && signal.reason === context.signal.reason) {
           outcome = "caller_abort";
@@ -321,11 +351,16 @@ export function createHttpCoreClient(
     query?: object,
     body?: object,
   ) => (await call(id, "upi", context, params, query, body)).value as T;
-  const defaultOnboardingOrigins =
-    config.DEPLOY_ENV === "production" ? [] : [onboardingHostedOrigin];
-  const onboardingOrigins = config.ONBOARDING_REDIRECT_ORIGINS?.length
-    ? config.ONBOARDING_REDIRECT_ORIGINS
-    : defaultOnboardingOrigins;
+  const walletOrigins = config.HOSTED_PROVIDERS.aadhaarWallet.allowedOrigins;
+  const esignOrigins = config.HOSTED_PROVIDERS.esign.allowedOrigins;
+  const checkHostedOrigin = (url: string | undefined, allowedOrigins: readonly string[]) => {
+    if (!url) return;
+    const parsed = URL.parse(url);
+    if (!parsed || parsed.protocol !== "https:" || parsed.username || parsed.password)
+      throw new CoreOutcomeUnknownError("invalid_response");
+    if (allowedOrigins.length && !allowedOrigins.includes(parsed.origin))
+      throw new CoreOutcomeUnknownError("invalid_response");
+  };
   const onboardingCall = async <T>(
     id: OnboardingOperationId,
     context: CoreCallContext,
@@ -339,10 +374,10 @@ export function createHttpCoreClient(
       undefined,
       body,
     );
-    for (const url of [result.redirectUrl, result.wallet?.redirectUrl, result.esign?.redirectUrl]) {
-      if (url && onboardingOrigins.length && !onboardingOrigins.includes(new URL(url).origin))
-        throw new CoreOutcomeUnknownError("invalid_response");
-    }
+    if (id === "getOnboardingWallet") checkHostedOrigin(result.redirectUrl, walletOrigins);
+    else if (id === "getOnboardingEsign") checkHostedOrigin(result.redirectUrl, esignOrigins);
+    checkHostedOrigin(result.wallet?.redirectUrl, walletOrigins);
+    checkHostedOrigin(result.esign?.redirectUrl, esignOrigins);
     return result as T;
   };
   return {
@@ -409,6 +444,7 @@ export function createHttpCoreClient(
       kycCall("correctKycProfile", context, { reviewId }, undefined, body),
     listKycReviewReasons: (context) => kycCall("listKycReviewReasons", context, {}),
     getAgentKyc: (agentId, context) => kycCall("getAgentKyc", context, { agentId }),
+    lookupAgent: (body, context) => kycCall("lookupAgent", context, {}, undefined, body),
     startAgentKycOtp: (agentId, body, context) =>
       kycCall("startAgentKycOtp", context, { agentId }, undefined, body),
     resendAgentKycOtp: (agentId, body, context) =>
@@ -450,6 +486,8 @@ export function createHttpCoreClient(
       networkCall("listNetworkTransfers", context, { agentId }, query),
     getNetworkTransfer: (agentId, id, context) =>
       networkCall("getNetworkTransfer", context, { agentId, id }),
+    findNetworkTransfer: (agentId, clientRef, context) =>
+      networkCall("findNetworkTransfer", context, { agentId, clientRef }),
     getNetworkConsent: (agentId, context) => networkCall("getNetworkConsent", context, { agentId }),
     setNetworkConsent: (agentId, body, context) =>
       networkCall("setNetworkConsent", context, { agentId }, undefined, body),
@@ -461,6 +499,8 @@ export function createHttpCoreClient(
     listCmsPayments: (agentId, query, context) =>
       cmsCall("listCmsPayments", context, { agentId }, query),
     getCmsPayment: (agentId, id, context) => cmsCall("getCmsPayment", context, { agentId, id }),
+    findCmsPayment: (agentId, clientRef, context) =>
+      cmsCall("findCmsPayment", context, { agentId, clientRef }),
     async payCms(agentId, body, context) {
       const { value, status } = await call("payCms", "cms", context, { agentId }, undefined, body);
       return {
@@ -470,6 +510,12 @@ export function createHttpCoreClient(
     },
     listInsuranceRenewals: (agentId, body, context) =>
       insuranceCall("listInsuranceRenewals", context, { agentId }, undefined, body),
+    listInsurancePartners: async (context) =>
+      (await call("listInsurancePartners", "insurance", context)).value as Awaited<
+        ReturnType<CoreClient["listInsurancePartners"]>
+      >,
+    getInsuranceRenewalRedirect: (agentId, id, context) =>
+      insuranceCall("getInsuranceRenewalRedirect", context, { agentId, id }),
     fetchLicPolicy: (agentId, body, context) =>
       insuranceCall("fetchLicPolicy", context, { agentId }, undefined, body),
     quoteLicPremium: (agentId, body, context) =>
@@ -478,6 +524,8 @@ export function createHttpCoreClient(
       insuranceCall("listLicPayments", context, { agentId }, query),
     getLicPayment: (agentId, id, context) =>
       insuranceCall("getLicPayment", context, { agentId, id }),
+    findLicPayment: (agentId, clientRef, context) =>
+      insuranceCall("findLicPayment", context, { agentId, clientRef }),
     async payLicPremium(agentId, body, context) {
       const { value, status } = await call(
         "payLicPremium",
@@ -491,6 +539,10 @@ export function createHttpCoreClient(
         payment: value as Awaited<ReturnType<CoreClient["payLicPremium"]>>["payment"],
         replayed: status === 200,
       };
+    },
+    async pgTransfer(operation, context, params, query, body) {
+      const { value, status } = await call(operation, "pg", context, params, query, body);
+      return { value: value as PgTransferResponse<typeof operation>, replayed: status === 200 };
     },
     getPgConfig: (agentId, context) => pgCall("getPgConfig", context, { agentId }),
     lookupPgBin: (agentId, body, context) =>
@@ -513,6 +565,8 @@ export function createHttpCoreClient(
     listPgPayments: (agentId, query, context) =>
       pgCall("listPgPayments", context, { agentId }, query),
     getPgPayment: (agentId, id, context) => pgCall("getPgPayment", context, { agentId, id }),
+    findPgPayment: (agentId, clientRef, context) =>
+      pgCall("findPgPayment", context, { agentId, clientRef }),
     listPgAccounts: (agentId, context) => pgCall("listPgAccounts", context, { agentId }),
     addPgAccount: (agentId, body, context) =>
       pgCall("addPgAccount", context, { agentId }, undefined, body),
@@ -520,6 +574,91 @@ export function createHttpCoreClient(
       pgCall("verifyPgAccount", context, { agentId, id }, undefined, body),
     setPgAccountStatus: (agentId, id, body, context) =>
       pgCall("setPgAccountStatus", context, { agentId, id }, undefined, body),
+    lookupPgIfsc: (agentId, body, context) =>
+      pgCall("lookupPgIfsc", context, { agentId }, undefined, body),
+    verifyPgBankAccount: (agentId, body, context) =>
+      pgCall("verifyPgBankAccount", context, { agentId }, undefined, body),
+    lookupPgCustomer: (agentId, body, context) =>
+      pgCall("lookupPgCustomer", context, { agentId }, undefined, body),
+    sendPgCustomerOtp: (agentId, customerId, body, context) =>
+      pgCall("sendPgCustomerOtp", context, { agentId, customerId }, undefined, body),
+    verifyPgCustomerOtp: (agentId, customerId, body, context) =>
+      pgCall("verifyPgCustomerOtp", context, { agentId, customerId }, undefined, body),
+    startPgCustomerKyc: (agentId, customerId, body, context) =>
+      pgCall("startPgCustomerKyc", context, { agentId, customerId }, undefined, body),
+    getPgCustomerKyc: (agentId, customerId, context) =>
+      pgCall("getPgCustomerKyc", context, { agentId, customerId }),
+    updatePgCustomerProfile: (agentId, customerId, body, context) =>
+      pgCall("updatePgCustomerProfile", context, { agentId, customerId }, undefined, body),
+    listPgCustomerAccounts: (agentId, customerId, context) =>
+      pgCall("listPgCustomerAccounts", context, { agentId, customerId }),
+    verifyPgCustomerBankAccount: (agentId, customerId, body, context) =>
+      pgCall("verifyPgCustomerBankAccount", context, { agentId, customerId }, undefined, body),
+    addPgCustomerAccount: (agentId, customerId, body, context) =>
+      pgCall("addPgCustomerAccount", context, { agentId, customerId }, undefined, body),
+    getPgWallet: (agentId, context) => pgCall("getPgWallet", context, { agentId }),
+    quotePgSettlement: (agentId, body, context) =>
+      pgCall("quotePgSettlement", context, { agentId }, undefined, body),
+    async createPgSettlement(agentId, body, context) {
+      const { status, value } = await call(
+        "createPgSettlement",
+        "pg",
+        context,
+        { agentId },
+        undefined,
+        body,
+      );
+      return {
+        settlement: value as Awaited<ReturnType<CoreClient["createPgSettlement"]>>["settlement"],
+        replayed: status === 200,
+      };
+    },
+    getPgStats: (agentId, query, context) => pgCall("getPgStats", context, { agentId }, query),
+    listPgReports: (agentId, context) => pgCall("listPgReports", context, { agentId }),
+    getPgReport: (agentId, reportId, query, context) =>
+      pgCall("getPgReport", context, { agentId, reportId }, query),
+    exportPgReport: (agentId, reportId, query, context) =>
+      pgCall("exportPgReport", context, { agentId, reportId }, query),
+    getDmtConfig: async (context) =>
+      (await call("getDmtConfig", "bc", context)).value as Awaited<
+        ReturnType<CoreClient["getDmtConfig"]>
+      >,
+    listDmtBanks: async (context) =>
+      (await call("listDmtBanks", "bc", context)).value as Awaited<
+        ReturnType<CoreClient["listDmtBanks"]>
+      >,
+    getDmtChunk: async (agentId, clientRef, chunkId, context) =>
+      (await call("getDmtChunk", "bc", context, { agentId, clientRef, chunkId })).value as Awaited<
+        ReturnType<CoreClient["getDmtChunk"]>
+      >,
+    getAepsLimits: async (context) =>
+      (await call("getAepsLimits", "aeps", context)).value as Awaited<
+        ReturnType<CoreClient["getAepsLimits"]>
+      >,
+    startAepsIntent: async (agentId, body, context) =>
+      (await call("startAepsIntent", "aeps", context, { agentId }, undefined, body))
+        .value as Awaited<ReturnType<CoreClient["startAepsIntent"]>>,
+    proveAepsIntent: async (agentId, intentId, body, context) =>
+      (await call("proveAepsIntent", "aeps", context, { agentId, intentId }, undefined, body))
+        .value as Awaited<ReturnType<CoreClient["proveAepsIntent"]>>,
+    getDynamicQrLimits: (agentId, context) => upiCall("getDynamicQrLimits", context, { agentId }),
+    async createDynamicQr(agentId, body, context) {
+      const { value, status } = await call(
+        "createDynamicQr",
+        "upi",
+        context,
+        { agentId },
+        undefined,
+        body,
+      );
+      return {
+        collection: value as Awaited<ReturnType<CoreClient["getDynamicQr"]>>,
+        replayed: status === 200,
+      };
+    },
+    getDynamicQr: (agentId, id, context) => upiCall("getDynamicQr", context, { agentId, id }),
+    listDynamicQr: (agentId, query, context) =>
+      upiCall("listDynamicQr", context, { agentId }, query),
     getUpiLimits: (agentId, context) => upiCall("getUpiLimits", context, { agentId }),
     quoteUpi: (agentId, body, context) =>
       upiCall("quoteUpi", context, { agentId }, undefined, body),
@@ -612,6 +751,15 @@ export function createHttpCoreClient(
       return (await call("listRechargePlans", "recharge", context, undefined, query))
         .value as Awaited<ReturnType<CoreClient["listRechargePlans"]>>;
     },
+    async listOttPlans(query, context) {
+      return (await call("listOttPlans", "recharge", context, undefined, query)).value as Awaited<
+        ReturnType<CoreClient["listOttPlans"]>
+      >;
+    },
+    async getDthCustomerInfo(body, context) {
+      return (await call("getDthCustomerInfo", "recharge", context, undefined, undefined, body))
+        .value as Awaited<ReturnType<CoreClient["getDthCustomerInfo"]>>;
+    },
     async listBbpsCategories(context) {
       return (await call("listBbpsCategories", "bbps", context)).value as Awaited<
         ReturnType<CoreClient["listBbpsCategories"]>
@@ -622,9 +770,35 @@ export function createHttpCoreClient(
         ReturnType<CoreClient["listBbpsBillers"]>
       >;
     },
+    async quoteBbpsPayment(body, context) {
+      return (await call("quoteBbpsPayment", "bbps", context, undefined, undefined, body))
+        .value as Awaited<ReturnType<CoreClient["quoteBbpsPayment"]>>;
+    },
     async fetchBbpsBill(body, context) {
       return (await call("fetchBbpsBill", "bbps", context, undefined, undefined, body))
         .value as Awaited<ReturnType<CoreClient["fetchBbpsBill"]>>;
+    },
+    async getBbpsConsent(agentId, context) {
+      return (await call("getBbpsConsent", "bbps", context, { agentId })).value as Awaited<
+        ReturnType<CoreClient["getBbpsConsent"]>
+      >;
+    },
+    async submitBbpsConsent(agentId, body, context) {
+      return (await call("submitBbpsConsent", "bbps", context, { agentId }, undefined, body))
+        .value as Awaited<ReturnType<CoreClient["submitBbpsConsent"]>>;
+    },
+    async listBbpsComplaintReasons(context) {
+      return (await call("listBbpsComplaintReasons", "bbps", context)).value as Awaited<
+        ReturnType<CoreClient["listBbpsComplaintReasons"]>
+      >;
+    },
+    async raiseBbpsComplaint(agentId, body, context) {
+      return (await call("raiseBbpsComplaint", "bbps", context, { agentId }, undefined, body))
+        .value as Awaited<ReturnType<CoreClient["raiseBbpsComplaint"]>>;
+    },
+    async listBbpsComplaints(agentId, query, context) {
+      return (await call("listBbpsComplaints", "bbps", context, { agentId }, query))
+        .value as Awaited<ReturnType<CoreClient["listBbpsComplaints"]>>;
     },
     async getDmtSender(mobile, context) {
       return (await call("getDmtSender", "bc", context, { mobile })).value as Awaited<
@@ -680,6 +854,38 @@ export function createHttpCoreClient(
     async addSettlementAccount(body, context) {
       return (await call("addSettlementAccount", "settlement", context, undefined, undefined, body))
         .value as Awaited<ReturnType<CoreClient["addSettlementAccount"]>>;
+    },
+    async checkSettlementAccount(body, context) {
+      return (
+        await call("checkSettlementAccount", "settlement", context, undefined, undefined, body)
+      ).value as Awaited<ReturnType<CoreClient["checkSettlementAccount"]>>;
+    },
+    async addManualSettlementAccount(body, context) {
+      return (
+        await call("addManualSettlementAccount", "settlement", context, undefined, undefined, body)
+      ).value as Awaited<ReturnType<CoreClient["addManualSettlementAccount"]>>;
+    },
+    async listSettlementBanks(context) {
+      return (await call("listSettlementBanks", "settlement", context)).value as Awaited<
+        ReturnType<CoreClient["listSettlementBanks"]>
+      >;
+    },
+    async listSettlementBankStates(bankId, context) {
+      return (await call("listSettlementBankStates", "settlement", context, { bankId }))
+        .value as Awaited<ReturnType<CoreClient["listSettlementBankStates"]>>;
+    },
+    async listSettlementBankDistricts(bankId, stateId, context) {
+      return (await call("listSettlementBankDistricts", "settlement", context, { bankId, stateId }))
+        .value as Awaited<ReturnType<CoreClient["listSettlementBankDistricts"]>>;
+    },
+    async listSettlementBankBranches(bankId, stateId, districtId, context) {
+      return (
+        await call("listSettlementBankBranches", "settlement", context, {
+          bankId,
+          stateId,
+          districtId,
+        })
+      ).value as Awaited<ReturnType<CoreClient["listSettlementBankBranches"]>>;
     },
     async deleteSettlementAccount(id, agentId, context) {
       await call("deleteSettlementAccount", "settlement", context, { id }, { agentId });
@@ -744,6 +950,9 @@ export function createHttpCoreClient(
         transaction: result.value as Awaited<ReturnType<CoreClient["getTransaction"]>>,
         replayed: result.status === 200,
       };
+    },
+    async updateCreditRequest(id, body, context) {
+      await call("updateCreditRequest", "credit", context, { id }, undefined, body);
     },
     async decideTransaction(id, body, context) {
       return (await call("decideTransaction", "credit", context, { id }, undefined, body))

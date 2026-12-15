@@ -3,14 +3,22 @@ import { IconButton, MenuItem, MenuList } from "@mui/material";
 import PersonOutline from "@mui/icons-material/PersonOutline";
 import BarChartOutlined from "@mui/icons-material/BarChartOutlined";
 import CloseOutlined from "@mui/icons-material/CloseOutlined";
-import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
 import StarBorderOutlined from "@mui/icons-material/StarBorderOutlined";
 import StarOutlined from "@mui/icons-material/StarOutlined";
 import { matchPath, NavLink } from "react-router-dom";
 import { orderServices, type ServiceUsage } from "@rd/platform";
-import { Box, Button, Dialog, ServiceIcon, Stack, ThemeModeSwitch, Typography } from "@rd/ui";
+import {
+  Box,
+  Button,
+  Dialog,
+  GridViewOutlined,
+  ServiceIcon,
+  Stack,
+  ThemeModeSwitch,
+  Typography,
+} from "@rd/ui";
 import {
   activeTint,
   downloadsPage,
@@ -101,8 +109,8 @@ export function MobileNavigation({
   }, [open, sheet]);
   const titleId = useId();
   const title = sheet === "services" ? "Services" : "Account";
-  const accountCurrent = ["/profile/*", "/statement", downloadsPage.path, "/subagents/*"].some(
-    (path) => matchPath(path, pathname),
+  const accountCurrent = ["/profile", "/statement", downloadsPage.path, "/subagents", "/kyc"].some(
+    (path) => matchPath({ path, end: false }, pathname),
   );
   const close = () => setState({ sheet, open: false });
 

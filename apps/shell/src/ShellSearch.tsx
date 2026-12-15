@@ -11,12 +11,14 @@ import {
 } from "@mui/material";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
 import { useGetTransactionQuery, type GetHomeApiResponse } from "@rd/api-client";
+import { serviceLabels } from "@rd/platform";
 import {
   Box,
   Button,
   CommandPalette,
   Dialog,
   Skeleton,
+  fieldWidth,
   formatInr,
   useCommandShortcut,
   type CommandItem,
@@ -30,13 +32,6 @@ const InvoiceDialog = lazy(async () => ({
 
 type Transaction = GetHomeApiResponse["recentTransactions"][number];
 type Invoice = Pick<Transaction, "id" | "service">;
-const serviceNames = {
-  recharge: "Recharge",
-  bbps: "Bill payments",
-  bc: "Money transfer",
-  settlement: "Settlement",
-  aeps: "AePS",
-} satisfies Record<Transaction["service"], string>;
 const fullId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function FindTransaction({
@@ -81,6 +76,7 @@ function FindTransaction({
           <TextField
             autoFocus
             fullWidth
+            sx={{ maxWidth: fieldWidth.search }}
             margin="dense"
             label="Transaction ID"
             value={draft}
@@ -164,7 +160,7 @@ export function ShellSearch({
     })),
     ...recent.slice(0, 5).map((transaction) => ({
       id: transaction.id,
-      label: `${serviceNames[transaction.service]} · ${formatInr(transaction.amount / 100)} · ${transaction.id}`,
+      label: `${serviceLabels[transaction.service]} · ${formatInr(transaction.amount / 100)} · ${transaction.id}`,
       group: "Recent transactions",
       onSelect: () => showInvoice(transaction),
     })),

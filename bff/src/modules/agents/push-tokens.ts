@@ -1,11 +1,10 @@
-import { and, eq, count, or, sql } from "drizzle-orm";
+import { and, eq, count, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Database } from "../../platform/db.js";
 import { agents, devices, pushTokens } from "../../platform/db-schema.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
 import type { createFactorService } from "../auth/factors.js";
 import type { AuditWriter } from "../auth/service.js";
 
@@ -50,16 +49,22 @@ export function createPushTokenRepository(database: Database) {
     },
     async tokens(agentId: string) {
       return database.db
-        .select({ token: pushTokens.token })
+        .select({ token: pushTokens.token, platform: pushTokens.platform })
         .from(pushTokens)
-        .where(eq(pushTokens.agentId, agentId));
+        .where(and(eq(pushTokens.agentId, agentId), isNull(pushTokens.revokedAt)));
+    },
+    async revoke(token: string) {
+      await database.db
+        .update(pushTokens)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(pushTokens.token, token), isNull(pushTokens.revokedAt)));
     },
   };
 }
 export async function registerPushTokenRoutes(
   app: FastifyInstance,
   factors: ReturnType<typeof createFactorService>,
-  repository: ReturnType<typeof createPushTokenRepository>,
+  repository: Pick<ReturnType<typeof createPushTokenRepository>, "upsert" | "remove">,
   audit: AuditWriter,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -85,7 +90,7 @@ export async function registerPushTokenRoutes(
       },
     },
     async (r) => {
-      const { session } = await factors.current(r.cookies[sessionCookie], true, true);
+      const { session } = await factors.currentFor(r, true, true);
       await repository.upsert(session.agentId, r.body);
       await audit({
         requestId: r.id,
@@ -106,7 +111,7 @@ export async function registerPushTokenRoutes(
       },
     },
     async (r) => {
-      const { session } = await factors.current(r.cookies[sessionCookie], true, true);
+      const { session } = await factors.currentFor(r, true, true);
       await repository.remove(session.agentId, r.body.deviceId);
       await audit({
         requestId: r.id,

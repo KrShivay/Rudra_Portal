@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   FetchLicPolicyApiArg,
   FetchLicPolicyApiResponse,
@@ -11,6 +12,12 @@ import type {
 
 const day = (offset = 0) =>
   new Date(Date.now() + 19_800_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const partners = [
+  { code: "zopper" as const, name: "Zopper", countdownSeconds: 5 },
+  { code: "insurancedekho" as const, name: "InsuranceDekho", countdownSeconds: 5 },
+  { code: "gibl" as const, name: "GIBL", countdownSeconds: 5 },
+];
+
 const renewals: ListInsuranceRenewalsApiResponse["items"] = [
   {
     id: "f0bb5929-6235-4188-8ace-b77e149cb641",
@@ -20,6 +27,8 @@ const renewals: ListInsuranceRenewalsApiResponse["items"] = [
     dueDate: day(7),
     amount: 125000,
     status: "due",
+    partner: "zopper",
+    vehicleNumber: "DL01AB1234",
   },
   {
     id: "f0bb5929-6235-4188-8ace-b77e149cb642",
@@ -29,6 +38,8 @@ const renewals: ListInsuranceRenewalsApiResponse["items"] = [
     dueDate: day(-3),
     amount: 260000,
     status: "overdue",
+    partner: "insurancedekho",
+    vehicleNumber: null,
   },
   {
     id: "f0bb5929-6235-4188-8ace-b77e149cb643",
@@ -38,6 +49,8 @@ const renewals: ListInsuranceRenewalsApiResponse["items"] = [
     dueDate: day(),
     amount: 184000,
     status: "renewed",
+    partner: "gibl",
+    vehicleNumber: null,
   },
 ];
 
@@ -97,6 +110,28 @@ export function insuranceHandlers(
         items,
         nextCursor: start + limit < filtered.length ? items.at(-1)!.id : null,
         updatedAt: new Date().toISOString(),
+      });
+    }),
+    http.get(url("/insurance/renewals/partners"), () => {
+      const blocked = guard();
+      if (blocked) return blocked;
+      return HttpResponse.json({ items: partners });
+    }),
+    http.post(url("/insurance/renewals/:id/redirect"), ({ params }) => {
+      const blocked = guard();
+      if (blocked) return blocked;
+      const item = renewals.find((r) => r.id === params.id);
+      if (!item) return problem(404, "RENEWAL_NOT_FOUND");
+      const partner = partners.find((p) => p.code === item.partner)!;
+      const target = new URL(`https://sandbox.${item.partner}.example.com/renew`);
+      target.searchParams.set("policy", item.policyNumber);
+      if (item.vehicleNumber) target.searchParams.set("vehicle", item.vehicleNumber);
+      return HttpResponse.json({
+        id: item.id,
+        partner: item.partner,
+        partnerName: partner.name,
+        vehicleNumber: item.vehicleNumber,
+        redirectUrl: target.toString(),
       });
     }),
     http.post(url("/insurance/lic/fetch"), async ({ request }) => {
@@ -178,6 +213,7 @@ export function insuranceHandlers(
         providerRef: status === "success" ? `LIC-${id}` : null,
         createdAt,
         completedAt: status === "pending" ? null : createdAt,
+        message: mockOutcomeMessage("insurance", status),
       };
       attempts.set(key, { fetchRef, expectedTotal, payment });
       return HttpResponse.json(payment, { status: 201 });
@@ -187,7 +223,12 @@ export function insuranceHandlers(
       if (blocked) return blocked;
       const payment =
         payments().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
-      return payment ? HttpResponse.json(payment) : problem(404, "LIC_PAYMENT_NOT_FOUND");
+      return payment
+        ? HttpResponse.json({
+            ...payment,
+            message: payment.message ?? mockOutcomeMessage("insurance", payment.status),
+          })
+        : problem(404, "LIC_PAYMENT_NOT_FOUND");
     }),
     http.get(url("/insurance/lic/payments"), ({ request }) => {
       const blocked = guard();

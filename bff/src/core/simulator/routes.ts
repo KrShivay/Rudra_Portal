@@ -1,9 +1,16 @@
+import { defaultDmtConfig, getDmtChunk, listDmtBanks } from "./bc.js";
+import { createDynamicQr, getDynamicQr, getDynamicQrLimits, listDynamicQr } from "./upi.js";
+import { isPgTransferOperation, runPgTransferOperation } from "./pg-transfer-routes.js";
+import { defaultPgTransferConfig } from "./pg-transfer-money.js";
+import { hostedPgTopUp } from "./pg-fund-transfers.js";
 import { isOnboardingOperation } from "../contract/onboarding-operations.js";
 import { registerOnboardingRoutes } from "./onboarding-routes.js";
+import { resetOnboardingHostedMode, setOnboardingHostedMode } from "./onboarding-checks.js";
 import { resetOnboarding } from "./onboarding-store.js";
 import * as reviews from "./kyc-review.js";
 import { kycCorrectionBodyLimit, type CorrectKycProfile } from "../contract/kyc.js";
 import type {
+  AgentLookupRequest,
   ClassifyKycReviewDocument,
   DecideKycReview,
   KycReviewsQuery,
@@ -29,6 +36,7 @@ import {
   quoteCmsPayment,
   payCms,
   getCmsPayment,
+  findCmsPayment,
   listCmsPayments,
 } from "./cms.js";
 import type {
@@ -39,10 +47,13 @@ import type {
 } from "../contract/insurance.js";
 import {
   listInsuranceRenewals,
+  listInsurancePartners,
+  getInsuranceRenewalRedirect,
   fetchLicPolicy,
   quoteLicPremium,
   payLicPremium,
   getLicPayment,
+  findLicPayment,
   listLicPayments,
 } from "./insurance.js";
 import {
@@ -57,6 +68,7 @@ import {
   createPgSession,
   getPgConfig,
   getPgPayment,
+  findPgPayment,
   hostedPgPayment,
   listPgAccounts,
   listPgPayments,
@@ -67,11 +79,24 @@ import {
 } from "./pg.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import {
+  getPgCustomerKyc,
+  hostedPgKyc,
+  lookupPgCustomer,
+  sendPgCustomerOtp,
+  startPgCustomerKyc,
+  updatePgCustomerProfile,
+  verifyPgCustomerOtp,
+} from "./pg-customers.js";
+import { createPgSettlement, getPgWallet, quotePgSettlement } from "./pg-wallet.js";
+import { exportPgReport, getPgReport, getPgStats, listPgReports } from "./pg-reports.js";
+import { lookupPgIfsc, verifyPgBankAccount } from "./pg.js";
 import { coreOperations, type CoreOperation, type CoreOperationId } from "../contract/paths.js";
 import {
   aepsAgentAuthResetSchema,
   dmtVerificationResetSchema,
   fixturesResetSchema,
+  onboardingHostedControlSchema,
   scenarioRuleSchema,
   settlementAccountControlSchema,
   simulatorControlPaths,
@@ -80,12 +105,17 @@ import {
   walletSeedSchema,
 } from "../contract/simulator-control.js";
 import type {
+  bbpsComplaintsQuerySchema,
+  bbpsRaiseComplaintRequestSchema,
   BbpsBillersQuery,
+  BbpsCoreQuoteRequest,
   BbpsFetchRequest,
   ChangesQuery,
   CommissionEarningsQuery,
   CreateTransaction,
   DecideTransaction,
+  dthCustomerInfoRequestSchema,
+  ottPlansQuerySchema,
   StatementQuery,
   rechargeOperatorsQuerySchema,
   rechargePlansQuerySchema,
@@ -122,7 +152,14 @@ import {
   listDeviceBookings,
   simulatorDeviceCatalogue,
 } from "./devices.js";
-import { aepsBanks, authenticateAepsAgent, getAepsAuthentication } from "./aeps.js";
+import {
+  aepsBanks,
+  defaultAepsConfig,
+  authenticateAepsAgent,
+  getAepsAuthentication,
+  proveAepsIntent,
+  startAepsIntent,
+} from "./aeps.js";
 import {
   getCommissionEarnings,
   getCommissionPlan,
@@ -181,16 +218,38 @@ import {
   quoteUpi,
   setUpiScenario,
 } from "./upi.js";
-import { bbpsCategories, fetchBbpsBill, listBbpsBillers } from "./bbps.js";
-import { lookupRecharge, rechargeCircles, rechargeOperators, rechargePlans } from "./recharge.js";
+import {
+  bbpsCategories,
+  fetchBbpsBill,
+  getBbpsConsent,
+  listBbpsBillers,
+  listBbpsComplaintReasons,
+  listBbpsComplaints,
+  quoteBbpsPayment,
+  raiseBbpsComplaint,
+  submitBbpsConsent,
+} from "./bbps.js";
+import {
+  dthCustomerInfo,
+  lookupRecharge,
+  ottPlans,
+  rechargeCircles,
+  rechargeOperators,
+  rechargePlans,
+} from "./recharge.js";
 import {
   addSettlementAccount,
+  addManualSettlementAccount,
+  checkSettlementAccount,
+  decideSettlementAccount,
   backdateSettlementAccounts,
   deleteSettlementAccount,
   listSettlementAccounts,
   quoteSettlement,
   resetSettlementAccounts,
 } from "./settlement.js";
+
+import { settlementDirectory } from "./settlement-directory.js";
 
 export function registerSimulatorRoutes(
   app: FastifyInstance,
@@ -201,12 +260,18 @@ export function registerSimulatorRoutes(
   const hostedOrigin = `http://${config.SIM_HOST === "::1" ? "[::1]" : config.SIM_HOST}:${config.SIM_PORT}`;
   app.route({
     method: ["GET", "POST"],
-    url: "/_sim/pg/hosted/:id",
-    schema: { params: pgIdSchema },
+    url: "/_sim/pg/:checkout/:id",
+    schema: { params: pgIdSchema.extend({ checkout: z.enum(["hosted", "top-up"]) }) },
     async handler(request, reply) {
-      const { id } = pgIdSchema.parse(request.params);
+      const { id, checkout } = pgIdSchema
+        .extend({ checkout: z.enum(["hosted", "top-up"]) })
+        .parse(request.params);
       const confirm = request.method === "POST";
-      const payment = await hostedPgPayment(store.sql, id, confirm);
+      const payment = await (checkout === "top-up" ? hostedPgTopUp : hostedPgPayment)(
+        store.sql,
+        id,
+        confirm,
+      );
       reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
       if (confirm) return reply.redirect(payment.returnUrl, 303);
       // Chrome applies form-action to the 303 back to the portal, so allow the return origin.
@@ -221,7 +286,27 @@ export function registerSimulatorRoutes(
 <form method="post" enctype="text/plain"><button>Confirm test payment</button></form></main></html>`);
     },
   });
-  registerOnboardingRoutes(app, store.sql);
+  app.route({
+    method: ["GET", "POST"],
+    url: "/_sim/pg/digilocker/:id",
+    schema: { params: pgIdSchema },
+    async handler(request, reply) {
+      const { id } = pgIdSchema.parse(request.params);
+      const confirm = request.method === "POST";
+      const returnUrl = await hostedPgKyc(store.sql, id, confirm);
+      reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
+      if (confirm) return reply.redirect(returnUrl, 303);
+      reply.header(
+        "Content-Security-Policy",
+        `default-src 'none'; form-action 'self' ${new URL(returnUrl).origin}; frame-ancestors 'none'`,
+      );
+      return reply.type("text/html; charset=utf-8").send(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Simulated DigiLocker</title>
+<main><h1>Simulated DigiLocker</h1>
+<form method="post" enctype="text/plain"><button>Complete test KYC</button></form></main></html>`);
+    },
+  });
+  registerOnboardingRoutes(app, store.sql, config.SIM_ONBOARDING_HOSTED_ORIGIN);
   for (const [key, op] of Object.entries(coreOperations) as [CoreOperationId, CoreOperation][]) {
     if (isOnboardingOperation(key)) continue;
     app.route({
@@ -235,7 +320,18 @@ export function registerSimulatorRoutes(
         response: op.responses,
       },
       async handler(request, reply) {
-        const params = request.params as Record<string, string>;
+        const params = (request.params as Record<string, string> | undefined) ?? {};
+        if (op.path.startsWith("/v1/agents/:agentId/pg/"))
+          reply.header("Cache-Control", "no-store");
+        if (isPgTransferOperation(key))
+          return runPgTransferOperation(
+            store.sql,
+            key,
+            request,
+            reply,
+            config.SIM_PG_TRANSFER_CONFIG ?? defaultPgTransferConfig,
+            hostedOrigin,
+          );
         switch (key) {
           case "listKycReviewChanges":
             reply.header("Cache-Control", "no-store");
@@ -286,6 +382,9 @@ export function registerSimulatorRoutes(
             return reviews.reviewReasons;
           case "getAgentKyc":
             return getAgentKyc(store.sql, params.agentId!);
+          case "lookupAgent":
+            reply.header("Cache-Control", "no-store");
+            return reviews.lookupAgent(store.sql, request.body as AgentLookupRequest);
           case "getAgentKycRecord":
             return getAgentKycRecord(store.sql, params.agentId!);
           case "getAgentKycDocument":
@@ -361,6 +460,8 @@ export function registerSimulatorRoutes(
             );
           case "getNetworkTransfer":
             return network.getNetworkTransfer(store.sql, params.agentId!, params.id!);
+          case "findNetworkTransfer":
+            return network.findNetworkTransfer(store.sql, params.agentId!, params.clientRef!);
           case "getNetworkConsent":
             return network.getNetworkConsent(store.sql, params.agentId!);
           case "setNetworkConsent":
@@ -390,8 +491,14 @@ export function registerSimulatorRoutes(
             return listCmsPayments(store.sql, params.agentId!, request.query as CmsHistoryQuery);
           case "getCmsPayment":
             return getCmsPayment(store.sql, params.agentId!, params.id!);
+          case "findCmsPayment":
+            return findCmsPayment(store.sql, params.agentId!, params.clientRef!);
           case "listInsuranceRenewals":
             return listInsuranceRenewals(params.agentId!, request.body as InsuranceRenewalQuery);
+          case "listInsurancePartners":
+            return listInsurancePartners();
+          case "getInsuranceRenewalRedirect":
+            return getInsuranceRenewalRedirect(params.agentId!, params.id!);
           case "fetchLicPolicy":
             return fetchLicPolicy(store.sql, params.agentId!, request.body as LicFetchRequest);
           case "quoteLicPremium":
@@ -415,12 +522,14 @@ export function registerSimulatorRoutes(
             return listLicPayments(store.sql, params.agentId!, request.query as LicHistoryQuery);
           case "getLicPayment":
             return getLicPayment(store.sql, params.agentId!, params.id!);
+          case "findLicPayment":
+            return findLicPayment(store.sql, params.agentId!, params.clientRef!);
           case "getPgConfig":
-            return getPgConfig();
+            return getPgConfig(config.SIM_PG_CONFIG);
           case "lookupPgBin":
             return lookupPgBin((request.body as { bin: string }).bin);
           case "quotePg":
-            return quotePg(request.body as PgQuoteRequest);
+            return quotePg(request.body as PgQuoteRequest, config.SIM_PG_CONFIG);
           case "createPgSession": {
             const body = request.body as CreatePgSession;
             if (request.headers["idempotency-key"] !== body.clientRef)
@@ -429,11 +538,19 @@ export function registerSimulatorRoutes(
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
               );
-            const result = await createPgSession(store.sql, params.agentId!, body, hostedOrigin);
+            const result = await createPgSession(
+              store.sql,
+              params.agentId!,
+              body,
+              hostedOrigin,
+              config.SIM_PG_CONFIG,
+            );
             return reply.code(result.replayed ? 200 : 201).send(result.session);
           }
           case "getPgPayment":
             return getPgPayment(store.sql, params.agentId!, params.id!);
+          case "findPgPayment":
+            return findPgPayment(store.sql, params.agentId!, params.clientRef!);
           case "listPgPayments":
             return listPgPayments(store.sql, params.agentId!, request.query as PgHistoryQuery);
           case "listPgAccounts":
@@ -453,6 +570,121 @@ export function registerSimulatorRoutes(
               params.agentId!,
               params.id!,
               (request.body as { status: "active" | "inactive" }).status,
+            );
+          case "lookupPgIfsc":
+            return lookupPgIfsc(coreOperations[key].body.parse(request.body).ifsc);
+          case "verifyPgBankAccount":
+            return verifyPgBankAccount(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].body.parse(request.body),
+            );
+          case "lookupPgCustomer":
+            return lookupPgCustomer(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].body.parse(request.body).mobile,
+            );
+          case "sendPgCustomerOtp":
+            try {
+              return await sendPgCustomerOtp(
+                store.sql,
+                params.agentId!,
+                params.customerId!,
+                coreOperations[key].body.parse(request.body),
+              );
+            } catch (error) {
+              if (error instanceof ApplicationError && error.status === 429)
+                reply.header("Retry-After", error.code === "PG_OTP_COOLDOWN" ? "30" : "600");
+              throw error;
+            }
+          case "verifyPgCustomerOtp":
+            return verifyPgCustomerOtp(
+              store.sql,
+              params.agentId!,
+              params.customerId!,
+              coreOperations[key].body.parse(request.body),
+            );
+          case "startPgCustomerKyc":
+            return startPgCustomerKyc(
+              store.sql,
+              params.agentId!,
+              params.customerId!,
+              coreOperations[key].body.parse(request.body).returnUrl,
+              hostedOrigin,
+            );
+          case "getPgCustomerKyc":
+            return getPgCustomerKyc(store.sql, params.agentId!, params.customerId!);
+          case "updatePgCustomerProfile":
+            return updatePgCustomerProfile(
+              store.sql,
+              params.agentId!,
+              params.customerId!,
+              coreOperations[key].body.parse(request.body).email,
+            );
+          case "listPgCustomerAccounts":
+            return listPgAccounts(store.sql, params.agentId!, params.customerId!);
+          case "verifyPgCustomerBankAccount":
+            return verifyPgBankAccount(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].body.parse(request.body),
+              params.customerId!,
+            );
+          case "addPgCustomerAccount":
+            return addPgAccount(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].body.parse(request.body),
+              params.customerId!,
+            );
+          case "getPgWallet":
+            return getPgWallet(store.sql, params.agentId!);
+          case "quotePgSettlement":
+            return quotePgSettlement(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].body.parse(request.body),
+              config.SIM_PG_CONFIG,
+            );
+          case "createPgSettlement": {
+            const body = coreOperations[key].body.parse(request.body);
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const result = await createPgSettlement(
+              store.sql,
+              params.agentId!,
+              body,
+              config.SIM_PG_CONFIG,
+            );
+            return reply.code(result.replayed ? 200 : 201).send(result.settlement);
+          }
+          case "getPgStats":
+            return getPgStats(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].query.parse(request.query).period,
+              config.SIM_PG_CONFIG,
+            );
+          case "listPgReports":
+            return listPgReports();
+          case "getPgReport":
+            return getPgReport(
+              store.sql,
+              params.agentId!,
+              params.reportId!,
+              coreOperations[key].query.parse(request.query),
+            );
+          case "exportPgReport":
+            return exportPgReport(
+              store.sql,
+              params.agentId!,
+              params.reportId!,
+              coreOperations[key].query.parse(request.query),
             );
           case "getUpiLimits":
             return getUpiLimits(store.sql, params.agentId!);
@@ -559,12 +791,89 @@ export function registerSimulatorRoutes(
           }
           case "listRechargePlans":
             return rechargePlans(request.query as z.infer<typeof rechargePlansQuerySchema>);
+          case "listOttPlans":
+            return ottPlans(request.query as z.infer<typeof ottPlansQuerySchema>);
+          case "getDthCustomerInfo":
+            return dthCustomerInfo(request.body as z.infer<typeof dthCustomerInfoRequestSchema>);
           case "listBbpsCategories":
             return bbpsCategories;
           case "listBbpsBillers":
             return listBbpsBillers(request.query as BbpsBillersQuery);
+          case "quoteBbpsPayment":
+            return quoteBbpsPayment(store.sql, request.body as BbpsCoreQuoteRequest);
           case "fetchBbpsBill":
             return fetchBbpsBill(store.sql, request.body as BbpsFetchRequest);
+          case "getBbpsConsent":
+            return getBbpsConsent(store.sql, params.agentId!);
+          case "submitBbpsConsent":
+            return submitBbpsConsent(store.sql, params.agentId!);
+          case "listBbpsComplaintReasons":
+            return listBbpsComplaintReasons();
+          case "raiseBbpsComplaint":
+            return reply
+              .code(201)
+              .send(
+                await raiseBbpsComplaint(
+                  store.sql,
+                  params.agentId!,
+                  request.body as z.infer<typeof bbpsRaiseComplaintRequestSchema>,
+                ),
+              );
+          case "listBbpsComplaints":
+            return listBbpsComplaints(
+              store.sql,
+              params.agentId!,
+              request.query as z.output<typeof bbpsComplaintsQuerySchema>,
+            );
+          case "getDmtConfig":
+            return config.SIM_DMT_CONFIG ?? defaultDmtConfig;
+          case "listDmtBanks":
+            return listDmtBanks();
+          case "getDmtChunk":
+            return getDmtChunk(store.sql, params.agentId!, params.clientRef!, params.chunkId!);
+          case "getAepsLimits":
+            return (config.SIM_AEPS_CONFIG ?? defaultAepsConfig).limits;
+          case "startAepsIntent":
+            return startAepsIntent(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].body.parse(request.body),
+              config.SIM_AEPS_CONFIG,
+            );
+          case "proveAepsIntent":
+            return proveAepsIntent(
+              store.sql,
+              params.agentId!,
+              params.intentId!,
+              coreOperations[key].body.parse(request.body),
+              config.SIM_AEPS_CONFIG,
+            );
+          case "getDynamicQrLimits":
+            return getDynamicQrLimits(store.sql, params.agentId!, config.SIM_DYNAMIC_QR_CONFIG);
+          case "createDynamicQr": {
+            const body = coreOperations[key].body.parse(request.body);
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            const outcome = await createDynamicQr(
+              store.sql,
+              params.agentId!,
+              body,
+              config.SIM_DYNAMIC_QR_CONFIG,
+            );
+            return reply.code(outcome.replayed ? 200 : 201).send(outcome.collection);
+          }
+          case "getDynamicQr":
+            return getDynamicQr(store.sql, params.agentId!, params.id!);
+          case "listDynamicQr":
+            return listDynamicQr(
+              store.sql,
+              params.agentId!,
+              coreOperations[key].query.parse(request.query),
+            );
           case "getDmtSender":
             return getSender(store.sql, params.mobile!);
           case "registerDmtSender":
@@ -574,6 +883,7 @@ export function registerSimulatorRoutes(
                 await registerSender(
                   store.sql,
                   request.body as Parameters<typeof registerSender>[1],
+                  config.SIM_DMT_CONFIG,
                 ),
               );
           case "verifyDmtSender":
@@ -618,11 +928,41 @@ export function registerSimulatorRoutes(
           case "lookupDmtIfsc":
             return lookupIfsc(params.ifsc!);
           case "quoteDmt":
-            return createQuote(store.sql, request.body as Parameters<typeof createQuote>[1]);
+            return createQuote(
+              store.sql,
+              request.body as Parameters<typeof createQuote>[1],
+              config.SIM_DMT_CONFIG,
+            );
           case "listSettlementAccounts":
             return listSettlementAccounts(
               store.sql,
               (request.query as { agentId: string }).agentId,
+            );
+          case "checkSettlementAccount":
+            return checkSettlementAccount(
+              store.sql,
+              coreOperations.checkSettlementAccount.body.parse(request.body),
+            );
+          case "addManualSettlementAccount":
+            return reply
+              .code(201)
+              .send(
+                await addManualSettlementAccount(
+                  store.sql,
+                  coreOperations.addManualSettlementAccount.body.parse(request.body),
+                ),
+              );
+          case "listSettlementBanks":
+            return settlementDirectory.banks();
+          case "listSettlementBankStates":
+            return settlementDirectory.states(params.bankId!);
+          case "listSettlementBankDistricts":
+            return settlementDirectory.districts(params.bankId!, params.stateId!);
+          case "listSettlementBankBranches":
+            return settlementDirectory.branches(
+              params.bankId!,
+              params.stateId!,
+              params.districtId!,
             );
           case "addSettlementAccount":
             return reply
@@ -631,6 +971,7 @@ export function registerSimulatorRoutes(
                 await addSettlementAccount(
                   store.sql,
                   request.body as Parameters<typeof addSettlementAccount>[1],
+                  config.SETTLEMENT_PAYOUT_WAIT_HOURS,
                 ),
               );
           case "deleteSettlementAccount":
@@ -679,6 +1020,17 @@ export function registerSimulatorRoutes(
             return store.lookup("id", params.id!);
           case "findTransaction":
             return store.lookup("client_ref", params.clientRef!);
+          case "updateCreditRequest": {
+            const body = coreOperations.updateCreditRequest.body.parse(request.body);
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+              );
+            await store.updateCredit(params.id!, body);
+            return reply.code(204).send();
+          }
           case "decideTransaction":
             return store.decide(params.id!, request.body as DecideTransaction);
           case "listTransactions":
@@ -751,6 +1103,8 @@ export function registerSimulatorRoutes(
         await tx`delete from upi_scenarios where agent_id = any(${ids}::uuid[])`;
         await tx`delete from upi_collections where agent_id = any(${ids}::uuid[])`;
         await tx`delete from pg_payments where agent_id = any(${ids}::uuid[])`;
+        await tx`update pg_bank_verifications set account_id=null,expires_at=timestamptz 'epoch'
+          where agent_id = any(${ids}::uuid[])`;
         await tx`delete from pg_accounts where agent_id = any(${ids}::uuid[])`;
         await tx`delete from lic_payments where agent_id = any(${ids}::uuid[])`;
         await tx`delete from lic_fetches where agent_id = any(${ids}::uuid[])`;
@@ -795,6 +1149,22 @@ export function registerSimulatorRoutes(
       return reply.code(204).send();
     });
   }
+  const settlementDecision = z.strictObject({
+    agentId: z.uuid(),
+    decision: z.enum(["approve", "deny"]),
+    remarks: z.string().trim().min(1).max(140).optional(),
+  });
+  app.post(
+    simulatorControlPaths.settlementAccountDecision,
+    { schema: { params: coreOperations.deleteSettlementAccount.params, body: settlementDecision } },
+    (req) =>
+      decideSettlementAccount(
+        store.sql,
+        coreOperations.deleteSettlementAccount.params.parse(req.params).id,
+        settlementDecision.parse(req.body),
+        config.SETTLEMENT_PAYOUT_WAIT_HOURS,
+      ),
+  );
   const dispatchBody = coreDeviceBookingParamsSchema.extend({
     status: z.enum(["dispatched", "delivered"]),
   });
@@ -858,7 +1228,16 @@ export function registerSimulatorRoutes(
       return reply.code(204).send();
     },
   );
+  app.post(
+    simulatorControlPaths.onboardingHostedMode,
+    { schema: { body: onboardingHostedControlSchema } },
+    async (req, reply) => {
+      setOnboardingHostedMode(onboardingHostedControlSchema.parse(req.body));
+      return reply.code(204).send();
+    },
+  );
   app.post(simulatorControlPaths.reset, async (_req, reply) => {
+    resetOnboardingHostedMode();
     if (!["local", "test"].includes(config.DEPLOY_ENV))
       throw new ApplicationError(404, "NOT_FOUND", "Not found");
     // Ordered deletes (the runtime role has no TRUNCATE); sequences keep counting so a stored
@@ -875,6 +1254,7 @@ export function registerSimulatorRoutes(
       await tx`delete from dmt_otp_requests`;
       await tx`delete from dmt_senders`;
       await tx`delete from bbps_fetches`;
+      await tx`delete from bbps_quotes`;
       await tx`delete from device_bookings`;
       await resetOnboarding(tx);
       await tx`delete from kyc_review_changes`;
@@ -890,6 +1270,7 @@ export function registerSimulatorRoutes(
       await tx`delete from lic_payments`;
       await tx`delete from lic_fetches`;
       await tx`delete from pg_payments`;
+      await tx`update pg_bank_verifications set account_id=null,expires_at=timestamptz 'epoch'`;
       await tx`delete from pg_accounts`;
       await tx`delete from upi_collections`;
       await tx`delete from upi_scenarios`;

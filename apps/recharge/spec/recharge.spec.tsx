@@ -55,7 +55,11 @@ function Feedback() {
 }
 
 async function open(path = "/recharge", handlers: HttpHandler[] = [], scenario?: AuthMockScenario) {
-  server.use(...handlers, ...createHandlers(apiUrl, scenario));
+  server.use(
+    ...handlers,
+    http.get(apiUrl + "/v1/recharge/suggestions", () => HttpResponse.json({ popular: [] })),
+    ...createHandlers(apiUrl, scenario),
+  );
   await fetch(apiUrl + "/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [path],
@@ -86,7 +90,7 @@ const fill = (name: string, value: string) => fireEvent.change(field(name), { ta
 const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }));
 const next = () => fireEvent.click(button("Next"));
 
-async function mobileDraft(amount?: string) {
+async function mobileDraft(selectPlanAmount?: string) {
   await screen.findByRole("tabpanel");
   expect(field("Mobile number")).toHaveValue("");
   expect(field("Mobile number")).toHaveAttribute("autocomplete", "off");
@@ -94,7 +98,23 @@ async function mobileDraft(amount?: string) {
   await waitFor(() => expect(field("Operator")).toHaveValue("EXAMPLE"));
   next();
   await screen.findByRole("heading", { name: "Amount" });
-  if (amount !== undefined) fill("Amount (₹)", amount);
+  if (selectPlanAmount !== undefined) {
+    fireEvent.click(button("Browse plans"));
+    const dialog = await screen.findByRole("dialog", { name: "Browse prepaid plans" });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: `Select ₹${selectPlanAmount} plan` }),
+    );
+  }
+}
+
+async function postpaidDraft(amount: string) {
+  await screen.findByRole("tabpanel");
+  tab("Postpaid");
+  fill("Mobile number", "9876543210");
+  await waitFor(() => expect(field("Operator")).toHaveValue("EXAMPLE"));
+  next();
+  await screen.findByRole("heading", { name: "Amount" });
+  fill("Amount (₹)", amount);
 }
 
 async function enterTpin(value: string) {
@@ -168,12 +188,18 @@ it("filters plans by category and text, then submits the selected ID and amount"
   fireEvent.focus(search);
   fireEvent.change(search, { target: { value: "3 GB" } });
   expect(plans.queryByRole("option", { name: /1 GB of data/ })).toBeNull();
+  expect(plans.queryByText(/1 GB of data/)).toBeNull();
+  expect(plans.getByRole("button", { name: "Select ₹59.00 plan" })).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Browse prepaid plans" }), {
+    key: "Escape",
+  });
+  expect(screen.getByRole("dialog", { name: "Browse prepaid plans" })).toBeVisible();
   fireEvent.click(await plans.findByRole("option", { name: /₹59\.00.*3 GB/ }));
   expect(screen.queryByRole("dialog", { name: "Browse prepaid plans" })).toBeNull();
   expect(field("Amount (₹)")).toHaveValue("59.00");
   expect(screen.getByText(/Available to spend/)).toBeVisible();
   expect(screen.getByText("Fifty-nine rupees")).toBeVisible();
-  expect(screen.getByText("After this payment")).toBeVisible();
+  expect(screen.queryByText("After this payment")).toBeNull();
   expect(field("Amount (₹)")).toHaveAttribute("autocomplete", "off");
   await showTpin("59.00");
   expect(create).not.toHaveBeenCalled();
@@ -206,12 +232,13 @@ it("validates the active step and each recharge kind", async () => {
   expect(screen.getByText("Choose an operator.")).toBeVisible();
   expect(screen.queryByText(/Enter an amount/)).toBeNull();
   expect(screen.getByText(/Enter a 10-digit mobile number/)).toBeVisible();
-  fireEvent.click(button("Postpaid"));
+  expect(screen.getByRole("tablist", { name: "Recharge type" })).toBeVisible();
+  tab("Postpaid");
   await waitFor(() => expect(button("Next")).toBeEnabled());
   next();
   expect(await screen.findByText(/Enter a 10-digit mobile number/)).toBeVisible();
   expect(screen.queryByText("Choose a circle.")).toBeNull();
-  fireEvent.click(button("DTH"));
+  tab("DTH");
   await waitFor(() => expect(button("Next")).toBeEnabled());
   fill("Subscriber ID", "AB1");
   next();
@@ -220,19 +247,25 @@ it("validates the active step and each recharge kind", async () => {
   ).toBeVisible();
   expect(screen.queryByLabelText("Mobile number")).toBeNull();
   expect(screen.queryByLabelText("Circle")).toBeNull();
-  fireEvent.click(button("Prepaid"));
+  tab("OTT");
+  await waitFor(() => expect(button("Next")).toBeEnabled());
+  next();
+  expect(await screen.findByText(/Enter a 10-digit mobile number/)).toBeVisible();
+  expect(screen.getByText("Enter an email address.")).toBeVisible();
+  tab("Prepaid");
   await mobileDraft();
+  expect(field("Amount (₹)")).toBeDisabled();
   expect(screen.queryByLabelText("Mobile number")).toBeNull();
   next();
-  expect(await screen.findByText(/Enter an amount/)).toBeVisible();
+  expect(await screen.findByText("Choose a plan.")).toBeVisible();
   fireEvent.keyDown(field("Amount (₹)"), { key: "Escape" });
   expect(await screen.findByLabelText("Mobile number", { exact: false })).toHaveValue("9876543210");
 });
 
 it("handles incorrect TPIN, shows success, and prints a receipt with the full number", async () => {
   await open();
-  await mobileDraft("125.00");
-  await showTpin("125.00");
+  await mobileDraft("209.00");
+  await showTpin("209.00");
   await enterTpin("000001");
   expect(await screen.findByText(/Incorrect TPIN.*2 attempts left/)).toBeVisible();
   await enterTpin("135790");
@@ -281,7 +314,7 @@ it("updates the open pending dialog from a transaction event", async () => {
       return HttpResponse.json(pending);
     }),
   ]);
-  await mobileDraft("125.11");
+  await postpaidDraft("125.11");
   await showTpin("125.11");
   await enterTpin("135790");
   const dialog = await screen.findByRole("dialog", { name: "Recharge pending" });
@@ -305,11 +338,16 @@ it("updates the open pending dialog from a transaction event", async () => {
 
 it("shows an operator decline and can close it or start a new transaction", async () => {
   await open();
-  await mobileDraft("125.13");
+  await postpaidDraft("125.13");
   await showTpin("125.13");
   await enterTpin("135790");
   const dialog = await screen.findByRole("dialog", { name: "Recharge failed" });
-  expect(within(dialog).getByText("The operator declined the recharge.")).toBeVisible();
+  expect(
+    within(dialog).getByText("The partner bank or operator declined this request.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(within(dialog).getByText("Agent code 10000001")).toBeVisible();
   expect(within(dialog).queryByRole("button", { name: "View receipt" })).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("heading", { name: "Confirm" })).toBeVisible();
@@ -430,12 +468,12 @@ it("toasts a retryable payment error once and retries with the same key", async 
         keys.length === 1
           ? { detail: "Payment connection lost" }
           : { detail: "Payment limit reached" },
-        { status: keys.length === 1 ? 500 : 409 },
+        { status: keys.length === 1 ? 429 : 409 },
       );
     }),
   ]);
-  await mobileDraft("125.00");
-  await showTpin("125.00");
+  await mobileDraft("209.00");
+  await showTpin("209.00");
   await enterTpin("135790");
   const main = within(await screen.findByRole("main"));
   expect(await main.findByRole("heading", { name: "Confirm" })).toBeVisible();
@@ -445,7 +483,7 @@ it("toasts a retryable payment error once and retries with the same key", async 
       selector: ".MuiSnackbar-root .MuiAlert-message",
     }),
   ).toBeVisible();
-  fireEvent.click(button("Pay ₹125.00"));
+  fireEvent.click(button("Pay ₹209.00"));
   await enterTpin("135790");
   const failed = within(await screen.findByRole("dialog", { name: "Recharge failed" }));
   expect(failed.getByText("Payment limit reached")).toBeVisible();
@@ -465,8 +503,8 @@ it("returns to the amount field for a server validation error", async () => {
       ),
     ),
   ]);
-  await mobileDraft("125.00");
-  await showTpin("125.00");
+  await mobileDraft("209.00");
+  await showTpin("209.00");
   await enterTpin("135790");
   expect(await screen.findByRole("heading", { name: "Amount" })).toBeVisible();
   expect(field("Amount (₹)")).toHaveAccessibleDescription("Choose another amount.");
@@ -485,8 +523,8 @@ it("shows pending after the shared retry limit when the transaction is still pro
       );
     }),
   ]);
-  await mobileDraft("125.00");
-  await showTpin("125.00");
+  await mobileDraft("209.00");
+  await showTpin("209.00");
   for (let attempt = 0; attempt < 4; attempt++) {
     await waitFor(() =>
       expect(screen.getByLabelText("TPIN", { exact: true })).not.toHaveAttribute("readonly"),
@@ -501,7 +539,7 @@ it("shows pending after the shared retry limit when the transaction is still pro
   );
 });
 
-it("shows the detected operator and circle in the service overview", async () => {
+it("keeps detected operator and circle out of the duplicate service overview", async () => {
   await open("/recharge", [
     http.post(apiUrl + "/v1/recharge/lookup", () =>
       HttpResponse.json({ operatorCode: "EXAMPLE", circleCode: "KA" }),
@@ -509,10 +547,12 @@ it("shows the detected operator and circle in the service overview", async () =>
   ]);
   await screen.findByRole("tabpanel");
   const panel = within(await screen.findByRole("region", { name: "Service overview" }));
-  expect(panel.queryByText("Operator")).toBeNull();
   fill("Mobile number", "9876543210");
-  expect(await panel.findByText("Operator")).toBeVisible();
-  expect(panel.getByText("Circle")).toBeVisible();
+  await waitFor(() => expect(field("Operator")).toHaveValue("EXAMPLE"));
+  expect(field("Circle")).toHaveValue("KA");
+  expect(panel.queryByText("Operator")).toBeNull();
+  expect(panel.queryByText("Circle")).toBeNull();
+  expect(panel.queryByText("Recharge details")).toBeNull();
   expect(panel.queryByText("Wallet balance")).toBeNull();
 });
 
@@ -542,17 +582,18 @@ it("shows unknown-status guidance on an unresolved network submission and clears
       );
     }),
   ]);
-  await mobileDraft("125.00");
-  await showTpin("125.00");
+  await mobileDraft("209.00");
+  await showTpin("209.00");
   await enterTpin("135790");
 
   const main = within(await screen.findByRole("main"));
   expect(
     await main.findByText(/status is unknown.*Do not pay again.*Today or Reports/i),
   ).toBeVisible();
+  expect(document.querySelector(".MuiSnackbar-root .MuiAlert-message")).toBeNull();
   expect(main.queryByRole("button", { name: "New transaction" })).toBeNull();
 
-  fireEvent.click(button("Pay ₹125.00"));
+  fireEvent.click(button("Pay ₹209.00"));
   await enterTpin("135790");
   expect(await screen.findByRole("dialog", { name: "Recharge successful" })).toBeVisible();
   expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
@@ -589,7 +630,7 @@ it("surfaces a polling failure notice in Recharge pending and recovers via Check
       });
     }),
   ]);
-  await mobileDraft("125.11");
+  await postpaidDraft("125.11");
   await showTpin("125.11");
   await enterTpin("135790");
 
@@ -607,4 +648,136 @@ it("surfaces a polling failure notice in Recharge pending and recovers via Check
   fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
   expect(await screen.findByRole("dialog", { name: "Recharge successful" })).toBe(dialog);
   expect(within(dialog).getByText("OP-789")).toBeVisible();
+});
+
+it("shows suggestions, pre-selects the matching plan once, and keeps breakdown on Confirm only", async () => {
+  await open("/recharge", [
+    http.get(apiUrl + "/v1/recharge/suggestions", () =>
+      HttpResponse.json({
+        last: {
+          amount: 5900,
+          operatorCode: "EXAMPLE",
+          circleCode: "KA",
+          at: "2026-12-10T10:00:00.000Z",
+        },
+        popular: [
+          { amount: 20900, count: 3 },
+          { amount: 5900, count: 2 },
+        ],
+      }),
+    ),
+  ]);
+  await mobileDraft();
+  // O2: duplicate right-pane "Recharge details" is removed.
+  expect(screen.queryByText("Recharge details")).toBeNull();
+  // O5: breakdown is not shown on Amount step.
+  expect(screen.queryByText("Collect from customer")).toBeNull();
+  // O3: last recharge text and popular chips are visible, and matching ₹59.00 plan is pre-selected.
+  expect(await screen.findByText(/Last recharge ₹59\.00 on 10 Dec 2026/)).toBeVisible();
+  await waitFor(() => expect(field("Amount (₹)")).toHaveValue("59.00"));
+  expect(screen.getByText(/3 GB of data/)).toBeVisible();
+  // User can override with a popular chip.
+  fireEvent.click(button("₹209.00"));
+  await waitFor(() => expect(field("Amount (₹)")).toHaveValue("209.00"));
+  // Breakdown appears once on Confirm.
+  fireEvent.click(button("Next"));
+  expect(await screen.findByRole("heading", { name: "Confirm" })).toBeVisible();
+  expect(screen.getByText("Collect from customer")).toBeVisible();
+});
+
+it("shows all required field errors on empty submit, focuses first field, and maps server fieldErrors", async () => {
+  await open("/recharge", [
+    http.post(apiUrl + "/v1/transactions", () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          detail: "Check the form fields.",
+          fieldErrors: { "details.number": "Number is temporarily barred" },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  const numberInput = await screen.findByLabelText(/Mobile number/);
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Enter a 10-digit mobile number.")).toBeVisible();
+  expect(screen.getByText("Choose an operator.")).toBeVisible();
+  expect(screen.getByText("Choose a circle.")).toBeVisible();
+  expect(document.activeElement).toBe(numberInput);
+
+  await mobileDraft("209.00");
+  await showTpin("209.00");
+  await enterTpin("135790");
+  expect(await screen.findByText("Number is temporarily barred")).toBeVisible();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Mobile number/)));
+});
+
+it("completes an OTT subscription recharge with plans and email", async () => {
+  const submit = vi.fn();
+  await open("/recharge", [
+    http.post(apiUrl + "/v1/transactions", async ({ request }) => {
+      submit(await request.json());
+      const now = new Date().toISOString();
+      return HttpResponse.json(
+        {
+          id: crypto.randomUUID(),
+          service: "recharge",
+          amount: 14900,
+          state: "success",
+          reason: null,
+          partnerRef: "OTT-123",
+          createdAt: now,
+          updatedAt: now,
+          completedAt: now,
+          reversedAt: null,
+        },
+        { status: 201 },
+      );
+    }),
+  ]);
+  await screen.findByRole("tabpanel");
+  tab("OTT");
+  fill("Mobile number", "9876543210");
+  await waitFor(() => expect(field("Operator")).toBeEnabled());
+  fill("Operator", "STREAM_PLUS");
+  fill("Email", "viewer@example.com");
+  next();
+  await screen.findByRole("heading", { name: "Amount" });
+  expect(field("Amount (₹)")).toBeDisabled();
+  fireEvent.click(button("Browse plans"));
+  const dialog = await screen.findByRole("dialog", { name: "Browse OTT plans" });
+  fireEvent.click(await within(dialog).findByRole("button", { name: "Select ₹149.00 plan" }));
+  await showTpin("149.00");
+  await enterTpin("135790");
+  expect(await screen.findByRole("dialog", { name: "Recharge successful" })).toBeVisible();
+  expect(submit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      service: "recharge",
+      amount: 14900,
+      details: {
+        kind: "ott",
+        operatorCode: "STREAM_PLUS",
+        number: "9876543210",
+        email: "viewer@example.com",
+        planId: "STREAM_PLUS_OTT_1",
+      },
+    }),
+  );
+});
+
+it("fetches DTH subscriber info and enforces operator amount bounds", async () => {
+  await open();
+  await screen.findByRole("tabpanel");
+  tab("DTH");
+  fill("Subscriber ID", "VC123456");
+  await waitFor(() => expect(field("Operator")).toBeEnabled());
+  fill("Operator", "SAMPLE_TV");
+  fireEvent.click(button("Check subscriber info"));
+  expect(await screen.findByText("Asha Rao")).toBeVisible();
+  expect(screen.getByText(/Family HD Pack/)).toBeVisible();
+  next();
+  await screen.findByRole("heading", { name: "Amount" });
+  fill("Amount (₹)", "100.00");
+  next();
+  expect(await screen.findByText(/Enter an amount within the allowed range/)).toBeVisible();
 });

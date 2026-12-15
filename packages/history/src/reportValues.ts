@@ -1,4 +1,4 @@
-import { formatIst } from "@rd/ui";
+import { downloadBlob, formatDate, formatDateTime, statusLabel } from "@rd/ui";
 import { istTimestamp } from "./dates";
 import {
   amountLabel,
@@ -7,7 +7,6 @@ import {
   fieldLabel,
   kindLabels,
   modeLabels,
-  statuses,
 } from "./labels";
 import type { ReportColumn, ReportRow } from "./reportColumns";
 
@@ -36,7 +35,7 @@ export function reportValue({ key }: ReportColumn, row: ReportRow) {
     case "category":
       return row.category && fieldLabel(row.category);
     case "state":
-      return statuses[row.state].label;
+      return statusLabel(row.state);
     default:
       return row[key];
   }
@@ -46,7 +45,8 @@ export function displayValue(column: ReportColumn, row: ReportRow) {
   const value = reportValue(column, row);
   if (value == null || value === "") return "—";
   if (column.format === "money" && typeof value === "number") return amountLabel(value);
-  if (column.format === "datetime" && typeof value === "string") return formatIst(value);
+  if (column.format === "datetime" && typeof value === "string") return formatDateTime(value);
+  if (column.format === "date" && typeof value === "string") return formatDate(value);
   return value;
 }
 
@@ -65,9 +65,7 @@ export function downloadReportCsv(
 ) {
   const dataColumns = columns.filter(({ key }) => key !== "invoice");
   const csv = [
-    dataColumns.map(({ format, label }) =>
-      csvCell(format === "datetime" ? "Created at (IST)" : label),
-    ),
+    dataColumns.map(({ label }) => csvCell(label)),
     ...rows.map((row) =>
       dataColumns.map((column) => {
         const value = reportValue(column, row);
@@ -81,10 +79,8 @@ export function downloadReportCsv(
   ]
     .map((line) => line.join(","))
     .join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = service + "-report.csv";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadBlob(
+    new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }),
+    service + "-report.csv",
+  );
 }

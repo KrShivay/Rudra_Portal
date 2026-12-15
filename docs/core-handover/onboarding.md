@@ -524,6 +524,7 @@ Replace one application section
 | Body   | `data.state`              | Yes      | string, min length `1`, max length `80`                         | —            |
 | Body   | `data.district`           | Yes      | string, min length `1`, max length `80`                         | —            |
 | Body   | `data.tehsil`             | Yes      | string, min length `1`, max length `80`                         | —            |
+| Body   | `data.entryMode`          | No       | `"lookup"`, `"manual"`                                          | —            |
 | Body   | `section`                 | Yes      | `"declarations"`                                                | —            |
 | Body   | `data.politicallyExposed` | Yes      | boolean                                                         | —            |
 | Body   | `data.selfDeclared`       | Yes      | `true`                                                          | —            |
@@ -1684,6 +1685,7 @@ Create a hosted identity wallet session
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `consent`         | Yes      | `true`                                            | —            |
+| Body   | `returnUrl`       | No       | string, uri, max length `2048`                    | —            |
 
 ### Request example
 
@@ -1697,7 +1699,8 @@ Content-Type: application/json
 {
   "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
   "expectedVersion": 1,
-  "consent": true
+  "consent": true,
+  "returnUrl": "https://portal.example.test/onboarding/return/wallet"
 }
 ```
 
@@ -1709,7 +1712,7 @@ Send an idempotency key equal to `clientRef`. Replay the same operation, path an
 
 #### HTTP 200
 
-Simulator — Start an identity-wallet attempt with consent.
+Simulator — Start an identity-wallet attempt with consent and returnUrl.
 
 Media type `application/json` using schema `OnboardingApplication`.
 
@@ -1736,7 +1739,7 @@ Media type `application/json` using schema `OnboardingApplication`.
   "wallet": {
     "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
     "status": "pending",
-    "redirectUrl": "https://onboarding.example/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+    "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
     "failureCode": null,
     "identity": null
   },
@@ -1858,7 +1861,7 @@ Media type `application/json` using schema `OnboardingWallet`.
 {
   "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "status": "pending",
-  "redirectUrl": "https://onboarding.example/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+  "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "failureCode": null,
   "identity": null
 }
@@ -1874,7 +1877,7 @@ Media type `application/json` using schema `OnboardingWallet`.
 {
   "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "status": "success",
-  "redirectUrl": "https://onboarding.example/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+  "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "failureCode": null,
   "identity": {
     "aadhaarMasked": "XXXXXXXX0124",
@@ -1902,7 +1905,7 @@ Media type `application/json` using schema `OnboardingWallet`.
 {
   "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "status": "failed",
-  "redirectUrl": "https://onboarding.example/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+  "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/wallet/4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "failureCode": "WALLET_DECLINED",
   "identity": null
 }
@@ -3405,6 +3408,7 @@ Start hosted eSign of the current agreement
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `returnUrl`       | No       | string, uri, max length `2048`                    | —            |
 
 ### Request example
 
@@ -3417,7 +3421,8 @@ Content-Type: application/json
 
 {
   "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
-  "expectedVersion": 14
+  "expectedVersion": 14,
+  "returnUrl": "https://portal.example.test/onboarding/return/esign"
 }
 ```
 
@@ -3429,7 +3434,7 @@ Send an idempotency key equal to `clientRef`. Replay the same operation, path an
 
 #### HTTP 200
 
-Simulator — Generate the current agreement PDF first.
+Simulator — Generate the current agreement PDF first, then pass returnUrl.
 
 Media type `application/json` using schema `OnboardingApplication`.
 
@@ -3469,7 +3474,7 @@ Media type `application/json` using schema `OnboardingApplication`.
   "esign": {
     "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
     "status": "pending",
-    "redirectUrl": "https://onboarding.example/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+    "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
     "failureCode": null,
     "signedDocument": null
   }
@@ -3585,7 +3590,7 @@ Media type `application/json` using schema `OnboardingEsign`.
 {
   "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "status": "pending",
-  "redirectUrl": "https://onboarding.example/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+  "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "failureCode": null,
   "signedDocument": null
 }
@@ -3601,7 +3606,7 @@ Media type `application/json` using schema `OnboardingEsign`.
 {
   "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "status": "success",
-  "redirectUrl": "https://onboarding.example/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+  "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "failureCode": null,
   "signedDocument": {
     "type": "signed_agreement",
@@ -3627,7 +3632,7 @@ Media type `application/json` using schema `OnboardingEsign`.
 {
   "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "status": "cancelled",
-  "redirectUrl": "https://onboarding.example/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+  "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
   "failureCode": "CANCELLED",
   "signedDocument": null
 }
@@ -3707,18 +3712,41 @@ Media type `application/problem+json` using schema `Problem`.
 
 ## `POST /v1/onboarding/applications/{applicationId}/submit`
 
-Submit the application and atomically create a pending KYC review
+Submit the application or re-KYC and atomically create a pending KYC review
 
 ### Request schema
 
-| In     | Field             | Required | Schema                                            | Applies when |
-| ------ | ----------------- | -------- | ------------------------------------------------- | ------------ |
-| path   | `applicationId`   | Yes      | string, uuid                                      | —            |
-| header | `X-Request-ID`    | Yes      | string                                            | —            |
-| header | `traceparent`     | No       | string                                            | —            |
-| header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
-| Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
-| Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| In     | Field                                | Required | Schema                                            | Applies when |
+| ------ | ------------------------------------ | -------- | ------------------------------------------------- | ------------ |
+| path   | `applicationId`                      | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`                       | Yes      | string                                            | —            |
+| header | `traceparent`                        | No       | string                                            | —            |
+| header | `Idempotency-Key`                    | Yes      | string, uuid                                      | —            |
+| Body   | `clientRef`                          | Yes      | string, uuid                                      | —            |
+| Body   | `expectedVersion`                    | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `captureContext`                     | No       | object                                            | —            |
+| Body   | `captureContext.device`              | Yes      | object                                            | —            |
+| Body   | `captureContext.device.manufacturer` | Yes      | string, max length `200` or null                  | —            |
+| Body   | `captureContext.device.model`        | Yes      | string, max length `200` or null                  | —            |
+| Body   | `captureContext.device.os`           | Yes      | string, max length `200` or null                  | —            |
+| Body   | `captureContext.device.appVersion`   | Yes      | string, max length `200` or null                  | —            |
+| Body   | `captureContext.device.installId`    | Yes      | string, uuid or null                              | —            |
+| Body   | `captureContext.geo`                 | Yes      | object or null                                    | —            |
+| Body   | `captureContext.geo.latitude`        | Yes      | number, min `-90`, max `90`                       | —            |
+| Body   | `captureContext.geo.longitude`       | Yes      | number, min `-180`, max `180`                     | —            |
+| Body   | `captureContext.geo.accuracyM`       | Yes      | integer, min `0`, max `9007199254740991`          | —            |
+| Body   | `captureContext.geo.fixAt`           | Yes      | string, date-time                                 | —            |
+| Body   | `captureContext.geo.mock`            | Yes      | boolean                                           | —            |
+| Body   | `captureContext.geo.precision`       | Yes      | `"precise"`, `"approximate"`                      | —            |
+| Body   | `captureContext.geocode`             | Yes      | object or null                                    | —            |
+| Body   | `captureContext.geocode.line`        | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.geocode.subLocality` | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.geocode.locality`    | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.geocode.district`    | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.geocode.state`       | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.geocode.pincode`     | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.geocode.country`     | Yes      | string, max length `500` or null                  | —            |
+| Body   | `captureContext.serverIp`            | Yes      | string, ipv4 or string, ipv6                      | —            |
 
 ### Request example
 
@@ -3795,7 +3823,7 @@ Media type `application/json` using schema `OnboardingApplication`.
   "esign": {
     "attemptId": "4fc49f49-f489-4af7-aa20-3f854d63d24c",
     "status": "success",
-    "redirectUrl": "https://onboarding.example/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
+    "redirectUrl": "https://onboarding.example/_sim/onboarding/hosted/esign/4fc49f49-f489-4af7-aa20-3f854d63d24c",
     "failureCode": null,
     "signedDocument": {
       "type": "signed_agreement",

@@ -8,12 +8,14 @@ import {
   EmptyState,
   ErrorState,
   PageHeader,
+  PaginationBar,
   Paper,
   Skeleton,
   Stack,
   StatusBadge,
   Typography,
-  formatIst,
+  formatDateTime,
+  statusLabel,
   useToast,
 } from "@rd/ui";
 import { serviceLabel } from "./service-labels";
@@ -44,7 +46,7 @@ function Row({ item }: { item: Item }) {
             {item.name}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {item.mobileMasked} · Added {formatIst(item.createdAt)}
+            {item.mobileMasked} · Added {formatDateTime(item.createdAt)}
           </Typography>
           <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 1 }}>
             {item.enabledServices.length ? (
@@ -59,7 +61,7 @@ function Row({ item }: { item: Item }) {
           </Stack>
         </div>
         <Stack direction="row" alignItems="center" gap={1}>
-          <StatusBadge status={tone} label={label} />
+          <StatusBadge status={tone} label={statusLabel(label)} />
           <Button
             component={Link}
             to={`/subagents/${item.id}`}
@@ -172,34 +174,44 @@ export function Component() {
               <Row key={item.id} item={item} />
             ))}
           </Stack>
-          <Stack direction="row" justifyContent="space-between">
-            <Button
-              disabled={cursors.length < 2}
-              onClick={() => setCursors((all) => all.slice(0, -1))}
-            >
-              Previous
-            </Button>
-            <Button
-              disabled={!page.nextCursor}
-              onClick={() => setCursors((all) => [...all, page.nextCursor ?? undefined])}
-            >
-              Next
-            </Button>
-          </Stack>
+          <PaginationBar
+            page={cursors.length - 1}
+            rowsPerPage={pageSize}
+            rangeLabel={`Page ${cursors.length}`}
+            hasNext={Boolean(page.nextCursor)}
+            onPageChange={(next) => {
+              if (next < cursors.length - 1) setCursors((all) => all.slice(0, next + 1));
+              else if (next > cursors.length - 1 && page.nextCursor)
+                setCursors((all) => [...all, page.nextCursor ?? undefined]);
+            }}
+            label="Sub-agents pagination"
+          />
         </Stack>
       ) : (
-        <EmptyState title={search || status ? "No sub-agents match" : "No sub-agents yet"}>
-          {search || status
-            ? "Try a different search or status."
-            : "Add your first sub-agent to get started."}
-        </EmptyState>
+        <EmptyState
+          title={search || status ? "No sub-agents match" : "No sub-agents yet"}
+          description={
+            search || status
+              ? "Try a different search or status."
+              : "Add your first sub-agent to get started."
+          }
+          actionLabel={search || status ? "Clear filters" : "Add sub-agent"}
+          onAction={() => {
+            if (search || status) {
+              setDraft("");
+              filter({ search: "", status: "" });
+            } else {
+              setCreating(true);
+            }
+          }}
+        />
       )}
       {creating && (
         <SubagentCreate
           onClose={() => setCreating(false)}
           onCreated={(created) => {
             setCreating(false);
-            notify({ severity: "success", message: `Added ${created.name}` });
+            notify({ severity: "success", message: created.message ?? `Added ${created.name}` });
             void navigate(`/subagents/${created.id}`);
           }}
         />

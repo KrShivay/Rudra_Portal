@@ -1,5 +1,10 @@
 import { useCallback, useState, type FormEvent } from "react";
+import AssignmentIndOutlined from "@mui/icons-material/AssignmentIndOutlined";
+import CheckCircleOutline from "@mui/icons-material/CheckCircleOutline";
+import ErrorOutline from "@mui/icons-material/ErrorOutline";
+import HourglassEmptyOutlined from "@mui/icons-material/HourglassEmptyOutlined";
 import {
+  CardActionArea,
   Checkbox,
   FormControlLabel,
   MenuItem,
@@ -7,13 +12,39 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
-import { Alert, Box, Button, Stack, StatCard, Typography } from "@rd/ui";
-import { messages as m, statuses } from "./messages";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import type { CaseSummary, KycApi, OfficerActivity, QueueSort } from "./api";
+import {
+  Alert,
+  Box,
+  Button,
+  DataTable,
+  FilterBar,
+  PageHeader,
+  PagePagination,
+  Paper,
+  Stack,
+  StatCard,
+  Typography,
+  monoSx,
+  tabularNumerals,
+} from "@rd/ui";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  ApiError,
+  addDays,
+  agentIdentifierError,
+  agentIdentifierInputPattern,
+  isAgentIdentifier,
+  istToday,
+  normalizeAgentIdentifier,
+  type CaseSummary,
+  type KycApi,
+  type OfficerActivity,
+  type QueueSort,
+} from "./api";
 import { ReassignDialog } from "./CaseReview";
 import { RequestError, useQuery } from "./forms";
-import { CaseBadge, DataTable, caseAge, dateTime } from "./tables";
+import { messages as m, statuses } from "./messages";
+import { CaseBadge, caseAge, dateTime } from "./tables";
 
 const sortOptions = {
   submitted_desc: "Newest first / youngest first",
@@ -22,7 +53,11 @@ const sortOptions = {
   status_desc: "Status Z–A",
 } as const;
 const referencePattern = /^[A-Za-z0-9_-]{1,64}$/;
-const mobilePattern = /^[6-9][0-9]{9}$/;
+
+function errorText(error: unknown): string | undefined {
+  if (!error) return undefined;
+  return error instanceof ApiError ? error.message : m.unavailable;
+}
 
 function sortDirections(sort: QueueSort) {
   const submittedDirection: "asc" | "desc" | false = sort.startsWith("submitted_")
@@ -72,11 +107,12 @@ export function Queue({ api }: { api: KycApi }) {
   const filters = useQueueParams();
   const { reference, agentMobile, actionable, pages, sort } = filters;
   const location = useLocation();
+  const navigate = useNavigate();
   const cursor = pages.at(-1);
   const [search, setSearch] = useState(reference);
   const [mobileSearch, setMobileSearch] = useState(agentMobile);
   const searchValid = !search.trim() || referencePattern.test(search.trim());
-  const mobileValid = !mobileSearch.trim() || mobilePattern.test(mobileSearch.trim());
+  const mobileValid = !mobileSearch.trim() || isAgentIdentifier(mobileSearch);
   const load = useCallback(
     (signal: AbortSignal) =>
       api.queue(
@@ -102,7 +138,7 @@ export function Queue({ api }: { api: KycApi }) {
     if (searchValid && mobileValid) {
       filters.update({
         reference: search.trim(),
-        agentMobile: mobileSearch.trim(),
+        agentMobile: mobileSearch.trim() ? normalizeAgentIdentifier(mobileSearch) : "",
         pages: [],
       });
     }
@@ -115,12 +151,14 @@ export function Queue({ api }: { api: KycApi }) {
   }
 
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h1">
-        My queue
-      </Typography>
-      <Typography color="text.secondary">New cases are shared between officers in turn.</Typography>
-      {counts.data && <CountCards counts={counts.data.counts} />}
+    <Stack gap={{ xs: 1.5, sm: 2.5 }}>
+      <PageHeader title="My queue" subtitle="New cases are shared between officers in turn." />
+      {counts.data && (
+        <CountCards
+          counts={counts.data.counts}
+          onSelectStatus={(status) => navigate(`/officer/report?status=${status}`)}
+        />
+      )}
       {!!counts.error && <RequestError error={counts.error} retry={counts.reload} />}
       {(query.data?.syncPending || counts.data?.syncPending) && (
         <Alert
@@ -141,118 +179,134 @@ export function Queue({ api }: { api: KycApi }) {
       )}
       <DataTable
         title="My queue"
-        columns={["Case reference", "Agent mobile", "Submitted (IST)", "Age", "Status", "Action"]}
-        sorting={{
-          "Submitted (IST)": {
-            direction: submittedDirection,
-            change: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
+        mobileCards
+        showCompactToggle
+        columns={[
+          {
+            label: "Submitted (IST)",
+            sortable: true,
+            sortDirection: submittedDirection,
+            onSort: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
           },
-          Age: {
-            direction:
-              submittedDirection === false ? false : submittedDirection === "asc" ? "desc" : "asc",
-            change: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
+          "Agent mobile",
+          {
+            label: "Status",
+            sortable: true,
+            sortDirection: statusDirection,
+            onSort: () => changeSort(sort === "status_asc" ? "status_desc" : "status_asc"),
           },
-          Status: {
-            direction: statusDirection,
-            change: () => changeSort(sort === "status_asc" ? "status_desc" : "status_asc"),
-          },
-        }}
+          "Age",
+          "Action",
+          "Case reference",
+        ]}
         loading={!query.data && !query.error}
-        error={query.error}
-        retry={query.reload}
+        error={errorText(query.error)}
+        onRetry={query.reload}
+        retryLabel={m.retry}
         toolbar={
-          <Stack
-            component="form"
-            role="search"
-            onSubmit={applySearch}
-            autoComplete="off"
-            direction="row"
-            alignItems="start"
-            flexWrap="wrap"
-            gap={1.5}
+          <FilterBar
+            label="Filter my queue"
+            hasActiveFilters={filtered || Boolean(search || mobileSearch)}
+            onClear={clear}
           >
-            <TextField
-              select
-              label="Sort"
-              size="small"
-              value={sort}
-              onChange={(event) => changeSort(event.target.value as QueueSort)}
-              sx={{ minWidth: 220 }}
+            <Stack
+              component="form"
+              onSubmit={applySearch}
+              autoComplete="off"
+              direction="row"
+              alignItems="center"
+              flexWrap="wrap"
+              gap={1}
+              sx={{ minWidth: 0 }}
             >
-              {Object.entries(sortOptions).map(([value, label]) => (
-                <MenuItem key={value} value={value}>
-                  {label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              label="Case reference"
-              type="search"
-              size="small"
-              value={search}
-              error={!searchValid}
-              helperText={
-                searchValid
-                  ? "Full reference or its first characters."
-                  : "Use letters, numbers, hyphens and underscores."
-              }
-              inputProps={{ maxLength: 64 }}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <TextField
-              label="Agent mobile"
-              type="search"
-              size="small"
-              value={mobileSearch}
-              error={!mobileValid}
-              helperText={
-                mobileValid
-                  ? "Full 10-digit mobile number."
-                  : "Enter a 10-digit mobile starting with 6, 7, 8 or 9."
-              }
-              inputProps={{ inputMode: "numeric", pattern: "[6-9][0-9]{9}", maxLength: 10 }}
-              onChange={(event) => setMobileSearch(event.target.value)}
-            />
-            <FormControlLabel
-              control={
-                <Checkbox
-                  checked={actionable}
-                  onChange={(event) =>
-                    filters.update({ actionable: event.target.checked, pages: [] })
-                  }
-                />
-              }
-              label="Actionable cases only"
-            />
-            <Button type="submit" variant="contained" disabled={!searchValid || !mobileValid}>
-              Search
-            </Button>
-            <Button onClick={clear} disabled={!filtered && !search && !mobileSearch}>
-              Clear filters
-            </Button>
-          </Stack>
-        }
-        pagination={
-          query.data &&
-          (pages.length > 0 || query.data.nextCursor) && (
-            <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ p: 1.5 }}>
-              <Button
-                onClick={() => filters.update({ pages: pages.slice(0, -1) })}
-                disabled={!pages.length}
+              <TextField
+                select
+                label="Sort"
+                size="small"
+                value={sort}
+                onChange={(event) => changeSort(event.target.value as QueueSort)}
+                sx={{ minWidth: 220 }}
               >
-                Previous page
-              </Button>
-              <Typography variant="body2">Page {pages.length + 1}</Typography>
-              <Button
-                onClick={() =>
-                  query.data?.nextCursor &&
-                  filters.update({ pages: [...pages, query.data.nextCursor] })
+                {Object.entries(sortOptions).map(([value, label]) => (
+                  <MenuItem key={value} value={value}>
+                    {label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                label="Case reference"
+                type="search"
+                size="small"
+                value={search}
+                error={!searchValid}
+                helperText={
+                  !searchValid ? "Use letters, numbers, hyphens and underscores." : undefined
                 }
-                disabled={!query.data.nextCursor}
+                inputProps={{ maxLength: 64 }}
+                onChange={(event) => setSearch(event.target.value)}
+                sx={{ width: { xs: "100%", sm: 190 } }}
+              />
+              <TextField
+                label="Mobile, agent code, or PAN"
+                type="search"
+                size="small"
+                value={mobileSearch}
+                error={!mobileValid}
+                helperText={!mobileValid ? agentIdentifierError : undefined}
+                inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
+                onChange={(event) => setMobileSearch(event.target.value)}
+                sx={{ width: { xs: "100%", sm: 210 } }}
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    size="small"
+                    checked={actionable}
+                    onChange={(event) =>
+                      filters.update({ actionable: event.target.checked, pages: [] })
+                    }
+                  />
+                }
+                label="Actionable cases only"
+                sx={{ mr: 0.5 }}
+              />
+              <Button
+                type="submit"
+                size="small"
+                variant="contained"
+                disabled={!searchValid || !mobileValid}
               >
-                Next page
+                Search
               </Button>
             </Stack>
+          </FilterBar>
+        }
+        pagination={
+          query.data && (
+            <PagePagination
+              cursor={{
+                number: pages.length + 1,
+                previous: () => filters.update({ pages: pages.slice(0, -1) }),
+                next: (cursor) => filters.update({ pages: [...pages, cursor] }),
+              }}
+              nextCursor={query.data.nextCursor}
+            />
+          )
+        }
+        emptyDescription={
+          filtered
+            ? "Clear the filters to see more cases."
+            : "Refresh to check for newly assigned cases."
+        }
+        emptyAction={
+          filtered ? (
+            <Button size="small" variant="outlined" onClick={clear}>
+              Clear filters
+            </Button>
+          ) : (
+            <Button size="small" variant="outlined" onClick={query.reload}>
+              Refresh queue
+            </Button>
           )
         }
         empty={
@@ -266,23 +320,30 @@ export function Queue({ api }: { api: KycApi }) {
         }
       >
         {query.data?.items.map((item) => (
-          <TableRow key={item.reviewId}>
-            <TableCell>{item.reviewId}</TableCell>
-            <TableCell>{item.agentMobile}</TableCell>
-            <TableCell>{dateTime(item.submittedAt)}</TableCell>
-            <TableCell>{caseAge(item.submittedAt)}</TableCell>
+          <TableRow key={item.reviewId} hover>
+            <TableCell data-wide sx={{ whiteSpace: "nowrap" }}>
+              {dateTime(item.submittedAt)}
+            </TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{item.agentMobile}</TableCell>
             <TableCell>
               <CaseBadge status={item.status} />
             </TableCell>
-            <TableCell>
+            <TableCell data-desktop sx={{ whiteSpace: "nowrap" }}>
+              {caseAge(item.submittedAt)}
+            </TableCell>
+            <TableCell data-wide sx={{ whiteSpace: "nowrap" }}>
               <Button
                 size="small"
                 component={Link}
                 to={`/officer/cases/${encodeURIComponent(item.reviewId)}`}
                 state={{ queue: location.search }}
+                sx={{ whiteSpace: "nowrap" }}
               >
                 {item.status === "ASSIGNED" ? "Review case" : "View case"}
               </Button>
+            </TableCell>
+            <TableCell data-desktop sx={{ ...monoSx, whiteSpace: "nowrap" }}>
+              {item.reviewId}
             </TableCell>
           </TableRow>
         ))}
@@ -295,26 +356,43 @@ function OfficerTable({
   rows,
   error,
   retry,
+  onSelectOfficer,
 }: {
   rows?: OfficerActivity[];
   error?: unknown;
   retry?: () => void;
+  onSelectOfficer?: (officer: OfficerActivity) => void;
 }) {
   return (
     <DataTable
       title="Officers activity"
-      columns={["Officer", "Assigned", "Approved", "Rejected"]}
+      columns={[
+        "Officer",
+        { label: "Assigned", numeric: true },
+        { label: "Approved", numeric: true },
+        { label: "Rejected", numeric: true },
+        ...(onSelectOfficer ? ["Action"] : []),
+      ]}
       loading={!rows && !error}
-      error={error}
-      retry={retry}
+      error={errorText(error)}
+      onRetry={retry}
+      retryLabel={m.retry}
       empty={rows && !rows.length ? "No officer activity to display." : undefined}
+      emptyDescription="Check again after officers receive cases."
     >
       {rows?.map((officer) => (
-        <TableRow key={officer.id}>
+        <TableRow key={officer.id} hover>
           <TableCell>{officer.name}</TableCell>
-          <TableCell>{officer.counts.ASSIGNED}</TableCell>
-          <TableCell>{officer.counts.APPROVED}</TableCell>
-          <TableCell>{officer.counts.REJECTED}</TableCell>
+          <TableCell align="right">{officer.counts.ASSIGNED}</TableCell>
+          <TableCell align="right">{officer.counts.APPROVED}</TableCell>
+          <TableCell align="right">{officer.counts.REJECTED}</TableCell>
+          {onSelectOfficer && (
+            <TableCell sx={{ whiteSpace: "nowrap" }}>
+              <Button size="small" onClick={() => onSelectOfficer(officer)}>
+                View activity
+              </Button>
+            </TableCell>
+          )}
         </TableRow>
       ))}
     </DataTable>
@@ -322,51 +400,276 @@ function OfficerTable({
 }
 
 export function Officers({ api }: { api: KycApi }) {
-  const query = useQuery(api.dashboard);
+  const navigate = useNavigate();
+  const load = useCallback((signal: AbortSignal) => api.dashboard(signal), [api]);
+  const query = useQuery(load);
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h1">
-        Officers activity
-      </Typography>
-      <OfficerTable rows={query.data?.officers} error={query.error} retry={query.reload} />
+    <Stack gap={2.5}>
+      <PageHeader
+        title="Officers activity"
+        subtitle="Assigned, approved, and rejected case counts over the last 7 calendar days (IST)."
+      />
+      <OfficerTable
+        rows={query.data?.officers}
+        error={query.error}
+        retry={query.reload}
+        onSelectOfficer={(officer) =>
+          navigate(`/manager/report?officerId=${encodeURIComponent(officer.id)}`)
+        }
+      />
     </Stack>
   );
 }
 
-function CountCards({ counts }: { counts?: OfficerActivity["counts"] }) {
+type StatusKey = keyof OfficerActivity["counts"];
+
+const statusCardMeta: Record<
+  StatusKey,
+  {
+    tone: "pending" | "info" | "success" | "failed";
+    icon: JSX.Element;
+    caption: string;
+  }
+> = {
+  PENDING: {
+    tone: "pending",
+    icon: <HourglassEmptyOutlined fontSize="small" color="warning" />,
+    caption: "View unassigned cases",
+  },
+  ASSIGNED: {
+    tone: "info",
+    icon: <AssignmentIndOutlined fontSize="small" color="info" />,
+    caption: "View open cases",
+  },
+  APPROVED: {
+    tone: "success",
+    icon: <CheckCircleOutline fontSize="small" color="success" />,
+    caption: "View approved report",
+  },
+  REJECTED: {
+    tone: "failed",
+    icon: <ErrorOutline fontSize="small" color="error" />,
+    caption: "View rejected report",
+  },
+};
+
+function CountCards({
+  counts,
+  onSelectStatus,
+}: {
+  counts?: OfficerActivity["counts"];
+  onSelectStatus?: (status: StatusKey) => void;
+}) {
   return (
     <Box
       sx={{
         display: "grid",
         gridTemplateColumns: {
-          xs: "minmax(0, 1fr)",
-          sm: "repeat(2, minmax(0, 1fr))",
+          xs: "repeat(2, minmax(0, 1fr))",
           lg: "repeat(4, minmax(0, 1fr))",
         },
-        gap: 2,
+        gap: { xs: 0.75, sm: 2 },
       }}
     >
-      {(["PENDING", "ASSIGNED", "APPROVED", "REJECTED"] as const).map((status) =>
-        counts ? (
-          <StatCard key={status} label={statuses[status]} value={counts[status]} />
-        ) : (
-          <StatCard key={status} label={statuses[status]} loading />
-        ),
-      )}
+      {(["PENDING", "ASSIGNED", "APPROVED", "REJECTED"] as const).map((status) => {
+        const meta = statusCardMeta[status];
+        const mobileInner = (
+          <Stack
+            direction="row"
+            alignItems="center"
+            justifyContent="space-between"
+            gap={0.5}
+            sx={{ width: "100%", px: 1, py: 0.75 }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              {statuses[status]}
+            </Typography>
+            <Typography variant="body2" fontWeight={700} sx={tabularNumerals}>
+              {counts?.[status] ?? "—"}
+            </Typography>
+          </Stack>
+        );
+
+        return (
+          <Box key={status}>
+            <Paper
+              variant="outlined"
+              sx={{
+                display: { xs: "flex", sm: "none" },
+                borderLeft: `3px solid var(--rd-fx-status-${meta.tone}-fg)`,
+              }}
+            >
+              {onSelectStatus && counts ? (
+                <CardActionArea onClick={() => onSelectStatus(status)}>
+                  {mobileInner}
+                </CardActionArea>
+              ) : (
+                mobileInner
+              )}
+            </Paper>
+            <Box sx={{ display: { xs: "none", sm: "block" } }}>
+              {counts ? (
+                <StatCard
+                  label={statuses[status]}
+                  value={counts[status]}
+                  tone={meta.tone}
+                  icon={meta.icon}
+                  compact
+                  caption={onSelectStatus ? meta.caption : undefined}
+                  onClick={onSelectStatus ? () => onSelectStatus(status) : undefined}
+                />
+              ) : (
+                <StatCard
+                  label={statuses[status]}
+                  tone={meta.tone}
+                  icon={meta.icon}
+                  compact
+                  loading
+                />
+              )}
+            </Box>
+          </Box>
+        );
+      })}
     </Box>
   );
 }
 
 export function Dashboard({ api }: { api: KycApi }) {
-  const query = useQuery(api.dashboard);
+  const navigate = useNavigate();
+  const defaultRange = {
+    submittedFrom: addDays(istToday(), -6),
+    submittedTo: istToday(),
+  };
+  const [draftRange, setDraftRange] = useState(defaultRange);
+  const [appliedRange, setAppliedRange] = useState(defaultRange);
+  const [officerSearch, setOfficerSearch] = useState("");
+  const maxTo = draftRange.submittedFrom
+    ? [istToday(), addDays(draftRange.submittedFrom, 30)].sort()[0]!
+    : istToday();
+  const rangeValid =
+    Boolean(draftRange.submittedFrom && draftRange.submittedTo) &&
+    draftRange.submittedTo >= draftRange.submittedFrom &&
+    draftRange.submittedTo <= maxTo;
+  const rangeError = !rangeValid
+    ? !draftRange.submittedFrom || !draftRange.submittedTo
+      ? "Enter both dates."
+      : draftRange.submittedTo < draftRange.submittedFrom
+        ? "To must not be before From."
+        : "Choose a range of up to 31 days ending today (IST) or earlier."
+    : undefined;
+  const load = useCallback(
+    (signal: AbortSignal) => api.dashboard(signal, appliedRange),
+    [api, appliedRange],
+  );
+  const query = useQuery(load);
+
+  const visibleOfficers = query.data?.officers.filter((entry) =>
+    officerSearch.trim()
+      ? entry.name.toLowerCase().includes(officerSearch.trim().toLowerCase())
+      : true,
+  );
+
+  function openWorklist(status: StatusKey) {
+    if (status === "PENDING") {
+      navigate("/manager/open?officer=unassigned");
+    } else if (status === "ASSIGNED") {
+      navigate("/manager/open?sort=status_asc");
+    } else {
+      navigate(`/manager/report?status=${status}`);
+    }
+  }
+
+  function applyRange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!rangeValid) return;
+    setAppliedRange({ ...draftRange });
+  }
+
   return (
     <Stack gap={2.5}>
-      <Typography component="h1" variant="h1">
-        Dashboard
-      </Typography>
-      <Typography color="text.secondary">
-        Reviews submitted in the last 7 calendar days (IST).
-      </Typography>
+      <PageHeader
+        title="Dashboard"
+        subtitle={
+          appliedRange.submittedFrom === defaultRange.submittedFrom &&
+          appliedRange.submittedTo === defaultRange.submittedTo
+            ? "Reviews submitted in the last 7 calendar days (IST)."
+            : `Reviews submitted from ${appliedRange.submittedFrom} to ${appliedRange.submittedTo} (IST).`
+        }
+      />
+      <FilterBar
+        compact
+        label="Filter dashboard"
+        hasActiveFilters={
+          appliedRange.submittedFrom !== defaultRange.submittedFrom ||
+          appliedRange.submittedTo !== defaultRange.submittedTo ||
+          Boolean(officerSearch.trim())
+        }
+        onClear={() => {
+          setOfficerSearch("");
+          setDraftRange(defaultRange);
+          setAppliedRange(defaultRange);
+        }}
+      >
+        <Stack
+          component="form"
+          onSubmit={applyRange}
+          autoComplete="off"
+          direction="row"
+          alignItems="center"
+          flexWrap="wrap"
+          gap={1}
+        >
+          <TextField
+            label="From (IST)"
+            type="date"
+            size="small"
+            value={draftRange.submittedFrom}
+            required
+            InputLabelProps={{ shrink: true }}
+            inputProps={{ max: istToday() }}
+            onChange={(event) => {
+              const from = event.target.value;
+              const adjusted =
+                draftRange.submittedTo && draftRange.submittedTo < from
+                  ? from
+                  : draftRange.submittedTo && draftRange.submittedTo > addDays(from, 30)
+                    ? [addDays(from, 30), istToday()].sort()[0]!
+                    : draftRange.submittedTo;
+              setDraftRange({ submittedFrom: from, submittedTo: adjusted });
+            }}
+            sx={{ width: 148 }}
+          />
+          <TextField
+            label="To (IST)"
+            type="date"
+            size="small"
+            value={draftRange.submittedTo}
+            required
+            error={!!rangeError}
+            InputLabelProps={{ shrink: true }}
+            inputProps={{ min: draftRange.submittedFrom, max: maxTo }}
+            onChange={(event) => setDraftRange({ ...draftRange, submittedTo: event.target.value })}
+            sx={{ width: 148 }}
+          />
+          <Button type="submit" size="small" variant="contained" disabled={!rangeValid}>
+            Apply
+          </Button>
+          <TextField
+            label="Search officer"
+            type="search"
+            size="small"
+            value={officerSearch}
+            onChange={(event) => setOfficerSearch(event.target.value)}
+            sx={{ width: { xs: "100%", sm: 200 } }}
+          />
+        </Stack>
+      </FilterBar>
+      {rangeError && (
+        <Typography variant="caption" color="error" role="alert">
+          {rangeError}
+        </Typography>
+      )}
       {query.error ? (
         <RequestError error={query.error} retry={query.reload} />
       ) : (
@@ -376,12 +679,19 @@ export function Dashboard({ api }: { api: KycApi }) {
               {m.syncPending}
             </Alert>
           )}
-          <CountCards counts={query.data?.counts} />
+          <CountCards counts={query.data?.counts} onSelectStatus={openWorklist} />
           <Stack gap={1}>
             <Typography component="h2" variant="h3">
               Officers activity
             </Typography>
-            <OfficerTable rows={query.data?.officers} />
+            <OfficerTable
+              rows={visibleOfficers}
+              onSelectOfficer={(officer) =>
+                navigate(
+                  `/manager/report?officerId=${encodeURIComponent(officer.id)}&from=${appliedRange.submittedFrom}&to=${appliedRange.submittedTo}`,
+                )
+              }
+            />
           </Stack>
         </>
       )}
@@ -427,13 +737,8 @@ export function OpenCases({ api }: { api: KycApi }) {
   const filtered = !!officer;
 
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h1">
-        Open cases
-      </Typography>
-      <Typography color="text.secondary">
-        Pending and assigned cases across all officers.
-      </Typography>
+    <Stack gap={2.5}>
+      <PageHeader title="Open cases" subtitle="Pending and assigned cases across all officers." />
       {query.data?.syncPending && (
         <Alert severity="info" action={<Button onClick={query.reload}>Refresh</Button>}>
           {m.syncPending}
@@ -441,35 +746,37 @@ export function OpenCases({ api }: { api: KycApi }) {
       )}
       <DataTable
         title="Open cases"
+        mobileCards
+        showCompactToggle
         columns={[
-          "Case reference",
+          {
+            label: "Submitted (IST)",
+            sortable: true,
+            sortDirection: submittedDirection,
+            onSort: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
+          },
           "Agent mobile",
-          "Submitted (IST)",
+          {
+            label: "Status",
+            sortable: true,
+            sortDirection: statusDirection,
+            onSort: () => changeSort(sort === "status_asc" ? "status_desc" : "status_asc"),
+          },
           "Age",
-          "Status",
           "Officer",
           "Action",
+          "Case reference",
         ]}
-        sorting={{
-          "Submitted (IST)": {
-            direction: submittedDirection,
-            change: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
-          },
-          Age: {
-            direction:
-              submittedDirection === false ? false : submittedDirection === "asc" ? "desc" : "asc",
-            change: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
-          },
-          Status: {
-            direction: statusDirection,
-            change: () => changeSort(sort === "status_asc" ? "status_desc" : "status_asc"),
-          },
-        }}
         loading={!query.data && !query.error}
-        error={query.error}
-        retry={query.reload}
+        error={errorText(query.error)}
+        onRetry={query.reload}
+        retryLabel={m.retry}
         toolbar={
-          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1.5}>
+          <FilterBar
+            label="Filter open cases"
+            hasActiveFilters={filtered}
+            onClear={() => filters.update({ officer: "", pages: [] })}
+          >
             <TextField
               select
               label="Sort"
@@ -490,7 +797,7 @@ export function OpenCases({ api }: { api: KycApi }) {
               size="small"
               value={officer}
               onChange={(event) => filters.update({ officer: event.target.value, pages: [] })}
-              sx={{ minWidth: 220 }}
+              sx={{ minWidth: 200 }}
             >
               <MenuItem value="">All officers</MenuItem>
               <MenuItem value="unassigned">Unassigned</MenuItem>
@@ -500,32 +807,38 @@ export function OpenCases({ api }: { api: KycApi }) {
                 </MenuItem>
               ))}
             </TextField>
-            <Button onClick={() => filters.update({ officer: "", pages: [] })} disabled={!filtered}>
-              Clear filters
-            </Button>
-          </Stack>
+          </FilterBar>
         }
         pagination={
-          query.data &&
-          (pages.length > 0 || query.data.nextCursor) && (
-            <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" sx={{ p: 1.5 }}>
-              <Button
-                onClick={() => filters.update({ pages: pages.slice(0, -1) })}
-                disabled={!pages.length}
-              >
-                Previous page
-              </Button>
-              <Typography variant="body2">Page {pages.length + 1}</Typography>
-              <Button
-                onClick={() =>
-                  query.data?.nextCursor &&
-                  filters.update({ pages: [...pages, query.data.nextCursor] })
-                }
-                disabled={!query.data.nextCursor}
-              >
-                Next page
-              </Button>
-            </Stack>
+          query.data && (
+            <PagePagination
+              cursor={{
+                number: pages.length + 1,
+                previous: () => filters.update({ pages: pages.slice(0, -1) }),
+                next: (cursor) => filters.update({ pages: [...pages, cursor] }),
+              }}
+              nextCursor={query.data.nextCursor}
+            />
+          )
+        }
+        emptyDescription={
+          filtered
+            ? "Clear the officer filter to see more cases."
+            : "Refresh to check for newly submitted cases."
+        }
+        emptyAction={
+          filtered ? (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => filters.update({ officer: "", pages: [] })}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <Button size="small" variant="outlined" onClick={query.reload}>
+              Refresh cases
+            </Button>
           )
         }
         empty={
@@ -537,29 +850,42 @@ export function OpenCases({ api }: { api: KycApi }) {
         }
       >
         {query.data?.items.map((item) => (
-          <TableRow key={item.reviewId}>
-            <TableCell>{item.reviewId}</TableCell>
-            <TableCell>{item.agentMobile}</TableCell>
-            <TableCell>{dateTime(item.submittedAt)}</TableCell>
-            <TableCell>{caseAge(item.submittedAt)}</TableCell>
+          <TableRow key={item.reviewId} hover>
+            <TableCell data-wide sx={{ whiteSpace: "nowrap" }}>
+              {dateTime(item.submittedAt)}
+            </TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{item.agentMobile}</TableCell>
             <TableCell>
               <CaseBadge status={item.status} />
             </TableCell>
-            <TableCell>{item.officer?.name ?? "Unassigned"}</TableCell>
-            <TableCell>
-              <Stack direction="row" gap={1}>
+            <TableCell data-desktop sx={{ whiteSpace: "nowrap" }}>
+              {caseAge(item.submittedAt)}
+            </TableCell>
+            <TableCell data-desktop sx={{ whiteSpace: "nowrap" }}>
+              {item.officer?.name ?? "Unassigned"}
+            </TableCell>
+            <TableCell data-wide sx={{ whiteSpace: "nowrap" }}>
+              <Stack direction="row" gap={0.5} flexWrap="nowrap" alignItems="center">
                 <Button
                   size="small"
                   component={Link}
                   to={`/manager/cases/${encodeURIComponent(item.reviewId)}`}
                   state={{ open: location.search }}
+                  sx={{ whiteSpace: "nowrap" }}
                 >
                   View case
                 </Button>
-                <Button size="small" variant="outlined" onClick={() => setReassignTarget(item)}>
+                <Button
+                  size="small"
+                  onClick={() => setReassignTarget(item)}
+                  sx={{ whiteSpace: "nowrap" }}
+                >
                   Reassign
                 </Button>
               </Stack>
+            </TableCell>
+            <TableCell data-desktop sx={{ ...monoSx, whiteSpace: "nowrap" }}>
+              {item.reviewId}
             </TableCell>
           </TableRow>
         ))}

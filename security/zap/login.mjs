@@ -127,7 +127,7 @@ async function agentSession(env) {
   cookies.add(login.setCookie);
   // A 403 with a session cookie means the second factor is still pending.
   if (login.status !== 200 && login.status !== 403) fail(`Agent login failed (${login.status})`);
-  if (login.status === 403 || !cookies.has("__Host-sid")) {
+  if (login.status === 403 || (!cookies.has("__Host-sid") && !cookies.has("sid"))) {
     const verify = await send(`${origins.api}/v1/2fa/pin/verify`, {
       method: "POST",
       headers: { ...headers, cookie: cookies.header() },

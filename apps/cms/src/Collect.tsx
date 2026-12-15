@@ -13,22 +13,34 @@ import {
   type QuoteCmsPaymentApiResponse,
 } from "@rd/api-client";
 import { istToday, ServicePageLayout } from "@rd/history";
-import { describeApiError } from "@rd/platform";
+import {
+  describeApiError,
+  extractFieldErrors,
+  useLanguage,
+  useLeaveGuard,
+  WalletBalance,
+} from "@rd/platform";
 import {
   Alert,
   Box,
   Button,
+  fieldWidth,
+  formatDate,
   KeyValueList,
   monoSx,
   Paper,
   PaymentAmountField,
   SearchSelect,
+  SensitiveInput,
   ServiceIcon,
   Stack,
+  statusLabel,
   StepperForm,
   SummaryCard,
+  useFieldErrors,
 } from "@rd/ui";
-import { money, statusLabels, type Payment } from "./payment";
+import { cmsMessages } from "./messages";
+import { money, type Payment } from "./payment";
 import { PaymentResult } from "./PaymentResult";
 
 type Biller = ListCmsBillersApiResponse["items"][number];
@@ -37,20 +49,24 @@ const formats = {
   alphanumeric: /^[a-z0-9]+$/i,
   mobile: /^[6-9]\d{9}$/,
 };
-const formatLabels = {
-  digits: "digits",
-  alphanumeric: "letters or digits",
-  mobile: "digits, starting with 6–9",
-};
-
-function fieldError(field: Biller["fields"][number], value: string) {
-  if (!value) return field.required ? "This field is required." : "";
+function fieldError(
+  field: Biller["fields"][number],
+  value: string,
+  msg: (typeof cmsMessages)[keyof typeof cmsMessages],
+) {
+  if (!value) return field.required ? msg.fieldRequired : undefined;
   const { minLength, maxLength, format } = field;
   if (value.length >= minLength && value.length <= maxLength && formats[format].test(value))
-    return "";
+    return undefined;
   const length = minLength === maxLength ? minLength : `${minLength}–${maxLength}`;
-  return `Enter ${length} ${formatLabels[format]}.`;
+  return msg.fieldFormat(length, format);
 }
+
+const serverFieldMap = {
+  billerId: "biller",
+  amount: "amount",
+  tpin: "tpin",
+} as const;
 
 function amountInPaise(value: string) {
   if (!/^\d{1,7}(\.\d{1,2})?$/.test(value)) return 0;
@@ -58,17 +74,18 @@ function amountInPaise(value: string) {
 }
 
 export function Collect() {
+  const { language } = useLanguage();
+  const msg = cmsMessages[language];
+  const { formRef, errorFor, helperFor, validate, showErrors, clearError, clearAll } =
+    useFieldErrors<string>();
   const [biller, setBiller] = useState<Biller | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [validated, setValidated] = useState(false);
   const [step, setStep] = useState(0);
   const [reference, setReference] = useState<FetchCmsReferenceApiResponse>();
   const wallet = useGetWalletQuery(undefined);
   const [amountInput, setAmountInput] = useState("");
-  const [amountError, setAmountError] = useState("");
   const [quote, setQuote] = useState<QuoteCmsPaymentApiResponse>();
   const [tpin, setTpin] = useState("");
-  const [tpinError, setTpinError] = useState(false);
   const [error, setError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [payment, setPayment] = useState<Payment>();
@@ -78,15 +95,47 @@ export function Collect() {
   const [getQuote, quoting] = useQuoteCmsPaymentMutation();
   const [pay, paying] = usePayCmsMutation();
   const busy = fetching.isLoading || quoting.isLoading || paying.isLoading;
+  const leaveGuard = useLeaveGuard(
+    !payment &&
+      (busy ||
+        uncertain ||
+        step > 0 ||
+        Boolean(biller) ||
+        amountInput.length > 0 ||
+        Object.values(values).some(Boolean)),
+    {
+      title: "Leave this cash collection?",
+      message: uncertain
+        ? "This collection's status is unknown. Check Today before trying again."
+        : "Your entered collection details will be lost if you leave now.",
+    },
+  );
   const fieldValue = (id: string) => (Object.hasOwn(values, id) ? values[id]! : "");
   const fields = biller?.fields ?? [];
   const rule = reference?.amountRule;
 
+  function mapServerErrors(failure: unknown) {
+    const raw = extractFieldErrors(failure, serverFieldMap);
+    if (!raw) return undefined;
+    const mapped: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      mapped[k.startsWith("fields.") ? k.slice(7) : k] = v;
+    }
+    return mapped;
+  }
+
   async function lookup() {
-    setValidated(true);
     setError("");
-    if (!biller || fields.some((field) => fieldError(field, fieldValue(field.id).trim())))
-      return false;
+    const ok = validate(() => {
+      const next: Record<string, string | undefined> = {
+        biller: biller ? undefined : msg.billerRequired,
+      };
+      for (const field of fields) {
+        next[field.id] = fieldError(field, fieldValue(field.id).trim(), msg);
+      }
+      return next;
+    });
+    if (!ok || !biller) return false;
     try {
       const entries = fields.map(({ id }) => [id, fieldValue(id).trim()] as const);
       const found = await fetchReference({
@@ -96,12 +145,14 @@ export function Collect() {
         },
       }).unwrap();
       setReference(found);
-      setAmountError("");
+      clearAll();
       setQuote(undefined);
       attempt.current = undefined;
       return true;
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const mapped = mapServerErrors(failure);
+      if (mapped) showErrors(mapped);
+      else setError(describeApiError(failure).message);
       return false;
     } finally {
       fetching.reset();
@@ -111,9 +162,15 @@ export function Collect() {
   async function review() {
     if (!reference || !rule) return false;
     const amount = rule.kind === "fixed" ? rule.amount : amountInPaise(amountInput);
-    if (rule.kind === "range" && (amount < rule.minAmount || amount > rule.maxAmount)) {
-      setAmountError(`Enter an amount from ${money(rule.minAmount)} to ${money(rule.maxAmount)}.`);
-      return false;
+    if (rule.kind === "range") {
+      const ok = validate(() => ({
+        amount: !amountInput.trim()
+          ? msg.amountRequired
+          : amount < rule.minAmount || amount > rule.maxAmount
+            ? msg.amountRange(money(rule.minAmount), money(rule.maxAmount))
+            : undefined,
+      }));
+      if (!ok) return false;
     }
     setError("");
     try {
@@ -123,7 +180,9 @@ export function Collect() {
       setQuote(fresh);
       return true;
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const mapped = mapServerErrors(failure);
+      if (mapped) showErrors(mapped);
+      else setError(describeApiError(failure).message);
       return false;
     } finally {
       quoting.reset();
@@ -131,9 +190,9 @@ export function Collect() {
   }
 
   function validateTpin() {
-    const valid = /^\d{6}$/.test(tpin);
-    setTpinError(!valid);
-    return valid;
+    return validate(() => ({
+      tpin: /^\d{6}$/.test(tpin) ? undefined : msg.tpinInvalid,
+    }));
   }
 
   async function submit() {
@@ -157,7 +216,7 @@ export function Collect() {
       setBiller(null);
       setValues({});
       setAmountInput("");
-      setValidated(false);
+      clearAll();
       setReference(undefined);
       setQuote(undefined);
       setUncertain(false);
@@ -169,7 +228,14 @@ export function Collect() {
         setUncertain(true);
       else if (problem?.code === "QUOTE_INVALID" || problem?.code === "CMS_AMOUNT_MISMATCH")
         setUncertain(false);
-      setError(describeApiError(failure).message);
+      const mapped = mapServerErrors(failure);
+      if (mapped) {
+        if (mapped.biller || fields.some((f) => mapped[f.id])) setStep(0);
+        else if (mapped.amount) setStep(1);
+        showErrors(mapped);
+      } else {
+        setError(describeApiError(failure).message);
+      }
     } finally {
       paying.reset();
     }
@@ -187,7 +253,7 @@ export function Collect() {
       amount: total,
       createdAt,
       state: status,
-      label: statusLabels[status],
+      label: statusLabel(status),
     })),
     failed: recent.isError,
     retry: () => void recent.refetch(),
@@ -226,7 +292,7 @@ export function Collect() {
                       if (uncertain) return;
                       setError("");
                       setTpin("");
-                      setTpinError(false);
+                      clearAll();
                       setStep(0);
                     }}
                     changeDisabled={busy || uncertain}
@@ -237,10 +303,13 @@ export function Collect() {
                 if (uncertain) return;
                 setError("");
                 setTpin("");
-                setTpinError(false);
+                clearAll();
                 setStep(next);
               }}
               busy={busy}
+              busyLabel={
+                paying.isLoading ? "Collecting…" : quoting.isLoading ? "Quoting…" : "Checking…"
+              }
               hideActions={uncertain}
               submitLabel="Confirm collection"
               onSubmit={() => void submit()}
@@ -249,7 +318,7 @@ export function Collect() {
                   label: "Biller and customer details",
                   validate: lookup,
                   content: (
-                    <Stack spacing={2}>
+                    <Stack ref={formRef} spacing={2}>
                       {catalogue.isError && (
                         <Alert
                           severity="error"
@@ -258,35 +327,41 @@ export function Collect() {
                           Billers are unavailable.
                         </Alert>
                       )}
-                      <SearchSelect
-                        label="Biller"
-                        value={biller}
-                        options={catalogue.data?.items ?? []}
-                        getOptionLabel={(item) => item.name}
-                        getOptionKey={(item) => item.id}
-                        onChange={(item) => {
-                          if (busy) return;
-                          setBiller(item);
-                          setValues({});
-                          setAmountInput("");
-                          setValidated(false);
-                          setError("");
-                        }}
-                        loading={catalogue.isFetching}
-                        error={validated && !biller}
-                        helperText={validated && !biller ? "Select a biller." : undefined}
-                      />
+                      <Box sx={{ width: "100%", maxWidth: fieldWidth.name }}>
+                        <SearchSelect
+                          name="biller"
+                          label="Biller"
+                          value={biller}
+                          options={catalogue.data?.items ?? []}
+                          getOptionLabel={(item) => item.name}
+                          getOptionKey={(item) => item.id}
+                          onChange={(item) => {
+                            if (busy) return;
+                            setBiller(item);
+                            setValues({});
+                            setAmountInput("");
+                            clearAll();
+                            setError("");
+                          }}
+                          loading={catalogue.isFetching}
+                          error={errorFor("biller")}
+                          helperText={helperFor("biller")}
+                        />
+                      </Box>
                       {fields.map((field) => {
                         const value = fieldValue(field.id);
-                        const message = validated ? fieldError(field, value.trim()) : "";
                         return (
                           <TextField
                             key={field.id}
+                            name={field.id}
                             label={field.label}
                             required={field.required}
                             value={value}
                             disabled={busy}
                             autoComplete="off"
+                            sx={{
+                              maxWidth: field.maxLength <= 10 ? fieldWidth.mobile : fieldWidth.name,
+                            }}
                             inputProps={{
                               inputMode: field.format === "alphanumeric" ? "text" : "numeric",
                               maxLength: field.maxLength,
@@ -294,10 +369,11 @@ export function Collect() {
                             onChange={(event) => {
                               setValues({ ...values, [field.id]: event.target.value });
                               setAmountInput("");
+                              clearError(field.id);
                               setError("");
                             }}
-                            error={!!message}
-                            helperText={message}
+                            error={errorFor(field.id)}
+                            helperText={helperFor(field.id)}
                           />
                         );
                       })}
@@ -308,7 +384,7 @@ export function Collect() {
                   label: "Collection amount",
                   validate: review,
                   content: reference && rule && (
-                    <Stack spacing={2}>
+                    <Stack ref={formRef} spacing={2}>
                       <KeyValueList
                         rows={[
                           { label: "Customer reference", value: reference.reference },
@@ -316,7 +392,7 @@ export function Collect() {
                             ? [{ label: "Customer", value: reference.customerName }]
                             : []),
                           ...(reference.dueDate
-                            ? [{ label: "Due date", value: reference.dueDate }]
+                            ? [{ label: "Due date", value: formatDate(reference.dueDate) }]
                             : []),
                           ...(rule.kind === "fixed"
                             ? [
@@ -325,7 +401,7 @@ export function Collect() {
                                   ? [
                                       {
                                         label: "Available to spend",
-                                        value: money(wallet.currentData.available),
+                                        value: <WalletBalance label="" />,
                                       },
                                     ]
                                   : []),
@@ -335,18 +411,21 @@ export function Collect() {
                       />
                       {rule.kind === "range" && (
                         <PaymentAmountField
-                          available={wallet.currentData?.available}
+                          name="amount"
+                          balanceSlot={<WalletBalance />}
                           label="Cash collected (₹)"
                           value={amountInput}
                           disabled={busy}
+                          sx={{ maxWidth: fieldWidth.amount }}
                           inputProps={{ maxLength: 10 }}
-                          error={!!amountError}
-                          helperText={
-                            amountError || `${money(rule.minAmount)} to ${money(rule.maxAmount)}`
-                          }
+                          error={errorFor("amount")}
+                          helperText={helperFor(
+                            "amount",
+                            `${money(rule.minAmount)} to ${money(rule.maxAmount)}`,
+                          )}
                           onChange={(event) => {
                             setAmountInput(event.target.value);
-                            setAmountError("");
+                            clearError("amount");
                             setError("");
                           }}
                         />
@@ -358,7 +437,7 @@ export function Collect() {
                   label: "Review and confirm",
                   validate: validateTpin,
                   content: quote && reference && (
-                    <Stack spacing={2}>
+                    <Stack ref={formRef} spacing={2}>
                       <KeyValueList
                         rows={[
                           { label: "Biller", value: reference.billerName },
@@ -368,19 +447,20 @@ export function Collect() {
                           { label: "Total wallet debit", value: money(quote.total) },
                         ]}
                       />
-                      <TextField
+                      <SensitiveInput
+                        name="tpin"
                         label="TPIN"
-                        type="password"
                         value={tpin}
                         disabled={busy}
                         autoComplete="new-password"
+                        sx={{ maxWidth: fieldWidth.otp }}
                         inputProps={{ inputMode: "numeric", maxLength: 6 }}
                         onChange={(event) => {
                           setTpin(event.target.value);
-                          setTpinError(false);
+                          clearError("tpin");
                         }}
-                        error={tpinError}
-                        helperText={tpinError ? "Enter your six-digit TPIN." : undefined}
+                        error={errorFor("tpin")}
+                        helperText={helperFor("tpin")}
                       />
                     </Stack>
                   ),
@@ -418,6 +498,7 @@ export function Collect() {
         }
       />
       {payment && <PaymentResult initial={payment} onClose={() => setPayment(undefined)} />}
+      {leaveGuard}
     </>
   );
 }

@@ -13,7 +13,8 @@ import { CoreOutcomeUnknownError } from "../src/core/contract/client.js";
 import { createHttpCoreClient } from "../src/core/http-client.js";
 import { buildSimulator } from "../src/core/simulator/app.js";
 import { simulatorConfigSchema } from "../src/core/simulator/config.js";
-import { newApplication } from "../src/core/simulator/onboarding.js";
+import { newApplication, updateSection } from "../src/core/simulator/onboarding.js";
+import { defaultHostedProviders } from "../src/platform/hosted-providers.js";
 import { testConfig } from "./helpers.js";
 
 const applicant = onboardingCreateSchema.parse({
@@ -186,8 +187,22 @@ describe("Core onboarding contract", () => {
           wallet: { ...wallet, redirectUrl: "https://wallet.example/session" },
         }),
       );
+    const base = testConfig();
     const core = createHttpCoreClient(
-      { ...testConfig(), ONBOARDING_REDIRECT_ORIGINS: ["https://wallet.example:8443"] },
+      {
+        ...base,
+        HOSTED_PROVIDERS: {
+          ...base.HOSTED_PROVIDERS,
+          aadhaarWallet: {
+            ...base.HOSTED_PROVIDERS.aadhaarWallet,
+            allowedOrigins: ["https://wallet.example:8443"],
+          },
+          esign: {
+            ...base.HOSTED_PROVIDERS.esign,
+            allowedOrigins: ["https://wallet.example:8443"],
+          },
+        },
+      },
       { fetch: fetcher },
     );
     try {
@@ -220,7 +235,11 @@ describe("Core onboarding contract", () => {
         Response.json({ ...wallet, redirectUrl: "http://wallet.example/session" }),
       );
     const core = createHttpCoreClient(
-      { ...testConfig(), DEPLOY_ENV: "production", ONBOARDING_REDIRECT_ORIGINS: [] },
+      {
+        ...testConfig(),
+        DEPLOY_ENV: "production",
+        HOSTED_PROVIDERS: defaultHostedProviders("production"),
+      },
       { fetch: fetcher },
     );
     const getWallet = () =>
@@ -257,5 +276,90 @@ describe("Core onboarding contract", () => {
     } finally {
       await app.close();
     }
+  });
+
+  it("validates manual vs lookup address entryMode and resets to lookup on later lookup save", () => {
+    const state = newApplication(applicant);
+    const clientRef = randomUUID();
+
+    // Lookup mode rejects mismatched directory values
+    expect(() =>
+      updateSection(state, {
+        clientRef,
+        expectedVersion: 1,
+        section: "address",
+        data: {
+          line1: "1 Main St",
+          pincode: "560001",
+          state: "Maharashtra",
+          district: "Pune",
+          tehsil: "Haveli",
+          entryMode: "lookup",
+        },
+      }),
+    ).toThrow(/pincode directory/);
+
+    // Manual mode rejects unknown state and invalid district/tehsil format
+    expect(() =>
+      updateSection(state, {
+        clientRef,
+        expectedVersion: 1,
+        section: "address",
+        data: {
+          line1: "1 Main St",
+          pincode: "411001",
+          state: "Narnia",
+          district: "Pune",
+          tehsil: "Haveli",
+          entryMode: "manual",
+        },
+      }),
+    ).toThrow(/Indian state/);
+    expect(() =>
+      updateSection(state, {
+        clientRef,
+        expectedVersion: 1,
+        section: "address",
+        data: {
+          line1: "1 Main St",
+          pincode: "411001",
+          state: "Maharashtra",
+          district: "1",
+          tehsil: "Haveli",
+          entryMode: "manual",
+        },
+      }),
+    ).toThrow(/2 to 80 characters/);
+
+    // Manual mode accepts valid official state + formatted district/tehsil and stores entryMode
+    updateSection(state, {
+      clientRef,
+      expectedVersion: 1,
+      section: "address",
+      data: {
+        line1: "1 Main St",
+        pincode: "411001",
+        state: "Maharashtra",
+        district: "Pune",
+        tehsil: "Haveli (Rural)",
+        entryMode: "manual",
+      },
+    });
+    expect(state.app.sections.address?.entryMode).toBe("manual");
+
+    // Later lookup-mode edit resets entryMode to "lookup"
+    updateSection(state, {
+      clientRef,
+      expectedVersion: 1,
+      section: "address",
+      data: {
+        line1: "1 Main St",
+        pincode: "560001",
+        state: "Karnataka",
+        district: "Fictional East",
+        tehsil: "Cedar",
+      },
+    });
+    expect(state.app.sections.address?.entryMode).toBe("lookup");
   });
 });

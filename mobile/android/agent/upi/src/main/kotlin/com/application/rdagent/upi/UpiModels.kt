@@ -1,0 +1,156 @@
+package com.application.rdagent.upi
+
+import com.application.rdagent.common.api.generated.AppCreateUpiCollectionRequest
+import com.application.rdagent.common.api.generated.AppGetDynamicQrLimitsResponse
+import com.application.rdagent.common.api.generated.AppGetUpiLimitsResponse
+import com.application.rdagent.common.api.generated.AppQuoteUpiRequest
+import com.application.rdagent.common.ui.formatRupees
+import dev.rd.kit.ui.components.KitStatus
+import java.time.Clock
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.serialization.json.JsonPrimitive
+
+object UpiRoutes {
+    const val HOME = "upi/home"
+    const val CONFIRM = "upi/confirm"
+    const val QR_PANEL = "upi/qr"
+    const val RECEIPT = "upi/receipt"
+}
+
+enum class UpiTab {
+    WITHDRAW,
+    DYNAMIC_QR,
+    HISTORY,
+}
+
+data class UpiFieldErrors(
+    val mobile: String? = null,
+    val amount: String? = null,
+    val consent: String? = null,
+) {
+    val hasAny: Boolean get() = mobile != null || amount != null || consent != null
+}
+
+object UpiValidation {
+    val MOBILE_REGEX = Regex("^[6-9]\\d{9}$")
+    private val WHOLE_RUPEES_REGEX = Regex("^[1-9]\\d{0,6}$")
+    val IST_ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
+
+    fun istToday(clock: Clock = Clock.system(IST_ZONE)): String =
+        LocalDate.now(clock).toString()
+
+    fun parseRupeesToPaise(input: String): Long? {
+        val trimmed = input.trim()
+        if (!WHOLE_RUPEES_REGEX.matches(trimmed)) return null
+        return trimmed.toLongOrNull()?.times(100L)
+    }
+
+    fun validateWithdrawForm(
+        mobile: String,
+        amountInput: String,
+        limits: AppGetUpiLimitsResponse?,
+    ): Pair<UpiFieldErrors, Long?> {
+        val mobileErr = if (MOBILE_REGEX.matches(mobile.trim())) {
+            null
+        } else {
+            "Enter a 10-digit mobile number starting with 6, 7, 8 or 9."
+        }
+        val paise = parseRupeesToPaise(amountInput)
+        val amountErr = when {
+            limits == null -> if (paise == null) "Enter a valid amount in whole rupees." else null
+            paise == null ||
+                paise < limits.minAmount ||
+                paise > limits.maxAmount ||
+                (limits.step > 0L && paise % limits.step != 0L) ->
+                "Enter an amount from ${formatRupees(limits.minAmount)} to ${formatRupees(limits.maxAmount)} in steps of ${formatRupees(limits.step)}."
+            paise > (limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L) ->
+                "Only ${formatRupees((limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L))} remains in your daily limit."
+            else -> null
+        }
+        val errors = UpiFieldErrors(mobile = mobileErr, amount = amountErr)
+        return errors to if (errors.hasAny) null else paise
+    }
+
+    fun validateDynamicQrAmount(
+        amountInput: String,
+        limits: AppGetDynamicQrLimitsResponse?,
+    ): Pair<String?, Long?> {
+        val paise = parseRupeesToPaise(amountInput)
+        val err = when {
+            limits == null -> if (paise == null) "Enter a valid amount in whole rupees." else null
+            paise == null ||
+                paise < limits.minAmount ||
+                paise > limits.maxAmount ||
+                (limits.step > 0L && paise % limits.step != 0L) ->
+                "Enter an amount from ${formatRupees(limits.minAmount)} to ${formatRupees(limits.maxAmount)} in steps of ${formatRupees(limits.step)}."
+            else -> null
+        }
+        return err to if (err != null) null else paise
+    }
+
+    fun buildQuoteRequest(amountPaise: Long, customerMobile: String): AppQuoteUpiRequest =
+        AppQuoteUpiRequest(
+            amount = amountPaise,
+            customerMobile = customerMobile.trim(),
+        )
+
+    fun buildCreateCollectionRequest(
+        amountPaise: Long,
+        payablePaise: Long,
+        customerMobile: String,
+    ): AppCreateUpiCollectionRequest = AppCreateUpiCollectionRequest(
+        amount = amountPaise,
+        payable = payablePaise,
+        customerMobile = customerMobile.trim(),
+        consent = JsonPrimitive(true),
+    )
+
+    fun statusLabel(status: String): String = when (status.lowercase()) {
+        "pending" -> "Waiting for payment"
+        "success" -> "Paid"
+        "failed" -> "Failed"
+        "expired" -> "QR expired"
+        "cancelled" -> "Cancelled"
+        "late_refunded" -> "Paid late, refunded"
+        "late_credited" -> "Paid late, credited"
+        else -> status
+    }
+
+    fun toKitStatus(status: String): KitStatus = when (status.lowercase()) {
+        "success" -> KitStatus.Success
+        "pending" -> KitStatus.Pending
+        "failed" -> KitStatus.Failed
+        "expired", "cancelled" -> KitStatus.Neutral
+        "late_refunded", "late_credited" -> KitStatus.Info
+        else -> KitStatus.Neutral
+    }
+
+    fun outcomeTitle(status: String, amountPaise: Long): String? = when (status.lowercase()) {
+        "success" -> "Payment received. Give ${formatRupees(amountPaise)} cash to the customer."
+        "failed" -> "Payment failed. Do not give cash."
+        "expired" -> "The QR expired. Do not give cash."
+        "cancelled" -> "The QR was cancelled."
+        "late_refunded" -> "Paid after the QR expired. Do not give cash."
+        "late_credited" -> "Paid after the QR expired."
+        else -> null
+    }
+
+    fun outcomeDetail(
+        status: String,
+        walletCreditPaise: Long?,
+        payablePaise: Long,
+        reasonMessage: String?,
+        backendMessage: String?,
+    ): String? {
+        if (!backendMessage.isNullOrBlank()) return backendMessage
+        return when (status.lowercase()) {
+            "success" -> "${formatRupees(walletCreditPaise ?: 0L)} is credited to your wallet."
+            "failed" -> reasonMessage
+            "cancelled" -> "Nothing was collected."
+            "late_refunded" -> "The payment is refunded to the customer."
+            "late_credited" -> "${formatRupees(walletCreditPaise ?: payablePaise)} is credited to your wallet. Check with the customer before giving cash."
+            else -> null
+        }
+    }
+}

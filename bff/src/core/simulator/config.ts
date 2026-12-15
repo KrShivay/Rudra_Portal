@@ -1,7 +1,30 @@
+import { aepsLimitsSchema, dmtConfigSchema } from "../contract/schemas.js";
+import { dynamicQrLimitsSchema } from "../contract/upi.js";
 import { z } from "zod";
+import { settlementWaitHoursSchema } from "../../config.js";
 import { logFileConfig } from "../../platform/config.js";
+import { pgTransferConfigSchema } from "../contract/pg-transfers.js";
+import { pgConfigSchema } from "../contract/pg.js";
+import { onboardingHostedOrigin } from "../contract/onboarding.js";
 
 const positiveInt = (fallback: number) => z.coerce.number().int().positive().default(fallback);
+
+const aepsConfigSchema = z.object({
+  limits: aepsLimitsSchema,
+  otpBanks: z.array(z.string().regex(/^\d{6}$/)),
+  agentCaptureBanks: z.array(z.string().regex(/^\d{6}$/)),
+  ekycBanks: z.array(z.string().regex(/^\d{6}$/)),
+});
+export type AepsConfig = z.infer<typeof aepsConfigSchema>;
+const optionalJson = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return value;
+    }
+  }, schema.optional());
 
 export const simulatorConfigSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -20,11 +43,37 @@ export const simulatorConfigSchema = z.object({
     .nonnegative()
     .max(Number.MAX_SAFE_INTEGER)
     .default(1_000_000),
+  SIM_DMT_CONFIG: optionalJson(dmtConfigSchema),
+  SIM_AEPS_CONFIG: optionalJson(aepsConfigSchema),
+  SIM_DYNAMIC_QR_CONFIG: optionalJson(dynamicQrLimitsSchema),
+  SIM_PG_TRANSFER_CONFIG: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return value;
+    }
+  }, pgTransferConfigSchema.optional()),
+  SIM_PG_CONFIG: z.preprocess((value) => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value) as unknown;
+    } catch {
+      return value;
+    }
+  }, pgConfigSchema.optional()),
   SIM_AUTO_WALLETS: z
     .enum(["true", "false"])
     .default("true")
     .transform((value) => value === "true"),
+  SETTLEMENT_PAYOUT_WAIT_HOURS: settlementWaitHoursSchema,
   SIM_RESOLVE_INTERVAL_MS: positiveInt(500),
+  SIM_ONBOARDING_HOSTED_ORIGIN: z
+    .url()
+    .refine(
+      (value) => URL.parse(value)?.protocol === "https:" && URL.parse(value)?.origin === value,
+    )
+    .default(onboardingHostedOrigin),
   SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
 });
 

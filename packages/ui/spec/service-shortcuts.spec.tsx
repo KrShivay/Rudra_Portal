@@ -66,7 +66,7 @@ it("renders star toggles with accessible names, aria-pressed and keyboard reacha
   expect(onToggle).toHaveBeenCalledWith("recharge");
   expect(onClick).not.toHaveBeenCalled();
 
-  fireEvent.click(within(favGroup).getByRole("button", { name: "Bill payments" }));
+  fireEvent.click(within(favGroup).getByRole("button", { name: /^Bill payments/ }));
   expect(onClick).toHaveBeenCalledOnce();
 });
 
@@ -81,6 +81,6 @@ it("omits group headers when rendering unlabelled sections", () => {
     </ThemeProvider>,
   );
   expect(screen.queryByRole("group")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Recharge" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Bill payments" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Recharge/ })).toBeVisible();
+  expect(screen.getByRole("button", { name: /^Bill payments/ })).toBeVisible();
 });

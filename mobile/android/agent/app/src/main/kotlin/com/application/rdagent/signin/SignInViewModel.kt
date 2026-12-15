@@ -1,0 +1,793 @@
+package com.application.rdagent.signin
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.application.rdagent.AppStrings
+import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.api.generated.AppBindDeviceRequest
+import com.application.rdagent.common.api.generated.AppBindDeviceResponsePin
+import com.application.rdagent.common.api.generated.AppLoginRequest
+import com.application.rdagent.common.api.generated.AppLoginRequestCaptcha
+import com.application.rdagent.common.api.generated.AppLoginResponseMethod
+import com.application.rdagent.common.api.generated.AppOtpVerifyRequest
+import com.application.rdagent.common.api.generated.AppSetupPinRequest
+import com.application.rdagent.common.session.AgentSessionManager
+import com.application.rdagent.common.session.AppAuthApi
+import com.application.rdagent.common.session.AppAuthException
+import com.application.rdagent.common.session.DeviceKeys
+import com.application.rdagent.common.session.TokenStore
+import java.security.Signature
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * State machine for splash → sign in → OTP / SIM unavailable → device bind → PIN setup →
+ * biometric offer → unlock.
+ *
+ * Security: passwords, OTPs, and PINs are NEVER written to [SavedStateHandle].
+ */
+class SignInViewModel(
+    private val savedStateHandle: SavedStateHandle,
+    private val authApi: AppAuthApi,
+    private val session: AgentSessionManager,
+    private val tokenStore: TokenStore,
+    private val deviceKeys: DeviceKeys,
+    private val deviceModel: String,
+    private val appVersion: String,
+    private val biometricHardwareAvailable: () -> Boolean,
+    private val onDeviceBound: (String) -> Unit = {},
+    private val onTpinSetupRequiredChanged: (Boolean) -> Unit = {},
+    initialSessionNotice: String? = null,
+) : ViewModel() {
+
+    private val mutableState = MutableStateFlow(restoreState(initialSessionNotice))
+    val state: StateFlow<SignInUiState> = mutableState.asStateFlow()
+
+    fun bootstrap() {
+        val current = mutableState.value
+        if (current.step != SignInStep.SPLASH) {
+            if (current.step == SignInStep.SIGN_IN && current.captchaId == null) {
+                refreshCaptcha()
+            }
+            return
+        }
+        when (session.state.value) {
+            is SessionState.Active -> updateState { copy(authenticated = true, loading = false) }
+            SessionState.Locked -> goTo(
+                SignInStep.UNLOCK,
+                biometricEnabled = tokenStore.biometricEnabled,
+                biometricHardwareAvailable = biometricHardwareAvailable(),
+            )
+            SessionState.SignedOut -> {
+                goTo(SignInStep.SIGN_IN)
+                refreshCaptcha()
+            }
+        }
+    }
+
+    fun onSessionStateChanged(sessionState: SessionState, notice: String? = null) {
+        when (sessionState) {
+            is SessionState.Active -> Unit
+            SessionState.Locked -> {
+                if (mutableState.value.authenticated) {
+                    updateState {
+                        copy(
+                            authenticated = false,
+                            step = SignInStep.UNLOCK,
+                            loading = false,
+                            unlockError = null,
+                            attemptsLeft = null,
+                            biometricEnabled = tokenStore.biometricEnabled,
+                            biometricHardwareAvailable = biometricHardwareAvailable(),
+                            sessionNotice = notice ?: sessionNotice,
+                        )
+                    }
+                    persistStepState()
+                }
+            }
+            SessionState.SignedOut -> {
+                val step = mutableState.value.step
+                if (mutableState.value.authenticated || step == SignInStep.UNLOCK || step == SignInStep.BIOMETRIC_OFFER) {
+                    updateState {
+                        copy(
+                            authenticated = false,
+                            step = SignInStep.SIGN_IN,
+                            loading = false,
+                            sessionNotice = notice ?: AppStrings.sessionExpiredDefault,
+                            unlockError = null,
+                            attemptsLeft = null,
+                            forgotPinMode = false,
+                        )
+                    }
+                    persistStepState()
+                    refreshCaptcha()
+                }
+            }
+        }
+    }
+
+    fun refreshCaptcha(clearError: Boolean = true) {
+        viewModelScope.launch {
+            updateState {
+                copy(
+                    captchaLoading = true,
+                    captchaError = if (clearError) null else captchaError,
+                )
+            }
+            try {
+                val captcha = authApi.captcha()
+                updateState {
+                    copy(
+                        captchaId = captcha.id,
+                        captchaChallenge = captcha.challenge,
+                        captchaLoading = false,
+                    )
+                }
+            } catch (error: AppAuthException) {
+                updateState {
+                    copy(
+                        captchaLoading = false,
+                        outcomeError = OutcomeError(
+                            title = AppStrings.signInErrorTitle,
+                            message = error.message.ifBlank { AppStrings.captchaLoadFailed },
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
+            } catch (_: Exception) {
+                updateState {
+                    copy(
+                        captchaLoading = false,
+                        outcomeError = OutcomeError(
+                            title = AppStrings.signInErrorTitle,
+                            message = AppStrings.captchaLoadFailed,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitLogin(mobile: String, password: String, captchaAnswer: String) {
+        val trimmedMobile = mobile.trim()
+        val trimmedCaptcha = captchaAnswer.trim()
+
+        val mobileError = if (!MOBILE_REGEX.matches(trimmedMobile)) AppStrings.mobileErrorInvalid else null
+        val passwordError = if (password.isEmpty()) AppStrings.passwordErrorEmpty else null
+        val captchaError = if (trimmedCaptcha.isEmpty()) AppStrings.captchaErrorEmpty else null
+
+        if (mobileError != null || passwordError != null || captchaError != null) {
+            updateState {
+                copy(
+                    mobileError = mobileError,
+                    passwordError = passwordError,
+                    captchaError = captchaError,
+                )
+            }
+            return
+        }
+
+        val captchaId = mutableState.value.captchaId
+        if (captchaId == null) {
+            refreshCaptcha()
+            updateState { copy(captchaError = AppStrings.captchaLoadFailed) }
+            return
+        }
+
+        viewModelScope.launch {
+            updateState {
+                copy(
+                    loading = true,
+                    mobileError = null,
+                    passwordError = null,
+                    captchaError = null,
+                    sessionNotice = null,
+                )
+            }
+            try {
+                val resp = authApi.login(
+                    AppLoginRequest(
+                        mobile = trimmedMobile,
+                        password = password,
+                        captcha = AppLoginRequestCaptcha(id = captchaId, answer = trimmedCaptcha),
+                        installId = tokenStore.installId,
+                    ),
+                )
+                if (resp.method == AppLoginResponseMethod.SIM_BINDING) {
+                    updateState {
+                        copy(
+                            step = SignInStep.SIM_BINDING_UNAVAILABLE,
+                            loading = false,
+                            challengeId = resp.challengeId,
+                            maskedMobile = resp.maskedMobile,
+                        )
+                    }
+                } else {
+                    updateState {
+                        copy(
+                            step = SignInStep.OTP,
+                            loading = false,
+                            challengeId = resp.challengeId,
+                            maskedMobile = resp.maskedMobile,
+                            resendInSeconds = DEFAULT_RESEND_SECONDS,
+                            sendsLeft = DEFAULT_SENDS_LEFT,
+                            otpError = null,
+                            attemptsLeft = null,
+                        )
+                    }
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                handleLoginError(error)
+            }
+        }
+    }
+
+    private fun handleLoginError(error: AppAuthException) {
+        when (error.code) {
+            "INVALID_CREDENTIALS" -> {
+                updateState {
+                    copy(
+                        loading = false,
+                        passwordError = AppStrings.invalidCredentials,
+                    )
+                }
+                refreshCaptcha()
+            }
+            "CAPTCHA_INVALID" -> {
+                updateState {
+                    copy(
+                        loading = false,
+                        captchaError = error.message,
+                    )
+                }
+                refreshCaptcha(clearError = false)
+            }
+            "TEMPORARY_PASSWORD_EXPIRED" -> {
+                updateState {
+                    copy(
+                        loading = false,
+                        outcomeError = OutcomeError(
+                            title = AppStrings.signInErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
+                refreshCaptcha()
+            }
+            else -> {
+                updateState {
+                    copy(
+                        loading = false,
+                        outcomeError = OutcomeError(
+                            title = AppStrings.signInErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
+                if (error.status == 429 || error.code.contains("RATE", ignoreCase = true)) {
+                    // Keep captcha text; backend rate-limit message is shown verbatim in dialog.
+                } else {
+                    refreshCaptcha()
+                }
+            }
+        }
+    }
+
+    fun submitOtp(code: String) {
+        val digits = code.filter(Char::isDigit)
+        if (digits.length != 6) {
+            updateState { copy(otpError = AppStrings.otpErrorInvalidLength) }
+            return
+        }
+        val challengeId = mutableState.value.challengeId
+        if (challengeId.isNullOrBlank()) {
+            goToSignInWithError(AppStrings.sessionExpiredDefault)
+            return
+        }
+        viewModelScope.launch {
+            updateState { copy(loading = true, otpError = null, attemptsLeft = null) }
+            try {
+                authApi.verifyOtp(challengeId, AppOtpVerifyRequest(code = digits))
+                bindDeviceInternal(challengeId)
+            } catch (error: AppAuthException) {
+                when (error.code) {
+                    "OTP_INVALID" -> updateState {
+                        copy(
+                            loading = false,
+                            otpError = error.message,
+                            attemptsLeft = error.attemptsLeft,
+                        )
+                    }
+                    "OTP_EXPIRED", "OTP_LIMIT_REACHED" -> {
+                        updateState {
+                            copy(
+                                loading = false,
+                                step = SignInStep.SIGN_IN,
+                                challengeId = null,
+                                otpError = null,
+                                attemptsLeft = null,
+                                outcomeError = OutcomeError(
+                                    title = AppStrings.otpErrorTitle,
+                                    message = error.message,
+                                    code = error.code,
+                                    requestId = error.requestId,
+                                ),
+                            )
+                        }
+                        persistStepState()
+                        refreshCaptcha()
+                    }
+                    else -> updateState {
+                        copy(
+                            loading = false,
+                            outcomeError = OutcomeError(
+                                title = AppStrings.otpErrorTitle,
+                                message = error.message,
+                                code = error.code,
+                                requestId = error.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun resendOtp() {
+        val challengeId = mutableState.value.challengeId ?: return
+        viewModelScope.launch {
+            updateState { copy(loading = true, otpError = null) }
+            try {
+                val resp = authApi.resendOtp(challengeId)
+                updateState {
+                    copy(
+                        loading = false,
+                        resendInSeconds = resp.resendIn?.toInt(),
+                        sendsLeft = resp.sendsLeft.toInt(),
+                    )
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                when (error.code) {
+                    "OTP_LIMIT_REACHED", "OTP_EXPIRED" -> {
+                        updateState {
+                            copy(
+                                loading = false,
+                                step = SignInStep.SIGN_IN,
+                                challengeId = null,
+                                outcomeError = OutcomeError(
+                                    title = AppStrings.otpErrorTitle,
+                                    message = error.message,
+                                    code = error.code,
+                                    requestId = error.requestId,
+                                ),
+                            )
+                        }
+                        persistStepState()
+                        refreshCaptcha()
+                    }
+                    else -> updateState {
+                        copy(
+                            loading = false,
+                            outcomeError = OutcomeError(
+                                title = AppStrings.otpErrorTitle,
+                                message = error.message,
+                                code = error.code,
+                                requestId = error.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun bindDeviceInternal(challengeId: String) {
+        updateState { copy(step = SignInStep.BIND_DEVICE, loading = true) }
+        persistStepState()
+        try {
+            deviceKeys.resetDeviceKey()
+            val publicKey = deviceKeys.devicePublicKeySpki()
+            val resp = authApi.bindDevice(
+                AppBindDeviceRequest(
+                    challengeId = challengeId,
+                    installId = tokenStore.installId,
+                    publicKey = publicKey,
+                    model = deviceModel,
+                    appVersion = appVersion,
+                ),
+            )
+            tokenStore.deviceId = resp.deviceId
+            onDeviceBound(resp.deviceId)
+            onTpinSetupRequiredChanged(resp.tpinSetupRequired)
+
+            val nextStep = if (resp.pin == AppBindDeviceResponsePin.SETUP) {
+                SignInStep.PIN_SETUP
+            } else {
+                SignInStep.UNLOCK
+            }
+            updateState {
+                copy(
+                    step = nextStep,
+                    loading = false,
+                    deviceId = resp.deviceId,
+                    tpinSetupRequired = resp.tpinSetupRequired,
+                    pinError = null,
+                    confirmPinError = null,
+                    unlockError = null,
+                    biometricEnabled = tokenStore.biometricEnabled,
+                    biometricHardwareAvailable = biometricHardwareAvailable(),
+                )
+            }
+            persistStepState()
+        } catch (error: AppAuthException) {
+            updateState {
+                copy(
+                    step = SignInStep.SIGN_IN,
+                    loading = false,
+                    challengeId = null,
+                    outcomeError = OutcomeError(
+                        title = AppStrings.bindDeviceErrorTitle,
+                        message = error.message,
+                        code = error.code,
+                        requestId = error.requestId,
+                    ),
+                )
+            }
+            persistStepState()
+            refreshCaptcha()
+        }
+    }
+
+    fun submitPinSetup(pin: String, confirmPin: String) {
+        val p = pin.filter(Char::isDigit)
+        val c = confirmPin.filter(Char::isDigit)
+        if (p.length != 6) {
+            updateState { copy(pinError = AppStrings.pinErrorLength, confirmPinError = null) }
+            return
+        }
+        if (p != c) {
+            updateState { copy(pinError = null, confirmPinError = AppStrings.pinErrorMismatch) }
+            return
+        }
+        val challengeId = mutableState.value.challengeId
+        val deviceId = mutableState.value.deviceId ?: tokenStore.deviceId
+        if (challengeId.isNullOrBlank() || deviceId.isNullOrBlank()) {
+            goToSignInWithError(AppStrings.sessionExpiredDefault)
+            return
+        }
+        viewModelScope.launch {
+            updateState { copy(loading = true, pinError = null, confirmPinError = null) }
+            try {
+                val resp = authApi.setupPin(
+                    AppSetupPinRequest(
+                        challengeId = challengeId,
+                        deviceId = deviceId,
+                        pin = p,
+                    ),
+                )
+                session.completePinSetup(resp)
+                val offerBiometric = resp.biometricOffer && biometricHardwareAvailable()
+                if (offerBiometric) {
+                    updateState {
+                        copy(
+                            step = SignInStep.BIOMETRIC_OFFER,
+                            loading = false,
+                            biometricHardwareAvailable = true,
+                            forgotPinMode = false,
+                        )
+                    }
+                    persistStepState()
+                } else {
+                    updateState {
+                        copy(
+                            loading = false,
+                            authenticated = true,
+                            forgotPinMode = false,
+                        )
+                    }
+                    clearTransientStepState()
+                }
+            } catch (error: AppAuthException) {
+                when (error.code) {
+                    "PIN_TOO_WEAK", "APP_PIN_SAME_AS_TPIN", "TPIN_SAME_AS_PIN" -> {
+                        updateState {
+                            copy(
+                                loading = false,
+                                pinError = error.message,
+                            )
+                        }
+                    }
+                    else -> {
+                        updateState {
+                            copy(
+                                loading = false,
+                                outcomeError = OutcomeError(
+                                    title = AppStrings.pinErrorTitle,
+                                    message = error.message,
+                                    code = error.code,
+                                    requestId = error.requestId,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun registerBiometricAfterPrompt() {
+        viewModelScope.launch {
+            updateState { copy(loading = true) }
+            try {
+                session.registerBiometric()
+                updateState {
+                    copy(
+                        loading = false,
+                        biometricEnabled = true,
+                        authenticated = true,
+                    )
+                }
+                clearTransientStepState()
+            } catch (error: AppAuthException) {
+                updateState {
+                    copy(
+                        loading = false,
+                        outcomeError = OutcomeError(
+                            title = AppStrings.biometricErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
+            } catch (_: Exception) {
+                updateState {
+                    copy(
+                        loading = false,
+                        outcomeError = OutcomeError(
+                            title = AppStrings.biometricErrorTitle,
+                            message = AppStrings.biometricUnavailableError,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun onBiometricPromptError(message: String) {
+        updateState {
+            copy(
+                loading = false,
+                outcomeError = OutcomeError(
+                    title = AppStrings.biometricErrorTitle,
+                    message = message,
+                ),
+            )
+        }
+    }
+
+    fun skipBiometricOffer() {
+        updateState { copy(loading = false, authenticated = true) }
+        clearTransientStepState()
+    }
+
+    fun submitUnlockPin(pin: String) {
+        val digits = pin.filter(Char::isDigit)
+        if (digits.length != 6) {
+            updateState { copy(unlockError = AppStrings.pinErrorLength) }
+            return
+        }
+        viewModelScope.launch {
+            updateState { copy(loading = true, unlockError = null, attemptsLeft = null) }
+            try {
+                session.unlockWithPin(digits)
+                updateState { copy(loading = false, authenticated = true, unlockError = null) }
+                clearTransientStepState()
+            } catch (error: AppAuthException) {
+                when {
+                    error.code == "SESSION_EXPIRED" -> goToSignInWithError(error.message)
+                    error.code in UNLOCK_PIN_ERRORS -> updateState {
+                        copy(
+                            loading = false,
+                            unlockError = error.message,
+                            attemptsLeft = error.attemptsLeft,
+                        )
+                    }
+                    else -> updateState {
+                        copy(
+                            loading = false,
+                            outcomeError = OutcomeError(
+                                title = AppStrings.unlockErrorTitle,
+                                message = error.message,
+                                code = error.code,
+                                requestId = error.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun unlockWithBiometric(signature: Signature) {
+        viewModelScope.launch {
+            updateState { copy(loading = true, unlockError = null, attemptsLeft = null) }
+            try {
+                session.unlockWithBiometric(signature)
+                updateState { copy(loading = false, authenticated = true, unlockError = null) }
+                clearTransientStepState()
+            } catch (error: AppAuthException) {
+                if (error.code == "SESSION_EXPIRED") {
+                    goToSignInWithError(error.message)
+                } else {
+                    updateState {
+                        copy(
+                            loading = false,
+                            unlockError = error.message,
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                updateState {
+                    copy(
+                        loading = false,
+                        unlockError = AppStrings.biometricUnavailableError,
+                    )
+                }
+            }
+        }
+    }
+
+    fun startForgotPin() {
+        updateState {
+            copy(
+                step = SignInStep.SIGN_IN,
+                forgotPinMode = true,
+                loading = false,
+                unlockError = null,
+                attemptsLeft = null,
+                sessionNotice = null,
+            )
+        }
+        persistStepState()
+        refreshCaptcha()
+    }
+
+    fun backToSignIn() {
+        updateState {
+            copy(
+                step = SignInStep.SIGN_IN,
+                loading = false,
+                challengeId = null,
+                otpError = null,
+                attemptsLeft = null,
+                pinError = null,
+                confirmPinError = null,
+            )
+        }
+        persistStepState()
+        refreshCaptcha()
+    }
+
+    fun dismissOutcome() {
+        updateState { copy(outcomeError = null) }
+    }
+
+    fun clearSessionNotice() {
+        updateState { copy(sessionNotice = null) }
+    }
+
+    fun onSignedOutByApp(message: String?) {
+        goToSignInWithError(message ?: AppStrings.sessionExpiredDefault)
+    }
+
+    private fun goToSignInWithError(message: String) {
+        updateState {
+            copy(
+                authenticated = false,
+                step = SignInStep.SIGN_IN,
+                loading = false,
+                challengeId = null,
+                unlockError = null,
+                attemptsLeft = null,
+                forgotPinMode = false,
+                sessionNotice = message,
+            )
+        }
+        persistStepState()
+        refreshCaptcha()
+    }
+
+    private fun goTo(
+        step: SignInStep,
+        biometricEnabled: Boolean = mutableState.value.biometricEnabled,
+        biometricHardwareAvailable: Boolean = mutableState.value.biometricHardwareAvailable,
+    ) {
+        updateState {
+            copy(
+                step = step,
+                loading = false,
+                biometricEnabled = biometricEnabled,
+                biometricHardwareAvailable = biometricHardwareAvailable,
+            )
+        }
+        persistStepState()
+    }
+
+    private fun updateState(transform: SignInUiState.() -> SignInUiState) {
+        mutableState.update(transform)
+    }
+
+    private fun restoreState(initialNotice: String?): SignInUiState {
+        val savedStep = savedStateHandle.get<String>(KEY_STEP)?.let { name ->
+            runCatching { SignInStep.valueOf(name) }.getOrNull()
+        } ?: SignInStep.SPLASH
+        val safeStep = when (savedStep) {
+            SignInStep.BIND_DEVICE -> SignInStep.SIGN_IN
+            else -> savedStep
+        }
+        return SignInUiState(
+            step = safeStep,
+            challengeId = savedStateHandle[KEY_CHALLENGE_ID],
+            maskedMobile = savedStateHandle.get<String>(KEY_MASKED_MOBILE).orEmpty(),
+            deviceId = savedStateHandle[KEY_DEVICE_ID],
+            tpinSetupRequired = savedStateHandle.get<Boolean>(KEY_TPIN_REQUIRED) ?: false,
+            forgotPinMode = savedStateHandle.get<Boolean>(KEY_FORGOT_PIN) ?: false,
+            resendInSeconds = savedStateHandle[KEY_RESEND_IN],
+            sendsLeft = savedStateHandle[KEY_SENDS_LEFT],
+            biometricEnabled = tokenStore.biometricEnabled,
+            biometricHardwareAvailable = biometricHardwareAvailable(),
+            sessionNotice = initialNotice,
+        )
+    }
+
+    private fun persistStepState() {
+        val s = mutableState.value
+        savedStateHandle[KEY_STEP] = s.step.name
+        savedStateHandle[KEY_CHALLENGE_ID] = s.challengeId
+        savedStateHandle[KEY_MASKED_MOBILE] = s.maskedMobile
+        savedStateHandle[KEY_DEVICE_ID] = s.deviceId
+        savedStateHandle[KEY_TPIN_REQUIRED] = s.tpinSetupRequired
+        savedStateHandle[KEY_FORGOT_PIN] = s.forgotPinMode
+        savedStateHandle[KEY_RESEND_IN] = s.resendInSeconds
+        savedStateHandle[KEY_SENDS_LEFT] = s.sendsLeft
+    }
+
+    private fun clearTransientStepState() {
+        savedStateHandle.remove<String>(KEY_STEP)
+        savedStateHandle.remove<String>(KEY_CHALLENGE_ID)
+        savedStateHandle.remove<String>(KEY_MASKED_MOBILE)
+        savedStateHandle.remove<Int>(KEY_RESEND_IN)
+        savedStateHandle.remove<Int>(KEY_SENDS_LEFT)
+        savedStateHandle.remove<Boolean>(KEY_FORGOT_PIN)
+    }
+
+    private companion object {
+        val MOBILE_REGEX = Regex("^[6-9]\\d{9}$")
+        const val DEFAULT_RESEND_SECONDS = 30
+        const val DEFAULT_SENDS_LEFT = 2
+
+        const val KEY_STEP = "signin.step"
+        const val KEY_CHALLENGE_ID = "signin.challenge_id"
+        const val KEY_MASKED_MOBILE = "signin.masked_mobile"
+        const val KEY_DEVICE_ID = "signin.device_id"
+        const val KEY_TPIN_REQUIRED = "signin.tpin_required"
+        const val KEY_FORGOT_PIN = "signin.forgot_pin"
+        const val KEY_RESEND_IN = "signin.resend_in"
+        const val KEY_SENDS_LEFT = "signin.sends_left"
+    }
+}
+
+/** BFF codes for a wrong or locked app PIN on unlock (`bff/src/modules/app-auth/service.ts`). */
+private val UNLOCK_PIN_ERRORS = setOf("APP_PIN_INVALID", "APP_PIN_LOCKED")

@@ -12,43 +12,87 @@ import { ApplicationError } from "../../platform/errors.js";
 const dayMs = 86_400_000;
 const istDate = (time: number) => new Date(time + 19_800_000).toISOString().slice(0, 10);
 const renewalFixtures = [
-  { product: "Two-wheeler", holderName: "Asha Rao", status: "due", days: 7, amount: 125000 },
+  {
+    product: "Two-wheeler",
+    holderName: "Asha Rao",
+    status: "due",
+    days: 7,
+    amount: 125000,
+    partner: "zopper" as const,
+    vehicleNumber: "DL01AB1234",
+  },
   {
     product: "Shop insurance",
     holderName: "Ravi Sharma",
     status: "overdue",
     days: -3,
     amount: 260000,
+    partner: "insurancedekho" as const,
+    vehicleNumber: null,
   },
-  { product: "Hospicash", holderName: "Meera Patel", status: "renewed", days: 15, amount: 184000 },
+  {
+    product: "Hospicash",
+    holderName: "Meera Patel",
+    status: "renewed",
+    days: 15,
+    amount: 184000,
+    partner: "gibl" as const,
+    vehicleNumber: null,
+  },
   {
     product: "Commercial vehicle",
     holderName: "Amar Singh",
     status: "due",
     days: 12,
     amount: 410000,
+    partner: "gibl" as const,
+    vehicleNumber: "MH12CD5678",
   },
-  { product: "Four-wheeler", holderName: "Neha Das", status: "due", days: 21, amount: 350000 },
+  {
+    product: "Four-wheeler",
+    holderName: "Neha Das",
+    status: "due",
+    days: 21,
+    amount: 350000,
+    partner: "insurancedekho" as const,
+    vehicleNumber: "KA05EF9012",
+  },
 ] as const;
 
-export function listInsuranceRenewals(agentId: string, query: InsuranceRenewalQuery) {
+const insurancePartners = [
+  { code: "zopper" as const, name: "Zopper", countdownSeconds: 5 },
+  { code: "insurancedekho" as const, name: "InsuranceDekho", countdownSeconds: 5 },
+  { code: "gibl" as const, name: "GIBL", countdownSeconds: 5 },
+];
+
+export function listInsurancePartners() {
+  return { items: insurancePartners };
+}
+
+function buildRenewalItems(agentId: string) {
   const now = new Date();
-  const search = query.search?.toLowerCase();
   const owner = createHash("sha256").update(agentId.toLowerCase()).digest("hex");
   const prefix = Number.parseInt(owner.slice(0, 8), 16).toString().padStart(10, "0");
-  const matching = renewalFixtures
-    .map(({ days, ...item }, index) => ({
+  return {
+    now,
+    items: renewalFixtures.map(({ days, ...item }, index) => ({
       ...item,
       id: `${owner.slice(0, 8)}-${owner.slice(8, 12)}-4${owner.slice(13, 16)}-8${owner.slice(17, 20)}-${owner.slice(20, 31)}${index}`,
       policyNumber: `${prefix}${index + 1}`,
       dueDate: istDate(now.getTime() + days * dayMs),
-    }))
-    .filter(
-      (item) =>
-        (!query.status || item.status === query.status) &&
-        (!search ||
-          Object.values(item).some((value) => String(value).toLowerCase().includes(search))),
-    );
+    })),
+  };
+}
+
+export function listInsuranceRenewals(agentId: string, query: InsuranceRenewalQuery) {
+  const { now, items: all } = buildRenewalItems(agentId);
+  const search = query.search?.toLowerCase();
+  const matching = all.filter(
+    (item) =>
+      (!query.status || item.status === query.status) &&
+      (!search ||
+        Object.values(item).some((value) => String(value).toLowerCase().includes(search))),
+  );
   const after = query.cursor ? matching.findIndex(({ id }) => id === query.cursor) : -1;
   if (query.cursor && after < 0)
     throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid renewal cursor");
@@ -57,6 +101,25 @@ export function listInsuranceRenewals(agentId: string, query: InsuranceRenewalQu
     items,
     nextCursor: matching.length > after + 1 + query.limit ? items.at(-1)!.id : null,
     updatedAt: now.toISOString(),
+  };
+}
+
+export function getInsuranceRenewalRedirect(agentId: string, id: string) {
+  const { items } = buildRenewalItems(agentId);
+  const item = items.find((row) => row.id === id);
+  if (!item) {
+    throw new ApplicationError(404, "RENEWAL_NOT_FOUND", "Insurance renewal not found");
+  }
+  const partnerInfo = insurancePartners.find((p) => p.code === item.partner)!;
+  const url = new URL(`https://sandbox.${item.partner}.example.com/renew`);
+  url.searchParams.set("policy", item.policyNumber);
+  if (item.vehicleNumber) url.searchParams.set("vehicle", item.vehicleNumber);
+  return {
+    id: item.id,
+    partner: item.partner,
+    partnerName: partnerInfo.name,
+    vehicleNumber: item.vehicleNumber,
+    redirectUrl: url.toString(),
   };
 }
 
@@ -217,8 +280,17 @@ export async function getLicPayment(sql: postgres.Sql, agentId: string, id: stri
   });
 }
 
+export async function findLicPayment(sql: postgres.Sql, agentId: string, clientRef: string) {
+  return sql.begin(async (tx) => {
+    const [row] =
+      await tx`select * from lic_payments where agent_id=${agentId.toLowerCase()} and client_ref=${clientRef.toLowerCase()} for update`;
+    if (!row) throw new ApplicationError(404, "LIC_PAYMENT_NOT_FOUND", "Payment not found");
+    return view(await resolvePayment(tx, row, new Date()));
+  });
+}
+
 export async function listLicPayments(sql: postgres.Sql, agentId: string, query: LicHistoryQuery) {
-  const { from, to, status, cursor, limit } = query;
+  const { from, to, cursor, limit } = query;
   const [after] = cursor
     ? await sql`select created_at,id from lic_payments where agent_id=${agentId} and id=${cursor}`
     : [];
@@ -227,7 +299,7 @@ export async function listLicPayments(sql: postgres.Sql, agentId: string, query:
   const rows = await sql`select * from lic_payments where agent_id=${agentId}
     and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
     and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
-    ${status ? sql`and status=${status}` : sql``}
+    and status='success'
     ${after ? sql`and (created_at,id) < (${after.created_at},${after.id}::uuid)` : sql``}
     order by created_at desc,id desc limit ${limit + 1}`;
   const items = rows.slice(0, limit).map(view);

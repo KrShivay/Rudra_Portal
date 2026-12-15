@@ -25,6 +25,7 @@ const panelStyles = `
     border-radius: var(--rd-radius-lg, 12px);
   }
 
+  :root[data-rd-dark] .rd-biometric-panel,
   :root[data-rd-theme="dark"] .rd-biometric-panel {
     --rd-biometric-primary: var(--rd-primary-dark-mode, color-mix(in srgb, var(--rd-primary-tint, Highlight) 30%, white));
     --rd-biometric-contrast: var(--rd-canvas-dark, Canvas);
@@ -79,7 +80,7 @@ const panelStyles = `
 
   .rd-biometric-actions > a {
     border-color: var(--rd-biometric-outline);
-    color: var(--rd-biometric-primary);
+    color: var(--rd-fx-brand-text, var(--rd-biometric-primary));
   }
 
   .rd-biometric-actions > button:enabled:hover {

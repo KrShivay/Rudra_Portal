@@ -77,6 +77,7 @@ export const simulatorControlPaths = {
   aepsAgentAuthReset: "/_sim/aeps/agent-auth/reset",
   dmtVerificationReset: "/_sim/dmt/verifications/reset",
   settlementAccountsBackdate: "/_sim/settlement/accounts/backdate",
+  settlementAccountDecision: "/_sim/settlement/accounts/:id/decision",
   settlementAccountsReset: "/_sim/settlement/accounts/reset",
   kycState: "/_sim/kyc/state",
   kycReviewSeed: "/_sim/kyc/reviews/seed",
@@ -85,9 +86,15 @@ export const simulatorControlPaths = {
   upiScenario: "/_sim/upi/scenario",
   upiPay: "/_sim/upi/pay",
   agentReportsSeed: "/_sim/dashboard/seed",
+  onboardingHostedMode: "/_sim/onboarding/hosted-mode",
   fixturesReset: "/_sim/fixtures/reset",
   reset: "/_sim/reset",
 } as const;
+export const onboardingHostedControlSchema = z.object({
+  kind: z.enum(["wallet", "esign"]).optional(),
+  openInBrowser: z.boolean(),
+  remaining: z.number().int().positive().max(100).optional(),
+});
 export const fixturesResetSchema = z.object({ agentIds: z.array(z.uuid()).min(1).max(20) });
 
 // UPI QR collections: the outcome of the agent's next collections. Without a rule the

@@ -25,15 +25,25 @@ export const reasonText = (result: Pick<TransactionView, "reason">) =>
   (result.reason && reasons[result.reason.code]) ?? "The transaction could not be completed.";
 export const amountLabel = (paise: number) => formatInr(paise / 100);
 
-export const kinds = ["withdrawal", "balance", "mini_statement", "aadhaar_pay"] as const;
+export const kinds = [
+  "withdrawal",
+  "cash_deposit",
+  "balance",
+  "mini_statement",
+  "aadhaar_pay",
+] as const;
 export const kindLabel = {
   withdrawal: "Cash withdrawal",
   balance: "Balance enquiry",
   mini_statement: "Mini statement",
   aadhaar_pay: "Aadhaar Pay",
+  cash_deposit: "Cash deposit",
 } satisfies Record<AepsKind, string>;
 
-export const takesAmount = (kind: AepsKind) => kind === "withdrawal" || kind === "aadhaar_pay";
+export const takesAmount = (
+  kind: AepsKind,
+): kind is "withdrawal" | "aadhaar_pay" | "cash_deposit" =>
+  kind === "withdrawal" || kind === "aadhaar_pay" || kind === "cash_deposit";
 export const problemCode = (error: unknown) =>
   (error as { data?: { code?: string } } | undefined)?.data?.code;
 

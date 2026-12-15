@@ -43,64 +43,71 @@ This table matches both `bff/.env.example` and the actual zod schema. Defaults
 are not a reason to omit keys from the inventory. Deployment validates the full
 runtime config before migration or restart.
 
-| Key                               | Deployment meaning                                                                                       |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`                        | production                                                                                               |
-| `DEPLOY_ENV`                      | `test` on the test server, `production` on production                                                    |
-| `TEST_AUTH_ENABLED`               | `true` only on the test server (needs `DEPLOY_ENV=test` and the host marker); otherwise `false`          |
-| `HOST`                            | 127.0.0.1; API unit also enforces loopback                                                               |
-| `PORT`                            | API port; template instance overrides it (3001 or 3002)                                                  |
-| `TRUST_PROXY`                     | 1 trusted nginx hop; nginx replaces forwarding headers                                                   |
-| `LOG_LEVEL`                       | Structured pino log level                                                                                |
-| `PORTAL_ORIGIN`                   | Exact HTTPS portal origin, no path/trailing slash                                                        |
-| `DATABASE_URL`                    | PostgreSQL application role URL, private DB server                                                       |
-| `DB_POOL_MAX`                     | Per-process pool size; budget across both APIs                                                           |
-| `DB_STATEMENT_TIMEOUT_MS`         | Database statement timeout                                                                               |
-| `DB_CONNECT_TIMEOUT_SECONDS`      | Seconds to open a new database connection (default 2; fail fast under database trouble)                  |
-| `REDIS_URL`                       | Password-bearing loopback/private Redis URL                                                              |
-| `REDIS_COMMAND_TIMEOUT_MS`        | Redis command timeout                                                                                    |
-| `SESSION_PEPPER`                  | V1 pepper, minimum 32 characters; blank only when retired and current=2                                  |
-| `DATA_KEY_V1`                     | V1 AES-256 key, 64 hex characters; blank only when retired and current=2                                 |
-| `RATE_LIMIT_MAX`                  | Requests per shared IP/window, default 3000                                                              |
-| `RATE_LIMIT_WINDOW_MS`            | Limit window                                                                                             |
-| `MAX_EVENT_LOOP_DELAY_MS`         | Load shedding threshold                                                                                  |
-| `MAX_HEAP_USED_BYTES`             | Heap load shedding threshold                                                                             |
-| `MAX_RSS_BYTES`                   | RSS load shedding threshold                                                                              |
-| `SHUTDOWN_TIMEOUT_MS`             | <=10000; systemd SIGTERM then 15s stop deadline                                                          |
-| `SESSION_PEPPER_V2`               | Optional V2 pepper; blank disables V2 reads                                                              |
-| `SESSION_PEPPER_CURRENT_VERSION`  | 1 or 2; writer version, whose key must be present                                                        |
-| `IDENTITY_PEPPER_V1`              | V1 identity-proof pepper, minimum 32 characters when configured                                          |
-| `IDENTITY_PEPPER_V2`              | V2 identity-proof pepper, minimum 32 characters when configured                                          |
-| `IDENTITY_PEPPER_CURRENT_VERSION` | 1 or 2 (default 1); the selected pepper is required. Retain earlier peppers while stored proofs use them |
-| `ALERT_COALESCE_SECONDS`          | Per-agent and per-factor wrong-attempt alert window, default 900                                         |
-| `DATA_KEY_V2`                     | Optional V2 AES-256 key, 64 hex characters; blank disables V2 reads                                      |
-| `DATA_KEY_CURRENT_VERSION`        | 1 or 2; encryption writer version, whose key must be present                                             |
-| `SESSION_IDLE_SECONDS`            | Sliding idle timeout, default/max 900 seconds                                                            |
-| `SESSION_ABSOLUTE_SECONDS`        | Absolute timeout 28800–43200 seconds, default 36000                                                      |
-| `AUTH_IP_LIMIT`                   | Login failures / captcha-SMS issuance per IP/window, default 600                                         |
-| `AUTH_MOBILE_LIMIT`               | Login failures / SMS issuance per mobile/window, default 10                                              |
-| `FACTOR_IP_LIMIT`                 | Factor failures per shared IP/window, default 600                                                        |
-| `FACTOR_AGENT_LIMIT`              | Factor failures per agent/window, default 10                                                             |
-| `AUDIT_DENIED_MAX`                | Shared generic denial audit rows/minute, default 100; 429s omitted                                       |
-| `AUTH_WINDOW_SECONDS`             | Auth rate window / Retry-After seconds, default 900                                                      |
-| `AUTH_LOCK_THRESHOLD`             | Failures before lockout, default 5                                                                       |
-| `AUTH_LOCK_SECONDS`               | Password lockout interval (automatic unlock), default 3600 seconds                                       |
-| `FACTOR_DAILY_LOCK_THRESHOLD`     | Wrong PIN or TPIN entries per IST day before a support-only lock, default 3                              |
-| `MONEY_COOLDOWN_SECONDS`          | Money-write block after TPIN change or re-setup following a support reset, default 21600                 |
+| Key                               | Deployment meaning                                                                                                                                         |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                        | production                                                                                                                                                 |
+| `DEPLOY_ENV`                      | `test` on the test server, `production` on production                                                                                                      |
+| `TEST_AUTH_ENABLED`               | `true` only on the test server (needs `DEPLOY_ENV=test` and the host marker); otherwise `false`                                                            |
+| `HOST`                            | 127.0.0.1; API unit also enforces loopback                                                                                                                 |
+| `PORT`                            | API port; template instance overrides it (3001 or 3002)                                                                                                    |
+| `TRUST_PROXY`                     | 1 trusted nginx hop; nginx replaces forwarding headers                                                                                                     |
+| `LOG_LEVEL`                       | Structured pino log level                                                                                                                                  |
+| `PORTAL_ORIGIN`                   | Exact HTTPS portal origin, no path/trailing slash                                                                                                          |
+| `DATABASE_URL`                    | PostgreSQL application role URL, private DB server                                                                                                         |
+| `DB_POOL_MAX`                     | Per-process pool size; budget across both APIs                                                                                                             |
+| `DB_STATEMENT_TIMEOUT_MS`         | Database statement timeout                                                                                                                                 |
+| `DB_CONNECT_TIMEOUT_SECONDS`      | Seconds to open a new database connection (default 2; fail fast under database trouble)                                                                    |
+| `REDIS_URL`                       | Password-bearing loopback/private Redis URL                                                                                                                |
+| `REDIS_COMMAND_TIMEOUT_MS`        | Redis command timeout                                                                                                                                      |
+| `SESSION_PEPPER`                  | V1 pepper, minimum 32 characters; blank only when retired and current=2                                                                                    |
+| `DATA_KEY_V1`                     | V1 AES-256 key, 64 hex characters; blank only when retired and current=2                                                                                   |
+| `RATE_LIMIT_MAX`                  | Requests per shared IP/window, default 3000                                                                                                                |
+| `RATE_LIMIT_WINDOW_MS`            | Limit window                                                                                                                                               |
+| `MAX_EVENT_LOOP_DELAY_MS`         | Load shedding threshold                                                                                                                                    |
+| `MAX_HEAP_USED_BYTES`             | Heap load shedding threshold                                                                                                                               |
+| `MAX_RSS_BYTES`                   | RSS load shedding threshold                                                                                                                                |
+| `SHUTDOWN_TIMEOUT_MS`             | <=10000; systemd SIGTERM then 15s stop deadline                                                                                                            |
+| `SESSION_PEPPER_V2`               | Optional V2 pepper; blank disables V2 reads                                                                                                                |
+| `SESSION_PEPPER_CURRENT_VERSION`  | 1 or 2; writer version, whose key must be present                                                                                                          |
+| `IDENTITY_PEPPER_V1`              | V1 identity-proof pepper, minimum 32 characters when configured                                                                                            |
+| `IDENTITY_PEPPER_V2`              | V2 identity-proof pepper, minimum 32 characters when configured                                                                                            |
+| `IDENTITY_PEPPER_CURRENT_VERSION` | 1 or 2 (default 1); the selected pepper is required. Retain earlier peppers while stored proofs use them                                                   |
+| `ALERT_COALESCE_SECONDS`          | Per-agent and per-factor wrong-attempt alert window, default 900                                                                                           |
+| `DATA_KEY_V2`                     | Optional V2 AES-256 key, 64 hex characters; blank disables V2 reads                                                                                        |
+| `DATA_KEY_CURRENT_VERSION`        | 1 or 2; encryption writer version, whose key must be present                                                                                               |
+| `SESSION_IDLE_SECONDS`            | Sliding idle timeout, default/max 900 seconds                                                                                                              |
+| `SESSION_ABSOLUTE_SECONDS`        | Absolute timeout 28800–43200 seconds, default 36000                                                                                                        |
+| `SESSION_COOKIE_SECURE`           | Default `true`; `false` (only outside production, used by the Java sandbox on plain http for Safari) drops `Secure` and the `__Host-` prefix: cookie `sid` |
+| `AUTH_IP_LIMIT`                   | Login failures / captcha-SMS issuance per IP/window, default 600                                                                                           |
+| `AUTH_MOBILE_LIMIT`               | Login failures / SMS issuance per mobile/window, default 10                                                                                                |
+| `FACTOR_IP_LIMIT`                 | Factor failures per shared IP/window, default 600                                                                                                          |
+| `FACTOR_AGENT_LIMIT`              | Factor failures per agent/window, default 10                                                                                                               |
+| `AUDIT_DENIED_MAX`                | Shared generic denial audit rows/minute, default 100; 429s omitted                                                                                         |
+| `AUTH_WINDOW_SECONDS`             | Auth rate window / Retry-After seconds, default 900                                                                                                        |
+| `AUTH_LOCK_THRESHOLD`             | Failures before lockout, default 5                                                                                                                         |
+| `AUTH_LOCK_SECONDS`               | Password lockout interval (automatic unlock), default 3600 seconds                                                                                         |
+| `FACTOR_DAILY_LOCK_THRESHOLD`     | Wrong PIN or TPIN entries per IST day before a support-only lock, default 3                                                                                |
+| `MONEY_COOLDOWN_SECONDS`          | Money-write block after TPIN change or re-setup following a support reset, default 21600                                                                   |
 
 ## Migrator and future keys
 
 Onboarding email delivery:
 
-| Key               | Deployment meaning                                      |
-| ----------------- | ------------------------------------------------------- |
-| `EMAIL_TRANSPORT` | `smtp` in production mode unless test auth is enabled   |
-| `SMTP_HOST`       | SMTP host, required with SMTP                           |
-| `SMTP_PORT`       | SMTP port, default 587                                  |
-| `SMTP_SECURE`     | Implicit TLS when true, STARTTLS when offered otherwise |
-| `SMTP_USER`       | Optional, set with `SMTP_PASSWORD`                      |
-| `SMTP_PASSWORD`   | Optional, set with `SMTP_USER`                          |
-| `EMAIL_FROM`      | Sender address, required with SMTP                      |
+| Key                        | Deployment meaning                                                                                                                 |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `SMS_TRANSPORT`            | `fake` (local/test only) or `gateway` (production)                                                                                 |
+| `PUSH_TRANSPORT`           | `fake` (local/test only) or `fcm` (production)                                                                                     |
+| `APP_SIM_BINDING_NUMBER`   | Agent-app SIM binding destination number (`+` optional, 10–15 digits); needed only when `app_auth_settings.sim_binding = required` |
+| `APP_SMS_INBOUND_SECRET`   | HMAC-SHA256 secret (min 32 chars) for `POST /partner/sms/v1/inbound`; required with SIM binding in production                      |
+| `FCM_PROJECT_ID`           | Firebase project ID, required when `PUSH_TRANSPORT=fcm`                                                                            |
+| `FCM_SERVICE_ACCOUNT_FILE` | Path to readable FCM service-account JSON key file, required when `PUSH_TRANSPORT=fcm` (kept out of git, SOPS/secret mount)        |
+| `EMAIL_TRANSPORT`          | `smtp` in production mode unless test auth is enabled                                                                              |
+| `SMTP_HOST`                | SMTP host, required with SMTP                                                                                                      |
+| `SMTP_PORT`                | SMTP port, default 587                                                                                                             |
+| `SMTP_SECURE`              | Implicit TLS when true, STARTTLS when offered otherwise                                                                            |
+| `SMTP_USER`                | Optional, set with `SMTP_PASSWORD`                                                                                                 |
+| `SMTP_PASSWORD`            | Optional, set with `SMTP_USER`                                                                                                     |
+| `EMAIL_FROM`               | Sender address, required with SMTP                                                                                                 |
 
 P1.2 runtime controls (also in `bff/.env.example`):
 
@@ -119,35 +126,38 @@ P1.2 runtime controls (also in `bff/.env.example`):
 
 P2 money-path controls (also in `bff/.env.example`; no secrets):
 
-| Key                            | Value / purpose                                                                         |
-| ------------------------------ | --------------------------------------------------------------------------------------- |
-| `CORE_BASE_URL`                | Core HTTP base URL (simulator on loopback; Java on the private network later)           |
-| `CORE_TLS_CA_FILE`             | Core CA certificate path; deployment secret/runtime env in production, empty locally    |
-| `CORE_TLS_CERT_FILE`           | BFF client certificate path; deployment secret/runtime env in production, empty locally |
-| `CORE_TLS_KEY_FILE`            | BFF client key path; deployment secret/runtime env in production, empty locally         |
-| `CORE_TIMEOUT_MS`              | Create-transaction timeout, default 8000; a timeout leaves the transaction pending      |
-| `CORE_READ_TIMEOUT_MS`         | Read-call timeout, default 3000                                                         |
-| `CORE_BULKHEAD_LIMIT`          | Concurrent Core calls per service, default 20                                           |
-| `CORE_BREAKER_ERROR_PERCENT`   | Circuit-breaker error threshold, default 50                                             |
-| `CORE_BREAKER_VOLUME`          | Minimum calls before the breaker can open, default 10                                   |
-| `CORE_BREAKER_RESET_MS`        | Open-circuit duration before a trial call, default 30000                                |
-| `CORE_CREATE_DEADLINE_SECONDS` | Deadline sent to Core for starting a transaction, default 60                            |
-| `TXN_STATUS_DELAYS_MS`         | Comma-separated follow-up delays for pending transactions                               |
-| `TXN_STATUS_MAX_AGE_SECONDS`   | Stop automatic follow-up after this age, default 86400                                  |
-| `TXN_FEED_INTERVAL_MS`         | Core change-feed poll interval, default 5000, minimum 500                               |
-| `IDEMPOTENCY_TTL_SECONDS`      | Idempotency record retention, default 86400                                             |
-| `PG_REDIRECT_ORIGINS`          | Comma-separated gateway origins for hosted payment redirects                            |
-| `ONBOARDING_REDIRECT_ORIGINS`  | Comma-separated HTTPS origins for hosted onboarding wallet and eSign redirects          |
-| `IDEMPOTENCY_LOCK_MS`          | In-flight duplicate lock, default 30000                                                 |
-| `MONEY_AGENT_LIMIT`            | Money writes per agent per window, default 30                                           |
-| `MONEY_WINDOW_SECONDS`         | Money write window, default 60                                                          |
-| `SSE_HEARTBEAT_SECONDS`        | SSE heartbeat and session recheck interval, default 15                                  |
-| `SSE_MAX_PER_AGENT`            | Open SSE streams per agent per instance, default 5                                      |
-| `CREDIT_MIN_PAISE`             | Minimum funding request amount, default 10000                                           |
-| `CREDIT_MAX_PAISE`             | Maximum funding request amount, default 50000000, capped at 100000000                   |
+| Key                               | Value / purpose                                                                                                                                                                                                                          |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CORE_BASE_URL`                   | Core HTTP base URL (simulator on loopback; Java on the private network later)                                                                                                                                                            |
+| `CORE_TLS_CA_FILE`                | Core CA certificate path; deployment secret/runtime env in production, empty locally                                                                                                                                                     |
+| `CORE_TLS_CERT_FILE`              | BFF client certificate path; deployment secret/runtime env in production, empty locally                                                                                                                                                  |
+| `CORE_TLS_KEY_FILE`               | BFF client key path; deployment secret/runtime env in production, empty locally                                                                                                                                                          |
+| `CORE_TIMEOUT_MS`                 | Create-transaction timeout, default 8000; a timeout leaves the transaction pending                                                                                                                                                       |
+| `CORE_READ_TIMEOUT_MS`            | Read-call timeout, default 3000                                                                                                                                                                                                          |
+| `CORE_BULKHEAD_LIMIT`             | Concurrent Core calls per service, default 20                                                                                                                                                                                            |
+| `CORE_BREAKER_ERROR_PERCENT`      | Circuit-breaker error threshold, default 50                                                                                                                                                                                              |
+| `CORE_BREAKER_VOLUME`             | Minimum calls before the breaker can open, default 10                                                                                                                                                                                    |
+| `CORE_BREAKER_RESET_MS`           | Open-circuit duration before a trial call, default 30000                                                                                                                                                                                 |
+| `CORE_CREATE_DEADLINE_SECONDS`    | Deadline sent to Core for starting a transaction, default 60                                                                                                                                                                             |
+| `TXN_STATUS_DELAYS_MS`            | Comma-separated follow-up delays for pending transactions                                                                                                                                                                                |
+| `TXN_STATUS_MAX_AGE_SECONDS`      | Stop automatic follow-up after this age, default 86400                                                                                                                                                                                   |
+| `TXN_FEED_INTERVAL_MS`            | Core change-feed poll interval, default 5000, minimum 500                                                                                                                                                                                |
+| `IDEMPOTENCY_TTL_SECONDS`         | Idempotency record retention, default 86400                                                                                                                                                                                              |
+| `HOSTED_PROVIDERS`                | JSON registry of hosted provider rules (`aadhaarWallet`, `esign`, `pg`): `allowedOrigins`, `openInBrowser`, `returnPath` (replaces `PG_REDIRECT_ORIGINS` and `ONBOARDING_REDIRECT_ORIGINS`, kept as deprecated fallback for one release) |
+| `ONBOARDING_BLOCK_MOCK_LOCATION`  | Rejects onboarding requests with a mock (fake) location: `403 MOCK_LOCATION_BLOCKED`, default `true`                                                                                                                                     |
+| `ONBOARDING_SUPPORT_PHONE`        | Optional applicant support phone returned in onboarding responses (omitted when unset)                                                                                                                                                   |
+| `ONBOARDING_SUPPORT_EMAIL`        | Optional applicant support email returned in onboarding responses (omitted when unset)                                                                                                                                                   |
+| `IDEMPOTENCY_LOCK_MS`             | In-flight duplicate lock, default 30000                                                                                                                                                                                                  |
+| `MONEY_AGENT_LIMIT`               | Money writes per agent per window, default 30                                                                                                                                                                                            |
+| `MONEY_WINDOW_SECONDS`            | Money write window, default 60                                                                                                                                                                                                           |
+| `SSE_HEARTBEAT_SECONDS`           | SSE heartbeat and session recheck interval, default 15                                                                                                                                                                                   |
+| `SSE_MAX_PER_AGENT`               | Open SSE streams per agent per instance, default 5                                                                                                                                                                                       |
+| `CREDIT_DEPOSIT_DATE_WINDOW_DAYS` | Days back a credit deposit date may be, IST, default 30 (0–36500)                                                                                                                                                                        |
+| `CREDIT_MIN_PAISE`                | Minimum funding request amount, default 10000                                                                                                                                                                                            |
+| `CREDIT_MAX_PAISE`                | Maximum funding request amount, default 50000000, capped at 100000000                                                                                                                                                                    |
 
-An empty redirect origin list uses the HTTPS-only check in production.
-Onboarding defaults to the simulator origin in local and test.
+In production, `HOSTED_PROVIDERS` must supply non-empty exact HTTPS `allowedOrigins` for `aadhaarWallet`, `esign`, and `pg`.
+Onboarding defaults to the simulator origin (`https://onboarding.example`) in local and test.
 
 No SMS or Firebase credentials are accepted yet. Fake providers refuse production
 delivery; vendor integration and credential inventory updates remain open.
@@ -177,11 +187,11 @@ decrypted file as `/etc/rudra-admin/admin-api.env` (root:root 600).
 - `IDENTITY_PEPPER_V1`, `IDENTITY_PEPPER_V2`, and `IDENTITY_PEPPER_CURRENT_VERSION`
   match the BFF. Retain earlier keys while proofs use them.
 - `DATA_KEY_V1`, `DATA_KEY_V2`, and `DATA_KEY_CURRENT_VERSION` match the BFF;
-  admin reads and writes sealed support-ticket text. Without them the
-  complaints routes return 503 `KEY_UNAVAILABLE`.
-- `CORE_BASE_URL` (optional) lets the back office read agent KYC records from
-  Core. An empty URL means those routes return 503. With `DEPLOY_ENV=production`,
-  a configured URL requires HTTPS and all three mTLS file paths below.
+  admin reads and writes sealed support-ticket text. The active `DATA_KEY_V*` is
+  required in `DEPLOY_ENV=production` (outside production, missing keys return 503 `KEY_UNAVAILABLE`).
+- `CORE_BASE_URL` lets the back office read agent KYC records from
+  Core. In `DEPLOY_ENV=production`, `CORE_BASE_URL` (HTTPS) and all three mTLS
+  file paths below are required at startup (outside production, an empty URL returns 503).
 - `CORE_TLS_CA_FILE` is the PEM CA bundle that verifies Core's server certificate.
 - `CORE_TLS_CERT_FILE` and `CORE_TLS_KEY_FILE` are the admin API's PEM client
   certificate chain and private key. Leave the TLS paths empty for the local
@@ -221,3 +231,12 @@ checkout and restrict who can change the service environment.
 SMS, Firebase service-account and Core credentials are future schema work, not accepted runtime keys.
 Add each to the schema, example and inventory together when implemented. See
 [the runbook](../RUNBOOK.md) for the two-version rotation procedure and blockers.
+
+### Error tracking (planned, OBS-2..4)
+
+Not yet wired into the runtime zod schemas (kept out of the table above until
+the SDK tasks land):
+
+- `SENTRY_DSN` — optional self-hosted Sentry DSN per service; empty disables reporting.
+- `SENTRY_ENVIRONMENT` — environment tag sent to Sentry (`local`, `test`, `production`).
+- `SENTRY_TRACES_SAMPLE_RATE` — float `0`..`1` controlling Sentry performance trace sampling.

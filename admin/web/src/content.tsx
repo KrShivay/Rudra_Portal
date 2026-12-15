@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Checkbox,
   FormControlLabel,
@@ -9,7 +9,23 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
-import { Button, NoticeList, PageHeader, Stack, StatusBadge, Typography } from "@rd/ui";
+import {
+  formatDateTime,
+  statusLabel,
+  Button,
+  CopyableId,
+  DataTable,
+  DetailDrawer,
+  FilterBar,
+  KeyValueList,
+  NoticeList,
+  PageHeader,
+  Stack,
+  StatusBadge,
+  StatusFilters,
+  Typography,
+  monoSx,
+} from "@rd/ui";
 import {
   api,
   useGetV1BannersQuery,
@@ -18,10 +34,11 @@ import {
   type GetV1NoticesApiResponse,
   type PostV1NoticesApiArg,
 } from "./api/generated-api";
-import { activeFilters, CopyableId, LocalAdminTable } from "./AdminTable";
 import { ActionDialog, field, toLocalDateInput } from "./forms";
-import { messages as m } from "./messages";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
+import { activeFilters, useLocalTable } from "./table-helpers";
 
 type Item = GetV1NoticesApiResponse[number] | GetV1BannersApiResponse[number];
 type Action = { kind: "create" } | { kind: "edit" | "delete"; item: Item };
@@ -137,16 +154,29 @@ function ContentPreview({
 }
 
 export function Content({ kind }: { kind: "banners" | "notices" }) {
+  const searchId = useId();
   const banner = kind === "banners";
   const banners = useGetV1BannersQuery(undefined, { skip: !banner });
   const notices = useGetV1NoticesQuery(undefined, { skip: banner });
   const query = banner ? banners : notices;
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
+  const [selectedId, setSelectedId] = useState<string>();
   const close = () => setAction(undefined);
   const prior = action && "item" in action ? action.item : undefined;
   const create = banner ? m.createBanner : m.createNotice;
   const edit = banner ? m.editBanner : m.editNotice;
+
+  const table = useLocalTable<Item>({
+    rows: query.data,
+    getStatus: (item) => (item.active ? "active" : "inactive"),
+    getSearchText: (item) =>
+      [item.title, item.body, item.id, "linkRoute" in item && item.linkRoute].join(" "),
+  });
+
+  const selectedIndex = selectedId ? table.matches.findIndex((item) => item.id === selectedId) : -1;
+  const selectedItem =
+    selectedId !== undefined ? query.data?.find((item) => item.id === selectedId) : undefined;
 
   async function save(data: FormData) {
     if (!action) return;
@@ -181,6 +211,14 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
     }
     close();
     void query.refetch();
+    const label = banner ? "Banner" : "Notice";
+    const verb =
+      action.kind === "delete" ? "deleted" : action.kind === "create" ? "created" : "updated";
+    showOutcome({
+      severity: "success",
+      title: `${label} ${verb}`,
+      message: `${label} ${verb} successfully.`,
+    });
   }
 
   return (
@@ -193,7 +231,7 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
           </Button>
         }
       />
-      <LocalAdminTable<Item>
+      <DataTable
         title={m[kind]}
         columns={[
           m.title,
@@ -204,17 +242,73 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
           "ID",
           m.actions,
         ]}
-        rows={query.data}
-        query={query}
+        showCompactToggle
         loading={query.isLoading}
-        empty={query.data && (banner ? m.noBanners : m.noNotices)}
-        statuses={activeFilters}
-        getStatus={(item) => (item.active ? "active" : "inactive")}
-        getSearchText={(item) =>
-          [item.title, item.body, item.id, "linkRoute" in item && item.linkRoute].join(" ")
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel={m.retry}
+        empty={
+          table.matches.length === 0
+            ? query.data?.length
+              ? "No results match these filters."
+              : query.data
+                ? banner
+                  ? m.noBanners
+                  : m.noNotices
+                : undefined
+            : undefined
         }
-        renderRow={(item) => (
-          <TableRow key={item.id} hover>
+        emptyDescription={
+          query.data?.length
+            ? "Change or clear the filters to see more results."
+            : banner
+              ? "Create a banner to highlight an update."
+              : "Create a notice to share an update."
+        }
+        emptyAction={
+          query.data?.length && table.hasActiveFilters ? (
+            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <FilterBar
+            label={`Filter ${m[kind].toLowerCase()}`}
+            hasActiveFilters={table.hasActiveFilters}
+            onClear={table.clearFilters}
+          >
+            <TextField
+              id={searchId}
+              label={m.search}
+              type="search"
+              size="small"
+              autoComplete="off"
+              value={table.term}
+              onChange={(event) => table.setTerm(event.target.value)}
+              sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+            />
+            <StatusFilters
+              options={activeFilters}
+              value={table.status}
+              onChange={table.setStatus}
+            />
+          </FilterBar>
+        }
+        pagination={table.pagination}
+      >
+        {table.pagedRows.map((item) => (
+          <TableRow
+            key={item.id}
+            hover
+            selected={item.id === selectedId}
+            onClick={(event) => {
+              if (!(event.target instanceof Element && event.target.closest("button"))) {
+                setSelectedId(item.id);
+              }
+            }}
+            sx={{ cursor: "pointer" }}
+          >
             <TableCell component="th" scope="row" sx={{ minWidth: 200, overflowWrap: "anywhere" }}>
               <ContentPreview
                 title={item.title}
@@ -228,9 +322,9 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
                 </Typography>
               )}
             </TableCell>
-            <TableCell>{new Date(item.startsAt).toLocaleString()}</TableCell>
-            <TableCell>
-              {item.endsAt ? new Date(item.endsAt).toLocaleString() : m.noDecision}
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDateTime(item.startsAt)}</TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>
+              {item.endsAt ? formatDateTime(item.endsAt) : m.noDecision}
             </TableCell>
             {"severity" in item ? (
               <TableCell>
@@ -245,23 +339,122 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
             <TableCell>
               <StatusBadge
                 status={item.active ? "success" : "neutral"}
-                label={item.active ? m.active : m.inactive}
+                label={statusLabel(item.active ? "active" : "inactive")}
               />
             </TableCell>
             <TableCell>
               <CopyableId value={item.id} label={banner ? "banner ID" : "notice ID"} />
             </TableCell>
             <TableCell>
-              <Stack direction="row">
-                <Button onClick={() => setAction({ kind: "edit", item })}>{m.edit}</Button>
-                <Button onClick={() => setAction({ kind: "delete", item })} color="error">
+              <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
+                <Button size="small" onClick={() => setAction({ kind: "edit", item })}>
+                  {m.edit}
+                </Button>
+                <Button
+                  size="small"
+                  onClick={() => setAction({ kind: "delete", item })}
+                  color="error"
+                >
                   {m.delete}
                 </Button>
               </Stack>
             </TableCell>
           </TableRow>
+        ))}
+      </DataTable>
+
+      <DetailDrawer
+        open={Boolean(selectedItem)}
+        onClose={() => setSelectedId(undefined)}
+        title={selectedItem?.title ?? m[kind]}
+        status={
+          selectedItem && (
+            <StatusBadge
+              status={selectedItem.active ? "success" : "neutral"}
+              label={statusLabel(selectedItem.active ? "active" : "inactive")}
+            />
+          )
+        }
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < table.matches.length - 1}
+        onPrev={
+          selectedIndex > 0 ? () => setSelectedId(table.matches[selectedIndex - 1].id) : undefined
+        }
+        onNext={
+          selectedIndex >= 0 && selectedIndex < table.matches.length - 1
+            ? () => setSelectedId(table.matches[selectedIndex + 1].id)
+            : undefined
+        }
+        footer={
+          selectedItem && (
+            <Stack direction="row" justifyContent="flex-end" gap={1}>
+              <Button
+                variant="outlined"
+                onClick={() => setAction({ kind: "edit", item: selectedItem })}
+              >
+                {m.edit}
+              </Button>
+              <Button
+                variant="outlined"
+                color="error"
+                onClick={() => setAction({ kind: "delete", item: selectedItem })}
+              >
+                {m.delete}
+              </Button>
+            </Stack>
+          )
+        }
+      >
+        {selectedItem && (
+          <Stack spacing={2}>
+            <ContentPreview
+              title={selectedItem.title}
+              body={selectedItem.body}
+              severity={"severity" in selectedItem ? selectedItem.severity : undefined}
+              linkRoute={"linkRoute" in selectedItem ? selectedItem.linkRoute : undefined}
+            />
+            <KeyValueList
+              layout="grid"
+              columns={1}
+              rows={[
+                {
+                  label: "ID",
+                  value: (
+                    <Box component="code" sx={monoSx}>
+                      {selectedItem.id}
+                    </Box>
+                  ),
+                  copyText: selectedItem.id,
+                },
+                { label: m.startsAt, value: formatDateTime(selectedItem.startsAt) },
+                {
+                  label: m.endsAt,
+                  value: selectedItem.endsAt ? formatDateTime(selectedItem.endsAt) : m.noDecision,
+                },
+                ...("severity" in selectedItem
+                  ? [
+                      {
+                        label: m.severity,
+                        value: (
+                          <StatusBadge
+                            status={severityStatus[selectedItem.severity]}
+                            label={m.severities[selectedItem.severity]}
+                          />
+                        ),
+                      },
+                    ]
+                  : [
+                      {
+                        label: m.linkRoute,
+                        value: selectedItem.linkRoute ?? m.noDecision,
+                      },
+                      { label: m.sortOrder, value: selectedItem.sortOrder },
+                    ]),
+              ]}
+            />
+          </Stack>
         )}
-      />
+      </DetailDrawer>
       {action && (
         <ActionDialog
           twoColumns={action.kind !== "delete"}

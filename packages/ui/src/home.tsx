@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Card,
+  CardActionArea,
   Link,
   Stack,
   Typography,
@@ -22,6 +23,7 @@ export type PageHeaderProps = {
   title: string;
   description?: string;
   subtitle?: ReactNode;
+  status?: ReactNode;
   breadcrumbs?: ReactNode;
   actions?: ReactNode;
   tabs?: ReactNode;
@@ -32,6 +34,7 @@ export function PageHeader({
   title,
   description,
   subtitle = description,
+  status,
   breadcrumbs,
   actions,
   tabs,
@@ -45,18 +48,21 @@ export function PageHeader({
         justifyContent="space-between"
       >
         <Box sx={{ minWidth: { xs: 0, md: "auto" } }}>
-          <Typography
-            component="h1"
-            variant="h1"
-            sx={(theme) => ({
-              [theme.breakpoints.down("md")]: {
-                fontSize: "calc(var(--rd-fx-type-page-title) - 0.25rem)",
-                lineHeight: 1.2,
-              },
-            })}
-          >
-            {title}
-          </Typography>
+          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1.5}>
+            <Typography
+              component="h1"
+              variant="h1"
+              sx={(theme) => ({
+                [theme.breakpoints.down("md")]: {
+                  fontSize: "calc(var(--rd-fx-type-page-title) - 0.25rem)",
+                  lineHeight: 1.2,
+                },
+              })}
+            >
+              {title}
+            </Typography>
+            {status}
+          </Stack>
           {subtitle != null && (
             <Typography
               component="div"
@@ -90,6 +96,8 @@ const deltaStyle = {
   flat: { status: "neutral", arrow: "→" },
 } as const;
 
+export type StatCardTone = "neutral" | "info" | "success" | "pending" | "failed";
+
 export type StatCardProps = {
   label: string;
   caption?: ReactNode;
@@ -101,6 +109,10 @@ export type StatCardProps = {
   icon?: ReactNode;
   action?: ReactNode;
   compact?: boolean;
+  tone?: StatCardTone;
+  onClick?: () => void;
+  href?: string;
+  active?: boolean;
 } & (
   | { value: string | number; amount?: never }
   | { amount: number; value?: never }
@@ -121,73 +133,115 @@ export function StatCard({
   icon,
   action,
   compact = false,
+  tone,
+  onClick,
+  href,
+  active = false,
 }: StatCardProps) {
   const showTrend = Boolean(sparkline && sparkline.length);
-  return (
-    <Card aria-busy={loading || undefined} sx={{ p: 2, minHeight: compact ? 112 : undefined }}>
-      <Stack
-        spacing={compact ? 0.5 : 1}
-        sx={
-          compact && showTrend && !loading
-            ? {
-                display: "grid",
-                gridTemplateColumns: "minmax(0, 1fr) minmax(0, 28%)",
-                alignItems: "center",
-                "& > *": { gridColumn: "1 / -1" },
-                "& > p": { gridColumn: 1, gridRow: 2 },
-                "& > figure": {
-                  gridColumn: 2,
-                  gridRow: 2,
-                  width: "100%",
-                  maxWidth: 84,
-                  justifySelf: "end",
-                },
-              }
-            : undefined
-        }
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
-          {icon}
-          <Typography component="h2" variant="body2" color="text.secondary" fontWeight={600}>
-            {label}
-          </Typography>
-        </Stack>
-        {loading ? (
-          <Skeleton sx={{ width: "55%", height: 36 }} />
-        ) : (
-          <>
-            <Typography
-              variant="h1"
-              component="p"
-              sx={{
-                ...tabularNumerals,
-                fontSize: compact ? "1.5rem" : cssVar("fx-type-numeric"),
-                overflowWrap: "anywhere",
-              }}
-            >
-              {amount === undefined ? value : formatInr(amount)}
-            </Typography>
-            {delta && (
-              <StatusBadge
-                status={deltaStyle[delta.direction].status}
-                label={`${deltaStyle[delta.direction].arrow} ${delta.value} ${delta.label}`}
-              />
-            )}
-            {(caption ?? hint) != null && (
-              <Typography component="div" variant="caption" color="text.secondary">
-                {caption ?? hint}
-              </Typography>
-            )}
-            {sparkline && showTrend && <Sparkline label={`${label} trend`} data={sparkline} />}
-          </>
-        )}
-        {actionLink && (
-          <Link href={actionLink.href} sx={{ alignSelf: "start" }}>
-            {actionLink.label}
-          </Link>
-        )}
-        {action}
+  const interactive = Boolean(onClick || href);
+
+  const content = (
+    <Stack
+      spacing={compact ? 0.5 : 1}
+      sx={
+        compact && showTrend && !loading
+          ? {
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) minmax(0, 28%)",
+              alignItems: "center",
+              "& > *": { gridColumn: "1 / -1" },
+              "& > p": { gridColumn: 1, gridRow: 2 },
+              "& > figure": {
+                gridColumn: 2,
+                gridRow: 2,
+                width: "100%",
+                maxWidth: 84,
+                justifySelf: "end",
+              },
+            }
+          : undefined
+      }
+    >
+      <Stack direction="row" spacing={1} alignItems="center">
+        {icon}
+        <Typography component="h2" variant="body2" color="text.secondary" fontWeight={600}>
+          {label}
+        </Typography>
       </Stack>
+      {loading ? (
+        <Skeleton sx={{ width: "55%", height: 36 }} />
+      ) : (
+        <>
+          <Typography
+            variant="h1"
+            component="p"
+            sx={{
+              ...tabularNumerals,
+              fontSize: compact ? "1.5rem" : cssVar("fx-type-numeric"),
+              overflowWrap: "anywhere",
+            }}
+          >
+            {amount === undefined ? value : formatInr(amount)}
+          </Typography>
+          {delta && (
+            <StatusBadge
+              status={deltaStyle[delta.direction].status}
+              label={`${deltaStyle[delta.direction].arrow} ${delta.value} ${delta.label}`}
+            />
+          )}
+          {(caption ?? hint) != null && (
+            <Typography component="div" variant="caption" color="text.secondary">
+              {caption ?? hint}
+            </Typography>
+          )}
+          {sparkline && showTrend && <Sparkline label={`${label} trend`} data={sparkline} />}
+        </>
+      )}
+      {actionLink && (
+        <Link href={actionLink.href} sx={{ alignSelf: "start" }}>
+          {actionLink.label}
+        </Link>
+      )}
+      {action}
+    </Stack>
+  );
+
+  return (
+    <Card
+      aria-busy={loading || undefined}
+      sx={{
+        p: interactive ? 0 : 2,
+        minHeight: compact ? 112 : undefined,
+        ...(tone && {
+          borderLeft: `3px solid ${cssVar(`fx-status-${tone}-fg`)}`,
+        }),
+        ...(active && {
+          borderColor: cssVar("fx-primary"),
+          bgcolor: cssVar("fx-brand-soft"),
+        }),
+      }}
+    >
+      {href ? (
+        <CardActionArea
+          component="a"
+          href={href}
+          onClick={onClick}
+          sx={{ p: 2, height: "100%", display: "block", textAlign: "start" }}
+        >
+          {content}
+        </CardActionArea>
+      ) : onClick ? (
+        <CardActionArea
+          onClick={onClick}
+          aria-pressed={active || undefined}
+          sx={{ p: 2, height: "100%", display: "block", textAlign: "start" }}
+        >
+          {content}
+        </CardActionArea>
+      ) : (
+        content
+      )}
     </Card>
   );
 }
@@ -256,16 +310,45 @@ export function ServiceTile({
   );
 }
 
-export function EmptyState({ title, children }: PropsWithChildren<{ title: string }>) {
+export type EmptyStateProps = PropsWithChildren<{
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  actionLabel?: string;
+  onAction?: () => void;
+}>;
+
+export function EmptyState({
+  title,
+  description,
+  action,
+  actionLabel,
+  onAction,
+  children,
+}: EmptyStateProps) {
+  const body = description ?? children;
   return (
     <Stack spacing={0.5} sx={{ alignItems: "center", textAlign: "center", px: 2, py: 4 }}>
       <Typography component="p" fontWeight={700}>
         {title}
       </Typography>
-      {children && (
+      {body && (
         <Typography variant="body2" color="text.secondary">
-          {children}
+          {body}
         </Typography>
+      )}
+      {description && children}
+      {action ? (
+        <Box sx={{ pt: 1 }}>{action}</Box>
+      ) : (
+        actionLabel &&
+        onAction && (
+          <Box sx={{ pt: 1 }}>
+            <Button variant="contained" onClick={onAction}>
+              {actionLabel}
+            </Button>
+          </Box>
+        )
       )}
     </Stack>
   );

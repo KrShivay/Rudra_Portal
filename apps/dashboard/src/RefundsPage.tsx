@@ -171,7 +171,7 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
     const next = new URLSearchParams(params);
     if (id) next.set("refundId", id);
     else next.delete("refundId");
-    setParams(next, { preventScrollReset: true });
+    setParams(next, { replace: true, preventScrollReset: true });
   }
   const query = useListRefundsQuery(
     { ...filters, cursor: cursors.at(-1) },

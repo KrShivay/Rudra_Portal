@@ -18,9 +18,9 @@ async function main() {
     { appendAudit },
     { createKeyring },
     { createPushTokenRepository },
-    { createPushWorker, fakePushSender },
-    { createSmsWorker },
-    { fakeSmsSender },
+    { createPushSender, createPushWorker },
+    { createSmsSender, createSmsWorker },
+    { createSmsDeliveryStore },
     { createEmailWorker },
     { smtpEmailSender },
     { fakeEmailSender },
@@ -39,10 +39,13 @@ async function main() {
     { createTransactionEvents },
     { createTransactionService },
     { createTxnMaintenance, createTxnStatusWorker },
+    { createStandaloneReconcileService },
     { createCoreMetrics },
     { createRedisMetrics },
     { createWorkerMetrics },
     { createOnboardingProvisioning, createOnboardingProvisioningWorker },
+    { createOnboardingRepository },
+    { createOnboardingRetentionWorker },
   ] = await Promise.all([
     import("bullmq"),
     import("ioredis"),
@@ -53,7 +56,7 @@ async function main() {
     import("./modules/agents/push-tokens.js"),
     import("./modules/notifications/push.js"),
     import("./modules/notifications/sms.js"),
-    import("./modules/auth/otp.js"),
+    import("./modules/notifications/sms-delivery.js"),
     import("./modules/notifications/email.js"),
     import("./modules/notifications/smtp-email.js"),
     import("./modules/onboarding/auth.js"),
@@ -65,10 +68,13 @@ async function main() {
     import("./modules/transactions/events.js"),
     import("./modules/transactions/service.js"),
     import("./modules/transactions/worker.js"),
+    import("./modules/bill-collect/reconcile.js"),
     import("./core/metrics.js"),
     import("./platform/redis-metrics.js"),
     import("./platform/worker-metrics.js"),
     import("./modules/onboarding/provisioning.js"),
+    import("./modules/onboarding/repository.js"),
+    import("./modules/onboarding/retention.js"),
   ]);
   assertTestAuthHost(config);
   const logger = createLogger(config);
@@ -115,25 +121,25 @@ async function main() {
       connection,
       config,
       createPushTokenRepository(database),
-      fakePushSender(config, (event) => logger.info({ event }, "Fake push requested")),
+      createPushSender(config, (event) => logger.info({ event }, "Fake push requested")),
     );
     metrics.observe(push);
     push.on("error", () => logger.error("Push worker failed"));
     push.on("failed", () => logger.error("Push job failed"));
     const smsSender = (testInboxTtl: number) =>
-      config.TEST_AUTH_ENABLED
-        ? testInboxSender(
-            createTestInbox(redis, testInboxTtl),
-            withApplicantMobiles(createFixtureLookup(database)),
-          )
-        : fakeSmsSender(config, (maskedMobile) =>
-            logger.info({ maskedMobile }, "Fake SMS requested"),
-          );
+      createSmsSender(config, {
+        log: (maskedMobile) => logger.info({ maskedMobile }, "Fake SMS requested"),
+        testSender: testInboxSender(
+          createTestInbox(redis, testInboxTtl),
+          withApplicantMobiles(createFixtureLookup(database)),
+        ),
+      });
     const sms = createSmsWorker(
       connection,
       config,
       createKeyring(config),
       smsSender(config.OTP_TTL_SECONDS),
+      createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS),
     );
     metrics.observe(sms);
     sms.on("error", () => logger.error("SMS worker failed"));
@@ -169,6 +175,19 @@ async function main() {
       audit: (event) => appendAudit(database, event, metrics.countSecurityEvent, logger),
       logger,
     });
+    const standalone = createStandaloneReconcileService({
+      database,
+      redis,
+      config,
+      core,
+      events,
+      logger,
+    });
+    const tracedStandalone = {
+      ...standalone,
+      refresh: (...args: Parameters<typeof standalone.refresh>) =>
+        traceOperation("standalone-status", SpanKind.CONSUMER, () => standalone.refresh(...args)),
+    };
     const status = createTxnStatusWorker(
       connection,
       config,
@@ -178,6 +197,7 @@ async function main() {
           traceOperation("txn-status", SpanKind.CONSUMER, () => transactions.refresh(...args)),
       },
       metrics.poll,
+      tracedStandalone,
     );
     metrics.observe(status);
     status.on("error", () => logger.error("Transaction status worker failed"));
@@ -187,7 +207,7 @@ async function main() {
       redis,
       config,
       core,
-      warn: () => logger.warn("Credit event unavailable"),
+      logger,
     });
     const maintenance = await createTxnMaintenance(
       connection,
@@ -197,6 +217,7 @@ async function main() {
       events,
       credit,
       () => logger.warn("Transaction feed unavailable"),
+      tracedStandalone,
     );
     maintenance.worker.on("error", () => logger.error("Transaction maintenance worker failed"));
     metrics.observe(maintenance.worker);
@@ -224,11 +245,18 @@ async function main() {
         logger.error("KYC decision processing exhausted retries");
       },
     );
+    const retention = await createOnboardingRetentionWorker(
+      connection,
+      config,
+      createOnboardingRepository(database.db),
+      logger,
+      metrics.observe,
+    );
     installShutdown(
       () =>
         closeWorker({
           metrics,
-          workers: [provisioning, maintenance, status, email, sms, push, worker],
+          workers: [retention, provisioning, maintenance, status, email, sms, push, worker],
           events,
           core,
           database,
@@ -246,6 +274,7 @@ async function main() {
       email.waitUntilReady(),
       status.waitUntilReady(),
       provisioning.worker.waitUntilReady(),
+      retention.worker.waitUntilReady(),
     ]);
     logger.info("Outbox worker ready");
   } catch (error) {

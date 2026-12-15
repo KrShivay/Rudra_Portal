@@ -13,16 +13,17 @@ import {
   EmptyState,
   ErrorState,
   PageHeader,
+  PaginationBar,
   Panel,
   Skeleton,
   Stack,
   StatusBadge,
   TpinDialog,
+  formatDateTime,
   type StatusBadgeProps,
 } from "@rd/ui";
 import { useCredentialTask } from "./credential-change";
 import { revokeSessions } from "./SecurityPageRevoke";
-import { formatIst } from "./ist";
 
 const outcomes = {
   success: { label: "Successful sign-in", status: "success" },
@@ -114,6 +115,8 @@ export function Component() {
   const task = useCredentialTask();
   const [scope, setScope] = useState<RevokeSessionsApiArg["body"]["scope"]>();
   const [revokedOthers, setRevokedOthers] = useState(false);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyRowsPerPage, setHistoryRowsPerPage] = useState(10);
 
   function confirm(tpin: string) {
     if (!scope) return;
@@ -148,8 +151,8 @@ export function Component() {
                     <td>
                       <Device name={session.device} current={session.current} />
                     </td>
-                    <td>{formatIst(session.createdAt)}</td>
-                    <td>{formatIst(session.lastSeen)}</td>
+                    <td>{formatDateTime(session.createdAt)}</td>
+                    <td>{formatDateTime(session.lastSeen)}</td>
                   </tr>
                 ))}
               </ActivityTable>
@@ -157,7 +160,12 @@ export function Component() {
               <EmptyState title="No active sessions" />
             )}
           </ActivityPanel>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            spacing={2}
+            justifyContent="space-between"
+            alignItems={{ xs: "stretch", sm: "center" }}
+          >
             {(["others", "all"] as const).map((choice) => (
               <Button
                 key={choice}
@@ -191,23 +199,39 @@ export function Component() {
           retry={history.refetch}
         >
           {history.data?.items.length ? (
-            <ActivityTable
-              label="Recent sign-in activity"
-              columns={["Time", "Device", "IP address", "Result"]}
-            >
-              {history.data.items.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{formatIst(entry.at)}</td>
-                  <td>
-                    <Device name={entry.device} current={entry.current} />
-                  </td>
-                  <td>{entry.ipMasked ?? "—"}</td>
-                  <td>
-                    <StatusBadge {...outcomes[entry.result]} />
-                  </td>
-                </tr>
-              ))}
-            </ActivityTable>
+            <>
+              <ActivityTable
+                label="Recent sign-in activity"
+                columns={["Time", "Device", "IP address", "Result"]}
+              >
+                {history.data.items
+                  .slice(historyPage * historyRowsPerPage, (historyPage + 1) * historyRowsPerPage)
+                  .map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{formatDateTime(entry.at)}</td>
+                      <td>
+                        <Device name={entry.device} current={entry.current} />
+                      </td>
+                      <td>{entry.ipMasked ?? "—"}</td>
+                      <td>
+                        <StatusBadge {...outcomes[entry.result]} />
+                      </td>
+                    </tr>
+                  ))}
+              </ActivityTable>
+              <PaginationBar
+                page={historyPage}
+                rowsPerPage={historyRowsPerPage}
+                total={history.data.items.length}
+                rowsPerPageOptions={[10, 25]}
+                onPageChange={setHistoryPage}
+                onRowsPerPageChange={(next) => {
+                  setHistoryRowsPerPage(next);
+                  setHistoryPage(0);
+                }}
+                label="Sign-in activity pagination"
+              />
+            </>
           ) : (
             <EmptyState title="No recent sign-in activity" />
           )}

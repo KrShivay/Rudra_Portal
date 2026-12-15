@@ -20,6 +20,10 @@ const configSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   // Deployment target, separate from NODE_ENV (as in the BFF): the test server runs production code.
   DEPLOY_ENV: z.enum(["local", "test", "production"]).default("local"),
+  SESSION_COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   ADMIN_HOST: z.enum(["127.0.0.1", "::1"]).default("127.0.0.1"),
   ADMIN_PORT: positiveInt(3301).pipe(z.number().max(65535)),
   ADMIN_WEB_ORIGIN: urlWithProtocol(["http:", "https:"]).refine(
@@ -81,6 +85,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!result.success)
     throw new ConfigurationError(result.error.issues.map((issue) => issue.path.join(".")));
   const config = result.data;
+  if (config.DEPLOY_ENV === "production") {
+    if (!config.SESSION_COOKIE_SECURE)
+      throw new ConfigurationError(["SESSION_COOKIE_SECURE"], "must be true in production");
+    if (!config.CORE_BASE_URL || URL.parse(config.CORE_BASE_URL)?.protocol !== "https:")
+      throw new ConfigurationError(["CORE_BASE_URL"], "HTTPS required in production");
+    const tlsFiles = ["CORE_TLS_CA_FILE", "CORE_TLS_CERT_FILE", "CORE_TLS_KEY_FILE"] as const;
+    const missingTlsFiles = tlsFiles.filter((key) => !config[key]);
+    if (missingTlsFiles.length)
+      throw new ConfigurationError(missingTlsFiles, "mTLS files required in production");
+    const activeDataKey = `DATA_KEY_V${config.DATA_KEY_CURRENT_VERSION}` as const;
+    if (!config[activeDataKey])
+      throw new ConfigurationError([activeDataKey], "required in production");
+    if (config.NODE_ENV !== "production")
+      throw new ConfigurationError(["NODE_ENV"], "must be production in production");
+  }
   if (config.KYC_WEB_ORIGIN === config.ADMIN_WEB_ORIGIN)
     throw new ConfigurationError(["KYC_WEB_ORIGIN"], "must differ from ADMIN_WEB_ORIGIN");
   if (config.KYC_WEB_ORIGIN) {
@@ -94,13 +113,5 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const key = `IDENTITY_PEPPER_V${config.IDENTITY_PEPPER_CURRENT_VERSION}` as const;
   if (!config[key]) throw new ConfigurationError([key]);
-  if (config.DEPLOY_ENV === "production" && config.CORE_BASE_URL) {
-    if (URL.parse(config.CORE_BASE_URL)?.protocol !== "https:")
-      throw new ConfigurationError(["CORE_BASE_URL"]);
-    const tlsFiles = ["CORE_TLS_CA_FILE", "CORE_TLS_CERT_FILE", "CORE_TLS_KEY_FILE"] as const;
-    const missingTlsFiles = tlsFiles.filter((key) => !config[key]);
-    if (missingTlsFiles.length)
-      throw new ConfigurationError(missingTlsFiles, "mTLS files required in production");
-  }
   return config;
 }

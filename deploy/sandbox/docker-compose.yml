@@ -163,6 +163,8 @@ services:
     environment:
       NODE_ENV: production
       DEPLOY_ENV: ${DEPLOY_ENV:-test}
+      # Safari rejects Secure cookies on http://localhost.
+      SESSION_COOKIE_SECURE: "false"
       TEST_AUTH_ENABLED: ${TEST_AUTH_ENABLED:-true}
       HOST: 127.0.0.1
       PORT: "3001"
@@ -259,6 +261,7 @@ services:
     environment:
       NODE_ENV: production
       DEPLOY_ENV: ${DEPLOY_ENV:-test}
+      SESSION_COOKIE_SECURE: "false"
       ADMIN_HOST: 127.0.0.1
       ADMIN_PORT: "3301"
       LOG_LEVEL: ${LOG_LEVEL:-info}

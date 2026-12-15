@@ -5,7 +5,8 @@ import { readOtp } from "../support/helpers";
 
 // Fictional values the simulator accepts (see bff/src/core/simulator/onboarding-checks.ts).
 export const pan = "ABCDE0123A";
-export const person = { name: "Ravi Fictional", dob: "1990-01-01" };
+export const newPan = () => `ABCDE${String(randomInt(0, 10000)).padStart(4, "0")}A`;
+export const person = { name: "Ravi Fictional", dob: "1990-01-01", education: "Graduate" };
 export const aadhaar = { number: "234567890124", otp: "123456" };
 export const gstin = "29ABCDE0123A1Z5";
 export const bank = { ifsc: "FICT0000001", holderName: person.name };
@@ -86,12 +87,15 @@ export class Applicant {
   token = "";
   state: Json = null;
   readonly email: string;
+  readonly pan: string;
   constructor(
     readonly request: APIRequestContext,
     readonly mobile: string,
     readonly agentType: "agent" | "distributor" = "agent",
+    panValue = newPan(),
   ) {
     this.email = `applicant.${mobile}@example.test`;
+    this.pan = panValue;
   }
 
   async call(method: "GET" | "POST" | "PUT", path: string, options: Call = {}): Promise<Json> {
@@ -112,9 +116,16 @@ export class Applicant {
   // Mobile OTP from the test inbox, then the applicant bearer token.
   async signIn() {
     const started = await this.call("POST", "/sessions", {
-      payload: { mobile: this.mobile, pan, agentType: this.agentType, locale: "en" },
+      payload: { mobile: this.mobile, pan: this.pan, locale: "en" },
     });
-    return this.verifyMobileOtp(started);
+    const verified = await this.verifyMobileOtp(started);
+    if (verified.state !== "new") return verified;
+    const created = await this.call("POST", "/application", {
+      payload: { agentType: this.agentType },
+    });
+    this.token = created.accessToken;
+    this.state = created.application;
+    return created;
   }
 
   async signInForRekyc(sourceReviewId: string, status = 200) {

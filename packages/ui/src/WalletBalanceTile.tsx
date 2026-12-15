@@ -1,12 +1,11 @@
-import type { ReactNode } from "react";
-import { Box, Paper, Typography, useMediaQuery, useTheme } from "@mui/material";
-import { Amount } from "./Amount";
+import { useState, type ReactNode } from "react";
+import { Paper, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { KpiTile } from "./KpiTile";
+import { MaskedBalance } from "./MaskedBalance";
 
 export function WalletBalanceTile({
   label = "Wallet balance",
   available,
-  preview,
   children,
 }: {
   label?: string;
@@ -15,13 +14,21 @@ export function WalletBalanceTile({
   preview?: { label: string; delta: number };
   children?: ReactNode;
 }) {
+  const [revealed, setRevealed] = useState(false);
   const compact = useMediaQuery(useTheme().breakpoints.down("sm"));
   if (!compact) {
     return (
       <KpiTile
         label={label}
         tone="band"
-        value={<Amount value={available / 100} variant="hero" />}
+        value={
+          <MaskedBalance
+            amount={available}
+            revealed={revealed}
+            onToggle={() => setRevealed((v) => !v)}
+            variant="hero"
+          />
+        }
         delta={children}
       />
     );
@@ -44,18 +51,12 @@ export function WalletBalanceTile({
         <Typography component="h2" aria-label={label} variant="inherit" sx={{ display: "inline" }}>
           Wallet
         </Typography>{" "}
-        <Amount value={available / 100} />
-        {preview && (
-          <>
-            <Box component="span" aria-hidden="true">
-              {" "}
-              ·{" "}
-            </Box>
-            <Box component="span">
-              {preview.label} <Amount value={(available + preview.delta) / 100} />
-            </Box>
-          </>
-        )}
+        <MaskedBalance
+          amount={available}
+          revealed={revealed}
+          onToggle={() => setRevealed((v) => !v)}
+          compact
+        />
       </Typography>
     </Paper>
   );

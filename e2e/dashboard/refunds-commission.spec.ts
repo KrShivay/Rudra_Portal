@@ -67,7 +67,7 @@ test("reads a seeded wallet reversal and commission from the dashboard", async (
     .click();
   await expect(main.getByRole("table", { name: "Bill payments slabs", exact: true })).toBeVisible();
   const serviceEarnings = main.getByRole("table", { name: "Earnings by service", exact: true });
-  await expect(serviceEarnings.getByRole("row", { name: /Bill payments/ })).toContainText("2");
+  await expect(serviceEarnings.getByRole("row", { name: /Bill payments/ })).toContainText("7");
   await main.getByRole("tab", { name: "This month", exact: true }).click();
   await expect(serviceEarnings.getByRole("row", { name: /Bill payments/ })).toBeVisible();
 });

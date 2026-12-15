@@ -112,7 +112,7 @@ test("submitted onboarding application appears in manager open cases and exactly
       if (await main(page).getByRole("cell", { name: reviewId, exact: true }).isVisible()) {
         visibleTo.push(email);
         await main(page).getByRole("button", { name: "Clear filters" }).click();
-        await main(page).getByRole("searchbox", { name: "Agent mobile" }).fill(mobile);
+        await main(page).getByRole("searchbox", { name: "Mobile or PAN" }).fill(mobile);
         await main(page).getByRole("button", { name: "Search" }).click();
         await expect(queueResults).toHaveAttribute("aria-busy", "false");
         await expect(main(page).getByRole("cell", { name: reviewId, exact: true })).toBeVisible();

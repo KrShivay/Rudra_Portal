@@ -1,0 +1,455 @@
+package com.application.rdagent.signin
+
+import androidx.lifecycle.SavedStateHandle
+import com.application.rdagent.AppAgentBiometric
+import com.application.rdagent.AppStrings
+import com.application.rdagent.common.BiometricResult
+import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.api.generated.AppBindDeviceResponse
+import com.application.rdagent.common.api.generated.AppBindDeviceResponsePin
+import com.application.rdagent.common.api.generated.AppCaptchaResponse
+import com.application.rdagent.common.api.generated.AppLoginResponse
+import com.application.rdagent.common.api.generated.AppLoginResponseMethod
+import com.application.rdagent.common.api.generated.AppNonceResponse
+import com.application.rdagent.common.api.generated.AppOtpResendResponse
+import com.application.rdagent.common.api.generated.AppOtpVerifyResponse
+import com.application.rdagent.common.api.generated.AppProblem
+import com.application.rdagent.common.api.generated.AppRegisterBiometricResponse
+import com.application.rdagent.common.api.generated.AppSetupPinResponse
+import com.application.rdagent.common.api.generated.AppUnlockResponse
+import com.application.rdagent.common.net.AppJson
+import com.application.rdagent.common.net.AppTransport
+import com.application.rdagent.common.session.AgentSessionManager
+import com.application.rdagent.common.session.AppAuthApi
+import com.application.rdagent.common.session.DeviceKeys
+import com.application.rdagent.common.session.TokenStore
+import dev.rd.kit.core.http.RawHttpResponse
+import dev.rd.kit.core.store.SecureStore
+import dev.rd.kit.core.store.StoreCipherEngine
+import java.io.File
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.encodeToString
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SignInViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private lateinit var tempDir: File
+    private lateinit var tokenStore: TokenStore
+    private lateinit var transport: ScriptedAuthTransport
+    private lateinit var deviceKeys: FakeDeviceKeys
+    private lateinit var session: AgentSessionManager
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        tempDir = File(System.getProperty("java.io.tmpdir"), "rdagent-test-${System.nanoTime()}")
+        tokenStore = TokenStore(SecureStore(tempDir, NoOpCipherEngine))
+        transport = ScriptedAuthTransport()
+        deviceKeys = FakeDeviceKeys()
+        session = AgentSessionManager(AppAuthApi(transport), tokenStore, deviceKeys)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        tempDir.deleteRecursively()
+    }
+
+    private fun createVm(
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        biometricAvailable: Boolean = true,
+    ): SignInViewModel = SignInViewModel(
+        savedStateHandle = savedStateHandle,
+        authApi = AppAuthApi(transport),
+        session = session,
+        tokenStore = tokenStore,
+        deviceKeys = deviceKeys,
+        deviceModel = "TestPhone",
+        appVersion = "0.1.0",
+        biometricHardwareAvailable = { biometricAvailable },
+    )
+
+    @Test
+    fun splashGoesToSignInWhenSignedOut() = runTest {
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+        assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
+        assertEquals("2 + 3", vm.state.value.captchaChallenge)
+    }
+
+    @Test
+    fun splashGoesToUnlockWhenLocked() = runTest {
+        tokenStore.deviceId = "dev-1"
+        session = AgentSessionManager(AppAuthApi(transport), tokenStore, deviceKeys)
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+        assertEquals(SignInStep.UNLOCK, vm.state.value.step)
+    }
+
+    @Test
+    fun loginValidationBlocksInvalidInputs() = runTest {
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        vm.submitLogin("12345", "", "")
+        assertEquals(AppStrings.mobileErrorInvalid, vm.state.value.mobileError)
+        assertEquals(AppStrings.passwordErrorEmpty, vm.state.value.passwordError)
+        assertEquals(AppStrings.captchaErrorEmpty, vm.state.value.captchaError)
+    }
+
+    @Test
+    fun loginErrorCodesHandledProperly() = runTest {
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        transport.nextLoginError = problem(401, "INVALID_CREDENTIALS", "Raw backend text")
+        vm.submitLogin("9876543210", "bad", "5")
+        advanceUntilIdle()
+        assertEquals(AppStrings.invalidCredentials, vm.state.value.passwordError)
+        assertEquals(2, transport.captchaCalls)
+
+        transport.nextLoginError = problem(422, "CAPTCHA_INVALID", "Captcha wrong")
+        vm.submitLogin("9876543210", "secret", "0")
+        advanceUntilIdle()
+        assertEquals("Captcha wrong", vm.state.value.captchaError)
+        assertEquals(3, transport.captchaCalls)
+
+        transport.nextLoginError = problem(401, "TEMPORARY_PASSWORD_EXPIRED", "Temp password expired")
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        assertEquals("Temp password expired", vm.state.value.outcomeError?.message)
+        vm.dismissOutcome()
+
+        transport.nextLoginError = problem(429, "RATE_LIMITED", "Too many attempts. Try later.")
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        assertEquals("Too many attempts. Try later.", vm.state.value.outcomeError?.message)
+    }
+
+    @Test
+    fun simBindingRoutesToUnavailableScreen() = runTest {
+        transport.loginMethod = AppLoginResponseMethod.SIM_BINDING
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        assertEquals(SignInStep.SIM_BINDING_UNAVAILABLE, vm.state.value.step)
+    }
+
+    @Test
+    fun fullFirstLoginFlowWithBiometricOffer() = runTest {
+        val vm = createVm(biometricAvailable = true)
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        assertEquals(SignInStep.OTP, vm.state.value.step)
+
+        // Wrong OTP shows attempts left
+        transport.nextOtpError = problem(422, "OTP_INVALID", "Wrong OTP", attemptsLeft = 2)
+        vm.submitOtp("000000")
+        advanceUntilIdle()
+        assertEquals("Wrong OTP", vm.state.value.otpError)
+        assertEquals(2L, vm.state.value.attemptsLeft)
+
+        // Resend updates timer and sendsLeft
+        vm.resendOtp()
+        advanceUntilIdle()
+        assertEquals(25, vm.state.value.resendInSeconds)
+        assertEquals(1, vm.state.value.sendsLeft)
+
+        // Correct OTP triggers device bind -> PIN setup
+        vm.submitOtp("123456")
+        advanceUntilIdle()
+        assertEquals(1, deviceKeys.resetCount)
+        assertEquals("device-uuid-1", tokenStore.deviceId)
+        assertEquals(SignInStep.PIN_SETUP, vm.state.value.step)
+
+        // PIN mismatch
+        vm.submitPinSetup("246810", "246811")
+        assertEquals(AppStrings.pinErrorMismatch, vm.state.value.confirmPinError)
+
+        // Weak PIN error
+        transport.nextSetupPinError = problem(422, "APP_PIN_SAME_AS_TPIN", "App PIN must differ from TPIN")
+        vm.submitPinSetup("246810", "246810")
+        advanceUntilIdle()
+        assertEquals("App PIN must differ from TPIN", vm.state.value.pinError)
+
+        // Success -> biometric offer
+        vm.submitPinSetup("246810", "246810")
+        advanceUntilIdle()
+        assertEquals(SignInStep.BIOMETRIC_OFFER, vm.state.value.step)
+
+        vm.registerBiometricAfterPrompt()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.authenticated)
+        assertTrue(tokenStore.biometricEnabled)
+    }
+
+    @Test
+    fun profileDisableKeepsLocalBiometricsUntilServerSucceeds() = runTest {
+        tokenStore.deviceId = "dev-1"
+        session.completePinSetup(AppSetupPinResponse("active-token", "refresh-token", 600, "10000001", false))
+        tokenStore.biometricEnabled = true
+        val biometric = AppAgentBiometric({ session }, deviceKeys, tokenStore)
+        var serverCalls = 0
+        transport.onDisableBiometric = {
+            serverCalls += 1
+            assertTrue(tokenStore.biometricEnabled)
+            assertEquals(0, deviceKeys.biometricDeleteCount)
+            if (serverCalls == 1) problem(503, "UNAVAILABLE", "Try again in one minute.")
+            else RawHttpResponse(200, """{"status":"ok"}""".toByteArray(), null, "req-ok", 0)
+        }
+
+        assertEquals(
+            BiometricResult.Failed("Try again in one minute.", "req-1"),
+            biometric.disable(),
+        )
+        assertTrue(tokenStore.biometricEnabled)
+        assertEquals(0, deviceKeys.biometricDeleteCount)
+
+        assertEquals(BiometricResult.Success, biometric.disable())
+        assertEquals(2, serverCalls)
+        assertEquals(1, deviceKeys.biometricDeleteCount)
+        assertFalse(tokenStore.biometricEnabled)
+    }
+
+    @Test
+    fun biometricOfferSkippedWhenHardwareUnavailable() = runTest {
+        val vm = createVm(biometricAvailable = false)
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        vm.submitOtp("123456")
+        advanceUntilIdle()
+        vm.submitPinSetup("246810", "246810")
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.authenticated)
+        assertFalse(tokenStore.biometricEnabled)
+    }
+
+    @Test
+    fun skipBiometricOfferKeepsSessionActiveAndAuthenticated() = runTest {
+        val vm = createVm(biometricAvailable = true)
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        vm.submitOtp("123456")
+        advanceUntilIdle()
+        vm.submitPinSetup("246810", "246810")
+        advanceUntilIdle()
+        assertEquals(SignInStep.BIOMETRIC_OFFER, vm.state.value.step)
+
+        vm.skipBiometricOffer()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.authenticated)
+        assertNull(vm.state.value.sessionNotice)
+        assertFalse(tokenStore.biometricEnabled)
+        assertTrue(session.state.value is SessionState.Active)
+        assertNotNull(session.authHeaders())
+    }
+
+    @Test
+    fun bindDeviceWithVerifyRoutesToUnlock() = runTest {
+        transport.bindPinMode = AppBindDeviceResponsePin.VERIFY
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+        vm.submitOtp("123456")
+        advanceUntilIdle()
+        assertEquals(SignInStep.UNLOCK, vm.state.value.step)
+    }
+
+    @Test
+    fun otpExpiredReturnsToSignIn() = runTest {
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+
+        transport.nextOtpError = problem(422, "OTP_EXPIRED", "OTP expired")
+        vm.submitOtp("123456")
+        advanceUntilIdle()
+        assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
+        assertEquals("OTP expired", vm.state.value.outcomeError?.message)
+    }
+
+    @Test
+    fun unlockErrorsAndForgotPinAndSessionRevocation() = runTest {
+        tokenStore.deviceId = "dev-1"
+        session = AgentSessionManager(AppAuthApi(transport), tokenStore, deviceKeys)
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        transport.nextUnlockError = problem(422, "APP_PIN_INVALID", "Incorrect PIN", attemptsLeft = 2)
+        vm.submitUnlockPin("999999")
+        advanceUntilIdle()
+        assertEquals("Incorrect PIN", vm.state.value.unlockError)
+        assertEquals(2L, vm.state.value.attemptsLeft)
+
+        vm.startForgotPin()
+        advanceUntilIdle()
+        assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
+        assertTrue(vm.state.value.forgotPinMode)
+
+        // Simulate unlock then remote revocation
+        vm.onSessionStateChanged(SessionState.SignedOut, "Device revoked")
+        advanceUntilIdle()
+        assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
+    }
+
+    @Test
+    fun processDeathRestoresStepWithoutSecretsInSavedStateHandle() = runTest {
+        val handle = SavedStateHandle()
+        val vm = createVm(savedStateHandle = handle)
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "super-secret-password", "5")
+        advanceUntilIdle()
+        assertEquals(SignInStep.OTP, vm.state.value.step)
+
+        val keys = handle.keys().toSet()
+        assertTrue(keys.none { it.contains("password", ignoreCase = true) })
+        assertTrue(keys.none { it.contains("otp", ignoreCase = true) })
+        assertTrue(keys.none { it.contains("pin", ignoreCase = true) && !it.contains("tpin") && !it.contains("forgot_pin") })
+        assertTrue(handle.keys().all { k ->
+            val v = handle.get<Any?>(k)?.toString().orEmpty()
+            !v.contains("super-secret-password")
+        })
+
+        val restored = createVm(savedStateHandle = handle)
+        assertEquals(SignInStep.OTP, restored.state.value.step)
+        assertNotNull(restored.state.value.challengeId)
+    }
+
+    private fun problem(status: Int, code: String, detail: String, attemptsLeft: Long? = null): RawHttpResponse =
+        RawHttpResponse(
+            status = status,
+            body = AppJson.encodeToString(
+                AppProblem(status = status.toLong(), code = code, detail = detail, attemptsLeft = attemptsLeft, requestId = "req-1"),
+            ).toByteArray(Charsets.UTF_8),
+            etag = null,
+            requestId = "req-1",
+            durationMs = 0,
+        )
+}
+
+private object NoOpCipherEngine : StoreCipherEngine {
+    override fun encrypt(aad: ByteArray, plaintext: ByteArray): ByteArray = plaintext
+    override fun decrypt(aad: ByteArray, payload: ByteArray): ByteArray = payload
+}
+
+private class FakeDeviceKeys : DeviceKeys {
+    private val kp = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+    var resetCount = 0
+    var biometricDeleteCount = 0
+
+    override fun devicePublicKeySpki(): String = Base64.getEncoder().encodeToString(kp.public.encoded)
+    override fun signWithDeviceKey(data: ByteArray): ByteArray = Signature.getInstance("SHA256withECDSA").run {
+        initSign(kp.private)
+        update(data)
+        sign()
+    }
+    override fun biometricPublicKeySpki(): String = devicePublicKeySpki()
+    override fun biometricSignature(): Signature = Signature.getInstance("SHA256withECDSA").apply { initSign(kp.private) }
+    override fun deleteBiometricKey() {
+        biometricDeleteCount += 1
+    }
+    override fun resetDeviceKey() { resetCount += 1 }
+}
+
+private class ScriptedAuthTransport : AppTransport {
+    var captchaCalls = 0
+    var loginMethod = AppLoginResponseMethod.SMS_OTP
+    var bindPinMode = AppBindDeviceResponsePin.SETUP
+    var nextLoginError: RawHttpResponse? = null
+    var nextOtpError: RawHttpResponse? = null
+    var nextSetupPinError: RawHttpResponse? = null
+    var nextUnlockError: RawHttpResponse? = null
+    var onDisableBiometric: (() -> RawHttpResponse)? = null
+
+    override suspend fun get(pathOrUrl: String, requiresAuth: Boolean, headers: Map<String, String>): RawHttpResponse =
+        when (pathOrUrl) {
+            "/app/auth/v1/captcha" -> {
+                captchaCalls += 1
+                ok(AppJson.encodeToString(AppCaptchaResponse("cap-$captchaCalls", "2 + 3", 300)))
+            }
+            else -> ok("{}")
+        }
+
+    override suspend fun postJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+    ): RawHttpResponse = when {
+        pathOrUrl == "/app/auth/v1/login" -> {
+            nextLoginError?.also { nextLoginError = null }
+                ?: ok(AppJson.encodeToString(AppLoginResponse("ch-1", loginMethod, 300, "XXXXXX3210")))
+        }
+        pathOrUrl.endsWith("/otp/resend") -> ok(AppJson.encodeToString(AppOtpResendResponse(300, 25, 1)))
+        pathOrUrl.endsWith("/otp/verify") -> {
+            nextOtpError?.also { nextOtpError = null }
+                ?: ok(AppJson.encodeToString(AppOtpVerifyResponse("verified")))
+        }
+        pathOrUrl == "/app/auth/v1/device" -> ok(AppJson.encodeToString(AppBindDeviceResponse("device-uuid-1", bindPinMode, false)))
+        pathOrUrl == "/app/auth/v1/pin/setup" -> {
+            nextSetupPinError?.also { nextSetupPinError = null }
+                ?: ok(AppJson.encodeToString(AppSetupPinResponse(access(), refresh(), 600, "10000001", true)))
+        }
+        pathOrUrl == "/app/auth/v1/nonce" -> ok(AppJson.encodeToString(AppNonceResponse("n-1", "nonce-val", 60)))
+        pathOrUrl == "/app/auth/v1/unlock" -> {
+            nextUnlockError?.also { nextUnlockError = null }
+                ?: ok(AppJson.encodeToString(AppUnlockResponse(access(), refresh(), 600, "10000001", false)))
+        }
+        pathOrUrl == "/app/auth/v1/biometric" -> ok(AppJson.encodeToString(AppRegisterBiometricResponse("ok")))
+        pathOrUrl == "/app/auth/v1/biometric/disable" -> {
+            assertTrue(requiresAuth)
+            assertEquals("Bearer active-token", headers["Authorization"])
+            assertEquals("{}", jsonBody)
+            checkNotNull(onDisableBiometric).invoke()
+        }
+        else -> ok("""{"status":"ok"}""")
+    }
+
+    override suspend fun putJson(pathOrUrl: String, jsonBody: String, idempotencyKey: String?, requiresAuth: Boolean, headers: Map<String, String>) = ok("{}")
+    override suspend fun delete(pathOrUrl: String, idempotencyKey: String?, requiresAuth: Boolean, headers: Map<String, String>) = ok("{}")
+
+    private fun access() = "app_" + "a".repeat(43)
+    private fun refresh() = "apr_" + "b".repeat(43)
+    private fun ok(body: String) = RawHttpResponse(200, body.toByteArray(Charsets.UTF_8), null, "req-ok", 0)
+}

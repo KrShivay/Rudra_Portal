@@ -11,6 +11,7 @@ import {
   bbpsCategoriesSchema,
   bbpsBillersSchema,
   bbpsFetchSchema,
+  bbpsQuoteSchema,
   bcResultSchema,
   changesPageSchema,
   coreProblemSchema,
@@ -134,8 +135,8 @@ describe("Settlement Core schemas", () => {
     for (const details of [
       { ...verify.details, quoteRef: "quote" },
       { ...verify.details, account: { ...verify.details.account, name: "Entered" } },
-      { ...verify.details, account: { ...verify.details.account, accountNumber: "12345678" } },
-      { ...verify.details, account: { ...verify.details.account, accountNumber: "1".repeat(19) } },
+      { ...verify.details, account: { ...verify.details.account, accountNumber: "12345" } },
+      { ...verify.details, account: { ...verify.details.account, accountNumber: "1".repeat(26) } },
       { ...verify.details, account: { ...verify.details.account, ifsc: "FICT1000001" } },
       { ...payout.details, mode: "rtgs" },
       { ...payout.details, quoteRef: undefined },
@@ -313,10 +314,23 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
     const { body: bill } = await fetch({ billerId, params }, 200, bbpsFetchSchema);
     expect(Date.parse(bill.expiresAt)).toBeGreaterThan(Date.now());
     const agent = creditAgent();
+    const { body: quote } = await call("/v1/bbps/payments/quote", 200, bbpsQuoteSchema, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        agentId: agent,
+        billerId,
+        params,
+        fetchRef: bill.fetchRef,
+        billAmount: bill.amount,
+      }),
+    });
+    expect(quote.total).toBe(bill.amount + quote.fee);
+    expect(quote.payerRequired).toBe(false);
     const payment = {
-      ...input(agent, bill.amount),
+      ...input(agent, quote.total),
       service: "bbps" as const,
-      details: { billerId, params, fetchRef: bill.fetchRef },
+      details: { billerId, params, fetchRef: bill.fetchRef, quoteRef: quote.quoteRef },
     };
     const declined = await call(
       "/v1/transactions",
@@ -324,14 +338,18 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       transactionSchema,
       post({
         ...payment,
-        amount: bill.amount + 100,
+        amount: quote.total + 100,
         clientRef: randomUUID(),
       }),
     );
     expect(declined.body).toMatchObject({ state: "failed", reason: { code: "PARTNER_DECLINED" } });
     const { body: paid } = await call("/v1/transactions", 201, transactionSchema, post(payment));
     // The sandbox contract uses an exact-amount test biller with an immediate success response.
-    expect(paid).toMatchObject({ state: "success", result: { bbpsRef: paid.partnerRef } });
+    expect(paid).toMatchObject({
+      state: "success",
+      amount: quote.total,
+      result: { bbpsRef: paid.partnerRef, billAmount: bill.amount, fee: quote.fee },
+    });
     expect(paid.partnerRef).toBeTruthy();
     const { body: replayed } = await call(
       "/v1/transactions",
@@ -341,6 +359,31 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
     );
     expect(replayed.id).toBe(paid.id);
     if (!externalUrl) {
+      const { body: card } = await fetch({ billerId: "cedar-card", params }, 200, bbpsFetchSchema);
+      expect(card.card).toMatchObject({ last4: params.accountNumber!.slice(-4), network: "visa" });
+      const quick = { billerId: "meadow-energy", params };
+      const { body: withPayer } = await call("/v1/bbps/payments/quote", 200, bbpsQuoteSchema, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...quick, agentId: agent, billAmount: 50_000 }),
+      });
+      expect(withPayer).toMatchObject({
+        payerRequired: true,
+        billAmount: 50_000,
+        fee: 700,
+        total: 50_700,
+      });
+      const noPayer = await call(
+        "/v1/transactions",
+        201,
+        transactionSchema,
+        post({
+          ...input(agent, withPayer.total),
+          service: "bbps",
+          details: { ...quick, quoteRef: withPayer.quoteRef },
+        }),
+      );
+      expect(noPayer.body).toMatchObject({ state: "failed", reason: { code: "PARTNER_DECLINED" } });
       const missing = await fetch(
         { billerId, params: { accountNumber: "1234560000" } },
         404,
@@ -800,6 +843,8 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
         ...bankAccount,
         agentId: agent,
         verificationRef: settlementResultSchema.parse(result.result).verificationRef!,
+        holderName: settlementResultSchema.parse(result.result).verifiedName!,
+        otpVerified: false,
       };
     };
     const payoutQuote = (
@@ -866,6 +911,8 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
         ...account,
         agentId: agent,
         verificationRef: verifiedAccount.verificationRef!,
+        holderName: verifiedAccount.verifiedName!,
+        otpVerified: false,
       };
       for (const override of [
         { agentId: randomUUID() },
@@ -887,8 +934,8 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
         deletedAt: null,
       });
       expect(JSON.stringify(added)).not.toContain(account.accountNumber);
-      expect(Date.parse(added.payoutAllowedAt) - Date.parse(added.addedAt)).toBe(86_400_000);
-      expect(await problemCode(accounts, 422, json(addBody))).toBe("VERIFICATION_INVALID");
+      expect(Date.parse(added.payoutAllowedAt!) - Date.parse(added.addedAt)).toBe(86_400_000);
+      expect(await add(addBody)).toEqual(added);
 
       const duplicate = await verified(agent);
       expect(await problemCode(accounts, 409, json(duplicate))).toBe("ACCOUNT_EXISTS");
@@ -1002,7 +1049,7 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
         "TRANSACTION_NOT_FOUND",
       );
       await control(simulatorControlPaths.settlementAccountsBackdate, [agent]);
-      expect(Date.parse((await list(agent))[0]!.payoutAllowedAt)).toBeLessThan(Date.now());
+      expect(Date.parse((await list(agent))[0]!.payoutAllowedAt!)).toBeLessThan(Date.now());
       for (const [mode, amount] of [
         ["imps", 0],
         ["neft", 9_999],
@@ -1536,7 +1583,13 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       expect(
         await quote({ senderMobile: number, kind: "transfer", amount: 9_000_000, mode: "neft" }),
       ).toMatchObject({
-        fee: 5000,
+        amount: 9_000_000,
+        fee: 90_000,
+        total: 9_090_000,
+        split: {
+          chunkCount: 18,
+          chunks: Array.from({ length: 18 }, () => ({ amount: 500_000, fee: 5000 })),
+        },
       });
 
       const before = (await call(`/v1/agents/${agent}/wallet`, 200, walletSchema)).body;

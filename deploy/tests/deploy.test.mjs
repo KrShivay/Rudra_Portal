@@ -352,6 +352,7 @@ test("production HTML and remote manifests pin assets to a retained release", ()
       readFileSync(resolve(work, "index.html"), "utf8"),
       /href="\/releases\/shell\/r1\/style.css"/,
     );
+    assert.equal(JSON.parse(readFileSync(resolve(work, "config.json"))).releaseId, "r1");
     assert.equal(
       JSON.parse(readFileSync(resolve(work, "config.json"))).remotes.dashboard,
       "https://dashboard.example.test/releases/dashboard/r1/mf-manifest.json",
@@ -605,11 +606,22 @@ test("credit runtime grants keep account management and decision processing sepa
     "GRANT SELECT ON public.credit_accounts TO app;",
     "GRANT SELECT, INSERT, UPDATE ON public.credit_requests, public.credit_decisions TO app;",
     "GRANT SELECT, INSERT, DELETE ON public.credit_slips TO app;",
+    "GRANT SELECT, INSERT ON public.settlement_slips, public.credit_edits TO app;",
+    "GRANT UPDATE (status, error_code, processed_at) ON public.credit_edits TO app;",
+    "GRANT UPDATE (expired_at) ON public.credit_slips TO app;",
   ]);
   assert.deepEqual(creditGrants("deploy/sql/admin-runtime-grants.sql"), [
     "GRANT SELECT, INSERT, UPDATE ON public.credit_accounts TO admin_app;",
     "GRANT SELECT ON public.credit_requests, public.credit_slips TO admin_app;",
     "GRANT SELECT, INSERT ON public.credit_decisions TO admin_app;",
+  ]);
+});
+
+test("onboarding request context grants allow retention updates without DELETE", () => {
+  const portal = readFileSync("deploy/sql/runtime-grants.sql", "utf8");
+  assert.deepEqual(portal.match(/^GRANT .*\bpublic\.onboarding_request_context\b.* TO app;$/gm), [
+    "GRANT SELECT, INSERT ON public.onboarding_request_context TO app;",
+    "GRANT UPDATE (status, status_changed_at) ON public.onboarding_request_context TO app;",
   ]);
 });
 

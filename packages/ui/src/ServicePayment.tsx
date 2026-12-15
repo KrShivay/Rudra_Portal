@@ -1,15 +1,17 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   Box,
+  Button,
   InputAdornment,
-  Link,
   Paper,
   Stack,
   TextField,
   Typography,
   type TextFieldProps,
 } from "@mui/material";
+import ArrowForwardOutlined from "@mui/icons-material/ArrowForwardOutlined";
 import { Amount } from "./Amount";
+import { MaskedBalance } from "./MaskedBalance";
 import { amountInWords } from "./amount-words";
 import { KeyValueList } from "./KeyValueList";
 
@@ -161,9 +163,6 @@ export function ServicePaymentLayout({ form, context }: { form: ReactNode; conte
 }
 
 export function PaymentOverview({
-  amount,
-  balance,
-  loading,
   reportHref,
   children,
 }: {
@@ -175,15 +174,22 @@ export function PaymentOverview({
 }) {
   return (
     <Stack component="section" aria-label="Service overview" spacing={2} sx={{ minWidth: 0 }}>
-      {!loading && balance && amount !== undefined && (
-        <Typography variant="body2" color="text.secondary">
-          After this payment <Amount value={(balance.available - amount) / 100} />
+      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+        <Typography component="h2" variant="subtitle2">
+          Overview
         </Typography>
-      )}
+        <Button
+          component="a"
+          href={reportHref}
+          variant="text"
+          size="small"
+          endIcon={<ArrowForwardOutlined fontSize="small" />}
+          sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
+        >
+          View reports
+        </Button>
+      </Stack>
       {children}
-      <Link href={reportHref} variant="body2" sx={{ alignSelf: "flex-start" }}>
-        View report
-      </Link>
     </Stack>
   );
 }
@@ -193,8 +199,10 @@ export function PaymentAmountField({
   inputProps,
   label = "Amount (₹)",
   available,
+  balanceSlot,
   ...props
-}: TextFieldProps & { available?: number }) {
+}: TextFieldProps & { available?: number; balanceSlot?: ReactNode }) {
+  const [revealed, setRevealed] = useState(false);
   const input = typeof value === "string" ? value.trim() : "";
   const words = /^\d+(\.\d{1,2})?$/.test(input)
     ? amountInWords(Math.round(Number(input) * 100))
@@ -210,22 +218,39 @@ export function PaymentAmountField({
         inputProps={{ inputMode: "decimal", ...inputProps }}
         InputProps={{
           startAdornment: (
-            <InputAdornment position="start" disableTypography>
+            <InputAdornment
+              position="start"
+              disableTypography
+              sx={{
+                fontWeight: 700,
+                fontSize: { xs: "1.625rem", sm: "2rem" },
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
               ₹
             </InputAdornment>
           ),
           sx: {
-            fontWeight: 700,
-            fontSize: { xs: "1.625rem", sm: "2rem" },
-            fontVariantNumeric: "tabular-nums",
+            "& .MuiInputBase-input": {
+              fontWeight: 700,
+              fontSize: { xs: "1.625rem", sm: "2rem" },
+              fontVariantNumeric: "tabular-nums",
+            },
           },
         }}
       />
-      {available !== undefined && (
-        <Typography variant="body2" color="text.secondary">
-          Available to spend <Amount value={available / 100} />
-        </Typography>
-      )}
+      {balanceSlot ??
+        (available !== undefined && (
+          <Typography variant="body2" color="text.secondary" component="div">
+            Available to spend{" "}
+            <MaskedBalance
+              amount={available}
+              revealed={revealed}
+              onToggle={() => setRevealed((v) => !v)}
+              compact
+            />
+          </Typography>
+        ))}
       {words && (
         <Typography variant="body2" color="text.secondary">
           {words}
@@ -235,7 +260,21 @@ export function PaymentAmountField({
   );
 }
 
-export function PaymentBreakdown({ amount }: { amount: number }) {
+export function PaymentBreakdown({
+  amount,
+  fee,
+  total = amount,
+}: {
+  amount: number;
+  fee?: number;
+  total?: number;
+}) {
+  const rows = [
+    { label: fee === undefined ? "Amount" : "Bill amount", value: amount },
+    ...(fee === undefined ? [] : [{ label: "Convenience fee", value: fee }]),
+    { label: "Collect from customer", value: total, emphasized: true },
+    { label: "Wallet debit", value: total, emphasized: true },
+  ];
   return (
     <Paper
       component="section"
@@ -243,7 +282,7 @@ export function PaymentBreakdown({ amount }: { amount: number }) {
       variant="outlined"
       sx={{ overflow: "hidden" }}
     >
-      {["Amount", "Collect from customer", "Wallet debit"].map((label, index) => (
+      {rows.map(({ label, value, emphasized }, index) => (
         <Stack
           key={label}
           direction="row"
@@ -260,11 +299,11 @@ export function PaymentBreakdown({ amount }: { amount: number }) {
             }),
           }}
         >
-          <Typography variant="body2" fontWeight={index ? 600 : undefined}>
+          <Typography variant="body2" fontWeight={emphasized ? 600 : undefined}>
             {label}
           </Typography>
-          <Typography component="div" variant={index ? "h5" : "body2"}>
-            <Amount value={amount / 100} />
+          <Typography component="div" variant={emphasized ? "h5" : "body2"}>
+            <Amount value={value / 100} />
           </Typography>
         </Stack>
       ))}

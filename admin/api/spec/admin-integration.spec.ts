@@ -39,6 +39,10 @@ import {
   notices,
 } from "../src/platform/db-schema.js";
 import { createSealer } from "../src/platform/sealed.js";
+import {
+  defaultOnboardingConfig,
+  onboardingConfigChannel,
+} from "@rd/server-kit/onboarding-config-server";
 import { hashPassword, verifyPassword } from "@rd/server-kit/password";
 import { createRedis } from "../src/platform/redis.js";
 import { limitLoginEmail } from "../src/platform/security.js";
@@ -133,6 +137,124 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     await portal?.end();
     await cache?.stop();
     await pg?.stop();
+  });
+
+  it("versions, publishes and restores onboarding config once per reviewed base", async () => {
+    const editor = await staff("admin");
+    const publisher = await staff("admin");
+    const editorCookie = cookieOf(await login(editor.email));
+    const publisherCookie = cookieOf(await login(publisher.email));
+    const path = "/onboarding-config";
+    const created = await call("POST", path, editorCookie, {});
+    expect(created.statusCode).toBe(201);
+    const first = created.json();
+    const listed = (await call("GET", path, editorCookie)).json();
+    const seed = listed.find((row: { status: string }) => row.status === "published");
+    expect(seed).toMatchObject({
+      version: 1,
+      createdBy: "system:seed",
+      publishedBy: "system:seed",
+    });
+    expect(listed.every((row: object) => !Object.hasOwn(row, "body"))).toBe(true);
+    const second = (await call("POST", path, editorCookie, { sourceId: first.id })).json();
+    expect(second.version).toBe(first.version + 1);
+
+    const body = structuredClone(defaultOnboardingConfig);
+    body.fields["personal.name"].label.en = "Name on PAN";
+    const saved = await call("PATCH", `${path}/${first.id}`, editorCookie, {
+      body,
+      expectedChecksum: first.checksum,
+    });
+    expect(saved.statusCode).toBe(200);
+    const compared = await call(
+      "GET",
+      `${path}/diff?fromId=${seed.id}&toId=${first.id}`,
+      editorCookie,
+    );
+    expect(compared.json()).toMatchObject({
+      fromVersion: seed.version,
+      toChecksum: saved.json().checksum,
+      changes: [{ path: "/fields/personal.name/label/en", after: "Name on PAN" }],
+    });
+    expect(
+      (
+        await call("POST", `${path}/${first.id}/publish`, publisherCookie, {
+          expectedCurrentVersion: seed.version,
+          expectedChecksum: first.checksum,
+        })
+      ).statusCode,
+    ).toBe(409);
+
+    const listener = redis.duplicate();
+    const events: string[] = [];
+    const channel = onboardingConfigChannel(config.DEPLOY_ENV);
+    listener.on("message", (_name, message) => events.push(message));
+    try {
+      await listener.connect();
+      await listener.subscribe(channel);
+      const publish = (id: string, expectedChecksum: string) =>
+        call("POST", `${path}/${id}/publish`, publisherCookie, {
+          expectedCurrentVersion: seed.version,
+          expectedChecksum,
+        });
+      const attempt = await Promise.all([
+        publish(first.id, saved.json().checksum),
+        publish(second.id, second.checksum),
+      ]);
+      expect(attempt.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+      const winnerResponse = attempt.find((response) => response.statusCode === 200)!;
+      const winner = winnerResponse.json();
+      expect((await call("GET", `${path}/${winner.id}`, editorCookie)).json()).toMatchObject({
+        id: winner.id,
+        body: winner.id === first.id ? body : defaultOnboardingConfig,
+        createdBy: editor.id,
+        publishedBy: publisher.id,
+      });
+      expect((await call("PATCH", `${path}/${winner.id}`, editorCookie, { body })).statusCode).toBe(
+        409,
+      );
+
+      const restored = await call("POST", `${path}/${seed.id}/rollback`, publisherCookie, {
+        expectedCurrentVersion: winner.version,
+      });
+      expect(restored.statusCode).toBe(201);
+      expect(restored.json().version).toBe(second.version + 1);
+      const after = (await call("GET", path, editorCookie)).json();
+      expect(after.map(({ status }: { status: string }) => status).sort()).toEqual([
+        "draft",
+        "published",
+        "retired",
+        "retired",
+      ]);
+      expect(
+        (await call("GET", `${path}/${restored.json().id}`, editorCookie)).json().body,
+      ).toEqual(defaultOnboardingConfig);
+      await expect
+        .poll(() => events)
+        .toEqual([String(winner.version), String(restored.json().version)]);
+
+      const mutations = [created, saved, winnerResponse, restored];
+      const actions = ["create", "update", "publish", "rollback"];
+      for (const [index, mutation] of mutations.entries()) {
+        const [audit] = await database.db
+          .select()
+          .from(auditLog)
+          .where(eq(auditLog.requestId, String(mutation.headers["x-request-id"])));
+        expect(audit).toMatchObject({
+          action: `admin.onboarding_config.${actions[index]}`,
+          target: mutation.json().id,
+          meta: { actor: "backoffice", role: "admin" },
+        });
+        expect(JSON.stringify(audit?.meta)).not.toContain("Name on PAN");
+        expect(audit?.meta).not.toHaveProperty("body");
+      }
+      const grant = await database.db.execute(
+        sql`select has_table_privilege('public.onboarding_configs', 'DELETE') as allowed`,
+      );
+      expect(grant[0]?.allowed).toBe(false);
+    } finally {
+      listener.disconnect();
+    }
   });
 
   async function staff(
@@ -484,6 +606,8 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       ["PATCH", `/users/${target.id}`, ["admin"], 200, { name: "Renamed" }],
       ["GET", `/agents?mobile=${fixture.mobile}`, readers, 200],
       ["GET", agentPath, readers, 200],
+      ["GET", agentPath + "/app-device", readers, 200],
+      ["POST", agentPath + "/app-device/revoke", support, 200],
       ["POST", "/agents", ["manager"], 201, { mobile: mobile(), name: "New agent" }],
       ["POST", agentPath + "/activate", ["manager"], 200],
       ["PUT", agentPath + "/entitlements", ["manager"], 200, { services: ["recharge"] }],
@@ -653,6 +777,78 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     });
     for (const secret of [panHmac, dobHmac, temporaryPassword, "Hash"])
       expect(detail.body).not.toContain(secret);
+  });
+
+  it("reads and revokes an app device and its refresh history as admin_app", async () => {
+    const { id } = await agent();
+    const actor = await staff("support");
+    const cookie = cookieOf(await login(actor.email));
+    const path = `/agents/${id}/app-device`;
+    const read = () => call("GET", path, cookie);
+    const revoke = () => call("POST", path + "/revoke", cookie);
+    const empty = await read();
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json()).toBeNull();
+    expect((await call("GET", `/agents/${randomUUID()}/app-device`, cookie)).statusCode).toBe(404);
+
+    const deviceId = randomUUID();
+    const familyId = randomUUID();
+    const model = "Fictional phone";
+    const appVersion = "1.2.3";
+    const boundAt = new Date("2026-11-18T08:00:00.000Z");
+    const lastSeenAt = new Date("2026-11-18T09:00:00.000Z");
+    await portal`
+      insert into app_devices
+        (id, agent_id, install_id, model, app_version, public_key, biometric_public_key, bound_at, last_seen_at)
+      values
+        (${deviceId}, ${id}, 'fixture-install', ${model}, ${appVersion}, 'fixture-key', 'fixture-biometric', ${boundAt}, ${lastSeenAt})
+    `;
+    await portal`
+      insert into app_refresh_tokens (device_id, agent_id, family_id, generation, token_hash, status, expires_at)
+      values
+        (${deviceId}, ${id}, ${familyId}, 0, ${randomUUID()}, 'active', now() + interval '1 hour'),
+        (${deviceId}, ${id}, ${familyId}, 0, ${randomUUID()}, 'rotated', now() + interval '1 hour')
+    `;
+    const bound = await read();
+    expect(bound.statusCode).toBe(200);
+    expect(bound.json()).toEqual({
+      id: deviceId,
+      model,
+      appVersion,
+      boundAt: boundAt.toISOString(),
+      lastSeenAt: lastSeenAt.toISOString(),
+      biometricEnabled: true,
+    });
+
+    const start = Date.now();
+    const result = await revoke();
+    expect(result.statusCode).toBe(200);
+    expect(result.json()).toEqual({ revoked: true });
+    const [device] = await portal`
+      select status, revoked_reason, revoked_at from app_devices where id = ${deviceId}
+    `;
+    expect(device).toEqual({
+      status: "revoked",
+      revoked_reason: "admin",
+      revoked_at: expect.any(Date),
+    });
+    expect(device!.revoked_at.getTime()).toBeGreaterThanOrEqual(start);
+    const tokens = await portal`
+      select status, revoked_reason, revoked_at from app_refresh_tokens where device_id = ${deviceId}
+    `;
+    expect(tokens).toEqual([device, device]);
+    await expectAudit(result, "agent.app_device_revoke", actor.id, actor.role, id);
+
+    expect((await read()).json()).toBeNull();
+    const repeated = await revoke();
+    expect(repeated.statusCode).toBe(200);
+    expect(repeated.json()).toEqual({ revoked: false });
+    expect(
+      await database.db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.action, "admin.agent.app_device_revoke"), eq(auditLog.target, id))),
+    ).toHaveLength(1);
   });
 
   it("resets agent credentials and cooldown with generation bumps and preserves TPIN history", async () => {
@@ -1615,7 +1811,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       path: string,
       cookie?: string,
       payload?: object,
-      requestHeaders = headers,
+      requestHeaders: Record<string, string> = headers,
     ) {
       return kycApp.inject({
         method,
@@ -1637,6 +1833,10 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     function problem(status: number, code: string) {
       return Response.json({ code, detail: "Sensitive upstream value" }, { status });
     }
+    const panFor = (agentId: string) => {
+      const idx = reviews.findIndex((review) => review.agentId === agentId);
+      return `ABCDE123${idx >= 0 ? idx + 1 : 9}F`;
+    };
 
     beforeAll(async () => {
       const ownerUrl = new URL(pg!.getConnectionUri());
@@ -1684,13 +1884,47 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
           const parsed = new URL(String(url));
           const [, , , area, id, segment, docId] = parsed.pathname.split("/");
           const method = options?.method ?? "GET";
+          if (parsed.pathname === "/v1/agents/lookup" && method === "POST") {
+            const body = JSON.parse(String(options?.body ?? "{}")) as {
+              pan?: string;
+              mobile?: string;
+            };
+            const match = reviews.find((review) =>
+              body.pan
+                ? panFor(review.agentId) === body.pan
+                : body.mobile
+                  ? review.agentMobile === body.mobile
+                  : false,
+            );
+            if (!match) {
+              return Response.json(
+                { code: "NOT_FOUND", message: "Agent not found" },
+                { status: 404 },
+              );
+            }
+            return Response.json({
+              agentId: match.agentId,
+              mobile: match.agentMobile,
+              mobileMasked: `XXXXXX${match.agentMobile.slice(-4)}`,
+              panMasked: `XXXXXX${panFor(match.agentId).slice(-4)}`,
+              name: match.agentName ?? "Test Agent",
+              status: "active",
+            });
+          }
           if (area === "reasons")
             return Response.json({ items: [{ code: reasonCode, label: "Unreadable" }] });
           if (!id) {
             const agentMobile = parsed.searchParams.get("agentMobile");
-            if (agentMobile)
+            const agentPan = parsed.searchParams.get("agentPan");
+            if (agentMobile || agentPan)
               return Response.json({
-                items: reviews.filter((review) => review.agentMobile === agentMobile).reverse(),
+                items: reviews
+                  .filter((review) =>
+                    agentPan
+                      ? panFor(review.agentId) === agentPan
+                      : review.agentMobile === agentMobile,
+                  )
+                  .reverse(),
                 nextCursor: null,
               });
             const cursor = parsed.searchParams.get("cursor");
@@ -1962,6 +2196,120 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
             0,
           ),
       ).toBe(2);
+    });
+
+    it("searches KYC queue, reports, exports, CRM, and agents by PAN alongside mobile without logging raw PAN", async () => {
+      await assignReview(one, officerA);
+      await syncReviews();
+      const targetPan = panFor(one.agentId);
+      const lowerPan = targetPan.toLowerCase();
+
+      const queueByPan = await callKyc(
+        "GET",
+        `/kyc/queue?agentPan=${encodeURIComponent(lowerPan)}`,
+        a,
+      );
+      expect(queueByPan.statusCode, queueByPan.body).toBe(200);
+      expect(queueByPan.json().items.map((item: ReviewDetail) => item.reviewId)).toEqual([
+        one.reviewId,
+      ]);
+
+      const queueByMobileOrPan = await callKyc(
+        "GET",
+        `/kyc/queue?agentMobile=${encodeURIComponent(lowerPan)}`,
+        a,
+      );
+      expect(queueByMobileOrPan.statusCode, queueByMobileOrPan.body).toBe(200);
+      expect(queueByMobileOrPan.json().items.map((item: ReviewDetail) => item.reviewId)).toEqual([
+        one.reviewId,
+      ]);
+
+      expect(
+        (
+          await callKyc(
+            "GET",
+            `/kyc/queue?agentMobile=${encodeURIComponent(one.agentMobile)}&agentPan=${targetPan}`,
+            a,
+          )
+        ).statusCode,
+      ).toBe(422);
+      expect((await callKyc("GET", "/kyc/queue?agentMobile=BADINPUT", a)).statusCode).toBe(422);
+
+      const reportBounds = filter;
+      const reportByPan = await callKyc("POST", "/kyc/reports", mgr, {
+        ...reportBounds,
+        agentPan: lowerPan,
+      });
+      expect(reportByPan.statusCode, reportByPan.body).toBe(200);
+      expect(reportByPan.json().items.map((item: ReviewDetail) => item.reviewId)).toEqual([
+        one.reviewId,
+      ]);
+
+      const exportByPan = await callKyc("POST", "/kyc/reports/export", mgr, {
+        ...reportBounds,
+        agentMobile: lowerPan,
+      });
+      expect(exportByPan.statusCode, exportByPan.body).toBe(200);
+      expect(exportByPan.body).toContain(one.reviewId);
+      expect(exportByPan.body).not.toContain(targetPan);
+
+      const fixture = await agent(kycDatabase);
+      Object.assign(six, { agentId: fixture.id, agentMobile: fixture.mobile });
+      const fixturePan = panFor(fixture.id);
+      const lowerFixturePan = fixturePan.toLowerCase();
+
+      const crmLookup = await callKyc("POST", "/kyc/crm/agents", crm, {
+        agentMobile: lowerFixturePan,
+      });
+      expect(crmLookup.statusCode, crmLookup.body).toBe(200);
+      expect(crmLookup.json()).toMatchObject({
+        id: fixture.id,
+        mobile: fixture.mobile,
+      });
+      expect(crmLookup.body).not.toContain(fixturePan);
+
+      const profileLookup = await callKyc("POST", "/kyc/profile/lookup", mgr, {
+        agentPan: lowerFixturePan,
+      });
+      expect(profileLookup.statusCode, profileLookup.body).toBe(200);
+      expect(profileLookup.json()).toMatchObject({
+        reviewId: six.reviewId,
+        agentMobile: fixture.mobile,
+      });
+      expect(profileLookup.body).not.toContain(fixturePan);
+
+      const legacy = await signIn(support, csrf);
+      const adminCookie = cookieOf(legacy);
+      const foundAgentByPan = await callKyc(
+        "GET",
+        `/agents?mobile=${encodeURIComponent(lowerFixturePan)}`,
+        adminCookie,
+        undefined,
+        csrf,
+      );
+      expect(foundAgentByPan.statusCode, foundAgentByPan.body).toBe(200);
+      expect(foundAgentByPan.json()).toEqual([
+        expect.objectContaining({
+          id: fixture.id,
+          mobileMasked: `******${fixture.mobile.slice(-4)}`,
+        }),
+      ]);
+      const unknownPanAgent = await callKyc(
+        "GET",
+        "/agents?mobile=abcde9999z",
+        adminCookie,
+        undefined,
+        csrf,
+      );
+      expect(unknownPanAgent.statusCode, unknownPanAgent.body).toBe(200);
+      expect(unknownPanAgent.json()).toEqual([]);
+      expect(
+        (await callKyc("GET", "/agents?mobile=NOTAPAN", adminCookie, undefined, csrf)).statusCode,
+      ).toBe(422);
+
+      const recentAudits = await kycDatabase.db.select().from(auditLog);
+      expect(JSON.stringify(recentAudits)).not.toContain(fixturePan);
+      expect(JSON.stringify(recentAudits)).not.toContain(targetPan);
     });
 
     it("requires an active officer and a reason, retains assignment history and audits reassignment", async () => {
@@ -2384,6 +2732,113 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
         a,
       );
       expect(prefixOtherRef.json().assignedElsewhere).toBeUndefined();
+    });
+
+    it("supports 8-digit agentCode lookup, manager officerId report filter, and audited quick upload", async () => {
+      const fixture = await agent(kycDatabase);
+      const savedSix = { ...six, documents: [...six.documents] };
+      Object.assign(six, {
+        agentId: fixture.id,
+        agentMobile: fixture.mobile,
+        status: "approved",
+        version: 2,
+        documents: [{ ...doc, documentId: "doc-bank-proof-1", type: "bank_proof" }],
+      });
+      try {
+        const [insertedAgent] = await kycDatabase.db
+          .select({ id: agents.id, agentCode: agents.agentCode, mobile: agents.mobile })
+          .from(agents)
+          .where(eq(agents.id, fixture.id));
+        const agentCode = insertedAgent!.agentCode.toString().padStart(8, "0");
+
+        // CRM and profile lookup by 8-digit agentCode
+        const crmByCode = await callKyc("POST", "/kyc/crm/agents", crm, { agentCode });
+        expect(crmByCode.statusCode).toBe(200);
+        expect(crmByCode.json()).toMatchObject({
+          mobile: fixture.mobile,
+          agentCode: insertedAgent!.agentCode.toString(),
+        });
+
+        const lookupByCode = await callKyc("POST", "/kyc/profile/lookup", mgr, {
+          agentCode,
+        });
+        expect(lookupByCode.statusCode).toBe(200);
+        expect(lookupByCode.json().agentMobile).toBe(fixture.mobile);
+
+        // Manager report filtered by officerId
+        const mgrReport = await callKyc("POST", "/kyc/reports", mgr, {
+          ...filter,
+          officerId: officerA.id,
+        });
+        expect(mgrReport.statusCode).toBe(200);
+        expect(
+          mgrReport
+            .json()
+            .items.every(
+              (item: { officer: { id: string } | null }) => item.officer?.id === officerA.id,
+            ),
+        ).toBe(true);
+
+        // Quick upload role check
+        const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+        const quickPayload = {
+          agentMobile: fixture.mobile,
+          imageType: "bank_proof",
+          remarks: "Clearer bank proof uploaded",
+          clientRef: randomUUID(),
+          file: {
+            filename: "bank.png",
+            contentType: "image/png",
+            sizeBytes: png.length,
+            contentBase64: png.toString("base64"),
+          },
+        };
+        expect(
+          (await callKyc("POST", "/kyc/profile/quick-upload", crm, quickPayload)).statusCode,
+        ).toBe(403);
+
+        // Quick upload validation fieldErrors (EN and HI)
+        const badSchema = await callKyc(
+          "POST",
+          "/kyc/profile/quick-upload",
+          mgr,
+          { ...quickPayload, remarks: "" },
+          { ...headers, "accept-language": "hi" },
+        );
+        expect(badSchema.statusCode).toBe(422);
+        expect(badSchema.json().fieldErrors).toHaveProperty("remarks");
+
+        const missingDoc = await callKyc(
+          "POST",
+          "/kyc/profile/quick-upload",
+          mgr,
+          { ...quickPayload, imageType: "pan_card" },
+          { ...headers, "accept-language": "hi" },
+        );
+        expect(missingDoc.statusCode).toBe(422);
+        expect(missingDoc.json().fieldErrors?.imageType).toBeTruthy();
+
+        // Quick upload happy path + audit log
+        const ok = await callKyc("POST", "/kyc/profile/quick-upload", mgr, quickPayload);
+        expect(ok.statusCode, ok.body).toBe(200);
+        expect(ok.json()).toMatchObject({
+          status: "pending",
+          replacedDocumentId: "doc-bank-proof-1",
+          imageType: "bank_proof",
+        });
+        const audits = await kycDatabase.db
+          .select({ action: auditLog.action })
+          .from(auditLog)
+          .where(eq(auditLog.requestId, String(ok.headers["x-request-id"])));
+        expect(audits.map((row) => row.action)).toEqual(
+          expect.arrayContaining([
+            "admin.kyc.quick_upload.requested",
+            "admin.kyc.quick_upload.completed",
+          ]),
+        );
+      } finally {
+        Object.assign(six, savedSix);
+      }
     });
 
     it("runs background KYC sync on a timer across two instances under one Redis lock", async () => {

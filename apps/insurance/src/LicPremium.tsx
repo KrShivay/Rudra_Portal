@@ -12,53 +12,100 @@ import {
   type QuoteLicPremiumApiResponse,
 } from "@rd/api-client";
 import { istToday, ServicePageLayout } from "@rd/history";
-import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
+import {
+  describeApiError,
+  extractFieldErrors,
+  isUnresolvedMoneyError,
+  useLanguage,
+  useLeaveGuard,
+  WalletBalance,
+} from "@rd/platform";
 
 import {
   Alert,
   Box,
   Button,
+  fieldWidth,
+  formatDate,
   KeyValueList,
   monoSx,
   Paper,
+  SensitiveInput,
   ServiceIcon,
   Stack,
+  statusLabel,
   StepperForm,
   SummaryCard,
+  useFieldErrors,
 } from "@rd/ui";
-import { money, statusLabels, type Payment } from "./payment";
+import { insuranceMessages } from "./messages";
+import { money, type Payment } from "./payment";
 import { PaymentResult } from "./PaymentResult";
 
 const empty: FetchLicPolicyApiArg["body"] = { policyNumber: "", email: "", dateOfBirth: "" };
 const fields = [
-  { name: "policyNumber", label: "Policy number", type: "text", maxLength: 20 },
-  { name: "email", label: "Policyholder email", type: "email", maxLength: 50 },
-  { name: "dateOfBirth", label: "Policyholder date of birth", type: "date" },
+  {
+    name: "policyNumber",
+    label: "Policy number",
+    type: "text",
+    maxLength: 20,
+    width: fieldWidth.search,
+  },
+  {
+    name: "email",
+    label: "Policyholder email",
+    type: "email",
+    maxLength: 50,
+    width: fieldWidth.email,
+  },
+  {
+    name: "dateOfBirth",
+    label: "Policyholder date of birth",
+    type: "date",
+    width: fieldWidth.mobile,
+  },
 ] as const;
 
-function fieldErrors(values: typeof empty) {
+function validatePolicyFields(
+  values: typeof empty,
+  msg: (typeof insuranceMessages)[keyof typeof insuranceMessages],
+) {
   return {
-    policyNumber: /^\d{1,20}$/.test(values.policyNumber) ? "" : "Enter a 1–20 digit policy number.",
-    email:
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()) && values.email.trim().length <= 50
-        ? ""
-        : "Enter the email address on the policy.",
+    policyNumber: !values.policyNumber
+      ? msg.policyRequired
+      : /^\d{1,20}$/.test(values.policyNumber)
+        ? undefined
+        : msg.policyInvalid,
+    email: !values.email.trim()
+      ? msg.emailRequired
+      : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()) && values.email.trim().length <= 50
+        ? undefined
+        : msg.emailInvalid,
     dateOfBirth:
       values.dateOfBirth && Number.isFinite(Date.parse(values.dateOfBirth))
-        ? ""
-        : "Enter the date of birth on the policy.",
+        ? undefined
+        : msg.dobRequired,
   };
 }
 
+const serverFieldMap = {
+  policyNumber: "policyNumber",
+  email: "email",
+  dateOfBirth: "dateOfBirth",
+  tpin: "tpin",
+} as const;
+
 export function LicPremium() {
   const [values, setValues] = useState(empty);
-  const [validated, setValidated] = useState(false);
+  const { language } = useLanguage();
+  const msg = insuranceMessages[language];
+  const { formRef, errorFor, helperFor, validate, showErrors, clearError, clearAll } =
+    useFieldErrors<"policyNumber" | "email" | "dateOfBirth" | "tpin">();
   const [step, setStep] = useState(0);
   const [policy, setPolicy] = useState<FetchLicPolicyApiResponse>();
   const wallet = useGetWalletQuery(undefined);
   const [quote, setQuote] = useState<QuoteLicPremiumApiResponse>();
   const [tpin, setTpin] = useState("");
-  const [tpinError, setTpinError] = useState(false);
   const [error, setError] = useState("");
   const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [payment, setPayment] = useState<Payment>();
@@ -67,11 +114,25 @@ export function LicPremium() {
   const [getQuote, quoting] = useQuoteLicPremiumMutation();
   const [pay, paying] = usePayLicPremiumMutation();
   const busy = fetching.isLoading || quoting.isLoading || paying.isLoading;
-  const errors = fieldErrors(values);
-
+  const leaveGuard = useLeaveGuard(
+    !payment &&
+      (busy ||
+        unknownSubmission ||
+        step > 0 ||
+        Boolean(values.policyNumber) ||
+        Boolean(values.email) ||
+        Boolean(values.dateOfBirth)),
+    {
+      title: "Leave this premium payment?",
+      message: unknownSubmission
+        ? "This payment's status is unknown. Check Today before trying again."
+        : "Your entered policy details will be lost if you leave now.",
+      blockSearch: true,
+    },
+  );
   async function lookup() {
-    setValidated(true);
-    if (Object.values(errors).some(Boolean)) return false;
+    setError("");
+    if (!validate(() => validatePolicyFields(values, msg))) return false;
     try {
       const found = await fetchPolicy({ body: { ...values, email: values.email.trim() } }).unwrap();
       setPolicy(found);
@@ -80,7 +141,9 @@ export function LicPremium() {
       attempt.current = undefined;
       return true;
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const mapped = extractFieldErrors(failure, serverFieldMap);
+      if (mapped) showErrors(mapped);
+      else setError(describeApiError(failure).message);
       return false;
     } finally {
       fetching.reset();
@@ -117,14 +180,18 @@ export function LicPremium() {
       );
       setStep(0);
       setValues(empty);
-      setValidated(false);
+      clearAll();
       setPolicy(undefined);
       setQuote(undefined);
       setUnknownSubmission(false);
       attempt.current = undefined;
     } catch (failure) {
       const code = (failure as { data?: { code?: string } } | undefined)?.data?.code;
-      if (isUnresolvedMoneyError(failure)) {
+      const mapped = extractFieldErrors(failure, serverFieldMap);
+      if (mapped) {
+        if (mapped.policyNumber || mapped.email || mapped.dateOfBirth) setStep(0);
+        showErrors(mapped);
+      } else if (isUnresolvedMoneyError(failure)) {
         setUnknownSubmission(true);
       } else {
         if (code !== "TPIN_INVALID") setUnknownSubmission(false);
@@ -147,7 +214,7 @@ export function LicPremium() {
       amount: total,
       createdAt,
       state: status,
-      label: statusLabels[status],
+      label: statusLabel(status),
     })),
     failed: recent.isError,
     retry: () => void recent.refetch(),
@@ -187,7 +254,7 @@ export function LicPremium() {
                       setError("");
                       setUnknownSubmission(false);
                       setTpin("");
-                      setTpinError(false);
+                      clearAll();
                       setStep(0);
                     }}
                     changeDisabled={busy}
@@ -198,10 +265,13 @@ export function LicPremium() {
                 setError("");
                 setUnknownSubmission(false);
                 setTpin("");
-                setTpinError(false);
+                clearAll();
                 setStep(next);
               }}
               busy={busy}
+              busyLabel={
+                paying.isLoading ? "Paying…" : quoting.isLoading ? "Quoting…" : "Checking…"
+              }
               submitLabel="Pay premium"
               onSubmit={() => void submit()}
               steps={[
@@ -209,15 +279,17 @@ export function LicPremium() {
                   label: "Policy details",
                   validate: lookup,
                   content: (
-                    <Stack spacing={2}>
-                      {fields.map(({ name, label, type, ...input }) => (
+                    <Stack ref={formRef} spacing={2}>
+                      {fields.map(({ name, label, type, width, ...input }) => (
                         <TextField
                           key={name}
+                          name={name}
                           label={label}
                           type={type}
                           value={values[name]}
                           disabled={busy}
                           autoComplete="off"
+                          sx={{ maxWidth: width }}
                           InputLabelProps={type === "date" ? { shrink: true } : undefined}
                           inputProps={{
                             ...input,
@@ -225,10 +297,11 @@ export function LicPremium() {
                           }}
                           onChange={(event) => {
                             setValues({ ...values, [name]: event.target.value });
+                            clearError(name);
                             setError("");
                           }}
-                          error={validated && !!errors[name]}
-                          helperText={validated ? errors[name] : undefined}
+                          error={errorFor(name)}
+                          helperText={helperFor(name)}
                         />
                       ))}
                     </Stack>
@@ -242,13 +315,13 @@ export function LicPremium() {
                       rows={[
                         { label: "Policy number", value: policy.policyNumber },
                         { label: "Policyholder", value: policy.holderName },
-                        { label: "Due date", value: policy.dueDate },
+                        { label: "Due date", value: formatDate(policy.dueDate) },
                         { label: "Premium", value: money(policy.amount) },
                         ...(wallet.currentData
                           ? [
                               {
                                 label: "Available to spend",
-                                value: money(wallet.currentData.available),
+                                value: <WalletBalance label="" />,
                               },
                             ]
                           : []),
@@ -258,13 +331,12 @@ export function LicPremium() {
                 },
                 {
                   label: "Review and confirm",
-                  validate: () => {
-                    const valid = /^\d{6}$/.test(tpin);
-                    setTpinError(!valid);
-                    return valid;
-                  },
+                  validate: () =>
+                    validate(() => ({
+                      tpin: /^\d{6}$/.test(tpin) ? undefined : msg.tpinInvalid,
+                    })),
                   content: quote && (
-                    <Stack spacing={2}>
+                    <Stack ref={formRef} spacing={2}>
                       <KeyValueList
                         rows={[
                           { label: "Policy number", value: policy?.policyNumber ?? "" },
@@ -273,19 +345,20 @@ export function LicPremium() {
                           { label: "Total wallet debit", value: money(quote.total) },
                         ]}
                       />
-                      <TextField
+                      <SensitiveInput
+                        name="tpin"
                         label="TPIN"
-                        type="password"
                         value={tpin}
                         disabled={busy}
                         autoComplete="new-password"
+                        sx={{ maxWidth: fieldWidth.otp }}
                         inputProps={{ inputMode: "numeric", maxLength: 6 }}
                         onChange={(event) => {
                           setTpin(event.target.value);
-                          setTpinError(false);
+                          clearError("tpin");
                         }}
-                        error={tpinError}
-                        helperText={tpinError ? "Enter your six-digit TPIN." : undefined}
+                        error={errorFor("tpin")}
+                        helperText={helperFor("tpin")}
                       />
                     </Stack>
                   ),
@@ -326,6 +399,7 @@ export function LicPremium() {
         }
       />
       {payment && <PaymentResult initial={payment} onClose={() => setPayment(undefined)} />}
+      {leaveGuard}
     </>
   );
 }

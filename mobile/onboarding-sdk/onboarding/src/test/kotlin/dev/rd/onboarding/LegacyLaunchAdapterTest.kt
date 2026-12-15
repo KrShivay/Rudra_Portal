@@ -35,12 +35,16 @@ class LegacyLaunchAdapterTest {
         assertFalse(request.toString().contains("demo-reference"))
     }
 
-    @Test fun deepLinkCannotControlTheNewJourneyAndIncompleteReKycIsRejected() {
+    @Test fun deepLinkCannotControlTheNewJourneyAndIncompleteReKycUsesMobileLookup() {
         val intent = Intent().putExtra("deeplinkString", "submit")
         assertEquals(OnboardingMode.NewAgent, LegacyLaunchAdapter.toRequest(intent, baseUrl).mode)
         assertNull(LegacyLaunchAdapter.toRequest(Intent(), baseUrl).prefillMobile)
+        assertEquals(
+            OnboardingMode.ReKyc(null),
+            LegacyLaunchAdapter.toRequest(intent.putExtra("isRekycJourney", "correction"), baseUrl).mode,
+        )
         assertThrows(IllegalArgumentException::class.java) {
-            LegacyLaunchAdapter.toRequest(intent.putExtra("isRekycJourney", "correction"), baseUrl)
+            OnboardingMode.ReKyc("   ")
         }
     }
 

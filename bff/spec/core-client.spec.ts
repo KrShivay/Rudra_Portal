@@ -59,6 +59,8 @@ describe("HTTP Core client", () => {
       accountNumber: "123456789042",
       ifsc: "FICT0000001",
       verificationRef: "verify-1",
+      holderName: "Fictional Agent",
+      otpVerified: false,
     };
     const account = {
       id,
@@ -589,5 +591,121 @@ describe("HTTP Core client", () => {
     expect(serialized).not.toContain(agent);
     expect(serialized).not.toContain("secret-cursor");
     expect(serialized).not.toContain("recharge");
+  });
+
+  it("normalizes explicit UTC/IST timestamp offsets to Z on 2xx and problem responses", async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        response({
+          ...wallet,
+          asOf: "2026-01-01T05:30:00+05:30",
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          ...transaction,
+          createdAt: "2026-01-01T00:00:00+00:00",
+          updatedAt: "2026-01-01T05:30:00.250+05:30",
+        }),
+      )
+      .mockResolvedValueOnce(
+        response(
+          {
+            ...problem(409, "ACCOUNT_NOT_READY"),
+            availableAt: "2026-01-02T05:30:00+05:30",
+          },
+          409,
+        ),
+      );
+    const api = client(fetcher);
+    await expect(api.getWallet(agent, context)).resolves.toMatchObject({
+      asOf: "2026-01-01T00:00:00.000Z",
+    });
+    await expect(api.getTransaction("core-id", context)).resolves.toMatchObject({
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.250Z",
+    });
+    await expect(
+      api.quoteSettlement(
+        {
+          agentId: agent,
+          kind: "payout",
+          accountId: "00000000-0000-4000-8000-000000000002",
+          amount: 10_000,
+          mode: "neft",
+        },
+        context,
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: "ACCOUNT_NOT_READY",
+      availableAt: "2026-01-02T00:00:00.000Z",
+    });
+  });
+
+  it("accepts documented and undocumented failure reasons on cms, insurance and network", async () => {
+    const id = "00000000-0000-4000-8000-000000000002";
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        response({
+          id,
+          billerId: "biller_1",
+          billerName: "Biller One",
+          reference: "REF-1",
+          amount: 10_000,
+          fee: 0,
+          total: 10_000,
+          status: "failed",
+          reason: "PARTNER_TIMEOUT",
+          providerRef: null,
+          createdAt: timestamp,
+          completedAt: timestamp,
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          id,
+          policyNumber: "1234567890",
+          amount: 10_000,
+          fee: 0,
+          total: 10_000,
+          status: "failed",
+          reason: "DEADLINE_EXCEEDED",
+          providerRef: null,
+          createdAt: timestamp,
+          completedAt: timestamp,
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          id,
+          kind: "credit",
+          direction: "sent",
+          counterparty: { id, name: "Peer", mobile: "9000000001" },
+          amount: 10_000,
+          fee: 0,
+          total: 10_000,
+          remarks: null,
+          status: "failed",
+          reason: "UPSTREAM_CUSTOM_REASON",
+          createdAt: timestamp,
+          completedAt: timestamp,
+        }),
+      );
+    const api = client(fetcher);
+    await expect(api.getCmsPayment(agent, id, context)).resolves.toMatchObject({
+      status: "failed",
+      reason: "PARTNER_TIMEOUT",
+    });
+    await expect(api.getLicPayment(agent, id, context)).resolves.toMatchObject({
+      status: "failed",
+      reason: "DEADLINE_EXCEEDED",
+    });
+    await expect(api.getNetworkTransfer(agent, id, context)).resolves.toMatchObject({
+      status: "failed",
+      reason: "UPSTREAM_CUSTOM_REASON",
+    });
   });
 });

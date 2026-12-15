@@ -20,27 +20,54 @@ export function createTransactionEvents(connection: Redis, redis: Redis, config:
     prefix: `${redisPrefix(config)}queue`,
     defaultJobOptions: { attempts: 3, removeOnComplete: 100, removeOnFail: 100 },
   });
-  async function schedule(id: string, attempt: number, sweep = false) {
-    await queue.add(
-      "check",
-      { id },
-      {
-        jobId: `${id}-${attempt}${sweep ? `-sweep-${Math.floor(Date.now() / 30_000)}` : ""}`,
-        delay: sweep
-          ? 0
-          : config.TXN_STATUS_DELAYS_MS[Math.min(attempt, config.TXN_STATUS_DELAYS_MS.length - 1)]!,
-      },
-    );
+  // Request-side failures are reported by the transaction service without Redis error details.
+  queue.on("error", () => {});
+  async function schedule(
+    id: string,
+    attempt: number,
+    sweep = false,
+    kind: "transaction" | "standalone" = "transaction",
+  ) {
+    await queue.add("check", kind === "standalone" ? { id, kind } : { id }, {
+      jobId: `${kind === "standalone" ? "standalone-" : ""}${id}-${attempt}${sweep ? `-sweep-${Math.floor(Date.now() / 30_000)}` : ""}`,
+      delay: sweep
+        ? 0
+        : config.TXN_STATUS_DELAYS_MS[Math.min(attempt, config.TXN_STATUS_DELAYS_MS.length - 1)]!,
+    });
+  }
+  async function enqueueCheck(id: string, attempt: number, kind: "transaction" | "standalone") {
+    if (["close", "reconnecting", "end"].includes(connection.status))
+      throw new Error("Transaction queue unavailable");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        schedule(id, attempt, false, kind),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(
+            () => reject(new Error("Transaction queue timed out")),
+            config.REDIS_COMMAND_TIMEOUT_MS,
+          );
+          timer.unref();
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   return {
     async changed(agentId, view) {
       await redis.publish(transactionChannel(redisPrefix(config), agentId), JSON.stringify(view));
     },
-    scheduleCheck: (id, attempt) => schedule(id, attempt),
-    scheduleSweep: (id: string) => schedule(id, 0, true),
+    scheduleCheck: (id, attempt) => enqueueCheck(id, attempt, "transaction"),
+    scheduleSweep: (id: string) => schedule(id, 0, true, "transaction"),
+    scheduleStandaloneCheck: (id: string, attempt: number) =>
+      enqueueCheck(id, attempt, "standalone"),
+    scheduleStandaloneSweep: (id: string) => schedule(id, 0, true, "standalone"),
     close: () => queue.close(),
   } satisfies TransactionEvents & {
     scheduleSweep(id: string): Promise<void>;
+    scheduleStandaloneCheck(id: string, attempt: number): Promise<void>;
+    scheduleStandaloneSweep(id: string): Promise<void>;
     close(): Promise<void>;
   };
 }

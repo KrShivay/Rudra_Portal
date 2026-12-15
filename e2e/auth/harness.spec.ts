@@ -22,5 +22,5 @@ test("real BFF is ready and the ready fixture passes the password step", async (
   // Every agent still owes a second factor after the password.
   expect(response.status()).toBe(403);
   expect((await response.json()).code).toBe("TWO_FACTOR_REQUIRED");
-  expect(response.headers()["set-cookie"]).toContain("__Host-sid=");
+  expect(response.headers()["set-cookie"]).toMatch(/(?:__Host-sid|sid)=/);
 });

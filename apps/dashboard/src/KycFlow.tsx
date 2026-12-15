@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useStore } from "react-redux";
-import { Checkbox, FormControlLabel, FormHelperText, TextField } from "@mui/material";
+import { Checkbox, FormControlLabel, FormHelperText } from "@mui/material";
 import {
   useGetAgentKycRecordQuery,
   useResendAgentKycOtpMutation,
@@ -8,16 +8,21 @@ import {
   type createApiStore,
   type GetAgentKycApiResponse,
 } from "@rd/api-client";
-import { BiometricCapturePanel, describeApiError, useBiometricCapture } from "@rd/platform";
 import {
+  BiometricCapturePanel,
+  describeApiError,
+  kycCaptureOptions,
+  kycDeviceInfo,
+  rdServiceGuide,
+  useBiometricCapture,
+} from "@rd/platform";
+import {
+  AadhaarField,
   aadhaarError,
   Alert,
   Box,
   Button,
-  digitsOnly,
-  groupAadhaar,
-  OtpInput,
-  ResendTimer,
+  OtpForm,
   Stack,
   StatusBadge,
   Typography,
@@ -30,9 +35,6 @@ type Store = ReturnType<typeof createApiStore>;
 type Session = NonNullable<GetAgentKycApiResponse["session"]>;
 const KYC_CONSENT =
   "I consent to use my Aadhaar number and fingerprint to verify my identity (eKYC). They are used only for this verification and are not stored by this portal.";
-const captureOptions = { fType: 2, fCount: 1, env: "P", timeoutMs: 15_000 } as const;
-const rdServiceGuide =
-  "https://www.uidai.gov.in/en/ecosystem/authentication-devices-documents/biometric-devices.html";
 const message = (failure: unknown) => describeApiError(failure).message;
 
 function AadhaarStep({
@@ -96,21 +98,13 @@ function AadhaarStep({
           : "Enter your Aadhaar number. An OTP goes to the mobile number linked with it."}
       </Typography>
       {errors.form && <Alert severity="error">{errors.form}</Alert>}
-      <TextField
-        label="Aadhaar number"
+      <AadhaarField
+        concealed
         inputRef={aadhaarInput}
-        value={groupAadhaar(aadhaar)}
-        onChange={(event) => setAadhaar(digitsOnly(event.target.value, 12))}
-        error={Boolean(errors.aadhaar)}
-        helperText={errors.aadhaar ?? "12 digits. It is hidden while you type."}
+        value={aadhaar}
+        onChange={setAadhaar}
+        error={errors.aadhaar}
         sx={{ maxWidth: 360 }}
-        inputProps={{
-          type: "password",
-          inputMode: "numeric",
-          autoComplete: "off",
-          maxLength: 14,
-          spellCheck: false,
-        }}
       />
       <div>
         <FormControlLabel
@@ -153,9 +147,7 @@ function OtpStep({
     ? Math.max(0, Math.ceil((Date.parse(session.resendAvailableAt) - issuedAt) / 1000))
     : 0;
 
-  async function check(event: FormEvent) {
-    event.preventDefault();
-    if (otp.length !== 6 || verifying.isLoading) return;
+  async function check() {
     setError(undefined);
     try {
       onSession(await verify({ body: { sessionRef: session.sessionRef, otp } }).unwrap());
@@ -177,45 +169,28 @@ function OtpStep({
   }
 
   return (
-    <Stack component="form" spacing={2} onSubmit={(event) => void check(event)} noValidate>
+    <OtpForm
+      label="Aadhaar OTP"
+      submitLabel="Verify OTP"
+      otp={otp}
+      onChange={setOtp}
+      onVerify={() => void check()}
+      busy={verifying.isLoading}
+      error={error}
+      resendKey={`${session.sessionRef}-${session.sendsLeft}`}
+      resend={{
+        resendIn: wait,
+        sendsLeft: session.sendsLeft,
+        issuedAt,
+        disabled: resending.isLoading || verifying.isLoading,
+        onResend: () => void again(),
+      }}
+    >
       <Typography color="text.secondary">
         Enter the 6-digit OTP sent for Aadhaar {session.aadhaarMasked}.
       </Typography>
-      <Box sx={{ width: "100%", maxWidth: 420 }}>
-        <OtpInput label="Aadhaar OTP" value={otp} onChange={setOtp} error={error} autoFocus />
-      </Box>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={2}
-        alignItems={{ xs: "stretch", sm: "center" }}
-        flexWrap="wrap"
-        useFlexGap
-      >
-        <Button
-          type="submit"
-          variant="contained"
-          disabled={otp.length !== 6 || verifying.isLoading}
-        >
-          {verifying.isLoading ? "Verifying…" : "Verify OTP"}
-        </Button>
-        <ResendTimer
-          key={`${session.sessionRef}-${session.sendsLeft}`}
-          resendIn={wait}
-          sendsLeft={session.sendsLeft}
-          issuedAt={issuedAt}
-          disabled={resending.isLoading || verifying.isLoading}
-          onResend={() => void again()}
-        />
-      </Stack>
-    </Stack>
+    </OtpForm>
   );
-}
-
-function deviceInfo(device: unknown) {
-  const source = (device ?? {}) as Record<string, unknown>;
-  const read = (key: string) => (typeof source[key] === "string" ? (source[key] as string) : "");
-  const info = { dpId: read("dpId"), rdsId: read("rdsId"), mi: read("mi"), dc: read("dc") };
-  return Object.values(info).every(Boolean) ? info : undefined;
 }
 
 function BiometricStep({ session, onDone }: { session: Session; onDone: () => void }) {
@@ -229,7 +204,7 @@ function BiometricStep({ session, onDone }: { session: Session; onDone: () => vo
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || !pidData) return;
-    const info = deviceInfo(device);
+    const info = kycDeviceInfo(device);
     if (!info) {
       setError("The biometric device details are missing. Capture again.");
       return;
@@ -261,7 +236,7 @@ function BiometricStep({ session, onDone }: { session: Session; onDone: () => vo
       {error && <Alert severity="error">{error}</Alert>}
       <BiometricCapturePanel
         biometric={biometric}
-        options={captureOptions}
+        options={kycCaptureOptions}
         installHref={rdServiceGuide}
       />
       <Button

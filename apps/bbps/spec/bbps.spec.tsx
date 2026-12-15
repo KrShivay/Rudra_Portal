@@ -128,6 +128,7 @@ async function submit() {
   fireEvent.click(button("Review payment"));
   const review = within(await main().findByRole("region", { name: "Confirm" }));
   expect(review.getByText("Collect from customer")).toBeVisible();
+  expect(review.getByText("Convenience fee")).toBeVisible();
   expect(main().getByText("Account number · •••• 7890")).toBeVisible();
   expect(main().queryByRole("textbox", { name: "Account number" })).toBeNull();
   fireEvent.click(button("Pay bill"));
@@ -159,9 +160,11 @@ it("searches billers, pays the exact fetched amount, and opens a printable recei
   fill("Account number", "1234567890");
   fireEvent.click(button("Fetch bill"));
   expect(await heading("Bill details")).toBeVisible();
-  expect(main().getAllByText("Asha Rao")).toHaveLength(2);
+  expect(main().getByText("Asha Rao")).toBeVisible();
   expect(main().getByText("BILL-7890")).toBeVisible();
-  expect(main().getAllByText("Due date")).toHaveLength(2);
+  expect(main().getByText("Due date")).toBeVisible();
+  expect(main().queryByText(/Quote valid until/)).toBeNull();
+  expect(main().queryByText("Collect from customer")).toBeNull();
   expect(main().queryByLabelText("Amount (₹)", { exact: false })).toBeNull();
   expect(main().getByText("Bill amount · ₹486.00")).toBeVisible();
   await submit();
@@ -172,6 +175,9 @@ it("searches billers, pays the exact fetched amount, and opens a printable recei
   const receipt = await screen.findByRole("article", { name: "Bill payment receipt" });
   const invoice = within(screen.getByRole("dialog", { name: "Receipt" }));
   expect(receipt).toHaveTextContent("Cedar Power");
+  expect(receipt).toHaveTextContent("Convenience fee");
+  expect(receipt).toHaveTextContent("₹5.00");
+  expect(receipt).toHaveTextContent("₹491.00");
   expect(receipt).toHaveTextContent("1234567890");
   const print = vi.spyOn(window, "print").mockImplementation(() => {});
   fireEvent.click(invoice.getByRole("button", { name: "Print" }));
@@ -200,25 +206,85 @@ it("searches billers, pays the exact fetched amount, and opens a printable recei
   expect(field("Account number")).toHaveValue("");
 });
 
+it("requires payer details only when quoted and validates them before showing TPIN", async () => {
+  await open();
+  await choose("Electricity", /^Meadow Energy/);
+  fill("Amount (₹)", "499.99");
+  fireEvent.click(button("Review payment"));
+  await heading("Confirm");
+  expect(main().queryByRole("heading", { name: "Payer details" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Confirm with TPIN" })).toBeNull();
+  fireEvent.click(button("Back"));
+  fill("Amount (₹)", "500.00");
+  fireEvent.click(button("Review payment"));
+  await heading("Payer details");
+  fireEvent.click(button("Review payment"));
+  expect(await main().findByText("Enter payer mobile number.")).toBeVisible();
+  expect(screen.queryByRole("dialog", { name: "Confirm with TPIN" })).toBeNull();
+
+  fill("Payer mobile number", "9876543210");
+  fill("Payer name", "आशा");
+  fill("Date of birth", "1990-01-01");
+  fill("Gender", "female");
+  fill("Address", "3 Park Road");
+  fill("Pincode", "110001");
+  const office = main().getByRole("combobox", { name: "Post office" });
+  fireEvent.change(office, { target: { value: "Connaught" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Connaught Place" }));
+  fill("ID document type", "pan");
+  fill("ID document number", "BAD");
+  fireEvent.click(button("Review payment"));
+  expect(await main().findByText("Enter the payer name in English.")).toBeVisible();
+  expect(await main().findByText("Enter a valid ID document number.")).toBeVisible();
+
+  fill("Payer name", "Asha Rao");
+  fill("ID document number", "AAAAA1234A");
+  fireEvent.click(button("Review payment"));
+  const confirm = within(await main().findByRole("region", { name: "Confirm" }));
+  expect(confirm.getByText("Convenience fee")).toBeVisible();
+  expect(confirm.getByText("₹7.00")).toBeVisible();
+  expect(confirm.getAllByText("₹507.00")).toHaveLength(2);
+  expect(confirm.queryByText("AAAAA1234A")).toBeNull();
+  fireEvent.click(button("Pay bill"));
+  await enterTpin();
+  const paid = await resultDialog("Bill payment successful");
+  fireEvent.click(paid.getByRole("button", { name: "View receipt" }));
+  const receipt = await screen.findByRole("article", { name: "Bill payment receipt" });
+  expect(receipt).toHaveTextContent("••••234A");
+  expect(receipt).not.toHaveTextContent("AAAAA1234A");
+});
+
+it("shows masked card details from the fetched card bill", async () => {
+  await open();
+  fireEvent.click(await main().findByRole("button", { name: "Credit card" }));
+  fireEvent.focus(billerSearch());
+  fireEvent.click(await billerOption(/^Cedar Card/));
+  fill("Card account reference", "1234567890");
+  fireEvent.click(button("Fetch bill"));
+  expect(await main().findByText("VISA · ••••7890")).toBeVisible();
+});
+
 it("keeps required params and partial-amount validation inline, and clears a quote when params change", async () => {
   await open();
   await choose("Electricity", /^Harbour Electric/);
   fireEvent.click(button("Fetch bill"));
-  expect(await main().findByText("Check the division code.")).toBeVisible();
-  fill("Division code", "DIV123");
+  expect(await main().findByText(/Enter division code \(6 letters or digits\)\./i)).toBeVisible();
+  fireEvent.keyDown(field("Division code"), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: /DIV123/ }));
   fireEvent.click(button("Fetch bill"));
   await heading("Bill details");
   fireEvent.click(button("Bill amount · ₹486.00"));
   expect(field("Amount (₹)")).toHaveValue("486.00");
   expect(main().getByText(/Available to spend/)).toBeVisible();
   expect(main().queryByRole("region", { name: "Wallet balance" })).toBeNull();
-  expect(main().getByText("After this payment")).toBeVisible();
+  expect(main().queryByText("After this payment")).toBeNull();
   fill("Amount (₹)", "486.01");
   fireEvent.click(button("Review payment"));
   await waitFor(() => expect(field("Amount (₹)")).toHaveAttribute("aria-invalid", "true"));
   expect(await heading("Details")).toBeVisible();
   expect(screen.queryByRole("dialog")).toBeNull();
-  fill("Division code", "DIV456");
+  fireEvent.keyDown(field("Division code"), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: /DIV456/ }));
   expect(main().queryByRole("heading", { name: "Bill details" })).toBeNull();
   expect(button("Fetch bill")).toBeEnabled();
 });
@@ -292,7 +358,12 @@ it("updates a pending quick payment to failure", async () => {
   expect(
     await screen.findByRole("dialog", { name: "Bill payment failed" }, { timeout: 4500 }),
   ).toBe(dialog);
-  expect(within(dialog).getByText("The biller declined the payment.")).toBeVisible();
+  expect(
+    within(dialog).getByText("The partner bank or operator declined this request.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(within(dialog).getByText("Agent code 10000001")).toBeVisible();
   expect(within(dialog).queryByRole("button", { name: "View receipt" })).toBeNull();
 }, 8000);
 
@@ -307,7 +378,7 @@ it("redirects old history URLs to Today and opens the invoice for today's report
     const today = within(await main().findByRole("tabpanel", { name: "Today" }));
     expect(router.state.location.pathname + router.state.location.search).toBe("/bbps?tab=today");
     expect(main().getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
-    const row = within(await today.findByRole("row", { name: /Successful/ }));
+    const row = within((await today.findAllByRole("row", { name: /Cedar Power/ }))[0]!);
     expect(row.getByText("Cedar Power")).toBeVisible();
     expect(row.getByText("1200345678")).toBeVisible();
     const filters = new URL(requests.mock.calls[0][0].url).searchParams;
@@ -405,7 +476,7 @@ it("shows a retryable transaction error as one toast and retries the same operat
       http.post(transactionsUrl, ({ request }) => {
         keys.push(request.headers.get("idempotency-key"));
         return keys.length === 1
-          ? HttpResponse.json({ detail: apiMessage }, { status: 500 })
+          ? HttpResponse.json({ detail: apiMessage }, { status: 429 })
           : HttpResponse.json({ ...pending, state: "success" }, { status: 201 });
       }),
       http.get(`${transactionsUrl}/${pending.id}`, () =>
@@ -590,4 +661,155 @@ it("surfaces a polling failure notice in BBPS pending and recovers via Check sta
   fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
   expect(await screen.findByRole("dialog", { name: "Bill payment successful" })).toBe(dialog);
   expect(within(dialog).getByText("BBPS-888")).toBeVisible();
+});
+
+it("offers New payment on Confirm after closing a final result, but not when pending", async () => {
+  let attempt = 0;
+  await open({
+    handlers: [
+      http.post(transactionsUrl, () => {
+        attempt++;
+        return HttpResponse.json(
+          attempt === 1 ? pending : { ...pending, id: "tx-final", state: "success" },
+          { status: 201 },
+        );
+      }),
+    ],
+  });
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Amount (₹)", "125.11");
+  await submit();
+
+  // Pending result: closing dialog leaves View result only (no New payment).
+  const pendingDialog = await screen.findByRole("dialog", { name: "Bill payment pending" });
+  fireEvent.click(within(pendingDialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(main().getByRole("button", { name: "View result" })).toBeVisible();
+  expect(main().queryByRole("button", { name: "New payment" })).toBeNull();
+
+  // Reopen and use New payment only once status becomes final.
+  fireEvent.click(main().getByRole("button", { name: "View result" }));
+  const finalDialog = await screen.findByRole("dialog", { name: "Bill payment pending" });
+  expect(finalDialog).toBeVisible();
+});
+
+it("offers New payment on Confirm after closing a successful result", async () => {
+  await open();
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Amount (₹)", "125.11");
+  await submit();
+
+  const dialog = await resultDialog("Bill payment successful");
+  fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(main().getByRole("button", { name: "View result" })).toBeVisible();
+  fireEvent.click(main().getByRole("button", { name: "New payment" }));
+  expect(await heading("Category")).toBeVisible();
+});
+
+it("shows all required field errors on empty submit, focuses first field, and maps server fieldErrors", async () => {
+  await open({
+    handlers: [
+      http.post(`${apiUrl}/v1/bbps/payments/quote`, () =>
+        HttpResponse.json(
+          {
+            code: "VALIDATION_ERROR",
+            detail: "Check the form fields.",
+            fieldErrors: { amount: "Amount below biller minimum" },
+          },
+          { status: 422 },
+        ),
+      ),
+    ],
+  });
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Account number", "");
+  fireEvent.click(button("Review payment"));
+  await waitFor(() => expect(field("Account number")).toHaveAttribute("aria-invalid", "true"));
+  expect(field("Amount (₹)")).toHaveAttribute("aria-invalid", "true");
+  expect(document.activeElement).toBe(field("Account number"));
+
+  fill("Account number", "1234567890");
+  fill("Amount (₹)", "125");
+  fireEvent.click(button("Review payment"));
+  expect(await screen.findByText("Amount below biller minimum")).toBeVisible();
+  expect(document.activeElement).toBe(field("Amount (₹)"));
+});
+
+it("blocks BBPS payment until agent consent is accepted", async () => {
+  let accepted = false;
+  await open({
+    handlers: [
+      http.get(apiUrl + "/v1/bbps/consent", () =>
+        HttpResponse.json({
+          status: accepted ? "accepted" : "pending",
+          message: "Accept BBPS terms to proceed.",
+          acceptedAt: accepted ? new Date().toISOString() : null,
+        }),
+      ),
+      http.post(apiUrl + "/v1/bbps/consent", () => {
+        accepted = true;
+        return HttpResponse.json({
+          status: "accepted",
+          message: "Accept BBPS terms to proceed.",
+          acceptedAt: new Date().toISOString(),
+        });
+      }),
+    ],
+  });
+  const dialog = await screen.findByRole("dialog", { name: "BBPS terms & consent" });
+  expect(screen.queryByRole("region", { name: "Category" })).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Accept & continue" }));
+  expect(
+    await within(dialog).findByText("Confirm the BBPS terms before continuing."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("checkbox"));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Accept & continue" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "BBPS terms & consent" })).toBeNull(),
+  );
+  expect(await main().findByRole("heading", { name: "Category" })).toBeVisible();
+});
+
+it("raises a complaint from Today and lists it in the Complaints tab", async () => {
+  const txnId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  await open({
+    path: "/bbps?tab=today",
+    handlers: [
+      http.get(apiUrl + "/v1/reports", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: txnId,
+              service: "bbps",
+              state: "success",
+              amount: 49100,
+              createdAt: now,
+              completedAt: now,
+              partnerRef: "BBPS-REF-1",
+              billerName: "Cedar Power",
+              account: "1234567890",
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    ],
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Raise complaint" }));
+  const dialog = await screen.findByRole("dialog", { name: "Raise BBPS complaint" });
+  fireEvent.mouseDown(within(dialog).getByLabelText(/Complaint type/));
+  fireEvent.click(
+    await screen.findByRole("option", { name: /Amount debited but biller has not updated/ }),
+  );
+  fireEvent.change(within(dialog).getByLabelText(/Description/), {
+    target: { value: "Bill not credited after payment" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Submit complaint" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Raise BBPS complaint" })).toBeNull(),
+  );
+  expect(await main().findByText("Bill not credited after payment")).toBeVisible();
+  expect(main().getByText("Open")).toBeVisible();
 });

@@ -7,6 +7,7 @@ import { dummyPasswordHash, verifyPassword } from "@rd/server-kit/password";
 type SetupItem = "password_change" | "pin_setup" | "tpin_setup";
 interface Profile {
   id: string;
+  agentCode: string;
   mobile: string;
   name: string;
   role: string;
@@ -146,6 +147,7 @@ export function createAuthRepository(database: Database, config: Config): AuthRe
       return {
         generation: first.generation ?? 0,
         id: agent.id,
+        agentCode: agent.agentCode.toString(),
         mobile: agent.mobile,
         name: agent.name,
         role: agent.role,

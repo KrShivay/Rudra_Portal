@@ -1,356 +1,453 @@
-import { useRef, useState, type ReactNode } from "react";
-import { MenuItem, TextField } from "@mui/material";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { MenuItem } from "@mui/material";
+import { useNavigate } from "react-router-dom";
 import {
   useCreatePgSessionMutation,
   useLookupPgBinMutation,
   useQuotePgMutation,
+  type CreatePgSessionApiArg,
   type GetPgConfigApiResponse,
-  type LookupPgBinApiResponse,
-  type QuotePgApiArg,
   type QuotePgApiResponse,
 } from "@rd/api-client";
-import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
 import {
-  Alert,
-  Button,
-  KeyValueList,
-  Paper,
-  PaymentAmountField,
-  SearchSelect,
-  ServiceIcon,
-  Stack,
-  StepperForm,
-  SummaryCard,
-  Typography,
-} from "@rd/ui";
+  describeApiError,
+  extractFieldErrors,
+  isUnresolvedMoneyError,
+  useLeaveGuard,
+} from "@rd/platform";
+import { Box, Button, KeyValueList, Panel, Stack, TpinDialog, Typography } from "@rd/ui";
+import { CustomerOtp } from "./CustomerOtp";
+import { amountError, PgField, PgProblem, usePgForm, usePgMessages } from "./PgForm";
 import {
   accountLabel,
   hostedUrl,
+  localPgReturn,
   methodLabel,
   money,
   parsePaise,
   validBin,
+  validMobile,
   type Account,
 } from "./pg";
 
+type PaymentFields =
+  "customerMobile" | "method" | "category" | "amount" | "bin" | "last4" | "expectedFee";
+type SubmitBody<T> = T extends { tpin: string } ? Omit<T, "tpin"> : never;
+type Session = SubmitBody<CreatePgSessionApiArg["body"]>;
+type Intent = Pick<
+  Extract<Session, { mode: "settle_now" }>,
+  "accountId" | "amount" | "category" | "bin" | "last4" | "expectedFee"
+>;
+const formFields = {
+  customerMobile: "customerMobile",
+  method: "method",
+  category: "category",
+  amount: "amount",
+  bin: "bin",
+  last4: "last4",
+  expectedFee: "expectedFee",
+  "intent.category": "category",
+  "intent.amount": "amount",
+  "intent.bin": "bin",
+  "intent.last4": "last4",
+  "intent.expectedFee": "expectedFee",
+} as const;
+
 export function Collect({
   config,
-  accounts,
-  frame,
+  customer,
+  onBack,
 }: {
   config: GetPgConfigApiResponse;
-  accounts: Account[];
-  frame: (form: ReactNode, preview?: { label: string; delta: number }) => ReactNode;
+  customer?: { id: string; account: Account };
+  onBack?: () => void;
 }) {
-  const [step, setStep] = useState(0);
+  const msg = usePgMessages();
+  const form = usePgForm<PaymentFields>();
+  const navigate = useNavigate();
+  const [mobile, setMobile] = useState("");
   const [method, setMethod] = useState<"card" | "net_banking">("card");
   const [bin, setBin] = useState("");
-  const [card, setCard] = useState<LookupPgBinApiResponse>();
+  const [last4, setLast4] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [amount, setAmount] = useState("");
-  const [destination, setDestination] = useState<"wallet" | "bank" | "">("");
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const [tpin, setTpin] = useState("");
   const [quote, setQuote] = useState<QuotePgApiResponse>();
-  const [error, setError] = useState("");
-  const [unknownSubmission, setUnknownSubmission] = useState(false);
-  const [lookup, lookupState] = useLookupPgBinMutation();
-  const [requestQuote, quoting] = useQuotePgMutation();
+  const [otpRef, setOtpRef] = useState<string>();
+  const [tpinOpen, setTpinOpen] = useState(false);
+  const [pinError, setPinError] = useState<string>();
+  const [unresolved, setUnresolved] = useState(false);
+  const [target, setTarget] = useState<{ url: string; external: boolean }>();
+  const attempt = useRef<{ key: string; signature: string }>();
+  const submitting = useRef(false);
+  const [lookup, looking] = useLookupPgBinMutation();
+  const [getQuote, quoting] = useQuotePgMutation();
   const [create, creating] = useCreatePgSessionMutation();
-  const attempt = useRef<{ body: string; key: string }>();
-  const navigate = useNavigate();
-  const account = accounts.find((item) => item.id === accountId);
-  const busy = lookupState.isLoading || quoting.isLoading || creating.isLoading;
+  const busy = looking.isLoading || quoting.isLoading || creating.isLoading;
+  const category = config.categories.find(({ id }) => id === categoryId);
 
-  async function lookupCard() {
-    setError("");
-    if (method !== "card") return true;
-    if (!validBin(bin)) {
-      setError("Enter the first 6–8 digits of the card.");
-      return false;
-    }
-    try {
-      setCard(await lookup({ body: { bin } }).unwrap());
-      return true;
-    } catch (failure) {
-      setError(describeApiError(failure).message);
-      return false;
-    } finally {
-      lookupState.reset();
-    }
-  }
+  const guard = useLeaveGuard(
+    !target &&
+      Boolean(
+        customer ||
+        busy ||
+        mobile ||
+        bin ||
+        last4 ||
+        categoryId ||
+        amount ||
+        method === "net_banking",
+      ),
+    {
+      title: msg.leaveTitle,
+      message: unresolved ? msg.unresolved : msg.leaveMessage,
+      stayLabel: msg.stay,
+      leaveLabel: msg.leave,
+      blockSearch: true,
+    },
+  );
 
-  function quoteInput(value: number): QuotePgApiArg["body"] {
-    return method === "card" ? { method, bin, amount: value } : { method, amount: value };
-  }
+  useEffect(() => {
+    if (!target) return;
+    if (target.external) window.location.assign(target.url);
+    else navigate(target.url, { replace: true });
+  }, [target, navigate]);
 
   async function review() {
     const value = parsePaise(amount);
-    if (value === undefined || value < config.minAmount || value > config.maxAmount) {
-      setError(
-        `Enter an amount between ${money(config.minAmount)} and ${money(config.maxAmount)}.`,
-      );
-      return false;
-    }
-    if (!destination || (destination === "bank" && !account)) {
-      setError("Select a settlement destination.");
-      return false;
-    }
+    if (
+      !form.validate(() => ({
+        customerMobile: customer || validMobile(mobile) ? undefined : msg.mobileInvalid,
+        bin: method !== "card" || validBin(bin) ? undefined : msg.binRequired,
+        last4: method !== "card" || /^\d{4}$/.test(last4) ? undefined : msg.last4Required,
+        category: category ? undefined : msg.categoryRequired,
+        amount: amountError(amount, category ?? config, msg),
+      })) ||
+      !category ||
+      value === undefined
+    )
+      return;
+
+    const base = { amount: value, category: category.id };
     try {
-      setQuote(await requestQuote({ body: quoteInput(value) }).unwrap());
-      setError("");
-      return true;
-    } catch (failure) {
-      setError(describeApiError(failure).message);
-      return false;
+      if (method === "card") await lookup({ body: { bin } }).unwrap();
+      setQuote(
+        await getQuote({
+          body: method === "card" ? { ...base, method, bin, last4 } : { ...base, method },
+        }).unwrap(),
+      );
+    } catch (error) {
+      form.fail(error, formFields);
     } finally {
+      looking.reset();
       quoting.reset();
     }
   }
 
-  async function launch() {
-    if (!quote) return;
-    const body = {
-      ...quoteInput(quote.amount),
-      accountId: destination === "bank" ? accountId : null,
-      expectedFee: quote.fee,
-    };
+  function edit() {
+    setQuote(undefined);
+    setOtpRef(undefined);
+    setPinError(undefined);
+  }
+
+  const base = quote &&
+    category && { amount: quote.amount, category: category.id, expectedFee: quote.fee };
+  const intent: Intent | undefined = base &&
+    customer && { ...base, accountId: customer.account.id, bin, last4 };
+
+  async function submit(tpin: string) {
+    if (!base || submitting.current) return;
+    const body: Session | undefined = customer
+      ? intent && otpRef
+        ? { ...intent, mode: "settle_now", method: "card", customerId: customer.id, otpRef }
+        : undefined
+      : method === "card"
+        ? {
+            ...base,
+            mode: "settle_later",
+            accountId: null,
+            customerMobile: mobile,
+            method,
+            bin,
+            last4,
+          }
+        : { ...base, mode: "settle_later", accountId: null, customerMobile: mobile, method };
+    if (!body) return;
+
     const signature = JSON.stringify(body);
-    if (attempt.current?.body !== signature)
-      attempt.current = { body: signature, key: crypto.randomUUID() };
-    setError("");
-    setTpin("");
+    if (attempt.current?.signature !== signature)
+      attempt.current = { signature, key: crypto.randomUUID() };
+    submitting.current = true;
+    setPinError(undefined);
     try {
       const result = await create({
         body: { ...body, tpin },
         "idempotency-key": attempt.current.key,
       }).unwrap();
-      setBin("");
-      setUnknownSubmission(false);
-      attempt.current = undefined;
-      if (result.redirectUrl) window.location.assign(hostedUrl(result.redirectUrl));
-      else navigate(`/pg/return?id=${result.id}`);
-    } catch (failure) {
-      const code = (failure as { data?: { code?: string } } | undefined)?.data?.code;
-      if (isUnresolvedMoneyError(failure)) {
-        setUnknownSubmission(true);
+      setTpinOpen(false);
+      setUnresolved(false);
+      const returnUrl = `/pg/return?id=${encodeURIComponent(result.id)}`;
+      if (result.redirectUrl) {
+        try {
+          const url = hostedUrl(result.redirectUrl);
+          const local = localPgReturn(url);
+          setTarget({ url: local ?? url, external: !local });
+        } catch {
+          setTarget({ url: returnUrl, external: false });
+        }
+      } else setTarget({ url: returnUrl, external: false });
+    } catch (error) {
+      const fields = extractFieldErrors(error);
+      const code = (error as { data?: { code?: string } }).data?.code;
+      if (fields?.tpin || code === "TPIN_INVALID") {
+        setPinError(fields?.tpin ?? describeApiError(error).message);
+        return;
+      }
+      setTpinOpen(false);
+      if (unresolved || isUnresolvedMoneyError(error) || code === "REQUEST_IN_PROGRESS") {
+        setUnresolved(true);
+        form.setProblem({ message: msg.unresolved, pending: true });
       } else {
-        if (code !== "TPIN_INVALID") setUnknownSubmission(false);
-        setError(describeApiError(failure).message);
+        if (fields && !fields.accountId && !fields.customerId && !fields.otpRef) edit();
+        if (fields?.otpRef || code === "PG_OTP_REQUIRED" || code === "PG_OTP_EXPIRED")
+          setOtpRef(undefined);
+        form.fail(error, formFields);
       }
     } finally {
+      submitting.current = false;
       creating.reset();
     }
   }
 
-  const preview =
-    quote && step === 2 && destination === "wallet"
-      ? { label: "After this settlement", delta: quote.settlementAmount }
-      : undefined;
-  const parsed = parsePaise(amount);
-
-  return frame(
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
-      <StepperForm
-        activeStep={step}
-        completedSteps={
-          step > 0 && (
-            <Stack gap={1}>
-              <SummaryCard
-                title="Payment method"
-                name={
-                  method === "card"
-                    ? card
-                      ? `${card.network} ${card.type} card`
-                      : "Card"
-                    : "Net banking"
-                }
-                avatar={<ServiceIcon name="card" />}
-                onChange={() => {
-                  setError("");
-                  setUnknownSubmission(false);
-                  setStep(0);
-                }}
-                changeDisabled={busy}
-              />
-              {step === 2 && quote && parsed !== undefined && (
-                <SummaryCard
-                  title="Amount and settlement"
-                  name={destination === "bank" && account ? accountLabel(account) : "Agent wallet"}
-                  avatar={<ServiceIcon name="wallet" />}
-                  detail={`Customer pays ${money(quote.amount)}`}
-                  onChange={() => {
-                    setError("");
-                    setUnknownSubmission(false);
-                    setStep(1);
+  return (
+    <Panel title={msg.paymentDetails}>
+      <Stack spacing={2}>
+        {!quote ? (
+          <Stack
+            component="form"
+            noValidate
+            autoComplete="off"
+            ref={form.formRef}
+            spacing={2}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) void review();
+            }}
+          >
+            {customer ? (
+              <Typography>{accountLabel(customer.account)}</Typography>
+            ) : (
+              <Box
+                sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}
+              >
+                <PgField
+                  name="customerMobile"
+                  label={msg.payerMobile}
+                  value={mobile}
+                  disabled={busy}
+                  inputProps={{ inputMode: "tel", maxLength: 10 }}
+                  feedback={form.helperFor("customerMobile")}
+                  onChange={(event) => {
+                    setMobile(event.target.value);
+                    form.clearError("customerMobile");
                   }}
-                  changeDisabled={busy}
                 />
-              )}
-            </Stack>
-          )
-        }
-        onStepChange={(next) => {
-          setError("");
-          setUnknownSubmission(false);
-          setStep(next);
-        }}
-        busy={busy}
-        onSubmit={() => void launch()}
-        submitLabel="Open payment gateway"
-        steps={[
-          {
-            label: "Payment method",
-            validate: lookupCard,
-            content: (
-              <Stack spacing={2}>
-                <TextField
+                <PgField
                   select
-                  label="Method"
+                  name="method"
+                  label={msg.method}
                   value={method}
                   disabled={busy}
+                  feedback={form.helperFor("method")}
                   onChange={(event) => {
                     setMethod(event.target.value === "card" ? "card" : "net_banking");
                     setBin("");
-                    setCard(undefined);
-                    setError("");
+                    setLast4("");
+                    form.clearAll();
                   }}
                 >
-                  <MenuItem value="card">Card</MenuItem>
-                  <MenuItem value="net_banking">Net banking</MenuItem>
-                </TextField>
-                {method === "card" && (
-                  <TextField
-                    label="First 6–8 digits of the card"
-                    value={bin}
-                    disabled={busy}
-                    autoComplete="off"
-                    inputProps={{ inputMode: "numeric", maxLength: 8 }}
-                    onChange={(event) => {
-                      setBin(event.target.value);
-                      setError("");
-                    }}
-                    error={!!error}
-                    helperText={`${error ? `${error} ` : ""}Enter only the first 6–8 digits; the customer enters the full card details on the hosted page.`}
-                  />
-                )}
-              </Stack>
-            ),
-          },
-          {
-            label: "Amount and settlement",
-            validate: review,
-            content: (
-              <Stack spacing={2}>
-                <PaymentAmountField
-                  value={amount}
+                  <MenuItem value="card">{msg.card}</MenuItem>
+                  <MenuItem value="net_banking">{msg.netBanking}</MenuItem>
+                </PgField>
+              </Box>
+            )}
+            {method === "card" && (
+              <Box
+                sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}
+              >
+                <PgField
+                  name="bin"
+                  label={msg.bin}
+                  value={bin}
                   disabled={busy}
-                  autoComplete="off"
-                  inputProps={{ maxLength: 10 }}
-                  helperText={`${money(config.minAmount)} to ${money(config.maxAmount)}`}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-                <TextField
-                  select
-                  label="Settlement destination"
-                  value={destination}
-                  disabled={busy}
-                  onChange={(event) =>
-                    setDestination(event.target.value === "bank" ? "bank" : "wallet")
-                  }
-                >
-                  <MenuItem value="wallet">Agent wallet</MenuItem>
-                  <MenuItem value="bank">Bank account</MenuItem>
-                </TextField>
-                {destination === "bank" && (
-                  <SearchSelect
-                    label="Settlement account"
-                    options={accounts}
-                    value={account ?? null}
-                    getOptionKey={(item) => item.id}
-                    getOptionLabel={accountLabel}
-                    onChange={(item) => {
-                      if (!busy) setAccountId(item?.id ?? null);
-                    }}
-                  />
-                )}
-                {destination === "bank" && !accounts.length && (
-                  <Link to="/pg?tab=accounts">Add and verify a beneficiary</Link>
-                )}
-                {error && <Alert severity="error">{error}</Alert>}
-              </Stack>
-            ),
-          },
-          {
-            label: "Review and confirm",
-            validate: () => {
-              if (/^\d{6}$/.test(tpin)) return true;
-              setError("Enter your six-digit TPIN.");
-              return false;
-            },
-            content: quote && (
-              <Stack spacing={2}>
-                <Typography variant="body2">
-                  After TPIN, the customer completes payment on the hosted page. Return here to
-                  check the result in Today.
-                </Typography>
-                <KeyValueList
-                  rows={[
-                    { label: "Method", value: methodLabel(quote) },
-                    { label: "Customer pays", value: money(quote.amount) },
-                    { label: "Gateway fee", value: money(quote.fee) },
-                    { label: "Net settlement", value: money(quote.settlementAmount) },
-                    ...(destination === "wallet"
-                      ? [{ label: "Wallet credit", value: money(quote.settlementAmount) }]
-                      : []),
-                    {
-                      label: "Destination",
-                      value:
-                        destination === "bank" && account ? accountLabel(account) : "Agent wallet",
-                    },
-                  ]}
-                />
-                <TextField
-                  label="TPIN"
-                  type="password"
-                  value={tpin}
-                  disabled={busy}
-                  autoComplete="new-password"
+                  feedback={form.helperFor("bin")}
                   inputProps={{ inputMode: "numeric", maxLength: 6 }}
-                  onChange={(event) => setTpin(event.target.value)}
+                  onChange={(event) => {
+                    setBin(event.target.value.replace(/\D/g, ""));
+                    form.clearError("bin");
+                  }}
                 />
-                {unknownSubmission && (
-                  <Alert
-                    severity="warning"
-                    action={
-                      <Button component={Link} to="/pg?tab=today" size="small">
-                        Check Today
-                      </Button>
-                    }
+                <PgField
+                  name="last4"
+                  label={msg.last4}
+                  value={last4}
+                  disabled={busy}
+                  feedback={form.helperFor("last4")}
+                  inputProps={{ inputMode: "numeric", maxLength: 4 }}
+                  onChange={(event) => {
+                    setLast4(event.target.value.replace(/\D/g, ""));
+                    form.clearError("last4");
+                  }}
+                />
+              </Box>
+            )}
+            <Box
+              component="fieldset"
+              sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
+              aria-invalid={form.errorFor("category") || undefined}
+              aria-describedby={form.errorFor("category") ? "pg-category-error" : undefined}
+            >
+              <Typography component="legend" variant="subtitle2">
+                {msg.category}
+              </Typography>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
+                  gap: 1,
+                  mt: 1,
+                }}
+              >
+                {config.categories.map((item) => (
+                  <Button
+                    key={item.id}
+                    data-field="category"
+                    aria-pressed={categoryId === item.id}
+                    aria-describedby={form.errorFor("category") ? "pg-category-error" : undefined}
+                    color={form.errorFor("category") ? "error" : "primary"}
+                    variant={categoryId === item.id ? "contained" : "outlined"}
+                    disabled={busy}
+                    onClick={() => {
+                      setCategoryId(item.id);
+                      form.clearError("category");
+                    }}
                   >
-                    The payment status is unknown and no payment ID was returned. Do not pay again —
-                    check Today or Reports before trying again, or retry the same request with a
-                    fresh TPIN.
-                  </Alert>
-                )}
-                {error && (
-                  <Alert
-                    severity="error"
-                    action={
-                      <Button component={Link} to="/pg?tab=today" size="small">
-                        Check Today
-                      </Button>
-                    }
+                    <Stack>
+                      <span>{msg.categories[item.id] ?? item.id}</span>
+                      <Typography component="span" variant="caption">
+                        {money(item.minAmount)} – {money(item.maxAmount)}
+                      </Typography>
+                    </Stack>
+                  </Button>
+                ))}
+              </Box>
+              {form.helperFor("category") && (
+                <Typography id="pg-category-error" color="error" variant="caption">
+                  {form.helperFor("category")}
+                </Typography>
+              )}
+            </Box>
+            <PgField
+              name="amount"
+              label={msg.amount}
+              value={amount}
+              disabled={busy}
+              inputProps={{ inputMode: "decimal" }}
+              feedback={form.helperFor("amount") ?? form.helperFor("expectedFee")}
+              onChange={(event) => {
+                setAmount(event.target.value);
+                form.clearError("amount");
+                form.clearError("expectedFee");
+              }}
+            />
+            {category && (
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                {category.suggestedAmounts.map((value) => (
+                  <Button
+                    key={value}
+                    size="small"
+                    variant="outlined"
+                    disabled={busy}
+                    onClick={() => {
+                      setAmount(String(value / 100));
+                      form.clearError("amount");
+                    }}
                   >
-                    {error}
-                  </Alert>
-                )}
+                    {money(value)}
+                  </Button>
+                ))}
               </Stack>
-            ),
-          },
-        ]}
-      />
-    </Paper>,
-    preview,
+            )}
+            <Stack direction="row" gap={1}>
+              {onBack && (
+                <Button onClick={onBack} disabled={busy}>
+                  {msg.back}
+                </Button>
+              )}
+              <Button type="submit" variant="contained" disabled={busy}>
+                {msg.review}
+              </Button>
+            </Stack>
+          </Stack>
+        ) : (
+          <>
+            <KeyValueList
+              rows={[
+                { label: msg.method, value: methodLabel(quote, msg) },
+                { label: msg.category, value: category && msg.categories[category.id] },
+                { label: msg.amount, value: money(quote.amount) },
+                { label: msg.fee, value: money(quote.fee) },
+                {
+                  label: customer ? msg.net : msg.walletCredit,
+                  value: money(quote.settlementAmount),
+                },
+              ]}
+            />
+            {customer && intent && !otpRef ? (
+              <CustomerOtp
+                customerId={customer.id}
+                body={{ purpose: "payment", intent }}
+                onVerified={(result) => setOtpRef(result.otpRef)}
+                onFailure={(error) => {
+                  const fields = extractFieldErrors(error);
+                  if (!fields || !Object.keys(fields).some((key) => key in formFields))
+                    return false;
+                  edit();
+                  form.fail(error, formFields);
+                  return true;
+                }}
+              />
+            ) : (
+              <Button
+                variant="contained"
+                disabled={busy || !!target}
+                onClick={() => {
+                  setPinError(undefined);
+                  setTpinOpen(true);
+                }}
+              >
+                {unresolved ? msg.retry : msg.checkout}
+              </Button>
+            )}
+            {!unresolved && (
+              <Button disabled={busy || !!target} onClick={edit}>
+                {msg.edit}
+              </Button>
+            )}
+          </>
+        )}
+        {tpinOpen && (
+          <TpinDialog
+            open
+            busy={creating.isLoading}
+            title={msg.tpin}
+            error={pinError}
+            onCancel={() => setTpinOpen(false)}
+            onSubmit={(tpin) => void submit(tpin)}
+          />
+        )}
+        <PgProblem problem={form.problem} onClose={() => form.setProblem(undefined)} />
+        {guard}
+      </Stack>
+    </Panel>
   );
 }

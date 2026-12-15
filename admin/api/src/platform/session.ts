@@ -3,13 +3,38 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 import type { Config } from "./config.js";
 
-export const sessionCookie = "__Host-asid";
-export const sessionCookieOptions = {
-  secure: true,
-  httpOnly: true,
-  sameSite: "strict",
-  path: "/",
-} as const;
+export function sessionCookieName(config: Config) {
+  return config.SESSION_COOKIE_SECURE ? "__Host-asid" : "asid";
+}
+
+export function sessionCookieSettings(config: Config) {
+  return {
+    name: sessionCookieName(config),
+    options: {
+      secure: config.SESSION_COOKIE_SECURE,
+      httpOnly: true,
+      sameSite: "strict",
+      path: "/",
+    } as const,
+  };
+}
+
+export let sessionCookie = "__Host-asid";
+type SessionCookieOptions = {
+  secure: boolean;
+  httpOnly: true;
+  sameSite: "strict";
+  path: "/";
+};
+export let sessionCookieOptions: SessionCookieOptions = sessionCookieSettings({
+  SESSION_COOKIE_SECURE: true,
+} as Config).options;
+
+export function configureSessionCookie(config: Config) {
+  const settings = sessionCookieSettings(config);
+  sessionCookie = settings.name;
+  sessionCookieOptions = settings.options;
+}
 
 const sessionSchema = z.object({
   userId: z.uuid(),

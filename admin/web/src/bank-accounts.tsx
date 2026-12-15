@@ -8,19 +8,37 @@ import {
   TableRow,
   TextField,
 } from "@mui/material";
-import { Alert, Button, PageHeader, Stack, StatusBadge, Typography } from "@rd/ui";
+import {
+  Alert,
+  Box,
+  Button,
+  CopyableId,
+  DataTable,
+  DetailDrawer,
+  FilterBar,
+  KeyValueList,
+  PageHeader,
+  PagePagination,
+  Stack,
+  StatusBadge,
+  StatusFilters,
+  Typography,
+  monoSx,
+  statusLabel,
+} from "@rd/ui";
 import {
   api,
   type GetV1CreditAccountsApiResponse,
   type PatchV1CreditAccountsByIdApiArg,
   type PostV1CreditAccountsApiArg,
 } from "./api/generated-api";
-import { activeFilters, AdminTable, CopyableId, StatusFilters } from "./AdminTable";
 import { readBranchCsv } from "./branch-csv";
 import { DepositFields } from "./deposit-fields";
 import { ActionDialog, field, useSubmission } from "./forms";
-import { messages as m } from "./messages";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
+import { activeFilters } from "./table-helpers";
 
 type Account = GetV1CreditAccountsApiResponse["items"][number];
 type Mode = Account["modes"][number];
@@ -50,14 +68,29 @@ export function BankAccounts() {
     cursor: cursors.at(-1),
   });
   const page = query.currentData;
+  const items = page?.items ?? [];
   const offset = cursors.length * pageSize;
   const [editing, setEditing] = useState<Account | "new">();
+  const [selectedId, setSelectedId] = useState<string>();
+  const [formKey, setFormKey] = useState(0);
   const dispatch = useAdminDispatch();
+
+  const hasActiveFilters = Boolean(search || status);
+  const selectedIndex = selectedId ? items.findIndex((item) => item.id === selectedId) : -1;
+  const selectedAccount =
+    selectedId !== undefined ? items.find((item) => item.id === selectedId) : undefined;
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSearch(field(new FormData(event.currentTarget), "search").trim());
     setCursors([]);
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setStatus("");
+    setCursors([]);
+    setFormKey((key) => key + 1);
   }
 
   async function update(id: string, body: PatchV1CreditAccountsByIdApiArg["body"]) {
@@ -75,32 +108,69 @@ export function BankAccounts() {
         cashBranches: body.cashBranches,
       });
       if (body.bankName !== editing.bankName) setCursors([]);
+      showOutcome({
+        severity: "success",
+        title: "Bank account updated",
+        message: `Updated ${body.bankName}.`,
+      });
     } else {
       await dispatch(
         bankAccountsApi.endpoints.postV1CreditAccounts.initiate({ body }, { track: false }),
       ).unwrap();
       setCursors([]);
+      showOutcome({
+        severity: "success",
+        title: "Bank account added",
+        message: `Added ${body.bankName}.`,
+      });
     }
     setEditing(undefined);
   }
 
   return (
     <Stack spacing={2}>
-      <PageHeader title={m.bankAccounts} />
-      <AdminTable
+      <PageHeader
+        title={m.bankAccounts}
+        actions={
+          <Button variant="contained" onClick={() => setEditing("new")}>
+            {m.addBankAccount}
+          </Button>
+        }
+      />
+      <DataTable
         title={m.bankAccounts}
         columns={[m.bankName, m.ifsc, m.accountRef, m.paymentModes, m.status, m.actions]}
-        query={query}
+        showCompactToggle
         loading={query.isFetching && !page}
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel={m.retry}
         empty={page?.items.length === 0 ? m.noBankAccounts : undefined}
+        emptyDescription="Try another bank name, IFSC, reference or status."
+        emptyAction={
+          hasActiveFilters ? (
+            <Button size="small" variant="outlined" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : (
+            <Button size="small" variant="outlined" onClick={() => setEditing("new")}>
+              {m.addBankAccount}
+            </Button>
+          )
+        }
         toolbar={
-          <>
+          <FilterBar
+            key={formKey}
+            label="Filter bank accounts"
+            hasActiveFilters={hasActiveFilters}
+            onClear={clearFilters}
+          >
             <Stack
               component="form"
               onSubmit={submitSearch}
-              direction="row"
-              flexWrap="wrap"
-              alignItems="center"
+              direction={{ xs: "column", sm: "row" }}
+              flexWrap={{ xs: "wrap", sm: "nowrap" }}
+              alignItems={{ sm: "center" }}
               gap={1}
             >
               <TextField
@@ -109,11 +179,12 @@ export function BankAccounts() {
                 type="search"
                 size="small"
                 label={m.bankAccountSearch}
+                defaultValue={search}
                 autoComplete="off"
                 inputProps={{ maxLength: 160 }}
-                sx={{ width: "min(100%, 320px)" }}
+                sx={{ minWidth: { sm: 260 }, width: { xs: "100%", sm: 280 } }}
               />
-              <Button type="submit" variant="outlined">
+              <Button type="submit" size="small" variant="outlined">
                 {m.search}
               </Button>
             </Stack>
@@ -125,72 +196,111 @@ export function BankAccounts() {
                 setCursors([]);
               }}
             />
-          </>
-        }
-        actions={
-          <Button variant="contained" onClick={() => setEditing("new")}>
-            {m.addBankAccount}
-          </Button>
+          </FilterBar>
         }
         pagination={
           (!!page?.items.length || cursors.length > 0) && (
-            <Stack
-              direction="row"
-              flexWrap="wrap"
-              alignItems="center"
-              justifyContent="flex-end"
-              gap={1}
-              sx={{ px: 2, py: 0.5, borderTop: 1, borderColor: "divider" }}
-            >
-              <TextField
-                id="bank-accounts-page-size"
-                select
-                size="small"
-                label={m.rowsPerPage}
-                SelectProps={{ native: true }}
-                value={pageSize}
-                onChange={(event) => {
-                  setPageSize(Number(event.target.value));
-                  setCursors([]);
-                }}
-              >
-                {[10, 20, 50].map((size) => (
-                  <option key={size} value={size}>
-                    {size}
-                  </option>
-                ))}
-              </TextField>
-              <Typography variant="body2" color="text.secondary" aria-live="polite">
-                {page?.items.length ? `${offset + 1}–${offset + page.items.length}` : undefined}
-              </Typography>
-              <Button
-                disabled={!cursors.length || query.isFetching}
-                onClick={() => setCursors(cursors.slice(0, -1))}
-              >
-                {m.previous}
-              </Button>
-              <Button
-                disabled={!page?.nextCursor || query.isFetching}
-                onClick={() => {
-                  if (page?.nextCursor) setCursors([...cursors, page.nextCursor]);
-                }}
-              >
-                {m.next}
-              </Button>
-            </Stack>
+            <PagePagination
+              page={cursors.length + 1}
+              hasMore={!query.isFetching && !!page?.nextCursor}
+              range={page?.items.length ? `${offset + 1}–${offset + page.items.length}` : ""}
+              rowsPerPage={pageSize}
+              onRowsPerPageChange={(size) => {
+                setPageSize(size);
+                setCursors([]);
+              }}
+              onPageChange={(next) => {
+                if (next <= cursors.length) setCursors(cursors.slice(0, -1));
+                else if (page?.nextCursor) setCursors([...cursors, page.nextCursor]);
+              }}
+            />
           )
         }
       >
-        {page?.items.map((account) => (
+        {items.map((account) => (
           <AccountRow
             key={account.id}
             account={account}
+            selected={account.id === selectedId}
+            open={() => setSelectedId(account.id)}
             edit={() => setEditing(account)}
             update={update}
             refreshing={query.isFetching}
           />
         ))}
-      </AdminTable>
+      </DataTable>
+      <DetailDrawer
+        open={Boolean(selectedAccount)}
+        onClose={() => setSelectedId(undefined)}
+        title={
+          selectedAccount
+            ? `${selectedAccount.bankName} · ••••${selectedAccount.accountLast4}`
+            : m.bankAccounts
+        }
+        status={
+          selectedAccount && (
+            <StatusBadge
+              status={selectedAccount.active ? "success" : "neutral"}
+              label={statusLabel(selectedAccount.active ? "active" : "inactive")}
+            />
+          )
+        }
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < items.length - 1}
+        onPrev={selectedIndex > 0 ? () => setSelectedId(items[selectedIndex - 1].id) : undefined}
+        onNext={
+          selectedIndex >= 0 && selectedIndex < items.length - 1
+            ? () => setSelectedId(items[selectedIndex + 1].id)
+            : undefined
+        }
+        footer={
+          selectedAccount && (
+            <Stack direction="row" justifyContent="flex-end" gap={1}>
+              <Button variant="outlined" onClick={() => setEditing(selectedAccount)}>
+                {m.edit}
+              </Button>
+            </Stack>
+          )
+        }
+      >
+        {selectedAccount && (
+          <KeyValueList
+            layout="grid"
+            columns={1}
+            rows={[
+              {
+                label: m.ifsc,
+                value: (
+                  <Box component="code" sx={monoSx}>
+                    {selectedAccount.ifsc}
+                  </Box>
+                ),
+                copyText: selectedAccount.ifsc,
+              },
+              {
+                label: m.accountRef,
+                value: (
+                  <Box component="code" sx={monoSx}>
+                    {selectedAccount.accountRef}
+                  </Box>
+                ),
+                copyText: selectedAccount.accountRef,
+              },
+              {
+                label: m.paymentModes,
+                value: modes
+                  .filter((mode) => selectedAccount.modes.includes(mode))
+                  .map((mode) => m.modes[mode])
+                  .join(" · "),
+              },
+              {
+                label: "Cash branches",
+                value: selectedAccount.cashBranches?.length ?? 0,
+              },
+            ]}
+          />
+        )}
+      </DetailDrawer>
       {editing && (
         <AccountEditor
           account={editing === "new" ? undefined : editing}
@@ -204,18 +314,31 @@ export function BankAccounts() {
 
 function AccountRow({
   account,
+  selected,
+  open,
   edit,
   update,
   refreshing,
 }: {
   account: Account;
+  selected: boolean;
+  open: () => void;
   edit: () => void;
   update: (id: string, body: { active: boolean }) => Promise<void>;
   refreshing: boolean;
 }) {
   const submission = useSubmission();
   return (
-    <TableRow hover>
+    <TableRow
+      hover
+      selected={selected}
+      onClick={(event) => {
+        if (!(event.target instanceof Element && event.target.closest("button, input, label"))) {
+          open();
+        }
+      }}
+      sx={{ cursor: "pointer" }}
+    >
       <TableCell component="th" scope="row" sx={{ minWidth: 150 }}>
         <Typography fontWeight={600}>
           {account.bankName} · ••••{account.accountLast4}
@@ -236,7 +359,7 @@ function AccountRow({
       <TableCell>
         <StatusBadge
           status={account.active ? "success" : "neutral"}
-          label={account.active ? m.active : m.inactive}
+          label={statusLabel(account.active ? "active" : "inactive")}
         />
       </TableCell>
       <TableCell>

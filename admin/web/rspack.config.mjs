@@ -19,8 +19,7 @@ export default (_, argv) => {
     { test: /\.woff2$/, type: "asset/resource" },
   );
   if (argv.mode === "production") {
-    // Keep async vendors in two balanced chunks well under maxAssetSize (525 KB) instead of
-    // letting maxSize (which counts untree-shaken source) shatter the bundle into 12 chunks.
+    // Keep common async vendors below maxAssetSize and load Zod with the onboarding editor.
     config.optimization = {
       ...config.optimization,
       splitChunks: {
@@ -34,6 +33,13 @@ export default (_, argv) => {
             chunks: "async",
             enforce: true,
             priority: 20,
+          },
+          onboardingValidation: {
+            test: /[\\/]node_modules[\\/]zod[\\/]/,
+            name: "onboarding-validation",
+            chunks: "async",
+            enforce: true,
+            priority: 30,
           },
           vendors: {
             test: /[\\/]node_modules[\\/]/,

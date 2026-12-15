@@ -1,12 +1,12 @@
 # API reference
 
-The project has three HTTP APIs. Each one has an OpenAPI 3 contract in `contracts/`. Those files are the source of truth. The tables below are a map of the routes, copied from the contracts on 27 November 2026. Open the JSON file in an OpenAPI viewer (for example Swagger Editor or the Redocly VS Code extension) for request and response schemas.
+The project has three HTTP APIs. Each one has an OpenAPI 3 contract in `contracts/`. Those files are the source of truth. The tables below are a map of the routes, copied from the contracts on 7 December 2026. Open the JSON file in an OpenAPI viewer (for example Swagger Editor or the Redocly VS Code extension) for request and response schemas.
 
 | API             | Who calls it                                                                                              | Contract                                                                                         | Code                                    | Local port (dev) |
 | --------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------- | ---------------- |
-| Agent BFF       | Agent portal (browser) and the Android onboarding SDK                                                     | [contracts/bff-api/openapi.json](../contracts/bff-api/openapi.json) (177 operations)             | `bff/src`                               | 3001             |
-| Back-office API | Back-office web and KYC web                                                                               | [contracts/admin-api/openapi.json](../contracts/admin-api/openapi.json) (68 operations)          | `admin/api/src`                         | 3301             |
-| Core API        | The BFF and the back-office API call it. Java Core implements it; the Core simulator stands in until then | [contracts/core-api/openapi.json](../contracts/core-api/openapi.json) (126 operations, draft.25) | `bff/src/core` (contract and simulator) | 3201 (simulator) |
+| Agent BFF       | Agent portal (browser) and the Android onboarding SDK                                                     | [contracts/bff-api/openapi.json](../contracts/bff-api/openapi.json) (182 operations)             | `bff/src`                               | 3001             |
+| Back-office API | Back-office web and KYC web                                                                               | [contracts/admin-api/openapi.json](../contracts/admin-api/openapi.json) (75 operations)          | `admin/api/src`                         | 3301             |
+| Core API        | The BFF and the back-office API call it. Java Core implements it; the Core simulator stands in until then | [contracts/core-api/openapi.json](../contracts/core-api/openapi.json) (128 operations, draft.30) | `bff/src/core` (contract and simulator) | 3201 (simulator) |
 
 ## Keeping contracts in sync
 
@@ -26,7 +26,7 @@ These apply to the BFF and the back-office API.
 - **Sessions are cookies.** The BFF uses the host-only cookie `__Host-sid`, the back-office API `__Host-asid`. Both are `Secure` and `HttpOnly`. The BFF cookie is `SameSite=Lax`; the back-office cookie is `SameSite=Strict`. Browsers must send requests with credentials over HTTPS. Plain HTTP works only in local development.
 - **CSRF protection.** Every write (`POST`, `PUT`, `PATCH`, `DELETE`) needs the exact allowed `Origin` and a fixed header: `X-Requested-With: portal` for the BFF and `X-Requested-With: admin` for the back-office API. Missing or wrong values return `403 ORIGIN_FORBIDDEN` or `403 CSRF_INVALID`. Exceptions: the BFF's `/v1/onboarding/*` routes (bearer token, no cookie) and the back-office `POST /v1/bootstrap` (one-time token).
 - **CORS** allows only the configured exact origins (`PORTAL_ORIGIN` for the BFF; `ADMIN_WEB_ORIGIN` and `KYC_WEB_ORIGIN` for the back-office API).
-- **Errors** use `application/problem+json`. The body has a machine-readable `code` and a request ID. Validation errors (422 `VALIDATION_ERROR`) can list `invalidFields`. Every response carries `X-Request-ID`; use it to find the request in the logs (see "Trace one request" in the [BFF README](../bff/README.md#trace-one-request)).
+- **Errors** use `application/problem+json`. The body has a machine-readable `code`, a user-facing `detail`, and a `requestId`. Validation errors (`422 VALIDATION_ERROR`) return `fieldErrors` (field path to message) on the BFF or `invalidFields` (field names) on the back-office API. On the BFF, `Accept-Language` selects the language for `detail` and `fieldErrors` from its EN/HI message catalogue (`en` or `hi`; the first matching English or Hindi tag wins, defaulting to `en`), and `application/problem+json` responses include `Content-Language` and `Vary: Accept-Language`. Every response carries `X-Request-ID`; use it to find the request in the logs (see "Trace one request" in the [BFF README](../bff/README.md#trace-one-request)).
 - **Rate limits** return 429 with `Retry-After`. When the server is overloaded it sheds load with 503 and `Retry-After`.
 - **Responses are `no-store`.** Nothing with personal data is cached by the browser.
 - **Health.** `GET /healthz` checks that the process is alive. `GET /readyz` checks Postgres and Redis. `/metrics` (Prometheus) is for the reverse proxy and monitoring only.
@@ -51,7 +51,7 @@ Password and PIN recovery use `/v1/recovery/password` and `/v1/recovery/pin` (OT
 
 ### Onboarding (Android SDK)
 
-`/v1/onboarding/*` is for applicants who are not agents yet. It does not use the cookie. The SDK verifies the mobile number by OTP and then sends `Authorization: Bearer <token>`. The token comes from `POST /v1/onboarding/sessions/{id}/otp/verify` and expires after 15 minutes without use. The step order is in the [approved onboarding flow](p8-onboarding-flow.md).
+`/v1/onboarding/*` uses applicant bearer tokens. `GET /v1/onboarding/config` returns the current published onboarding config, or the version pinned to the applicant's application when called with an application bearer token. For entry, `POST /v1/onboarding/sessions` takes mobile, PAN and locale (`en` or `hi`) and sends an SMS code; `POST /v1/onboarding/sessions/{id}/otp/verify` resolves the applicant state (`new`, `draft`, `submitted`, `rejected`, or `registered`) and returns an entry or application token. `POST /v1/onboarding/resume-sessions` supports identifier-only resume (mobile or PAN), and `GET /v1/onboarding/sessions/{id}/otp/delivery` reports SMS delivery status for the OTP screen. A new applicant uses the entry token to choose an account type and create an application, which pins the current config version; section writes and bank checks validate against that pinned config. Application tokens expire after 15 minutes without use. See the [onboarding applicant API](../bff/README.md#onboarding-applicant-api-v1onboarding-p8-a2-and-a5).
 
 ### Routes
 
@@ -81,11 +81,12 @@ Password and PIN recovery use `/v1/recovery/password` and `/v1/recovery/pin` (OT
 
 #### bbps
 
-| Method | Path                   | Purpose              |
-| ------ | ---------------------- | -------------------- |
-| GET    | `/v1/bbps/categories`  | List bbps categories |
-| GET    | `/v1/bbps/billers`     | List bbps billers    |
-| POST   | `/v1/bbps/bills/fetch` | Fetch bbps bill      |
+| Method | Path                      | Purpose              |
+| ------ | ------------------------- | -------------------- |
+| GET    | `/v1/bbps/categories`     | List bbps categories |
+| GET    | `/v1/bbps/billers`        | List bbps billers    |
+| POST   | `/v1/bbps/payments/quote` | Quote bbps payment   |
+| POST   | `/v1/bbps/bills/fetch`    | Fetch bbps bill      |
 
 #### captcha
 
@@ -241,11 +242,15 @@ Password and PIN recovery use `/v1/recovery/password` and `/v1/recovery/pin` (OT
 
 | Method | Path                                                 | Purpose                                                  |
 | ------ | ---------------------------------------------------- | -------------------------------------------------------- |
+| GET    | `/v1/onboarding/config`                              | Get onboarding config (public, or pinned with token)     |
 | POST   | `/v1/onboarding/sessions`                            | Start onboarding session                                 |
 | POST   | `/v1/onboarding/rekyc-sessions`                      | Start rekyc session                                      |
+| POST   | `/v1/onboarding/resume-sessions`                     | Start resume session                                     |
+| GET    | `/v1/onboarding/sessions/{id}/otp/delivery`          | Get onboarding otp delivery                              |
 | POST   | `/v1/onboarding/sessions/{id}/otp/resend`            | Resend onboarding otp                                    |
 | POST   | `/v1/onboarding/sessions/{id}/otp/verify`            | Verify onboarding otp                                    |
 | POST   | `/v1/onboarding/logout`                              | Logout onboarding applicant (applicant bearer token)     |
+| POST   | `/v1/onboarding/application`                         | Create an application after account type selection       |
 | GET    | `/v1/onboarding/application`                         | Get onboarding application (applicant bearer token)      |
 | GET    | `/v1/onboarding/application/status`                  | Get onboarding status (applicant bearer token)           |
 | PUT    | `/v1/onboarding/application/sections/{section}`      | Save onboarding section (applicant bearer token)         |
@@ -418,14 +423,14 @@ One report covers every service: `service` is one of `recharge`, `bbps`, `bc`, `
 
 Staff sign in with email and password (`POST /v1/login`). After five wrong passwords the account is locked for one hour. New and reset accounts get a temporary password that must be changed at first sign-in (`403 PASSWORD_CHANGE_REQUIRED` until then).
 
-| Role          | Can do                                                                                                                                                                                                                                 |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin`       | Manage staff users (`/v1/users`), credit accounts (`/v1/credit/accounts`) and downloads                                                                                                                                                |
-| `manager`     | Create and activate agents, set entitlements and proofs, reset PIN, TPIN and password, clear money cooldowns, read agent KYC records, banners and notices, credit request reviews, incidents, IIBF reviews, support tickets, downloads |
-| `officer`     | Look up agents and support tickets, set identity proofs, read agent KYC records, IIBF reviews, read credit requests and slips                                                                                                          |
-| `support`     | Look up agents, reset PIN, TPIN or password, clear a money cooldown, answer support tickets, incidents, read credit requests and slips                                                                                                 |
-| `kyc_officer` | KYC web: own review queue and counts, review decisions                                                                                                                                                                                 |
-| `kyc_manager` | KYC web: reassign reviews, officers list, dashboard, report export                                                                                                                                                                     |
+| Role          | Can do                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `admin`       | Manage staff users (`/v1/users`), credit accounts (`/v1/credit/accounts`), onboarding config (`/v1/onboarding-config`) and downloads                                                                                                                                |
+| `manager`     | Create and activate agents, set entitlements and proofs, reset PIN, TPIN and password, clear money cooldowns, read agent KYC records, read/diff onboarding config, banners and notices, credit request reviews, incidents, IIBF reviews, support tickets, downloads |
+| `officer`     | Look up agents and support tickets, set identity proofs, read agent KYC records, IIBF reviews, read credit requests and slips                                                                                                                                       |
+| `support`     | Look up agents, reset PIN, TPIN or password, clear a money cooldown, answer support tickets, incidents, read credit requests and slips                                                                                                                              |
+| `kyc_officer` | KYC web: own review queue and counts, review decisions                                                                                                                                                                                                              |
+| `kyc_manager` | KYC web: reassign reviews, officers list, dashboard, report export, read/diff onboarding config                                                                                                                                                                     |
 
 Some KYC routes also need a per-user grant, set by an admin: `kyc_document_verification` (change a document type; KYC roles only), `kyc_crm_agent` (`POST /v1/kyc/crm/agents`) and `kyc_profile_edit` (profile lookup, documents and edit). The last two are checked by grant alone, whatever the role.
 
@@ -559,6 +564,18 @@ Roles are exact: `admin` does not get the other roles' routes automatically. `PO
 | DELETE | `/v1/notices/{id}` |
 | PATCH  | `/v1/notices/{id}` |
 
+#### onboarding-config
+
+| Method | Path                                  |
+| ------ | ------------------------------------- |
+| GET    | `/v1/onboarding-config`               |
+| POST   | `/v1/onboarding-config`               |
+| GET    | `/v1/onboarding-config/diff`          |
+| GET    | `/v1/onboarding-config/{id}`          |
+| PATCH  | `/v1/onboarding-config/{id}`          |
+| POST   | `/v1/onboarding-config/{id}/publish`  |
+| POST   | `/v1/onboarding-config/{id}/rollback` |
+
 #### password
 
 | Method | Path                  |
@@ -597,13 +614,20 @@ The simulator (`pnpm --filter @rd/bff simulator:dev`) uses its own `coresim` dat
 | GET    | `/v1/aeps/agents/{agentId}/authentication` | Get the agent's daily AePS biometric authentication status |
 | POST   | `/v1/aeps/agents/{agentId}/authenticate`   | Authenticate the agent for AePS until midnight IST         |
 
+#### agents
+
+| Method | Path                | Purpose                                     |
+| ------ | ------------------- | ------------------------------------------- |
+| POST   | `/v1/agents/lookup` | Look up a registered agent by mobile or PAN |
+
 #### bbps
 
-| Method | Path                   | Purpose                                   |
-| ------ | ---------------------- | ----------------------------------------- |
-| GET    | `/v1/bbps/categories`  | List BBPS categories                      |
-| GET    | `/v1/bbps/billers`     | Find BBPS billers by category, name or ID |
-| POST   | `/v1/bbps/bills/fetch` | Fetch the current bill and payment bounds |
+| Method | Path                      | Purpose                                                |
+| ------ | ------------------------- | ------------------------------------------------------ |
+| GET    | `/v1/bbps/categories`     | List BBPS categories                                   |
+| GET    | `/v1/bbps/billers`        | Find BBPS billers by category, name or ID              |
+| POST   | `/v1/bbps/payments/quote` | Quote the BBPS fee, total debit and payer requirements |
+| POST   | `/v1/bbps/bills/fetch`    | Fetch the current bill and payment bounds              |
 
 #### cms
 

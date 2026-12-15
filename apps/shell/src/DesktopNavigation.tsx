@@ -39,6 +39,7 @@ export function DesktopNavigation({
   const settlement = services.find(
     ({ code, availability }) => code === "settlement" && availability !== "not_enabled",
   );
+  const servicesCurrent = Boolean(currentPath && currentPath !== settlement?.path);
   const close = () => setAnchor(null);
 
   useEffect(() => setAnchor(null), [key]);
@@ -124,6 +125,7 @@ export function DesktopNavigation({
       <Button
         data-home-services-trigger={isHome || undefined}
         aria-haspopup="menu"
+        aria-current={servicesCurrent ? "page" : undefined}
         aria-expanded={Boolean(anchor)}
         aria-controls={anchor ? menuId : undefined}
         endIcon={<ExpandMoreOutlined fontSize="small" />}
@@ -134,7 +136,7 @@ export function DesktopNavigation({
             openServices(event.currentTarget);
           }
         }}
-        sx={{ ...navItem, ...(currentPath && currentPath !== settlement?.path && highlighted) }}
+        sx={navItem}
       >
         Services
       </Button>

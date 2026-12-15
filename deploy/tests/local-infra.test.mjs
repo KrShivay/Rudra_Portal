@@ -74,7 +74,7 @@ test("local ops scrapes loopback processes and forwards the optional endpoint to
     assert.match(prometheus, new RegExp(String.raw`host\.docker\.internal:${port}"`));
   const compose = read("ops/compose.yml");
   const ports = [...compose.matchAll(/- "([^"]+:[0-9]+:[0-9]+)"/g)].map(([, port]) => port);
-  assert.equal(ports.length, 4);
+  assert.equal(ports.length, 5);
   for (const port of ports) assert.match(port, /^127\.0\.0\.1:/);
   const wrapper = read("local/launchd/run.sh");
   const tracingOverrides = wrapper
@@ -86,4 +86,61 @@ test("local ops scrapes loopback processes and forwards the optional endpoint to
   const activation = read("local/activate.sh");
   assert.match(activation, /mv -f "\$work\/new-otel.env" "\$runtime\/local\/otel.env"/);
   assert.match(activation, /restore_env otel "\$runtime\/local"/);
+});
+
+test("Loki, Alloy redaction, Grafana log/trace links, and opt-in Sentry are wired", () => {
+  const read = (path) => readFileSync(resolve("deploy", path), "utf8");
+  const compose = read("ops/compose.yml");
+  assert.match(compose, /image:\s*grafana\/loki:\d+\.\d+\.\d+/);
+  assert.match(compose, /image:\s*grafana\/alloy:v\d+\.\d+\.\d+/);
+  assert.doesNotMatch(compose, /sentry/i);
+  assert.match(compose, /OPS_LOG_DIR/);
+
+  const loki = read("ops/loki.yml");
+  assert.match(loki, /retention_period:\s*168h/);
+  assert.match(loki, /retention_enabled:\s*true/);
+  assert.match(loki, /allow_structured_metadata:\s*true/);
+
+  const alloy = read("ops/alloy.alloy");
+  assert.match(alloy, /authorization\|cookie\|token\|password\|tpin\|otp\|aadhaar\|pidData/);
+  const redaction = alloy.match(/stage\.replace\s*\{\s*expression\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1];
+  assert.ok(redaction, "Alloy redaction expression");
+  const redact = new RegExp(JSON.parse(`"${redaction}"`).replace(/^\(\?i\)/, ""), "gi");
+  const scrubbed = (key, value) =>
+    `{"${key}":${JSON.stringify(value)}}`.replace(redact, (match, group) =>
+      match.replace(group, '"[REDACTED]"'),
+    );
+  for (const key of [
+    "authorization",
+    "accessToken",
+    "tpin",
+    "pin",
+    "newPin",
+    "otp",
+    "aadhaar",
+    "pan",
+    "panNumber",
+    "pidData",
+    "password",
+  ])
+    assert.equal(scrubbed(key, "secret-1"), `{"${key}":"[REDACTED]"}`, key);
+  for (const key of ["spanId", "company", "mapping", "pincode", "shipping", "reason"])
+    assert.equal(scrubbed(key, "keep"), `{"${key}":"keep"}`, key);
+  const labelsBlock = alloy.match(/stage\.labels\s*\{[\s\S]*?\n\s*\}/)?.[0] ?? "";
+  for (const highCard of ["reqId", "requestId", "traceId", "code", "reason", "agentId", "route"]) {
+    assert.doesNotMatch(labelsBlock, new RegExp(`\\b${highCard}\\b`));
+  }
+  assert.match(alloy, /stage\.structured_metadata/);
+
+  const sources = read("ops/grafana/provisioning/datasources/sources.yml");
+  assert.match(sources, /uid:\s*rudra-loki/);
+  assert.match(sources, /datasourceUid:\s*rudra-jaeger/);
+  assert.match(sources, /tracesToLogsV2:/);
+  assert.match(sources, /datasourceUid:\s*rudra-loki/);
+
+  const logsDash = JSON.parse(read("ops/grafana/dashboards/logs.json"));
+  assert.equal(logsDash.uid, "rudra-logs");
+  assert.ok(logsDash.templating.list.some((v) => v.name === "request_id"));
+
+  execFileSync("bash", ["-n", resolve("deploy/ops/sentry/setup.sh")]);
 });

@@ -5,6 +5,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { simulatorControlPaths } from "../src/core/contract/simulator-control.js";
 import { statementPageSchema, walletSchema } from "../src/core/contract/schemas.js";
 import {
+  dynamicQrSchema,
   upiCollectionPageSchema,
   upiCollectionSchema,
   upiLimitsSchema,
@@ -82,6 +83,41 @@ describe.skipIf(!dockerAvailable)("simulator UPI QR cash withdrawal", () => {
     upiCollectionSchema.parse((await app.inject(`${base(agentId)}/collections/${id}`)).json());
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+
+  it("creates a mobile-free merchant QR, settles once, and lists successful payments", async () => {
+    const agentId = await agentWithWallet();
+    const path = `${base(agentId)}/dynamic-qr`;
+    const clientRef = randomUUID();
+    const headers = { "idempotency-key": clientRef };
+    const payload = { clientRef, amount: 100_000, payable: 100_500 };
+    const submit = () => app.inject({ method: "POST", url: path, headers, payload });
+    const fresh = await submit();
+    expect(fresh.statusCode, fresh.body).toBe(201);
+    const qr = dynamicQrSchema.parse(fresh.json());
+    expect(qr).toMatchObject({ status: "pending", fee: 500, payable: 100_500 });
+    expect(fresh.json()).not.toHaveProperty("customerMobile");
+    const replay = await submit();
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().id).toBe(qr.id);
+    expect(await sim(simulatorControlPaths.upiPay, { agentId, id: qr.id })).toBe(204);
+    expect((await app.inject(`${path}/${qr.id}`)).json()).toMatchObject({
+      status: "success",
+      walletCredit: 100_000,
+    });
+    expect(await balance(agentId)).toBe(1_100_000);
+    const report = await app.inject(`${path}?from=${today()}&to=${today()}`);
+    expect(report.json().items).toHaveLength(1);
+    expect((await app.inject(`${base(randomUUID())}/dynamic-qr/${qr.id}`)).statusCode).toBe(404);
+    const nextRef = randomUUID();
+    const retry = await app.inject({
+      method: "POST",
+      url: path,
+      headers: { "idempotency-key": nextRef },
+      payload: { ...payload, clientRef: nextRef },
+    });
+    expect(retry.statusCode).toBe(201);
+    expect(retry.json().id).not.toBe(qr.id);
+  });
 
   it("reports the limits and quotes the fee, commission and wallet credit", async () => {
     const agentId = await agentWithWallet();
@@ -298,6 +334,7 @@ describe.skipIf(!dockerAvailable)("simulator UPI QR cash withdrawal", () => {
     });
     expect([mismatch.statusCode, code(mismatch)]).toEqual([422, "VALIDATION_ERROR"]);
     // Ten QRs of Rs 5,000 (Rs 5,025 each with the fee) use up most of the Rs 50,000 day.
+    const created: string[] = [];
     for (let index = 0; index < 9; index++) {
       const response = await create(agentId, {
         amount: 500_000,
@@ -305,6 +342,7 @@ describe.skipIf(!dockerAvailable)("simulator UPI QR cash withdrawal", () => {
         customerMobile: `98765000${String(10 + index).padStart(2, "0")}`,
       });
       expect(response.statusCode).toBe(201);
+      created.push(upiCollectionSchema.parse(response.json()).id);
     }
     const used = upiLimitsSchema.parse((await app.inject(`${base(agentId)}/limits`)).json());
     expect(used.dailyUsed).toBe(9 * 502_500);
@@ -315,12 +353,9 @@ describe.skipIf(!dockerAvailable)("simulator UPI QR cash withdrawal", () => {
     });
     expect([over.statusCode, code(over)]).toEqual([409, "UPI_LIMIT_EXCEEDED"]);
     // A cancelled QR frees its share of the day.
-    const page = upiCollectionPageSchema.parse(
-      (await app.inject(`${base(agentId)}/collections?from=${today()}&to=${today()}`)).json(),
-    );
     const cancel = await app.inject({
       method: "POST",
-      url: `${base(agentId)}/collections/${page.items[0]!.id}/cancel`,
+      url: `${base(agentId)}/collections/${created.at(-1)!}/cancel`,
     });
     expect(cancel.statusCode).toBe(200);
     expect(
@@ -329,14 +364,17 @@ describe.skipIf(!dockerAvailable)("simulator UPI QR cash withdrawal", () => {
     ).toBe(201);
   });
 
-  it("lists collections newest first with status filter, cursor and IST dates", async () => {
+  it("lists successful collections newest first with cursor and IST dates", async () => {
     const agentId = await agentWithWallet();
     const ids: string[] = [];
-    for (const mobile of ["9876500001", "9876500002", "9876500003"])
+    for (const mobile of ["9876500001", "9876500002", "9876500003", "9876500004", "9876500005"])
       ids.push(
         upiCollectionSchema.parse((await create(agentId, { customerMobile: mobile })).json()).id,
       );
-    await app.inject({ method: "POST", url: `${base(agentId)}/collections/${ids[0]}/cancel` });
+    for (const id of ids.slice(0, 3))
+      expect(await sim(simulatorControlPaths.upiPay, { agentId, id })).toBe(204);
+    // History is success-only: a cancelled and a still-pending QR stay out.
+    await app.inject({ method: "POST", url: `${base(agentId)}/collections/${ids[3]}/cancel` });
     const query = `from=${today()}&to=${today()}`;
     const first = upiCollectionPageSchema.parse(
       (await app.inject(`${base(agentId)}/collections?${query}&limit=2`)).json(),
@@ -350,10 +388,6 @@ describe.skipIf(!dockerAvailable)("simulator UPI QR cash withdrawal", () => {
     );
     expect(second.items.map(({ id }) => id)).toEqual([ids[0]]);
     expect(second.nextCursor).toBeNull();
-    const cancelled = upiCollectionPageSchema.parse(
-      (await app.inject(`${base(agentId)}/collections?${query}&status=cancelled`)).json(),
-    );
-    expect(cancelled.items.map(({ id }) => id)).toEqual([ids[0]]);
     const bad = await app.inject(`${base(agentId)}/collections?${query}&cursor=nope`);
     expect([bad.statusCode, code(bad)]).toEqual([422, "VALIDATION_ERROR"]);
     const window = await app.inject(`${base(agentId)}/collections?from=2026-01-01&to=2026-03-01`);

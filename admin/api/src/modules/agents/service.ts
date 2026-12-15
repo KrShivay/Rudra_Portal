@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
 import type { AuditContext } from "../../platform/audit.js";
 import type { Config } from "../../platform/config.js";
+import { coreUnavailable } from "../../platform/core.js";
 import { agentCredentials, agents } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { createTemporaryCredential } from "@rd/server-kit/password";
+import type { CoreReviews } from "../kyc/core.js";
 import { createProofRepository } from "./proofs.js";
 import {
   replaceEntitlements,
@@ -13,14 +15,17 @@ import {
 
 const mask = ({
   mobile,
+  agentCode,
   ...agent
 }: {
   id: string;
+  agentCode: bigint;
   mobile: string;
   name: string;
   status: string;
 }) => ({
   ...agent,
+  agentCode: agentCode.toString(),
   mobileMasked: `******${mobile.slice(-4)}`,
 });
 
@@ -35,15 +40,43 @@ function updateCredential(
 export function createAgentService(
   repository: ReturnType<typeof createAgentRepository>,
   config: Config,
+  core?: Pick<CoreReviews, "lookupAgent">,
 ) {
   return {
+    async appDevice(id: string) {
+      const device = await repository.appDevice(id);
+      return (
+        device && {
+          ...device,
+          boundAt: device.boundAt.toISOString(),
+          lastSeenAt: device.lastSeenAt.toISOString(),
+        }
+      );
+    },
+    async revokeAppDevice(context: AuditContext, id: string) {
+      return { revoked: await repository.revokeAppDevice(context, id) };
+    },
     async findByMobile(mobile: string) {
       return (await repository.findByMobile(mobile)).map(mask);
+    },
+    async findByMobileOrPan(query: string, requestId: string) {
+      if (/^\d{10}$/.test(query)) return (await repository.findByMobile(query)).map(mask);
+      if (/^\d{8}$/.test(query)) return (await repository.findByAgentCode(BigInt(query))).map(mask);
+      if (!core) throw coreUnavailable();
+      let resolved: { agentId: string; mobile: string };
+      try {
+        resolved = await core.lookupAgent({ pan: query.trim().toUpperCase() }, requestId);
+      } catch (error) {
+        if (error instanceof ApplicationError && error.status === 404) return [];
+        throw error;
+      }
+      return (await repository.findByIdOrMobile(resolved.agentId, resolved.mobile)).map(mask);
     },
     async detail(id: string) {
       const { row, services } = await repository.detail(id);
       return {
         id: row.id,
+        agentCode: row.agentCode.toString(),
         mobile: row.mobile,
         name: row.name,
         status: row.status,

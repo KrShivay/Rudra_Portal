@@ -1,5 +1,180 @@
+import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
+
+const defaultOnboardingHostedOrigin = "https://onboarding.example";
+
+type HostedProviderId = "aadhaarWallet" | "esign" | "pg";
+
+interface HostedProviderConfig {
+  allowedOrigins: string[];
+  openInBrowser: boolean;
+  returnPath: string;
+}
+
+export type HostedProvidersRegistry = Record<HostedProviderId, HostedProviderConfig>;
+
+const exactOriginSchema = (protocols: readonly string[]) =>
+  z.url().refine((value) => {
+    const parsed = URL.parse(value);
+    return (
+      !!parsed &&
+      protocols.includes(parsed.protocol) &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.origin === value
+    );
+  });
+
+const returnPathSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(512)
+  .refine(
+    (value) =>
+      value.startsWith("/") &&
+      !value.startsWith("//") &&
+      !value.includes("?") &&
+      !value.includes("#") &&
+      !value.includes("\\"),
+    "Return path must be an absolute path without query or fragment",
+  );
+
+const providerOverrideSchema = z.strictObject({
+  allowedOrigins: z.array(exactOriginSchema(["https:"])).optional(),
+  openInBrowser: z.boolean().optional(),
+  returnPath: returnPathSchema.optional(),
+});
+
+const hostedProvidersEnvSchema = z.strictObject({
+  aadhaarWallet: providerOverrideSchema.optional(),
+  esign: providerOverrideSchema.optional(),
+  pg: providerOverrideSchema.optional(),
+});
+
+const legacyOriginListSchema = (protocols: readonly string[]) =>
+  z
+    .string()
+    .transform((value) =>
+      value
+        .split(",")
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(exactOriginSchema(protocols)));
+
+export function defaultHostedProviders(
+  deployEnv: "local" | "test" | "production",
+): HostedProvidersRegistry {
+  const onboardingOrigins = deployEnv === "production" ? [] : [defaultOnboardingHostedOrigin];
+  return {
+    aadhaarWallet: {
+      allowedOrigins: [...onboardingOrigins],
+      openInBrowser: false,
+      returnPath: "/onboarding/return/wallet",
+    },
+    esign: {
+      allowedOrigins: [...onboardingOrigins],
+      openInBrowser: false,
+      returnPath: "/onboarding/return/esign",
+    },
+    pg: {
+      allowedOrigins: [],
+      openInBrowser: false,
+      returnPath: "/pg/return",
+    },
+  };
+}
+
+export interface HostedProvidersResult {
+  providers: HostedProvidersRegistry;
+  warnings: string[];
+}
+
+export function resolveHostedProviders(
+  env: {
+    DEPLOY_ENV: "local" | "test" | "production";
+    HOSTED_PROVIDERS?: string | undefined;
+    ONBOARDING_REDIRECT_ORIGINS?: string | undefined;
+    PG_REDIRECT_ORIGINS?: string | undefined;
+  },
+  warn: (message: string) => void = (message) => console.warn(message),
+): HostedProvidersResult {
+  const defaults = defaultHostedProviders(env.DEPLOY_ENV);
+  const warnings: string[] = [];
+
+  let parsedJson: z.infer<typeof hostedProvidersEnvSchema> | undefined;
+  const rawJson = env.HOSTED_PROVIDERS?.trim();
+  if (rawJson) {
+    let rawValue: unknown;
+    try {
+      rawValue = JSON.parse(rawJson);
+    } catch {
+      throw new Error("HOSTED_PROVIDERS");
+    }
+    const result = hostedProvidersEnvSchema.safeParse(rawValue);
+    if (!result.success) {
+      throw new Error("HOSTED_PROVIDERS");
+    }
+    parsedJson = result.data;
+  }
+
+  let legacyOnboardingOrigins: string[] | undefined;
+  const rawOnboarding = env.ONBOARDING_REDIRECT_ORIGINS?.trim();
+  if (rawOnboarding) {
+    const result = legacyOriginListSchema(["https:"]).safeParse(rawOnboarding);
+    if (!result.success) throw new Error("ONBOARDING_REDIRECT_ORIGINS");
+    legacyOnboardingOrigins = result.data;
+    const message =
+      "ONBOARDING_REDIRECT_ORIGINS is deprecated and will be removed in a future release; migrate to HOSTED_PROVIDERS.";
+    warnings.push(message);
+    warn(message);
+  }
+
+  let legacyPgOrigins: string[] | undefined;
+  const rawPg = env.PG_REDIRECT_ORIGINS?.trim();
+  if (rawPg) {
+    const pgProtocols = env.DEPLOY_ENV === "production" ? ["https:"] : ["http:", "https:"];
+    const result = legacyOriginListSchema(pgProtocols).safeParse(rawPg);
+    if (!result.success) throw new Error("PG_REDIRECT_ORIGINS");
+    legacyPgOrigins = result.data;
+    const message =
+      "PG_REDIRECT_ORIGINS is deprecated and will be removed in a future release; migrate to HOSTED_PROVIDERS.";
+    warnings.push(message);
+    warn(message);
+  }
+
+  const merge = (id: HostedProviderId, legacyOrigins?: string[]): HostedProviderConfig => {
+    const base = defaults[id];
+    const override = parsedJson?.[id];
+    const allowedOrigins = override?.allowedOrigins ?? legacyOrigins ?? base.allowedOrigins;
+    if (env.DEPLOY_ENV === "production") {
+      if (!allowedOrigins.length) {
+        throw new Error("HOSTED_PROVIDERS");
+      }
+      for (const origin of allowedOrigins) {
+        if (URL.parse(origin)?.protocol !== "https:") {
+          throw new Error("HOSTED_PROVIDERS");
+        }
+      }
+    }
+    return {
+      allowedOrigins: [...allowedOrigins],
+      openInBrowser: override?.openInBrowser ?? base.openInBrowser,
+      returnPath: override?.returnPath ?? base.returnPath,
+    };
+  };
+
+  return {
+    providers: {
+      aadhaarWallet: merge("aadhaarWallet", legacyOnboardingOrigins),
+      esign: merge("esign", legacyOnboardingOrigins),
+      pg: merge("pg", legacyPgOrigins),
+    },
+    warnings,
+  };
+}
 
 const positiveInt = (fallback: number) => z.coerce.number().int().positive().default(fallback);
 export const logFileConfig = {
@@ -19,6 +194,10 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   // Deployment target, separate from NODE_ENV: the test server runs production code.
   DEPLOY_ENV: z.enum(["local", "test", "production"]).default("local"),
+  SESSION_COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   TEST_AUTH_ENABLED: z
     .enum(["true", "false"])
     .default("false")
@@ -76,6 +255,22 @@ const envSchema = z.object({
   CAPTCHA_TTL_SECONDS: positiveInt(300).pipe(z.number().max(600)),
   TEMP_CREDENTIAL_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
   OTP_TTL_SECONDS: positiveInt(300).pipe(z.number().max(300)),
+  APP_SIM_BINDING_NUMBER: z.union([z.literal(""), z.string().regex(/^\+?\d{10,15}$/)]).default(""),
+  APP_SMS_INBOUND_SECRET: z.union([z.literal(""), z.string().min(32)]).default(""),
+  SMS_TRANSPORT: z.enum(["fake", "gateway"]).default("fake"),
+  PUSH_TRANSPORT: z.enum(["fake", "fcm"]).default("fake"),
+  FCM_PROJECT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().trim().regex(/^\S+$/).optional(),
+  ),
+  FCM_SERVICE_ACCOUNT_FILE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/\S/)
+      .refine((path) => !path.includes("\0"))
+      .optional(),
+  ),
   EMAIL_TRANSPORT: z.enum(["fake", "smtp"]).default("fake"),
   SMTP_HOST: z.string().trim().optional(),
   SMTP_PORT: positiveInt(587).pipe(z.number().max(65535)),
@@ -132,29 +327,11 @@ const envSchema = z.object({
   TXN_STATUS_MAX_AGE_SECONDS: positiveInt(86_400),
   TXN_FEED_INTERVAL_MS: positiveInt(5000).pipe(z.number().min(500)),
   IDEMPOTENCY_TTL_SECONDS: positiveInt(86_400),
-  // Allowed origins for Core's hosted payment redirectUrl; empty = no origin check.
-  PG_REDIRECT_ORIGINS: z
-    .string()
-    .default("")
-    .transform((value) =>
-      value
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter(Boolean),
-    )
-    .pipe(z.array(urlWithProtocol(["http:", "https:"]).refine((v) => URL.parse(v)?.origin === v))),
-  ONBOARDING_REDIRECT_ORIGINS: z
-    .string()
-    .transform((value) =>
-      value
-        .split(",")
-        .map((entry) => entry.trim())
-        .filter(Boolean),
-    )
-    .pipe(
-      z.array(urlWithProtocol(["https:"]).refine((value) => URL.parse(value)?.origin === value)),
-    )
-    .optional(),
+  HOSTED_PROVIDERS: z.string().optional(),
+  ONBOARDING_BLOCK_MOCK_LOCATION: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
   ONBOARDING_SUPPORT_PHONE: z
     .string()
     .trim()
@@ -170,6 +347,7 @@ const envSchema = z.object({
   IDEMPOTENCY_LOCK_MS: positiveInt(30_000),
   MONEY_AGENT_LIMIT: positiveInt(30),
   MONEY_WINDOW_SECONDS: positiveInt(60),
+  CREDIT_DEPOSIT_DATE_WINDOW_DAYS: z.coerce.number().int().min(0).max(36500).default(30),
   CREDIT_MIN_PAISE: positiveInt(10_000),
   CREDIT_MAX_PAISE: positiveInt(50_000_000).pipe(z.number().max(100_000_000)),
   SSE_HEARTBEAT_SECONDS: positiveInt(15).pipe(z.number().max(60)),
@@ -181,7 +359,9 @@ export const configSchema = envSchema.refine(
   { path: ["CREDIT_MIN_PAISE"] },
 );
 
-export type Config = z.infer<typeof configSchema>;
+export type Config = Omit<z.infer<typeof configSchema>, "HOSTED_PROVIDERS"> & {
+  HOSTED_PROVIDERS: HostedProvidersRegistry;
+};
 
 export class ConfigurationError extends Error {
   constructor(keys: string[], reason?: string) {
@@ -190,11 +370,31 @@ export class ConfigurationError extends Error {
   }
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  options?: { warn?: (message: string) => void },
+): Config {
   const result = configSchema.safeParse(env);
   if (!result.success) {
     // Report key names only: validation inputs may contain credentials.
     throw new ConfigurationError(result.error.issues.map((issue) => issue.path.join(".")));
+  }
+  if (result.data.TEST_AUTH_ENABLED && result.data.DEPLOY_ENV !== "test")
+    throw new ConfigurationError(["TEST_AUTH_ENABLED"]);
+  let hostedProviders: HostedProvidersRegistry;
+  try {
+    hostedProviders = resolveHostedProviders(
+      {
+        DEPLOY_ENV: result.data.DEPLOY_ENV,
+        HOSTED_PROVIDERS: result.data.HOSTED_PROVIDERS,
+        ONBOARDING_REDIRECT_ORIGINS: env.ONBOARDING_REDIRECT_ORIGINS,
+        PG_REDIRECT_ORIGINS: env.PG_REDIRECT_ORIGINS,
+      },
+      options?.warn,
+    ).providers;
+  } catch (error) {
+    const key = error instanceof Error ? error.message : "HOSTED_PROVIDERS";
+    throw new ConfigurationError([key]);
   }
   const missing = [];
   if (result.data.SESSION_PEPPER_CURRENT_VERSION === "1" && !result.data.SESSION_PEPPER)
@@ -208,11 +408,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const identityKey = `IDENTITY_PEPPER_V${result.data.IDENTITY_PEPPER_CURRENT_VERSION}` as const;
   if (!result.data[identityKey]) missing.push(identityKey);
   if (missing.length) throw new ConfigurationError(missing);
-  if (result.data.TEST_AUTH_ENABLED && result.data.DEPLOY_ENV !== "test")
-    throw new ConfigurationError(["TEST_AUTH_ENABLED"]);
   if (
-    result.data.NODE_ENV === "production" &&
-    !result.data.TEST_AUTH_ENABLED &&
+    (result.data.DEPLOY_ENV === "production" ||
+      (result.data.NODE_ENV === "production" && !result.data.TEST_AUTH_ENABLED)) &&
     result.data.EMAIL_TRANSPORT !== "smtp"
   )
     throw new ConfigurationError(["EMAIL_TRANSPORT"], "SMTP required in production");
@@ -222,7 +420,58 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   if (Boolean(result.data.SMTP_USER) !== Boolean(result.data.SMTP_PASSWORD))
     throw new ConfigurationError(["SMTP_USER", "SMTP_PASSWORD"], "configure both or neither");
+  if (result.data.PUSH_TRANSPORT === "fcm") {
+    const missingFcm = (["FCM_PROJECT_ID", "FCM_SERVICE_ACCOUNT_FILE"] as const).filter(
+      (key) => !result.data[key],
+    );
+    if (missingFcm.length) throw new ConfigurationError(missingFcm, "required for FCM");
+    let rawJson: string;
+    try {
+      rawJson = readFileSync(result.data.FCM_SERVICE_ACCOUNT_FILE!, "utf8");
+    } catch {
+      throw new ConfigurationError(
+        ["FCM_SERVICE_ACCOUNT_FILE"],
+        "service account file is not readable",
+      );
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      throw new ConfigurationError(["FCM_SERVICE_ACCOUNT_FILE"], "invalid service account JSON");
+    }
+    const sa = parsed as Record<string, unknown> | null;
+    if (
+      !sa ||
+      typeof sa !== "object" ||
+      typeof sa.client_email !== "string" ||
+      !sa.client_email.trim() ||
+      typeof sa.private_key !== "string" ||
+      !sa.private_key.trim()
+    ) {
+      throw new ConfigurationError(
+        ["FCM_SERVICE_ACCOUNT_FILE"],
+        "service account JSON must include client_email and private_key",
+      );
+    }
+  }
   if (result.data.DEPLOY_ENV === "production") {
+    if (result.data.NODE_ENV !== "production")
+      throw new ConfigurationError(["NODE_ENV"], "must be production in production");
+    if (URL.parse(result.data.PORTAL_ORIGIN)?.protocol !== "https:")
+      throw new ConfigurationError(["PORTAL_ORIGIN"], "HTTPS required in production");
+    if (result.data.SMS_TRANSPORT === "fake")
+      throw new ConfigurationError(
+        ["SMS_TRANSPORT"],
+        "non-fake SMS_TRANSPORT required in production",
+      );
+    if (result.data.PUSH_TRANSPORT === "fake")
+      throw new ConfigurationError(
+        ["PUSH_TRANSPORT"],
+        "non-fake PUSH_TRANSPORT required in production",
+      );
+    if (!result.data.SESSION_COOKIE_SECURE)
+      throw new ConfigurationError(["SESSION_COOKIE_SECURE"], "must be true in production");
     if (URL.parse(result.data.CORE_BASE_URL)?.protocol !== "https:")
       throw new ConfigurationError(["CORE_BASE_URL"], "HTTPS required in production");
     const tlsFiles = ["CORE_TLS_CA_FILE", "CORE_TLS_CERT_FILE", "CORE_TLS_KEY_FILE"] as const;
@@ -230,5 +479,5 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (missingTlsFiles.length)
       throw new ConfigurationError(missingTlsFiles, "mTLS files required in production");
   }
-  return result.data;
+  return { ...result.data, HOSTED_PROVIDERS: hostedProviders };
 }

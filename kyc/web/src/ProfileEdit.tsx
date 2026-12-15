@@ -1,10 +1,24 @@
-import { useRef, useState, type FormEvent } from "react";
-import { Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
-import { Alert, Button, Paper, Stack, Typography } from "@rd/ui";
-import { ApiError, type CaseDocument, type Correction, type KycApi, type Profile } from "./api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import EditNoteOutlined from "@mui/icons-material/EditNoteOutlined";
+import { DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
+import { Alert, Box, Button, Dialog, PageHeader, Paper, Stack, Typography } from "@rd/ui";
+import { useLocation } from "react-router-dom";
+import {
+  ApiError,
+  agentIdentifierError,
+  agentIdentifierHint,
+  agentIdentifierInputPattern,
+  isAgentIdentifier,
+  normalizeAgentIdentifier,
+  type CaseDocument,
+  type Correction,
+  type KycApi,
+  type Profile,
+} from "./api";
 import { DocumentViewer } from "./DocumentViewer";
 import { messages as m } from "./messages";
-import { RequestError, useSubmission } from "./forms";
+import { RequestError, encodeDocumentFile, focusFirstError, useSubmission } from "./forms";
+import { showOutcome } from "./outcome";
 
 const fields = [
   ["name", "Full name", "text", 100],
@@ -15,35 +29,17 @@ const fields = [
   ["poaAddress", "Proof-of-address address", "text", 500],
 ] as const;
 const maxFileBytes = 5 * 1024 * 1024;
-const signatures = {
-  "application/pdf": [37, 80, 68, 70, 45],
-  "image/jpeg": [255, 216],
-  "image/png": [137, 80, 78, 71, 13, 10, 26, 10],
-  "image/webp": [82, 73, 70, 70],
-};
+const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
 type Replacement = NonNullable<Correction["replacements"]>[number];
 
 async function replacement(doc: CaseDocument, file: File): Promise<Replacement> {
-  const contentType = file.type as Replacement["contentType"];
-  const signature = signatures[contentType];
-  if (!signature || file.size < 1 || file.size > maxFileBytes)
-    throw new Error("Choose a PDF, JPEG, PNG or WebP file up to 5 MiB.");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (
-    !signature.every((byte, index) => bytes[index] === byte) ||
-    (contentType === "image/webp" && String.fromCharCode(...bytes.subarray(8, 12)) !== "WEBP")
-  )
-    throw new Error("The file content does not match its reported format.");
-  let data = "";
-  for (let index = 0; index < bytes.length; index += 8192)
-    data += String.fromCharCode(...bytes.subarray(index, index + 8192));
-  return {
-    documentId: doc.documentId,
-    filename: file.name.slice(0, 100) || "document",
-    contentType,
-    sizeBytes: file.size,
-    contentBase64: btoa(data),
-  };
+  const encoded = await encodeDocumentFile(
+    file,
+    allowedTypes,
+    maxFileBytes,
+    "Choose a PDF, JPEG, PNG or WebP file up to 5 MiB.",
+  );
+  return { documentId: doc.documentId, ...encoded };
 }
 
 function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
@@ -95,7 +91,10 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
     return <Alert severity="success">New pending review created. Reference {reviewId}</Alert>;
 
   return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, maxWidth: 800 }}>
+    <Paper
+      variant="outlined"
+      sx={{ p: { xs: 2, sm: 3 }, width: "100%", maxWidth: 800, mx: "auto" }}
+    >
       <Stack component="form" onSubmit={confirm} autoComplete="off" gap={2}>
         <Typography component="h2" variant="h3">
           {profile.agentName} ({profile.agentMobile})
@@ -171,7 +170,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
                           hidden
                           type="file"
                           aria-label={`Replace ${doc.label}`}
-                          accept={Object.keys(signatures).join(",")}
+                          accept={allowedTypes.join(",")}
                           onChange={(event) => {
                             const file = event.target.files?.[0];
                             event.target.value = "";
@@ -284,7 +283,13 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
               if (!confirmation) return;
               void save.run(async () => {
                 try {
-                  setReviewId((await api.correctProfile(confirmation)).reviewId);
+                  const result = await api.correctProfile(confirmation);
+                  setReviewId(result.reviewId);
+                  showOutcome({
+                    severity: "pending",
+                    title: "Pending review created",
+                    message: `New pending review created. Reference ${result.reviewId}`,
+                  });
                 } finally {
                   setConfirmation(undefined);
                 }
@@ -300,43 +305,122 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
 }
 
 export function ProfileEdit({ api }: { api: KycApi }) {
+  const { state } = useLocation();
+  const initialLookup =
+    typeof state?.lookup === "string" && isAgentIdentifier(state.lookup) ? state.lookup : "";
+  const formRef = useRef<HTMLFormElement>(null);
   const [loaded, setLoaded] = useState<{ profile: Profile; sequence: number }>();
+  const [searchValue, setSearchValue] = useState(initialLookup);
+  const [submittedEmpty, setSubmittedEmpty] = useState(false);
   const lookup = useSubmission();
+  const searchInvalid =
+    (searchValue.trim() !== "" || submittedEmpty) && !isAgentIdentifier(searchValue);
+
+  useEffect(() => {
+    if (!initialLookup) return;
+    const normalized = normalizeAgentIdentifier(initialLookup);
+    void lookup.run(async () => {
+      const profile = await api.profile(normalized);
+      setLoaded((previous) => ({ profile, sequence: (previous?.sequence ?? 0) + 1 }));
+    });
+    // Only run when navigated with an initial lookup from Agent CRM.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialLookup]);
+
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const mobile = String(new FormData(event.currentTarget).get("mobile")).trim();
+    const raw = String(new FormData(event.currentTarget).get("mobile")).trim();
+    if (!isAgentIdentifier(raw)) {
+      setSubmittedEmpty(true);
+      requestAnimationFrame(() => focusFirstError(formRef.current));
+      return;
+    }
+    setSubmittedEmpty(false);
+    const normalized = normalizeAgentIdentifier(raw);
     void lookup.run(async () => {
-      const profile = await api.profile(mobile);
+      const profile = await api.profile(normalized);
       setLoaded((previous) => ({ profile, sequence: (previous?.sequence ?? 0) + 1 }));
     });
   }
 
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h1">
-        Agent profile edit
-      </Typography>
-      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-        <Stack component="form" onSubmit={search} gap={2} sx={{ maxWidth: 360 }}>
-          <TextField
-            name="mobile"
-            label="Agent mobile"
-            required
-            size="small"
-            autoComplete="off"
-            inputProps={{ inputMode: "numeric", pattern: "[6-9][0-9]{9}", maxLength: 10 }}
-          />
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={lookup.busy}
-            sx={{ alignSelf: "start" }}
+    <Stack gap={2.5}>
+      <PageHeader
+        title="Agent profile edit"
+        subtitle="Look up an agent to submit corrected KYC fields or replacement documents."
+      />
+      <Paper
+        variant="outlined"
+        sx={{ width: "100%", maxWidth: 640, mx: "auto", p: { xs: 2.5, sm: 3.5 } }}
+      >
+        <Stack gap={2.5}>
+          <Stack direction="row" spacing={1.5} alignItems="center">
+            <Box
+              aria-hidden="true"
+              sx={{
+                width: 40,
+                height: 40,
+                borderRadius: "50%",
+                display: "grid",
+                placeItems: "center",
+                bgcolor: "var(--rd-fx-surface-subtle)",
+                color: "var(--rd-fx-brand-text)",
+                flexShrink: 0,
+              }}
+            >
+              <EditNoteOutlined fontSize="small" />
+            </Box>
+            <Box>
+              <Typography component="h2" variant="subtitle1" fontWeight={600}>
+                Find an agent profile
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Enter a 10-digit mobile number, 8-digit agent code, or 10-character PAN.
+              </Typography>
+            </Box>
+          </Stack>
+          <Stack
+            ref={formRef}
+            component="form"
+            onSubmit={search}
+            noValidate
+            direction={{ xs: "column", sm: "row" }}
+            alignItems={{ sm: "start" }}
+            gap={1.5}
           >
-            Search
-          </Button>
+            <TextField
+              name="mobile"
+              label="Mobile, agent code, or PAN"
+              type="search"
+              required
+              size="small"
+              autoComplete="off"
+              value={searchValue}
+              onChange={(event) => {
+                setSubmittedEmpty(false);
+                setSearchValue(event.target.value);
+              }}
+              error={searchInvalid}
+              helperText={searchInvalid ? agentIdentifierError : agentIdentifierHint}
+              inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
+              sx={{ width: "100%", maxWidth: 360 }}
+            />
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={lookup.busy}
+              sx={{ alignSelf: "start", minHeight: 40, whiteSpace: "nowrap" }}
+            >
+              Search
+            </Button>
+          </Stack>
         </Stack>
       </Paper>
-      {!!lookup.error && <RequestError error={lookup.error} />}
+      {!!lookup.error && (
+        <Box sx={{ width: "100%", maxWidth: 640, mx: "auto" }}>
+          <RequestError error={lookup.error} />
+        </Box>
+      )}
       {loaded && <CorrectionForm key={loaded.sequence} api={api} profile={loaded.profile} />}
     </Stack>
   );

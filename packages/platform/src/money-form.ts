@@ -22,6 +22,7 @@ type State = {
 type Attempt = { payload: string; key: string; retries: number };
 const idle: State = { phase: "idle" };
 const maxRetries = 3;
+export const MAX_TRANSACTION_PAISE = 100_000_000;
 
 function serializeBody(body: object) {
   return JSON.stringify(body, (_key, value: unknown) =>

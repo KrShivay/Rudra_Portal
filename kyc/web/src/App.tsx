@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
-import { Alert, Button, Stack, ThemeModeProvider, Typography } from "@rd/ui";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { Alert, Button, Stack, ThemeModeProvider, ToastProvider, Typography } from "@rd/ui";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, createApi, type KycGrant, type Staff } from "./api";
 import { AuthCard, AuthForm } from "./auth";
 import { CaseReview } from "./CaseReview";
@@ -8,6 +8,7 @@ import { Frame, type PageLink } from "./Frame";
 import { Loading, RequestError, useQuery, useSubmission } from "./forms";
 import { messages as m } from "./messages";
 import { ProfileEdit } from "./ProfileEdit";
+import { QuickUpload } from "./QuickUpload";
 import { ToolPage } from "./Tools";
 import { Reports } from "./Reports";
 import { Dashboard, Officers, OpenCases, Queue } from "./Worklists";
@@ -15,6 +16,7 @@ import { Dashboard, Officers, OpenCases, Queue } from "./Worklists";
 const tools: (PageLink & { grant: KycGrant })[] = [
   { path: "/agent-crm", label: "Agent CRM", grant: "kyc_crm_agent" },
   { path: "/agent-profile", label: "Agent profile edit", grant: "kyc_profile_edit" },
+  { path: "/update-agent", label: "Update agent details", grant: "kyc_profile_edit" },
   {
     path: "/document-verification",
     label: "Document verification",
@@ -42,7 +44,11 @@ function AccessDenied({ home }: { home?: string }) {
   );
 }
 
-export function App({ adminApiUrl }: { adminApiUrl: string }) {
+const OutcomeHost = lazy(() => import("./OutcomeHost"));
+
+export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [session, setSession] = useState<Staff | null>();
   const [expired, setExpired] = useState(false);
   const [passwordRequired, setPasswordRequired] = useState(false);
@@ -103,106 +109,123 @@ export function App({ adminApiUrl }: { adminApiUrl: string }) {
   ];
   const home = pages[0]?.path;
 
+  const staffId = staff && !mustChange ? staff.email || staff.id : undefined;
+
   return (
     <ThemeModeProvider>
-      <Frame pages={pages} signOut={staff ? signOut : undefined} signingOut={logout.busy}>
-        {!!staff && !!logout.error && (
-          <Alert
-            severity="error"
-            sx={{ mb: 2 }}
-            action={<Button onClick={signOut}>{m.retry}</Button>}
-          >
-            {m.unavailable}
-          </Alert>
-        )}
-        {staff === undefined ? (
-          <AuthCard>
-            {restored.error ? (
-              <RequestError error={restored.error} retry={restored.reload} />
-            ) : (
-              <Loading />
-            )}
-          </AuthCard>
-        ) : !staff || mustChange ? (
-          <Routes>
-            <Route
-              path={staff ? "/password/change" : "/login"}
-              element={
-                <AuthForm
-                  key={staff ? "change" : "login"}
-                  api={api}
-                  onSignedIn={signedIn}
-                  mustChange={!!mustChange}
-                  expired={!staff && expired}
-                  denied={denied}
-                />
-              }
-            />
-            <Route
-              path="*"
-              element={<Navigate replace to={staff ? "/password/change" : "/login"} />}
-            />
-          </Routes>
-        ) : (
-          <Routes>
-            <Route path="/" element={home ? <Navigate replace to={home} /> : <AccessDenied />} />
-            <Route path="/login" element={<Navigate replace to="/" />} />
-            <Route path="/password/change" element={<Navigate replace to="/" />} />
-            {officer && (
-              <>
-                <Route path="/officer/queue" element={<Queue api={api} />} />
-                <Route
-                  path="/officer/report"
-                  element={<Reports key="officer" api={api} manager={false} />}
-                />
-                <Route
-                  path="/officer/cases/:caseId"
-                  element={<CaseReview api={api} staff={staff} mode="queue" />}
-                />
-                <Route
-                  path="/officer/report/cases/:caseId"
-                  element={<CaseReview api={api} staff={staff} mode="history" />}
-                />
-              </>
-            )}
-            {manager && (
-              <>
-                <Route path="/manager/dashboard" element={<Dashboard api={api} />} />
-                <Route path="/manager/open" element={<OpenCases api={api} />} />
-                <Route path="/manager/officers" element={<Officers api={api} />} />
-                <Route
-                  path="/manager/report"
-                  element={<Reports key="manager" api={api} manager />}
-                />
-                <Route
-                  path="/manager/cases/:caseId"
-                  element={<CaseReview api={api} staff={staff} mode="manager" />}
-                />
-              </>
-            )}
-            {granted.map((page) => (
+      <ToastProvider>
+        <Suspense fallback={null}>
+          <OutcomeHost staffId={staffId} releaseId={releaseId} />
+        </Suspense>
+        <Frame
+          pathname={pathname}
+          pages={pages}
+          staff={staff}
+          signOut={staff ? signOut : undefined}
+          signingOut={logout.busy}
+          onNavigate={navigate}
+        >
+          {!!staff && !!logout.error && (
+            <Alert
+              severity="error"
+              sx={{ mb: 2 }}
+              action={<Button onClick={signOut}>{m.retry}</Button>}
+            >
+              {m.unavailable}
+            </Alert>
+          )}
+          {staff === undefined ? (
+            <AuthCard>
+              {restored.error ? (
+                <RequestError error={restored.error} retry={restored.reload} />
+              ) : (
+                <Loading />
+              )}
+            </AuthCard>
+          ) : !staff || mustChange ? (
+            <Routes>
               <Route
-                key={page.path}
-                path={page.path}
+                path={staff ? "/password/change" : "/login"}
                 element={
-                  page.grant === "kyc_profile_edit" ? (
-                    <ProfileEdit api={api} />
-                  ) : (
-                    <ToolPage
-                      key={page.path}
-                      api={api}
-                      grant={page.grant}
-                      title={page.label}
-                      reviewBase={manager ? "/manager" : officer ? "/officer" : undefined}
-                    />
-                  )
+                  <AuthForm
+                    key={staff ? "change" : "login"}
+                    api={api}
+                    onSignedIn={signedIn}
+                    mustChange={!!mustChange}
+                    expired={!staff && expired}
+                    denied={denied}
+                  />
                 }
               />
-            ))}
-            <Route path="*" element={<AccessDenied home={home} />} />
-          </Routes>
-        )}
-      </Frame>
+              <Route
+                path="*"
+                element={<Navigate replace to={staff ? "/password/change" : "/login"} />}
+              />
+            </Routes>
+          ) : (
+            <Routes>
+              <Route path="/" element={home ? <Navigate replace to={home} /> : <AccessDenied />} />
+              <Route path="/login" element={<Navigate replace to="/" />} />
+              <Route path="/password/change" element={<Navigate replace to="/" />} />
+              {officer && (
+                <>
+                  <Route path="/officer/queue" element={<Queue api={api} />} />
+                  <Route
+                    path="/officer/report"
+                    element={<Reports key="officer" api={api} manager={false} />}
+                  />
+                  <Route
+                    path="/officer/cases/:caseId"
+                    element={<CaseReview api={api} staff={staff} mode="queue" />}
+                  />
+                  <Route
+                    path="/officer/report/cases/:caseId"
+                    element={<CaseReview api={api} staff={staff} mode="history" />}
+                  />
+                </>
+              )}
+              {manager && (
+                <>
+                  <Route path="/manager/dashboard" element={<Dashboard api={api} />} />
+                  <Route path="/manager/open" element={<OpenCases api={api} />} />
+                  <Route path="/manager/officers" element={<Officers api={api} />} />
+                  <Route
+                    path="/manager/report"
+                    element={<Reports key="manager" api={api} manager />}
+                  />
+                  <Route
+                    path="/manager/cases/:caseId"
+                    element={<CaseReview api={api} staff={staff} mode="manager" />}
+                  />
+                </>
+              )}
+              {granted.map((page) => (
+                <Route
+                  key={page.path}
+                  path={page.path}
+                  element={
+                    page.path === "/agent-profile" ? (
+                      <ProfileEdit api={api} />
+                    ) : page.path === "/update-agent" ? (
+                      <QuickUpload api={api} />
+                    ) : (
+                      <ToolPage
+                        key={page.path}
+                        api={api}
+                        grant={page.grant}
+                        title={page.label}
+                        reviewBase={manager ? "/manager" : officer ? "/officer" : undefined}
+                        canEditProfile={!!staff?.grants?.includes("kyc_profile_edit")}
+                      />
+                    )
+                  }
+                />
+              ))}
+              <Route path="*" element={<AccessDenied home={home} />} />
+            </Routes>
+          )}
+        </Frame>
+      </ToastProvider>
     </ThemeModeProvider>
   );
 }

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -27,10 +26,12 @@ import {
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { auditLog } from "../../platform/db-schema.js";
-import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
-import { sessionCookie, type Session } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { ApplicationError, moneyProblemSchema, problemSchema } from "../../platform/errors.js";
+import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
+import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
+import type { Session } from "../../platform/session.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
 const errors = {
   401: problemSchema,
@@ -42,6 +43,9 @@ const errors = {
   429: problemSchema,
   503: problemSchema,
 };
+const networkTransferResponseSchema = networkTransferSchema.extend({
+  message: z.string().optional(),
+});
 const coreMessages = new Map([
   ["NETWORK_NOT_SENDER", "This account cannot send network transfers"],
   ["NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found"],
@@ -99,13 +103,16 @@ export async function registerNetworkRoutes(
     database: Database;
     redis: Redis;
     config: Config;
-    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    events?: { scheduleStandaloneCheck?(id: string, attempt: number): Promise<void> };
   },
 ) {
   const { core, database, redis, config, factors } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(factors.current, factors.currentFor);
   const sessions = new WeakMap<FastifyRequest, Session>();
-  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS);
+  const submitMoney = createMoneySubmitter(database, redis, config, app.log);
   const session = (r: FastifyRequest) => sessions.get(r)!;
   const agentId = (r: FastifyRequest) => session(r).agentId;
   const audit = (r: FastifyRequest, action: string, target?: string) => ({
@@ -116,7 +123,7 @@ export async function registerNetworkRoutes(
   });
 
   api.addHook("preValidation", async (r, reply) => {
-    const { session, profile } = await factors.current(r.cookies[sessionCookie], true);
+    const { session, profile } = await currentFor(r, true);
     if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === "network"))
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
     const { networkBucket = "read", networkSender } = r.routeOptions.config as {
@@ -215,10 +222,23 @@ export async function registerNetworkRoutes(
       schema: {
         operationId: "getNetworkTransfer",
         params: networkIdSchema,
-        response: { 200: networkTransferSchema, ...errors },
+        response: { 200: networkTransferResponseSchema, ...errors },
       },
     },
-    (r) => coreNetworkCall(() => core.getNetworkTransfer(agentId(r), r.params.id, context(r))),
+    async (r) => {
+      const transfer = await coreNetworkCall(() =>
+        core.getNetworkTransfer(agentId(r), r.params.id, context(r)),
+      );
+      return {
+        ...transfer,
+        message: outcomeMessage(
+          "network",
+          transfer.status,
+          r.headers["accept-language"],
+          transfer.reason,
+        ),
+      };
+    },
   );
 
   api.get(
@@ -261,65 +281,54 @@ export async function registerNetworkRoutes(
         operationId: "createNetworkTransfer",
         headers: idempotencyHeaders,
         body: networkTransferRequestSchema.extend({ tpin }),
-        response: { 200: networkTransferSchema, 201: networkTransferSchema, ...errors },
+        response: {
+          200: networkTransferResponseSchema,
+          201: networkTransferResponseSchema,
+          ...errors,
+          500: moneyProblemSchema,
+        },
       },
     },
     async (r, reply) => {
       const id = agentId(r);
-      const key = r.headers["idempotency-key"].toLowerCase();
+      const key = normalizeIdempotencyKey(r.headers["idempotency-key"]);
       const { tpin, ...transfer } = r.body;
       await factors.verifyTpin(session(r), tpin, { requestId: r.id, ip: r.ip }, key);
-      const hash = requestHash(transfer);
-      const lock = await idem.acquire(id, key);
-      if (!lock) {
-        reply.header("Retry-After", "1");
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
-      }
-      try {
-        const operation = "network.transfer.requested";
-        const existing = await idem.find(id, key);
-        if (
-          existing &&
-          (existing.operation !== operation ||
-            existing.requestHash !== hash ||
-            !existing.resourceId)
-        )
-          throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Transfer details changed");
-        const clientRef = existing?.resourceId ?? randomUUID();
-        if (!existing) {
-          const createdAt = new Date();
-          await database.db.transaction(async (tx) => {
-            await idem.insert(tx, {
-              agentId: id,
-              key,
-              operation,
-              requestHash: hash,
-              resourceId: clientRef,
-              responseStatus: 201,
-              createdAt,
-              expiresAt: new Date(createdAt.getTime() + config.IDEMPOTENCY_TTL_SECONDS * 1000),
-            });
-            await tx.insert(auditLog).values({
-              ...audit(r, operation, clientRef),
-              meta: { total: transfer.expectedTotal },
-            });
-          });
-        }
-        try {
+      const operation = "network.transfer.requested";
+      return submitMoney({
+        agentId: id,
+        key,
+        operation,
+        input: transfer,
+        audit: (clientRef) => ({
+          ...audit(r, operation, clientRef),
+          meta: { total: transfer.expectedTotal },
+        }),
+        reply,
+        schema: networkTransferResponseSchema,
+        present: (resource) => ({
+          ...resource,
+          message: outcomeMessage(
+            "network",
+            resource.status,
+            r.headers["accept-language"],
+            resource.reason,
+          ),
+        }),
+        conflictMessage: "Transfer details changed",
+        reconcile: {
+          service: "network",
+          scheduleCheck: deps.events?.scheduleStandaloneCheck,
+        },
+        submit: async (clientRef) => {
           const result = await coreNetworkCall(() =>
-            core.createNetworkTransfer(id, { ...transfer, clientRef }, context(r)),
+            callMoneySubmit(() =>
+              core.createNetworkTransfer(id, { ...transfer, clientRef }, context(r)),
+            ),
           );
-          return await reply.code(existing || result.replayed ? 200 : 201).send(result.transfer);
-        } catch (error) {
-          if (!existing && error instanceof ApplicationError && error.status < 500)
-            await idem.delete(id, key);
-          if (error instanceof ApplicationError && error.status === 503)
-            reply.header("Retry-After", "1");
-          throw error;
-        }
-      } finally {
-        await idem.release(id, key, lock);
-      }
+          return { resource: result.transfer, replayed: result.replayed };
+        },
+      });
     },
   );
 }

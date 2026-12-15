@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import type { SxProps, Theme } from "@mui/material/styles";
 import {
@@ -14,14 +14,13 @@ import {
   TableHead,
   TableRow,
   TableSortLabel,
-  TextField,
   Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { CopyButton, EmptyState, StatusBadge, tabularNumerals } from "@rd/ui";
-import { statuses } from "./labels";
+import { CopyButton, EmptyState, KeyValueList, PaginationBar, tabularNumerals } from "@rd/ui";
+import { CursorPaginationBar } from "./CursorPaginationBar";
 import { ReportToolbar, type RangeTools } from "./ReportToolbar";
 import { SortSelect, type SortDirection } from "./SortSelect";
 import { displayValue, downloadReportCsv, reportValue } from "./reportValues";
@@ -31,24 +30,20 @@ import {
   type ReportLimit,
   type ReportRow,
   type ReportService,
-  type ReportState,
 } from "./reportColumns";
 
-export type ReportSort = "date" | "amount" | "status";
+export type ReportSort = "date" | "amount";
 const sortColumns: Partial<Record<ReportColumn["key"], ReportSort>> = {
   createdAt: "date",
   amount: "amount",
-  state: "status",
 };
 const sortOptions = [
   { field: "date", ascending: "Date, oldest first", descending: "Date, newest first" },
   { field: "amount", ascending: "Amount, low to high", descending: "Amount, high to low" },
-  { field: "status", ascending: "Status, A to Z", descending: "Status, Z to A" },
 ] as const;
 
 const cursorLimits = [10, 25, 50] as const satisfies readonly ReportLimit[];
 const localLimits = [10, 20, 50] as const;
-const states = ["success", "pending", "failed", "reversed"] as const;
 const mobileContext = {
   recharge: ["number", "operator"],
   bbps: ["customerName", "account", "biller"],
@@ -118,11 +113,21 @@ function CopyId({ id, label }: { id: string; label: string }) {
 
 function cellContent(column: ReportColumn, row: ReportRow) {
   if (column.key === "id") return <CopyId id={row.id} label={column.label} />;
-  if (column.key === "state")
-    return <StatusBadge status={row.state} label={statuses[row.state].label} />;
   const value = displayValue(column, row);
   if (column.format === "datetime" && row.createdAt)
     return <time dateTime={row.createdAt}>{value}</time>;
+  if (column.format === "text") {
+    const text = (
+      <Box sx={{ maxWidth: "14rem", whiteSpace: "normal", overflowWrap: "anywhere" }}>{value}</Box>
+    );
+    if (value !== "—" && (column.key === "reference" || column.key === "utr"))
+      return (
+        <Tooltip title={String(value)} describeChild>
+          <Box tabIndex={0}>{text}</Box>
+        </Tooltip>
+      );
+    return text;
+  }
   return value;
 }
 
@@ -131,12 +136,12 @@ function columnStyle({ hideBelow, key, format }: ReportColumn, header = false): 
     ...(format === "money" && tabularNumerals),
     minWidth:
       key === "id"
-        ? "11rem"
+        ? "10rem"
         : format === "money"
           ? "6rem"
           : format === "datetime"
             ? "10rem"
-            : "7rem",
+            : "6rem",
     display: hideBelow ? { xs: "none", [hideBelow]: "table-cell" } : undefined,
     ...(key === "invoice"
       ? {
@@ -149,9 +154,7 @@ function columnStyle({ hideBelow, key, format }: ReportColumn, header = false): 
           borderLeftColor: "var(--rd-fx-border)",
           // Left-edge shadow: scrolling columns pass under the sticky Invoice cell.
           boxShadow: "-8px 0 8px -6px var(--rd-fx-muted)",
-          width: "var(--rd-report-invoice-width)",
           minWidth: "var(--rd-report-invoice-width)",
-          maxWidth: "var(--rd-report-invoice-width)",
           boxSizing: "border-box",
         }
       : {}),
@@ -173,23 +176,12 @@ function MobileReportRow({
 }) {
   const context = mobileContext[row.service].find((key) => row[key]);
   const amount = columns.find(({ key }) => key === "amount")!;
-  const status = columns.find(({ key }) => key === "state")!;
   const time = columns.find(({ key }) => key === "createdAt")!;
   return (
     <>
-      <Box
-        sx={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) auto",
-          gap: 1,
-          alignItems: "start",
-        }}
-      >
-        <Typography fontWeight={700} sx={{ ...tabularNumerals, overflowWrap: "anywhere" }}>
-          {cellContent(amount, row)}
-        </Typography>
-        {cellContent(status, row)}
-      </Box>
+      <Typography fontWeight={700} sx={{ ...tabularNumerals, overflowWrap: "anywhere" }}>
+        {cellContent(amount, row)}
+      </Typography>
       {context && (
         <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
           {row[context]}
@@ -199,50 +191,42 @@ function MobileReportRow({
         {cellContent(time, row)}
       </Typography>
       <Box
-        component="details"
-        sx={{ mt: 0.5, "&[open] > summary svg": { transform: "rotate(180deg)" } }}
+        sx={{
+          "&:has(> details[open])": { display: "block" },
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "start",
+          flexWrap: "wrap",
+          columnGap: 0.5,
+        }}
       >
-        <Box
-          component="summary"
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.5,
-            minHeight: 44,
-            width: "fit-content",
-            cursor: "pointer",
-            color: "var(--rd-fx-brand-text)",
-            "&::-webkit-details-marker": { display: "none" },
-          }}
-        >
-          Details <ExpandMore fontSize="small" />
+        <Box component="details" sx={{ "&[open] > summary svg": { transform: "rotate(180deg)" } }}>
+          <Box
+            component="summary"
+            sx={{
+              display: "flex",
+              alignItems: "center",
+              gap: 0.25,
+              minHeight: 44,
+              width: "fit-content",
+              cursor: "pointer",
+              color: "var(--rd-fx-brand-text)",
+              "&::-webkit-details-marker": { display: "none" },
+            }}
+          >
+            Details <ExpandMore fontSize="small" />
+          </Box>
+          <KeyValueList
+            rows={[...columns, ...extraDetails.filter(({ key }) => row[key])]
+              .filter(({ key }) => !["invoice", "amount", "state", "createdAt"].includes(key))
+              .map((column) => ({
+                label: column.label,
+                value: displayValue(column, row),
+                copyText: column.key === "id" ? row.id : undefined,
+              }))}
+          />
         </Box>
-        <Box
-          component="dl"
-          sx={{
-            m: 0,
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)",
-            gap: 0.75,
-          }}
-        >
-          {[...columns, ...extraDetails.filter(({ key }) => row[key])]
-            .filter(({ key }) => !["invoice", "amount", "state", "createdAt"].includes(key))
-            .map((column) => (
-              <Fragment key={column.key}>
-                <Typography component="dt" variant="caption" color="var(--rd-fx-muted)">
-                  {column.label}
-                </Typography>
-                <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: "anywhere" }}>
-                  {displayValue(column, row)}
-                  {column.key === "id" && (
-                    <CopyButton text={row.id} label={`Copy ${column.label.toLowerCase()}`} />
-                  )}
-                </Typography>
-              </Fragment>
-            ))}
-        </Box>
-        <Box sx={{ mt: 0.5 }}>{actions}</Box>
+        {actions}
       </Box>
     </>
   );
@@ -260,31 +244,22 @@ function ReportTableContent({
   renderActions,
   pagination,
   variant = "report",
-  mobileStatusFilter = false,
 }: ReportTableProps) {
-  const pageSizeId = useId();
   const xs = useMediaQuery(useTheme().breakpoints.down("sm"));
   const columns = reportColumns(service);
   const today = variant === "today";
   const [search, setSearch] = useState("");
-  const [state, setState] = useState<ReportState>();
   const [columnVisibility, setColumnVisibility] = useState<
     Partial<Record<ReportColumn["key"], boolean>>
   >({});
   const [compact, setCompact] = useState(today);
-  const [localLimit, setLocalLimit] = useState<(typeof localLimits)[number]>(20);
+  const [localLimit, setLocalLimit] = useState<(typeof localLimits)[number]>(xs ? 10 : 20);
   const [localPage, setLocalPage] = useState(1);
 
   const visible = columns.filter(({ key }) => key === "invoice" || columnVisibility[key] !== false);
-  // Status stays in the leading viewport when wide reference fields scroll under Invoice.
-  const desktopColumns = [
-    ...visible.filter(({ key }) => key === "state"),
-    ...visible.filter(({ key }) => key !== "state"),
-  ];
   const searchable = [...columns, ...extraDetails].filter(({ format }) => format === "text");
-  const pageState = xs && mobileStatusFilter ? undefined : state;
   const term = search.trim().toLowerCase();
-  const matches = term
+  const filtered = term
     ? rows.filter((row) =>
         searchable.some((column) => {
           const value = reportValue(column, row);
@@ -292,7 +267,6 @@ function ReportTableContent({
         }),
       )
     : rows;
-  const filtered = pageState ? matches.filter((row) => row.state === pageState) : matches;
   const page =
     pagination?.page ?? Math.min(localPage, Math.max(1, Math.ceil(filtered.length / localLimit)));
   const limit = pagination?.limit ?? localLimit;
@@ -302,12 +276,17 @@ function ReportTableContent({
   const total = pagination
     ? (pagination.total ?? (hasNext ? undefined : offset + rows.length))
     : filtered.length;
-  const cursorFiltered = pagination && (term || pageState);
-  const range = pageRows.length === 0 ? "0" : `${offset + 1}–${offset + pageRows.length}`;
+  const cursorFiltered = pagination && Boolean(term);
   const fillBody = fill ? { flex: 1, minHeight: 0, overflow: "auto" } : undefined;
 
   const actions = (row: ReportRow) => (
-    <Stack direction="row" flexWrap="wrap" gap={0.5} alignItems="center">
+    <Stack
+      direction="row"
+      flexWrap="wrap"
+      gap={0.5}
+      alignItems="center"
+      sx={xs ? { "& > .MuiButton-root": { minHeight: 44 } } : undefined}
+    >
       <Button size="small" onClick={() => onInvoice(row)}>
         Invoice
       </Button>
@@ -334,20 +313,6 @@ function ReportTableContent({
             setSearch(value);
             setLocalPage(1);
           }}
-          states={
-            service === "credit" ||
-            service === "pg" ||
-            service === "insurance" ||
-            service === "cms" ||
-            service === "network"
-              ? states.slice(0, 3)
-              : states
-          }
-          state={state}
-          onState={(value) => {
-            setState(value);
-            setLocalPage(1);
-          }}
           onToggleColumn={(key) => {
             setColumnVisibility({
               ...columnVisibility,
@@ -355,7 +320,6 @@ function ReportTableContent({
             });
             setLocalPage(1);
           }}
-          matches={matches}
           compact={compact}
           onToggleDensity={() => setCompact(!compact)}
           onExport={rangeTools?.onExport ?? (() => downloadReportCsv(service, columns, pageRows))}
@@ -368,7 +332,6 @@ function ReportTableContent({
           }
           cursorPaged={Boolean(pagination)}
           mobile={xs}
-          mobileStatusFilter={mobileStatusFilter}
         />
       )}
       {xs && rangeTools && (
@@ -393,24 +356,53 @@ function ReportTableContent({
             title={
               failed
                 ? "Report unavailable"
-                : term || pageState || rangeTools?.search
+                : term || rangeTools?.search
                   ? "No matching records"
                   : "No records found"
             }
+            description={
+              failed ? "Try loading the report again." : "Try another filter or refresh the report."
+            }
+            action={
+              failed && retry ? (
+                <Button onClick={retry}>Retry</Button>
+              ) : term || rangeTools?.search ? (
+                <Button
+                  onClick={() => {
+                    setSearch("");
+                    setLocalPage(1);
+                    rangeTools?.onSearch("");
+                  }}
+                >
+                  Clear search
+                </Button>
+              ) : retry ? (
+                <Button onClick={retry}>Refresh</Button>
+              ) : pagination && page > 1 ? (
+                <Button onClick={pagination.onPrevious}>Previous results</Button>
+              ) : undefined
+            }
           />
-          {failed && retry && (
-            <Button onClick={retry} size="small" variant="outlined">
-              Retry
-            </Button>
-          )}
         </Stack>
       ) : xs ? (
-        <Box component="ul" aria-label="Report" sx={{ ...fillBody, p: 0, m: 0, listStyle: "none" }}>
+        <Box
+          component="ul"
+          aria-label="Report"
+          tabIndex={0}
+          sx={{
+            ...fillBody,
+            maxHeight: "min(28rem, 55dvh)",
+            overflowY: "auto",
+            p: 0,
+            m: 0,
+            listStyle: "none",
+          }}
+        >
           {pageRows.map((row) => (
             <Box
               component="li"
               key={row.id}
-              sx={{ p: compact ? 1 : 1.5, "& + &": { borderTop: 1, borderColor: "divider" } }}
+              sx={{ px: 1.25, pt: 0.75, "& + &": { borderTop: 1, borderColor: "divider" } }}
             >
               <MobileReportRow row={row} columns={columns} actions={actions(row)} />
             </Box>
@@ -421,7 +413,11 @@ function ReportTableContent({
           role="region"
           aria-label="Report rows"
           tabIndex={0}
-          sx={fillBody ?? { maxHeight: 480, overflowX: "auto" }}
+          sx={{
+            ...(fillBody ?? { maxHeight: 480, overflowX: "auto" }),
+            scrollPaddingInlineEnd: "var(--rd-report-invoice-width)",
+            "--rd-report-invoice-width": renderActions ? "11rem" : "6rem",
+          }}
         >
           <Table
             stickyHeader
@@ -429,16 +425,15 @@ function ReportTableContent({
             aria-label="Report"
             aria-busy={loading}
             sx={{
-              "--rd-report-invoice-width": renderActions ? "11rem" : "6rem",
               width: "max-content",
               minWidth: "100%",
-              "& th, & td": { whiteSpace: "nowrap", py: compact ? 0.25 : 0.75, px: 1.5 },
+              "& th, & td": { whiteSpace: "nowrap", py: compact ? 0.25 : 0.75, px: 1 },
               "& tbody tr": { height: compact ? 36 : 44 },
             }}
           >
             <TableHead>
               <TableRow>
-                {desktopColumns.map((column) => {
+                {visible.map((column) => {
                   const sort = sortColumns[column.key];
                   const active = Boolean(rangeTools && sort && rangeTools.sort === sort);
                   return (
@@ -474,7 +469,7 @@ function ReportTableContent({
               {loading
                 ? skeletonRows.map((index) => (
                     <TableRow key={index} aria-hidden>
-                      {desktopColumns.map((column) => (
+                      {visible.map((column) => (
                         <TableCell key={column.key} sx={columnStyle(column)}>
                           <Skeleton width={56} />
                         </TableCell>
@@ -483,7 +478,7 @@ function ReportTableContent({
                   ))
                 : pageRows.map((row) => (
                     <TableRow key={row.id} hover>
-                      {desktopColumns.map((column) => (
+                      {visible.map((column) => (
                         <TableCell
                           key={column.key}
                           component={column.key === "id" ? "th" : "td"}
@@ -500,73 +495,48 @@ function ReportTableContent({
           </Table>
         </TableContainer>
       )}
-      <Stack
-        component="nav"
-        aria-label="Report pagination"
-        direction="row"
-        flexWrap="wrap"
-        alignItems="center"
-        justifyContent="flex-end"
-        gap={1}
-        sx={{ flexShrink: 0, p: 1.5, borderTop: 1, borderColor: "divider" }}
+      <Box
+        sx={{
+          flexShrink: 0,
+          px: 1.5,
+          borderTop: 1,
+          borderColor: "divider",
+          "& nav .MuiIconButton-root": { minWidth: 44, minHeight: 44 },
+        }}
       >
-        <TextField
-          id={pageSizeId}
-          select
-          SelectProps={{ native: true }}
-          label="Rows per page"
-          size="small"
-          value={limit}
-          onChange={(event) => {
-            const size = Number(event.target.value);
-            if (pagination) {
+        {pagination ? (
+          <CursorPaginationBar
+            page={page}
+            limit={limit}
+            rows={pageRows.length}
+            total={total}
+            filteredPageSize={cursorFiltered ? rows.length : undefined}
+            hasNext={!loading && !failed && hasNext}
+            onNext={pagination.onNext}
+            onPrevious={pagination.onPrevious}
+            onLimitChange={(size) => {
               const next = cursorLimits.find((value) => value === size);
               if (next !== undefined) pagination.onLimitChange(next);
-            } else {
+            }}
+          />
+        ) : (
+          <PaginationBar
+            label="Report pagination"
+            page={page - 1}
+            rowsPerPage={limit}
+            total={filtered.length}
+            rowsPerPageOptions={localLimits}
+            onPageChange={(nextPage) => setLocalPage(nextPage + 1)}
+            onRowsPerPageChange={(size) => {
               const next = localLimits.find((value) => value === size);
               if (next !== undefined) {
                 setLocalLimit(next);
                 setLocalPage(1);
               }
-            }
-          }}
-          sx={{ minWidth: 112, mr: "auto" }}
-        >
-          {(pagination ? cursorLimits : localLimits).map((limit) => (
-            <option key={limit} value={limit}>
-              {limit}
-            </option>
-          ))}
-        </TextField>
-        {pagination && (
-          <Typography variant="body2" sx={tabularNumerals}>
-            Page {page}
-          </Typography>
+            }}
+          />
         )}
-        {!loading && !failed && (
-          <Typography variant="body2" aria-live="polite" sx={tabularNumerals}>
-            {cursorFiltered
-              ? `${pageRows.length} of ${rows.length} on this page`
-              : total === undefined
-                ? range
-                : `${range} of ${total}`}
-          </Typography>
-        )}
-        <Button
-          size="small"
-          disabled={page <= 1}
-          onClick={pagination?.onPrevious ?? (() => setLocalPage(page - 1))}
-        >
-          Previous
-        </Button>
-        <Button
-          size="small"
-          disabled={loading || failed || !hasNext}
-          onClick={pagination?.onNext ?? (() => setLocalPage(page + 1))}
-        >
-          Next
-        </Button>
-      </Stack>
+      </Box>
     </Paper>
   );
 }

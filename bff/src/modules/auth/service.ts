@@ -114,6 +114,7 @@ export function createAuthService(
       await audit({ ...context, actorId: session.agentId, action: "auth.session.accepted" });
       return {
         id: profile.id,
+        agentCode: profile.agentCode,
         mobile: profile.mobile,
         name: profile.name,
         role: profile.role,

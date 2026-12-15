@@ -1,6 +1,21 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Checkbox, FormControlLabel, TableCell, TableRow, TextField } from "@mui/material";
-import { Button, PageHeader, Stack, StatusBadge, Typography } from "@rd/ui";
+import {
+  Box,
+  Button,
+  CopyableId,
+  DataTable,
+  DetailDrawer,
+  FilterBar,
+  KeyValueList,
+  PageHeader,
+  Stack,
+  StatusBadge,
+  StatusFilters,
+  Typography,
+  monoSx,
+  statusLabel,
+} from "@rd/ui";
 import {
   useDeleteV1DownloadsByIdMutation,
   useGetV1DownloadsQuery,
@@ -9,8 +24,10 @@ import {
   type GetV1DownloadsApiResponse,
   type PostV1DownloadsApiArg,
 } from "./api/generated-api";
-import { activeFilters, CopyableId, LocalAdminTable } from "./AdminTable";
 import { ActionDialog, field } from "./forms";
+import { describeError } from "./messages";
+import { showOutcome } from "./outcome";
+import { activeFilters, useLocalTable } from "./table-helpers";
 
 type Item = GetV1DownloadsApiResponse[number];
 type FileInput = PostV1DownloadsApiArg["body"]["file"];
@@ -66,9 +83,19 @@ function EditDownload({
     };
     if (item) {
       await update({ id: item.id, body: { ...body, ...(file && { file }) } }).unwrap();
+      showOutcome({
+        severity: "success",
+        title: "Download updated",
+        message: `Updated ${body.title}.`,
+      });
     } else {
       if (!file) throw invalidFile();
       await create({ body: { ...body, file } }).unwrap();
+      showOutcome({
+        severity: "success",
+        title: "Download added",
+        message: `Added ${body.title}.`,
+      });
     }
     saved();
   }
@@ -141,10 +168,22 @@ function EditDownload({
 }
 
 export function Downloads() {
+  const searchId = useId();
   const query = useGetV1DownloadsQuery(undefined, { refetchOnMountOrArgChange: true });
   const [remove] = useDeleteV1DownloadsByIdMutation();
   const [editor, setEditor] = useState<{ item?: Item }>();
   const [deleting, setDeleting] = useState<Item>();
+  const [selectedId, setSelectedId] = useState<string>();
+
+  const table = useLocalTable<Item>({
+    rows: query.data,
+    getStatus: (row) => (row.active ? "active" : "inactive"),
+    getSearchText: (row) => [row.title, row.category, row.service, row.description].join(" "),
+  });
+
+  const selectedIndex = selectedId ? table.matches.findIndex((item) => item.id === selectedId) : -1;
+  const selectedItem =
+    selectedId !== undefined ? query.data?.find((item) => item.id === selectedId) : undefined;
 
   function saved() {
     setEditor(undefined);
@@ -162,7 +201,7 @@ export function Downloads() {
           </Button>
         }
       />
-      <LocalAdminTable
+      <DataTable
         title="Downloads"
         columns={[
           "Title",
@@ -173,15 +212,69 @@ export function Downloads() {
           "ID",
           "Actions",
         ]}
-        query={query}
+        showCompactToggle
         loading={query.isLoading}
-        rows={query.data}
-        empty="No downloads yet."
-        statuses={activeFilters}
-        getStatus={(row) => (row.active ? "active" : "inactive")}
-        getSearchText={(row) => [row.title, row.category, row.service, row.description].join(" ")}
-        renderRow={(row) => (
-          <TableRow key={row.id} hover>
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel="Retry"
+        empty={
+          table.matches.length === 0
+            ? query.data?.length
+              ? "No results match these filters."
+              : query.data
+                ? "No downloads yet."
+                : undefined
+            : undefined
+        }
+        emptyDescription={
+          query.data?.length
+            ? "Change or clear the filters to see more results."
+            : "Add a file to make it available to agents."
+        }
+        emptyAction={
+          query.data?.length && table.hasActiveFilters ? (
+            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <FilterBar
+            label="Filter downloads"
+            hasActiveFilters={table.hasActiveFilters}
+            onClear={table.clearFilters}
+          >
+            <TextField
+              id={searchId}
+              label="Search"
+              type="search"
+              size="small"
+              autoComplete="off"
+              value={table.term}
+              onChange={(event) => table.setTerm(event.target.value)}
+              sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+            />
+            <StatusFilters
+              options={activeFilters}
+              value={table.status}
+              onChange={table.setStatus}
+            />
+          </FilterBar>
+        }
+        pagination={table.pagination}
+      >
+        {table.pagedRows.map((row) => (
+          <TableRow
+            key={row.id}
+            hover
+            selected={row.id === selectedId}
+            onClick={(event) => {
+              if (!(event.target instanceof Element && event.target.closest("button"))) {
+                setSelectedId(row.id);
+              }
+            }}
+            sx={{ cursor: "pointer" }}
+          >
             <TableCell component="th" scope="row">
               {row.title}
             </TableCell>
@@ -190,7 +283,7 @@ export function Downloads() {
             <TableCell>
               <StatusBadge
                 status={row.active ? "success" : "neutral"}
-                label={row.active ? "Active" : "Inactive"}
+                label={statusLabel(row.active ? "active" : "inactive")}
               />
             </TableCell>
             <TableCell align="right">{row.sortOrder}</TableCell>
@@ -198,18 +291,86 @@ export function Downloads() {
               <CopyableId value={row.id} label="download ID" />
             </TableCell>
             <TableCell>
-              <Stack direction="row">
-                <Button aria-label={`Edit ${row.title}`} onClick={() => setEditor({ item: row })}>
+              <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
+                <Button
+                  size="small"
+                  aria-label={`Edit ${row.title}`}
+                  onClick={() => setEditor({ item: row })}
+                >
                   Edit
                 </Button>
-                <Button aria-label={`Delete ${row.title}`} onClick={() => setDeleting(row)}>
+                <Button
+                  size="small"
+                  color="error"
+                  aria-label={`Delete ${row.title}`}
+                  onClick={() => setDeleting(row)}
+                >
                   Delete
                 </Button>
               </Stack>
             </TableCell>
           </TableRow>
+        ))}
+      </DataTable>
+
+      <DetailDrawer
+        open={Boolean(selectedItem)}
+        onClose={() => setSelectedId(undefined)}
+        title={selectedItem?.title ?? "Downloads"}
+        subtitle={selectedItem?.category}
+        status={
+          selectedItem && (
+            <StatusBadge
+              status={selectedItem.active ? "success" : "neutral"}
+              label={statusLabel(selectedItem.active ? "active" : "inactive")}
+            />
+          )
+        }
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < table.matches.length - 1}
+        onPrev={
+          selectedIndex > 0 ? () => setSelectedId(table.matches[selectedIndex - 1].id) : undefined
+        }
+        onNext={
+          selectedIndex >= 0 && selectedIndex < table.matches.length - 1
+            ? () => setSelectedId(table.matches[selectedIndex + 1].id)
+            : undefined
+        }
+        footer={
+          selectedItem && (
+            <Stack direction="row" justifyContent="flex-end" gap={1}>
+              <Button variant="outlined" onClick={() => setEditor({ item: selectedItem })}>
+                Edit
+              </Button>
+              <Button variant="outlined" color="error" onClick={() => setDeleting(selectedItem)}>
+                Delete
+              </Button>
+            </Stack>
+          )
+        }
+      >
+        {selectedItem && (
+          <KeyValueList
+            layout="grid"
+            columns={1}
+            rows={[
+              {
+                label: "ID",
+                value: (
+                  <Box component="code" sx={monoSx}>
+                    {selectedItem.id}
+                  </Box>
+                ),
+                copyText: selectedItem.id,
+              },
+              { label: "Category", value: selectedItem.category },
+              { label: "Service", value: selectedItem.service ?? "All agents" },
+              { label: "Sort order", value: selectedItem.sortOrder },
+              { label: "Description", value: selectedItem.description || "—" },
+            ]}
+          />
         )}
-      />
+      </DetailDrawer>
       {editor && (
         <EditDownload item={editor.item} close={() => setEditor(undefined)} saved={saved} />
       )}

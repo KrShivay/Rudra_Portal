@@ -7,6 +7,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.outbox TO app;
 -- Login and factor transactions lock the agent row (SELECT ... FOR UPDATE needs UPDATE on at
 -- least one column). The onboarding worker also inserts newly approved agents.
 GRANT SELECT, INSERT ON public.agents TO app;
+GRANT USAGE ON SEQUENCE public.agent_code_seq TO app;
 GRANT UPDATE (updated_at) ON public.agents TO app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_credentials TO app;
 -- Read now; the identity-proof flow writes it later (P3a.2).
@@ -18,10 +19,16 @@ GRANT SELECT ON public.service_incidents TO app;
 -- Device registration upserts (INSERT ... ON CONFLICT DO UPDATE).
 GRANT SELECT, INSERT, UPDATE ON public.devices TO app;
 GRANT SELECT, INSERT, DELETE ON public.push_tokens TO app;
+-- FCM marks dead tokens revoked; tokens are never deleted for that.
+GRANT UPDATE (revoked_at) ON public.push_tokens TO app;
 -- Create and reconcile transaction references.
 GRANT SELECT, INSERT, UPDATE ON public.transactions TO app;
+-- Track and reconcile CMS, LIC, PG, UPI and network submissions (status updates only).
+GRANT SELECT, INSERT ON public.standalone_transactions TO app;
+GRANT UPDATE (core_id, status, reason_code, completed_at, next_check_at, check_attempts, updated_at) ON public.standalone_transactions TO app;
 -- Reserve, replay, and expire idempotency keys.
 GRANT SELECT, INSERT, DELETE ON public.idempotency_keys TO app;
+GRANT UPDATE (response_enc) ON public.idempotency_keys TO app;
 -- Persist the Core change-feed position.
 GRANT SELECT, INSERT, UPDATE ON public.core_feed_cursors TO app;
 -- The portal may read published content. Staff credentials remain isolated.
@@ -56,3 +63,19 @@ GRANT SELECT, INSERT ON public.agent_referral_codes, public.terms_acceptances TO
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_bindings TO app;
 -- Replacing an upload prunes the superseded document.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.onboarding_documents TO app;
+-- The retention worker marks rows and never deletes them.
+GRANT SELECT, INSERT ON public.onboarding_request_context TO app;
+GRANT UPDATE (status, status_changed_at) ON public.onboarding_request_context TO app;
+-- Server-driven onboarding config: BFF reads published/pinned versions and seeds v1 if empty.
+GRANT SELECT, INSERT ON public.onboarding_configs TO app;
+-- Field SDKs: no DELETE on any SDK table (status changes only).
+GRANT SELECT ON public.sdk_clients, public.sdk_configs, public.sdk_option_lists, public.sdk_option_items, public.i18n_locales, public.i18n_packs TO app;
+GRANT SELECT, INSERT ON public.sdk_files, public.sdk_submissions, public.sdk_location_points, public.attendance_events TO app;
+GRANT UPDATE (status, updated_at) ON public.sdk_files TO app;
+-- Agent app authentication retains device, PIN and token records through status changes.
+GRANT SELECT, INSERT, UPDATE ON public.app_devices, public.app_pins, public.app_refresh_tokens TO app;
+GRANT SELECT ON public.app_auth_settings TO app;
+-- 0048 settlement/credit parity (also granted in the migration).
+GRANT SELECT, INSERT ON public.settlement_slips, public.credit_edits TO app;
+GRANT UPDATE (status, error_code, processed_at) ON public.credit_edits TO app;
+GRANT UPDATE (expired_at) ON public.credit_slips TO app;

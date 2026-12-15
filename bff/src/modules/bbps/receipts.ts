@@ -7,6 +7,7 @@ import {
 } from "../../core/contract/client.js";
 import { bbpsDetailsSchema, bbpsResultSchema } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
+import { isRedisUnavailable } from "../../platform/errors.js";
 import type { createKeyring } from "../../platform/keyring.js";
 import { seal, unseal } from "../../platform/sealed.js";
 import { bbpsReceipts, transactions } from "../../platform/db-schema.js";
@@ -26,11 +27,10 @@ export function withBbpsReceipts(
       if (input.service === "bbps") {
         const details = bbpsDetailsSchema.parse(input.details);
         try {
-          const { biller, bill } = await catalogue.validatePayment(
+          const { biller, bill, quote } = await catalogue.validatePayment(
             input.agentId,
             details,
             input.amount,
-            context,
           );
           await database.db
             .insert(bbpsReceipts)
@@ -47,9 +47,18 @@ export function withBbpsReceipts(
               paramsEnc: seal(keyring, JSON.stringify(details.params)),
               customerName: bill?.customerName,
               billNumber: bill?.billNumber,
+              paymentSummary: {
+                billAmount: quote.billAmount,
+                fee: quote.fee,
+                ...(bill?.card && { card: bill.card }),
+                ...(details.payer && {
+                  payerDocumentMasked: `••••${details.payer.documentNumber.slice(-4)}`,
+                }),
+              },
             })
             .onConflictDoNothing();
-        } catch {
+        } catch (error) {
+          if (isRedisUnavailable(error)) throw error;
           // Core has not been called, so the existing safe-to-retry path can release the key.
           throw new CoreUnavailableError("connect_failed");
         }
@@ -69,6 +78,7 @@ export function createBbpsReceiptReader(database: Database, core: CoreClient, ke
         paramsEnc: bbpsReceipts.paramsEnc,
         customerName: bbpsReceipts.customerName,
         billNumber: bbpsReceipts.billNumber,
+        paymentSummary: bbpsReceipts.paymentSummary,
         amount: transactions.amount,
         bbpsRef: transactions.partnerRef,
         completedAt: transactions.completedAt,
@@ -100,6 +110,7 @@ export function createBbpsReceiptReader(database: Database, core: CoreClient, ke
       ...(row.customerName && { customerName: row.customerName }),
       ...(row.billNumber && { billNumber: row.billNumber }),
       amount: row.amount,
+      ...row.paymentSummary,
       bbpsRef: row.bbpsRef,
       ...(approvalRef && { approvalRef }),
       completedAt: row.completedAt.toISOString(),

@@ -19,15 +19,18 @@ import {
   EmptyState,
   ErrorState,
   KeyValueList,
+  PaginationBar,
   Paper,
   Skeleton,
   Stack,
   StatusBadge,
   Typography,
+  formatDateTime,
   formatInr,
-  formatIst,
   tabularNumerals,
 } from "@rd/ui";
+
+const shortTracking = (value: string) => (value.length > 20 ? `${value.slice(0, 12)}…` : value);
 
 type Status = GetDeviceBookingApiResponse["status"];
 const statusLabels: Record<Status, string> = {
@@ -120,7 +123,7 @@ function BookingDrawer({ id, close }: { id: string; close: () => void }) {
                   </Typography>
                   <Typography component="span" color="text.secondary">
                     {" "}
-                    · <time dateTime={at}>{formatIst(at)}</time>
+                    · <time dateTime={at}>{formatDateTime(at)}</time>
                   </Typography>
                 </li>
               ))}
@@ -173,13 +176,18 @@ export function DevicesOrders() {
                   <TableCell component="th" scope="row">
                     {item.quantity} × {item.model.name}
                     {item.trackingNumber && (
-                      <Typography variant="caption" display="block" color="text.secondary">
-                        {item.courier} · {item.trackingNumber}
+                      <Typography
+                        variant="caption"
+                        display="block"
+                        color="text.secondary"
+                        title={item.trackingNumber}
+                      >
+                        {item.courier} · {shortTracking(item.trackingNumber)}
                       </Typography>
                     )}
                   </TableCell>
                   <TableCell sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                    <time dateTime={item.createdAt}>{formatIst(item.createdAt)}</time>
+                    <time dateTime={item.createdAt}>{formatDateTime(item.createdAt)}</time>
                   </TableCell>
                   <TableCell>
                     <BookingStatus status={item.status} />
@@ -207,24 +215,18 @@ export function DevicesOrders() {
           Book a device above and track its delivery here.
         </EmptyState>
       )}
-      <Stack direction="row" justifyContent="space-between" sx={{ p: 1 }}>
-        <Button
-          size="small"
-          disabled={!cursors.length}
-          onClick={() => setCursors((previous) => previous.slice(0, -1))}
-        >
-          Newer
-        </Button>
-        <Button
-          size="small"
-          disabled={!page.nextCursor}
-          onClick={() =>
-            page.nextCursor && setCursors((previous) => [...previous, page.nextCursor!])
-          }
-        >
-          Older
-        </Button>
-      </Stack>
+      <PaginationBar
+        page={cursors.length}
+        rowsPerPage={10}
+        rangeLabel={`Page ${cursors.length + 1}`}
+        hasNext={Boolean(page.nextCursor)}
+        onPageChange={(next) => {
+          if (next < cursors.length) setCursors((previous) => previous.slice(0, next));
+          else if (next > cursors.length && page.nextCursor)
+            setCursors((previous) => [...previous, page.nextCursor!]);
+        }}
+        label="Device bookings pagination"
+      />
       {selected && <BookingDrawer id={selected} close={() => setSelected(undefined)} />}
     </Paper>
   );

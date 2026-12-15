@@ -1,17 +1,15 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Checkbox, FormControlLabel, TextField } from "@mui/material";
+import { useDispatch } from "react-redux";
 import { Link } from "react-router-dom";
-import {
-  useCreateUpiCollectionMutation,
-  useQuoteUpiMutation,
-  type QuoteUpiApiResponse,
-} from "@rd/api-client";
-import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
+import { type createApiStore, useQuoteUpiMutation, type QuoteUpiApiResponse } from "@rd/api-client";
+import { describeApiError, extractFieldErrors, useLanguage, useLeaveGuard } from "@rd/platform";
 import {
   Alert,
   Box,
   Button,
   Chip,
+  fieldWidth,
   KeyValueList,
   monoSx,
   Paper,
@@ -21,7 +19,12 @@ import {
   StepperForm,
   SummaryCard,
   Typography,
+  TpinDialog,
+  useFieldErrors,
 } from "@rd/ui";
+import { createQr } from "./createQr";
+import { useQrSubmit } from "./useQrSubmit";
+import { upiMessages } from "./messages";
 import {
   amountLabel,
   formColumns,
@@ -42,96 +45,125 @@ export function Withdraw({
   limits,
   frame,
   onCreated,
+  initialAmount,
 }: {
   limits: Limits;
+  initialAmount?: number;
   frame: (form: ReactNode, preview?: { label: string; delta: number }) => ReactNode;
   onCreated: (collection: Collection) => void;
 }) {
   const [step, setStep] = useState(0);
   const [mobile, setMobile] = useState("");
-  const [amount, setAmount] = useState("");
-  const [errors, setErrors] = useState<{ mobile?: string; amount?: string }>({});
+  const [amount, setAmount] = useState(() =>
+    initialAmount === undefined ? "" : String(initialAmount / 100),
+  );
+  const { language } = useLanguage();
+  const msg = upiMessages[language];
+  const { formRef, errorFor, helperFor, validate, showErrors, clearError, clearAll } =
+    useFieldErrors<"mobile" | "amount" | "consent">();
   const [quote, setQuote] = useState<Quote>();
   const [consent, setConsent] = useState(false);
   const [failure, setFailure] = useState<string>();
-  const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [getQuote, pricing] = useQuoteUpiMutation();
-  const [create, creating] = useCreateUpiCollectionMutation();
-  // The same key is reused for a retry of the same request, so a lost response never makes two QRs.
-  const key = useRef<string>();
-  const busy = pricing.isLoading || creating.isLoading;
+  const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
+  const submit = useQrSubmit(
+    async (tpin, key) => {
+      if (!quote) return;
+      const result = await dispatch(
+        createQr(
+          {
+            kind: "withdraw",
+            body: {
+              amount: quote.amount,
+              payable: quote.payable,
+              customerMobile: mobile,
+              consent: true,
+              tpin,
+            },
+          },
+          key,
+        ),
+      );
+      onCreated(result);
+    },
+    (error) => {
+      const mapped = extractFieldErrors(error, serverFieldMap);
+      if (mapped) {
+        if (mapped.mobile || mapped.amount) goTo(0, true);
+        showErrors(mapped);
+      } else setFailure(describeApiError(error).message);
+    },
+  );
+  const unknownSubmission = submit.uncertain;
+  const busy = pricing.isLoading || submit.dialog.open;
+  const leaveGuard = useLeaveGuard(
+    busy || unknownSubmission || step > 0 || mobile.length > 0 || amount.length > 0,
+    {
+      title: "Leave this withdrawal?",
+      message: unknownSubmission
+        ? "This withdrawal's status is unknown. Check History before starting another."
+        : "Your entered withdrawal details will be lost if you leave now.",
+      blockSearch: true,
+    },
+  );
   const remaining = Math.max(0, limits.dailyMax - limits.dailyUsed);
   const stepRupees = limits.step / 100;
 
-  function goTo(next: number) {
+  const serverFieldMap = {
+    customerMobile: "mobile",
+    amount: "amount",
+    consent: "consent",
+  } as const;
+
+  function goTo(next: number, keepErrors = false) {
+    if (unknownSubmission && next === 0) return;
+    if (!keepErrors) clearAll();
     if (next === 0) {
       setQuote(undefined);
       setConsent(false);
       setFailure(undefined);
-      setUnknownSubmission(false);
-      key.current = undefined;
+      submit.reset();
     }
     setStep(next);
   }
 
   async function review() {
     const paise = parseRupees(amount);
-    const next = {
-      mobile: validMobile(mobile)
-        ? undefined
-        : "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
-      amount:
-        paise === undefined ||
-        paise < limits.minAmount ||
-        paise > limits.maxAmount ||
-        paise % limits.step !== 0
-          ? `Enter an amount from ${amountLabel(limits.minAmount)} to ${amountLabel(limits.maxAmount)} in steps of ${amountLabel(limits.step)}.`
-          : paise > remaining
-            ? `Only ${amountLabel(remaining)} remains in your daily limit.`
-            : undefined,
-    };
-    setErrors(next);
     setFailure(undefined);
-    if (next.mobile || next.amount || paise === undefined) return false;
+    const ok = validate(() => ({
+      mobile: !mobile ? msg.mobileRequired : validMobile(mobile) ? undefined : msg.mobileInvalid,
+      amount: !amount.trim()
+        ? msg.amountRequired
+        : paise === undefined ||
+            paise < limits.minAmount ||
+            paise > limits.maxAmount ||
+            paise % limits.step !== 0
+          ? msg.amountRange(
+              amountLabel(limits.minAmount),
+              amountLabel(limits.maxAmount),
+              amountLabel(limits.step),
+            )
+          : paise > remaining
+            ? msg.amountRemaining(amountLabel(remaining))
+            : undefined,
+    }));
+    if (!ok || paise === undefined) return false;
     const result = await getQuote({ body: { amount: paise, customerMobile: mobile } });
     if ("error" in result) {
-      setFailure(describeApiError(result.error).message);
+      const mapped = extractFieldErrors(result.error, serverFieldMap);
+      if (mapped) showErrors(mapped);
+      else setFailure(describeApiError(result.error).message);
       return false;
     }
-    key.current = undefined;
+    submit.reset();
     setQuote(result.data);
     return true;
   }
 
-  async function generate() {
-    if (!quote || !consent) return;
-    key.current ??= crypto.randomUUID();
-    setFailure(undefined);
-    const result = await create({
-      "idempotency-key": key.current,
-      body: {
-        amount: quote.amount,
-        payable: quote.payable,
-        customerMobile: mobile,
-        consent: true,
-      },
-    });
-    if ("error" in result) {
-      const status = (result.error as { status?: unknown }).status;
-      // A rejection is final; only an unknown outcome keeps the key for the retry.
-      if (typeof status === "number" && status < 500) key.current = undefined;
-      if (isUnresolvedMoneyError(result.error)) {
-        setUnknownSubmission(true);
-        setFailure(undefined);
-      } else {
-        setUnknownSubmission(false);
-        setFailure(describeApiError(result.error).message);
-      }
-      return;
-    }
-    key.current = undefined;
-    setUnknownSubmission(false);
-    onCreated(result.data);
+  function validateConsent() {
+    return validate(() => ({
+      consent: consent ? undefined : msg.consentRequired,
+    }));
   }
 
   const form = (
@@ -140,10 +172,12 @@ export function Withdraw({
         activeStep={step}
         keyboardShortcuts
         onStepChange={goTo}
-        onSubmit={() => void generate()}
-        submitLabel={creating.isLoading ? "Generating QR…" : "Generate QR"}
-        submitDisabled={!consent}
-        nextLabel={pricing.isLoading ? "Checking…" : "Review"}
+        onSubmit={() => {
+          setFailure(undefined);
+          submit.open();
+        }}
+        submitLabel={msg.generateQr}
+        nextLabel="Review"
         busy={busy}
         completedSteps={
           step > 0 && (
@@ -157,7 +191,7 @@ export function Withdraw({
                 </Box>
               }
               onChange={() => goTo(0)}
-              changeDisabled={busy}
+              changeDisabled={busy || unknownSubmission}
             />
           )
         }
@@ -167,6 +201,7 @@ export function Withdraw({
             validate: review,
             content: (
               <Stack
+                ref={formRef}
                 spacing={2}
                 autoComplete="off"
                 component="form"
@@ -175,31 +210,41 @@ export function Withdraw({
               >
                 <Box sx={formColumns}>
                   <TextField
+                    name="mobile"
                     label="Customer mobile number"
                     autoComplete="off"
                     value={mobile}
                     disabled={busy}
                     onChange={(event) => {
-                      const digits = event.target.value.replace(/\D/g, "").slice(0, 10);
-                      setMobile(/^[6-9]/.test(digits) ? digits : "");
-                      setErrors((current) => ({ ...current, mobile: undefined }));
+                      const d = event.target.value
+                        .replace(/\D/g, "")
+                        .replace(/^0+/, "")
+                        .replace(/^91(?=\d{10})/, "")
+                        .slice(0, 10);
+                      setMobile(/^[6-9]/.test(d) ? d : "");
+                      clearError("mobile");
                     }}
-                    inputProps={{ inputMode: "numeric", maxLength: 10 }}
-                    error={Boolean(errors.mobile)}
-                    helperText={errors.mobile ?? "The customer who pays by UPI"}
+                    inputProps={{ inputMode: "numeric", maxLength: 16 }}
+                    sx={{ maxWidth: fieldWidth.mobile }}
+                    error={errorFor("mobile")}
+                    helperText={helperFor("mobile", "The customer who pays by UPI")}
                   />
                   <PaymentAmountField
+                    name="amount"
                     value={amount}
                     disabled={busy}
                     onChange={(event) => {
-                      setAmount(
-                        event.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6),
-                      );
-                      setErrors((current) => ({ ...current, amount: undefined }));
+                      const value = event.target.value;
+                      if (/^\d*(\.\d{0,2})?$/.test(value)) setAmount(value);
+                      clearError("amount");
                     }}
-                    inputProps={{ inputMode: "numeric", maxLength: 6 }}
-                    error={Boolean(errors.amount)}
-                    helperText={errors.amount ?? `Multiples of ₹${stepRupees}`}
+                    inputProps={{ inputMode: "decimal" }}
+                    sx={{
+                      maxWidth: fieldWidth.amount,
+                      "& .MuiInputAdornment-root": { fontSize: "1rem" },
+                    }}
+                    error={errorFor("amount")}
+                    helperText={helperFor("amount", `Multiples of ₹${stepRupees}`)}
                   />
                 </Box>
                 <Stack
@@ -212,14 +257,14 @@ export function Withdraw({
                   {limits.quickAmounts.map((paise) => (
                     <Chip
                       key={paise}
-                      label={amountLabel(paise)}
+                      label={amountLabel(paise).replace(/\.00$/, "")}
                       color={amount === String(paise / 100) ? "primary" : "default"}
                       variant={amount === String(paise / 100) ? "filled" : "outlined"}
                       aria-pressed={amount === String(paise / 100)}
                       disabled={busy || paise > remaining}
                       onClick={() => {
                         setAmount(String(paise / 100));
-                        setErrors((current) => ({ ...current, amount: undefined }));
+                        clearError("amount");
                       }}
                     />
                   ))}
@@ -230,8 +275,9 @@ export function Withdraw({
           },
           {
             label: "Review withdrawal",
+            validate: validateConsent,
             content: quote && (
-              <Stack spacing={2}>
+              <Stack ref={formRef} spacing={2}>
                 <KeyValueList
                   rows={[
                     { label: "Customer mobile", value: mobile },
@@ -242,16 +288,28 @@ export function Withdraw({
                     { label: "Wallet credit", value: amountLabel(quote.walletCredit) },
                   ]}
                 />
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={consent}
-                      disabled={busy}
-                      onChange={(event) => setConsent(event.target.checked)}
-                    />
-                  }
-                  label={`The customer agrees to withdraw ${amountLabel(quote.amount)} in cash and to pay the fee of ${amountLabel(quote.fee)}.`}
-                />
+                <Box>
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        name="consent"
+                        checked={consent}
+                        disabled={busy}
+                        inputProps={{ "aria-invalid": errorFor("consent") || undefined }}
+                        onChange={(event) => {
+                          setConsent(event.target.checked);
+                          clearError("consent");
+                        }}
+                      />
+                    }
+                    label={`The customer agrees to withdraw ${amountLabel(quote.amount)} in cash and to pay the fee of ${amountLabel(quote.fee)}.`}
+                  />
+                  {helperFor("consent") && (
+                    <Typography variant="caption" color="error" display="block" sx={{ ml: 4 }}>
+                      {helperFor("consent")}
+                    </Typography>
+                  )}
+                </Box>
                 {unknownSubmission && (
                   <Alert
                     severity="warning"
@@ -281,6 +339,8 @@ export function Withdraw({
           </li>
         ))}
       </Box>
+      {submit.dialog.open && <TpinDialog {...submit.dialog} />}
+      {leaveGuard}
     </Paper>
   );
 

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350" fill="none">
+    
+    <defs>
+      <linearGradient id="bg-grad" x1="0" y1="0" x2="1080" y2="1350" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#F4F5F4"/>
+        <stop offset="55%" stop-color="#FFFFFF"/>
+        <stop offset="100%" stop-color="#ECFDF5"/>
+      </linearGradient>
+      <linearGradient id="em-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#047857"/>
+        <stop offset="100%" stop-color="#10B981"/>
+      </linearGradient>
+    </defs>
+  
+    
+    <rect width="1080" height="1350" fill="url(#bg-grad)"/>
+    <circle cx="994" cy="189" r="389" fill="#10B981" opacity="0.08"/>
+    <circle cx="842" cy="1188" r="259" fill="#047857" opacity="0.06"/>
+  
+    <rect x="88" y="132" width="301" height="36" rx="18" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+    <text x="238.5" y="155" text-anchor="middle" fill="#047857" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="15" font-weight="700" letter-spacing="0.08em">AADHAAR CASH WITHDRAWAL</text>
+
+    <text x="88" y="260" fill="#18181B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="62" font-weight="800" letter-spacing="-0.01em">Aadhaar cash withdrawal</text>
+    <text x="88" y="334" fill="#18181B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="62" font-weight="800" letter-spacing="-0.01em">at your shop</text>
+    <text x="88" y="422" fill="#52525B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="27" font-weight="500">Turn your counter into a trusted neighborhood cash point.</text>
+
+    <rect x="88" y="474" width="192" height="56" rx="28" fill="#047857"/>
+    <text x="184" y="509" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="20" font-weight="700">Try now</text>
+
+    <!-- Large editorial illustration centered below -->
+    <g transform="translate(120, 565) scale(2.0)">
+      
+        <!-- Counter backdrop card -->
+        <rect x="34" y="34" width="352" height="252" rx="22" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2.5"/>
+        <!-- Biometric scanner device (left) -->
+        <rect x="64" y="68" width="128" height="184" rx="18" fill="#18181B"/>
+        <circle cx="128" cy="144" r="42" fill="#27272A" stroke="#10B981" stroke-width="2.5"/>
+        <!-- Generic fingerprint arcs -->
+        <path d="M128 118 C114 118 104 129 104 144 C104 156 110 164 118 168" stroke="#10B981" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M128 118 C142 118 152 129 152 144 C152 153 148 161 142 166" stroke="#10B981" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M128 128 C119 128 113 135 113 144 C113 153 119 161 128 166" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M128 128 C137 128 143 135 143 144 C143 150 140 156 135 160" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M128 138 V156" stroke="#10B981" stroke-width="3" stroke-linecap="round"/>
+        <rect x="94" y="212" width="68" height="10" rx="5" fill="#10B981"/>
+
+        <!-- Cash notes & confirmation (right) -->
+        <g transform="translate(216, 86)">
+          <rect x="14" y="0" width="136" height="84" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2.5"/>
+          <rect x="0" y="18" width="136" height="84" rx="12" fill="url(#em-grad)"/>
+          <circle cx="68" cy="60" r="22" fill="#FFFFFF" opacity="0.22"/>
+          <text x="68" y="69" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="28" font-weight="700">₹</text>
+          <!-- Verified pill -->
+          <rect x="0" y="122" width="136" height="44" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+          <circle cx="28" cy="144" r="11" fill="#047857"/>
+          <path d="M23 144 L27 148 L34 140" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="48" y="139" width="68" height="10" rx="5" fill="#047857"/>
+        </g>
+      
+    </g>
+  </svg>

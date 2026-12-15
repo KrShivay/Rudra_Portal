@@ -1,17 +1,49 @@
-import { useCallback, useId, useState, type FormEvent } from "react";
 import {
-  Dialog,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Checkbox,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
+  FormControlLabel,
   MenuItem,
   TextField,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
 import ArrowBackOutlined from "@mui/icons-material/ArrowBackOutlined";
-import { Alert, Box, Button, KeyValueList, Paper, Stack, Typography } from "@rd/ui";
+import CancelOutlined from "@mui/icons-material/CancelOutlined";
+import CheckCircleOutlined from "@mui/icons-material/CheckCircleOutlined";
+import ExpandMoreOutlined from "@mui/icons-material/ExpandMoreOutlined";
+import ImageOutlined from "@mui/icons-material/ImageOutlined";
+import PictureAsPdfOutlined from "@mui/icons-material/PictureAsPdfOutlined";
+import PrintOutlined from "@mui/icons-material/PrintOutlined";
+import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
+import {
+  Dialog,
+  formatDate,
+  statusLabel,
+  Alert,
+  Box,
+  Button,
+  KeyValueList,
+  PageHeader,
+  Paper,
+  Stack,
+  StatusBadge,
+  Typography,
+} from "@rd/ui";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   ApiError,
@@ -27,6 +59,7 @@ import {
 import { DocumentViewer } from "./DocumentViewer";
 import { Loading, RequestError, useQuery, useSubmission } from "./forms";
 import { messages as m, statuses } from "./messages";
+import { showOutcome } from "./outcome";
 import { CaseBadge, dateTime } from "./tables";
 
 const panel = { p: { xs: 2, sm: 2.5 }, minWidth: 0, overflowWrap: "anywhere" } as const;
@@ -56,27 +89,31 @@ const sectionFields: Record<string, readonly { key: string; label: string }[]> =
     { key: "personal.employeeCode", label: "Employee code" },
   ],
   address: [
-    { key: "address.line1", label: "Address line 1" },
-    { key: "address.line2", label: "Address line 2" },
-    { key: "address.pincode", label: "PIN code" },
-    { key: "address.state", label: "State" },
-    { key: "address.district", label: "District" },
+    { key: "address.line1", label: "Line 1" },
+    { key: "address.line2", label: "Line 2" },
     { key: "address.tehsil", label: "Tehsil" },
+    { key: "address.district", label: "District" },
+    { key: "address.state", label: "State" },
+    { key: "address.pincode", label: "Pincode" },
   ],
   declarations: [
     { key: "declarations.politicallyExposed", label: "Politically exposed" },
     { key: "declarations.selfDeclared", label: "Self declaration" },
   ],
   business: [
-    { key: "business.name", label: "Business name" },
+    { key: "business.legalName", label: "Legal name" },
     { key: "business.category", label: "Business category" },
     { key: "business.gstin", label: "GSTIN" },
+    { key: "business.gstinStatus", label: "GSTIN status" },
   ],
   pan: [
     { key: "pan.name", label: "Name on PAN" },
     { key: "pan.pan", label: "PAN number" },
   ],
-  aadhaar: [{ key: "aadhaar.aadhaar", label: "Aadhaar number" }],
+  aadhaar: [
+    { key: "aadhaar.aadhaar", label: "Aadhaar number" },
+    { key: "aadhaar.dob", label: "Date of birth" },
+  ],
   bank: [
     { key: "bank.accountNumber", label: "Account number" },
     { key: "bank.ifsc", label: "IFSC code" },
@@ -84,15 +121,262 @@ const sectionFields: Record<string, readonly { key: string; label: string }[]> =
   ],
 };
 
+const documentTypeLabels: Record<string, string> = {
+  pan_card: "PAN card",
+  aadhaar_front: "Aadhaar front",
+  aadhaar_back: "Aadhaar back",
+  aadhaar_photo: "Aadhaar photo",
+  bank_proof: "Bank proof",
+  business_proof: "Business proof",
+  business_goods_photo: "Business goods photo",
+  shop_photo: "Shop photo",
+  selfie_with_store: "Selfie with store",
+  employee_photo_with_owner: "Employee photo with business owner",
+};
+
+function sentenceCase(value: string) {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\w/, (letter) => letter.toUpperCase());
+}
+
+function formatValue(value: string | boolean) {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (value.toLowerCase() === "true") return "Yes";
+  if (value.toLowerCase() === "false") return "No";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)))
+    return formatDate(value);
+  const known: Record<string, string> = {
+    match: "Matches",
+    mismatch: "Does not match",
+    partial: "Partial match",
+    retail: "Retail",
+    agent: "Agent",
+    active: statusLabel("active"),
+  };
+  return known[value.toLowerCase()] ?? sentenceCase(value);
+}
+
+function capturedRows(section: CaseDetail["captured"][number]) {
+  const knownFields = sectionFields[section.key];
+  if (!knownFields) {
+    return section.fields.map((field) => ({
+      label: field.label || sentenceCase(field.key),
+      value: formatValue(field.value),
+    }));
+  }
+  const normalizeKey = (key: string) => key.split(".").at(-1)!.replace(/[_-]/g, "").toLowerCase();
+  const values = new Map(section.fields.map((field) => [normalizeKey(field.key), field]));
+  const rows = knownFields.flatMap(({ key, label }) => {
+    const field = values.get(normalizeKey(key));
+    return field ? [{ label, value: formatValue(field.value) }] : [];
+  });
+  const knownKeys = new Set(knownFields.map(({ key }) => normalizeKey(key)));
+  return rows.concat(
+    section.fields
+      .filter((field) => !knownKeys.has(normalizeKey(field.key)))
+      .map((field) => ({ label: sentenceCase(field.key), value: formatValue(field.value) })),
+  );
+}
+
 const documentSection: Record<string, string> = {
   pan_card: "pan",
   aadhaar_front: "aadhaar",
   aadhaar_back: "aadhaar",
+  aadhaar_photo: "aadhaar",
   bank_proof: "bank",
   business_proof: "business",
+  business_photo: "business",
+  business_goods_photo: "business",
   shop_photo: "address",
   selfie_with_store: "address",
+  employee_photo_with_owner: "personal",
 };
+
+function CaptureContextSection({
+  captureContext,
+  expanded,
+  onToggle,
+}: {
+  captureContext: CaseDetail["captureContext"];
+  expanded: boolean;
+  onToggle: (next: boolean) => void;
+}) {
+  if (!captureContext) {
+    return (
+      <Accordion
+        variant="outlined"
+        disableGutters
+        expanded={expanded}
+        onChange={(_, next) => onToggle(next)}
+        sx={{
+          bgcolor: "var(--rd-p-surface)",
+          borderColor: "var(--rd-p-border)",
+          borderRadius: 1,
+          "&:before": { display: "none" },
+        }}
+      >
+        <AccordionSummary expandIcon={<ExpandMoreOutlined />}>
+          <Typography component="h2" variant="h3">
+            Captured at
+          </Typography>
+        </AccordionSummary>
+        <AccordionDetails sx={{ pt: 0 }}>
+          <Typography color="text.secondary">No capture context</Typography>
+        </AccordionDetails>
+      </Accordion>
+    );
+  }
+  const { device, geo, geocode, serverIp } = captureContext;
+  const deviceLabel = [device.manufacturer, device.model].filter(Boolean).join(" ") || "Unknown";
+  const rows: { label: string; value: string }[] = [];
+  if (geocode?.line) {
+    rows.push({ label: "Address", value: geocode.line });
+  }
+  if (geo) {
+    rows.push({
+      label: "Coordinates",
+      value: `${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)} (±${geo.accuracyM} m)`,
+    });
+    rows.push({ label: "Fix time", value: dateTime(geo.fixAt) });
+  } else {
+    rows.push({ label: "Location", value: "Unavailable" });
+  }
+  rows.push({ label: "Device", value: deviceLabel });
+  rows.push({ label: "OS", value: device.os ?? "Unknown" });
+  rows.push({ label: "App version", value: device.appVersion ?? "Unknown" });
+  rows.push({
+    label: "Install ID",
+    value: device.installId ? device.installId.slice(0, 8) : "Unknown",
+  });
+  rows.push({ label: "Server IP", value: serverIp });
+
+  return (
+    <Accordion
+      variant="outlined"
+      disableGutters
+      expanded={expanded}
+      onChange={(_, next) => onToggle(next)}
+      sx={{
+        bgcolor: "var(--rd-p-surface)",
+        borderColor: "var(--rd-p-border)",
+        borderRadius: 1,
+        "&:before": { display: "none" },
+      }}
+    >
+      <AccordionSummary expandIcon={<ExpandMoreOutlined />}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          gap={1}
+          flexWrap="wrap"
+          sx={{ width: "100%", pr: 1 }}
+        >
+          <Typography component="h2" variant="h3">
+            Captured at
+          </Typography>
+          {geo?.mock && <StatusBadge status="failed" label="Mock location" />}
+        </Stack>
+      </AccordionSummary>
+      <AccordionDetails sx={{ pt: 0 }}>
+        <Stack gap={1}>
+          {geo?.precision === "approximate" && (
+            <Alert severity="info">
+              Approximate location — coarse location access was granted.
+            </Alert>
+          )}
+          <KeyValueList layout="grid" rows={rows} />
+        </Stack>
+      </AccordionDetails>
+    </Accordion>
+  );
+}
+
+function isManualAddress(detail: CaseDetail, section: CaseDetail["captured"][number]) {
+  return (
+    section.key === "address" &&
+    (detail.addressEntryMode === "manual" ||
+      section.fields.some((field) => field.key === "entry_mode" && field.value === "manual"))
+  );
+}
+
+function DocumentThumbnail({
+  api,
+  caseId,
+  file,
+  onOpen,
+}: {
+  api: KycApi;
+  caseId: string;
+  file: CaseDocument;
+  onOpen: () => void;
+}) {
+  const isPdf = file.contentType === "application/pdf";
+  const [thumbUrl, setThumbUrl] = useState<string>();
+
+  useEffect(() => {
+    if (isPdf) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    void api
+      .document(caseId, file, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(blob);
+        setThumbUrl(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [api, caseId, file, isPdf]);
+
+  return (
+    <Box
+      component="button"
+      type="button"
+      onClick={onOpen}
+      aria-label={`Open ${file.label} preview`}
+      sx={{
+        p: 0,
+        border: "1px solid var(--rd-p-border)",
+        borderRadius: 1,
+        overflow: "hidden",
+        width: 112,
+        height: 76,
+        flexShrink: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        bgcolor: "var(--rd-fx-surface-raised)",
+        cursor: "pointer",
+        color: "text.secondary",
+        "&:focus-visible": { outline: "2px solid var(--rd-p-primary)", outlineOffset: 2 },
+      }}
+    >
+      {isPdf ? (
+        <Stack alignItems="center" gap={0.25}>
+          <PictureAsPdfOutlined fontSize="small" />
+          <Typography variant="caption">PDF</Typography>
+        </Stack>
+      ) : thumbUrl ? (
+        <Box
+          component="img"
+          src={thumbUrl}
+          alt={`${file.label} thumbnail`}
+          sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+        />
+      ) : (
+        <ImageOutlined fontSize="small" />
+      )}
+    </Box>
+  );
+}
 
 function readViewed(key: string) {
   try {
@@ -220,6 +504,8 @@ function Review({
 }) {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
+  const isSplit = useMediaQuery(theme.breakpoints.up("lg"));
+  const expandFacts = useMediaQuery("(min-width: 600px)");
   const [draft, setDraft] = useState<
     Partial<Record<string, { outcome: Outcome; reasonCode?: Reason["code"]; field?: string }>>
   >({});
@@ -227,15 +513,72 @@ function Review({
   const [reasonCode, setReason] = useState<Reason["code"] | "">("");
   const [caseSection, setCaseSection] = useState("");
   const [caseField, setCaseField] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(true);
   const [confirmation, setConfirmation] = useState<{ outcome: Outcome; clientRef: string }>();
   const [reassign, setReassign] = useState(false);
-  const [viewer, setViewer] = useState<CaseDocument>();
+  const [viewer, setViewer] = useState<CaseDocument | undefined>(() =>
+    isSplit ? current.documents[0] : undefined,
+  );
+  const [closedPreview, setClosedPreview] = useState(false);
   const [classification, setClassification] = useState<CaseDocument>();
   const viewedKey = `rd-kyc-viewed:${staff.id}:${current.reviewId}`;
   const [viewed, setViewed] = useState<string[]>(() => readViewed(viewedKey));
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>(() => {
+    if (!isSplit) {
+      return {
+        captureContext: true,
+        ...Object.fromEntries(current.captured.map((s) => [s.key, true])),
+      };
+    }
+    const firstType = current.documents[0]?.type;
+    const matched = firstType ? documentSection[firstType] : undefined;
+    const initialKey =
+      matched && current.captured.some((s) => s.key === matched)
+        ? matched
+        : current.captured[0]?.key;
+    return initialKey ? { [initialKey]: true } : {};
+  });
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const decision = current.decisionHistory.at(-1);
   const confirmationTitle = useId();
   const submission = useSubmission();
+
+  useEffect(() => {
+    if (isSplit && !viewer && !closedPreview && current.documents[0]) {
+      setViewer(current.documents[0]);
+    }
+  }, [isSplit, viewer, closedPreview, current.documents]);
+
+  const selectDocument = (file: CaseDocument) => {
+    setClosedPreview(false);
+    setViewer(file);
+    const matched = documentSection[file.type];
+    if (matched && current.captured.some((s) => s.key === matched)) {
+      setExpandedSections((prev) => (isSplit ? { [matched]: true } : { ...prev, [matched]: true }));
+    }
+  };
+
+  const handleTabKeyDown = (index: number, event: KeyboardEvent<HTMLDivElement>) => {
+    const count = current.documents.length;
+    if (count === 0) return;
+    let nextIndex: number | undefined;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % count;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + count) % count;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = count - 1;
+    }
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const target = current.documents[nextIndex];
+    if (target) {
+      selectDocument(target);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
 
   const editable =
     mode === "queue" && current.status === "ASSIGNED" && current.officer?.id === staff.id;
@@ -263,8 +606,20 @@ function Review({
     (editable || mode === "manager") &&
     staff.grants?.includes("kyc_document_verification");
   const allApproved = reviewed && documents.every((item) => item.outcome === "approved");
-  const canApprove = editable && allApproved && !!remark.trim();
-  const canReject = editable && reviewed && !!reasonCode && !!remark.trim();
+  const canApprove = editable && allApproved && acceptedTerms && !!remark.trim();
+  const canReject = editable && reviewed && acceptedTerms && !!reasonCode && !!remark.trim();
+
+  function jumpToSection(key: string) {
+    if (key !== "documents" && key !== "decision") {
+      setExpandedSections((prev) => ({ ...prev, [key]: true }));
+    }
+    requestAnimationFrame(() => {
+      document.getElementById(`section-${key}`)?.scrollIntoView?.({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  }
 
   function markViewed(documentId: string) {
     setViewed((previous) => {
@@ -298,34 +653,45 @@ function Review({
         remark: remark.trim(),
         documents,
       });
+      showOutcome({
+        severity: "success",
+        title: confirmation.outcome === "approved" ? "Case approved" : "Case rejected",
+        message:
+          confirmation.outcome === "approved"
+            ? "The KYC case was approved."
+            : "The KYC case was rejected.",
+      });
       reload();
     });
   }
 
   return (
-    <Stack gap={2.5}>
-      <Stack
-        direction="row"
-        gap={1}
-        alignItems="center"
-        justifyContent="space-between"
-        flexWrap="wrap"
-      >
-        <Stack direction="row" gap={1.5} alignItems="center" flexWrap="wrap">
-          <Typography component="h1" variant="h1">
-            {editable ? "Case review" : "Case details"}
-          </Typography>
-          <CaseBadge status={current.status} />
-        </Stack>
-        {mode === "manager" && isOpen(current.status) && (
-          <Button variant="outlined" onClick={() => setReassign(true)}>
-            Reassign
-          </Button>
-        )}
-      </Stack>
+    <Stack gap={{ xs: 1.5, sm: 2 }}>
+      <PageHeader
+        title={editable ? "Case review" : "Case details"}
+        status={<CaseBadge status={current.status} />}
+        actions={
+          <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<PrintOutlined fontSize="small" />}
+              onClick={() => window.print()}
+            >
+              Print
+            </Button>
+            {mode === "manager" && isOpen(current.status) && (
+              <Button variant="outlined" onClick={() => setReassign(true)}>
+                Reassign
+              </Button>
+            )}
+          </Stack>
+        }
+      />
 
-      <Paper variant="outlined" sx={panel}>
+      <Paper variant="outlined" sx={{ px: { xs: 1.5, sm: 2 }, py: 1.25 }}>
         <KeyValueList
+          layout="grid"
           rows={[
             { label: "Agent mobile", value: current.agentMobile },
             { label: "Submitted", value: dateTime(current.submittedAt) },
@@ -339,107 +705,370 @@ function Review({
           ]}
         />
       </Paper>
-      {current.captured.map((section) => (
-        <Paper key={section.key} variant="outlined" sx={panel}>
-          <Stack gap={1}>
-            <Typography component="h2" variant="h3">
-              {section.title}
-            </Typography>
-            <KeyValueList rows={section.fields} />
-          </Stack>
-        </Paper>
-      ))}
-      <Stack gap={1.5}>
-        <Typography component="h2" variant="h3">
-          Documents
-        </Typography>
-        {!!current.documents.length && (
-          <Typography color="text.secondary" role="status">
-            {reviewedCount} of {current.documents.length} documents reviewed
-          </Typography>
+
+      <Paper
+        component="nav"
+        aria-label="Case sections"
+        variant="outlined"
+        sx={{
+          px: 1.5,
+          py: 0.75,
+          display: "flex",
+          gap: 0.75,
+          flexWrap: "wrap",
+          position: "sticky",
+          top: { xs: 56, lg: 64 },
+          zIndex: 3,
+          bgcolor: "var(--rd-p-surface)",
+        }}
+      >
+        {current.captured.map((section) => (
+          <Button
+            key={section.key}
+            size="small"
+            onClick={() => jumpToSection(section.key)}
+            sx={{ textTransform: "none" }}
+          >
+            {section.title}
+          </Button>
+        ))}
+        {current.captureContext && (
+          <Button
+            size="small"
+            onClick={() => jumpToSection("captureContext")}
+            sx={{ textTransform: "none" }}
+          >
+            Capture context
+          </Button>
         )}
-        {!current.documents.length && (
-          <Typography color="text.secondary">No documents are available.</Typography>
-        )}
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "minmax(0, 1fr)",
-              sm: "minmax(0, 1fr)",
-            },
-            gap: 1.5,
-          }}
+        <Button
+          size="small"
+          onClick={() => jumpToSection("documents")}
+          sx={{ textTransform: "none" }}
         >
-          {current.documents.map((file) => {
-            const selected = draft[file.documentId];
-            return (
-              <Paper
-                key={file.documentId}
-                variant="outlined"
+          Documents
+        </Button>
+        {editable && (
+          <Button
+            size="small"
+            onClick={() => jumpToSection("decision")}
+            sx={{ textTransform: "none" }}
+          >
+            Final decision
+          </Button>
+        )}
+      </Paper>
+
+      <Box
+        data-testid="case-review-split"
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            lg: "minmax(0, 1fr) minmax(0, 1fr)",
+          },
+          gap: { xs: 2, lg: 2.5 },
+          alignItems: "start",
+        }}
+      >
+        {(isSplit || (desktop && viewer)) && (
+          <Paper
+            variant="outlined"
+            data-testid="case-viewer-pane"
+            sx={{
+              ...panel,
+              p: { xs: 1.5, sm: 2 },
+              position: { lg: "sticky" },
+              top: { lg: 68 },
+              alignSelf: { lg: "start" },
+              display: "flex",
+              flexDirection: "column",
+              gap: 1.5,
+            }}
+          >
+            {!!current.documents.length && (
+              <Box
+                role="tablist"
+                aria-label="Case documents"
+                aria-orientation="horizontal"
                 sx={{
-                  ...panel,
-                  display: "grid",
-                  gridTemplateColumns:
-                    desktop && viewer?.documentId === file.documentId
-                      ? "minmax(0, 1.5fr) minmax(240px, 1fr)"
-                      : "minmax(0, 1fr)",
-                  gap: 2,
+                  display: "flex",
+                  gap: 0.75,
+                  flexWrap: "wrap",
+                  pb: 0.5,
+                  borderBottom: "1px solid var(--rd-p-border)",
                 }}
               >
-                {desktop && viewer?.documentId === file.documentId && (
-                  <DocumentViewer
-                    key={file.documentId}
-                    inline
-                    api={api}
-                    caseId={current.reviewId}
-                    file={file}
-                    close={() => setViewer(undefined)}
-                    onLoaded={() => markViewed(file.documentId)}
-                  />
-                )}
-                <Stack gap={1.5}>
-                  <Typography component="h3" variant="subtitle1">
-                    {file.label}
-                  </Typography>
-                  <Button
-                    aria-label={`View ${file.label}`}
+                {current.documents.map((file, index) => {
+                  const selectedTab = viewer?.documentId === file.documentId;
+                  const docDraft = draft[file.documentId];
+                  const isPdf = file.contentType === "application/pdf";
+                  const isViewed = viewed.includes(file.documentId);
+                  return (
+                    <Button
+                      key={file.documentId}
+                      ref={(el) => {
+                        tabRefs.current[index] = el;
+                      }}
+                      role="tab"
+                      size="small"
+                      aria-selected={selectedTab}
+                      tabIndex={selectedTab || (!viewer && index === 0) ? 0 : -1}
+                      variant={selectedTab ? "contained" : "outlined"}
+                      onClick={() => selectDocument(file)}
+                      onKeyDown={(event) =>
+                        handleTabKeyDown(index, event as unknown as KeyboardEvent<HTMLDivElement>)
+                      }
+                      startIcon={
+                        isPdf ? (
+                          <PictureAsPdfOutlined fontSize="small" />
+                        ) : (
+                          <ImageOutlined fontSize="small" />
+                        )
+                      }
+                      endIcon={
+                        docDraft?.outcome === "approved" ? (
+                          <CheckCircleOutlined fontSize="small" />
+                        ) : docDraft?.outcome === "rejected" ? (
+                          <CancelOutlined fontSize="small" />
+                        ) : isViewed ? (
+                          <VisibilityOutlined fontSize="small" />
+                        ) : undefined
+                      }
+                      sx={{
+                        textTransform: "none",
+                        borderColor: selectedTab ? "var(--rd-p-primary)" : "var(--rd-p-border)",
+                      }}
+                    >
+                      {file.label}
+                    </Button>
+                  );
+                })}
+              </Box>
+            )}
+            {viewer ? (
+              <DocumentViewer
+                key={viewer.documentId}
+                inline
+                api={api}
+                caseId={current.reviewId}
+                file={viewer}
+                close={
+                  isSplit
+                    ? undefined
+                    : () => {
+                        setClosedPreview(true);
+                        setViewer(undefined);
+                      }
+                }
+                onLoaded={() => markViewed(viewer.documentId)}
+              />
+            ) : (
+              <Typography color="text.secondary">
+                {current.documents.length
+                  ? "Select a document above to preview."
+                  : "No documents are available."}
+              </Typography>
+            )}
+            {!!current.documents.length && (
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="center"
+                gap={1}
+                flexWrap="wrap"
+              >
+                <Typography variant="body2" color="text.secondary">
+                  {viewer
+                    ? viewed.includes(viewer.documentId)
+                      ? "Opened by you"
+                      : editable
+                        ? "Open the document before approving"
+                        : "Not opened by you yet"
+                    : ""}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {reviewedCount} of {current.documents.length} documents reviewed
+                </Typography>
+              </Stack>
+            )}
+          </Paper>
+        )}
+
+        <Stack gap={1.5} sx={{ minWidth: 0 }}>
+          <Box component={expandFacts ? "div" : "details"}>
+            {!expandFacts && (
+              <Typography component="summary" fontWeight={600} sx={{ cursor: "pointer", py: 1 }}>
+                Case facts
+              </Typography>
+            )}
+            <Stack gap={1}>
+              {current.captured.map((section) => {
+                const manualAddress = isManualAddress(current, section);
+                return (
+                  <Accordion
+                    key={section.key}
+                    id={`section-${section.key}`}
                     variant="outlined"
-                    onClick={() => setViewer(file)}
-                    sx={{ alignSelf: "start" }}
+                    disableGutters
+                    expanded={!!expandedSections[section.key]}
+                    onChange={(_, expanded) =>
+                      setExpandedSections((prev) => ({ ...prev, [section.key]: expanded }))
+                    }
+                    sx={{
+                      bgcolor: "var(--rd-p-surface)",
+                      borderColor: "var(--rd-p-border)",
+                      borderRadius: 1,
+                      "&:before": { display: "none" },
+                    }}
                   >
-                    View document
-                  </Button>
-                  <Typography variant="body2" color="text.secondary">
-                    {viewed.includes(file.documentId) ? "Opened by you" : "Not opened by you yet"}
-                  </Typography>
-                  {editable && (
-                    <>
+                    <AccordionSummary expandIcon={<ExpandMoreOutlined />}>
                       <Stack
                         direction="row"
-                        role="group"
-                        aria-label={file.label + " decision"}
+                        alignItems="center"
+                        justifyContent="space-between"
                         gap={1}
                         flexWrap="wrap"
+                        sx={{ width: "100%", pr: 1 }}
                       >
-                        <Button
-                          aria-pressed={selected?.outcome === "approved"}
-                          aria-label={`Approve ${file.label}`}
-                          variant={selected?.outcome === "approved" ? "contained" : "outlined"}
-                          onClick={() => mark(file, "approved")}
-                        >
-                          Approve
-                        </Button>
-                        <Button
-                          aria-pressed={selected?.outcome === "rejected"}
-                          aria-label={`Reject ${file.label}`}
-                          variant={selected?.outcome === "rejected" ? "contained" : "outlined"}
-                          onClick={() => mark(file, "rejected")}
-                        >
-                          Reject
-                        </Button>
+                        <Typography component="h2" variant="h3">
+                          {section.title}
+                        </Typography>
+                        {manualAddress && <StatusBadge status="pending" label="Entered manually" />}
                       </Stack>
-                      {selected?.outcome === "rejected" && (
+                    </AccordionSummary>
+                    <AccordionDetails sx={{ pt: 0 }}>
+                      <Stack gap={1}>
+                        {manualAddress && (
+                          <Alert severity="info">
+                            Check the entered state, district and tehsil against the address proof.
+                          </Alert>
+                        )}
+                        <KeyValueList layout="grid" rows={capturedRows(section)} />
+                      </Stack>
+                    </AccordionDetails>
+                  </Accordion>
+                );
+              })}
+              <Box id="section-captureContext">
+                <CaptureContextSection
+                  captureContext={current.captureContext}
+                  expanded={!!expandedSections.captureContext}
+                  onToggle={(next) =>
+                    setExpandedSections((prev) => ({ ...prev, captureContext: next }))
+                  }
+                />
+              </Box>
+            </Stack>
+          </Box>
+
+          <Stack gap={1} id="section-documents">
+            <Stack
+              direction="row"
+              alignItems="center"
+              justifyContent="space-between"
+              gap={1}
+              flexWrap="wrap"
+            >
+              <Typography component="h2" variant="h3">
+                Documents
+              </Typography>
+              {!!current.documents.length && (
+                <Typography color="text.secondary" role="status" variant="body2">
+                  {reviewedCount} of {current.documents.length} documents reviewed
+                </Typography>
+              )}
+            </Stack>
+            {!current.documents.length && (
+              <Typography color="text.secondary">No documents are available.</Typography>
+            )}
+            <Stack gap={1}>
+              {current.documents.map((file) => {
+                const selected = draft[file.documentId];
+                const isActiveDoc = viewer?.documentId === file.documentId;
+                return (
+                  <Paper
+                    key={file.documentId}
+                    variant="outlined"
+                    sx={{
+                      ...panel,
+                      p: { xs: 1.5, sm: 2 },
+                      borderColor: isActiveDoc ? "var(--rd-p-primary)" : "var(--rd-p-border)",
+                    }}
+                  >
+                    <Stack gap={1}>
+                      <Stack direction="row" gap={1.5} alignItems="flex-start">
+                        <DocumentThumbnail
+                          api={api}
+                          caseId={current.reviewId}
+                          file={file}
+                          onOpen={() => selectDocument(file)}
+                        />
+                        <Stack gap={0.75} sx={{ minWidth: 0, flex: 1 }}>
+                          <Stack
+                            direction="row"
+                            alignItems="center"
+                            justifyContent="space-between"
+                            gap={1}
+                            flexWrap="wrap"
+                          >
+                            <Typography component="h3" variant="subtitle1">
+                              {file.label}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                              {viewed.includes(file.documentId)
+                                ? "Opened by you"
+                                : editable
+                                  ? "Open the document before approving"
+                                  : "Not opened by you yet"}
+                            </Typography>
+                          </Stack>
+                          <Stack
+                            direction="row"
+                            role="group"
+                            aria-label={file.label + (editable ? " decision" : " actions")}
+                            gap={0.5}
+                            flexWrap="wrap"
+                          >
+                            <Button
+                              aria-label={`View document: ${file.label}`}
+                              size="small"
+                              onClick={() => selectDocument(file)}
+                            >
+                              View document
+                            </Button>
+                            {editable && (
+                              <>
+                                <Button
+                                  size="small"
+                                  aria-pressed={selected?.outcome === "approved"}
+                                  aria-label={`Approve ${file.label}`}
+                                  variant={selected?.outcome === "approved" ? "outlined" : "text"}
+                                  onClick={() => mark(file, "approved")}
+                                  disabled={!viewed.includes(file.documentId)}
+                                >
+                                  Approve
+                                </Button>
+                                <Button
+                                  size="small"
+                                  aria-pressed={selected?.outcome === "rejected"}
+                                  aria-label={`Reject ${file.label}`}
+                                  variant={selected?.outcome === "rejected" ? "outlined" : "text"}
+                                  onClick={() => mark(file, "rejected")}
+                                >
+                                  Reject
+                                </Button>
+                              </>
+                            )}
+                            {canClassify && (
+                              <Button size="small" onClick={() => setClassification(file)}>
+                                Change document type
+                              </Button>
+                            )}
+                          </Stack>
+                        </Stack>
+                      </Stack>
+                      {editable && selected?.outcome === "rejected" && (
                         <>
                           <ReasonSelect
                             label={`${file.label} rejection reason`}
@@ -476,161 +1105,211 @@ function Review({
                           )}
                         </>
                       )}
-                    </>
-                  )}
-                  {canClassify && <Typography variant="body2">Type: {file.type}</Typography>}
-                  {canClassify && (
-                    <Button onClick={() => setClassification(file)} sx={{ alignSelf: "start" }}>
-                      Change document type
-                    </Button>
-                  )}
-                  {file.status !== "pending" && (
-                    <>
-                      <CaseBadge status={file.status === "approved" ? "APPROVED" : "REJECTED"} />
-                      {file.reasonCode && (
-                        <Typography>{reasonLabel(reasons, file.reasonCode)}</Typography>
+                      {file.status !== "pending" && (
+                        <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+                          <CaseBadge
+                            status={file.status === "approved" ? "APPROVED" : "REJECTED"}
+                          />
+                          {file.reasonCode && (
+                            <Typography variant="body2">
+                              {reasonLabel(reasons, file.reasonCode)}
+                            </Typography>
+                          )}
+                          {file.field && (
+                            <Typography variant="body2" color="text.secondary">
+                              Field: {file.field}
+                            </Typography>
+                          )}
+                        </Stack>
                       )}
-                      {file.field && (
-                        <Typography variant="body2" color="text.secondary">
-                          Field: {file.field}
-                        </Typography>
-                      )}
-                    </>
-                  )}
-                </Stack>
-              </Paper>
-            );
-          })}
-        </Box>
-      </Stack>
-      {editable && (
-        <Paper variant="outlined" sx={panel}>
-          <Stack gap={1.5}>
-            <Typography component="h2" variant="h3">
-              Final decision
-            </Typography>
-            <Typography color="text.secondary">
-              Review each document and enter a remark. To reject the case, select a case rejection
-              reason.
-            </Typography>
-            <TextField
-              label="Final remark"
-              value={remark}
-              onChange={(event) => setRemark(event.target.value)}
-              required
-              multiline
-              minRows={2}
-              inputProps={{ maxLength: 500 }}
-            />
-            <TextField
-              select
-              label="Case rejection reason"
-              size="small"
-              value={reasonCode}
-              onChange={(event) => {
-                const next = event.target.value as Reason["code"] | "";
-                setReason(next);
-                if (!next) {
-                  setCaseSection("");
-                  setCaseField("");
-                }
-              }}
-            >
-              <MenuItem value="">Select a reason</MenuItem>
-              {reasons.map((reason) => (
-                <MenuItem key={reason.code} value={reason.code}>
-                  {reason.label}
-                </MenuItem>
-              ))}
-            </TextField>
-            {reasonCode && (
-              <TextField
-                select
-                label="Section to correct (optional)"
-                size="small"
-                value={caseSection}
-                onChange={(event) => {
-                  setCaseSection(event.target.value);
-                  setCaseField("");
-                }}
-              >
-                <MenuItem value="">No specific section</MenuItem>
-                {Object.entries(sectionLabels).map(([key, label]) => (
-                  <MenuItem key={key} value={key}>
-                    {label}
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-            {reasonCode && caseSection && (
-              <TextField
-                select
-                label="Field to correct (optional)"
-                size="small"
-                value={caseField}
-                onChange={(event) => setCaseField(event.target.value)}
-              >
-                <MenuItem value="">Whole section / no specific field</MenuItem>
-                {(sectionFields[caseSection] ?? []).map(({ key, label }) => (
-                  <MenuItem key={key} value={key}>
-                    {label}
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-            <Stack direction="row" gap={1} flexWrap="wrap">
-              <Button
-                variant="contained"
-                disabled={!canApprove || submission.busy}
-                onClick={() => {
-                  submission.clear();
-                  setConfirmation({ outcome: "approved", clientRef: crypto.randomUUID() });
-                }}
-              >
-                Approve case
-              </Button>
-              <Button
-                variant="outlined"
-                disabled={!canReject || submission.busy}
-                onClick={() => {
-                  submission.clear();
-                  setConfirmation({ outcome: "rejected", clientRef: crypto.randomUUID() });
-                }}
-              >
-                Reject case
-              </Button>
+                    </Stack>
+                  </Paper>
+                );
+              })}
             </Stack>
           </Stack>
-        </Paper>
-      )}
-      {decision && (
-        <Paper variant="outlined" sx={panel}>
-          <Stack gap={1}>
-            <Typography component="h2" variant="h3">
-              Final decision
-            </Typography>
-            <KeyValueList
-              rows={[
-                {
-                  label: "Outcome",
-                  value: statuses[decision.outcome === "approved" ? "APPROVED" : "REJECTED"],
-                },
-                { label: "Decided", value: dateTime(decision.decidedAt) },
-                ...(decision.reasonCode
-                  ? [
-                      {
-                        label: "Reason",
-                        value: reasonLabel(reasons, decision.reasonCode),
-                      },
-                    ]
-                  : []),
-                ...(decision.field ? [{ label: "Field", value: decision.field }] : []),
-                { label: "Final remark", value: decision.remark },
-              ]}
-            />
-          </Stack>
-        </Paper>
-      )}
+
+          {editable && (
+            <Paper
+              id="section-decision"
+              variant="outlined"
+              data-testid="case-decision-bar"
+              sx={{
+                ...panel,
+                p: { xs: 1.5, sm: 2 },
+                position: { lg: "sticky" },
+                bottom: { lg: 0 },
+                zIndex: 2,
+                bgcolor: "var(--rd-p-surface)",
+                borderColor: "var(--rd-p-border)",
+                boxShadow: "var(--rd-elevation-2)",
+              }}
+            >
+              <Stack gap={1.25}>
+                <Stack
+                  direction="row"
+                  alignItems="baseline"
+                  justifyContent="space-between"
+                  gap={1}
+                  flexWrap="wrap"
+                >
+                  <Typography component="h2" variant="h3">
+                    Final decision
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Review each document and enter a remark.
+                  </Typography>
+                </Stack>
+                <TextField
+                  label="Final remark"
+                  size="small"
+                  value={remark}
+                  onChange={(event) => setRemark(event.target.value)}
+                  required
+                  multiline
+                  minRows={1}
+                  maxRows={3}
+                  inputProps={{ maxLength: 500 }}
+                />
+                <TextField
+                  select
+                  label="Case rejection reason"
+                  size="small"
+                  value={reasonCode}
+                  onChange={(event) => {
+                    const next = event.target.value as Reason["code"] | "";
+                    setReason(next);
+                    if (!next) {
+                      setCaseSection("");
+                      setCaseField("");
+                    }
+                  }}
+                >
+                  <MenuItem value="">Select a reason</MenuItem>
+                  {reasons.map((reason) => (
+                    <MenuItem key={reason.code} value={reason.code}>
+                      {reason.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                {reasonCode && (
+                  <TextField
+                    select
+                    label="Section to correct (optional)"
+                    size="small"
+                    value={caseSection}
+                    onChange={(event) => {
+                      setCaseSection(event.target.value);
+                      setCaseField("");
+                    }}
+                  >
+                    <MenuItem value="">No specific section</MenuItem>
+                    {Object.entries(sectionLabels).map(([key, label]) => (
+                      <MenuItem key={key} value={key}>
+                        {label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+                {reasonCode && caseSection && (
+                  <TextField
+                    select
+                    label="Field to correct (optional)"
+                    size="small"
+                    value={caseField}
+                    onChange={(event) => setCaseField(event.target.value)}
+                  >
+                    <MenuItem value="">Whole section / no specific field</MenuItem>
+                    {(sectionFields[caseSection] ?? []).map(({ key, label }) => (
+                      <MenuItem key={key} value={key}>
+                        {label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={acceptedTerms}
+                      onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    />
+                  }
+                  label="I have read and I accept terms & conditions"
+                />
+                {!acceptedTerms && (
+                  <Typography variant="caption" color="error" role="alert">
+                    {m.termsRequired}
+                  </Typography>
+                )}
+                <Stack direction="row" gap={1} flexWrap="wrap">
+                  <Button
+                    variant="contained"
+                    disabled={!canApprove || submission.busy}
+                    onClick={() => {
+                      submission.clear();
+                      setConfirmation({ outcome: "approved", clientRef: crypto.randomUUID() });
+                    }}
+                  >
+                    Approve case
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    disabled={!canReject || submission.busy}
+                    onClick={() => {
+                      submission.clear();
+                      setConfirmation({ outcome: "rejected", clientRef: crypto.randomUUID() });
+                    }}
+                  >
+                    Reject case
+                  </Button>
+                </Stack>
+              </Stack>
+            </Paper>
+          )}
+          {decision && (
+            <Paper variant="outlined" sx={panel}>
+              <Stack gap={1}>
+                <Typography component="h2" variant="h3">
+                  Final decision
+                </Typography>
+                <KeyValueList
+                  layout="grid"
+                  rows={[
+                    {
+                      label: "Outcome",
+                      value: statuses[decision.outcome === "approved" ? "APPROVED" : "REJECTED"],
+                    },
+                    { label: "Decided", value: dateTime(decision.decidedAt) },
+                    ...(decision.reasonCode
+                      ? [
+                          {
+                            label: "Reason",
+                            value: reasonLabel(reasons, decision.reasonCode),
+                          },
+                        ]
+                      : []),
+                    ...(decision.field ? [{ label: "Field", value: decision.field }] : []),
+                    { label: "Final remark", value: decision.remark },
+                  ]}
+                />
+              </Stack>
+            </Paper>
+          )}
+          {!!current.assignments.length && (
+            <Paper variant="outlined" sx={panel}>
+              <Typography component="h2" variant="h3">
+                Assignment history
+              </Typography>
+              {current.assignments.map((assignment) => (
+                <Typography key={`${assignment.at}:${assignment.officerId}`}>
+                  {dateTime(assignment.at)} · {assignment.reason}
+                </Typography>
+              ))}
+            </Paper>
+          )}
+        </Stack>
+      </Box>
       {confirmation && (
         <Dialog
           open
@@ -645,6 +1324,12 @@ function Review({
               <DialogContentText>
                 The decision is final. The case and its document decisions will become read-only.
               </DialogContentText>
+              {confirmation.outcome === "rejected" && allApproved && (
+                <Alert severity="info">
+                  All documents are marked approved. Confirm that you still want to reject this
+                  case.
+                </Alert>
+              )}
               {!!unviewed.length && (
                 <Alert severity="warning">
                   You have not opened: {unviewed.map((file) => file.label).join(", ")}. Confirm to
@@ -682,18 +1367,6 @@ function Review({
           close={() => setClassification(undefined)}
           reload={reload}
         />
-      )}
-      {!!current.assignments.length && (
-        <Paper variant="outlined" sx={panel}>
-          <Typography component="h2" variant="h3">
-            Assignment history
-          </Typography>
-          {current.assignments.map((assignment) => (
-            <Typography key={`${assignment.at}:${assignment.officerId}`}>
-              {dateTime(assignment.at)} · {assignment.reason}
-            </Typography>
-          ))}
-        </Paper>
       )}
       {reassign && (
         <ReassignDialog
@@ -745,6 +1418,11 @@ export function ReassignDialog({
       await api.reassign(detail.reviewId, {
         officerId,
         reason: reason.trim(),
+      });
+      showOutcome({
+        severity: "success",
+        title: "Case reassigned",
+        message: "The KYC case was reassigned.",
       });
       saved();
     });
@@ -857,6 +1535,7 @@ function ClassificationDialog({
           <Stack gap={2}>
             {!!submission.error && <MutationError error={submission.error} reload={reload} />}
             <TextField
+              select
               label="Document type"
               value={type}
               onChange={(event) => {
@@ -864,11 +1543,16 @@ function ClassificationDialog({
                 setClientRef(crypto.randomUUID());
                 submission.clear();
               }}
-              helperText="Use lowercase letters, numbers and underscores. Start with a letter."
-              inputProps={{ maxLength: 64 }}
               disabled={submission.busy}
               required
-            />
+            >
+              {Object.entries(documentTypeLabels).map(([code, label]) => (
+                <MenuItem key={code} value={code}>
+                  {label}
+                </MenuItem>
+              ))}
+              {!documentTypeLabels[type] && <MenuItem value={type}>{sentenceCase(type)}</MenuItem>}
+            </TextField>
           </Stack>
         </DialogContent>
         <DialogActions>

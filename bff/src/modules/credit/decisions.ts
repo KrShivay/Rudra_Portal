@@ -1,7 +1,12 @@
-import { and, asc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, ne, notExists, or, sql } from "drizzle-orm";
 import { CoreProblemError, type CoreClient } from "../../core/contract/client.js";
 import { decideTransactionSchema, type Transaction } from "../../core/contract/schemas.js";
-import { auditLog, creditDecisions, creditRequests } from "../../platform/db-schema.js";
+import {
+  auditLog,
+  creditDecisions,
+  creditEdits,
+  creditRequests,
+} from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { getCredit, type CreditDb, type CreditTx } from "./repository.js";
 import type { CreditView } from "./types.js";
@@ -34,6 +39,17 @@ export function createCreditDecisions({
           and(
             eq(creditDecisions.status, "queued"),
             id ? eq(creditDecisions.id, id) : undefined,
+            notExists(
+              tx
+                .select({ id: creditEdits.id })
+                .from(creditEdits)
+                .where(
+                  and(
+                    eq(creditEdits.requestId, creditRequests.id),
+                    eq(creditEdits.status, "queued"),
+                  ),
+                ),
+            ),
             or(isNotNull(creditRequests.coreId), ne(creditRequests.state, "pending")),
             sql`(${creditDecisions.processedAt} is null or ${creditDecisions.processedAt}
             + least(300, power(2, least(${creditDecisions.attempts}, 9))) * interval '1 second' <= now())`,
@@ -115,7 +131,12 @@ export function createCreditDecisions({
         if (!(await processOne(requestId))) break;
       }
     },
-    async cancel(agentId: string, id: string, context: { requestId: string; ip: string }) {
+    async cancel(
+      agentId: string,
+      id: string,
+      remarks: string,
+      context: { requestId: string; ip: string },
+    ) {
       const decisionId = await db.transaction(async (tx) => {
         const [row] = await tx
           .select({ state: creditRequests.state })
@@ -127,7 +148,13 @@ export function createCreditDecisions({
         if (row.state !== "pending") throw notCancellable();
         const [decision] = await tx
           .insert(creditDecisions)
-          .values({ requestId: id, actor: "agent", decision: "cancel", decidedBy: agentId })
+          .values({
+            requestId: id,
+            actor: "agent",
+            decision: "cancel",
+            decidedBy: agentId,
+            note: remarks,
+          })
           .onConflictDoNothing({ target: creditDecisions.requestId })
           .returning({ id: creditDecisions.id });
         if (!decision) {
@@ -135,7 +162,7 @@ export function createCreditDecisions({
             .select()
             .from(creditDecisions)
             .where(eq(creditDecisions.requestId, id));
-          if (existing?.decision === "cancel") return existing.id;
+          if (existing?.decision === "cancel" && existing.note === remarks) return existing.id;
           throw notCancellable();
         }
         await tx.insert(auditLog).values({

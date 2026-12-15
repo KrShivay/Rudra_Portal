@@ -3,8 +3,9 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CoreProblemError, CoreUnavailableError } from "../src/core/contract/client.js";
+import { dynamicQrSchema } from "../src/core/contract/upi.js";
 import { registerUpiRoutes } from "../src/modules/upi/routes.js";
-import { mapError } from "../src/platform/errors.js";
+import { ApplicationError, mapError } from "../src/platform/errors.js";
 import { auditLog, idempotencyKeys } from "../src/platform/db-schema.js";
 import { requestHash } from "../src/platform/idempotency.js";
 import { registerResponseSecurityHeaders } from "../src/platform/security.js";
@@ -14,6 +15,7 @@ const agentId = "00000000-0000-4000-8000-000000000001";
 const id = "00000000-0000-4000-8000-000000000002";
 const key = "00000000-0000-4000-8000-0000000000aa";
 const now = "2026-11-21T09:00:00.000Z";
+const tpin = "135790";
 const input = { amount: 100_000, payable: 100_500, customerMobile: "9876543210", consent: true };
 const collection = {
   id,
@@ -64,11 +66,15 @@ async function setup(
         }),
       }),
       insert: tx.insert,
+      update: () => ({ set: () => ({ where: async () => undefined }) }),
       transaction: async (run: (t: typeof tx) => Promise<void>) => run(tx),
       delete: () => ({ where: deleteKey }),
     },
   };
+  const merchant = dynamicQrSchema.parse(collection);
   const core = {
+    getDynamicQr: vi.fn().mockResolvedValue({ ...merchant, status: "success" }),
+    createDynamicQr: vi.fn().mockResolvedValue({ collection: merchant, replayed: false }),
     getUpiLimits: vi.fn().mockResolvedValue({
       minAmount: 10_000,
       maxAmount: 500_000,
@@ -92,6 +98,14 @@ async function setup(
     cancelUpiCollection: vi.fn().mockResolvedValue({ ...collection, status: "cancelled" }),
   };
   const factors = {
+    verifyTpin: vi.fn(async (_session, candidate: string | undefined) => {
+      if (candidate !== tpin)
+        throw new ApplicationError(
+          422,
+          candidate ? "TPIN_INVALID" : "TPIN_REQUIRED",
+          "Enter a valid TPIN",
+        );
+    }),
     current: vi.fn().mockResolvedValue({
       session: { agentId },
       profile: {
@@ -119,7 +133,7 @@ async function setup(
   return { core, factors, redis, inserted, deleteKey };
 }
 const headers = { "idempotency-key": key };
-const post = (payload: unknown = input, h: Record<string, string> = headers) =>
+const post = (payload: unknown = { ...input, tpin }, h: Record<string, string> = headers) =>
   app.inject({
     method: "POST",
     url: "/v1/upi/collections",
@@ -139,13 +153,11 @@ describe("UPI routes", () => {
       payload: { amount: 100_000, customerMobile: "9876543210" },
     });
     expect([quote.statusCode, quote.json().walletCredit]).toEqual([200, 100_800]);
-    const list = await app.inject(
-      "/v1/upi/collections?from=2026-11-21&to=2026-11-21&status=success",
-    );
+    const list = await app.inject("/v1/upi/collections?from=2026-11-21&to=2026-11-21");
     expect(list.statusCode).toBe(200);
     expect(core.listUpiCollections).toHaveBeenCalledWith(
       agentId,
-      { from: "2026-11-21", to: "2026-11-21", status: "success", limit: 25 },
+      { from: "2026-11-21", to: "2026-11-21", limit: 25 },
       expect.anything(),
     );
     expect((await app.inject(`/v1/upi/collections/${id}`)).json().id).toBe(id);
@@ -171,13 +183,14 @@ describe("UPI routes", () => {
     expect(core.createUpiCollection).not.toHaveBeenCalled();
   });
 
-  it("creates without a TPIN, stores the key and audits without the mobile number", async () => {
+  it("verifies TPIN, creates, stores the key and audits without the mobile number", async () => {
     const { core, inserted } = await setup();
     const response = await post();
     expect(response.statusCode).toBe(201);
     const [calledAgent, sent] = core.createUpiCollection.mock.calls[0]!;
     expect(calledAgent).toBe(agentId);
     expect(sent).toMatchObject(input);
+    expect(sent).not.toHaveProperty("tpin");
     expect(sent.clientRef).toMatch(/^[0-9a-f-]{36}$/);
     expect(inserted[0]![0]).toBe(idempotencyKeys);
     expect(inserted[1]![0]).toBe(auditLog);
@@ -196,6 +209,31 @@ describe("UPI routes", () => {
     expect(core.createUpiCollection).not.toHaveBeenCalled();
   });
 
+  it("requires a fresh TPIN for cash withdrawal and merchant QR, before contacting Core", async () => {
+    const { core, factors, inserted } = await setup();
+    expect((await post(input)).json().code).toBe("TPIN_REQUIRED");
+    const merchant = (candidate?: string) =>
+      app.inject({
+        url: "/v1/upi/dynamic-qr",
+        method: "POST",
+        headers,
+        payload: { amount: input.amount, payable: input.payable, tpin: candidate },
+      });
+    expect((await merchant()).json().code).toBe("TPIN_REQUIRED");
+    expect((await merchant("123456")).json().code).toBe("TPIN_INVALID");
+    expect(core.createUpiCollection).not.toHaveBeenCalled();
+    expect(core.createDynamicQr).not.toHaveBeenCalled();
+    expect(inserted).toHaveLength(0);
+    const created = await merchant(tpin);
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json()).not.toHaveProperty("customerMobile");
+    expect(core.createDynamicQr.mock.calls[0]![1]).not.toHaveProperty("tpin");
+    expect((await app.inject(`/v1/upi/dynamic-qr/${id}`)).json()).toMatchObject({
+      status: "success",
+    });
+    expect(factors.verifyTpin).toHaveBeenCalledTimes(4);
+  });
+
   it("cancels with a PII-free audit", async () => {
     const { core, inserted } = await setup();
     const response = await app.inject({ method: "POST", url: `/v1/upi/collections/${id}/cancel` });
@@ -212,10 +250,9 @@ describe("UPI routes", () => {
     expect((await app.inject("/v1/upi/limits")).statusCode).toBe(200);
     expect(held.core.createUpiCollection).not.toHaveBeenCalled();
     await app.close();
-    // No TPIN yet is fine: money comes in.
     const noTpin = await setup({ required: ["tpin_setup"] });
-    expect((await post()).statusCode).toBe(201);
-    expect(noTpin.core.createUpiCollection).toHaveBeenCalledTimes(1);
+    expect((await post()).statusCode).toBe(403);
+    expect(noTpin.core.createUpiCollection).not.toHaveBeenCalled();
     await app.close();
     const limited = await setup();
     limited.redis.eval.mockResolvedValue(10_000);
@@ -270,7 +307,7 @@ describe("UPI routes", () => {
     expect(replay.statusCode).toBe(200);
     expect(core.createUpiCollection.mock.calls[0]![1].clientRef).toBe(stored.resourceId);
     expect(inserted).toHaveLength(0);
-    const changed = await post({ ...input, amount: 200_000, payable: 201_000 });
+    const changed = await post({ ...input, tpin, amount: 200_000, payable: 201_000 });
     expect([changed.statusCode, changed.json().code]).toEqual([409, "IDEMPOTENCY_CONFLICT"]);
   });
 

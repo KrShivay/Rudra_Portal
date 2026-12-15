@@ -163,7 +163,7 @@ test.beforeAll(async ({ browser, credentials: secrets }) => {
 test.afterAll(async () => page?.close());
 
 test("registers a new sender with the customer OTP", async () => {
-  await button(page, /^Money transfer$/).click();
+  await button(page, /^Money transfer/).click();
   await expect(page).toHaveURL(/\/dmt$/);
   await lookUp(page);
   await page.getByRole("textbox", { name: "Customer name" }).fill(senderName);

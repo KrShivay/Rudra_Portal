@@ -15,6 +15,10 @@ import dev.rd.onboarding.flow.LookupKind
 import dev.rd.onboarding.flow.NameMatch
 import dev.rd.onboarding.flow.OnboardingStep
 import dev.rd.onboarding.flow.OnboardingStep.*
+import dev.rd.onboarding.flow.OtpChallenge
+import dev.rd.onboarding.flow.SmsDelivery
+import dev.rd.onboarding.flow.SmsDeliveryReason
+import dev.rd.onboarding.flow.SmsDeliveryStatus
 import dev.rd.onboarding.flow.StepError
 import dev.rd.onboarding.flow.StepInput
 import dev.rd.onboarding.flow.StepUpdate
@@ -54,22 +58,21 @@ class BffOnboardingRepositoryTest {
     private fun json(request: okhttp3.mockwebserver.RecordedRequest): JsonObject =
         Json.parseToJsonElement(request.body.readUtf8()).jsonObject
 
-    /** Walks Language, Mobile + PAN, Agent type; stops at the mobile OTP screen. */
-    private suspend fun toOtp(type: AgentType = AgentType.AGENT): BffOnboardingRepository {
+    /** Walks Language and Mobile + PAN; stops at the mobile OTP screen. */
+    private suspend fun toOtp(): BffOnboardingRepository {
         val repo = repository()
         repo.start(newAgentRequest()).step()
         repo.saveStep(GET_STARTED, StepInput.Language(dev.rd.onboarding.OnboardingLocale.HI), MOBILE_PAN)
-        repo.saveStep(MOBILE_PAN, StepInput.Identity("9876543210", "ABCDE1234F"), AGENT_TYPE)
         server.enqueueChallenge()
-        assertEquals(MOBILE_OTP, repo.saveStep(AGENT_TYPE, StepInput.Type(type), MOBILE_OTP).step())
+        assertEquals(MOBILE_OTP, repo.saveStep(MOBILE_PAN, StepInput.Identity("9876543210", "ABCDE1234F"), MOBILE_OTP).step())
         return repo
     }
 
     /** Signs in; the server application decides the first screen. Drains the two sign-in requests. */
-    private suspend fun signIn(app: ApplicationDto, type: AgentType = AgentType.AGENT): BffOnboardingRepository {
-        val repo = toOtp(type)
+    private suspend fun signIn(app: ApplicationDto): BffOnboardingRepository {
+        val repo = toOtp()
         server.enqueueToken(app)
-        repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), EMAIL).active()
+        repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active()
         repeat(2) { server.next() }
         return repo
     }
@@ -79,24 +82,49 @@ class BffOnboardingRepositoryTest {
 
     // ---- Session and resume
 
-    @Test fun sessionOpensAfterTheAgentTypeWithAllIdentityFieldsAndNoToken() = blocking {
-        val repo = toOtp(AgentType.DISTRIBUTOR)
+    @Test fun sessionOpensBeforeAccountTypeWithIdentityAndNoToken() = blocking {
+        val repo = toOtp()
         val request = server.next()
         assertEquals("POST", request.method)
         assertEquals("/v1/onboarding/sessions", request.path)
         assertNull(request.getHeader("Authorization"))
         val body = json(request)
-        assertEquals(setOf("mobile", "pan", "agentType", "locale"), body.keys)
-        assertEquals("distributor", body["agentType"]!!.jsonPrimitive.content)
+        assertEquals(setOf("mobile", "pan", "locale"), body.keys)
         assertEquals("hi", body["locale"]!!.jsonPrimitive.content)
         assertNull("nothing is persisted", repo.checkpoint())
+    }
+
+    @Test fun deliveryUsesTheCurrentMobileSessionWithoutABearer() = blocking {
+        val repo = toOtp()
+        server.next()
+        val challenge = OtpChallenge(30_000, 300_000, SESSION_ID, 3, CHALLENGE_ID, 20_000)
+        val failed = SmsDelivery(SmsDeliveryStatus.FAILED, SmsDeliveryReason.TEST_MODE_NUMBER, "Local test mode")
+        server.enqueueJson(SmsDelivery.serializer(), failed)
+        assertEquals(failed, repo.otpDelivery(challenge))
+        val request = server.next()
+        assertEquals("GET", request.method)
+        assertEquals("/v1/onboarding/sessions/$SESSION_ID/otp/delivery", request.path)
+        assertNull(request.getHeader("Authorization"))
+        repo.goBack(MOBILE_OTP)
+        assertNull(repo.otpDelivery(challenge))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun synchronousSmsFailureIsAvailableOnTheIdentityForm() = blocking {
+        val repo = repository()
+        repo.start(newAgentRequest())
+        repo.saveStep(GET_STARTED, StepInput.Language(dev.rd.onboarding.OnboardingLocale.EN), MOBILE_PAN)
+        server.enqueueProblem(503, "TEST_MODE_NUMBER")
+        val failed = repo.saveStep(MOBILE_PAN, StepInput.Identity("9876543210", "ABCDE1234F"), MOBILE_OTP)
+            as StepUpdate.Invalid
+        assertEquals(SmsDelivery(SmsDeliveryStatus.FAILED, SmsDeliveryReason.TEST_MODE_NUMBER, "detail"), failed.smsDelivery)
     }
 
     @Test fun verifiedCodeResumesAtTheFirstIncompleteServerStep() = blocking {
         val repo = toOtp()
         server.next()
         server.enqueueToken(sampleApp(3, ServerStep.PERSONAL) { copy(emailVerified = true) })
-        val resumed = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), EMAIL).active()
+        val resumed = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active()
         assertEquals(PERSONAL_DETAILS, resumed.state.currentStep)
         val verify = server.next()
         assertEquals("/v1/onboarding/sessions/$SESSION_ID/otp/verify", verify.path)
@@ -122,7 +150,7 @@ class BffOnboardingRepositoryTest {
         val state = repo.lookup(PERSONAL_DETAILS, LookupKind.POSTAL, "110001")
         assertTrue("lookup is not offered here", state is StepUpdate.Invalid)
         server.enqueueProblem(422, "EMAIL_NOT_VERIFIED")
-        val personal = dev.rd.onboarding.flow.PersonalDetails("A", "1990-01-01", "b@x.com")
+        val personal = dev.rd.onboarding.flow.PersonalDetails("A", "1990-01-01", "b@x.com", education = "Graduate")
         val update = repo.saveStep(PERSONAL_DETAILS, personal, AADHAAR_METHOD).active()
         assertEquals(EMAIL, update.state.currentStep)
         assertEquals("", update.state.details.personal.email)
@@ -202,11 +230,11 @@ class BffOnboardingRepositoryTest {
         val repo = toOtp()
         server.next()
         server.enqueueProblem(422, "OTP_INVALID", attemptsLeft = 2)
-        assertEquals(StepError.INVALID_OTP, (repo.saveStep(MOBILE_OTP, StepInput.Otp("000000"), EMAIL) as StepUpdate.Invalid).error)
+        assertEquals(StepError.INVALID_OTP, (repo.saveStep(MOBILE_OTP, StepInput.Otp("000000"), AGENT_TYPE) as StepUpdate.Invalid).error)
         server.enqueueProblem(429, "OTP_LIMIT_REACHED")
-        assertEquals(StepError.OTP_LOCKED, (repo.saveStep(MOBILE_OTP, StepInput.Otp("000000"), EMAIL) as StepUpdate.Invalid).error)
+        assertEquals(StepError.OTP_LOCKED, (repo.saveStep(MOBILE_OTP, StepInput.Otp("000000"), AGENT_TYPE) as StepUpdate.Invalid).error)
         server.enqueueProblem(422, "OTP_EXPIRED")
-        assertEquals(StepError.OTP_EXPIRED, (repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), EMAIL) as StepUpdate.Invalid).error)
+        assertEquals(StepError.OTP_EXPIRED, (repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE) as StepUpdate.Invalid).error)
     }
 
     @Test fun rateLimitIsTyped() = blocking {
@@ -270,7 +298,7 @@ class BffOnboardingRepositoryTest {
         assertEquals("/v1/onboarding/sessions", session.path)
         assertNull(session.getHeader("Authorization"))
         server.enqueueToken(addressApp(7))
-        assertEquals(ADDRESS, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), EMAIL).step())
+        assertEquals(ADDRESS, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).step())
     }
 
     @Test fun anIdleTokenIsNotSentAndTheSessionRestartsWithOtp() = blocking {
@@ -516,11 +544,10 @@ class BffOnboardingRepositoryTest {
             }
             repo.start(newAgentRequest())
             repo.saveStep(GET_STARTED, StepInput.Language(dev.rd.onboarding.OnboardingLocale.EN), MOBILE_PAN)
-            repo.saveStep(MOBILE_PAN, StepInput.Identity("9876543210", "ABCDE1234F"), AGENT_TYPE)
             fresh.enqueueChallenge()
-            repo.saveStep(AGENT_TYPE, StepInput.Type(AgentType.AGENT), MOBILE_OTP)
+            repo.saveStep(MOBILE_PAN, StepInput.Identity("9876543210", "ABCDE1234F"), MOBILE_OTP)
             fresh.enqueueToken(submitted)
-            assertEquals(APPLICATION_RECEIVED, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), EMAIL).step())
+            assertEquals(APPLICATION_RECEIVED, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).step())
             repeat(2) { fresh.takeRequest() }
             fresh.enqueueJson(StatusDto.serializer(), StatusDto(APP_ID, "review-0001", status))
             val update = repo.poll(APPLICATION_RECEIVED)
@@ -550,7 +577,7 @@ class BffOnboardingRepositoryTest {
                 copy(sourceReviewId = "review-ref-1", corrections = corrections, allowedDocumentTypes = listOf(DocumentKind.SHOP_PHOTO))
             },
         )
-        val requirements = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), REKYC_REQUIREMENTS).active()
+        val requirements = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active()
         assertEquals(REKYC_REQUIREMENTS, requirements.state.currentStep)
         assertEquals(corrections, requirements.state.corrections)
         val corrective = repo.saveStep(REKYC_REQUIREMENTS, StepInput.None, REKYC_CORRECTIONS).active()
@@ -566,13 +593,95 @@ class BffOnboardingRepositoryTest {
         assertEquals("/v1/onboarding/rekyc-sessions", server.next().path)
     }
 
+    @Test fun rekycWithoutReferenceOmitsSourceReviewId() = blocking {
+        val repo = repository()
+        server.enqueueChallenge()
+        val request = OnboardingRequest(OnboardingMode.ReKyc(), "https://example.invalid", prefillMobile = "9876543210")
+        assertEquals(MOBILE_OTP, repo.start(request).step())
+        val session = server.next()
+        assertEquals("/v1/onboarding/rekyc-sessions", session.path)
+        assertEquals(setOf("mobile"), json(session).keys)
+    }
+
+    @Test fun newApplicantChoosesTypeAfterOtpAndCreatesWithTheEntryToken() = blocking {
+        val repo = toOtp()
+        server.next()
+        server.enqueueVerified(VerifiedApplicantDto.New(TOKEN, 900))
+        val accountType = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active()
+        assertEquals(AGENT_TYPE, accountType.state.currentStep)
+        assertNull(accountType.state.applicationRef)
+        assertFalse(accountType.state.canGoBack)
+        server.next()
+
+        server.enqueueProblem(503, "NOT_READY")
+        val input = StepInput.Type(AgentType.DISTRIBUTOR)
+        assertTrue(repo.saveStep(AGENT_TYPE, input, EMAIL) is StepUpdate.Invalid)
+        val failedRequest = server.next()
+        assertEquals("/v1/onboarding/application", failedRequest.path)
+        assertEquals("Bearer $TOKEN", failedRequest.getHeader("Authorization"))
+        assertEquals("distributor", json(failedRequest)["agentType"]!!.jsonPrimitive.content)
+
+        val application = sampleApp { copy(agentType = AgentType.DISTRIBUTOR) }
+        server.enqueueJson(TokenDto.serializer(), TokenDto("oa_" + "B".repeat(43), "Bearer", 900, application))
+        server.enqueueJson(LogoutDto.serializer(), LogoutDto("ok"))
+        val created = repo.saveStep(AGENT_TYPE, input, EMAIL).active()
+        assertEquals(EMAIL, created.state.currentStep)
+        assertEquals(APP_ID, created.state.applicationRef)
+        assertEquals(AgentType.DISTRIBUTOR, created.state.agentType)
+    }
+
+    @Test fun submittedApplicantSeesReadOnlyReviewStatus() = blocking {
+        val repo = toOtp()
+        val submittedAt = "2026-12-03T08:00:00.000Z"
+        server.enqueueVerified(VerifiedApplicantDto.Submitted(APP_ID, submittedAt))
+        val step = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active().state
+        assertEquals(UNDER_REVIEW, step.currentStep)
+        assertEquals(APP_ID, step.applicationRef)
+        assertEquals(submittedAt, step.submittedAt)
+        assertTrue(step.editableSteps.isEmpty())
+        assertTrue(step.allowedNextSteps.isEmpty())
+        assertFalse(step.canGoBack)
+    }
+
+    @Test fun registeredApplicantHasNoApplicationActions() = blocking {
+        val repo = toOtp()
+        server.enqueueVerified(VerifiedApplicantDto.Registered)
+        val step = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active().state
+        assertEquals(ALREADY_REGISTERED, step.currentStep)
+        assertTrue(step.allowedNextSteps.isEmpty())
+        assertNull(step.applicationRef)
+    }
+
+    @Test fun rejectedApplicantLandsInRekycCorrections() = blocking {
+        val repo = toOtp()
+        server.enqueueToken(rekycCorrection())
+        val requirements = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active()
+        assertEquals(REKYC_REQUIREMENTS, requirements.state.currentStep)
+        assertEquals(
+            listOf(Correction.Document(DocumentKind.BANK_PROOF, "DOCUMENT_UNREADABLE")),
+            requirements.state.corrections,
+        )
+        val corrections = repo.saveStep(REKYC_REQUIREMENTS, StepInput.None, REKYC_CORRECTIONS).active()
+        assertEquals(REKYC_CORRECTIONS, corrections.state.currentStep)
+        assertEquals(setOf(DocumentKind.BANK_PROOF), corrections.state.requiredDocuments)
+    }
+
+    @Test fun reportsPanConflictAfterOtp() = blocking {
+        val repo = toOtp()
+        server.enqueueProblem(403, "ONBOARDING_PAN_IN_USE")
+        assertEquals(
+            StepUpdate.Invalid(StepError.PAN_IN_USE, "req-1", message = "detail"),
+            repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE),
+        )
+    }
+
     private suspend fun startRekyc(app: ApplicationDto): BffOnboardingRepository {
         val repo = repository()
         server.enqueueChallenge()
         val request = OnboardingRequest(OnboardingMode.ReKyc("review-ref-1"), "https://example.invalid", prefillMobile = "9876543210")
         assertEquals(MOBILE_OTP, repo.start(request).step())
         server.enqueueToken(app)
-        assertEquals(REKYC_REQUIREMENTS, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), REKYC_REQUIREMENTS).step())
+        assertEquals(REKYC_REQUIREMENTS, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).step())
         repeat(2) { server.next() }
         return repo
     }
@@ -673,5 +782,29 @@ class BffOnboardingRepositoryTest {
         assertEquals(20_000L, delays.last())
         assertTrue(delays.zipWithNext().all { (a, b) -> b >= a })
         assertTrue(delays.max() <= 20_000L)
+    }
+
+    @Test fun walletAndEsignAttemptsMapOpenInBrowserAllowedOriginsAndReturnUrl() = blocking {
+        val repo = signIn(sampleApp(4, ServerStep.AADHAAR) { copy(emailVerified = true) })
+        repo.saveStep(AADHAAR_METHOD, StepInput.None, AADHAAR_WALLET).active()
+        server.enqueueApp(
+            sampleApp(5, ServerStep.AADHAAR) {
+                copy(
+                    wallet = WalletDto(
+                        attemptId = ATTEMPT_ID,
+                        redirectUrl = "https://wallet.example/w/1",
+                        status = CheckStatus.PENDING,
+                        openInBrowser = true,
+                        allowedOrigins = listOf("https://wallet.example", "https://auth.wallet.example"),
+                        returnUrl = "https://api.v2.localhost:8443/v1/onboarding/return/wallet",
+                    ),
+                )
+            },
+        )
+        val started = repo.saveStep(AADHAAR_WALLET, StepInput.Consent(true), null).active()
+        val hosted = started.state.hosted!!
+        assertEquals(true, hosted.openInBrowser)
+        assertEquals(setOf("https://wallet.example", "https://auth.wallet.example"), hosted.allowedOrigins)
+        assertEquals("https://api.v2.localhost:8443/v1/onboarding/return/wallet", hosted.returnUrl)
     }
 }

@@ -1,0 +1,480 @@
+import { randomUUID } from "node:crypto";
+import type { Redis } from "ioredis";
+import type { Config } from "../../platform/config.js";
+import { ApplicationError } from "../../platform/errors.js";
+import { setRequestActor } from "../../platform/logger.js";
+import type { CaptchaProvider } from "../auth/captcha.js";
+import { createFailureLimiter } from "../auth/limits.js";
+import { createOtpStore, type SmsSender } from "../auth/otp.js";
+import { isWeakPin } from "../auth/pin-policy.js";
+import type { AuthRepository } from "../auth/repository.js";
+import type { AuditWriter, AuthContext } from "../auth/service.js";
+import type { SecurityAlertChannel } from "../notifications/alerts.js";
+import { createSmsDeliveryStore, SmsDeliveryError } from "../notifications/sms-delivery.js";
+import { accessKey } from "./auth.js";
+import { createChallenges, simCode, simKey } from "./challenges.js";
+import {
+  hash,
+  opaque,
+  proofInvalid,
+  requirePublicKey,
+  sessionExpired,
+  verifyDevice,
+} from "./crypto.js";
+import type { AppAccess, AppRepository, AppSession } from "./repository.js";
+
+const accessSeconds = 600;
+const nonceSeconds = 60;
+const simSeconds = 60;
+const mask = (mobile: string) => `******${mobile.slice(-4)}`;
+const lastTen = (phone: string) => phone.replace(/\D/g, "").slice(-10);
+const badChallenge = () =>
+  new ApplicationError(422, "APP_CHALLENGE_INVALID", "APP_CHALLENGE_INVALID");
+
+export type DevicePurpose = "unlock" | "refresh" | "biometric";
+type Signed = { nonceId: string; signature: string };
+type Device = NonNullable<Awaited<ReturnType<AppRepository["device"]>>>;
+type Issued = { app: AppAccess; agentCode: string; biometricOffer: boolean };
+type Deps = {
+  config: Config;
+  redis: Redis;
+  repository?: AppRepository;
+  auth: AuthRepository;
+  captcha: CaptchaProvider;
+  sms: SmsSender;
+  alerts: SecurityAlertChannel;
+  audit: AuditWriter;
+};
+
+export function createAppAuthService({
+  config,
+  redis,
+  repository,
+  auth,
+  captcha,
+  sms,
+  alerts,
+  audit,
+}: Deps) {
+  const challenges = createChallenges(redis);
+  const otp = createOtpStore(redis, config);
+  const delivery = createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS);
+  const failures = createFailureLimiter(redis, config.AUTH_WINDOW_SECONDS);
+  const appRepo = () => {
+    if (!repository) throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE");
+    return repository;
+  };
+
+  async function event(
+    context: AuthContext,
+    action: string,
+    actorId?: string,
+    meta?: Record<string, unknown>,
+  ) {
+    if (actorId) setRequestActor("agent", actorId);
+    await audit({
+      ...context,
+      action: `app.auth.${action}`,
+      ...(actorId && { actorId }),
+      ...(meta && { meta }),
+    });
+  }
+  async function limit(scope: string, ip: string, identity?: string) {
+    const countKey = (axis: string, value: string) =>
+      `rl:${scope === "captcha" ? "auth" : "app-auth"}:${scope}-${axis}:${hash(value)}`;
+    const keys = [[countKey("ip", ip), config.AUTH_IP_LIMIT]] as [string, number][];
+    if (identity) keys.push([countKey("identity", identity), config.AUTH_MOBILE_LIMIT]);
+    for (const [key, max] of keys) {
+      const count = await redis.eval(
+        `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n`,
+        1,
+        key,
+        config.AUTH_WINDOW_SECONDS,
+      );
+      if (Number(count) > max) throw new ApplicationError(429, "RATE_LIMITED", "RATE_LIMITED");
+    }
+  }
+
+  async function sendOtp(id: string, context: AuthContext) {
+    const record = await challenges.read(id);
+    const challenge = record?.challenge;
+    if (!challenge || challenge.method !== "sms_otp" || challenge.status !== "pending")
+      throw badChallenge();
+    await limit("otp-send-agent", context.ip, challenge.agentId);
+    if (!sms.available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+    const issued = await otp.issue(`app:login:${id}`, id);
+    if (!(await challenges.replace(id, record.raw, { ...challenge, otpId: issued.id })))
+      throw badChallenge();
+    await sms.send(challenge.mobile, issued.code, issued.id);
+    await event(context, "otp.sent", challenge.agentId);
+    const { expiresIn, resendIn, sendsLeft } = issued;
+    return { expiresIn, resendIn, sendsLeft };
+  }
+
+  async function getDevice(deviceId: string) {
+    const device = await appRepo().device(deviceId);
+    if (!device) throw sessionExpired();
+    return device;
+  }
+
+  async function proof(
+    device: Device,
+    purpose: DevicePurpose,
+    input: Signed,
+    key: string | null = device.publicKey,
+  ) {
+    const nonce = await redis.getdel(`app:nonce:${input.nonceId}`);
+    if (!nonce || !key) throw proofInvalid();
+    const stored = JSON.parse(nonce) as { deviceId: string; purpose: DevicePurpose; value: string };
+    if (
+      stored.deviceId !== device.id ||
+      stored.purpose !== purpose ||
+      !verifyDevice(key, `${stored.value}.${device.id}.${purpose}`, input.signature)
+    )
+      throw proofInvalid();
+  }
+
+  const newRefresh = () => `apr_${opaque()}`;
+  async function tokens(result: Issued, refreshToken: string) {
+    const accessToken = `app_${opaque()}`;
+    await redis.set(accessKey(accessToken), JSON.stringify(result.app), "EX", accessSeconds);
+    return {
+      accessToken,
+      refreshToken,
+      expiresIn: accessSeconds,
+      agentCode: result.agentCode,
+      biometricOffer: result.biometricOffer,
+    };
+  }
+
+  async function unlock(input: Signed & { deviceId: string; pin?: string }, context: AuthContext) {
+    await limit("unlock", context.ip, input.deviceId);
+    const device = await getDevice(input.deviceId);
+    const biometric = input.pin === undefined;
+    const key = biometric ? device.biometricPublicKey : device.publicKey;
+    await proof(device, "unlock", input, key);
+    const refreshToken = newRefresh();
+    const result = await appRepo().unlock(
+      device,
+      biometric ? { biometricKey: key! } : { pin: input.pin! },
+      hash(refreshToken),
+    );
+    if (result.status === "invalid" || result.status === "locked") {
+      if (result.status === "invalid" || result.justLocked)
+        await alerts.send(device.agentId, "wrong_pin");
+      if (result.status === "locked" && result.justLocked)
+        await alerts.send(device.agentId, "factor_locked");
+      await event(context, "unlock.denied", device.agentId, { status: result.status });
+      if (result.status === "locked")
+        throw new ApplicationError(423, "APP_PIN_LOCKED", "APP_PIN_LOCKED");
+      throw new ApplicationError(422, "APP_PIN_INVALID", "APP_PIN_INVALID", {
+        attemptsLeft: result.attemptsLeft,
+      });
+    }
+    if (result.status !== "ok") throw sessionExpired();
+    await event(context, biometric ? "unlock.biometric" : "unlock.pin", device.agentId);
+    return tokens(result, refreshToken);
+  }
+
+  async function receiveSim(id: string, from: string, context: AuthContext) {
+    const record = await challenges.read(id);
+    if (record?.challenge.method !== "sim_binding" || record.challenge.status !== "pending") return;
+    const { challenge, raw } = record;
+    const status = lastTen(from) === challenge.mobile ? "verified" : "mismatch";
+    if (await challenges.replace(id, raw, { ...challenge, status }))
+      await event(context, `sim.${status}`, challenge.agentId);
+  }
+
+  return {
+    async auditRejected(context: AuthContext, action: string, code: string) {
+      // Bound unauthenticated denial writes across IPs and instances.
+      const count = await redis
+        .eval(
+          `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], 60) end; return n`,
+          1,
+          "app:audit:denied",
+        )
+        .catch(() => 0);
+      if (Number(count) > 0 && Number(count) <= config.AUDIT_DENIED_MAX)
+        await event(context, "request.denied", undefined, { operation: action, code });
+    },
+    async captcha(context: AuthContext) {
+      await limit("captcha", context.ip);
+      const challenge = await captcha.issue();
+      await event(context, "captcha.issued");
+      return challenge;
+    },
+    async login(
+      input: {
+        mobile: string;
+        password: string;
+        captcha: { id: string; answer: string };
+        installId: string;
+      },
+      context: AuthContext,
+    ) {
+      const ip = { name: "login-ip", value: context.ip, max: config.AUTH_IP_LIMIT };
+      const mobile = { name: "login-mobile", value: input.mobile, max: config.AUTH_MOBILE_LIMIT };
+      await failures.check([ip]);
+      if (!(await captcha.consume(input.captcha.id, input.captcha.answer)))
+        throw new ApplicationError(422, "CAPTCHA_INVALID", "CAPTCHA_INVALID");
+      await failures.check([mobile]);
+      const identity = await auth.authenticate(input.mobile, input.password);
+      if ("reason" in identity) {
+        if (identity.wrongPasswordFor) {
+          await alerts.send(identity.wrongPasswordFor, "wrong_password");
+          if (identity.justLocked) await alerts.send(identity.wrongPasswordFor, "factor_locked");
+        }
+        await failures.record([ip, mobile]);
+        await event(context, "login.denied", identity.deniedAgentId, { reason: identity.reason });
+        if (identity.reason === "temporary_expired")
+          throw new ApplicationError(
+            401,
+            "TEMPORARY_PASSWORD_EXPIRED",
+            "TEMPORARY_PASSWORD_EXPIRED",
+          );
+        throw new ApplicationError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
+      }
+      const challengeId = randomUUID();
+      const challenge = {
+        agentId: identity.agentId,
+        generation: identity.generation ?? 0,
+        installId: input.installId,
+        mobile: input.mobile,
+        status: "pending" as const,
+      };
+      const maskedMobile = mask(input.mobile);
+      await event(context, "login.accepted", identity.agentId);
+      if ((await appRepo().simBinding()) === "required") {
+        const destination = config.APP_SIM_BINDING_NUMBER;
+        const simulationAvailable =
+          config.NODE_ENV !== "production" && config.DEPLOY_ENV !== "production";
+        if (!destination || (!simulationAvailable && !config.APP_SMS_INBOUND_SECRET))
+          throw new ApplicationError(
+            503,
+            "APP_SIM_BINDING_UNAVAILABLE",
+            "APP_SIM_BINDING_UNAVAILABLE",
+          );
+        await limit("sim-issue", context.ip, identity.agentId);
+        const code = simCode();
+        const method = "sim_binding" as const;
+        await challenges.create(challengeId, { ...challenge, method }, simSeconds);
+        if (!(await redis.set(simKey(code), challengeId, "EX", simSeconds, "NX")))
+          throw new ApplicationError(
+            503,
+            "APP_SIM_BINDING_UNAVAILABLE",
+            "APP_SIM_BINDING_UNAVAILABLE",
+          );
+        await event(context, "sim.issued", identity.agentId);
+        return {
+          challengeId,
+          method,
+          expiresIn: simSeconds,
+          maskedMobile,
+          simBinding: { destination, payload: `RDA ${code}` },
+        };
+      }
+      const method = "sms_otp" as const;
+      await challenges.create(challengeId, { ...challenge, method }, config.OTP_FLOW_TTL_SECONDS);
+      const { expiresIn } = await sendOtp(challengeId, context);
+      return { challengeId, method, expiresIn, maskedMobile };
+    },
+    async resend(id: string, context: AuthContext) {
+      await limit("otp-send", context.ip);
+      return sendOtp(id, context);
+    },
+    async verifyOtp(id: string, code: string, context: AuthContext) {
+      await limit("otp-verify", context.ip);
+      const record = await challenges.read(id);
+      const challenge = record?.challenge;
+      if (
+        !challenge ||
+        challenge.method !== "sms_otp" ||
+        challenge.status !== "pending" ||
+        !challenge.otpId
+      )
+        throw badChallenge();
+      await limit("otp-verify-agent", context.ip, challenge.agentId);
+      const smsStatus = await delivery.get(challenge.otpId);
+      switch (smsStatus?.reason) {
+        case "DELIVERY_FAILED":
+          throw new SmsDeliveryError("DELIVERY_FAILED");
+        case "PROVIDER_UNAVAILABLE":
+          throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+        case "TEST_MODE_NUMBER":
+          throw new SmsDeliveryError("TEST_MODE_NUMBER");
+      }
+      try {
+        await otp.consume(challenge.otpId, code, `app:login:${id}`);
+      } catch (error) {
+        if (
+          error instanceof ApplicationError &&
+          ["OTP_INVALID", "OTP_LIMIT_REACHED"].includes(error.code)
+        )
+          await alerts.send(challenge.agentId, "wrong_otp");
+        throw error;
+      }
+      if (!(await challenges.replace(id, record.raw, { ...challenge, status: "verified" })))
+        throw badChallenge();
+      await event(context, "otp.verified", challenge.agentId);
+      return { status: "verified" as const };
+    },
+    async challenge(id: string, context: AuthContext) {
+      await limit("challenge", context.ip);
+      const record = await challenges.read(id);
+      const status = record?.challenge.status;
+      await event(context, "challenge.polled", record?.challenge.agentId);
+      return { status: status && status !== "bound" ? status : ("expired" as const) };
+    },
+    async inbound(input: { from: string; to: string; text: string }, context: AuthContext) {
+      const code = /^RDA ([A-Z0-9]{10})$/.exec(input.text.trim())?.[1];
+      if (
+        code &&
+        config.APP_SIM_BINDING_NUMBER &&
+        input.to.replace(/\D/g, "") === config.APP_SIM_BINDING_NUMBER.replace(/\D/g, "")
+      ) {
+        const id = await redis.getdel(simKey(code));
+        if (id) await receiveSim(id, input.from, context);
+      }
+      await event(context, "sms.inbound");
+    },
+    async simulate(id: string, from: string, context: AuthContext) {
+      await limit("sim-inbound", context.ip);
+      await receiveSim(id, from, context);
+      await event(context, "sms.simulated");
+    },
+    async bind(
+      input: {
+        challengeId: string;
+        installId: string;
+        publicKey: string;
+        model: string;
+        appVersion: string;
+      },
+      context: AuthContext,
+    ) {
+      await limit("device", context.ip);
+      const { challengeId, ...device } = input;
+      const key = requirePublicKey(device.publicKey);
+      const record = await challenges.read(challengeId);
+      const challenge = record?.challenge;
+      if (!challenge || challenge.status !== "verified" || challenge.installId !== input.installId)
+        throw badChallenge();
+      if (!(await challenges.replace(challengeId, record.raw))) throw badChallenge();
+      const { agentId, generation } = challenge;
+      const result = await appRepo().bind({ ...device, publicKey: key, agentId, generation });
+      if (!result) throw badChallenge();
+      if (result.pin === "setup")
+        await challenges.create(
+          challengeId,
+          {
+            ...challenge,
+            method: "pin_setup",
+            status: "bound",
+            deviceId: result.deviceId,
+          },
+          config.OTP_TTL_SECONDS,
+        );
+      await alerts.send(agentId, "new_device_login");
+      await event(context, "device.bound", agentId);
+      return result;
+    },
+    async setupPin(
+      input: { challengeId: string; deviceId: string; pin: string },
+      context: AuthContext,
+    ) {
+      await limit("pin-setup", context.ip, input.deviceId);
+      const challenge = (await challenges.read(input.challengeId))?.challenge;
+      if (challenge?.method !== "pin_setup" || challenge.deviceId !== input.deviceId)
+        throw badChallenge();
+      if (isWeakPin(input.pin)) throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN_TOO_WEAK");
+      const refreshToken = newRefresh();
+      const result = await appRepo().setupPin(challenge, input.pin, hash(refreshToken));
+      if (result.status === "same")
+        throw new ApplicationError(422, "APP_PIN_SAME_AS_TPIN", "APP_PIN_SAME_AS_TPIN");
+      if (result.status !== "ok") throw badChallenge();
+      await redis.del(`app:challenge:${input.challengeId}`);
+      await event(context, "pin.setup", challenge.agentId);
+      return tokens({ ...result, biometricOffer: true }, refreshToken);
+    },
+    async nonce(deviceId: string, purpose: DevicePurpose, context: AuthContext) {
+      await limit("nonce", context.ip, deviceId);
+      const device = await getDevice(deviceId);
+      const nonceId = randomUUID(),
+        nonce = opaque();
+      await redis.set(
+        `app:nonce:${nonceId}`,
+        JSON.stringify({ deviceId, purpose, value: nonce }),
+        "EX",
+        nonceSeconds,
+      );
+      await event(context, "nonce.issued", device.agentId, { purpose });
+      return { nonceId, nonce, expiresIn: nonceSeconds };
+    },
+    unlock,
+    async refresh(input: Signed & { refreshToken: string }, context: AuthContext) {
+      await limit("refresh", context.ip);
+      const prior = await appRepo().findRefresh(hash(input.refreshToken));
+      if (!prior || prior.status === "revoked") throw sessionExpired();
+      await limit("refresh-device", context.ip, prior.deviceId);
+      // Reuse includes a retransmission with the original, already consumed nonce.
+      // Only a current token with a fresh device proof can receive a replacement.
+      const refreshToken = newRefresh();
+      let replacementHash: string | undefined;
+      if (prior.status === "active") {
+        await proof(await getDevice(prior.deviceId), "refresh", input);
+        replacementHash = hash(refreshToken);
+      }
+      const result = await appRepo().rotate(prior, replacementHash);
+      if (result.status === "reuse") {
+        await alerts.send(prior.agentId, "factor_locked");
+        await event(context, "refresh.reuse", prior.agentId);
+      }
+      if (result.status !== "ok") throw sessionExpired();
+      await event(context, "refresh.rotated", prior.agentId);
+      return tokens(result, refreshToken);
+    },
+    async biometric(
+      app: AppSession,
+      input: (Signed & { publicKey: string }) | null,
+      context: AuthContext,
+    ) {
+      let key: string | null = null;
+      if (input) {
+        const device = await getDevice(app.deviceId);
+        key = requirePublicKey(input.publicKey);
+        if (key === device.publicKey)
+          throw new ApplicationError(422, "APP_KEY_INVALID", "APP_KEY_INVALID");
+        await proof(device, "biometric", input);
+      }
+      if (!(await appRepo().biometric(app, key))) throw sessionExpired();
+      await event(context, key ? "biometric.enabled" : "biometric.disabled", app.agentId);
+      return { status: "ok" as const };
+    },
+    async logout(app: AppSession, context: AuthContext) {
+      await appRepo().revokeFamily(app);
+      await event(context, "logout", app.agentId);
+      return { status: "ok" as const };
+    },
+    async session(app: AppSession, context: AuthContext) {
+      const identity = await appRepo().liveSession(app);
+      if (!identity) throw sessionExpired();
+      const profile = await auth.profile(app.agentId);
+      if (!profile || (profile.generation ?? 0) !== app.generation) throw sessionExpired();
+      await event(context, "session.accepted", app.agentId);
+      return {
+        agentCode: identity.agentCode,
+        name: identity.name,
+        maskedMobile: mask(identity.mobile),
+        deviceId: app.deviceId,
+        required: identity.tpinSetupRequired ? ["tpin_setup" as const] : [],
+        biometricEnabled: identity.biometricEnabled,
+        entitlements: profile.entitlements,
+        moneyBlockedUntil:
+          profile.moneyBlockedUntil && profile.moneyBlockedUntil.getTime() > Date.now()
+            ? profile.moneyBlockedUntil.toISOString()
+            : null,
+      };
+    },
+  };
+}

@@ -60,7 +60,7 @@ export const networkTransferSchema = networkIdSchema.extend({
   total,
   remarks: z.string().max(140).nullable(),
   status,
-  reason: z.enum(["INSUFFICIENT_BALANCE", "PARTNER_DECLINED"]).nullable(),
+  reason: z.string().min(1).max(64).nullable(),
   createdAt: timestamp,
   completedAt: timestamp.nullable(),
 });

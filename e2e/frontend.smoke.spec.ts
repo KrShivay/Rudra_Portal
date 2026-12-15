@@ -13,7 +13,7 @@ test("loads the configured dashboard remote with the local home fixture", async 
   await expect(page.getByRole("heading", { name: "Wallet balance", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   expect(manifestRequested).toBe(true);
-  await page.getByRole("button", { name: /^Account menu for / }).click();
+  await page.getByRole("button", { name: /Account menu for / }).click();
   await page.getByRole("menuitemradio", { name: "Dark" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-rd-theme", "dark");
   await page.setViewportSize({ width: 375, height: 812 });

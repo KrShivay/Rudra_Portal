@@ -5,6 +5,7 @@ import {
   useGetNetworkTransferQuery,
   type GetNetworkTransferApiResponse as Transfer,
 } from "@rd/api-client";
+import { useOutcomeSupport } from "@rd/platform";
 import { brandName, Button, KeyValueList, receiptShareText, ServicePaymentReceipt } from "@rd/ui";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -21,6 +22,7 @@ export function TransferResult({
 }) {
   const [showInvoice, setShowInvoice] = useState(invoice);
   const [polling, setPolling] = useState(initial.status === "pending");
+  const support = useOutcomeSupport();
   const store = useStore();
   const query = useGetNetworkTransferQuery(
     { id: initial.id },
@@ -78,7 +80,7 @@ export function TransferResult({
     );
   }
 
-  const message =
+  const fallbackMessage =
     transfer.status === "pending"
       ? "The transfer is processing. Check Today for its latest status."
       : transfer.reason === "INSUFFICIENT_BALANCE"
@@ -86,6 +88,7 @@ export function TransferResult({
         : transfer.reason === "PARTNER_DECLINED"
           ? "The transfer was declined."
           : undefined;
+  const message = transfer.message ?? fallbackMessage;
   return (
     <ServicePaymentReceipt
       open
@@ -100,6 +103,11 @@ export function TransferResult({
       invoiceLabel="Invoice"
       onInvoice={transfer.status === "success" ? () => setShowInvoice(true) : undefined}
       message={message}
+      support={
+        transfer.status !== "success"
+          ? support(transfer.completedAt ?? transfer.createdAt)
+          : undefined
+      }
       statusCheck={
         transfer.status === "pending"
           ? {

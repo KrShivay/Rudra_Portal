@@ -79,7 +79,7 @@ it("changes PIN, refreshes the session and keeps the success message after refre
 it.each([
   ["wrong PIN", "123456", "864209", "The current PIN is incorrect. 2 attempts left."],
   ["weak PIN", "246810", "111111", "Choose a PIN without repeated or consecutive digits."],
-  ["same as TPIN", "246810", "135790", "Your PIN and TPIN must be different."],
+  ["same as TPIN", "246810", "135790", "Choose a TPIN that differs from your PIN."],
 ])("clears PIN fields for %s", async (_case, current, next, message) => {
   await open(ChangePin, { requireActive: true });
   await pin(current, next);
@@ -174,7 +174,7 @@ it("resends TPIN OTP after the timer and respects the send cap", async () => {
 it.each([
   ["wrong OTP", "654321", "864209", /The OTP is incorrect. 2 attempts left./, false],
   ["weak TPIN", "123456", "111111", /without repeated or consecutive digits/, true],
-  ["same as PIN", "123456", "246810", /PIN and TPIN must be different/, true],
+  ["same as PIN", "123456", "246810", /Choose a TPIN that differs from your PIN\./, true],
 ])("handles %s and clears the submitted values", async (_case, code, next, message, used) => {
   await open(ChangeTpin, { requireActive: true });
   await waitForButton("Send OTP");

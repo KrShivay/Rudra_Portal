@@ -1,11 +1,16 @@
 export { createPortalTheme, ThemeProvider } from "./theme";
 export { OtpInput, PinInput } from "./DigitInput";
+export { OtpForm } from "./OtpForm";
 export { ResendTimer, useRemainingSeconds } from "./ResendTimer";
 export { FlowStepper } from "./FlowStepper";
 export { StepperForm, type StepperFormProps } from "./StepperForm";
 export { ResultDialog, type ResultDialogProps } from "./ResultDialog";
+export { ApiOutcomeDialog, type ApiOutcomeDialogProps } from "./ApiOutcomeDialog";
+export { SupportStrip, type OutcomeSupport, type SupportIdentity } from "./SupportStrip";
 export { ToastProvider, useToast } from "./ToastProvider";
 export { ServiceIcon } from "./ServiceIcon";
+export { default as DownloadOutlined } from "@mui/icons-material/DownloadOutlined";
+export { default as GridViewOutlined } from "@mui/icons-material/GridViewOutlined";
 export { BankMark, type BankMarkProps } from "./BankMark";
 export { BANK_LOGOS, bankLogoUrl, type BankLogoEntry } from "./bank-logos";
 export { HomeBand } from "./HomeBand";
@@ -25,7 +30,6 @@ export {
   Button,
   Chip,
   Container,
-  Dialog,
   Divider,
   Link,
   Paper,
@@ -34,6 +38,8 @@ export {
   Toolbar,
   Typography,
 } from "@mui/material";
+export { Dialog, type DialogProps } from "./Dialog";
+export { formatDate, formatDateTime } from "./format";
 
 export { ThemeModeProvider, ThemeModeSwitch, useThemeMode, type ThemeMode } from "./ThemeMode";
 export { BrandPanel, PortalBrand } from "./BrandPanel";
@@ -55,14 +61,40 @@ export {
 } from "./home";
 
 export { monoSx, tabularNumerals } from "./theme";
-export type { PageHeaderProps, StatCardProps } from "./home";
+export type { EmptyStateProps, PageHeaderProps, StatCardProps, StatCardTone } from "./home";
+export {
+  BackofficeShell,
+  type BackofficeNavGroup,
+  type BackofficeNavItem,
+  type BackofficeShellProps,
+  type BackofficeStaffProfile,
+} from "./BackofficeShell";
+export { FilterBar, type FilterBarProps } from "./FilterBar";
+export {
+  DataTable,
+  DataTableRowActions,
+  type DataTableColumn,
+  type DataTableProps,
+  type DataTableRowAction,
+} from "./DataTable";
+export { DetailDrawer, type DetailDrawerProps } from "./DetailDrawer";
 export {
   StatusBadge,
   StatusPill,
+  statusLabel,
   type StatusBadgeProps,
   type StatusPillProps,
 } from "./StatusBadge";
+export { PaginationBar, type PaginationBarProps } from "./PaginationBar";
+export {
+  PagePagination,
+  type CursorPaginationState,
+  type PagePaginationProps,
+} from "./PagePagination";
+export { StatusFilters, type StatusFilterOption, type StatusFiltersProps } from "./StatusFilters";
+export { CopyableId, type CopyableIdProps } from "./CopyableId";
 export { Amount, type AmountProps } from "./Amount";
+export { MaskedBalance, type MaskedBalanceProps } from "./MaskedBalance";
 export { KpiTile, type KpiTileProps } from "./KpiTile";
 export { WalletBalanceTile } from "./WalletBalanceTile";
 export { TickMeter, type TickMeterProps } from "./TickMeter";
@@ -76,6 +108,7 @@ export {
   type KycRecordViewProps,
 } from "./KycRecordView";
 export { createPdfPreviewBlob, pdfPreviewUrl } from "./pdf-preview";
+export { downloadBlob } from "./download-blob";
 export { KeyValueList, type KeyValueListProps } from "./KeyValueList";
 export { SegmentedTabs, type SegmentedTabsProps } from "./SegmentedTabs";
 export {
@@ -110,3 +143,6 @@ export {
   isValidAadhaar,
   type AadhaarFieldProps,
 } from "./AadhaarField";
+export { SensitiveInput, type SensitiveInputProps } from "./SensitiveInput";
+export { fieldWidth, type FieldWidthKey } from "./fieldWidth";
+export { focusFirstError, useFieldErrors, type FieldErrors } from "./field-errors";

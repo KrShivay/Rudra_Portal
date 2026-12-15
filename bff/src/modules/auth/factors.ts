@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import type { Config } from "../../platform/config.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { setRequestActor } from "../../platform/logger.js";
-import type { createSessionStore, Session } from "../../platform/session.js";
+import { sessionCookie, type createSessionStore, type Session } from "../../platform/session.js";
 import type { AuthRepository } from "./repository.js";
 import type { FactorRepository } from "./factor-repository.js";
 import type { CaptchaProvider } from "./captcha.js";
@@ -17,6 +18,7 @@ import type { FactorKind, FactorResult } from "./factor-repository.js";
 
 import type { createProofRepository } from "./proofs.js";
 import { silentAlerts, type SecurityAlertChannel } from "../notifications/alerts.js";
+import { SmsDeliveryError } from "../notifications/sms-delivery.js";
 
 type IdentityProof = { type: "pan" | "dob"; value: string };
 type RecoveryProof = IdentityProof | { type: "tpin"; value: string };
@@ -30,6 +32,20 @@ type ResetPayload = {
 
 type SessionStore = ReturnType<typeof createSessionStore>;
 type ActiveProfile = NonNullable<Awaited<ReturnType<AuthRepository["profile"]>>>;
+
+// Keep the cookie-only dependency supported for callers that register portal routes directly.
+export function resolveCurrentFor<Args extends unknown[], Result>(
+  current: (id: string | undefined, ...args: Args) => Result,
+  currentFor?: (request: FastifyRequest, ...args: Args) => Result,
+) {
+  return (
+    currentFor ??
+    ((request: FastifyRequest, ...args: Args) => {
+      if (request.appSession) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      return current(request.cookies[sessionCookie], ...args);
+    })
+  );
+}
 
 export async function readSession(sessions: SessionStore, id: string | undefined) {
   const session = await sessions.read(id);
@@ -104,7 +120,55 @@ export function createFactorService(
     allowSetup = false,
     tpinChange = false,
   ) {
-    const session = await readSession(sessions, id);
+    return checkCurrent(await readSession(sessions, id), id, active, allowSetup, tpinChange);
+  }
+  function currentFor(
+    request: FastifyRequest,
+    active?: false,
+  ): Promise<{ session: Session; identity: Identity }>;
+  function currentFor(
+    request: FastifyRequest,
+    active: true,
+    allowSetup?: boolean,
+    tpinChange?: boolean,
+  ): Promise<{ session: Session; identity: Identity; profile: ActiveProfile }>;
+  async function currentFor(
+    request: FastifyRequest,
+    active = false,
+    allowSetup = false,
+    tpinChange = false,
+  ) {
+    const app = request.appSession;
+    if (!app) {
+      const id = request.cookies[sessionCookie];
+      return active ? current(id, true, allowSetup, tpinChange) : current(id);
+    }
+    // App validity is managed by the guard. The adapted session is request-scoped.
+    const time = now();
+    return checkCurrent(
+      {
+        agentId: app.agentId,
+        generation: app.generation,
+        state: "active",
+        createdAt: time,
+        lastSeen: time,
+        expiresAt: time,
+      },
+      undefined,
+      active,
+      allowSetup,
+      tpinChange,
+      true,
+    );
+  }
+  async function checkCurrent(
+    session: Session,
+    id: string | undefined,
+    active: boolean,
+    allowSetup: boolean,
+    tpinChange: boolean,
+    appSurface = false,
+  ) {
     const identity = await repository.identity(session.agentId);
     if (!identity || identity.generation !== session.generation) {
       await sessions.revoke(id);
@@ -112,7 +176,13 @@ export function createFactorService(
     }
     setRequestActor("agent", session.agentId);
     if (!active) return { session, identity };
-    const profile = await requireActiveProfile(sessions, id, session, auth);
+    const activeProfile = await requireActiveProfile(sessions, id, session, auth);
+    const profile = appSurface
+      ? {
+          ...activeProfile,
+          required: activeProfile.required.filter((item) => item !== "pin_setup"),
+        }
+      : activeProfile;
     if (tpinChange) requireTpin(identity);
     if (!allowSetup && profile.required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
@@ -242,7 +312,7 @@ export function createFactorService(
   };
   const weakPassword = () =>
     new ApplicationError(422, "WEAK_PASSWORD", "Choose a less predictable password.", {
-      fieldErrors: { newPassword: "Choose a less predictable password." },
+      fieldErrors: { newPassword: "FIELD_WEAK_PASSWORD" },
     });
   const sameAsOther = () =>
     new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN");
@@ -351,6 +421,7 @@ export function createFactorService(
   }
   return {
     current,
+    currentFor,
     async issueOtp(id: string | undefined, context: AuthContext) {
       ensureSms();
       const { session, identity } = await pending(id);
@@ -578,7 +649,13 @@ export function createFactorService(
       );
       await limit("recovery-daily", mobile, config.RECOVERY_SMS_DAILY_LIMIT, 86400);
       await audit({ ...context, action: "auth.recovery.issued", meta: { kind: "password" } });
-      return deliver(identity ? mobile : undefined, issued);
+      try {
+        return await deliver(identity ? mobile : undefined, issued);
+      } catch (error) {
+        // Reporting a delivery error here would confirm that the mobile is registered.
+        if (!(error instanceof SmsDeliveryError)) throw error;
+        return deliver(undefined, issued);
+      }
     },
     async recoverPin(id: string | undefined, context: AuthContext) {
       const { session, identity } = await pending(id);

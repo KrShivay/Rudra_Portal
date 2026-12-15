@@ -12,14 +12,13 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import FilterList from "@mui/icons-material/FilterList";
 import {
   api,
   type createApiStore,
   type GetWalletStatementApiArg,
   type GetWalletStatementApiResponse,
 } from "@rd/api-client";
-import { istRange, SortSelect, type SortDirection } from "@rd/history";
+import { FilterToggle, istRange, SortSelect, type SortDirection } from "@rd/history";
 import {
   Box,
   Button,
@@ -33,10 +32,11 @@ import {
   Skeleton,
   Stack,
   Typography,
+  formatDate,
+  formatDateTime,
   formatInr,
   tabularNumerals,
 } from "@rd/ui";
-import { formatIst } from "./ist";
 import { reportRangeError } from "./report-date-range";
 
 type Range = { from: string; to: string };
@@ -205,14 +205,8 @@ const figures = { ...tabularNumerals, whiteSpace: "nowrap" } as const;
 function EntryAmount({ entry }: { entry: Entry }) {
   const credit = entry.direction === "credit";
   return (
-    <Typography
-      component="span"
-      variant="body2"
-      fontWeight={700}
-      color={credit ? "success.main" : "error.main"}
-      sx={figures}
-    >
-      {credit ? "Credit +" : "Debit −"}
+    <Typography component="span" variant="body2" fontWeight={700} color="text.primary" sx={figures}>
+      {credit ? "+" : "−"}
       {formatInr(entry.amount / 100)}
     </Typography>
   );
@@ -263,7 +257,7 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
               return (
                 <TableRow key={entry.id} hover>
                   <TableCell>
-                    <time dateTime={entry.at}>{formatIst(entry.at)}</time>
+                    <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
                   </TableCell>
                   <TableCell sx={{ overflowWrap: "anywhere" }}>{entry.narration}</TableCell>
                   <TableCell align="right">
@@ -297,7 +291,7 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
             <Paper key={entry.id} component="li" variant="outlined" sx={{ p: 2 }}>
               <Stack spacing={0.5}>
                 <Typography variant="body2" color="text.secondary">
-                  <time dateTime={entry.at}>{formatIst(entry.at)}</time>
+                  <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
                 </Typography>
                 <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
                   {entry.narration}
@@ -466,22 +460,18 @@ export function Component() {
       <Stack gap={1} alignItems="start">
         {mobile && (
           <Stack direction="row" gap={1} flexWrap="wrap">
-            <Button
-              variant="outlined"
-              startIcon={<FilterList />}
-              aria-expanded={filtersOpen}
-              aria-controls={filtersOpen ? filterId : undefined}
-              onClick={() => setFiltersOpen(!filtersOpen)}
-            >
-              Filter
-            </Button>
+            <FilterToggle
+              expanded={filtersOpen}
+              controls={filterId}
+              onToggle={() => setFiltersOpen(!filtersOpen)}
+            />
             <SortSelect options={sortOptions} sort={sort} direction={direction} onSort={onSort} />
           </Stack>
         )}
         <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
           <Typography variant="body2" color="text.secondary">
-            {from}
-            {from !== to && ` to ${to}`} (IST)
+            {formatDate(`${from}T00:00:00+05:30`)}
+            {from !== to && ` to ${formatDate(`${to}T00:00:00+05:30`)}`} (IST)
           </Typography>
           {(!hasSameDates(range, presets["Last 7 days"]) ||
             state?.statementPreset === "Custom") && (

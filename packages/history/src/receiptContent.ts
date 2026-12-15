@@ -1,5 +1,5 @@
 import type { GetTransactionApiResponse } from "@rd/api-client";
-import { brandName, receiptShareText, type ReceiptDialogProps } from "@rd/ui";
+import { brandName, formatDate, receiptShareText, type ReceiptDialogProps } from "@rd/ui";
 import { amountLabel, fieldLabel, kindLabels, modeLabels } from "./labels";
 
 type Detail = GetTransactionApiResponse;
@@ -77,7 +77,13 @@ function bbpsReceiptContent(detail: Detail, categoryName?: string) {
     ]),
   ];
   if (receipt.customerName) rows.push(["Customer", receipt.customerName]);
+  if (receipt.card)
+    rows.push(["Card", `${receipt.card.network.toUpperCase()} · ••••${receipt.card.last4}`]);
+  if (receipt.billAmount !== undefined) rows.push(["Bill amount", amountLabel(receipt.billAmount)]);
+  if (receipt.fee !== undefined) rows.push(["Convenience fee", amountLabel(receipt.fee)]);
   const displayRows = [...rows];
+  if (receipt.payerDocumentMasked)
+    displayRows.push(["Payer ID document", receipt.payerDocumentMasked]);
   if (receipt.billNumber) displayRows.push(["Bill number", receipt.billNumber]);
   displayRows.push(["BBPS reference", receipt.bbpsRef]);
   if (receipt.approvalRef) displayRows.push(["Approval reference", receipt.approvalRef]);
@@ -127,11 +133,6 @@ function dmtReceiptContent(detail: Detail) {
   });
 }
 
-const statementDate = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeZone: "Asia/Kolkata",
-});
-
 function aepsReceiptContent(detail: Detail) {
   const receipt = detail.aepsReceipt;
   if (!receipt) return;
@@ -148,7 +149,7 @@ function aepsReceiptContent(detail: Detail) {
   receipt.miniStatement?.forEach(({ date, narration, direction, amount }, index) => {
     rows.push([
       `Statement entry ${index + 1}`,
-      `${statementDate.format(new Date(date))} · ${narration} · ${direction === "credit" ? "Credit" : "Debit"} · ${amountLabel(amount)}`,
+      `${formatDate(date)} · ${narration} · ${direction === "credit" ? "Credit" : "Debit"} · ${amountLabel(amount)}`,
     ]);
   });
 

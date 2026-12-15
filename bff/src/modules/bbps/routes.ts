@@ -7,18 +7,19 @@ import {
   CoreProblemError,
   CoreUnavailableError,
 } from "../../core/contract/client.js";
+import { bbpsQuoteRequestSchema } from "../../core/contract/schemas.js";
 import { coreOperations } from "../../core/contract/paths.js";
 import type { Database } from "../../platform/db.js";
 import { entitlements } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { ApplicationError, problemSchema } from "../../platform/errors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { BbpsCatalogue } from "./catalogue.js";
 
 const errors = {
   401: problemSchema,
   403: problemSchema,
   404: problemSchema,
+  409: problemSchema,
   422: problemSchema,
   429: problemSchema,
   503: problemSchema,
@@ -34,13 +35,15 @@ export async function registerBbpsRoutes(
     catalogue: BbpsCatalogue;
     database: Database;
     redis: Redis;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const agentIds = new WeakMap<FastifyRequest, string>();
   api.addHook("preValidation", async (request, reply) => {
-    const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session } = await currentFor(request, true);
     const [row] = await deps.database.db
       .select({ enabled: entitlements.enabled })
       .from(entitlements)
@@ -49,8 +52,12 @@ export async function registerBbpsRoutes(
     if (!row?.enabled)
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
     agentIds.set(request, session.agentId);
-    const fetchingBill = request.routeOptions.url?.endsWith("/bills/fetch");
-    const key = `rl:bbps:${fetchingBill ? "fetch" : "catalogue"}:${session.agentId}`;
+    const limiter = request.routeOptions.url?.endsWith("/payments/quote")
+      ? "quote"
+      : request.method === "POST"
+        ? "fetch"
+        : "catalogue";
+    const key = `rl:bbps:${limiter}:${session.agentId}`;
     const count = Number(
       await deps.redis.eval(
         "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n",
@@ -59,7 +66,7 @@ export async function registerBbpsRoutes(
         60,
       ),
     );
-    if (count > (fetchingBill ? 30 : 120)) {
+    if (count > (limiter === "catalogue" ? 120 : 30)) {
       reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
       throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
     }
@@ -69,8 +76,25 @@ export async function registerBbpsRoutes(
     try {
       return await load();
     } catch (error) {
-      if (error instanceof CoreProblemError && error.status === 404)
+      if (error instanceof CoreProblemError && error.status === 404) {
+        if (error.code === "TRANSACTION_NOT_FOUND")
+          throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "BBPS transaction not found");
         throw new ApplicationError(404, "BILL_NOT_FOUND", "Bill not found");
+      }
+      if (error instanceof CoreProblemError && error.status === 409) {
+        if (error.code === "COMPLAINT_ALREADY_EXISTS")
+          throw new ApplicationError(
+            409,
+            "COMPLAINT_ALREADY_EXISTS",
+            "A complaint has already been raised for this transaction",
+          );
+        if (error.code === "COMPLAINT_NOT_ALLOWED")
+          throw new ApplicationError(
+            409,
+            "COMPLAINT_NOT_ALLOWED",
+            "Complaints can only be raised for successful BBPS transactions",
+          );
+      }
       if (error instanceof CoreProblemError && error.status === 422)
         throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content");
       if (
@@ -79,16 +103,10 @@ export async function registerBbpsRoutes(
         (error instanceof CoreProblemError && error.status >= 500)
       ) {
         const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
-        const problem = mapError(
-          new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable"),
-          request.id,
-        );
-        void reply
-          .header("Retry-After", String(retry))
-          .code(503)
-          .type("application/problem+json")
-          .send(problem);
-        return;
+        // Throw rather than send here: a handler that sends and then resolves undefined is
+        // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
+        reply.header("Retry-After", String(retry));
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
       }
       throw error;
     }
@@ -117,6 +135,23 @@ export async function registerBbpsRoutes(
     },
     (r, reply) => read(() => deps.catalogue.listBillers(r.query, context(r)), r, reply),
   );
+  api.post(
+    "/payments/quote",
+    {
+      bodyLimit: 16 * 1024,
+      schema: {
+        operationId: "quoteBbpsPayment",
+        body: bbpsQuoteRequestSchema,
+        response: {
+          200: coreOperations.quoteBbpsPayment.responses[200],
+          ...errors,
+          413: problemSchema,
+        },
+      },
+    },
+    (r, reply) =>
+      read(() => deps.catalogue.quotePayment(agentIds.get(r)!, r.body, context(r)), r, reply),
+  );
   const fetch = coreOperations.fetchBbpsBill;
   api.post(
     "/bills/fetch",
@@ -130,5 +165,74 @@ export async function registerBbpsRoutes(
     },
     (r, reply) =>
       read(() => deps.catalogue.fetchBill(agentIds.get(r)!, r.body, context(r)), r, reply),
+  );
+  const consentStatus = coreOperations.getBbpsConsent;
+  api.get(
+    "/consent",
+    {
+      schema: {
+        operationId: "getBbpsConsent",
+        response: { ...errors, 200: consentStatus.responses[200] },
+      },
+    },
+    (r, reply) => read(() => deps.catalogue.getConsent(agentIds.get(r)!, context(r)), r, reply),
+  );
+  const submitConsent = coreOperations.submitBbpsConsent;
+  api.post(
+    "/consent",
+    {
+      bodyLimit: 1024,
+      schema: {
+        operationId: "submitBbpsConsent",
+        body: submitConsent.body,
+        response: { ...errors, 200: submitConsent.responses[200] },
+      },
+    },
+    (r, reply) =>
+      read(() => deps.catalogue.submitConsent(agentIds.get(r)!, r.body, context(r)), r, reply),
+  );
+  const complaintReasons = coreOperations.listBbpsComplaintReasons;
+  api.get(
+    "/complaints/reasons",
+    {
+      schema: {
+        operationId: "listBbpsComplaintReasons",
+        response: { ...errors, 200: complaintReasons.responses[200] },
+      },
+    },
+    (r, reply) => read(() => deps.catalogue.complaintReasons(context(r)), r, reply),
+  );
+  const raiseComplaint = coreOperations.raiseBbpsComplaint;
+  api.post(
+    "/complaints",
+    {
+      bodyLimit: 4096,
+      schema: {
+        operationId: "raiseBbpsComplaint",
+        body: raiseComplaint.body,
+        response: { ...errors, 201: raiseComplaint.responses[201] },
+      },
+    },
+    async (r, reply) => {
+      const created = await read(
+        () => deps.catalogue.raiseComplaint(agentIds.get(r)!, r.body, context(r)),
+        r,
+        reply,
+      );
+      if (created && !reply.sent) return reply.code(201).send(created);
+    },
+  );
+  const listComplaints = coreOperations.listBbpsComplaints;
+  api.get(
+    "/complaints",
+    {
+      schema: {
+        operationId: "listBbpsComplaints",
+        querystring: listComplaints.query,
+        response: { ...errors, 200: listComplaints.responses[200] },
+      },
+    },
+    (r, reply) =>
+      read(() => deps.catalogue.listComplaints(agentIds.get(r)!, r.query, context(r)), r, reply),
   );
 }

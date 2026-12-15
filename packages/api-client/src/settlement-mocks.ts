@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type {
   AddSettlementAccountApiArg,
+  AddManualSettlementAccountApiArg,
   GetTransactionApiResponse,
   ListReportApiResponse,
   ListSettlementAccountsApiResponse,
@@ -22,6 +23,7 @@ const limits = {
   neftMaxPaise: 100_000_000,
   dailyMaxPaise: 100_000_000,
   maxAccounts: 3,
+  payoutWaitHours: 24,
 } as const;
 const banks = new Map([
   ["FICT0000001", { bank: "Fictional Bank", branch: "Main Branch" }],
@@ -81,6 +83,24 @@ export function createSettlementMocks(problem: Problem) {
     string,
     { accountNumber: string; ifsc: string; holderName: string; expiresAt: number }
   >();
+  const slips = new Map<string, Account | null>();
+  const challenges = new Map<
+    string,
+    {
+      id: string;
+      resendAt: number;
+      expiresAt: number;
+      sendsLeft: number;
+      attemptsLeft: number;
+    }
+  >();
+  const added = new Map<string, Account>();
+  const directory = [...banks].map(([ifsc, { bank, branch }]) => ({
+    bankId: ifsc.slice(0, 4),
+    bank,
+    branch,
+    ifsc,
+  }));
   const deletes = new Map<string, string>();
   const outcomes = new Map<
     string,
@@ -119,7 +139,11 @@ export function createSettlementMocks(problem: Problem) {
   function readyAccount(accountId: unknown) {
     const account = accounts.find(({ id }) => id === accountId);
     if (!account) return problem(404, "ACCOUNT_NOT_FOUND");
-    if (account.status === "deleted" || Date.parse(account.payoutAllowedAt) > Date.now())
+    if (
+      account.status !== "active" ||
+      !account.payoutAllowedAt ||
+      Date.parse(account.payoutAllowedAt) > Date.now()
+    )
       return problem(409, "ACCOUNT_NOT_READY", undefined, { availableAt: account.payoutAllowedAt });
     return account;
   }
@@ -164,7 +188,7 @@ export function createSettlementMocks(problem: Problem) {
         };
         if (
           !accountNumber ||
-          !/^\d{9,18}$/.test(accountNumber) ||
+          !/^[A-Z0-9]{6,25}$/.test(accountNumber) ||
           !ifsc ||
           !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)
         )
@@ -258,6 +282,7 @@ export function createSettlementMocks(problem: Problem) {
       url: (path: string) => string,
       authorize: () => Response | null,
       verifyTpin: (value?: string) => Response | null,
+      otpCode: string,
     ) {
       return [
         http.get(
@@ -278,7 +303,7 @@ export function createSettlementMocks(problem: Problem) {
         http.post(url("/settlement/accounts"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
-          const { accountNumber, ifsc, verificationRef } =
+          const { accountNumber, ifsc, verificationRef, holderName, sendOtp, otp } =
             (await request.json()) as AddSettlementAccountApiArg["body"];
           const verification = verifications.get(verificationRef);
           if (
@@ -288,15 +313,172 @@ export function createSettlementMocks(problem: Problem) {
             verification.ifsc !== ifsc
           )
             return problem(422, "VERIFICATION_INVALID");
-          const active = accounts.filter(({ status }) => status === "active");
+          if (!/^[A-Za-z0-9][A-Za-z0-9 ./]{0,79}$/.test(holderName ?? ""))
+            return problem(422, "VALIDATION_ERROR", undefined, {
+              fieldErrors: { holderName: "Enter the account holder name." },
+            });
+          const otpFlag =
+            holderName.toLowerCase().replace(/[ ./]/g, "") ===
+            verification.holderName.toLowerCase().replace(/[ ./]/g, "")
+              ? 0
+              : 1;
+          const binding = `${verificationRef}:${holderName}`;
+          const previous = added.get(binding);
+          if (previous) return HttpResponse.json({ ...previous, otpFlag }, { status: 201 });
+          const active = accounts.filter(
+            ({ status }) => status === "active" || status === "pending",
+          );
           if (active.some((item) => item.accountNumber === accountNumber && item.ifsc === ifsc))
             return problem(409, "ACCOUNT_EXISTS");
           if (active.length >= limits.maxAccounts) return problem(409, "ACCOUNT_LIMIT");
-          verifications.delete(verificationRef);
+          if (otpFlag) {
+            const mobileMasked = "******0001";
+            const now = Date.now();
+            const prior = challenges.get(binding);
+            if (otp) {
+              if (!prior || prior.id !== otp.challengeId || prior.expiresAt <= now)
+                return problem(422, "OTP_EXPIRED");
+              if (!prior.attemptsLeft) return problem(429, "OTP_LIMIT_REACHED");
+              if (otp.code !== otpCode)
+                return problem(422, "OTP_INVALID", --prior.attemptsLeft, {
+                  fieldErrors: { "otp.code": "Enter the correct six-digit OTP." },
+                });
+            } else if (sendOtp) {
+              if (prior?.resendAt && prior.resendAt > now)
+                return problem(429, "OTP_RESEND_COOLDOWN");
+              if (prior?.sendsLeft === 0) return problem(429, "OTP_LIMIT_REACHED");
+              const sendsLeft = (prior?.sendsLeft ?? 3) - 1;
+              const id = crypto.randomUUID();
+              const resendIn = sendsLeft ? 30 : null;
+              challenges.set(binding, {
+                id,
+                resendAt: now + (resendIn ?? 0) * 1000,
+                expiresAt: now + 300_000,
+                sendsLeft,
+                attemptsLeft: 3,
+              });
+              return HttpResponse.json(
+                {
+                  otpFlag,
+                  otpSent: true,
+                  mobileMasked,
+                  message: "Enter the OTP sent to your registered mobile.",
+                  challengeId: id,
+                  expiresIn: 300,
+                  resendIn,
+                  sendsLeft,
+                },
+                { status: 202 },
+              );
+            } else {
+              return HttpResponse.json(
+                {
+                  otpFlag,
+                  otpSent: false,
+                  mobileMasked,
+                  message: "The names differ. Send an OTP to confirm this account.",
+                },
+                { status: 202 },
+              );
+            }
+          }
           const account = makeAccount(accountNumber, ifsc, verification.holderName);
+          accounts.push(account);
+          added.set(binding, account);
+          return HttpResponse.json({ ...account, otpFlag }, { status: 201 });
+        }),
+        http.post(url("/settlement/slips"), async ({ request }) => {
+          const denied = authorize();
+          if (denied) return denied;
+          const type = request.headers.get("content-type");
+          const { byteLength } = await request.arrayBuffer();
+          if (byteLength > 1_048_576) return problem(413, "FILE_TOO_LARGE");
+          if (!byteLength || !["image/png", "image/jpeg", "application/pdf"].includes(type ?? ""))
+            return problem(422, "UNSUPPORTED_FILE");
+          const slipId = crypto.randomUUID();
+          slips.set(slipId, null);
+          return HttpResponse.json({ slipId }, { status: 201 });
+        }),
+        http.post(url("/settlement/accounts/manual"), async ({ request }) => {
+          const denied = authorize();
+          if (denied) return denied;
+          const { accountNumber, ifsc, holderName, bankName, slipId, tpin } =
+            (await request.json()) as AddManualSettlementAccountApiArg["body"];
+          const rejected = verifyTpin(tpin);
+          if (rejected) return rejected;
+          if (!slips.has(slipId)) return problem(422, "INVALID_SLIP");
+          const prior = slips.get(slipId);
+          if (prior) return HttpResponse.json(prior, { status: 201 });
+          if (
+            !/^[A-Z0-9]{6,25}$/.test(accountNumber ?? "") ||
+            !/^[A-Za-z0-9][A-Za-z0-9 ./]{0,79}$/.test(holderName ?? "") ||
+            !banks.has(ifsc)
+          )
+            return problem(422, "VALIDATION_ERROR");
+          if (banks.get(ifsc)?.bank !== bankName) return problem(422, "BANK_IFSC_MISMATCH");
+          const active = accounts.filter(
+            ({ status }) => status === "active" || status === "pending",
+          );
+          if (active.some((item) => item.accountNumber === accountNumber && item.ifsc === ifsc))
+            return problem(409, "ACCOUNT_EXISTS");
+          if (active.length >= limits.maxAccounts) return problem(409, "ACCOUNT_LIMIT");
+          const deniedReview = accountNumber.endsWith("0000");
+          const account: Account = {
+            ...makeAccount(accountNumber, ifsc, holderName),
+            status: deniedReview ? "denied" : "pending",
+            payoutAllowedAt: null,
+            remarks: deniedReview
+              ? "Please upload a legible cancelled cheque."
+              : "Your cancelled cheque is awaiting review.",
+          };
+          slips.set(slipId, account);
           accounts.push(account);
           return HttpResponse.json(account, { status: 201 });
         }),
+        http.get(
+          url("/settlement/banks"),
+          () =>
+            authorize() ??
+            HttpResponse.json({
+              items: [...new Map(directory.map(({ bankId, bank }) => [bankId, bank]))].map(
+                ([id, name]) => ({ id, name }),
+              ),
+            }),
+        ),
+        http.get(
+          url("/settlement/banks/:bankId/states"),
+          ({ params }) =>
+            authorize() ??
+            HttpResponse.json({
+              items: directory.some(({ bankId }) => bankId === params.bankId)
+                ? [{ id: "MH", name: "Maharashtra" }]
+                : [],
+            }),
+        ),
+        http.get(
+          url("/settlement/banks/:bankId/states/:stateId/districts"),
+          ({ params }) =>
+            authorize() ??
+            HttpResponse.json({
+              items:
+                params.stateId === "MH" && directory.some(({ bankId }) => bankId === params.bankId)
+                  ? [{ id: "PUNE", name: "Pune" }]
+                  : [],
+            }),
+        ),
+        http.get(
+          url("/settlement/banks/:bankId/states/:stateId/districts/:districtId/branches"),
+          ({ params }) =>
+            authorize() ??
+            HttpResponse.json({
+              items:
+                params.stateId === "MH" && params.districtId === "PUNE"
+                  ? directory
+                      .filter(({ bankId }) => bankId === params.bankId)
+                      .map(({ ifsc, branch }) => ({ id: ifsc, name: branch, ifsc }))
+                  : [],
+            }),
+        ),
         http.delete(url("/settlement/accounts/:id"), async ({ request, params }) => {
           const denied = authorize();
           if (denied) return denied;

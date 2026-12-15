@@ -4,7 +4,8 @@ import {
   createJsonSchemaTransformObject,
 } from "fastify-type-provider-zod";
 import { problemSchema } from "./errors.js";
-import { applicationSchema } from "../modules/onboarding/schemas.js";
+import { onboardingContextSchema } from "../modules/onboarding/device-context.js";
+import { applicationSchema, onboardingForbidden } from "../modules/onboarding/schemas.js";
 
 // Schemas given an id here are emitted once under components.schemas and
 // referenced with $ref. Add large, widely reused schemas only. The global
@@ -14,6 +15,8 @@ function register(schema: z.ZodType, id: string) {
 }
 register(problemSchema, "Problem");
 register(applicationSchema, "OnboardingApplication");
+register(onboardingContextSchema, "OnboardingContext");
+register(onboardingForbidden, "OnboardingForbidden");
 
 const zodToJsonConfig = { target: "openapi-3.0" } as const;
 export const openapiTransform = createJsonSchemaTransform({ zodToJsonConfig });

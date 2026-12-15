@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { api } from "@rd/api-client";
-import { Alert, Box, Button, Dialog, Skeleton, Stack, Typography } from "@rd/ui";
+import { Alert, Box, Button, Dialog, KeyValueList, Skeleton, Stack, Typography } from "@rd/ui";
 import type { DepositBank } from "./DepositBanksPage";
 
 type Details = NonNullable<DepositBank["depositDetails"]>;
@@ -89,18 +89,20 @@ export function DepositChallan({
               <Typography variant="h6" component="h3">
                 {template.name}
               </Typography>
-              <Typography fontWeight={600}>{template.heading}</Typography>
-              <Typography variant="body2" sx={{ mt: 1.5 }}>
-                Beneficiary: {details.accountHolder}
+              <Typography fontWeight={600} sx={{ mb: 1.5 }}>
+                {template.heading}
               </Typography>
-              <Typography variant="body2">Account number: {details.accountNumber}</Typography>
-              <Typography variant="body2">Branch: {details.accountBranch}</Typography>
-              <Typography variant="body2">IFSC: {bank.ifsc}</Typography>
-              <Typography variant="body2" sx={{ mt: 1.5 }}>
-                Depositor: {profile.currentData.name}
-              </Typography>
-              <Typography variant="body2">Mobile: {profile.currentData.mobile}</Typography>
-              <Typography variant="body2">Agent ID: {profile.currentData.id}</Typography>
+              <KeyValueList
+                rows={[
+                  { label: "Beneficiary", value: details.accountHolder },
+                  { label: "Account number", value: details.accountNumber },
+                  { label: "Branch", value: details.accountBranch },
+                  { label: "IFSC", value: bank.ifsc },
+                  { label: "Depositor", value: profile.currentData.name },
+                  { label: "Mobile", value: profile.currentData.mobile },
+                  { label: "Agent ID", value: profile.currentData.id },
+                ]}
+              />
               <Box sx={{ mt: 2 }}>
                 {["Deposit date", ...template.fields].map((label) => (
                   <Typography

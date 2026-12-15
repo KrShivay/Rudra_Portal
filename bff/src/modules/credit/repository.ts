@@ -1,6 +1,24 @@
-import { and, desc, eq, gte, lt, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
-import { creditAccounts, creditRequests, creditSlips } from "../../platform/db-schema.js";
+import {
+  creditAccounts,
+  creditEdits,
+  creditRequests,
+  creditSlips,
+} from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { creditCursorSchema, type CreditListQuery, type CreditView } from "./types.js";
 
@@ -17,10 +35,14 @@ function creditView({ row, account }: CreditRecord): CreditView {
     account,
     mode: row.mode,
     amount: row.amount,
+    utr: row.utr,
     utrLast4: row.utr?.slice(-4) ?? null,
     depositDate: row.depositDate,
     branch: row.branch,
+    branchName: row.branch,
+    branchCode: row.branchCode,
     remarks: row.remarks,
+    slipId: row.slipId,
     hasSlip: row.slipId !== null,
     state: row.state,
     reason: row.reasonCode
@@ -32,12 +54,23 @@ function creditView({ row, account }: CreditRecord): CreditView {
   };
 }
 
-export async function getCredit(db: CreditDb | CreditTx, agentId: string, id: string) {
+export async function getCredit(
+  db: CreditDb | CreditTx,
+  agentId: string,
+  id: string,
+  wallet?: "main" | "pg",
+) {
   const [record] = await db
     .select(selection)
     .from(creditRequests)
     .innerJoin(creditAccounts, eq(creditRequests.accountId, creditAccounts.id))
-    .where(and(eq(creditRequests.id, id), eq(creditRequests.agentId, agentId)));
+    .where(
+      and(
+        eq(creditRequests.id, id),
+        eq(creditRequests.agentId, agentId),
+        wallet ? eq(creditRequests.wallet, wallet) : undefined,
+      ),
+    );
   if (!record)
     throw new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Credit request not found");
   return creditView(record);
@@ -73,6 +106,7 @@ export async function listCredits(db: CreditDb, agentId: string, query: CreditLi
     .where(
       and(
         eq(creditRequests.agentId, agentId),
+        eq(creditRequests.wallet, "main"),
         gte(creditRequests.createdAt, from),
         lt(creditRequests.createdAt, to),
         query.state ? eq(creditRequests.state, query.state) : undefined,
@@ -92,10 +126,103 @@ export async function listCredits(db: CreditDb, agentId: string, query: CreditLi
   };
 }
 
-export const slipUnattached = (db: CreditDb | CreditTx) =>
-  notExists(
-    db
-      .select({ id: creditRequests.id })
-      .from(creditRequests)
-      .where(eq(creditRequests.slipId, creditSlips.id)),
+export const slipUnattached = (db: CreditDb | CreditTx, currentRequestId?: string) =>
+  and(
+    notExists(
+      db
+        .select({ id: creditRequests.id })
+        .from(creditRequests)
+        .where(eq(creditRequests.slipId, creditSlips.id)),
+    ),
+    notExists(
+      db
+        .select({ id: creditEdits.id })
+        .from(creditEdits)
+        .where(
+          and(
+            or(
+              eq(creditEdits.slipId, creditSlips.id),
+              eq(creditEdits.previousSlipId, creditSlips.id),
+            ),
+            currentRequestId ? ne(creditEdits.requestId, currentRequestId) : undefined,
+          ),
+        ),
+    ),
   );
+
+export const invalidSlip = () =>
+  new ApplicationError(422, "INVALID_SLIP", "Slip cannot be attached", {
+    fieldErrors: { slipId: "FIELD_SLIP_REQUIRED" },
+  });
+
+export async function ensureCreditSlip(
+  tx: CreditTx,
+  agentId: string,
+  id: string,
+  currentRequestId?: string,
+  wallet?: "pg",
+) {
+  const owned = and(
+    eq(creditSlips.id, id),
+    eq(creditSlips.agentId, agentId),
+    isNull(creditSlips.expiredAt),
+  );
+  const [locked] = await tx
+    .select({ id: creditSlips.id, contentType: creditSlips.contentType })
+    .from(creditSlips)
+    .where(owned)
+    .for("update");
+  if (!locked) throw invalidSlip();
+  if (wallet === "pg" && locked.contentType !== "image/jpeg" && locked.contentType !== "image/png")
+    throw new ApplicationError(422, "PG_CREDIT_UNSUPPORTED_FILE", "Unsupported slip file", {
+      fieldErrors: { slipId: "FIELD_PG_CREDIT_SLIP" },
+    });
+  const [unused] = await tx
+    .select({ id: creditSlips.id })
+    .from(creditSlips)
+    .where(and(owned, slipUnattached(tx, currentRequestId)));
+  if (!unused) throw invalidSlip();
+}
+
+export const duplicateUtr = () =>
+  new ApplicationError(409, "DUPLICATE_UTR", "Reference already used for this account", {
+    fieldErrors: { utr: "FIELD_DUPLICATE_UTR" },
+  });
+
+export async function ensureCreditUtr(
+  tx: CreditTx,
+  accountId: string,
+  utr: string,
+  currentId?: string,
+) {
+  // A queued edit reserves the new UTR until Core accepts or rejects it.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`credit-utr:${accountId}:${utr}`}, 0))`,
+  );
+  const [existing] = await tx
+    .select({ id: creditRequests.id })
+    .from(creditRequests)
+    .where(
+      and(
+        eq(creditRequests.accountId, accountId),
+        currentId ? ne(creditRequests.id, currentId) : undefined,
+        or(
+          and(eq(creditRequests.utr, utr), inArray(creditRequests.state, ["pending", "success"])),
+          exists(
+            tx
+              .select({ id: creditEdits.id })
+              .from(creditEdits)
+              .where(
+                and(
+                  eq(creditEdits.requestId, creditRequests.id),
+                  eq(creditEdits.utr, utr),
+                  eq(creditEdits.status, "queued"),
+                ),
+              ),
+          ),
+        ),
+      ),
+    )
+    .limit(1);
+  if (existing) throw duplicateUtr();
+}

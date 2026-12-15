@@ -9,6 +9,7 @@ import type {
   GetV1MeApiResponse,
   PatchV1KycProfileApiArg,
   PostV1KycProfileLookupApiResponse,
+  PostV1KycProfileQuickUploadApiArg,
   PostV1KycReportsApiArg,
   PostV1KycReportsExportApiArg,
   PostV1KycReviewsByReviewIdDecisionApiArg,
@@ -17,6 +18,7 @@ import { messages as m } from "./messages";
 
 export type Profile = PostV1KycProfileLookupApiResponse;
 export type Correction = PatchV1KycProfileApiArg["body"];
+export type QuickUploadInput = PostV1KycProfileQuickUploadApiArg["body"];
 export type Staff = GetV1MeApiResponse;
 export type KycGrant = NonNullable<Staff["grants"]>[number];
 type Dashboard = GetV1KycDashboardApiResponse;
@@ -35,6 +37,50 @@ export type ReportRequest = PostV1KycReportsApiArg["body"];
 export const kycPath = "/v1/kyc";
 export const isOpen = (status: CaseStatus) => status === "PENDING" || status === "ASSIGNED";
 const dayMs = 86_400_000;
+
+const panPattern = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
+const agentCodePattern = /^[0-9]{8}$/;
+const mobileOrPanPattern = /^(?:[6-9][0-9]{9}|[A-Za-z]{5}[0-9]{4}[A-Za-z])$/;
+const agentIdentifierPattern = /^(?:[6-9][0-9]{9}|[0-9]{8}|[A-Za-z]{5}[0-9]{4}[A-Za-z])$/;
+export const mobileOrPanInputPattern = "(?:[6-9][0-9]{9}|[A-Za-z]{5}[0-9]{4}[A-Za-z])";
+export const agentIdentifierInputPattern = "(?:[6-9][0-9]{9}|[0-9]{8}|[A-Za-z]{5}[0-9]{4}[A-Za-z])";
+export const mobileOrPanHint =
+  "Enter a 10-digit mobile number or 10-character PAN (e.g. ABCDE1234F).";
+export const agentIdentifierHint =
+  "Enter a 10-digit mobile number, 8-digit agent code, or 10-character PAN.";
+export const mobileOrPanError =
+  "Enter a 10-digit mobile starting with 6, 7, 8 or 9, or a 10-character PAN (e.g. ABCDE1234F).";
+export const agentIdentifierError =
+  "Enter a 10-digit mobile starting with 6–9, an 8-digit agent code, or a 10-character PAN.";
+
+export function isMobileOrPan(value: string): boolean {
+  return mobileOrPanPattern.test(value.trim());
+}
+
+export function isAgentIdentifier(value: string): boolean {
+  return agentIdentifierPattern.test(value.trim());
+}
+
+export function normalizeMobileOrPan(value: string): string {
+  const trimmed = value.trim();
+  return panPattern.test(trimmed) ? trimmed.toUpperCase() : trimmed;
+}
+
+export function normalizeAgentIdentifier(value: string): string {
+  return normalizeMobileOrPan(value);
+}
+
+export function agentIdentifierParams(raw?: string): {
+  agentMobile?: string;
+  agentPan?: string;
+  agentCode?: string;
+} {
+  const normalized = raw ? normalizeAgentIdentifier(raw) : "";
+  if (!normalized) return {};
+  if (panPattern.test(normalized)) return { agentPan: normalized };
+  if (agentCodePattern.test(normalized)) return { agentCode: normalized };
+  return { agentMobile: normalized };
+}
 
 // Staff reports use IST calendar days; the API takes exact instants.
 export const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -66,6 +112,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    readonly fieldErrors?: Record<string, string>,
   ) {
     super(
       status === 403
@@ -120,9 +167,24 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
         data && typeof data === "object" && "code" in data && typeof data.code === "string"
           ? data.code
           : undefined;
+      const rawFields =
+        data &&
+        typeof data === "object" &&
+        "fieldErrors" in data &&
+        data.fieldErrors &&
+        typeof data.fieldErrors === "object"
+          ? data.fieldErrors
+          : undefined;
+      const fieldErrors = rawFields
+        ? Object.fromEntries(
+            Object.entries(rawFields).filter(
+              (entry): entry is [string, string] => typeof entry[1] === "string",
+            ),
+          )
+        : undefined;
       if (status === 401 && auth) onExpired();
       if (status === 403 && code === "PASSWORD_CHANGE_REQUIRED") onPasswordRequired();
-      throw new ApiError(status, code);
+      throw new ApiError(status, code, fieldErrors);
     } finally {
       signal?.removeEventListener("abort", abort);
     }
@@ -165,7 +227,13 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
       read(
         dispatch(
           e.getV1KycQueue.initiate(
-            { cursor, reference, agentMobile, sort, actionable: actionable ? "true" : "false" },
+            {
+              cursor,
+              reference,
+              ...agentIdentifierParams(agentMobile),
+              sort,
+              actionable: actionable ? "true" : "false",
+            },
             fresh,
           ),
         ),
@@ -197,11 +265,15 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
       read(
         dispatch(e.putV1KycReviewsByReviewIdDocumentsAndDocumentIdType.initiate(args, untracked)),
       ),
-    dashboard: (signal: AbortSignal) =>
+    dashboard: (signal: AbortSignal, range?: { submittedFrom?: string; submittedTo?: string }) =>
       read(
         dispatch(
           e.getV1KycDashboard.initiate(
-            { submittedFrom: addDays(istToday(), -6), submittedTo: istToday(), dateBasis: "IST" },
+            {
+              submittedFrom: range?.submittedFrom ?? addDays(istToday(), -6),
+              submittedTo: range?.submittedTo ?? istToday(),
+              dateBasis: "IST",
+            },
             fresh,
           ),
         ),
@@ -209,20 +281,45 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
       ),
     officers: (signal: AbortSignal) =>
       read(dispatch(e.getV1KycOfficers.initiate(undefined, fresh)), signal),
-    report: (body: ReportRequest, signal?: AbortSignal) =>
-      read(dispatch(e.postV1KycReports.initiate({ body }, untracked)), signal),
-    async csv(body: ReportFilters) {
-      const blob = await read(dispatch(e.postV1KycReportsExport.initiate({ body }, untracked)));
+    report: ({ agentMobile, agentPan, agentCode, ...rest }: ReportRequest, signal?: AbortSignal) =>
+      read(
+        dispatch(
+          e.postV1KycReports.initiate(
+            { body: { ...rest, ...agentIdentifierParams(agentPan ?? agentCode ?? agentMobile) } },
+            untracked,
+          ),
+        ),
+        signal,
+      ),
+    async csv({ agentMobile, agentPan, agentCode, ...rest }: ReportFilters) {
+      const blob = await read(
+        dispatch(
+          e.postV1KycReportsExport.initiate(
+            { body: { ...rest, ...agentIdentifierParams(agentPan ?? agentCode ?? agentMobile) } },
+            untracked,
+          ),
+        ),
+      );
       if (blob.type.split(";")[0] !== "text/csv") throw new Error(m.unavailable);
       return blob;
     },
     document,
-    agent: (agentMobile: string) =>
-      read(dispatch(e.postV1KycCrmAgents.initiate({ body: { agentMobile } }, untracked))),
-    profile: (agentMobile: string) =>
-      read(dispatch(e.postV1KycProfileLookup.initiate({ body: { agentMobile } }, untracked))),
+    agent: (identifier: string) =>
+      read(
+        dispatch(
+          e.postV1KycCrmAgents.initiate({ body: agentIdentifierParams(identifier) }, untracked),
+        ),
+      ),
+    profile: (identifier: string) =>
+      read(
+        dispatch(
+          e.postV1KycProfileLookup.initiate({ body: agentIdentifierParams(identifier) }, untracked),
+        ),
+      ),
     correctProfile: (body: Correction) =>
       read(dispatch(e.patchV1KycProfile.initiate({ body }, untracked))),
+    quickUpload: (body: QuickUploadInput) =>
+      read(dispatch(e.postV1KycProfileQuickUpload.initiate({ body }, untracked))),
   };
 }
 

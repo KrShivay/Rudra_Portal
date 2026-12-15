@@ -226,7 +226,7 @@ describe("transaction routes", () => {
       });
     const badAadhaar = await post(0, { ...details, aadhaar: "234567890125" });
     expect(badAadhaar.statusCode).toBe(422);
-    expect(badAadhaar.json().fieldErrors["details.aadhaar"]).toBe("Required or invalid value");
+    expect(badAadhaar.json().fieldErrors).toHaveProperty(["details.aadhaar"]);
     expect((await post(1)).statusCode).toBe(422);
     expect((await post(0, { ...details, kind: "withdrawal" })).statusCode).toBe(422);
     expect(verifyTpin).not.toHaveBeenCalled();

@@ -4,10 +4,12 @@ import {
   Alert,
   Box,
   Button,
+  fieldWidth,
   FlowStepper,
   OtpInput,
   PinInput,
   ResendTimer,
+  SensitiveInput,
   Stack,
   Typography,
   useRemainingSeconds,
@@ -85,12 +87,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
     fieldMessage(inlineError, "proof") ??
     (feedback?.code === "PROOF_INVALID" ? messageWithAttempts(feedback) : undefined);
   const weakPassword = kind === "password" && errorCode === "WEAK_PASSWORD";
-  const secretError = weakPassword
-    ? m.weakPassword
-    : (fieldMessage(inlineError, kind === "pin" ? "newPin" : "newPassword") ??
-      (feedback && (isPinPolicyError(feedback.code) || feedback.code === "OTP_EXPIRED")
-        ? messageWithAttempts(feedback)
-        : undefined));
+  const secretError =
+    fieldMessage(inlineError, kind === "pin" ? "newPin" : "newPassword") ??
+    (feedback &&
+    (weakPassword || isPinPolicyError(feedback.code) || feedback.code === "OTP_EXPIRED")
+      ? messageWithAttempts(feedback)
+      : undefined);
   const retryRemaining = useRemainingSeconds(retryUntil);
   const showCaptcha = kind === "password" && !terminal && (step === "request" || step === "resend");
   const captcha = useLoginCaptcha(clearAnswer, showCaptcha, busy);
@@ -229,8 +231,9 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       >
         {captcha.isError ? m.reloadQuestion : m.refreshCaptcha}
       </Button>
-      <TextField
+      <SensitiveInput
         label="Security answer"
+        sx={{ maxWidth: fieldWidth.name }}
         value={answer}
         error={Boolean(answerError)}
         helperText={answerError}
@@ -275,6 +278,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
               <>
                 <TextField
                   label="Mobile number"
+                  sx={{ maxWidth: fieldWidth.mobile }}
                   value={mobile}
                   error={Boolean(mobileError)}
                   helperText={mobileError}
@@ -427,9 +431,9 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 readOnly={busy}
               />
             ) : (
-              <TextField
+              <SensitiveInput
                 label="New password"
-                type="password"
+                sx={{ maxWidth: fieldWidth.name }}
                 value={secret}
                 error={Boolean(secretError)}
                 helperText={secretError}

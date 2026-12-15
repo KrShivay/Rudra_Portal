@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Link } from "react-router-dom";
 import { DialogActions, DialogContent, DialogTitle, GlobalStyles } from "@mui/material";
+import { useLanguage } from "@rd/platform";
 import { InvoiceDialog } from "@rd/history";
 import {
   Amount,
@@ -10,10 +11,11 @@ import {
   Dialog,
   Stack,
   StatusPill,
+  SupportStrip,
   TpinDialog,
   Typography,
   brandName,
-  formatIst,
+  formatDateTime,
   monoSx,
   receiptShareText,
 } from "@rd/ui";
@@ -27,6 +29,8 @@ import {
   type Quote,
   type Sender,
 } from "./dmt";
+import { dmtMessages } from "./messages";
+import { TransferChunks } from "./TransferChunks";
 import { maskedNumber } from "./SenderCard";
 
 export const pendingCooldownMessage =
@@ -67,15 +71,21 @@ export function TransferPaymentStatus({
   onNew: () => void;
 }) {
   const titleId = useId();
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   const { money, result, outcome, error, invoiceId, setInvoiceId } = payment;
   const pending = outcome === "pending";
   const success = outcome === "success";
   const status = result?.state === "reversed" ? "reversed" : outcome;
+  const chunks = result?.dmtChunks;
+  const mixed = chunks?.some(({ state }) => state !== "success");
   const title =
     status === "reversed"
       ? "Transfer reversed"
       : success
-        ? "Transfer successful"
+        ? mixed
+          ? msg.partialSuccess
+          : "Transfer successful"
         : pending
           ? result
             ? "Transfer pending"
@@ -162,6 +172,7 @@ export function TransferPaymentStatus({
           aria-labelledby={titleId}
           fullWidth
           maxWidth="xs"
+          scroll={payment.support ? "body" : "paper"}
           className="rd-dmt-receipt"
           PaperProps={{
             sx: { borderRadius: "20px", maxWidth: 400, m: 2, width: "calc(100% - 32px)" },
@@ -218,7 +229,8 @@ export function TransferPaymentStatus({
                   {pending
                     ? payment.lastCheckedAt && (
                         <Typography variant="caption" color="text.secondary">
-                          Last checked {formatIst(new Date(payment.lastCheckedAt).toISOString())}
+                          Last checked{" "}
+                          {formatDateTime(new Date(payment.lastCheckedAt).toISOString())}
                         </Typography>
                       )
                     : timestamp && (
@@ -228,7 +240,7 @@ export function TransferPaymentStatus({
                           variant="caption"
                           color="text.secondary"
                         >
-                          {formatIst(timestamp)}
+                          {formatDateTime(timestamp)}
                         </Typography>
                       )}
                 </Stack>
@@ -243,7 +255,12 @@ export function TransferPaymentStatus({
                     flexWrap="wrap"
                     columnGap={1}
                   >
-                    <Typography component="dt" variant="caption" color="text.secondary">
+                    <Typography
+                      component="dt"
+                      variant="caption"
+                      color="text.secondary"
+                      fontWeight={600}
+                    >
                       Transaction ID
                     </Typography>
                     <Stack
@@ -269,13 +286,18 @@ export function TransferPaymentStatus({
                     flexWrap="wrap"
                     columnGap={1}
                   >
-                    <Typography component="dt" variant="body2" color="text.secondary">
+                    <Typography
+                      component="dt"
+                      variant="body2"
+                      color="text.secondary"
+                      fontWeight={600}
+                    >
                       {label}
                     </Typography>
                     <Typography
                       component="dd"
                       variant="body2"
-                      fontWeight={600}
+                      fontWeight={400}
                       sx={{ m: 0, overflowWrap: "anywhere", ...(label === "UTR" && monoSx) }}
                     >
                       {value}
@@ -284,7 +306,8 @@ export function TransferPaymentStatus({
                 ))}
               </Stack>
 
-              {pending && (
+              {chunks && result && <TransferChunks clientRef={result.id} chunks={chunks} />}
+              {pending && !chunks && (
                 <Box
                   sx={{
                     p: 1.5,
@@ -314,15 +337,23 @@ export function TransferPaymentStatus({
                   {pendingCooldownMessage}
                 </Typography>
               )}
-              {!pending && !success && (
-                <Typography variant="body2">{error ?? (result && reasonText(result))}</Typography>
+              {(result?.message || (!success && (payment.failureMessage || !pending))) && (
+                <Typography
+                  variant="body2"
+                  sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+                >
+                  {result?.message ??
+                    payment.failureMessage ??
+                    error ??
+                    (result && reasonText(result))}
+                </Typography>
               )}
             </Stack>
           </DialogContent>
           <DialogActions
             sx={{ flexWrap: "wrap", justifyContent: "center", gap: 0.5, px: 2, pb: 2 }}
           >
-            {(success || pending) && (
+            {!chunks && (success || pending) && (
               <Button variant="outlined" onClick={() => window.print()}>
                 Print
               </Button>
@@ -341,7 +372,7 @@ export function TransferPaymentStatus({
                 Share on WhatsApp
               </Button>
             )}
-            {result && (success || pending) && (
+            {!chunks && result && (success || pending) && (
               <Button variant="outlined" onClick={() => setInvoiceId(result.id)}>
                 Invoice
               </Button>
@@ -359,6 +390,7 @@ export function TransferPaymentStatus({
               </Box>
             </Button>
             {pending &&
+              !chunks &&
               (result ? (
                 <Button
                   variant="contained"
@@ -379,6 +411,7 @@ export function TransferPaymentStatus({
                 </Button>
               ))}
           </DialogActions>
+          {payment.support && <SupportStrip {...payment.support} />}
         </Dialog>
       )}
       {invoiceId && (

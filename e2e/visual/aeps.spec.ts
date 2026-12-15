@@ -5,6 +5,9 @@ const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: true });
 
 const main = (page: Page) => page.getByRole("main");
+// Home tiles only; Recent transactions rows also start with the service name.
+const serviceTile = (page: Page, name: RegExp) =>
+  page.getByRole("region", { name: "Start a transaction" }).getByRole("button", { name });
 const mainButton = (page: Page, name: string | RegExp) =>
   main(page).getByRole("button", { name, exact: true });
 const tab = (page: Page, name: string) => main(page).getByRole("tab", { name, exact: true });
@@ -35,7 +38,7 @@ async function openAeps(page: Page) {
   await page.getByLabel("Captcha answer").fill("3");
   await button(page, "Sign in").click();
   await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
-  await mainButton(page, /^aeps$/i).click();
+  await serviceTile(page, /^aeps/i).click();
   await expect(main(page).getByRole("heading", { name: "Authenticate for today" })).toBeVisible();
 }
 

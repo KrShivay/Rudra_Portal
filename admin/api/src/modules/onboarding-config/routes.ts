@@ -1,0 +1,226 @@
+import { onboardingConfigSchema } from "@rd/server-kit/onboarding-config";
+import { onboardingConfigChannel } from "@rd/server-kit/onboarding-config-server";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
+import { z } from "zod";
+import { auditContext } from "../../platform/audit.js";
+import { problemSchema } from "../../platform/errors.js";
+import { authenticatedErrors, idParams, targetErrors } from "../../platform/schemas.js";
+import type { AuthService } from "../auth/routes.js";
+import { diffConfig } from "./diff.js";
+import type { createOnboardingConfigRepository } from "./repository.js";
+
+const date = z.iso.datetime({ offset: true });
+const version = z.int32().positive();
+const checksum = z.string().regex(/^[a-f0-9]{64}$/);
+const summary = z.object({
+  id: z.uuid(),
+  version,
+  status: z.enum(["draft", "published", "retired"]),
+  checksum,
+  createdAt: date,
+  createdBy: z.string(),
+  publishedAt: date.nullable(),
+  publishedBy: z.string().nullable(),
+});
+const detail = summary.extend({ body: onboardingConfigSchema });
+const issuesProblem = problemSchema.extend({
+  issues: z
+    .array(
+      z.object({
+        path: z.array(z.union([z.string(), z.number()])),
+        code: z.string(),
+        message: z.string(),
+      }),
+    )
+    .optional(),
+});
+const writeErrors = { ...targetErrors, 409: problemSchema };
+const path = "/onboarding-config";
+const expectedCurrent = z.object({ expectedCurrentVersion: version.nullable() });
+
+function actor(request: FastifyRequest) {
+  const user = request.staff!.user;
+  return { ...auditContext(request, user), actor: user };
+}
+
+export function registerOnboardingConfigRoutes(
+  app: FastifyInstance,
+  repository: ReturnType<typeof createOnboardingConfigRepository>,
+  auth: AuthService,
+  redis: Pick<Redis, "publish">,
+  deployEnv: string,
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const view = auth.requireRole("admin", "manager", "kyc_manager");
+  const manage = auth.requireRole("admin");
+
+  async function notify(request: FastifyRequest, version: number) {
+    try {
+      await redis.publish(onboardingConfigChannel(deployEnv), String(version));
+    } catch {
+      // Postgres has committed. The BFF also refreshes on its cache TTL.
+      request.log.warn({ version }, "Onboarding config invalidation failed");
+    }
+  }
+
+  api.get(
+    path,
+    {
+      preHandler: view,
+      schema: { response: { 200: z.array(summary), ...authenticatedErrors } },
+    },
+    async () => repository.list(),
+  );
+
+  api.get(
+    `${path}/:id`,
+    {
+      preHandler: view,
+      schema: { params: idParams, response: { 200: detail, ...targetErrors } },
+    },
+    async (request) => repository.get(request.params.id),
+  );
+
+  api.get(
+    `${path}/diff`,
+    {
+      preHandler: view,
+      schema: {
+        querystring: z.object({
+          fromId: z.uuid().optional().describe("Defaults to the current published version."),
+          toId: z.uuid(),
+        }),
+        response: {
+          200: z.object({
+            fromVersion: version.nullable(),
+            toVersion: version,
+            toChecksum: checksum,
+            changes: z.array(
+              z.object({
+                path: z.string(),
+                before: z.unknown().optional(),
+                after: z.unknown().optional(),
+              }),
+            ),
+          }),
+          ...targetErrors,
+        },
+      },
+    },
+    async (request) => {
+      const { from, to } = await repository.compare(request.query.fromId, request.query.toId);
+      return {
+        fromVersion: from?.version ?? null,
+        toVersion: to.version,
+        toChecksum: to.checksum,
+        changes: diffConfig(from?.body, to.body),
+      };
+    },
+  );
+
+  api.post(
+    path,
+    {
+      preHandler: manage,
+      schema: {
+        body: z.strictObject({ sourceId: z.uuid().optional() }),
+        response: { 201: summary, ...targetErrors },
+      },
+    },
+    async (request, reply) =>
+      reply.code(201).send(await repository.create(actor(request), request.body.sourceId)),
+  );
+
+  api.patch(
+    `${path}/:id`,
+    {
+      preHandler: manage,
+      bodyLimit: 2 * 1024 * 1024,
+      schema: {
+        params: idParams,
+        body: z.strictObject({
+          body: z
+            .unknown()
+            .describe("Conforms to the body returned by GET /v1/onboarding-config/{id}."),
+          expectedChecksum: checksum.optional(),
+        }),
+        response: { 200: summary, ...writeErrors, 413: problemSchema, 422: issuesProblem },
+      },
+    },
+    async (request, reply) => {
+      const parsed = onboardingConfigSchema.safeParse(request.body.body);
+      if (!parsed.success) {
+        return reply
+          .code(422)
+          .type("application/problem+json")
+          .send({
+            type: "about:blank",
+            title: "Unprocessable Content",
+            status: 422,
+            code: "VALIDATION_ERROR",
+            detail: "The onboarding configuration has errors.",
+            requestId: request.id,
+            issues: parsed.error.issues.map(({ path, code, message }) => ({
+              path: path.map((segment) =>
+                typeof segment === "symbol" ? String(segment) : segment,
+              ),
+              code,
+              message,
+            })),
+          });
+      }
+      return repository.update(
+        actor(request),
+        request.params.id,
+        parsed.data,
+        request.body.expectedChecksum,
+      );
+    },
+  );
+
+  api.post(
+    `${path}/:id/publish`,
+    {
+      preHandler: manage,
+      schema: {
+        params: idParams,
+        body: expectedCurrent.extend({ expectedChecksum: checksum }).strict(),
+        response: { 200: summary, ...writeErrors },
+      },
+    },
+    async (request) => {
+      const { expectedCurrentVersion, expectedChecksum } = request.body;
+      const row = await repository.publish(
+        actor(request),
+        request.params.id,
+        expectedCurrentVersion,
+        expectedChecksum,
+      );
+      await notify(request, row.version);
+      return row;
+    },
+  );
+
+  api.post(
+    `${path}/:id/rollback`,
+    {
+      preHandler: manage,
+      schema: {
+        params: idParams,
+        body: expectedCurrent.strict(),
+        response: { 201: summary, ...writeErrors },
+      },
+    },
+    async (request, reply) => {
+      const row = await repository.rollback(
+        actor(request),
+        request.params.id,
+        request.body.expectedCurrentVersion,
+      );
+      await notify(request, row.version);
+      return reply.code(201).send(row);
+    },
+  );
+}

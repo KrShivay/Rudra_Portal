@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   FetchCmsReferenceApiArg,
   FetchCmsReferenceApiResponse as Reference,
@@ -186,6 +187,7 @@ export function cmsHandlers(
         providerRef: status === "success" ? `CMS-${id}` : null,
         createdAt,
         completedAt: status === "pending" ? null : createdAt,
+        message: mockOutcomeMessage("cms", status),
       };
       attempts.set(key, { fetchRef, payment });
       return HttpResponse.json(payment, { status: 201 });
@@ -195,7 +197,12 @@ export function cmsHandlers(
       if (blocked) return blocked;
       const payment =
         payments().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
-      return payment ? HttpResponse.json(payment) : problem(404, "CMS_PAYMENT_NOT_FOUND");
+      return payment
+        ? HttpResponse.json({
+            ...payment,
+            message: payment.message ?? mockOutcomeMessage("cms", payment.status),
+          })
+        : problem(404, "CMS_PAYMENT_NOT_FOUND");
     }),
     http.get(url("/cms/payments"), ({ request }) => {
       const blocked = guard();

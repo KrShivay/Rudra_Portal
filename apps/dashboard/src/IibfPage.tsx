@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useDispatch } from "react-redux";
 import { Link } from "react-router-dom";
-import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import {
   downloadIibfCertificate,
   useGetIibfCertificateQuery,
@@ -14,6 +14,7 @@ import {
   Alert,
   Box,
   Button,
+  Dialog,
   ErrorState,
   KeyValueList,
   PageHeader,

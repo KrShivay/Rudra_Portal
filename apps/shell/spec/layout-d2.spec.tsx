@@ -4,12 +4,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ThemeModeProvider } from "@rd/ui";
 import { Layout } from "../src/Layout";
 
-vi.mock("@rd/api-client", () => ({
+vi.mock("@rd/api-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@rd/api-client")>()),
   useGetHomeQuery: () => ({ currentData: { tiles: [], recentTransactions: [] } }),
   useGetDashboardSummaryQuery: () => ({ currentData: undefined }),
   useGetWalletQuery: () => ({ data: { available: 100000, held: 0 } }),
 }));
-vi.mock("@rd/platform", () => ({
+vi.mock("@rd/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@rd/platform")>()),
   useSession: () => ({
     status: "active",
     agent: { id: "agent", name: "Test Agent", role: "agent", entitlements: [] },

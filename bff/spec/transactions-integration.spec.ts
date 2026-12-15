@@ -12,6 +12,7 @@ import { CoreUnavailableError, type CoreClient } from "../src/core/contract/clie
 import type { Transaction } from "../src/core/contract/schemas.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
 import { agents, transactions } from "../src/platform/db-schema.js";
+import { mapError } from "../src/platform/errors.js";
 import { createRedis } from "../src/platform/redis.js";
 import { createTransactionService } from "../src/modules/transactions/service.js";
 import { testConfig } from "./helpers.js";
@@ -135,6 +136,37 @@ describe.skipIf(!available)("transaction persistence", () => {
       retryAfterSeconds: 3,
     });
     expect((await service.create(body)).transaction.state).toBe("success");
+  });
+  it("keeps a confirmed transaction and its key when lock release fails", async () => {
+    const body = input();
+    const createCount = createCore.mock.calls.length;
+    const set = vi.spyOn(redis, "set").mockRejectedValueOnce(new Error("Command timed out"));
+    try {
+      const problem = await service.create(body).catch((error) => mapError(error, body.requestId));
+      expect(problem).toMatchObject({ status: 503, code: "SERVICE_UNAVAILABLE" });
+      expect(createCore).toHaveBeenCalledTimes(createCount);
+    } finally {
+      set.mockRestore();
+    }
+
+    createCore.mockImplementationOnce(async (value: { clientRef: string }) => ({
+      transaction: result(value.clientRef, "success"),
+      replayed: false,
+    }));
+    const evalCommand = vi
+      .spyOn(redis, "eval")
+      .mockRejectedValueOnce(new Error("Connection is closed."));
+    try {
+      const created = await service.create(body);
+      expect(created.transaction.state).toBe("success");
+      expect(await service.create(body)).toEqual({
+        transaction: created.transaction,
+        replayed: true,
+      });
+      expect(createCore).toHaveBeenCalledTimes(createCount + 1);
+    } finally {
+      evalCommand.mockRestore();
+    }
   });
   it("fails an absent transaction after its deadline and purges expired keys", async () => {
     const body = input();

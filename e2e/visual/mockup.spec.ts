@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
 import { openAccountMenu, openServicesMenu, primaryNavigation } from "../support/navigation";
 
@@ -28,7 +28,14 @@ function recentTransactions(page: Page) {
     .or(page.getByRole("list", { name: "Recent transactions", exact: true }));
 }
 
-async function capture(page: Page, screen: string, fullPage = false) {
+function supportMask(page: Page) {
+  return [
+    page.getByText(/^\d{2} [A-Za-z]{3} \d{4}, \d{2}:\d{2}:\d{2} IST$/),
+    page.getByText(/^Ref /),
+  ];
+}
+
+async function capture(page: Page, screen: string, fullPage = false, mask?: Locator[]) {
   const project = test.info().project.name;
   const scheme = project.endsWith("-dark") ? "dark" : "light";
   await expect(page.locator("html")).toHaveAttribute("data-rd-theme", scheme);
@@ -40,6 +47,7 @@ async function capture(page: Page, screen: string, fullPage = false) {
     path: join(__dirname, "__screens__", project, `${screen}.png`),
     animations: "disabled",
     fullPage,
+    ...(mask ? { mask } : {}),
   });
 }
 
@@ -57,6 +65,13 @@ test("OTP entry", async ({ page }) => {
   await capture(page, "otp-entry");
 });
 
+test("login error", async ({ page }) => {
+  await page.goto("/login?apiMockScenario=server-error");
+  const errorDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(errorDialog).toBeVisible();
+  await capture(page, "api-error-signed-out", false, supportMask(page));
+});
+
 test("dashboard home", async ({ page }) => {
   await openHome(page);
   await expect(page.getByRole("heading", { name: "Wallet balance", exact: true })).toBeVisible();
@@ -66,7 +81,7 @@ test("dashboard home", async ({ page }) => {
   );
   await expect(page.getByRole("img", { name: /^Volume, last 7 days/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Service mix, last 7 days" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Settlement", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: /^Settlement/ })).toBeEnabled();
   await capture(page, "home", true);
   if (mobile) {
     const services = page.getByRole("region", { name: "Start a transaction" });
@@ -98,7 +113,11 @@ test("dashboard empty", async ({ page }) => {
 
 test("dashboard error", async ({ page }) => {
   await openHome(page, "server-error");
-  // API errors are toasts; the page shows a compact Retry state.
+  const errorDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(errorDialog).toBeVisible();
+  await capture(page, "api-error-signed-in", false, supportMask(page));
+  await errorDialog.getByRole("button", { name: "Close" }).click();
+  await expect(errorDialog).toBeHidden();
   await expect(page.getByRole("main").getByText("Dashboard unavailable")).toBeVisible();
   await capture(page, "home-error", true);
   await page
@@ -183,7 +202,7 @@ for (const [name, field, screen] of passwordFields) {
 test("home money cooldown", async ({ page }, info) => {
   await openHome(page, "cooldown");
   await expect(page.getByRole("alert")).toContainText(/Money transactions paused until .* IST/);
-  const recharge = page.getByRole("button", { name: "Recharge", exact: true });
+  const recharge = page.getByRole("button", { name: /^Recharge/ }).first();
   await expect(recharge).toBeDisabled();
   await expect(recharge).toHaveAccessibleDescription(
     info.project.name.startsWith("mobile-")

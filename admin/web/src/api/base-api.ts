@@ -1,6 +1,7 @@
 import { createAction } from "@reduxjs/toolkit";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import pkg from "../../package.json";
+import { notifyApiError, setLastRequestId } from "../outcome";
 
 const clientHeader = `admin-web@${pkg.version}`;
 
@@ -9,17 +10,21 @@ export const passwordRequired = createAction("session/passwordRequired");
 export const emptyApi = createApi({
   reducerPath: "adminApi",
   baseQuery: async (args, api, options) => {
+    const requestId = crypto.randomUUID();
+    setLastRequestId(requestId);
     const query = fetchBaseQuery({
       baseUrl: api.extra as string,
       credentials: "include",
       prepareHeaders: (headers) => {
-        headers.set("X-Request-ID", crypto.randomUUID());
+        headers.set("X-Request-ID", requestId);
         headers.set("X-Requested-With", "admin");
         headers.set("X-Client", clientHeader);
         return headers;
       },
     });
     const result = await query(args, api, options);
+    const responseRequestId = result.meta?.response?.headers.get("X-Request-ID");
+    if (responseRequestId) setLastRequestId(responseRequestId);
     if (!result.error) return result;
     const status = result.meta?.response?.status;
     if (status === 401) api.dispatch(sessionEnded());
@@ -32,9 +37,23 @@ export const emptyApi = createApi({
       data.code === "PASSWORD_CHANGE_REQUIRED"
     )
       api.dispatch(passwordRequired());
+    const error = {
+      ...result.error,
+      retryAfter: result.meta?.response?.headers.get("Retry-After"),
+      requestId:
+        responseRequestId ??
+        (data &&
+        typeof data === "object" &&
+        "requestId" in data &&
+        typeof data.requestId === "string"
+          ? data.requestId
+          : undefined) ??
+        requestId,
+    };
+    notifyApiError(error);
     return {
       ...result,
-      error: { ...result.error, retryAfter: result.meta?.response?.headers.get("Retry-After") },
+      error,
     };
   },
   endpoints: () => ({}),

@@ -502,6 +502,7 @@ const reviewSummary = {
   reviewId,
   agentId,
   agentMobile: "9999000001",
+  agentPanMasked: "XXXXXX231F",
   agentName: "Ravi Fictional",
   submittedAt: now,
   status: "pending",
@@ -649,7 +650,7 @@ export const pageNotes = {
     "Admin-api calls these operations over Core service transport. Core owns the review record, documents and final outcome.",
   recharge:
     "Use the [transaction create operation](transactions.md#post-v1transactions) to submit a recharge.",
-  bbps: "Pass the biller's exact parameters and any required fetch reference to [transaction create](transactions.md#post-v1transactions).",
+  bbps: "Fetch the bill when required, then quote the bill amount. Pass the same biller parameters and references with the quoted total to [transaction create](transactions.md#post-v1transactions). See the [draft.30 BBPS handover note](bbps-draft-30.md).",
   bc: 'DMT catalogue and registration routes use `/v1/dmt`. Transfers and penny-drop verification use [transaction create](transactions.md#post-v1transactions) with `service: "bc"`.',
   settlement:
     'Use [transaction create](transactions.md#post-v1transactions) with `service: "settlement"` for penny-drop verification and bank payouts. Pay a payout quote\'s total including the fee and GST.',
@@ -1160,14 +1161,14 @@ const onboardBankFailed = {
 const onboardWallet = {
   attemptId,
   status: "pending",
-  redirectUrl: `https://onboarding.example/wallet/${attemptId}`,
+  redirectUrl: `https://onboarding.example/_sim/onboarding/hosted/wallet/${attemptId}`,
   failureCode: null,
   identity: null,
 };
 const onboardEsign = {
   attemptId,
   status: "pending",
-  redirectUrl: `https://onboarding.example/esign/${attemptId}`,
+  redirectUrl: `https://onboarding.example/_sim/onboarding/hosted/esign/${attemptId}`,
   failureCode: null,
   signedDocument: null,
 };
@@ -1350,9 +1351,9 @@ const onboardingExamples = {
     },
   ),
   startOnboardingWallet: onboardingWrite(
-    { consent: true },
+    { consent: true, returnUrl: "https://portal.example.test/onboarding/return/wallet" },
     { wallet: onboardWallet },
-    "Start an identity-wallet attempt with consent.",
+    "Start an identity-wallet attempt with consent and returnUrl.",
   ),
   getOnboardingWallet: onboardingRead(
     attemptPath,
@@ -1486,9 +1487,9 @@ const onboardingExamples = {
     { 404: [missingApplication, missingReviewDocument] },
   ),
   startOnboardingEsign: onboardingWrite(
-    {},
+    { returnUrl: "https://portal.example.test/onboarding/return/esign" },
     { ...onboardSignBase, esign: onboardEsign },
-    "Generate the current agreement PDF first.",
+    "Generate the current agreement PDF first, then pass returnUrl.",
     { version: 14 },
   ),
   getOnboardingEsign: onboardingRead(
@@ -2087,6 +2088,7 @@ export const examples = {
           ["water", "Water"],
           ["gas", "Gas"],
           ["broadband", "Broadband"],
+          ["credit_card", "Credit card"],
         ]),
       },
       "Call the catalogue route with no query parameters.",
@@ -2149,6 +2151,29 @@ export const examples = {
       ),
     },
     "The simulator returns a fresh reference on each successful fetch. An account ending in `9999` yields a 200 with an already-expired fetch reference.",
+  ),
+  quoteBbpsPayment: entry(
+    bodyRequest({ ...billInput, agentId, fetchRef, billAmount: bill.amount }),
+    {
+      200: outcome(
+        {
+          quoteRef,
+          billAmount: bill.amount,
+          fee: 500,
+          total: 49100,
+          payerRequired: false,
+          expiresAt: expiry,
+        },
+        "Fetch an exact Cedar Power bill and quote its amount before the fetch expires.",
+      ),
+      422: error(
+        422,
+        "VALIDATION_ERROR",
+        "Fetch the current bill and check the amount",
+        "Change the bill amount for the exact-amount biller or use an expired fetch reference.",
+      ),
+    },
+    "A payment quote is bound to the authenticated agent, biller, parameters, optional fetch reference and total. Quote quick payments too.",
   ),
   getDmtSender: entry(readPath(senderPath), {
     200: outcome(sender, activate),
@@ -2393,6 +2418,43 @@ export const examples = {
       ],
     },
     "The simulator upserts this agent's daily authentication record. Authentication cannot substitute for customer consent on transaction creation.",
+  ),
+  lookupAgent: entry(
+    request({ body: { mobile: "9999000001" } }),
+    {
+      200: outcome(
+        {
+          agentId,
+          mobile: "9999000001",
+          mobileMasked: "XXXXXX0001",
+          panMasked: "XXXXXX231F",
+          name: "Ravi Fictional",
+          status: "pending",
+        },
+        seedReviews + " Or submit and decide an onboarding application.",
+      ),
+      404: error(404, "NOT_FOUND", "Agent not found", "Query a mobile or PAN with no agent."),
+      422: invalid("Supply both `mobile` and `pan`, neither, or a malformed identifier."),
+    },
+    "Identifier travels in the JSON POST body so edge logs stay free of PII. Response carries `Cache-Control: no-store`.",
+    [
+      {
+        title: "Look up an agent by PAN",
+        request: request({ body: { pan: "ABCDE1231F" } }),
+        status: 200,
+        ...outcome(
+          {
+            agentId,
+            mobile: "9999000001",
+            mobileMasked: "XXXXXX0001",
+            panMasked: "XXXXXX231F",
+            name: "Ravi Fictional",
+            status: "pending",
+          },
+          seedReviews,
+        ),
+      },
+    ],
   ),
   getWallet: entry(readPath(agentPath), {
     200: outcome(
@@ -2752,9 +2814,19 @@ export const examples = {
     readQuery({ status: "pending", agentMobile: reviewSummary.agentMobile, limit: 25 }),
     {
       200: outcome({ items: [reviewSummary], nextCursor: null }, seedReviews),
-      422: invalid("Request a submission date range longer than 31 calendar days."),
+      422: invalid(
+        "Supply both `agentMobile` and `agentPan`, or a date range longer than 31 days.",
+      ),
     },
-    "Dates are inclusive UTC calendar days. Supply both dates or omit both. Use the same filters for each cursor page.",
+    "Dates are inclusive UTC calendar days. Supply both dates or omit both. `agentPan` (uppercase PAN) is mutually exclusive with `agentMobile`. Use the same filters for each cursor page.",
+    [
+      {
+        title: "Filter KYC reviews by agent PAN",
+        request: readQuery({ agentPan: "ABCDE1231F", limit: 25 }),
+        status: 200,
+        ...outcome({ items: [reviewSummary], nextCursor: null }, seedReviews),
+      },
+    ],
   ),
   getKycReview: entry(readPath(reviewPath), {
     200: outcome(reviewDetail, seedReviews + " Read an ID from the pending list."),
@@ -3398,18 +3470,23 @@ export const examples = {
         createRequest({
           ...pay,
           service: "bbps",
-          amount: bill.amount,
-          details: { ...billInput, fetchRef, customerName: bill.customerName },
+          amount: 49100,
+          details: { ...billInput, fetchRef, quoteRef },
         }),
         201,
         {
           ...paid,
           service: "bbps",
-          amount: bill.amount,
-          result: { bbpsRef: bankRef, approvalRef: "APP-" + txId },
+          amount: 49100,
+          result: {
+            bbpsRef: bankRef,
+            approvalRef: "APP-" + txId,
+            billAmount: bill.amount,
+            fee: 500,
+          },
         },
         walletSeed +
-          " Fetch a Cedar Power bill. Use the exact amount, biller parameters and live `fetchRef`.",
+          " Fetch a Cedar Power bill and quote its exact bill amount. Submit the quoted total and both live references.",
       ),
       variant(
         "BC transfer",

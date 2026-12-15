@@ -6,19 +6,17 @@ import { downloadReportFile, type createApiStore } from "@rd/api-client";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { GlobalStyles, MenuItem, TextField, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import FilterList from "@mui/icons-material/FilterList";
 import {
+  FilterToggle,
   InvoiceDialog,
   ReportTable,
   istRange,
-  reportStatuses,
   useReport,
   type IstPeriod,
   type ReportFilter,
   type ReportLimit,
   type ReportRow,
   type ReportService,
-  type ReportState,
   type ReportSort,
   type SortDirection,
   type UseReportArgs,
@@ -27,13 +25,14 @@ import { useSession } from "@rd/platform";
 import {
   Box,
   Button,
+  downloadBlob,
   PageHeader,
   Panel,
   SegmentedTabs,
   ServiceIcon,
   Stack,
-  StatusBadge,
   Typography,
+  formatDate,
 } from "@rd/ui";
 import { reportRangeError } from "./report-date-range";
 import { serviceIcons } from "./service-icons";
@@ -70,10 +69,6 @@ const transactionDetailServices = new Set<ReportService>([
   "aeps",
 ]);
 
-function supportsReversed(service: ReportService) {
-  return service === "upi" || transactionDetailServices.has(service);
-}
-
 function reportServiceLabel(service: ReportService) {
   return service === "credit" ? "Load wallet" : services[service];
 }
@@ -85,8 +80,7 @@ const periods = {
   custom: "Custom",
 } satisfies Record<IstPeriod | "custom", string>;
 const datePresets = Object.keys(periods) as (keyof typeof periods)[];
-const reportStates = Object.keys(reportStatuses) as ReportState[];
-const reportSorts = ["date", "amount", "status"] as const;
+const reportSorts = ["date", "amount"] as const;
 const limits = [10, 25, 50] as const;
 type Range = ReturnType<typeof istRange>;
 
@@ -140,7 +134,12 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
             inputProps={{ "aria-describedby": error ? "report-to-helper-text" : undefined }}
             value={draft.from}
             error={Boolean(error)}
-            onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+            onBlur={() => setError(reportRangeError(draft))}
+            onChange={(event) => {
+              const next = { ...draft, from: event.target.value };
+              setDraft(next);
+              if (error && !reportRangeError(next)) setError("");
+            }}
           />
           <TextField
             id="report-to"
@@ -152,7 +151,12 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
             value={draft.to}
             error={Boolean(error)}
             helperText={error || undefined}
-            onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+            onBlur={() => setError(reportRangeError(draft))}
+            onChange={(event) => {
+              const next = { ...draft, to: event.target.value };
+              setDraft(next);
+              if (error && !reportRangeError(next)) setError("");
+            }}
           />
         </Box>
         <Button type="submit" variant="outlined" sx={{ width: { xs: "100%", sm: "auto" } }}>
@@ -202,15 +206,7 @@ function ReportResults({
     try {
       const blob = await dispatch(downloadReportFile(filters, controller));
       if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = service + "-report.csv";
-      try {
-        link.click();
-      } finally {
-        setTimeout(() => URL.revokeObjectURL(url), 0);
-      }
+      downloadBlob(blob, service + "-report.csv");
     } catch (error) {
       if (!controller.signal.aborted) {
         const data =
@@ -248,7 +244,7 @@ function ReportResults({
       next.delete("transactionId");
       next.delete("refundId");
     }
-    setParams(next, { preventScrollReset: true });
+    setParams(next, { replace: true, preventScrollReset: true });
   }
   const total =
     report.counts && Object.values(report.counts).reduce((sum, count) => sum + count, 0);
@@ -329,10 +325,6 @@ function Reports({ available }: { available: readonly ReportService[] }) {
   const range = custom
     ? { from: params.get("from") ?? "", to: params.get("to") ?? "" }
     : istRange(period);
-  const availableStates = reportStates.filter(
-    (value) => value !== "reversed" || supportsReversed(service),
-  );
-  const state = availableStates.find((value) => value === params.get("state"));
   const activeServiceFilters = Object.fromEntries(
     serviceFilterKeys.map((key) => [key, params.get(key)?.trim() || undefined]),
   ) as Partial<Record<ReportFilter["key"], string>>;
@@ -367,14 +359,16 @@ function Reports({ available }: { available: readonly ReportService[] }) {
   const scope = (
     <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
       <Typography variant="body2" color="var(--rd-fx-muted)" sx={{ overflowWrap: "anywhere" }}>
-        {reportServiceLabel(service)} · {state ? reportStatuses[state].label : "All statuses"}
+        {reportServiceLabel(service)}
         {activeFilterLabels.map((label) => ` · ${label}`).join("")} ·{" "}
         {range.from && range.to
-          ? `${range.from}${range.from === range.to ? "" : ` to ${range.to}`}`
+          ? `${formatDate(`${range.from}T00:00:00+05:30`)}${
+              range.from === range.to ? "" : ` to ${formatDate(`${range.to}T00:00:00+05:30`)}`
+            }`
           : "Choose dates"}{" "}
         (created date, IST){search && ` · Reference: ${search}`}
       </Typography>
-      {(service !== available[0] || period !== "today" || state || search || hasServiceFilters) && (
+      {(service !== available[0] || period !== "today" || search || hasServiceFilters) && (
         <Button
           size="small"
           onClick={() =>
@@ -383,7 +377,6 @@ function Reports({ available }: { available: readonly ReportService[] }) {
               period: null,
               from: null,
               to: null,
-              state: null,
               search: null,
               ...clearedServiceFilters,
             })
@@ -402,57 +395,30 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         alignItems={{ xs: "stretch", sm: "center" }}
         flexWrap="wrap"
       >
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 1fr)",
-            gap: 1,
+        <TextField
+          id="report-service"
+          label="Service"
+          select
+          size="small"
+          value={service}
+          sx={{ minWidth: { sm: 175 } }}
+          onChange={(event) => {
+            const next = event.target.value as ReportService;
+            update({
+              service: next,
+              ...clearedServiceFilters,
+            });
           }}
         >
-          <TextField
-            id="report-service"
-            label="Service"
-            select
-            size="small"
-            value={service}
-            sx={{ minWidth: { sm: 175 } }}
-            onChange={(event) => {
-              const next = event.target.value as ReportService;
-              update({
-                service: next,
-                ...clearedServiceFilters,
-                ...(!supportsReversed(next) && state === "reversed" ? { state: null } : {}),
-              });
-            }}
-          >
-            {available.map((value) => (
-              <MenuItem key={value} value={value}>
-                <Stack component="span" direction="row" gap={0.75} alignItems="center">
-                  <ServiceIcon name={serviceIcons[value]} />
-                  {reportServiceLabel(value)}
-                </Stack>
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            id="report-status"
-            label="Status"
-            select
-            size="small"
-            value={state ?? "all"}
-            sx={{ minWidth: { sm: 132 } }}
-            onChange={(event) =>
-              update({ state: event.target.value === "all" ? null : event.target.value })
-            }
-          >
-            <MenuItem value="all">All</MenuItem>
-            {availableStates.map((value) => (
-              <MenuItem key={value} value={value}>
-                <StatusBadge status={value} label={reportStatuses[value].label} />
-              </MenuItem>
-            ))}
-          </TextField>
-        </Box>
+          {available.map((value) => (
+            <MenuItem key={value} value={value}>
+              <Stack component="span" direction="row" gap={0.75} alignItems="center">
+                <ServiceIcon name={serviceIcons[value]} />
+                {reportServiceLabel(value)}
+              </Stack>
+            </MenuItem>
+          ))}
+        </TextField>
         {serviceFilters.map((filter) => (
           <TextField
             key={filter.key}
@@ -510,15 +476,11 @@ function Reports({ available }: { available: readonly ReportService[] }) {
       <Box sx={{ flexShrink: 0 }}>
         {mobile ? (
           <Stack gap={1} alignItems="start">
-            <Button
-              variant="outlined"
-              startIcon={<FilterList />}
-              aria-expanded={filtersOpen}
-              aria-controls={filtersOpen ? filterId : undefined}
-              onClick={() => setFiltersOpen(!filtersOpen)}
-            >
-              Filter
-            </Button>
+            <FilterToggle
+              expanded={filtersOpen}
+              controls={filterId}
+              onToggle={() => setFiltersOpen(!filtersOpen)}
+            />
             {scope}
             {filtersOpen && fields}
           </Stack>
@@ -542,10 +504,9 @@ function Reports({ available }: { available: readonly ReportService[] }) {
             filters={{
               service,
               ...range,
-              state,
               ...(activeServiceFilters as Omit<
                 UseReportArgs,
-                "service" | "from" | "to" | "state" | "search" | "sort" | "direction" | "limit"
+                "service" | "from" | "to" | "search" | "sort" | "direction" | "limit"
               >),
               search,
               sort,

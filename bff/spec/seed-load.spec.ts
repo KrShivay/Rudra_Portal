@@ -21,7 +21,9 @@ it("serves a payout-ready load seed account through the settlement contract", as
   });
   const store = {
     ...createSimulatorStore(config),
-    sql: (async () => [{ ...row, deleted_at: null }]) as unknown as SimulatorStore["sql"],
+    sql: (async () => [
+      { ...row, deleted_at: null, status: "active" },
+    ]) as unknown as SimulatorStore["sql"],
     resolveDue: async () => 0,
   };
   const app = await buildSimulator(config, { store });
@@ -30,7 +32,7 @@ it("serves a payout-ready load seed account through the settlement contract", as
     expect(response.statusCode, response.body).toBe(200);
     const { items } = settlementAccountsSchema.parse(response.json());
     expect(items).toMatchObject([{ id: accountId, accountMasked: "XXXXXX0001", status: "active" }]);
-    expect(Date.parse(items[0]!.payoutAllowedAt)).toBeLessThan(now);
+    expect(Date.parse(items[0]!.payoutAllowedAt!)).toBeLessThan(now);
   } finally {
     await app.close();
   }

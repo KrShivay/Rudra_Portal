@@ -3,8 +3,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { paymentServiceCodes } from "../../core/contract/schemas.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import { transactionViewSchema } from "../transactions/types.js";
 import { dashboardProfile, type createDashboardService } from "./service.js";
 import { dashboardSummarySchema } from "./summary.js";
@@ -65,16 +64,18 @@ const profileSchema = z.object({
 
 export async function registerDashboardRoutes(
   app: FastifyInstance,
-  factors: Pick<ReturnType<typeof createFactorService>, "current">,
+  factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+    Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>,
   service: Pick<DashboardService, "home"> & Partial<Pick<DashboardService, "summary">>,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(factors.current, factors.currentFor);
   const errors = { 401: problemSchema, 403: problemSchema, 503: problemSchema };
   api.get(
     "/home",
     { schema: { operationId: "getHome", response: { 200: homeSchema, ...errors } } },
     async (request) => {
-      const { profile } = await factors.current(request.cookies[sessionCookie], true);
+      const { profile } = await currentFor(request, true);
       return service.home(profile, (section) =>
         request.log.warn({ section }, "Dashboard content unavailable"),
       );
@@ -89,7 +90,7 @@ export async function registerDashboardRoutes(
       },
     },
     async (request) => {
-      const { profile } = await factors.current(request.cookies[sessionCookie], true);
+      const { profile } = await currentFor(request, true);
       if (!service.summary)
         throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
       return service.summary(profile.id);
@@ -99,7 +100,7 @@ export async function registerDashboardRoutes(
     "/profile",
     { schema: { operationId: "getProfile", response: { 200: profileSchema, ...errors } } },
     async (request) => {
-      const { profile } = await factors.current(request.cookies[sessionCookie], true);
+      const { profile } = await currentFor(request, true);
       return dashboardProfile(profile);
     },
   );

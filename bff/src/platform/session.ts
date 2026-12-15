@@ -4,13 +4,38 @@ import { z } from "zod";
 import type { Config } from "./config.js";
 import { createKeyring } from "./keyring.js";
 
-export const sessionCookie = "__Host-sid";
-export const sessionCookieOptions = {
-  secure: true,
-  httpOnly: true,
-  sameSite: "lax",
-  path: "/",
-} as const;
+export function sessionCookieName(config: Config) {
+  return config.SESSION_COOKIE_SECURE ? "__Host-sid" : "sid";
+}
+
+export function sessionCookieSettings(config: Config) {
+  return {
+    name: sessionCookieName(config),
+    options: {
+      secure: config.SESSION_COOKIE_SECURE,
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+    } as const,
+  };
+}
+
+export let sessionCookie = "__Host-sid";
+type SessionCookieOptions = {
+  secure: boolean;
+  httpOnly: true;
+  sameSite: "lax";
+  path: "/";
+};
+export let sessionCookieOptions: SessionCookieOptions = sessionCookieSettings({
+  SESSION_COOKIE_SECURE: true,
+} as Config).options;
+
+export function configureSessionCookie(config: Config) {
+  const settings = sessionCookieSettings(config);
+  sessionCookie = settings.name;
+  sessionCookieOptions = settings.options;
+}
 const recordSchema = z.object({
   agentId: z.uuid(),
   state: z.enum(["pending_2fa", "active"]),

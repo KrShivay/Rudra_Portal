@@ -4,29 +4,39 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,6 +47,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -46,7 +58,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import java.io.File
+import java.util.Locale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -63,12 +80,15 @@ import dev.rd.onboarding.flow.OnboardingStep.*
 import dev.rd.onboarding.flow.OnboardingViewModel
 import dev.rd.onboarding.flow.OtpChallenge
 import dev.rd.onboarding.flow.PanStatus
+import dev.rd.onboarding.flow.SmsDelivery
 import dev.rd.onboarding.flow.StepError
 import dev.rd.onboarding.flow.StepInput
 import dev.rd.onboarding.flow.StepState
 import dev.rd.onboarding.flow.SupportContact
 import dev.rd.onboarding.flow.Validators
+import dev.rd.onboarding.flow.effectiveOriginPolicy
 import dev.rd.onboarding.flow.isAllowedHostedUrl
+import dev.rd.onboarding.flow.useExternalBrowser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -80,6 +100,8 @@ internal fun ApplicationStep(
     busy: Boolean,
     model: OnboardingViewModel,
     onOpenCamera: ((DocumentKind) -> Unit)? = null,
+    isWebViewOpen: Boolean = false,
+    onOpenWebView: () -> Unit = {},
 ) {
     val current = step.currentStep
     val back = model::back
@@ -103,7 +125,7 @@ internal fun ApplicationStep(
                 ApplicationOtp(challenge, busy, current, model)
             }
         }
-        AADHAAR_WALLET, ESIGN -> HostedScreen(step, busy, model) { submit() }
+        AADHAAR_WALLET, ESIGN -> HostedScreen(step, busy, model, isWebViewOpen, onOpenWebView) { submit() }
         ADDRESS -> AddressForm(form, busy, model) { submit(it) }
         DECLARATIONS -> DeclarationsForm(form, busy, back) { submit(it) }
         BUSINESS_DETAILS -> BusinessForm(form, busy, back) { submit(it) }
@@ -133,7 +155,11 @@ internal fun ApplicationStep(
                 val check = step.details.bankCheck
                 BankForm(
                     initial = ocr?.fields.takeIf { current == BANK_PROOF }
-                        ?: dev.rd.onboarding.flow.BankAccount(ifsc = check?.ifsc.orEmpty(), holderName = check?.holderName.orEmpty()),
+                        ?: dev.rd.onboarding.flow.BankAccount(
+                            ifsc = check?.ifsc.orEmpty(),
+                            holderName = check?.holderName.orEmpty(),
+                            accountType = check?.accountType,
+                        ),
                     branch = step.branch, busy = busy,
                     onLookup = { model.lookup(current, LookupKind.IFSC, it) },
                     onBack = back, submit = { submit(it) }, draft = form,
@@ -167,7 +193,7 @@ internal fun ApplicationStep(
             StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
         }
         REKYC_CORRECTIONS -> {
-            Requirements(step, busy) { target, field -> model.edit(current, target, field) }
+            Requirements(step, busy, includeDocuments = false) { target, field -> model.edit(current, target, field) }
             DocumentCaptureList(step, busy, model, onOpenCamera)
             StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = back, onContinue = { submit() })
         }
@@ -198,41 +224,95 @@ internal fun ApplicationStep(
             }
             StepButtons(busy, onBack = null, continueLabel = R.string.rd_return_to_host, onContinue = { submit() })
         }
-        GET_STARTED, MOBILE_PAN, MOBILE_OTP, EMAIL, EMAIL_OTP, AGENT_TYPE -> Unit
+        GET_STARTED, MOBILE_PAN, MOBILE_OTP, EMAIL, EMAIL_OTP, AGENT_TYPE, UNDER_REVIEW, ALREADY_REGISTERED -> Unit
     }
 }
 
+internal fun formatMaskedMobile(mobileMasked: String?): String? {
+    val digits = mobileMasked?.trim()?.takeLast(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+        ?: return null
+    return "••••••$digits"
+}
+
+internal fun formatShortSupportRef(reference: String): String =
+    reference.trim().take(8).uppercase(Locale.ROOT)
+
 @Composable
-internal fun Reference(reference: String?) {
+internal fun Reference(
+    reference: String?,
+    mobileMasked: String? = null,
+    panMasked: String? = null,
+    onSupportTextLayout: ((Boolean) -> Unit)? = null,
+) {
     if (reference == null) return
     val context = LocalContext.current
     val showSnackbar = LocalShowSnackbar.current
     val copiedMsg = stringResource(R.string.rd_reference_copied)
+    val formattedMobile = formatMaskedMobile(mobileMasked)
+    val formattedPan = panMasked?.trim()?.takeIf { it.isNotEmpty() }
+    val shortRef = formatShortSupportRef(reference)
     Surface(
         shape = CardShape,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("identity-card"),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text = stringResource(R.string.rd_application_reference, reference),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.rd_reference_label), reference))
-                    showSnackbar?.invoke(copiedMsg)
-                },
+            if (formattedMobile != null) {
+                Text(
+                    text = stringResource(R.string.rd_identity_mobile, formattedMobile),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("identity-mobile"),
+                )
+            }
+            if (formattedPan != null) {
+                Text(
+                    text = stringResource(R.string.rd_identity_pan, formattedPan),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("identity-pan"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.rd_copy_reference))
+                Text(
+                    text = stringResource(R.string.rd_support_reference, shortRef),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result -> onSupportTextLayout?.invoke(result.lineCount == 1) },
+                    modifier = Modifier.weight(1f).testTag("support-reference"),
+                )
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.rd_reference_label), reference))
+                            showSnackbar?.invoke(copiedMsg)
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("copy-reference"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.rd_copy_reference),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
             }
         }
     }
@@ -247,7 +327,10 @@ private fun PanScreen(form: FormDraft, busy: Boolean, model: OnboardingViewModel
     var pan by remember { mutableStateOf("") }
 
     RdSectionCard {
-        Field(R.string.rd_pan_submitted_name, name, { name = it }, busy, 100, tag = "pan-name")
+        Field(
+            R.string.rd_pan_submitted_name, name, { name = it }, busy, 100,
+            tag = "pan-name", placeholder = R.string.rd_sample_name,
+        )
         if (correction) Field(R.string.rd_pan, pan, { pan = Validators.panInput(it) }, busy, 10)
         check?.let {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -267,7 +350,7 @@ private fun PanScreen(form: FormDraft, busy: Boolean, model: OnboardingViewModel
     val confirmedCorrection = correction && unchangedName && checkedPan.value == pan && step.allowedNextSteps.isNotEmpty()
     val advance = canAdvance || confirmedCorrection
     StepButtons(
-        busy, ready = advance || (name.isNotBlank() && (!correction || Validators.isPan(pan))),
+        busy, ready = advance || (Validators.text(name.trim(), 100) && (!correction || Validators.isPan(pan))),
         continueLabel = if (advance) R.string.rd_continue else R.string.rd_check_pan,
         onBack = model::back,
         onContinue = {
@@ -319,7 +402,21 @@ internal fun AadhaarNumberForm(busy: Boolean, back: () -> Unit, onSend: (StepInp
 }
 
 @Composable
-internal fun ApplicationOtp(challenge: OtpChallenge, busy: Boolean, step: OnboardingStep, model: OnboardingViewModel) {
+internal fun ApplicationOtp(
+    challenge: OtpChallenge,
+    busy: Boolean,
+    step: OnboardingStep,
+    model: OnboardingViewModel,
+    delivery: SmsDelivery? = null,
+) {
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(challenge, busy, step, lifecycle, model) {
+        if (step == OnboardingStep.MOBILE_OTP && !busy) {
+            lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                model.pollOtpDelivery(challenge)
+            }
+        }
+    }
     val remaining by produceState(model.remainingSeconds(challenge), challenge) {
         while (value > 0) {
             delay(250)
@@ -330,6 +427,8 @@ internal fun ApplicationOtp(challenge: OtpChallenge, busy: Boolean, step: Onboar
         OtpScreen(
             remaining, busy, { model.continueStep(step, StepInput.Otp(it)) }, { model.resend(step) }, model::back,
             canResend = challenge.sendsLeft > 0,
+            deliveryError = otpDeliveryError(delivery),
+            onChangeNumber = model::changeOtpMobile,
         )
     }
 }
@@ -339,16 +438,14 @@ private fun TransitionChoice(step: StepState, busy: Boolean, back: () -> Unit, s
     val allowed = step.allowedNextSteps
     var selected by remember(allowed) { mutableStateOf(allowed.singleOrNull()) }
     if (allowed.size > 1) {
-        RdSectionCard {
-            Choices(
-                allowed.map {
-                    it to stringResource(if (step.currentStep == BANK_NAME_MISMATCH && it == BANK_ACCOUNT) {
-                        R.string.rd_change_bank
-                    } else it.title)
-                },
-                selected, busy,
-            ) { selected = it }
-        }
+        Choices(
+            allowed.map {
+                it to stringResource(if (step.currentStep == BANK_NAME_MISMATCH && it == BANK_ACCOUNT) {
+                    R.string.rd_change_bank
+                } else it.title)
+            },
+            selected, busy,
+        ) { selected = it }
     }
     StepButtons(busy, ready = selected != null, onBack = back, onContinue = { selected?.let(submit) })
 }
@@ -363,15 +460,41 @@ private fun ConsentScreen(label: Int, busy: Boolean, back: () -> Unit, submit: (
 }
 
 @Composable
-private fun HostedScreen(step: StepState, busy: Boolean, model: OnboardingViewModel, onContinue: () -> Unit) {
+private fun HostedScreen(
+    step: StepState,
+    busy: Boolean,
+    model: OnboardingViewModel,
+    isWebViewOpen: Boolean,
+    onOpenWebView: () -> Unit,
+    onContinue: () -> Unit,
+) {
     val current = step.currentStep
-    val attempt = step.hosted
+    val rawAttempt = step.hosted
+    val attempt = rawAttempt?.let { resolveHostedAttemptForUi(it, current) }
     val pending = attempt?.status == CheckStatus.PENDING
     val signing = current == ESIGN
-    val context = LocalContext.current
+    val browserLauncher = LocalHostedBrowserLauncher.current
     val redirectUrl = attempt?.redirectUrl
-    val allowed = redirectUrl == null || isAllowedHostedUrl(redirectUrl, step.hostedOrigins)
-    PollWhileResumed(current, pending && allowed, model)
+    val policy = effectiveOriginPolicy(attempt?.allowedOrigins.orEmpty(), step.hostedOrigins)
+    val allowed = redirectUrl == null || isAllowedHostedUrl(redirectUrl, policy)
+    val externalBrowser = useExternalBrowser(attempt)
+
+    LaunchedEffect(pending, allowed, externalBrowser, attempt?.attemptId, redirectUrl) {
+        if (pending && redirectUrl != null && allowed) {
+            val launchKey = "${attempt?.attemptId}|$externalBrowser|$redirectUrl"
+            if (model.consumeHostedAutoLaunch(launchKey)) {
+                if (externalBrowser) {
+                    if (!browserLauncher(current, redirectUrl, attempt?.returnUrl)) {
+                        model.reportError(StepError.REQUEST_FAILED)
+                    }
+                } else {
+                    onOpenWebView()
+                }
+            }
+        }
+    }
+
+    PollWhileResumed(current, pending && allowed && !isWebViewOpen, model)
     when {
         pending -> {
             RdSectionCard {
@@ -379,19 +502,12 @@ private fun HostedScreen(step: StepState, busy: Boolean, model: OnboardingViewMo
                     StepErrorText(stringResource(R.string.rd_unsafe_url))
                 } else {
                     StatusPill(stringResource(R.string.rd_status_pending), StatusPillKind.PENDING)
-                    StatusText(if (redirectUrl == null) R.string.rd_demo_hosted else R.string.rd_wait_hosted)
-                    if (redirectUrl != null) {
-                        Button(
-                            onClick = {
-                                if (!openHosted(context, redirectUrl, step.hostedOrigins)) model.reportError(StepError.REQUEST_FAILED)
-                            },
-                            enabled = !busy,
-                            shape = FieldShape,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) {
-                            Text(stringResource(R.string.rd_open_browser))
-                        }
+                    val waitRes = when {
+                        redirectUrl == null -> R.string.rd_demo_hosted
+                        externalBrowser -> R.string.rd_wait_hosted_browser
+                        else -> R.string.rd_wait_hosted
                     }
+                    StatusText(waitRes)
                     OutlinedButton(
                         onClick = { model.poll(current) },
                         enabled = !busy,
@@ -416,22 +532,67 @@ private fun HostedScreen(step: StepState, busy: Boolean, model: OnboardingViewMo
                 if (signing) StatusText(R.string.rd_signed, tag = "esign-signed")
                 else StatusText(R.string.rd_aadhaar_verified)
             }
-            StepButtons(busy, ready = step.allowedNextSteps.isNotEmpty(), onBack = null, onContinue = onContinue)
+            StepButtons(
+                busy,
+                ready = step.allowedNextSteps.isNotEmpty(),
+                onBack = null,
+                continueLabel = if (signing) R.string.rd_submit_application else R.string.rd_continue,
+                onContinue = onContinue,
+            )
         }
-        signing -> StepButtons(
-            busy, ready = step.details.agreementConsent, onBack = model::back,
-            continueLabel = R.string.rd_start_signing,
-            onContinue = { model.startCheck(current, StepInput.Consent(true)) },
-        )
-        else -> ConsentScreen(R.string.rd_wallet_consent, busy, model::back) {
-            model.startCheck(current, StepInput.Consent(true))
+        signing -> {
+            var showPdfPreview by remember { mutableStateOf(false) }
+            val agreementDocId = step.details.agreementDocumentId
+            val introRes = if (externalBrowser) R.string.rd_esign_intro_browser else R.string.rd_esign_intro
+            RdSectionCard {
+                Text(
+                    stringResource(introRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("esign-intro"),
+                )
+                if (agreementDocId != null) {
+                    OutlinedButton(
+                        onClick = { showPdfPreview = true },
+                        enabled = !busy,
+                        shape = FieldShape,
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("esign-preview-pdf"),
+                    ) {
+                        Text(stringResource(R.string.rd_agreement_preview_button))
+                    }
+                }
+            }
+            if (showPdfPreview && agreementDocId != null) {
+                AgreementPdfDialog(
+                    documentId = agreementDocId,
+                    model = model,
+                    onDismiss = { showPdfPreview = false },
+                )
+            }
+            StepButtons(
+                busy, ready = step.details.agreementConsent, onBack = model::back,
+                continueLabel = R.string.rd_start_signing,
+                onContinue = { model.startCheck(current, StepInput.Consent(true)) },
+            )
+        }
+        else -> {
+            var accepted by remember(current) { mutableStateOf(false) }
+            val introRes = if (externalBrowser) R.string.rd_wallet_intro_browser else R.string.rd_wallet_intro
+            RdSectionCard {
+                Text(
+                    stringResource(introRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("wallet-intro"),
+                )
+                CheckRow(R.string.rd_wallet_consent, accepted, busy, tag = "consent") { accepted = it }
+            }
+            StepButtons(
+                busy, ready = accepted, onBack = model::back,
+                onContinue = { model.startCheck(current, StepInput.Consent(true)) },
+            )
         }
     }
-}
-
-private fun openHosted(context: Context, url: String, origins: Set<String>): Boolean {
-    if (!isAllowedHostedUrl(url, origins)) return false
-    return runCatching { CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse(url)) }.isSuccess
 }
 
 @Composable
@@ -520,28 +681,47 @@ private fun BankNames(step: StepState) {
 private fun Requirements(
     step: StepState,
     busy: Boolean,
+    includeDocuments: Boolean = true,
     edit: ((OnboardingStep, String?) -> Unit)? = null,
 ) {
     val reference = step.reviewId ?: step.applicationRef
     step.corrections.forEach { correction ->
         when (correction) {
             is Correction.Section -> {
+                val isSaved = correction.key in step.correctedSections
                 RdSectionCard(
                     title = correction.key.step.title,
                     headerTrailing = {
                         when {
-                            correction.key in step.correctedSections ->
+                            isSaved ->
                                 StatusPill(stringResource(R.string.rd_saved), StatusPillKind.SUCCESS)
                             edit != null && correction.key.step in step.editableSteps ->
                                 EditLink(correction.key.step, busy) { edit(it, correction.field) }
                         }
                     },
                 ) {
-                    CorrectionFieldLabel(correction.field)
-                    Reason(correction.reasonCode, correction.remark, step.support, reference)
+                    if (isSaved) {
+                        Text(
+                            text = stringResource(R.string.rd_rekyc_section_saved),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val resolution = ReasonCatalogue.resolve(correction.reasonCode, correction.remark)
+                        val originalReason = resolution.customMessage ?: resolution.messageRes?.let { stringResource(it) }.orEmpty()
+                        if (originalReason.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.rd_rekyc_requested_reason, originalReason),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        CorrectionFieldLabel(correction.field)
+                        Reason(correction.reasonCode, correction.remark, step.support, reference)
+                    }
                 }
             }
-            is Correction.Document -> {
+            is Correction.Document -> if (includeDocuments) {
                 val uploaded = correction.key in step.details.documents
                 val (statusTextRes, statusKind) = documentStatusPill(
                     uploaded,
@@ -562,7 +742,7 @@ private fun Requirements(
 }
 
 @Composable
-private fun CorrectionFieldLabel(field: String?) {
+internal fun CorrectionFieldLabel(field: String?) {
     if (field.isNullOrBlank()) return
     val label = ReasonCatalogue.fieldLabelRes(field)?.let { stringResource(it) } ?: field
     Text(
@@ -808,9 +988,136 @@ internal val DocumentKind.label: Int
         DocumentKind.PAN_CARD -> R.string.rd_doc_pan
         DocumentKind.AADHAAR_FRONT -> R.string.rd_doc_aadhaar_front
         DocumentKind.AADHAAR_BACK -> R.string.rd_doc_aadhaar_back
+        DocumentKind.AADHAAR_PHOTO -> R.string.rd_doc_aadhaar_photo
         DocumentKind.BUSINESS_PROOF -> R.string.rd_doc_business
+        DocumentKind.BUSINESS_GOODS_PHOTO -> R.string.rd_doc_business_goods
         DocumentKind.SHOP_PHOTO -> R.string.rd_doc_shop
         DocumentKind.SELFIE_WITH_STORE -> R.string.rd_doc_selfie
+        DocumentKind.EMPLOYEE_PHOTO_WITH_OWNER -> R.string.rd_doc_employee_owner
         DocumentKind.BANK_PROOF -> R.string.rd_bank_proof
         DocumentKind.SIGNED_AGREEMENT -> R.string.rd_doc_signed
     }
+
+@Composable
+private fun AgreementPdfDialog(
+    documentId: String,
+    model: OnboardingViewModel,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var loading by remember(documentId) { mutableStateOf(true) }
+    var pages by remember(documentId) { mutableStateOf<List<Bitmap>>(emptyList()) }
+
+    LaunchedEffect(documentId) {
+        loading = true
+        pages = withContext(Dispatchers.IO) {
+            val bytes = model.agreementBytes(documentId) ?: return@withContext emptyList()
+            renderPdfPages(context.cacheDir, bytes)
+        }
+        loading = false
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .heightIn(min = 240.dp, max = 580.dp)
+                .testTag("agreement-pdf-dialog"),
+            shape = CardShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.rd_agreement_preview_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).testTag("agreement-pdf-close"),
+                    ) {
+                        Text(stringResource(R.string.rd_close))
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        loading -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            Text(stringResource(R.string.rd_agreement_loading), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        pages.isEmpty() -> Text(
+                            text = stringResource(R.string.rd_agreement_unavailable),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("agreement-pdf-unavailable"),
+                        )
+                        else -> Column(
+                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            pages.forEachIndexed { index, bitmap ->
+                                Text(
+                                    text = stringResource(R.string.rd_agreement_page_count, index + 1, pages.size),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.rd_agreement_page_count, index + 1, pages.size),
+                                    contentScale = ContentScale.FillWidth,
+                                    modifier = Modifier.fillMaxWidth().testTag("agreement-pdf-page-$index"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun renderPdfPages(cacheDir: File, bytes: ByteArray): List<Bitmap> = runCatching {
+    val tempFile = File.createTempFile("rd-agreement-", ".pdf", cacheDir)
+    try {
+        tempFile.writeBytes(bytes)
+        ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                val count = renderer.pageCount.coerceAtMost(10)
+                buildList(count) {
+                    for (i in 0 until count) {
+                        renderer.openPage(i).use { page ->
+                            val width = (page.width * 2).coerceIn(360, 1440)
+                            val height = ((page.height.toFloat() / page.width.coerceAtLeast(1)) * width).toInt().coerceAtLeast(1)
+                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            bitmap.eraseColor(android.graphics.Color.WHITE)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            add(bitmap)
+                        }
+                    }
+                }
+            }
+        }
+    } finally {
+        tempFile.delete()
+    }
+}.getOrDefault(emptyList())

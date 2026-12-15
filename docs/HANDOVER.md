@@ -30,10 +30,10 @@ Everything here was checked from a fresh clone on 27 November 2026 (macOS, Apple
 
 A web portal for retail banking agents (shop owners who offer services to customers) and the tools to run it:
 
-- **Agent portal**: the agent signs in with mobile, password and an SMS OTP or PIN, then uses services: wallet and statement, recharge, bill payments (BBPS), money transfer (DMT), Aadhaar-based cash withdrawal (AePS), settlement to bank, UPI QR cash withdrawal, card payments (PG), cash collection (CMS), credit, insurance renewals, network transfers, sub-agents, reports and support. Most money actions need a 6-digit TPIN. Wallet load requests (credit) and UPI QR collections do not. Each service page has a Today list; one Reports page covers every service with a date range and the filters that service needs. Home shows favourite services (pinned by the agent) and the most used ones first. Bank pickers show bank logos (initials for banks without one). If a money request gets no answer, the page says the outcome is unknown and not to pay again; a pending result offers Check status.
-- **Back-office web**: staff manage agents, entitlements, credentials, banners, notices, credit, incidents and support tickets.
+- **Agent portal**: the agent signs in with mobile, password and an SMS OTP or PIN, then uses services: wallet and statement, recharge, bill payments (BBPS), money transfer (DMT), Aadhaar-based cash withdrawal (AePS), settlement to bank, UPI QR cash withdrawal, card payments (PG), cash collection (CMS), credit, insurance renewals, network transfers, sub-agents, reports and support. Most money actions need a 6-digit TPIN. Wallet load requests (credit) and UPI QR collections do not. Each service page has a Today list; one Reports page covers every service with a date range and the filters that service needs. Home shows favourite services (pinned by the agent) and the most used ones first. Bank pickers show bank logos (initials for banks without one). If a money request gets no answer, the page says the outcome is unknown and not to pay again; a pending result offers Check status. API error and outcome dialogs (`ApiOutcomeDialog`) show a support strip with the agent code, masked mobile, IST time, app version, build/release ID and `X-Request-ID` (with a copy button), using localized messages from the BFF (`Accept-Language`: `en` or `hi`).
+- **Back-office web**: staff manage agents, entitlements, credentials, versioned onboarding configs, banners, notices, credit, incidents and support tickets.
 - **KYC web**: KYC officers and managers review onboarding cases and documents.
-- **Android onboarding SDK**: an Android library that a host app embeds to onboard new agents (and re-KYC existing ones) against the BFF.
+- **Android onboarding SDK**: an Android library that a host app embeds to onboard new agents (and re-KYC existing ones) against the BFF. Entry state is decided by the backend after OTP verification, screens and bank/section validation follow the runtime onboarding config, and SMS delivery failures are shown on the OTP screen.
 
 The ledger, money movement and partner integrations (banks, billers, UIDAI and others) belong to **Java Core**, built by another team. This repository talks to Core through a fixed HTTP contract. Until Java Core is ready, a **Core simulator** in this repository implements the same contract, so the whole product runs end to end locally.
 
@@ -79,7 +79,7 @@ Key points:
 
 - **Micro-frontends.** `apps/shell` owns sign-in, session, routing, navigation and theme. Each service is a separate Rspack Module Federation remote with its own build and subdomain. The shell reads `/config.json` at start-up and loads each remote's `mf-manifest.json` from the URL listed there.
 - **BFF (backend for frontend).** `bff/` is the agent API. It keeps sessions in Redis, stores records and an append-only audit log in Postgres, and calls Core for money and ledger data. A money request is saved before Core is called, so a timeout leaves it `pending` and the worker finishes it later. Updates reach the browser over server-sent events.
-- **Back-office API.** `admin/api` is a separate service with its own origin, cookie and database role. It shares the Postgres server with the BFF and reads Core for KYC.
+- **Back-office API.** `admin/api` is a separate service with its own origin, cookie and database role. It shares the Postgres server with the BFF and reads Core for KYC. Admins can edit, diff, publish and roll back versioned onboarding configs (`onboarding_configs`, seeded at version 1 on BFF startup); publishing notifies BFF instances over Redis pub/sub, and each new onboarding or re-KYC application pins the current published version on creation.
 - **Security defaults.** Host-only `Secure` and `HttpOnly` cookies (`SameSite=Lax` for the agent portal, `Strict` for the back office), exact-origin CORS, a CSRF header on every write, rate limits, encrypted personal data (AES-256 data keys), peppered hashes for identity proofs, and structured logs that mask personal fields.
 
 More detail: [architecture overview](../ARCHITECTURE.md), [data, scalability and security design](ARCHITECTURE_V2.md), [API reference](API.md), [authentication threat model](THREAT_MODEL_AUTH.md).
@@ -242,7 +242,7 @@ pnpm deploy:local:status      # what is running (exits with an error while the s
 pnpm deploy:local:down        # stop services, nginx and containers (data is kept)
 ```
 
-`deploy:local:up` is safe to run again. It reuses the existing key, certificates and secrets. Run `deploy:local:deploy` again after code changes; each run is a new release.
+`deploy:local:up` is safe to run again. It reuses the existing key, certificates and secrets. Run `deploy:local:deploy` again after code changes; each run is a new release. Activation keeps the newest `KEEP_RELEASES` releases (plus `current` and `previous`) and prunes older ones across the portal, BFF, admin and KYC services.
 
 | URL                                   | What                      |
 | ------------------------------------- | ------------------------- |
@@ -265,7 +265,7 @@ security add-trusted-cert -d -r trustRoot -k "$HOME/Library/Keychains/login.keyc
 | ----------------------------------------- | -------------------------------------------------------------------------- |
 | `pnpm deploy:local:rollback`              | Switch back to the previous release (needs two deployed releases)          |
 | `pnpm deploy:local:credentials`           | Print fixture logins and the generated passwords, PIN and TPIN             |
-| `pnpm deploy:local:otp <mobile>`          | Print the newest unread OTP for a fixture mobile                           |
+| `pnpm deploy:local:otp <mobile\|email>`   | Print the newest unread OTP for a fixture mobile or `@example.test` email  |
 | `bash deploy/local/fixtures.sh --reset`   | Reset fixture agents and staff to their starting state (signs them out)    |
 | `pnpm backup:local` / `pnpm drill:local`  | Back up the local databases / run a restore drill                          |
 | `bash deploy/local/down.sh --purge --yes` | **Deletes** the local deployment: containers, volumes and `~/.rudra-local` |
@@ -330,7 +330,7 @@ pnpm deploy:local:otp 9999000002
 
 It prints the code and its remaining lifetime. Each code can be read once. OTPs last 5 minutes and can be resent after 30 seconds, at most 3 sends per sign-in attempt.
 
-**Onboarding test contacts** (Android SDK against the local deployment): mobiles `99991xxxxx` and emails ending in `@example.test` go to the same test inbox. `deploy:local:otp` reads mobile codes only. For email codes, the device test (`pnpm test:onboarding:emulator`) starts an OTP relay (`mobile/onboarding-sdk/scripts/otp-relay.mjs`) that reads both. Emails to any other address are delivered to Mailpit (<http://127.0.0.1:58025>).
+**Onboarding test contacts** (Android SDK against the local deployment): mobiles `99991xxxxx` and emails ending in `@example.test` go to the same test inbox. `pnpm deploy:local:otp 9999123401` or `pnpm deploy:local:otp name@example.test` prints the code (Aadhaar OTP in the simulator is always `123456`). The device test (`pnpm test:onboarding:emulator`) reads the same inbox through an OTP relay (`mobile/onboarding-sdk/scripts/otp-relay.mjs`). Emails to any other address are delivered to Mailpit (<http://127.0.0.1:58025>).
 
 **Sessions.** Every deployed browser suite (`pnpm test:*:local`) resets the fixtures when it starts, and most suites again before each test. A reset signs out anyone using those accounts. Do not run suites while someone is testing by hand.
 
@@ -448,7 +448,7 @@ Run from the repository root unless noted.
 | `pnpm deploy:local:vm`                                             | Start or resize the Colima VM                             |
 | `pnpm deploy:local:up` / `deploy` / `status` / `down` / `rollback` | Local HTTPS deployment lifecycle                          |
 | `pnpm deploy:local:credentials`                                    | Print local fixture logins                                |
-| `pnpm deploy:local:otp <mobile>`                                   | Print the newest OTP for a fixture mobile                 |
+| `pnpm deploy:local:otp <mobile\|email>`                            | Print the newest OTP for a fixture mobile or test email   |
 | `pnpm backup:local` / `drill:local`                                | Local backup / restore drill                              |
 | `pnpm deploy:check`                                                | Static checks of the deployment scripts and config        |
 | `pnpm test:v2:smoke`, `test:visual`, `test:*:local`                | Playwright suites                                         |
@@ -506,13 +506,33 @@ Load tests (`load:peak`, `load:soak`) and ZAP active scans were not run in this 
 | `test:deploy:local` 11/11, `test:v2:local` 20/20, `test:admin:local` 7/7, `test:kyc:local` 11/11, `test:onboarding:local` 7/7, each run twice in a row | Pass    |
 | Every command, link and path quoted in this guide                                                                                                      | Present |
 
+**Milestone run on 28 November 2026** (commit `63c5448c`, local release `20261128T084807Z`):
+
+| Area                                                                        | Result                                                                                                                                                                  |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy:local:status`, `deploy:local:deploy`                                | Pass                                                                                                                                                                    |
+| All 23 deployed suites (`test:*:local`, including journeys, layout and KYC) | Pass: 167 tests, no failures or reruns                                                                                                                                  |
+| `test:visual`                                                               | 256 passed, 14 skipped (back-office and KYC specs need `E2E_TARGET=local-deploy`), 2 failed: DMT success result on mobile, a test-only scroll issue fixed in `92a542fe` |
+
+**Android on 2 December 2026** (same local release): `test:onboarding:emulator` with `ONBOARDING_DEVICE` set to a Samsung SM-A536E over ADB TCP passed twice (1/1 each, about 31 s). On the `Pixel_9_Pro` emulator (API 36) it passed on the second run; the first run timed out waiting for the OTP field (emulator start-up). `scripts/capture-screenshots.sh` captured all 37 SDK screens in English and Hindi on the phone.
+
+**Milestone run on 3 December 2026** (device and location context, commit `e0fe59a0` plus the runner fixes; local releases `20261203T045849Z` and `20261203T070049Z`):
+
+| Area                                                         | Result                                                                                                                                                                                        |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy:local:deploy`; BFF migration 0038, simulator 0020    | Pass                                                                                                                                                                                          |
+| All 23 deployed suites and `test:a11y:local`                 | Pass. Five suites first failed on test selectors that had not followed the PAN search, plain network error copy and service-tile changes; specs updated. a11y: 118 passed, 0 serious/critical |
+| `test:visual`                                                | Pass after the same selector updates (mobile tiles use short labels such as "Bills" and "Transfer")                                                                                           |
+| `test:onboarding:emulator` on the Samsung SM-A536E (ADB TCP) | Pass twice (4/4 each). Keep the phone awake (`adb shell svc power stayon true`); a sleeping phone drops off ADB                                                                               |
+| `LocationDisclosureDeviceTest`, SDK screenshots              | Pass with location permission revoked; disclosure and mock-location screens checked in English and Hindi                                                                                      |
+
 ## Status and open items
 
 - **Not in production.** Hosting, domains, certificates, keys and backups are still to be chosen. Module, package and route names can still change.
-- **Java Core.** The BFF and back-office API run against the simulator. The Java team implements [the Core contract](CORE_CONTRACT.md) (draft.25) using the [handover pack](core-handover/README.md) and the [sandbox kit](../deploy/sandbox/README.md). Check a Core build with the contract suite (see the [API reference](API.md#keeping-contracts-in-sync)).
+- **Java Core.** The BFF and back-office API run against the simulator. The Java team implements [the Core contract](CORE_CONTRACT.md) (draft.30) using the [handover pack](core-handover/README.md) and the [sandbox kit](../deploy/sandbox/README.md). Check a Core build with the contract suite (see the [API reference](API.md#keeping-contracts-in-sync)).
 - **Real providers.** Email has a working SMTP sender; production needs an SMTP server and its credentials. SMS and push (Firebase) are interfaces with fake or test implementations only; their vendor adapters and credentials are still to do.
 - **Capacity.** Rate limits and pool sizes are starting values. Load targets: 5,000 concurrent agents with SSE, 500 money transactions per minute.
-- **Compliance decisions** still open: audit log retention and archival, release retention.
+- **Compliance decisions** still open: audit log retention and archival, release retention. Decided (3 Dec 2026): database records are never deleted, only their status changes; onboarding device and location rows (`onboarding_request_context`) are marked `retention_expired` after one month by the hourly `onboarding-retention` worker.
 
 ## Further reading
 

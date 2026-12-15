@@ -3,7 +3,7 @@ import { Link as RouterLink, NavLink, matchPath, useLocation } from "react-route
 import {
   Avatar,
   Breadcrumbs,
-  Drawer,
+  Divider,
   GlobalStyles,
   IconButton,
   ListSubheader,
@@ -14,12 +14,13 @@ import {
 } from "@mui/material";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import MenuOutlined from "@mui/icons-material/MenuOutlined";
-import { useGetDashboardSummaryQuery, useGetHomeQuery, useGetWalletQuery } from "@rd/api-client";
+import { useGetDashboardSummaryQuery, useGetHomeQuery } from "@rd/api-client";
 import {
   AppBar,
   Box,
-  Chip,
+  Dialog,
   Link,
+  MaskedBalance,
   PortalBrand,
   Stack,
   StatusBadge,
@@ -31,8 +32,12 @@ import {
   type ThemeMode,
 } from "@rd/ui";
 import {
+  LeaveGuardDialog,
+  getActiveLeaveGuards,
   orderServices,
+  releaseLeaveGuards,
   toggleServiceFavourite,
+  useMaskedWalletBalance,
   useServiceFavourites,
   useSession,
   useSessionActions,
@@ -70,7 +75,7 @@ function AccountMenu({
   mobile,
   showSubagents,
 }: {
-  agent: { id: string; name: string; initials: string };
+  agent: { id: string; agentCode?: string; name: string; initials: string };
   onLogout: () => void;
   mobile: boolean;
   showSubagents: boolean;
@@ -79,12 +84,17 @@ function AccountMenu({
   const { mode, setMode } = useThemeMode();
   const id = useId();
   const close = () => setAnchor(null);
+  const subheaderSx = { lineHeight: "2rem", bgcolor: "var(--rd-fx-surface)" };
 
   return (
     <>
       <Tooltip title="Account">
         <IconButton
-          aria-label={`Account menu for ${agent.name}`}
+          aria-label={
+            agent.initials
+              ? `${agent.initials}, Account menu for ${agent.name}`
+              : `Account menu for ${agent.name}`
+          }
           aria-haspopup="menu"
           aria-expanded={Boolean(anchor)}
           aria-controls={anchor ? id : undefined}
@@ -113,35 +123,60 @@ function AccountMenu({
         disableScrollLock
         variant={mobile ? "selectedMenu" : "menu"}
         MenuListProps={{ id, "aria-label": "Account" }}
-        PaperProps={{ sx: { minWidth: 208, maxWidth: 288 } }}
+        PaperProps={{
+          sx: {
+            minWidth: 224,
+            maxWidth: 288,
+            bgcolor: "var(--rd-fx-surface)",
+          },
+        }}
       >
         {!mobile && (
-          <ListSubheader sx={{ py: 1 }}>
+          <ListSubheader component="li" sx={{ py: 1, bgcolor: "var(--rd-fx-surface)" }}>
             <Typography variant="body2" fontWeight={700} noWrap title={agent.name}>
               {agent.name}
             </Typography>
-            <Typography variant="caption" display="block" title={agent.id} noWrap>
-              ID: {agent.id}
-            </Typography>
+            {agent.agentCode && (
+              <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                Agent code: {agent.agentCode}
+              </Typography>
+            )}
             <StatusBadge status="success" label="Active" />
           </ListSubheader>
         )}
-        {(mobile
-          ? [profilePage]
-          : [profilePage, downloadsPage, kycPage, ...(showSubagents ? [subagentsPage] : [])]
-        ).map(({ path, label }) => (
+        {!mobile && <Divider component="li" />}
+        <ListSubheader component="li" sx={subheaderSx}>
+          Account
+        </ListSubheader>
+        {(mobile ? [profilePage] : [profilePage, downloadsPage, kycPage]).map(({ path, label }) => (
           <MenuItem
             key={path}
             component={NavLink}
             to={path}
-            end={path !== subagentsPage.path}
             onClick={close}
             sx={{ "&[aria-current=page]": activeTint }}
           >
             {label}
           </MenuItem>
         ))}
-        <ListSubheader component="li" sx={{ lineHeight: "2rem" }}>
+        {!mobile && showSubagents && <Divider component="li" />}
+        {!mobile && showSubagents && (
+          <ListSubheader component="li" sx={subheaderSx}>
+            Business
+          </ListSubheader>
+        )}
+        {!mobile && showSubagents && (
+          <MenuItem
+            component={NavLink}
+            to={subagentsPage.path}
+            onClick={close}
+            sx={{ "&[aria-current=page]": activeTint }}
+          >
+            {subagentsPage.label}
+          </MenuItem>
+        )}
+        <Divider component="li" />
+        <ListSubheader component="li" sx={subheaderSx}>
           {mobile ? "Security" : "Security settings"}
         </ListSubheader>
         {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) => (
@@ -151,18 +186,23 @@ function AccountMenu({
             to={path}
             end
             onClick={close}
-            sx={{ "&[aria-current=page]": activeTint, pl: 3 }}
+            sx={{ "&[aria-current=page]": activeTint }}
           >
             {label}
           </MenuItem>
         ))}
+        <Divider component="li" />
+        <ListSubheader component="li" sx={subheaderSx}>
+          Help
+        </ListSubheader>
         {[supportPage, ...Object.values(legalPages)].map(({ path, label }) => (
           <MenuItem key={path} component={NavLink} to={path} onClick={close}>
             {label}
           </MenuItem>
         ))}
+        {!mobile && <Divider component="li" />}
         {!mobile && (
-          <ListSubheader component="li" sx={{ lineHeight: "2rem" }}>
+          <ListSubheader component="li" sx={subheaderSx}>
             Theme
           </ListSubheader>
         )}
@@ -181,11 +221,13 @@ function AccountMenu({
               {themeOptions[option]}
             </MenuItem>
           ))}
+        <Divider component="li" />
         <MenuItem
           onClick={() => {
             close();
             onLogout();
           }}
+          sx={{ color: "error.main" }}
         >
           Sign out
         </MenuItem>
@@ -200,6 +242,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [drawer, setDrawer] = useState(false);
   const [searchView, setSearchView] = useState<SearchView>();
+  const [signOutMessage, setSignOutMessage] = useState<string | null>(null);
   const drawerId = useId();
   const drawerOpen = mobile && drawer;
 
@@ -208,6 +251,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   const agent = session.status === "active" ? session.agent : undefined;
   const accountAgent = agent && {
     id: agent.id,
+    agentCode: agent.agentCode,
     name: agent.name,
     initials: agent.name
       .trim()
@@ -242,8 +286,8 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
     .sort((left, right) => right.path.length - left.path.length)[0];
   const isHome = Boolean(matchPath("/dashboard", pathname) || matchPath("/", pathname));
   const pageName =
-    currentService?.name ??
     [...pages, supportPage].find(({ path }) => matchPath(path, pathname))?.label ??
+    currentService?.name ??
     (matchPath("/profile/*", pathname)
       ? "Profile"
       : matchPath("/subagents/*", pathname) || matchPath("/subagents", pathname)
@@ -252,17 +296,26 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           ? "Home"
           : "Page not found");
 
-  const wallet = useGetWalletQuery(undefined, { skip: !agent, refetchOnFocus: true });
-  const amount = wallet.data && !wallet.isError ? formatInr(wallet.data.available / 100) : null;
-  const balance = wallet.isError
-    ? "Balance unavailable"
-    : amount
-      ? `Balance: ${amount}`
-      : "Loading balance";
+  const walletState = useMaskedWalletBalance({ skip: !agent, refetchOnFocus: true });
   useTransactionEvents();
 
-  function signOut() {
+  function performSignOut() {
+    setSignOutMessage(null);
+    releaseLeaveGuards();
     void logout().catch(() => {});
+  }
+
+  function signOut() {
+    const activeGuards = getActiveLeaveGuards();
+    if (activeGuards.length > 0) {
+      const guard =
+        activeGuards.find((item) =>
+          /qr|live|unknown|pending|in[- ]flight/i.test(`${item.title} ${item.message}`),
+        ) ?? activeGuards[0];
+      setSignOutMessage(guard.message);
+      return;
+    }
+    performSignOut();
   }
 
   const showSubagents = agent?.role === "distributor";
@@ -298,7 +351,10 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         aria-current="page"
         color="text.primary"
         title={pageName}
-        sx={{ display: "block", overflowWrap: "anywhere" }}
+        sx={{
+          display: "block",
+          ...(mobile && { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+        }}
       >
         {pageName}
       </Typography>
@@ -315,25 +371,63 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   );
   const balanceChip = (
     <Tooltip
-      title={wallet.data && amount ? `Held: ${formatInr(wallet.data.held / 100)}` : ""}
+      title={
+        walletState.revealed && walletState.held !== undefined
+          ? `Held: ${formatInr(walletState.held / 100)}`
+          : ""
+      }
       describeChild
     >
-      <Chip
-        aria-label={balance}
-        tabIndex={amount ? 0 : undefined}
-        label={amount ?? balance}
-        icon={<AccountBalanceWalletOutlined />}
-        variant={mobile ? "outlined" : "filled"}
+      <Stack
+        direction="row"
+        alignItems="center"
+        gap={0.75}
         sx={{
           mr: { xs: "auto", sm: 0 },
-          "& .MuiChip-icon": { fontSize: 18, color: mobile ? undefined : "inherit" },
-          ...(!mobile && {
-            height: 40,
-            color: "inherit",
-            bgcolor: "color-mix(in srgb, var(--rd-text-inverse) 12%, transparent)",
-          }),
+          px: 1.25,
+          py: 0.5,
+          borderRadius: 999,
+          fontSize: "0.8125rem",
+          fontWeight: 600,
+          ...(mobile
+            ? { border: "1px solid var(--rd-fx-border)" }
+            : {
+                height: 40,
+                color: "inherit",
+                bgcolor: "color-mix(in srgb, var(--rd-text-inverse) 12%, transparent)",
+              }),
         }}
-      />
+      >
+        <AccountBalanceWalletOutlined sx={{ fontSize: 18 }} />
+        {walletState.isError ? (
+          <Stack direction="row" alignItems="center" gap={0.5}>
+            <Typography component="span" variant="caption" aria-label="Balance unavailable">
+              Balance unavailable
+            </Typography>
+            <MaskedBalance
+              revealed={false}
+              onToggle={walletState.toggle}
+              onRefresh={walletState.refresh}
+              refreshing={walletState.refreshing}
+              maskedText=""
+              compact
+            />
+          </Stack>
+        ) : walletState.isLoading ? (
+          <Typography component="span" variant="caption" aria-label="Loading balance">
+            Loading balance
+          </Typography>
+        ) : (
+          <MaskedBalance
+            amount={walletState.available}
+            revealed={walletState.revealed}
+            onToggle={walletState.toggle}
+            onRefresh={walletState.refresh}
+            refreshing={walletState.refreshing}
+            compact
+          />
+        )}
+      </Stack>
     </Tooltip>
   );
   const notifications = agent && (
@@ -397,17 +491,25 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         Skip to content
       </Link>
       {mobile ? (
-        <Drawer
+        <Dialog
           data-portal-chrome
           open={drawerOpen}
-          onClose={() => setDrawer(false)}
           transitionDuration={reducedMotion ? 0 : 180}
+          sx={{ "& .MuiDialog-container": { justifyContent: "flex-start" } }}
           PaperProps={{
             id: drawerId,
-            role: "dialog",
             "aria-modal": true,
             "aria-label": "Navigation",
-            sx: { width: 260, maxWidth: "100vw", borderInlineEnd: 1, borderColor: "divider" },
+            sx: {
+              m: 0,
+              width: 260,
+              maxWidth: "100vw",
+              height: "100%",
+              maxHeight: "100%",
+              borderRadius: 0,
+              borderInlineEnd: 1,
+              borderColor: "divider",
+            },
           }}
         >
           <MobileDrawerNavigation
@@ -417,7 +519,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             showSubagents={showSubagents}
             onClose={() => setDrawer(false)}
           />
-        </Drawer>
+        </Dialog>
       ) : null}
       {mobile ? (
         <AppBar
@@ -562,6 +664,15 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           <SupportFooter signedIn sx={{ mt: "auto" }} />
         </Stack>
       </Box>
+      <LeaveGuardDialog
+        open={signOutMessage !== null}
+        title="Sign out anyway?"
+        message={signOutMessage ?? ""}
+        stayLabel="Stay"
+        leaveLabel="Sign out"
+        onStay={() => setSignOutMessage(null)}
+        onLeave={performSignOut}
+      />
     </Box>
   );
 }

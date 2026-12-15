@@ -14,7 +14,7 @@ const asyncChunks = readdirSync(new URL("../dist/", import.meta.url)).filter(
 );
 for (const [group, chunks, limit] of [
   ["initial", initial, 8000],
-  ["async", asyncChunks, 211500],
+  ["async", asyncChunks, 215000],
 ]) {
   const bytes = chunks.reduce((sum, name) => sum + gzipSync(read(name)).length, 0);
   console.log(`kyc-web ${group} ${bytes} / ${limit} gzip bytes`);

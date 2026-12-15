@@ -9,8 +9,18 @@ import {
   type DeviceBooking,
   type ListDeviceCatalogueApiResponse,
 } from "@rd/api-client";
-import { describeApiError, useSession, useSessionActions } from "@rd/platform";
-import { Alert, Button, Dialog, Stack, TpinDialog, Typography, formatInr, useToast } from "@rd/ui";
+import { describeApiError, extractFieldErrors, useSession, useSessionActions } from "@rd/platform";
+import {
+  Alert,
+  Button,
+  Dialog,
+  Stack,
+  TpinDialog,
+  Typography,
+  formatInr,
+  useFieldErrors,
+  useToast,
+} from "@rd/ui";
 
 export type DeviceModel = ListDeviceCatalogueApiResponse["items"][number];
 const fields = ["recipient", "line1", "line2", "city", "state", "postalCode"] as const;
@@ -58,7 +68,14 @@ export function DevicesBooking({
     postalCode: "",
   });
   const [quantity, setQuantity] = useState(1);
-  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const {
+    formRef,
+    errorFor,
+    helperFor,
+    validate: runValidate,
+    showErrors,
+    clearError,
+  } = useFieldErrors<Field>();
   const [step, setStep] = useState<"form" | "tpin">("form");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -81,9 +98,7 @@ export function DevicesBooking({
   }
 
   function review() {
-    const found = validate(values);
-    setErrors(found);
-    if (Object.keys(found).length) return;
+    if (!runValidate(() => validate(values))) return;
     const payload = JSON.stringify(body());
     if (attempt.current?.payload !== payload)
       attempt.current = { payload, key: crypto.randomUUID() };
@@ -120,7 +135,16 @@ export function DevicesBooking({
         // A rejected order did not book, so the next attempt needs a new key.
         if (code && code !== "REQUEST_IN_PROGRESS" && code !== "SERVICE_UNAVAILABLE")
           attempt.current = undefined;
-        setProblem(describeApiError(error).message);
+        const mapped = extractFieldErrors(error);
+        if (mapped) {
+          const addressErrors: Partial<Record<Field, string>> = {};
+          for (const [k, v] of Object.entries(mapped)) {
+            addressErrors[(k.startsWith("address.") ? k.slice(8) : k) as Field] = v;
+          }
+          showErrors(addressErrors);
+        } else {
+          setProblem(describeApiError(error).message);
+        }
         store.dispatch(
           api.endpoints.listDeviceCatalogue.initiate(undefined, { forceRefetch: true }),
         );
@@ -131,8 +155,10 @@ export function DevicesBooking({
     }
   }
 
-  const set = (field: Field) => (event: { target: { value: string } }) =>
+  const set = (field: Field) => (event: { target: { value: string } }) => {
     setValues((previous) => ({ ...previous, [field]: event.target.value }));
+    clearError(field);
+  };
 
   return (
     <>
@@ -145,7 +171,7 @@ export function DevicesBooking({
       >
         <DialogTitle id="device-booking-title">Book {model.name}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <Stack ref={formRef} spacing={2} sx={{ pt: 1 }}>
             {problem && <Alert severity="error">{problem}</Alert>}
             <TextField
               select
@@ -166,12 +192,13 @@ export function DevicesBooking({
             {fields.map((field) => (
               <TextField
                 key={field}
+                name={field}
                 size="small"
                 label={labels[field]}
                 value={values[field]}
                 onChange={set(field)}
-                error={Boolean(errors[field])}
-                helperText={errors[field]}
+                error={errorFor(field)}
+                helperText={helperFor(field)}
                 inputProps={{ maxLength: field === "postalCode" ? 6 : 160 }}
                 autoComplete="off"
               />

@@ -3,6 +3,8 @@ import postgres from "postgres";
 import type { z } from "zod";
 import { ApplicationError } from "../../platform/errors.js";
 import { bcTransferFee, bcVerifyFee, maskAadhaar } from "../contract/bc.js";
+import { dmtChunkPlanSchema, dmtChunkSchema } from "../contract/schemas.js";
+import type { dmtConfigSchema } from "../contract/schemas.js";
 import type {
   BcDetails,
   CreateTransaction,
@@ -27,6 +29,29 @@ type Row = postgres.Row;
 // Deterministic fictional behaviour (see docs/CORE_CONTRACT.md).
 const validOtp = "123456";
 const otpTtlMs = 10 * 60_000;
+export const defaultDmtConfig = {
+  splitEnabled: true,
+  chunkAmount: 500_000,
+  requiredSenderFields: [],
+} satisfies z.infer<typeof dmtConfigSchema>;
+
+export function listDmtBanks() {
+  const banks = new Map(
+    Object.entries(ifscTable).map(([ifsc, bank]) => [ifsc.slice(0, 4), bank.bank]),
+  );
+  return { items: [...banks].map(([ifscPrefix, name]) => ({ name, ifscPrefix })) };
+}
+
+export async function getDmtChunk(sql: Sql, agentId: string, clientRef: string, chunkId: string) {
+  const [row] = await sql`select result from transactions
+    where agent_id=${agentId} and client_ref=${clientRef} and service='bc'`;
+  const chunk = (row?.result?.chunks as unknown[] | undefined)?.find(
+    (item) => (item as { id?: string }).id === chunkId,
+  );
+  if (!chunk) return fail(404, "NOT_FOUND", "Transfer chunk not found");
+  return dmtChunkSchema.parse(chunk);
+}
+
 const quoteTtlMs = 5 * 60_000;
 const monthlyLimit = { none: 2_500_000, verified: 20_000_000 } as const;
 
@@ -77,17 +102,16 @@ async function activeSender(sql: Sql, mobile: string): Promise<Row> {
 
 async function issueOtp(sql: Sql, mobile: string, purpose: string, aadhaarMasked: string | null) {
   const ref = randomUUID();
-  await sql`delete from dmt_otp_requests where expires_at <= now()`;
   await sql`insert into dmt_otp_requests (ref,mobile,purpose,aadhaar_masked,expires_at) values (${ref},${mobile},${purpose},${aadhaarMasked},${new Date(Date.now() + otpTtlMs)})`;
   return ref;
 }
 
 async function consumeOtp(sql: Sql, ref: string, mobile: string, purpose: string, otp: string) {
-  const [row] =
-    await sql`select * from dmt_otp_requests where ref=${ref} and mobile=${mobile} and purpose=${purpose} and expires_at > now()`;
-  if (!row || otp !== validOtp) return fail(422, "OTP_INVALID", "Invalid OTP");
-  await sql`delete from dmt_otp_requests where ref=${ref}`;
-  return row;
+  if (otp !== validOtp) return fail(422, "OTP_INVALID", "Invalid OTP");
+  const [row] = await sql`update dmt_otp_requests set expires_at=clock_timestamp()
+    where ref=${ref} and mobile=${mobile} and purpose=${purpose} and expires_at > clock_timestamp()
+    returning *`;
+  return row ?? fail(422, "OTP_INVALID", "Invalid OTP");
 }
 
 export async function getSender(sql: Sql, mobile: string) {
@@ -97,12 +121,19 @@ export async function getSender(sql: Sql, mobile: string) {
 export async function registerSender(
   sql: Sql,
   body: z.infer<typeof dmtRegisterSenderSchema>,
+  config: z.infer<typeof dmtConfigSchema> = defaultDmtConfig,
 ): Promise<{ otpRef: string }> {
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`dmt-sender:${body.mobile}`}, 0))`;
     const [existing] = await tx`select status from dmt_senders where mobile=${body.mobile}`;
     if (existing?.status === "active") return fail(409, "SENDER_EXISTS", "Sender already exists");
-    await tx`insert into dmt_senders (mobile,agent_id,name,status) values (${body.mobile},${body.agentId},${body.name},'otp_pending') on conflict (mobile) do update set agent_id=excluded.agent_id, name=excluded.name`;
+    if (config.requiredSenderFields.some((field) => !body[field]))
+      return fail(422, "VALIDATION_ERROR", "Sender registration fields are required");
+    await tx`insert into dmt_senders (mobile,agent_id,name,status,address,date_of_birth,pincode)
+      values (${body.mobile},${body.agentId},${body.name},'otp_pending',${body.address ?? null},
+        ${body.dateOfBirth ?? null},${body.pincode ?? null})
+      on conflict (mobile) do update set agent_id=excluded.agent_id, name=excluded.name,
+        address=excluded.address, date_of_birth=excluded.date_of_birth, pincode=excluded.pincode`;
     return { otpRef: await issueOtp(tx, body.mobile, "sender", null) };
   });
 }
@@ -215,16 +246,38 @@ export async function deleteBeneficiary(sql: Sql, id: string) {
 export async function createQuote(
   sql: Sql,
   body: z.infer<typeof dmtQuoteRequestSchema>,
+  config: z.infer<typeof dmtConfigSchema> = defaultDmtConfig,
 ): Promise<DmtQuote> {
   await activeSender(sql, body.senderMobile);
   const amount = body.kind === "transfer" ? body.amount : 0;
-  const fee = body.kind === "transfer" ? bcTransferFee(amount) : bcVerifyFee;
+  const chunks = [];
+  if (body.kind === "transfer" && config.splitEnabled) {
+    if (Math.ceil(amount / config.chunkAmount) > 1000)
+      return fail(422, "AMOUNT_OUT_OF_RANGE", "The transfer exceeds the configured split capacity");
+    for (let remaining = amount; remaining > 0; remaining -= config.chunkAmount) {
+      const principal = Math.min(remaining, config.chunkAmount);
+      chunks.push({ amount: principal, fee: bcTransferFee(principal) });
+    }
+  }
+  const fee = chunks.length
+    ? chunks.reduce((sum, chunk) => sum + chunk.fee, 0)
+    : body.kind === "transfer"
+      ? bcTransferFee(amount)
+      : bcVerifyFee;
   const mode = body.kind === "transfer" ? body.mode : null;
   const expiresAt = new Date(Date.now() + quoteTtlMs);
   const quoteRef = randomUUID();
-  await sql`delete from dmt_quotes where expires_at <= now() - interval '1 hour'`;
-  await sql`insert into dmt_quotes (ref,sender_mobile,kind,mode,amount,fee,expires_at) values (${quoteRef},${body.senderMobile},${body.kind},${mode},${amount},${fee},${expiresAt})`;
-  return { quoteRef, amount, fee, total: amount + fee, expiresAt: iso(expiresAt) };
+  await sql`insert into dmt_quotes (ref,sender_mobile,kind,mode,amount,fee,expires_at,chunks)
+    values (${quoteRef},${body.senderMobile},${body.kind},${mode},${amount},${fee},${expiresAt},
+      ${chunks.length ? sql.json(chunks) : null})`;
+  return {
+    quoteRef,
+    amount,
+    fee,
+    total: amount + fee,
+    expiresAt: iso(expiresAt),
+    ...(chunks.length && { split: { chunkCount: chunks.length, chunks } }),
+  };
 }
 
 export interface PreparedBc {
@@ -235,6 +288,7 @@ export interface PreparedBc {
   transferAmount: number;
   verificationTrigger?: number;
   limitExceeded: boolean;
+  chunks?: z.infer<typeof dmtChunkPlanSchema>[];
 }
 
 // Validates a BC create before anything is written; HTTP errors here create nothing.
@@ -281,6 +335,9 @@ export async function prepareBc(
     beneficiary,
     quoteRef: details.quoteRef,
     transferAmount,
+    ...(Array.isArray(quote.chunks) && {
+      chunks: quote.chunks.map((chunk) => dmtChunkPlanSchema.parse(chunk)),
+    }),
     limitExceeded: transferAmount > limits.available,
   };
 }
@@ -307,7 +364,23 @@ export async function recordBc(
     values (${row.id},${details.senderMobile},${"beneficiaryId" in details ? details.beneficiaryId : null},
     ${details.kind},${bc.transferAmount},${verifiedName},${account ? hashAccount(account.accountNumber) : null},${account?.ifsc ?? null})`;
   if (bc.quoteRef) await tx`update dmt_quotes set used_by=${clientRef} where ref=${bc.quoteRef}`;
-  return row.state === "success" ? finalizeBcSuccess(tx, row.id) : row;
+  const finalized = row.state === "success" ? await finalizeBcSuccess(tx, row.id) : row;
+  const chunk = bc.chunks?.length === 1 ? bc.chunks[0] : undefined;
+  if (!chunk) return finalized;
+  const [updated] = await tx`update transactions set result=${tx.json({
+    ...finalized.result,
+    chunks: [
+      {
+        ...chunk,
+        id: finalized.id,
+        reference: finalized.partner_ref ?? `DMT-${finalized.id}`,
+        state: finalized.state,
+        reasonCode: finalized.reason_code,
+        completedAt: finalized.completed_at ? iso(finalized.completed_at) : null,
+      },
+    ],
+  })} where id=${row.id} returning *`;
+  return updated!;
 }
 
 // Called when a BC transaction becomes successful: sets the result and, for a penny drop,
@@ -324,7 +397,10 @@ export async function finalizeBcSuccess(tx: postgres.TransactionSql, id: string)
           verifiedName: link.verified_name,
           ...(link.beneficiary_id === null && { verificationRef: id }),
         }
-      : { bankRef, utr: `UTR${bankRef.replace(/\D/g, "")}` };
+      : {
+          bankRef,
+          utr: bankRef.startsWith("DMT-") ? `UTR-${id}` : `UTR${bankRef.replace(/\D/g, "")}`,
+        };
   if (link.kind === "verify" && link.beneficiary_id !== null)
     await tx`update dmt_beneficiaries set verified_name=${link.verified_name} where id=${link.beneficiary_id}`;
   const [updated] =

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
@@ -16,9 +16,8 @@ import {
 } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
 import { transactions } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { ApplicationError, problemSchema } from "../../platform/errors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import { sortStatement, walletStatementSort } from "./statement-sort.js";
 
 const statementItemSchema = statementPageSchema.shape.items.element
@@ -31,12 +30,14 @@ const statementItemSchema = statementPageSchema.shape.items.element
 export async function registerWalletRoutes(
   app: FastifyInstance,
   deps: {
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     core: CoreClient;
     database?: Database;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const errors = {
     401: problemSchema,
     403: problemSchema,
@@ -50,7 +51,7 @@ export async function registerWalletRoutes(
   });
   async function convert<T>(
     call: () => Promise<T>,
-    r: { id: string },
+    r: Pick<FastifyRequest, "id" | "headers">,
     reply: import("fastify").FastifyReply,
   ): Promise<T | undefined> {
     try {
@@ -62,13 +63,9 @@ export async function registerWalletRoutes(
         (error instanceof CoreProblemError && error.status === 503)
       ) {
         const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
-        const mapped = new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
-        void reply
-          .header("Retry-After", String(retry))
-          .code(503)
-          .type("application/problem+json")
-          .send(mapError(mapped, r.id));
-        return undefined;
+        // Throw rather than send (see bbps/routes.ts); the error handler keeps this header.
+        reply.header("Retry-After", String(retry));
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
       }
       if (error instanceof CoreProblemError && error.status === 422)
         throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content");
@@ -90,7 +87,7 @@ export async function registerWalletRoutes(
       },
     },
     async (r, reply) => {
-      const { session } = await deps.factors.current(r.cookies[sessionCookie], true);
+      const { session } = await currentFor(r, true);
       const wallet = await convert(
         () => deps.core.getWallet(session.agentId, context(r)),
         r,
@@ -115,7 +112,7 @@ export async function registerWalletRoutes(
       },
     },
     async (r, reply) => {
-      const { session } = await deps.factors.current(r.cookies[sessionCookie], true);
+      const { session } = await currentFor(r, true);
       const { sort = "date", direction = "desc", ...query } = r.query;
       const read = (params: typeof query) =>
         deps.core.getStatement(session.agentId, params, context(r));

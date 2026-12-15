@@ -13,7 +13,7 @@ it("renders the form and rules without a repeated wallet balance or wallet loadi
         service: "bc",
         items: [],
         nextCursor: null,
-        counts: { success: 0, pending: 0, failed: 0, reversed: 0 },
+        counts: { success: 0 },
       }),
     ),
   );

@@ -118,6 +118,7 @@ it("requires the selected identity pepper and an exact origin", () => {
 
 const productionCoreEnv = {
   ...fakeEnv,
+  NODE_ENV: "production",
   DEPLOY_ENV: "production",
   CORE_BASE_URL: "https://core.invalid",
 };
@@ -149,8 +150,10 @@ it("treats empty Core TLS paths as unset outside production", () => {
   });
 });
 
-it("allows Core to be disabled in production", () => {
-  expect(loadConfig({ ...productionCoreEnv, CORE_BASE_URL: "" }).CORE_BASE_URL).toBe("");
+it("rejects empty CORE_BASE_URL in production", () => {
+  expect(() => loadConfig({ ...productionCoreEnv, CORE_BASE_URL: "" })).toThrow(
+    "Invalid configuration: CORE_BASE_URL (HTTPS required in production)",
+  );
 });
 
 it("defaults temporary credentials to 24 hours and validates the configured range", () => {
@@ -220,17 +223,22 @@ it("checks bearer credentials before validating the bootstrap body", async () =>
   }
 });
 
-it("returns field identifiers for request validation without reflecting values", async () => {
+it("returns field identifiers and localized validation messages without reflecting values", async () => {
   const response = await app.inject({
     method: "POST",
     url: "/v1/login",
-    headers: { origin: config.ADMIN_WEB_ORIGIN, "x-requested-with": "admin" },
-    payload: { email: "fictional-invalid-email", password: "" },
+    headers: {
+      origin: config.ADMIN_WEB_ORIGIN,
+      "x-requested-with": "admin",
+      "accept-language": "hi-IN",
+    },
+    payload: { email: "fictional-invalid-email" },
   });
   expect(response.statusCode).toBe(422);
   expect(response.json()).toMatchObject({
     code: "VALIDATION_ERROR",
     invalidFields: ["email", "password"],
+    fieldErrors: { email: "सही ईमेल पता डालें", password: "यह फ़ील्ड भरें" },
   });
   expect(response.payload).not.toContain("fictional-invalid-email");
 });

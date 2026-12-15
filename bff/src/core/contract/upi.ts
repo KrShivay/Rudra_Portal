@@ -11,7 +11,7 @@ import {
 const paise = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const timestamp = z.iso.datetime({ offset: false });
 
-const upiMobileSchema = z.string().regex(/^[6-9][0-9]{9}$/);
+const upiMobileSchema = z.string().regex(/^[6-9][0-9]{9}$/, "FIELD_CUSTOMER_MOBILE");
 export const upiLimitsSchema = z.object({
   minAmount: paise.positive(),
   maxAmount: paise.positive(),
@@ -90,7 +90,6 @@ export const upiCollectionSchema = z.object({
 });
 export const upiCollectionQuerySchema = agentReportDatesSchema
   .extend({
-    status: upiCollectionStatusSchema.optional(),
     cursor: z.string().min(1).max(200).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
   })
@@ -103,6 +102,26 @@ export const upiCollectionParamsSchema = z.object({ id: z.uuid() });
 export const coreUpiCollectionParamsSchema = agentParamsSchema.extend(
   upiCollectionParamsSchema.shape,
 );
+
+export const dynamicQrLimitsSchema = upiLimitsSchema
+  .pick({
+    minAmount: true,
+    maxAmount: true,
+    step: true,
+    qrValiditySeconds: true,
+  })
+  .extend({ fee: paise });
+export const createDynamicQrSchema = createUpiCollectionSchema.pick({
+  clientRef: true,
+  amount: true,
+  payable: true,
+});
+export const dynamicQrSchema = upiCollectionSchema.omit({ customerMobile: true });
+export const dynamicQrPageSchema = upiCollectionPageSchema.extend({
+  items: z.array(dynamicQrSchema),
+});
+export type CreateDynamicQr = z.infer<typeof createDynamicQrSchema>;
+export type DynamicQr = z.infer<typeof dynamicQrSchema>;
 
 export type UpiLimits = z.infer<typeof upiLimitsSchema>;
 export type UpiQuoteRequest = z.infer<typeof upiQuoteRequestSchema>;

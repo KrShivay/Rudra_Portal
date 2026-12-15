@@ -117,7 +117,7 @@ test("back-office screens", async ({ page, browser }, info) => {
     await agentContext.close();
   }
   await page.goto("/agents");
-  await page.getByLabel("Mobile number").fill(fixtures.ready);
+  await page.getByLabel("Mobile or PAN").fill(fixtures.ready);
   await page.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
   await page.locator("main a[href^='/agents/']").click();
   await expect(page.locator("dd").getByText(fixtures.ready, { exact: true })).toBeVisible();
@@ -140,6 +140,18 @@ test("back-office screens", async ({ page, browser }, info) => {
     await expect(admin.getByRole("heading", { name: "Bank accounts" })).toBeVisible();
     await expect(admin.getByText("Fictional Bank").first()).toBeVisible();
     await capture(admin, "bank-accounts");
+    await admin.goto("/onboarding-config");
+    const versionsTable = admin.getByRole("table", { name: "Onboarding config versions" });
+    await expect(versionsTable).toBeVisible();
+    await versionsTable
+      .getByRole("button", { name: /^New draft from version / })
+      .first()
+      .click();
+    await expect(
+      admin.getByRole("heading", { name: /Onboarding config · Version \d+/ }),
+    ).toBeVisible();
+    await expect(admin.getByRole("tab", { name: "Structured" })).toBeVisible();
+    await capture(admin, "onboarding-config");
   } finally {
     await adminContext.close();
   }
@@ -154,7 +166,7 @@ test("back-office screens", async ({ page, browser }, info) => {
     await signInStaff(support, credentials, "support");
     await theme(support);
     await support.goto("/agents");
-    await support.getByLabel("Mobile number").fill(fixtures.pinLocked);
+    await support.getByLabel("Mobile or PAN").fill(fixtures.pinLocked);
     await support.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
     await support.locator("main a[href^='/agents/']").click();
     await expect(support.getByRole("button", { name: "Reset PIN", exact: true })).toBeVisible();

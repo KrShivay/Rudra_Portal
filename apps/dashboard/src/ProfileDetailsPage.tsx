@@ -7,7 +7,7 @@ import {
   useUpdateProfileDetailsMutation,
   type GetProfileDetailsApiResponse,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, extractFieldErrors, useLanguage } from "@rd/platform";
 import {
   Alert,
   Box,
@@ -18,12 +18,20 @@ import {
   Panel,
   Skeleton,
   Stack,
+  fieldWidth,
+  formatDateTime,
+  useFieldErrors,
 } from "@rd/ui";
-import { formatIst } from "./ist";
+import { dashboardMessages } from "./messages";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
+  const { formRef, errorFor, helperFor, validate, showErrors, clearError } = useFieldErrors<
+    "businessName" | "email" | "line1" | "line2" | "pinCode" | "postOffice"
+  >();
   const [update, { isLoading }] = useUpdateProfileDetailsMutation();
   const [businessName, setBusinessName] = useState(details.businessName ?? "");
   const [email, setEmail] = useState(details.email ?? "");
@@ -32,27 +40,25 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
   const [pinCode, setPinCode] = useState(details.address?.pinCode ?? "");
   const [postOffice, setPostOffice] = useState(details.address?.postOffice ?? "");
   const [current, setCurrent] = useState(details);
-  const [touched, setTouched] = useState(false);
   const [message, setMessage] = useState<{ severity: "success" | "error"; text: string }>();
   const pinReady = /^[1-9][0-9]{5}$/.test(pinCode);
   const postal = useLookupPostalCodeQuery({ pinCode }, { skip: !pinReady });
   const offices = pinReady && !postal.isFetching ? (postal.currentData?.offices ?? []) : [];
   const office = offices.find((item) => item.postOffice === postOffice);
   const pinUnknown = pinReady && postal.isError;
-  const errors = {
-    businessName: businessName.trim().length < 2,
-    email: Boolean(email.trim()) && !emailPattern.test(email.trim()),
-    line1: line1.trim().length < 3,
-    pinCode: !pinReady || pinUnknown,
-    postOffice: !office,
-  };
-  const invalid = Object.values(errors).some(Boolean);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setTouched(true);
     setMessage(undefined);
-    if (invalid || isLoading) return;
+    if (isLoading) return;
+    const ok = validate(() => ({
+      businessName: businessName.trim().length < 2 ? msg.businessNameRequired : undefined,
+      email: email.trim() && !emailPattern.test(email.trim()) ? msg.emailInvalid : undefined,
+      line1: line1.trim().length < 3 ? msg.line1Required : undefined,
+      pinCode: !pinReady ? msg.pinCodeInvalid : pinUnknown ? msg.pinCodeNotFound : undefined,
+      postOffice: !office ? msg.postOfficeRequired : undefined,
+    }));
+    if (!ok) return;
     try {
       const saved = await update({
         body: {
@@ -67,11 +73,12 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
       setCurrent(saved);
       setMessage({ severity: "success", text: "Details saved." });
     } catch (error) {
-      setMessage({ severity: "error", text: describeApiError(error).message });
+      const mapped = extractFieldErrors(error);
+      if (mapped) showErrors(mapped);
+      else setMessage({ severity: "error", text: describeApiError(error).message });
     }
   }
 
-  const show = (field: keyof typeof errors) => touched && errors[field];
   return (
     <Stack spacing={2}>
       <Panel title="Account">
@@ -81,52 +88,79 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             { label: "Mobile number", value: `••••••${current.mobileLast4}` },
             {
               label: "Last updated",
-              value: current.updatedAt ? formatIst(current.updatedAt) : "Not saved yet",
+              value: current.updatedAt ? formatDateTime(current.updatedAt) : "Not saved yet",
             },
           ]}
         />
       </Panel>
       <Panel title="Business and address">
-        <Stack component="form" onSubmit={(event) => void submit(event)} noValidate spacing={2}>
+        <Stack
+          ref={formRef}
+          component="form"
+          onSubmit={(event) => void submit(event)}
+          noValidate
+          spacing={2}
+        >
           {message && <Alert severity={message.severity}>{message.text}</Alert>}
           <TextField
+            name="businessName"
             label="Business or shop name"
             required
             autoComplete="off"
             value={businessName}
-            onChange={(event) => setBusinessName(event.target.value)}
+            onChange={(event) => {
+              setBusinessName(event.target.value);
+              clearError("businessName");
+            }}
             inputProps={{ maxLength: 80 }}
-            error={show("businessName")}
-            helperText={show("businessName") ? "Enter at least 2 characters." : undefined}
+            sx={{ maxWidth: fieldWidth.name }}
+            error={errorFor("businessName")}
+            helperText={helperFor("businessName")}
           />
           <TextField
+            name="email"
             label="Email"
             type="email"
             autoComplete="off"
             value={email}
-            onChange={(event) => setEmail(event.target.value)}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              clearError("email");
+            }}
             inputProps={{ maxLength: 120 }}
-            error={show("email")}
-            helperText={show("email") ? "Enter a valid email address." : "Optional."}
+            sx={{ maxWidth: fieldWidth.email }}
+            error={errorFor("email")}
+            helperText={helperFor("email", "Optional.")}
           />
           <TextField
+            name="line1"
             label="Address line 1"
             required
             autoComplete="off"
             value={line1}
-            onChange={(event) => setLine1(event.target.value)}
+            onChange={(event) => {
+              setLine1(event.target.value);
+              clearError("line1");
+            }}
             inputProps={{ maxLength: 100 }}
-            error={show("line1")}
-            helperText={show("line1") ? "Enter at least 3 characters." : undefined}
+            error={errorFor("line1")}
+            helperText={helperFor("line1")}
           />
           <TextField
+            name="line2"
             label="Address line 2"
             autoComplete="off"
             value={line2}
-            onChange={(event) => setLine2(event.target.value)}
+            onChange={(event) => {
+              setLine2(event.target.value);
+              clearError("line2");
+            }}
             inputProps={{ maxLength: 100 }}
+            error={errorFor("line2")}
+            helperText={helperFor("line2")}
           />
           <TextField
+            name="pinCode"
             label="PIN code"
             required
             autoComplete="off"
@@ -134,26 +168,27 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             onChange={(event) => {
               setPinCode(event.target.value.replace(/\D/g, "").slice(0, 6));
               setPostOffice("");
+              clearError("pinCode");
+              clearError("postOffice");
             }}
             inputProps={{ inputMode: "numeric", maxLength: 6 }}
-            error={show("pinCode") || pinUnknown}
-            helperText={
-              pinUnknown
-                ? "We could not find this PIN code."
-                : show("pinCode")
-                  ? "Enter a 6 digit PIN code."
-                  : undefined
-            }
+            sx={{ maxWidth: fieldWidth.pinCode }}
+            error={errorFor("pinCode") || pinUnknown}
+            helperText={pinUnknown ? msg.pinCodeNotFound : helperFor("pinCode")}
           />
           <TextField
             select
+            name="postOffice"
             label="Post office"
             required
             value={office ? postOffice : ""}
-            onChange={(event) => setPostOffice(event.target.value)}
+            onChange={(event) => {
+              setPostOffice(event.target.value);
+              clearError("postOffice");
+            }}
             disabled={!offices.length}
-            error={show("postOffice")}
-            helperText={show("postOffice") ? "Choose a post office." : undefined}
+            error={errorFor("postOffice")}
+            helperText={helperFor("postOffice")}
           >
             {offices.map((item) => (
               <MenuItem key={item.postOffice} value={item.postOffice}>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { documentId, fileSchema, key, recordSchema } from "../agents/kyc.js";
 
-// Mirrors the Core draft.25 review contract. The browser supplies no actor reference.
+// Mirrors the Core draft.26 review contract. The browser supplies no actor reference.
 const date = z.iso.datetime();
 const reasonCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/);
 const kycReviewReasonCodes = [
@@ -20,16 +20,48 @@ export const reviewIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const reviewStatusSchema = z.enum(["pending", "approved", "rejected"]);
 const reviewOutcomeSchema = z.enum(["approved", "rejected"]);
 const mobileSchema = z.string().regex(/^[6-9][0-9]{9}$/);
+const panSchema = z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/);
+const panMaskedSchema = z.string().regex(/^X{6}[0-9]{3}[A-Z]$/);
+export const agentCodeSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{8}$/, "Enter an 8-digit agent code");
 const versionSchema = z.number().int().min(1);
 const actorRefSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/);
 export const reviewParams = z.object({ reviewId: reviewIdSchema });
 export const documentParams = reviewParams.extend({ documentId });
 export { mobileSchema };
 
+export const isPanInput = (value: string) => /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(value.trim());
+const isMobileInput = (value: string) => /^[6-9][0-9]{9}$/.test(value.trim());
+export const mobileOrPanSchema = z
+  .string()
+  .trim()
+  .transform((value) => (isPanInput(value) ? value.toUpperCase() : value))
+  .refine(
+    (value) => isMobileInput(value) || panSchema.safeParse(value).success,
+    "Enter a 10-digit mobile number or 10-character PAN",
+  );
+export const normalizedPanSchema = z
+  .string()
+  .trim()
+  .transform((value) => value.toUpperCase())
+  .refine((value) => panSchema.safeParse(value).success, "Enter a 10-character PAN");
+
+export const coreAgentLookupSchema = z.object({
+  agentId: z.uuid(),
+  mobile: mobileSchema,
+  mobileMasked: z.string().regex(/^X{6}[0-9]{4}$/),
+  panMasked: panMaskedSchema.nullable().optional(),
+  name: z.string().min(1).max(100),
+  status: z.enum(["pending", "active", "inactive"]),
+});
+
 export const kycReviewSummarySchema = z.object({
   reviewId: reviewIdSchema,
   agentId: z.uuid(),
   agentMobile: mobileSchema,
+  agentPanMasked: panMaskedSchema.nullable().optional(),
   agentName: z.string().min(1).max(100),
   submittedAt: date,
   status: reviewStatusSchema,
@@ -112,8 +144,42 @@ const kycReviewDecisionSchema = z.object({
   version: versionSchema,
   documents: z.array(reviewDocumentDecisionSchema).max(30),
 });
+const captureGeoSchema = z.strictObject({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyM: z.number().int().nonnegative(),
+  fixAt: z.iso.datetime(),
+  mock: z.boolean(),
+  precision: z.enum(["precise", "approximate"]),
+});
+
+const captureGeocodeSchema = z.strictObject({
+  line: z.string().max(500).nullable(),
+  subLocality: z.string().max(500).nullable(),
+  locality: z.string().max(500).nullable(),
+  district: z.string().max(500).nullable(),
+  state: z.string().max(500).nullable(),
+  pincode: z.string().max(500).nullable(),
+  country: z.string().max(500).nullable(),
+});
+
+const captureContextSchema = z.strictObject({
+  device: z.strictObject({
+    manufacturer: z.string().max(200).nullable(),
+    model: z.string().max(200).nullable(),
+    os: z.string().max(200).nullable(),
+    appVersion: z.string().max(200).nullable(),
+    installId: z.uuid().nullable(),
+  }),
+  geo: captureGeoSchema.nullable(),
+  geocode: captureGeocodeSchema.nullable(),
+  serverIp: z.union([z.ipv4(), z.ipv6()]),
+});
+
 export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
+  captureContext: captureContextSchema.optional(),
   captured: recordSchema.shape.captured,
+  addressEntryMode: z.enum(["lookup", "manual"]).optional(),
   documents: z.array(kycReviewDocumentSchema).max(30),
   decisionHistory: z.array(kycReviewDecisionSchema).max(1),
   correction: z
@@ -134,10 +200,20 @@ export type ReviewDetail = z.infer<typeof kycReviewDetailSchema>;
 export type Decision = z.infer<typeof decideKycReviewSchema>;
 export type Classification = z.infer<typeof classifyKycReviewDocumentSchema>;
 
-export const profileSubject = z.strictObject({ agentMobile: mobileSchema });
+export const profileSubject = z
+  .strictObject({
+    agentMobile: mobileOrPanSchema.optional(),
+    agentPan: normalizedPanSchema.optional(),
+    agentCode: agentCodeSchema.optional(),
+  })
+  .refine(
+    ({ agentMobile, agentPan, agentCode }) =>
+      [agentMobile, agentPan, agentCode].filter(Boolean).length === 1,
+    "Supply exactly one of agentMobile, agentPan, or agentCode",
+  );
 export const profileCorrection = z
   .strictObject({
-    ...profileSubject.shape,
+    agentMobile: mobileSchema,
     ...reviewWriteFields,
     reviewId: reviewIdSchema,
     reasonCode: reasonCodeSchema,
@@ -180,5 +256,32 @@ export const profileLookupResult = kycReviewDetailSchema
     }),
     reasons: kycReviewReasonsSchema.shape.items,
   });
+
+export const quickUploadImageTypes = [
+  "employee_photo_with_owner",
+  "bank_proof",
+  "pan_card",
+] as const;
+const maxQuickUploadBytes = 3 * 1024 * 1024;
+export const quickUploadFileSchema = z.strictObject({
+  filename: z.string().min(1).max(100),
+  contentType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  sizeBytes: z.number().int().min(1).max(maxQuickUploadBytes),
+  contentBase64: z
+    .string()
+    .min(1)
+    .max(Math.ceil((maxQuickUploadBytes * 4) / 3) + 4),
+});
+export const quickUploadInputSchema = z.strictObject({
+  agentMobile: mobileSchema,
+  imageType: z.enum(quickUploadImageTypes),
+  remarks: z.string().trim().min(1).max(500),
+  clientRef: z.uuid(),
+  file: quickUploadFileSchema,
+});
+export const quickUploadResultSchema = profileCorrectionResult.extend({
+  replacedDocumentId: documentId,
+  imageType: z.enum(quickUploadImageTypes),
+});
 
 export type ProfileCorrection = z.infer<typeof profileCorrection>;

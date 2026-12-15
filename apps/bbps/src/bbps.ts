@@ -2,8 +2,10 @@ import type {
   FetchBbpsBillApiResponse,
   ListBbpsBillersApiResponse,
   ListBbpsCategoriesApiResponse,
+  QuoteBbpsPaymentApiArg,
   TransactionView,
 } from "@rd/api-client";
+import { MAX_TRANSACTION_PAISE } from "@rd/platform";
 import { formatInr } from "@rd/ui";
 
 export type Biller = ListBbpsBillersApiResponse["items"][number];
@@ -12,21 +14,43 @@ export type Bill = FetchBbpsBillApiResponse;
 export type Payment = {
   service: "bbps";
   amount: number;
-  details: { billerId: string; params: Record<string, string>; fetchRef?: string };
+  details: Omit<QuoteBbpsPaymentApiArg["body"], "billAmount"> & {
+    quoteRef: string;
+    payer?: {
+      mobile: string;
+      name: string;
+      dob: string;
+      gender: string;
+      address: { line1: string; pinCode: string; postOffice: string };
+      documentType: string;
+      documentNumber: string;
+    };
+  };
 };
 export const amountLabel = (paise: number) => formatInr(paise / 100);
 
+export function paramFormatHint({ regex, maxLength }: Biller["params"][number]) {
+  const range =
+    regex.match(/^(?:\[0-9\]|\\d)\{(\d+),(\d+)\}$/) ?? regex.match(/^\[A-Z0-9\]\{(\d+),(\d+)\}$/i);
+  const exact = regex.match(/^(?:\[0-9\]|\\d)\{(\d+)\}$/) ?? regex.match(/^\[A-Z0-9\]\{(\d+)\}$/i);
+  const alpha = regex.startsWith("[A-Z");
+  const unit = alpha ? "letters or digits" : "digits";
+  if (range) return `${range[1]}–${range[2]} ${unit}`;
+  if (exact) return `${exact[1]} ${unit}`;
+  return `up to ${maxLength} characters`;
+}
+
 export function validParam(
-  { required, regex, maxLength }: Biller["params"][number],
+  { required, regex, maxLength, options }: Biller["params"][number],
   input: string,
 ) {
   const value = input.trim();
-  return value
-    ? value.length <= maxLength && new RegExp(`^(?:${regex})$`, "u").test(value)
-    : !required;
+  if (!value) return !required;
+  if (options?.length && !options.some((option) => option.key === value)) return false;
+  return value.length <= maxLength && new RegExp(`^(?:${regex})$`, "u").test(value);
 }
 
-const cap = 100_000_000;
+const cap = MAX_TRANSACTION_PAISE;
 function bounds(rule: Biller["amountRule"], bill: Bill) {
   const max = Math.min(cap, bill.maxAmount ?? cap);
   return {

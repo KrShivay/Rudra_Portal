@@ -3,7 +3,11 @@ import { and, eq, lte } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { aepsIdempotencyDetails } from "../core/contract/schemas.js";
 import type { Database } from "./db.js";
-import { recordLockContention } from "./redis-metrics.js";
+import {
+  recordLockContention,
+  recordRedisSideEffectFailure,
+  type RedisEffectLogger,
+} from "./redis-metrics.js";
 import { idempotencyKeys } from "./db-schema.js";
 
 function canonical(value: unknown): string | undefined {
@@ -19,6 +23,10 @@ function canonical(value: unknown): string | undefined {
       .join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+export function normalizeIdempotencyKey(key: string): string {
+  return key.trim().toLowerCase();
 }
 
 export function requestHash(value: unknown): string {
@@ -39,7 +47,12 @@ export function requestHash(value: unknown): string {
 }
 
 type DbTransaction = Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
-export function createIdempotencyStore(database: Database, redis: Redis, lockMs: number) {
+export function createIdempotencyStore(
+  database: Database,
+  redis: Redis,
+  lockMs: number,
+  logger?: RedisEffectLogger,
+) {
   const keyFor = (agentId: string, key: string) => `idem:${agentId}:${key}`;
   return {
     async acquire(agentId: string, key: string) {
@@ -49,12 +62,17 @@ export function createIdempotencyStore(database: Database, redis: Redis, lockMs:
       return null;
     },
     async release(agentId: string, key: string, token: string) {
-      await redis.eval(
-        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
-        1,
-        keyFor(agentId, key),
-        token,
-      );
+      try {
+        await redis.eval(
+          "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+          1,
+          keyFor(agentId, key),
+          token,
+        );
+      } catch {
+        // The token expires on its own. Cleanup must preserve the result or original error.
+        recordRedisSideEffectFailure(redis, "idempotency_release", logger);
+      }
     },
     async find(agentId: string, key: string, db: Database["db"] | DbTransaction = database.db) {
       return (
@@ -69,6 +87,18 @@ export function createIdempotencyStore(database: Database, redis: Redis, lockMs:
     },
     async insert(tx: DbTransaction, record: typeof idempotencyKeys.$inferInsert) {
       await tx.insert(idempotencyKeys).values(record);
+    },
+    async complete(agentId: string, key: string, resourceId: string, responseEnc: string) {
+      await database.db
+        .update(idempotencyKeys)
+        .set({ responseEnc })
+        .where(
+          and(
+            eq(idempotencyKeys.agentId, agentId),
+            eq(idempotencyKeys.key, key),
+            eq(idempotencyKeys.resourceId, resourceId),
+          ),
+        );
     },
     async delete(agentId: string, key: string) {
       await database.db

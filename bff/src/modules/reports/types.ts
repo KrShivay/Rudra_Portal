@@ -36,6 +36,7 @@ const kind = z.enum([
   "verify",
   "payout",
   ...aepsKindSchema.options,
+  "dynamic_qr",
   ...pgMethods,
   ...networkKinds,
 ]);
@@ -139,7 +140,7 @@ export const reportServiceFilters: Partial<Record<z.infer<typeof service>, reado
   };
 
 export const sortDirectionSchema = z.enum(["asc", "desc"]);
-const reportSortSchema = z.enum(["date", "amount", "status"]);
+const reportSortSchema = z.enum(["date", "amount"]);
 export const reportExportRowCap = 5_000;
 
 const reportFilterQueryFields = {
@@ -175,7 +176,6 @@ const reportExportQueryBaseSchema = z.object({
   service,
   from: z.iso.date().describe("First IST day, inclusive"),
   to: z.iso.date().describe("Last IST day, inclusive. Up to 31 days including both endpoints."),
-  state: transactionStateSchema.optional(),
   ...reportFilterQueryFields,
   search: z
     .string()
@@ -213,7 +213,7 @@ export const reportRowSchema = z.object({
     .describe("Stored recharge, money transfer, AePS, PG or network kind"),
   createdAt: timestamp,
   completedAt: timestamp.nullable(),
-  amount: paise.describe("Amount in paise, excluding the fee for money transfers"),
+  amount: paise.describe("Amount in paise, excluding quoted fees for BBPS and money transfers"),
   fee: paise.nullable().optional().describe("Transaction, gateway or transfer fee in paise"),
   gst: paise.nullable().optional().describe("Settlement GST in paise"),
   total: paise.describe("Total in paise, including any fee"),
@@ -237,6 +237,7 @@ export const reportRowSchema = z.object({
   category: optionalText.describe("BBPS biller category"),
   customerName: optionalText.describe("BBPS customer name"),
   billNumber: optionalText.describe("BBPS bill number"),
+  cardLast4: optionalText.describe("Last four digits of a fetched credit card bill"),
   policyNumber: optionalText.describe("Insurance LIC policy number"),
   account: optionalText.describe(
     "First full BBPS biller parameter or CMS customer reference. Older BBPS receipts without full parameters show the first masked value.",
@@ -246,7 +247,8 @@ export const reportRowSchema = z.object({
   beneficiaryName: optionalText.describe("Money transfer beneficiary name"),
   holderName: optionalText.describe("Settlement account holder name"),
   bankName: optionalText.describe("Money transfer or AePS bank"),
-  accountNumber: optionalText.describe("Full beneficiary account number or masked PG destination"),
+  accountNumber: optionalText.describe("Full beneficiary account number when available"),
+  accountType: z.enum(["savings", "current"]).nullable().optional(),
   ifsc: optionalText.describe("Beneficiary bank IFSC"),
   mode: mode.nullable().optional().describe("Money transfer or credit deposit mode"),
   iin: optionalText.describe("AePS bank IIN"),
@@ -256,7 +258,7 @@ export const reportRowSchema = z.object({
   depositDate: z.iso.date().nullable().optional(),
   decidedAt: timestamp.nullable().optional(),
   cardType: z.enum(pgCardTypes).nullable().optional().describe("PG card type"),
-  cardNetwork: optionalText.describe("PG card network"),
+  cardNetwork: optionalText.describe("PG or BBPS card network"),
   transferDirection: z
     .enum(networkDirections)
     .nullable()
@@ -269,10 +271,7 @@ export const reportRowSchema = z.object({
 });
 
 const reportCountsSchema = z.object({
-  pending: z.int().nonnegative(),
   success: z.int().nonnegative(),
-  failed: z.int().nonnegative(),
-  reversed: z.int().nonnegative(),
 });
 
 export const reportPageSchema = z.object({

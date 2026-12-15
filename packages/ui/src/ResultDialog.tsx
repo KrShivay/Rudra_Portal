@@ -2,16 +2,17 @@ import { useId, type ReactNode } from "react";
 import {
   Box,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   SvgIcon,
   Typography,
 } from "@mui/material";
-import { formatInr } from "./home";
+import { Dialog } from "./Dialog";
+import { formatInr } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
 import { StatusBadge } from "./StatusBadge";
+import { SupportStrip, type OutcomeSupport } from "./SupportStrip";
 import { tabularNumerals } from "./theme";
 
 export type ResultDialogProps = {
@@ -21,10 +22,13 @@ export type ResultDialogProps = {
   amount?: number;
   reference?: { label: string; value: string };
   message?: string;
+  support?: OutcomeSupport;
+  alert?: boolean;
   children?: ReactNode;
   size?: "default" | "wide";
   actions: Array<{
     label: string;
+    disabled?: boolean;
     onClick: () => void;
     variant?: "contained" | "outlined" | "text";
   }>;
@@ -48,12 +52,16 @@ export function ResultDialog({
   amount,
   reference,
   message,
+  support,
+  alert = false,
   children,
   size = "default",
   actions,
   onClose,
 }: ResultDialogProps) {
   const titleId = useId();
+  const messageId = useId();
+  const primaryAction = actions.findIndex(({ disabled }) => !disabled);
   const { label, color, path } = statuses[status];
   return (
     <Dialog
@@ -62,13 +70,23 @@ export function ResultDialog({
       fullWidth
       maxWidth="sm"
       aria-labelledby={titleId}
-      PaperProps={{ sx: { maxWidth: size === "default" ? 420 : undefined, textAlign: "center" } }}
+      aria-describedby={message ? messageId : undefined}
+      scroll={support ? "body" : "paper"}
+      PaperProps={{
+        ...(alert ? { role: "alertdialog", "aria-modal": true } : {}),
+        sx: {
+          maxWidth: size === "default" ? 420 : undefined,
+          ...(alert ? { overflowWrap: "anywhere" } : {}),
+          ...(support ? { m: 2, width: "calc(100% - 32px)" } : {}),
+        },
+      }}
     >
       <SvgIcon
         key={status}
         titleAccess={label}
         sx={{
           alignSelf: "center",
+          mx: "auto",
           mt: 3,
           fontSize: 72,
           color,
@@ -103,21 +121,29 @@ export function ResultDialog({
           pathLength="1"
         />
       </SvgIcon>
-      <DialogTitle id={titleId}>{title}</DialogTitle>
-      <Box aria-live="polite" sx={{ mb: 1.5 }}>
+      <DialogTitle id={titleId} sx={{ textAlign: "center" }}>
+        {title}
+      </DialogTitle>
+      <Box aria-live="polite" sx={{ mb: 1.5, textAlign: "center" }}>
         <StatusBadge status={status} />
       </Box>
       {(amount !== undefined || reference || message || children != null) && (
         <DialogContent sx={{ display: "grid", gap: 1, overflowWrap: "anywhere" }}>
           {amount !== undefined && (
-            <Typography variant="h2" component="p" sx={tabularNumerals}>
+            <Typography variant="h2" component="p" sx={{ ...tabularNumerals, textAlign: "center" }}>
               {formatInr(amount)}
             </Typography>
           )}
-          {reference && (
-            <KeyValueList inline rows={[{ ...reference, copyText: reference.value }]} />
+          {reference && <KeyValueList rows={[{ ...reference, copyText: reference.value }]} />}
+          {message && (
+            <Typography
+              id={messageId}
+              color="text.secondary"
+              sx={support ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}
+            >
+              {message}
+            </Typography>
           )}
-          {message && <Typography color="text.secondary">{message}</Typography>}
           {children}
         </DialogContent>
       )}
@@ -125,16 +151,19 @@ export function ResultDialog({
         sx={{ px: 3, pb: 3, gap: 1, justifyContent: "center", flexWrap: "wrap" }}
         disableSpacing
       >
-        {actions.map(({ label, onClick, variant }, index) => (
+        {actions.map(({ label, onClick, variant, disabled }, index) => (
           <Button
             key={label}
-            variant={variant ?? (index === 0 ? "contained" : "outlined")}
+            variant={variant ?? (index === primaryAction ? "contained" : "outlined")}
+            disabled={disabled}
+            autoFocus={alert && index === primaryAction}
             onClick={onClick}
           >
             {label}
           </Button>
         ))}
       </DialogActions>
+      {support && <SupportStrip {...support} />}
     </Dialog>
   );
 }

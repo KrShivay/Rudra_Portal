@@ -1,0 +1,26 @@
+<resources>
+    <string name="demo_name">एजेंट ऑनबोर्डिंग</string>
+    <string name="demo_wordmark">एजेंट पोर्टल</string>
+    <string name="demo_hero_title">पेमेंट एजेंट बनें</string>
+    <string name="demo_hero_body">अपनी जानकारी सत्यापित करें और अपनी दुकान पर पेमेंट सेवाएं शुरू करने के लिए आवेदन करें।</string>
+    <string name="demo_new_agent">एजेंट बनने के लिए आवेदन करें</string>
+    <string name="demo_dev_settings">डेवलपर सेटिंग्स</string>
+    <string name="demo_rekyc">री-केवाईसी शुरू करें</string>
+    <string name="demo_status_pending">आवेदन समीक्षाधीन है</string>
+    <string name="demo_status_completed">आवेदन स्वीकृत हुआ</string>
+    <string name="demo_status_rejected">आवेदन पर ध्यान देने की आवश्यकता है</string>
+    <string name="demo_status_cancelled">ऑनबोर्डिंग रोकी गई</string>
+    <string name="demo_location_denied">आवेदन करने के लिए लोकेशन अनुमति आवश्यक है</string>
+    <string name="demo_status_failed">ऑनबोर्डिंग पूरी नहीं हो सकी</string>
+    <string name="demo_pending">Pending (%1$s)</string>
+    <string name="demo_completed">Completed</string>
+    <string name="demo_rejected">Rejected</string>
+    <string name="demo_cancelled">Cancelled</string>
+    <string name="demo_raw_location_denied">LocationDenied</string>
+    <string name="demo_failed">Failed (%1$s)</string>
+    <string name="demo_no_result">परिणाम की प्रतीक्षा है</string>
+    <string name="demo_backend_fake">फ़ेक बैकएंड (बिना नेटवर्क)</string>
+    <string name="demo_backend_local">लोकल डिप्लॉय (api.v2.localhost:8443)</string>
+    <string name="demo_rekyc_reference">री-केवाईसी समीक्षा संदर्भ</string>
+    <string name="demo_rekyc_mobile">पंजीकृत मोबाइल (री-केवाईसी)</string>
+</resources>

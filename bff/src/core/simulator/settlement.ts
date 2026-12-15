@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type postgres from "postgres";
+import type { z } from "zod";
+import { requestHash } from "../../platform/idempotency.js";
 import { ApplicationError } from "../../platform/errors.js";
 import type {
   CoreErrorCode,
@@ -8,6 +10,8 @@ import type {
   SettlementAddAccount,
   SettlementQuote,
   SettlementQuoteRequest,
+  settlementCheckAccountSchema,
+  settlementManualAccountSchema,
 } from "../contract/schemas.js";
 import { lookupIfsc } from "./bc.js";
 
@@ -36,9 +40,10 @@ const accountView = (row: Row): SettlementAccount => ({
   ifsc: row.ifsc,
   accountMasked: row.account_masked,
   holderName: row.holder_name,
-  status: row.deleted_at ? "deleted" : "active",
+  status: row.deleted_at ? "deleted" : row.status,
+  ...(row.remarks === null ? {} : { remarks: row.remarks }),
   addedAt: row.added_at.toISOString(),
-  payoutAllowedAt: row.payout_allowed_at.toISOString(),
+  payoutAllowedAt: row.payout_allowed_at?.toISOString() ?? null,
   deletedAt: row.deleted_at?.toISOString() ?? null,
 });
 
@@ -49,38 +54,129 @@ export async function listSettlementAccounts(sql: Sql, agentId: string) {
   return { items: rows.map(accountView) };
 }
 
+type AccountCheck = z.infer<typeof settlementCheckAccountSchema>;
+type ManualAccount = z.infer<typeof settlementManualAccountSchema>;
+
+const canonicalName = (name: string) => name.toUpperCase().replace(/[ ./]/g, "");
+const needsOtp = (holderName: string, verifiedName: string) =>
+  canonicalName(holderName) !== canonicalName(verifiedName);
+const payoutDate = (from: Date, waitHours: number) =>
+  new Date(from.getTime() + waitHours * 60 * 60_000);
+
+async function findVerification(
+  sql: Sql | Tx,
+  { agentId, accountNumber, ifsc, verificationRef }: AccountCheck,
+  lock = false,
+) {
+  const [row] = await sql`select v.verified_name, v.account_id, v.used_at
+    from settlement_verifications v join transactions t on t.id=v.ref
+    where v.ref=${verificationRef} and v.agent_id=${agentId}
+    and v.account_hash=${hashAccount(accountNumber)} and v.ifsc=${ifsc}
+    and (v.used_at is null or v.account_id is not null)
+    and t.state='success' and t.completed_at >= clock_timestamp() - interval '30 minutes'
+    ${lock ? sql`for update of t, v` : sql``}`;
+  if (!row)
+    return fail(422, "VERIFICATION_INVALID", "Account verification is invalid or has expired");
+  return row;
+}
+
+export async function checkSettlementAccount(sql: Sql, body: AccountCheck) {
+  const verification = await findVerification(sql, body);
+  return {
+    verifiedName: verification.verified_name,
+    otpFlag: needsOtp(body.holderName, verification.verified_name) ? 1 : 0,
+  };
+}
+
+async function checkAccountSlots(tx: Tx, agentId: string, accountHash: string, ifsc: string) {
+  const open = await tx`select account_hash,ifsc from settlement_accounts
+    where agent_id=${agentId} and deleted_at is null and status in ('active','pending')`;
+  if (open.some((account) => account.account_hash === accountHash && account.ifsc === ifsc))
+    return fail(409, "ACCOUNT_EXISTS", "Settlement account already exists");
+  if (open.length >= 3) return fail(409, "ACCOUNT_LIMIT", "Three settlement accounts allowed");
+}
+
 export async function addSettlementAccount(
   sql: Sql,
-  { agentId, accountNumber, ifsc, verificationRef }: SettlementAddAccount,
+  body: SettlementAddAccount,
+  waitHours: number,
 ) {
+  const { agentId, accountNumber, ifsc, verificationRef } = body;
   const accountHash = hashAccount(accountNumber);
   return sql.begin(async (tx) => {
     await lockAgent(tx, agentId);
-    const [verification] = await tx`select v.verified_name from settlement_verifications v
-      join transactions t on t.id=v.ref where v.ref=${verificationRef} and v.agent_id=${agentId}
-      and v.account_hash=${accountHash} and v.ifsc=${ifsc} and v.used_at is null
-      and t.state='success' and t.completed_at >= clock_timestamp() - interval '30 minutes'
-      for update of t`;
-    if (!verification)
-      return fail(422, "VERIFICATION_INVALID", "Account verification is invalid or has expired");
-    const active = await tx`select account_hash,ifsc from settlement_accounts
-      where agent_id=${agentId} and deleted_at is null`;
-    if (active.some((account) => account.account_hash === accountHash && account.ifsc === ifsc))
-      return fail(409, "ACCOUNT_EXISTS", "Settlement account already exists");
-    if (active.length >= 3)
-      return fail(409, "ACCOUNT_LIMIT", "Three active settlement accounts allowed");
+    const verification = await findVerification(tx, body, true);
+    if (needsOtp(body.holderName, verification.verified_name) && !body.otpVerified)
+      return fail(422, "VERIFICATION_INVALID", "Name mismatch requires OTP verification");
+    if (verification.account_id) {
+      const [existing] =
+        await tx`select * from settlement_accounts where id=${verification.account_id}`;
+      if (existing && !existing.deleted_at) return accountView(existing);
+      return fail(422, "VERIFICATION_INVALID", "Account verification was already used");
+    }
+    await checkAccountSlots(tx, agentId, accountHash, ifsc);
 
     const addedAt = new Date();
-    const payoutAllowedAt = new Date(addedAt.getTime() + 24 * 60 * 60_000);
-    const bankName = lookupIfsc(ifsc).bank;
+    const id = randomUUID();
     const [row] = await tx`insert into settlement_accounts
       (id,agent_id,account_hash,account_masked,bank_name,ifsc,holder_name,added_at,payout_allowed_at)
-      values (${randomUUID()},${agentId},${accountHash},${"XXXXXX" + accountNumber.slice(-4)},
-        ${bankName},${ifsc},${verification.verified_name},${addedAt},${payoutAllowedAt})
+      values (${id},${agentId},${accountHash},${"XXXXXX" + accountNumber.slice(-4)},
+        ${lookupIfsc(ifsc).bank},${ifsc},${verification.verified_name},${addedAt},${payoutDate(addedAt, waitHours)})
       returning *`;
     if (!row) throw new Error("Settlement account insert failed");
-    await tx`update settlement_verifications set used_at=${addedAt} where ref=${verificationRef}`;
+    await tx`update settlement_verifications set used_at=${addedAt}, account_id=${id} where ref=${verificationRef}`;
     return accountView(row);
+  });
+}
+
+export async function addManualSettlementAccount(sql: Sql, body: ManualAccount) {
+  const { agentId, accountNumber, ifsc, holderName, bankName, slipId } = body;
+  const accountHash = hashAccount(accountNumber);
+  const hash = requestHash(body);
+  return sql.begin(async (tx) => {
+    await lockAgent(tx, agentId);
+    const [existing] = await tx`select * from settlement_accounts where slip_id=${slipId}`;
+    if (existing) {
+      if (existing.agent_id !== agentId || existing.manual_request_hash !== hash)
+        return fail(409, "IDEMPOTENCY_CONFLICT", "Slip already used for another account");
+      return accountView(existing);
+    }
+    if (lookupIfsc(ifsc).bank.toUpperCase() !== bankName.toUpperCase())
+      return fail(422, "BANK_IFSC_MISMATCH", "IFSC does not belong to the selected bank");
+    await checkAccountSlots(tx, agentId, accountHash, ifsc);
+    const [row] = await tx`insert into settlement_accounts
+      (id,agent_id,account_hash,account_masked,bank_name,ifsc,holder_name,added_at,status,slip_id,manual_request_hash)
+      values (${randomUUID()},${agentId},${accountHash},${"XXXXXX" + accountNumber.slice(-4)},
+        ${bankName},${ifsc},${holderName},clock_timestamp(),'pending',${slipId},${hash})
+      on conflict (slip_id) do nothing returning *`;
+    if (!row) return fail(409, "IDEMPOTENCY_CONFLICT", "Slip already used for another account");
+    return accountView(row);
+  });
+}
+
+export async function decideSettlementAccount(
+  sql: Sql,
+  id: string,
+  {
+    agentId,
+    decision,
+    remarks,
+  }: { agentId: string; decision: "approve" | "deny"; remarks?: string },
+  waitHours: number,
+) {
+  return sql.begin(async (tx) => {
+    await lockAgent(tx, agentId);
+    const [row] =
+      await tx`select * from settlement_accounts where agent_id=${agentId} and id=${id}`;
+    if (!row) return fail(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
+    if (row.deleted_at || row.status !== "pending")
+      return fail(409, "ALREADY_DECIDED", "Settlement account is no longer pending");
+    const approved = decision === "approve";
+    const [updated] = await tx`update settlement_accounts
+      set status=${approved ? "active" : "denied"}, remarks=${remarks ?? null},
+      payout_allowed_at=${approved ? payoutDate(new Date(), waitHours) : null}
+      where id=${id} returning *`;
+    return accountView(updated!);
   });
 }
 
@@ -95,10 +191,10 @@ export async function deleteSettlementAccount(sql: Sql, agentId: string, id: str
 }
 
 async function requirePayoutAccount(tx: Tx, agentId: string, id: string) {
-  const [row] = await tx`select deleted_at,payout_allowed_at <= clock_timestamp() as ready
+  const [row] = await tx`select deleted_at,status,payout_allowed_at <= clock_timestamp() as ready
     from settlement_accounts where agent_id=${agentId} and id=${id}`;
   if (!row) return fail(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
-  if (row.deleted_at || !row.ready)
+  if (row.deleted_at || row.status !== "active" || !row.ready)
     fail(409, "ACCOUNT_NOT_READY", "Settlement account cannot receive payouts");
 }
 
@@ -214,7 +310,7 @@ export async function backdateSettlementAccounts(sql: Sql, agentIds: string[]) {
   await sql.begin(async (tx) => {
     await lockAgents(tx, agentIds);
     await tx`update settlement_accounts set payout_allowed_at=least(payout_allowed_at,clock_timestamp() - interval '1 second')
-      where agent_id=any(${tx.array(agentIds)}::uuid[]) and deleted_at is null`;
+      where agent_id=any(${tx.array(agentIds)}::uuid[]) and deleted_at is null and status='active'`;
   });
 }
 

@@ -1,0 +1,4 @@
+ALTER TABLE "onboarding_request_context" ADD COLUMN "status" text DEFAULT 'active' NOT NULL;--> statement-breakpoint
+ALTER TABLE "onboarding_request_context" ADD COLUMN "status_changed_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "onboarding_request_context_active_created_idx" ON "onboarding_request_context" USING btree ("created_at") WHERE "onboarding_request_context"."status" = 'active';--> statement-breakpoint
+ALTER TABLE "onboarding_request_context" ADD CONSTRAINT "onboarding_request_context_status_check" CHECK ("onboarding_request_context"."status" in ('active','retention_expired'));

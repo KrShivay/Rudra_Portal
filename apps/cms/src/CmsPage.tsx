@@ -62,9 +62,11 @@ function CmsPage() {
               onChange={(value) => setParams(value === "collect" ? {} : { tab: value })}
               tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
             />
-            <Button component={Link} to="/reports?service=cms">
-              All reports
-            </Button>
+            {tab !== "collect" && (
+              <Button component={Link} to="/reports?service=cms">
+                All reports
+              </Button>
+            )}
           </Stack>
         }
       />

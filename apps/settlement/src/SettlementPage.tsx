@@ -6,7 +6,6 @@ import { InvoiceDialog, ServicePageLayout, TodayHistory } from "@rd/history";
 import { useSession } from "@rd/platform";
 import {
   Alert,
-  Button,
   EmptyState,
   SegmentedTabs,
   ServiceIcon,
@@ -132,9 +131,12 @@ function Settlement() {
           />
         ) : !currentData ? (
           isError ? (
-            <EmptyState title="Settlement accounts unavailable">
-              <Button onClick={refresh}>Retry</Button>
-            </EmptyState>
+            <EmptyState
+              title="Settlement accounts unavailable"
+              description="Try again in a moment."
+              actionLabel="Retry"
+              onAction={refresh}
+            />
           ) : (
             <Typography role="status">Loading settlement accounts…</Typography>
           )
@@ -154,9 +156,10 @@ function Settlement() {
           />
         ) : (
           <Payout
-            accounts={currentData.items.filter(({ status }) => status === "active")}
+            savedAccounts={currentData.items}
             limits={currentData.limits}
             rules={rules(currentData.limits)}
+            onAdded={accountAdded}
             onAccounts={() => selectTab("accounts")}
             onPayoutChanged={refresh}
             onBusyChange={setBusy}

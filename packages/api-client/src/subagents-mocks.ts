@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   CreateSubAgentApiArg,
   GetSubAgentApiResponse,
@@ -131,7 +132,10 @@ export function subAgentHandlers(
       });
       agents.unshift(created);
       stored.set(key, created.id);
-      return HttpResponse.json(created, { status: 201 });
+      return HttpResponse.json(
+        { ...created, message: mockOutcomeMessage("subagent", "created") },
+        { status: 201 },
+      );
     }),
     http.get(url("/subagents/:id"), ({ params }) => {
       const denied = gate();
@@ -148,7 +152,10 @@ export function subAgentHandlers(
       const found = find(params.id);
       if (!found) return problem(404, "SUBAGENT_NOT_FOUND");
       if (found.status === "pending") return problem(409, "SUBAGENT_STATUS_LOCKED");
-      return HttpResponse.json(apply(found, { status: body.status }));
+      return HttpResponse.json({
+        ...apply(found, { status: body.status }),
+        message: mockOutcomeMessage("subagent", "updated"),
+      });
     }),
     http.put(url("/subagents/:id/services"), async ({ params, request }) => {
       const denied = gate();
@@ -162,15 +169,16 @@ export function subAgentHandlers(
         return problem(422, "SUBAGENT_SERVICE_NOT_ALLOWED");
       if (body.limit !== undefined && body.limit > managerLimit)
         return problem(422, "SUBAGENT_LIMIT_TOO_HIGH");
-      return HttpResponse.json(
-        apply(found, {
+      return HttpResponse.json({
+        ...apply(found, {
           limit: body.limit ?? found.limit,
           services: found.services.map((item) => {
             const change = body.services.find(({ code }) => code === item.code);
             return change ? { ...item, enabled: change.enabled } : item;
           }),
         }),
-      );
+        message: mockOutcomeMessage("subagent", "updated"),
+      });
     }),
   ];
 }

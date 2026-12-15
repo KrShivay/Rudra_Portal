@@ -6,12 +6,15 @@ import type { Biller, Category } from "./bbps";
 
 function CatalogueRetry({ title, retry }: { title: string; retry: () => void }) {
   return (
-    <Stack alignItems="center">
-      <EmptyState title={title} />
-      <Button size="small" variant="outlined" onClick={retry} sx={{ mt: -2 }}>
-        Retry
-      </Button>
-    </Stack>
+    <EmptyState
+      title={title}
+      description="Could not load this list. Try again."
+      action={
+        <Button size="small" variant="outlined" onClick={retry}>
+          Retry
+        </Button>
+      }
+    />
   );
 }
 
@@ -26,7 +29,18 @@ export function Categories({
   if (query.isError)
     return <CatalogueRetry title="No categories to display" retry={() => void query.refetch()} />;
   if (!query.data) return <Typography role="status">Loading bill categories…</Typography>;
-  if (!query.data.items.length) return <EmptyState title="No bill categories available" />;
+  if (!query.data.items.length)
+    return (
+      <EmptyState
+        title="No bill categories available"
+        description="Refresh to check again."
+        action={
+          <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
+            Refresh
+          </Button>
+        }
+      />
+    );
   return (
     <Box
       sx={{

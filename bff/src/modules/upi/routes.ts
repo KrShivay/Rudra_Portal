@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -11,6 +10,10 @@ import {
 } from "../../core/contract/client.js";
 import {
   createUpiCollectionSchema,
+  createDynamicQrSchema,
+  dynamicQrSchema,
+  dynamicQrPageSchema,
+  dynamicQrLimitsSchema,
   upiCollectionPageSchema,
   upiCollectionParamsSchema,
   upiCollectionQuerySchema,
@@ -20,12 +23,14 @@ import {
   upiQuoteSchema,
 } from "../../core/contract/upi.js";
 import type { Config } from "../../platform/config.js";
-import type { Database } from "../../platform/db.js";
 import { auditLog } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import type { Database } from "../../platform/db.js";
+import { ApplicationError, moneyProblemSchema, problemSchema } from "../../platform/errors.js";
+import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
+import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
+import type { Session } from "../../platform/session.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
 const errors = {
   401: problemSchema,
@@ -49,6 +54,24 @@ const coreMessages = new Map([
   ["QUOTE_INVALID", "The fee changed. Check the amount and try again"],
   ["IDEMPOTENCY_CONFLICT", "Idempotency conflict"],
 ]);
+const upiCollectionResponseSchema = upiCollectionSchema.extend({
+  message: z.string().optional(),
+});
+const tpinField = z
+  .string()
+  .regex(/^\d{6}$/, "FIELD_ENTER_TPIN")
+  .optional()
+  .describe("Required at submit and on idempotent replay. Missing values return TPIN_REQUIRED.");
+const createCollectionBody = createUpiCollectionSchema
+  .omit({ clientRef: true })
+  .extend({ tpin: tpinField });
+const createDynamicQrBody = createDynamicQrSchema
+  .omit({ clientRef: true })
+  .extend({ tpin: tpinField });
+const dynamicQrResponseSchema = dynamicQrSchema.extend({ message: z.string().optional() });
+const idempotencyHeaders = z
+  .object({ "idempotency-key": z.uuid(), traceparent: z.string().optional() })
+  .passthrough();
 const createOperation = "upi.collection.created";
 const cancelOperation = "upi.collection.cancelled";
 const rate = `local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n`;
@@ -59,6 +82,13 @@ async function coreUpiCall<T>(load: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
+      if (error.code === "AMOUNT_OUT_OF_RANGE" || error.code === "UPI_MOBILE_INVALID")
+        throw new ApplicationError(error.status, error.code, message ?? error.code, {
+          fieldErrors:
+            error.code === "AMOUNT_OUT_OF_RANGE"
+              ? { amount: "FIELD_PG_AMOUNT_RANGE" }
+              : { customerMobile: "FIELD_CUSTOMER_MOBILE" },
+        });
       if (message) throw new ApplicationError(error.status, error.code, message);
       throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
     }
@@ -83,30 +113,47 @@ export async function registerUpiRoutes(
       | "listUpiCollections"
       | "getUpiCollection"
       | "cancelUpiCollection"
+      | "getDynamicQrLimits"
+      | "createDynamicQr"
+      | "getDynamicQr"
+      | "listDynamicQr"
     >;
     database: Database;
     redis: Redis;
     config: Config;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    events?: { scheduleStandaloneCheck?(id: string, attempt: number): Promise<void> };
   },
 ) {
   const { core, redis, config } = deps;
-  const idem = createIdempotencyStore(deps.database, redis, config.IDEMPOTENCY_LOCK_MS);
+  const submitMoney = createMoneySubmitter(deps.database, redis, config, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const access = new WeakMap<FastifyRequest, string>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
+  const access = new WeakMap<FastifyRequest, Session>();
   const context = (r: FastifyRequest) => ({
     requestId: r.id,
     ...(typeof r.headers.traceparent === "string" ? { traceparent: r.headers.traceparent } : {}),
   });
   api.addHook("preValidation", async (request, reply) => {
     const write = request.method === "POST";
-    const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session, profile } = await currentFor(request, true);
     if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "upi"))
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
-    // Money comes in, so no TPIN is needed (as for wallet top-up); the other setup steps are.
-    const required = profile.required.filter((item) => item !== "tpin_setup");
+    const operation = request.routeOptions.schema?.operationId;
+    const money = operation === "createUpiCollection" || operation === "createDynamicQr";
+    const required = money
+      ? profile.required
+      : profile.required.filter((item) => item !== "tpin_setup");
     if (write && required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", { required });
+    if (money && profile.moneyBlockedUntil && profile.moneyBlockedUntil.getTime() > Date.now()) {
+      reply.header(
+        "Retry-After",
+        String(Math.ceil((profile.moneyBlockedUntil.getTime() - Date.now()) / 1000)),
+      );
+      throw new ApplicationError(403, "MONEY_COOLDOWN", "Money transactions temporarily blocked");
+    }
     const bucket = write ? "write" : "read";
     const key = `rl:upi:${bucket}:${session.agentId}`;
     const count = Number(await redis.eval(rate, 1, key, 60));
@@ -114,7 +161,7 @@ export async function registerUpiRoutes(
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
       throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
     }
-    access.set(request, session.agentId);
+    access.set(request, session);
   });
 
   api.get(
@@ -122,7 +169,7 @@ export async function registerUpiRoutes(
     {
       schema: { operationId: "getUpiLimits", response: { 200: upiLimitsSchema, ...errors } },
     },
-    (r) => coreUpiCall(() => core.getUpiLimits(access.get(r)!, context(r))),
+    (r) => coreUpiCall(() => core.getUpiLimits(access.get(r)!.agentId, context(r))),
   );
 
   api.post(
@@ -135,7 +182,7 @@ export async function registerUpiRoutes(
         response: { 200: upiQuoteSchema, ...errors },
       },
     },
-    (r) => coreUpiCall(() => core.quoteUpi(access.get(r)!, r.body, context(r))),
+    (r) => coreUpiCall(() => core.quoteUpi(access.get(r)!.agentId, r.body, context(r))),
   );
 
   api.get(
@@ -147,7 +194,7 @@ export async function registerUpiRoutes(
         response: { 200: upiCollectionPageSchema, ...errors },
       },
     },
-    (r) => coreUpiCall(() => core.listUpiCollections(access.get(r)!, r.query, context(r))),
+    (r) => coreUpiCall(() => core.listUpiCollections(access.get(r)!.agentId, r.query, context(r))),
   );
 
   api.get(
@@ -156,10 +203,23 @@ export async function registerUpiRoutes(
       schema: {
         operationId: "getUpiCollection",
         params: upiCollectionParamsSchema,
-        response: { 200: upiCollectionSchema, ...errors },
+        response: { 200: upiCollectionResponseSchema, ...errors },
       },
     },
-    (r) => coreUpiCall(() => core.getUpiCollection(access.get(r)!, r.params.id, context(r))),
+    async (r) => {
+      const collection = await coreUpiCall(() =>
+        core.getUpiCollection(access.get(r)!.agentId, r.params.id, context(r)),
+      );
+      return {
+        ...collection,
+        message: outcomeMessage(
+          "upi",
+          collection.status,
+          r.headers["accept-language"],
+          collection.reason?.code,
+        ),
+      };
+    },
   );
 
   api.post(
@@ -169,11 +229,11 @@ export async function registerUpiRoutes(
       schema: {
         operationId: "cancelUpiCollection",
         params: upiCollectionParamsSchema,
-        response: { 200: upiCollectionSchema, ...errors },
+        response: { 200: upiCollectionResponseSchema, ...errors },
       },
     },
     async (r) => {
-      const agentId = access.get(r)!;
+      const agentId = access.get(r)!.agentId;
       const collection = await coreUpiCall(() =>
         core.cancelUpiCollection(agentId, r.params.id, context(r)),
       );
@@ -184,9 +244,71 @@ export async function registerUpiRoutes(
         requestId: r.id,
         target: collection.id,
       });
-      return collection;
+      return {
+        ...collection,
+        message: outcomeMessage(
+          "upi",
+          collection.status,
+          r.headers["accept-language"],
+          collection.reason?.code,
+        ),
+      };
     },
   );
+
+  function present<
+    T extends {
+      status: z.infer<typeof upiCollectionSchema>["status"];
+      reason: { code: string } | null;
+    },
+  >(collection: T, request: FastifyRequest) {
+    return {
+      ...collection,
+      message: outcomeMessage(
+        "upi",
+        collection.status,
+        request.headers["accept-language"],
+        collection.reason?.code,
+      ),
+    };
+  }
+
+  async function submit<T extends z.infer<typeof dynamicQrSchema>>(
+    r: FastifyRequest,
+    reply: FastifyReply,
+    key: string,
+    tpin: string | undefined,
+    input: { amount: number; payable: number },
+    operation: string,
+    schema: z.ZodType<T>,
+    create: (agentId: string, clientRef: string) => Promise<{ collection: T; replayed: boolean }>,
+  ) {
+    const session = access.get(r)!;
+    const agentId = session.agentId;
+    await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, key);
+    return submitMoney({
+      agentId,
+      key,
+      operation,
+      input,
+      reply,
+      schema,
+      audit: (clientRef) => ({
+        actorId: agentId,
+        action: operation,
+        ip: r.ip,
+        requestId: r.id,
+        meta: { clientRef, amount: input.amount, payable: input.payable },
+      }),
+      present: (collection) => present(collection, r),
+      conflictMessage: "Idempotency conflict",
+      reconcile: { service: "upi", scheduleCheck: deps.events?.scheduleStandaloneCheck },
+      submit: async (clientRef) => {
+        const result = await coreUpiCall(() => callMoneySubmit(() => create(agentId, clientRef)));
+        return { resource: result.collection, replayed: result.replayed };
+      },
+    });
+  }
 
   api.post(
     "/collections",
@@ -194,81 +316,96 @@ export async function registerUpiRoutes(
       bodyLimit: 4 * 1024,
       schema: {
         operationId: "createUpiCollection",
-        headers: z
-          .object({ "idempotency-key": z.uuid(), traceparent: z.string().optional() })
-          .passthrough(),
-        body: createUpiCollectionSchema.omit({ clientRef: true }),
-        response: { 200: upiCollectionSchema, 201: upiCollectionSchema, ...errors },
+        headers: idempotencyHeaders,
+        body: createCollectionBody,
+        response: {
+          200: upiCollectionResponseSchema,
+          201: upiCollectionResponseSchema,
+          ...errors,
+          500: moneyProblemSchema,
+        },
       },
     },
-    async (r, reply) => {
-      const agentId = access.get(r)!;
-      const key = r.headers["idempotency-key"];
-      const input = r.body;
-      const hash = requestHash(input);
-      const token = await idem.acquire(agentId, key);
-      if (!token) {
-        reply.header("Retry-After", "1");
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
-      }
-      try {
-        let clientRef: string;
-        let replayed = false;
-        const existing = await idem.find(agentId, key);
-        if (existing) {
-          if (
-            existing.operation !== createOperation ||
-            existing.requestHash !== hash ||
-            !existing.resourceId
-          )
-            throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
-          clientRef = existing.resourceId;
-          replayed = true;
-        } else {
-          clientRef = randomUUID();
-          const at = new Date();
-          await deps.database.db.transaction(async (tx) => {
-            await idem.insert(tx, {
-              agentId,
-              key,
-              operation: createOperation,
-              requestHash: hash,
-              resourceId: clientRef,
-              responseStatus: 201,
-              createdAt: at,
-              expiresAt: new Date(at.getTime() + config.IDEMPOTENCY_TTL_SECONDS * 1000),
-            });
-            // No customer mobile number in the audit trail.
-            await tx.insert(auditLog).values({
-              actorId: agentId,
-              action: createOperation,
-              ip: r.ip,
-              requestId: r.id,
-              meta: { clientRef, amount: input.amount, payable: input.payable },
-            });
-          });
-        }
-        try {
-          const result = await coreUpiCall(() =>
-            core.createUpiCollection(agentId, { ...input, clientRef }, context(r)),
-          );
-          return await reply.code(replayed || result.replayed ? 200 : 201).send(result.collection);
-        } catch (error) {
-          // A Core rejection means nothing was created: free the key. A 503 keeps it, so a retry
-          // re-sends the same clientRef and Core replays instead of creating a second QR.
-          if (!replayed && error instanceof ApplicationError && error.status !== 503)
-            await idem.delete(agentId, key);
-          if (error instanceof ApplicationError && error.status === 503)
-            return await reply
-              .header("Retry-After", "1")
-              .code(503)
-              .type("application/problem+json")
-              .send(mapError(error, r.id));
-          throw error;
-        }
-      } finally {
-        await idem.release(agentId, key, token);
-      }
+    (r, reply) => {
+      const { tpin, ...input } = r.body;
+      return submit(
+        r,
+        reply,
+        normalizeIdempotencyKey(r.headers["idempotency-key"]),
+        tpin,
+        input,
+        createOperation,
+        upiCollectionResponseSchema,
+        (agentId, clientRef) =>
+          core.createUpiCollection(agentId, { ...input, clientRef }, context(r)),
+      );
+    },
+  );
+
+  api.get(
+    "/dynamic-qr/limits",
+    {
+      schema: {
+        operationId: "getDynamicQrLimits",
+        response: { 200: dynamicQrLimitsSchema, ...errors },
+      },
+    },
+    (r) => coreUpiCall(() => core.getDynamicQrLimits(access.get(r)!.agentId, context(r))),
+  );
+  api.get(
+    "/dynamic-qr",
+    {
+      schema: {
+        operationId: "listDynamicQr",
+        querystring: upiCollectionQuerySchema,
+        response: { 200: dynamicQrPageSchema, ...errors },
+      },
+    },
+    (r) => coreUpiCall(() => core.listDynamicQr(access.get(r)!.agentId, r.query, context(r))),
+  );
+  api.get(
+    "/dynamic-qr/:id",
+    {
+      schema: {
+        operationId: "getDynamicQr",
+        params: upiCollectionParamsSchema,
+        response: { 200: dynamicQrResponseSchema, ...errors },
+      },
+    },
+    async (r) =>
+      present(
+        await coreUpiCall(() => core.getDynamicQr(access.get(r)!.agentId, r.params.id, context(r))),
+        r,
+      ),
+  );
+  api.post(
+    "/dynamic-qr",
+    {
+      bodyLimit: 4 * 1024,
+      schema: {
+        operationId: "createDynamicQr",
+        headers: idempotencyHeaders,
+        body: createDynamicQrBody,
+        response: {
+          200: dynamicQrResponseSchema,
+          201: dynamicQrResponseSchema,
+          ...errors,
+          500: moneyProblemSchema,
+        },
+      },
+    },
+    (r, reply) => {
+      const { tpin, ...input } = r.body;
+      return submit(
+        r,
+        reply,
+        normalizeIdempotencyKey(r.headers["idempotency-key"]),
+        tpin,
+        input,
+        "upi.dynamic_qr.created",
+        dynamicQrResponseSchema,
+        (agentId, clientRef) => core.createDynamicQr(agentId, { ...input, clientRef }, context(r)),
+      );
     },
   );
 }

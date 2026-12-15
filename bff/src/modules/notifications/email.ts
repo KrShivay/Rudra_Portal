@@ -33,7 +33,9 @@ export function createEmailQueue(connection: Redis, config: Config, keyring: Key
     available: () =>
       config.TEST_AUTH_ENABLED ||
       config.EMAIL_TRANSPORT === "smtp" ||
-      config.NODE_ENV !== "production",
+      (config.EMAIL_TRANSPORT === "fake" &&
+        config.DEPLOY_ENV !== "production" &&
+        config.NODE_ENV !== "production"),
     async send(email: string, code: string, challengeId: string, mobile: string) {
       const envelope = keyring.encrypt(JSON.stringify({ email, code, challengeId, mobile }));
       await queue.add("send", { purpose: "otp", envelope });

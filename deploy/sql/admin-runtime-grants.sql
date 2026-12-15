@@ -7,6 +7,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON admin.downloads TO admin_app;
 GRANT SELECT, INSERT ON public.audit_log TO admin_app;
 -- Row locks on agents and credentials serialize changes with portal sign-in and factor updates.
 GRANT SELECT, INSERT, UPDATE ON public.agents TO admin_app;
+GRANT USAGE ON SEQUENCE public.agent_code_seq TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_credentials TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_identity_proofs TO admin_app;
 -- Staff replaces the entire set for an agent.
@@ -28,3 +29,11 @@ GRANT SELECT (agent_id, business_name, pin_code, post_office, district, state) O
 -- Service catalogue read and service incident status management.
 GRANT SELECT ON public.service_catalogue TO admin_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_incidents TO admin_app;
+-- Version history is retained. Version numbers are allocated in the write transaction.
+GRANT SELECT, INSERT, UPDATE ON public.onboarding_configs TO admin_app;
+-- Agent app device: read the bound device and revoke it with its refresh tokens (P10). Rows are never deleted.
+GRANT SELECT (id, agent_id, model, app_version, biometric_public_key, status, bound_at, last_seen_at)
+  ON public.app_devices TO admin_app;
+GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_devices TO admin_app;
+GRANT SELECT (device_id, status) ON public.app_refresh_tokens TO admin_app;
+GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_refresh_tokens TO admin_app;

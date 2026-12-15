@@ -31,6 +31,7 @@ const coreMessages = new Map([
   ["VERIFICATION_INVALID", "Account verification is invalid or has expired"],
   ["AMOUNT_OUT_OF_RANGE", "Transfer amount is outside the mode limits"],
   ["QUOTE_INVALID", "Get a new settlement quote before paying"],
+  ["IDEMPOTENCY_CONFLICT", "Idempotency conflict"],
   ["NOT_FOUND", "Not found"],
   ["VALIDATION_ERROR", "Unprocessable Content"],
 ]);
@@ -40,7 +41,11 @@ export async function settlementCoreCall<T>(load: () => Promise<T>): Promise<T> 
     return await load();
   } catch (error) {
     if (error instanceof CoreProblemError && error.code === "ACCOUNT_NOT_READY")
-      throw new SettlementAccountNotReady();
+      throw new SettlementAccountNotReady(error.availableAt);
+    if (error instanceof CoreProblemError && error.code === "BANK_IFSC_MISMATCH")
+      throw new ApplicationError(422, error.code, "IFSC does not belong to the selected bank", {
+        fieldErrors: { ifsc: "FIELD_SETTLEMENT_BANK_IFSC" },
+      });
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
       if (message) throw new ApplicationError(error.status, error.code, message);
@@ -66,8 +71,14 @@ export async function readySettlementAccount(
   const account = items.find(({ id }) => id === accountId);
   if (!account)
     throw new ApplicationError(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
-  if (account.status === "deleted" || Date.parse(account.payoutAllowedAt) > Date.now())
-    throw new SettlementAccountNotReady(account.payoutAllowedAt);
+  if (
+    account.status !== "active" ||
+    !account.payoutAllowedAt ||
+    Date.parse(account.payoutAllowedAt) > Date.now()
+  )
+    throw new SettlementAccountNotReady(
+      account.status === "active" ? (account.payoutAllowedAt ?? undefined) : undefined,
+    );
   return account;
 }
 

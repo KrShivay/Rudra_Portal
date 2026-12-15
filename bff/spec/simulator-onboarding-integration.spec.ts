@@ -275,13 +275,46 @@ describe.skipIf(!docker)("onboarding simulator", () => {
       [3, "X", "cancelled"],
     ] as const) {
       let draft = await create({ mobile: `999900000${index}`, pan: `ABCDE0123${ending}` });
-      draft = await change(draft, "wallet", { consent: true });
+      draft = await change(draft, "wallet", {
+        consent: true,
+        returnUrl: "https://portal.example.test/onboarding/return/wallet",
+      });
       expect(new URL(draft.wallet!.redirectUrl).origin).toBe("https://onboarding.example");
       await write(draft, "wallet", { consent: true }, 409);
       draft = await poll(draft, "wallet", draft.wallet!.attemptId);
       expect(draft.wallet!.status).toBe(status);
       expect(draft.aadhaar).toEqual(draft.wallet!.identity);
     }
+    // Hosted simulator page serves HTML and redirects to returnUrl on POST submission.
+    await app.inject({
+      method: "POST",
+      url: "/_sim/onboarding/hosted-mode",
+      payload: { kind: "wallet", openInBrowser: true, remaining: 1 },
+    });
+    let hostedDraft = await create({ mobile: "9999000009", pan: "ABCDE0123A" });
+    hostedDraft = await change(hostedDraft, "wallet", {
+      consent: true,
+      returnUrl: "https://portal.example.test/onboarding/return/wallet",
+    });
+    expect(hostedDraft.wallet!.openInBrowser).toBe(true);
+    const page = await app.inject(new URL(hostedDraft.wallet!.redirectUrl).pathname);
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain("Identity Wallet Verification");
+    const submitted = await app.inject({
+      method: "POST",
+      url: `${new URL(hostedDraft.wallet!.redirectUrl).pathname}?outcome=success`,
+    });
+    expect(submitted.statusCode).toBe(303);
+    const location = new URL(submitted.headers.location as string);
+    expect(location.origin + location.pathname).toBe(
+      "https://portal.example.test/onboarding/return/wallet",
+    );
+    expect(location.searchParams.get("attemptId")).toBe(hostedDraft.wallet!.attemptId);
+    expect(location.searchParams.get("outcome")).toBe("success");
+    const resolved = await app.inject(
+      `/v1/onboarding/applications/${hostedDraft.applicationId}/wallet/${hostedDraft.wallet!.attemptId}`,
+    );
+    expect(resolved.json().status).toBe("success");
     for (const [url, statusCode] of [
       ["/lookups/pincodes/560001", 200],
       ["/lookups/pincodes/777777", 404],

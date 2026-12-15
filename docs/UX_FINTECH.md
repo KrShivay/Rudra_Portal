@@ -1,6 +1,6 @@
 # Fintech UI refresh (UX2)
 
-Owner request (20 November 2026): make the portal look and feel like a modern fintech dashboard; inspiration given by the owner: the shadcn UI kit default dashboard (shadcnuikit.com/dashboard/default) and the "Liner" React admin dashboard template. This brief is our own description of that style for our product — we do not copy either template's code, assets or exact layout. It extends the approved [UX brief](UX_REVAMP.md); the standing product rules still apply (no prefilled inputs, `SearchSelect`, full numbers on reports, TPIN per money submit, toasts, stepper forms, result dialog).
+Owner request (20 November 2026): make the portal look and feel like a modern fintech dashboard; inspiration given by the owner: the shadcn UI kit default dashboard (shadcnuikit.com/dashboard/default) and the "Liner" React admin dashboard template. This brief is our own description of that style for our product — we do not copy either template's code, assets or exact layout. It extends the approved [UX brief](UX_REVAMP.md); the standing product rules in the project rules still apply (no prefilled inputs, `SearchSelect`, full numbers on reports, TPIN per money submit, toasts, stepper forms, result dialog).
 
 ## Constraints
 
@@ -36,7 +36,7 @@ The v2 token layer tracks the owner’s light and dark palettes. Existing fintec
 
 The shell loads the Latin WOFF2 subsets of Inter Variable and JetBrains Mono Variable. Inter uses `cv11`, `ss01` and tabular figures. Use `monoSx` for transaction IDs and UTRs.
 
-`@rd/ui` exports `StatusPill` for transaction outcomes (unknown shows Pending), `Amount` for formatted INR, `KpiTile` for surface or band KPIs, `TickMeter` for accessible striped meters, and `SummaryCard` for completed steps. `StatusBadge` also supports custom labels for operational states. `ReceiptCard` uses the shared amount and identifier styles.
+`@rd/ui` exports `StatusPill` for transaction outcomes (unknown shows Pending), `Amount` for formatted INR, `KpiTile` for surface or band KPIs, `TickMeter` for accessible continuous meters, `fieldWidth` for content-sized field max-widths, and `SummaryCard` for completed steps. `StatusBadge` also supports custom labels for operational states. `ReceiptCard` uses the shared amount and identifier styles.
 
 `TpinDialog` keeps the six-digit BFF and Core contract. It shows six masked boxes, attempts remaining when provided, an optional recovery link and a disabled Sending… button while submitting.
 

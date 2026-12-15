@@ -1,0 +1,1 @@
+ALTER TABLE "bbps_receipts" ADD COLUMN "payment_summary" jsonb;

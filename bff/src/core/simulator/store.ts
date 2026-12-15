@@ -2,24 +2,27 @@ import { resolveDueNetwork } from "./network.js";
 import { resolveDueCms } from "./cms.js";
 import { resolveDueLic } from "./insurance.js";
 import { resolveDuePg } from "./pg.js";
-import { randomUUID } from "node:crypto";
+import { pgCredit } from "./pg-transfer-money.js";
+import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { z } from "zod";
+import { requestHash as hashEdit } from "../../platform/idempotency.js";
 import { ApplicationError } from "../../platform/errors.js";
 import {
   listTransactionsQuerySchema,
   type CreateTransaction,
   type DecideTransaction,
   type StatementQuery,
+  type updateCreditRequestSchema,
 } from "../contract/schemas.js";
-import type { ScenarioRule } from "../contract/simulator-control.js";
+import type { Scenario, ScenarioRule } from "../contract/simulator-control.js";
 import type { SimulatorConfig } from "./config.js";
 import { decodeCursor, encodeCursor, requestHash, selectScenario } from "./helpers.js";
 
 import type { CreateDeviceBooking } from "../contract/devices.js";
 import { prepareDeviceBooking, recordDeviceBooking } from "./devices.js";
 import { prepareAeps, simulateAepsResult } from "./aeps.js";
-import { rejectedBbpsPayment } from "./bbps.js";
+import { acceptedBbpsQuote } from "./bbps.js";
 import { finalizeBcSuccess, prepareBc, recordBc } from "./bc.js";
 import { mismatchedRechargePlan } from "./recharge.js";
 import {
@@ -33,15 +36,15 @@ const fail = (status: number, code: string, message: string): never => {
   throw new ApplicationError(status, code, message);
 };
 type Row = postgres.Row;
-const paymentDirection = (service: string, amount: number) =>
-  service === "aeps" ? (amount === 0 ? 0 : 1) : -1;
+const paymentDirection = (service: string, amount: number, aepsKind?: string) =>
+  service === "aeps" && aepsKind !== "cash_deposit" ? (amount === 0 ? 0 : 1) : -1;
 const simulatorRef = () => `SIMREF${Date.now()}${Math.floor(Math.random() * 100000)}`;
 const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
 const listCursorSchema = z.tuple([listTransactionsQuerySchema.shape.updatedFrom, z.uuid()]);
 function view(r: Row) {
   const bbpsResult =
     r.service === "bbps" && r.partner_ref
-      ? { bbpsRef: r.partner_ref, approvalRef: `APP-${r.id}` }
+      ? { ...r.result, bbpsRef: r.partner_ref, approvalRef: `APP-${r.id}` }
       : undefined;
   return {
     id: r.id,
@@ -56,9 +59,15 @@ function view(r: Row) {
       r.service === "recharge" && r.partner_ref
         ? { operatorRef: r.partner_ref }
         : (bbpsResult ??
-          ((r.service === "aeps" || r.service === "settlement") && r.state === "pending"
+          (r.service === "bbps" ||
+          ((r.service === "aeps" || r.service === "settlement") && r.state === "pending")
             ? null
             : r.result)),
+    ...(r.aeps_kind === "withdrawal" &&
+      r.state === "failed" &&
+      r.reason_code === "PARTNER_DECLINED" && {
+        handoff: { service: "upi_cash_withdrawal", amount: Number(r.amount) },
+      }),
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
     completedAt: iso(r.completed_at),
@@ -84,7 +93,8 @@ export function createSimulatorStore(config: SimulatorConfig) {
     return row;
   }
   async function ledger(tx: postgres.TransactionSql, row: Row, balance: number, reverse = false) {
-    const direction = paymentDirection(row.service, Number(row.amount)) * (reverse ? -1 : 1);
+    const direction =
+      paymentDirection(row.service, Number(row.amount), row.aeps_kind) * (reverse ? -1 : 1);
     const walletDirection = direction > 0 ? "credit" : "debit";
     const partnerDirection = direction > 0 ? "debit" : "credit";
     const at = new Date();
@@ -99,7 +109,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
     hash: string,
   ) {
     await ensureWallet(tx, input.agentId);
-    const { accountRef, mode, utr = null } = input.details;
+    const { accountRef, mode, utr = null, wallet = "main" } = input.details;
     const id = randomUUID();
     const now = new Date();
     let reason = now.getTime() > Date.parse(input.deadline) ? "DEADLINE_EXCEEDED" : null;
@@ -112,11 +122,120 @@ export function createSimulatorStore(config: SimulatorConfig) {
     // The required scenario column distinguishes cash at approval without storing the details.
     const scenario = mode === "cash" ? "credit_cash" : "credit";
     const [row] =
-      await tx`insert into transactions (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,deadline,scenario,credit_account_ref,credit_utr,created_at,updated_at,completed_at) values (${id},${input.clientRef},${input.agentId},'credit',${input.amount},${hash},${reason ? "failed" : "pending"},${reason},${reason},${input.deadline},${scenario},${accountRef},${utr},${now},${now},${reason ? now : null}) returning *`;
+      await tx`insert into transactions (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,deadline,scenario,credit_account_ref,credit_utr,credit_deposit_date,credit_wallet,created_at,updated_at,completed_at) values (${id},${input.clientRef},${input.agentId},'credit',${input.amount},${hash},${reason ? "failed" : "pending"},${reason},${reason},${input.deadline},${scenario},${accountRef},${utr},${input.details.depositDate},${wallet},${now},${now},${reason ? now : null}) returning *`;
     if (!row) throw new Error("Insert failed");
     await tx`insert into changes (transaction_id,at) values (${id},${now})`;
     return { transaction: view(row), replayed: false, latencyMs: 0 };
   }
+  async function publishDmtBatch(tx: postgres.TransactionSql, id: string, now: Date) {
+    const rows = await tx`select t.*, d.amount as principal from transactions t
+      join dmt_transfers d on d.transaction_id=t.id
+      where dmt_parent_id=${id} order by dmt_chunk_index`;
+    const chunks = rows.map((row) => ({
+      id: row.id,
+      amount: Number(row.principal),
+      fee: Number(row.amount) - Number(row.principal),
+      reference: row.partner_ref ?? `DMT-${row.id}`,
+      state: row.state,
+      reasonCode: row.reason_code,
+      completedAt: iso(row.completed_at),
+    }));
+    const successful = rows.find((row) => row.state === "success");
+    const reversed = rows.find((row) => row.state === "reversed");
+    const state = rows.some((row) => row.state === "pending")
+      ? "pending"
+      : successful
+        ? "success"
+        : reversed
+          ? "reversed"
+          : "failed";
+    const bankRef = successful?.partner_ref ?? reversed?.partner_ref ?? null;
+    const reason =
+      state === "failed" ? rows[0]?.reason_code : state === "reversed" ? "PARTNER_REVERSED" : null;
+    const [row] = await tx`update transactions set state=${state}, reason_code=${reason},
+      reason_message=${reason}, partner_ref=${bankRef}, result=${tx.json({
+        chunks,
+        ...(bankRef && { bankRef, utr: (successful ?? reversed)?.result?.utr }),
+      })}, completed_at=${state === "pending" ? null : now},
+      reversed_at=${state === "reversed" ? now : null}, updated_at=${now}
+      where id=${id} returning *`;
+    await tx`insert into changes (transaction_id,at) values (${id},${now})`;
+    return row!;
+  }
+
+  async function createDmtBatch(
+    tx: postgres.TransactionSql,
+    input: Extract<CreateTransaction, { service: "bc" }>,
+    bc: Awaited<ReturnType<typeof prepareBc>>,
+    hash: string,
+    selected: ScenarioRule,
+    explicitScenario: boolean,
+    wallet: Row,
+    now: Date,
+  ) {
+    const id = randomUUID();
+    let balance = Number(wallet.balance);
+    let held = Number(wallet.held);
+    const blocked =
+      now.getTime() > Date.parse(input.deadline)
+        ? "DEADLINE_EXCEEDED"
+        : balance - held < input.amount
+          ? "INSUFFICIENT_BALANCE"
+          : bc.limitExceeded
+            ? "LIMIT_EXCEEDED"
+            : null;
+    const chunks = bc.chunks!;
+    const partial =
+      !explicitScenario &&
+      chunks.length > 1 &&
+      String(bc.beneficiary?.account_masked).endsWith("73");
+    const due = new Date(now.getTime() + selected.pendingMs);
+    await tx`insert into transactions
+      (id,client_ref,agent_id,service,amount,request_hash,state,deadline,scenario,created_at,updated_at)
+      values (${id},${input.clientRef},${input.agentId},'bc',${input.amount},${hash},'pending',
+        ${input.deadline},'dmt_batch',${now},${now})`;
+    for (const [index, chunk] of chunks.entries()) {
+      // Derive a UUID from the parent client reference and ordinal for partner idempotency.
+      const hex = createHash("sha256")
+        .update(`dmt:${input.agentId}:${input.clientRef}:${index}`)
+        .digest("hex");
+      const childId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+      const scenario: Scenario =
+        partial && index === 1
+          ? "pending_success"
+          : partial && index === 2
+            ? "failure"
+            : selected.scenario;
+      const reason = blocked ?? (scenario === "failure" ? "PARTNER_DECLINED" : null);
+      const pending =
+        !reason && ["pending_success", "pending_failure", "timeout"].includes(scenario);
+      const state = reason ? "failed" : pending ? "pending" : "success";
+      const total = chunk.amount + chunk.fee;
+      const [child] = await tx`insert into transactions
+        (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,
+         partner_ref,deadline,scenario,resolve_at,reverse_at,created_at,updated_at,completed_at,
+         dmt_parent_id,dmt_chunk_index)
+        values (${childId},${childId},${input.agentId},'bc',${total},${hash},${state},
+          ${reason},${reason},${`DMT-${childId}`},${input.deadline},${scenario},${pending ? due : null},
+          ${state === "success" && scenario === "reversal" ? due : null},${now},${now},${pending ? null : now},
+          ${id},${index}) returning *`;
+      await recordBc(tx, child!, { ...bc, transferAmount: chunk.amount, quoteRef: null }, childId);
+      if (pending) held += total;
+      if (state === "success") {
+        balance -= total;
+        await ledger(tx, child!, balance);
+      }
+    }
+    await tx`update dmt_quotes set used_by=${input.clientRef} where ref=${bc.quoteRef}`;
+    await tx`update wallets set balance=${balance}, held=${held}, updated_at=${now}
+      where agent_id=${input.agentId}`;
+    return {
+      transaction: view(await publishDmtBatch(tx, id, now)),
+      replayed: false,
+      latencyMs: selected.latencyMs,
+    };
+  }
+
   async function create(
     input:
       | CreateTransaction
@@ -166,9 +285,9 @@ export function createSimulatorStore(config: SimulatorConfig) {
         const device =
           input.service === "devices" ? prepareDeviceBooking(input.details) : undefined;
         const payoutAmount = settlement?.kind === "payout" ? settlement.transferAmount : null;
-        const bankName =
-          input.service === "aeps" ? await prepareAeps(tx, input.agentId, input.details.iin) : null;
-        const direction = paymentDirection(input.service, input.amount);
+        const aepsKind = input.service === "aeps" ? input.details.kind : null;
+        const bbps = input.service === "bbps" ? await acceptedBbpsQuote(tx, input) : undefined;
+        const direction = paymentDirection(input.service, input.amount, aepsKind ?? undefined);
         const [rule] =
           direction === 0
             ? []
@@ -185,16 +304,23 @@ export function createSimulatorStore(config: SimulatorConfig) {
             : [],
           input.agentId,
           input.service,
-          // Amount triggers follow the transfer amount, not the total with fee.
-          payoutAmount ?? bc?.verificationTrigger ?? (bc?.transferAmount || input.amount),
+          // Amount-triggered scenarios use the principal for quoted payments.
+          bbps?.billAmount ??
+            payoutAmount ??
+            bc?.verificationTrigger ??
+            (bc?.transferAmount || input.amount),
         );
         if (rule?.remaining != null) {
           if (rule.remaining === 1) await tx`delete from scenario_rules where id=${rule.id}`;
           else await tx`update scenario_rules set remaining=remaining-1 where id=${rule.id}`;
         }
         if (selected.scenario === "unavailable") return { unavailable: true as const };
+        const bankName =
+          input.service === "aeps" ? await prepareAeps(tx, input, config.SIM_AEPS_CONFIG) : null;
         const w = await ensureWallet(tx, input.agentId);
         const now = new Date();
+        if (input.service === "bc" && bc?.chunks && bc.chunks.length > 1)
+          return createDmtBatch(tx, input, bc, hash, selected, Boolean(rule), w, now);
         const expired = now.getTime() > Date.parse(input.deadline);
         const insufficient = direction < 0 && Number(w.balance) - Number(w.held) < input.amount;
         const payoutLimitExceeded =
@@ -208,7 +334,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
           (settlement?.kind === "verify" && settlement.declined) ||
           selected.scenario === "failure" ||
           (input.service === "recharge" && mismatchedRechargePlan(input.details, input.amount)) ||
-          (input.service === "bbps" && (await rejectedBbpsPayment(tx, input)));
+          (input.service === "bbps" && !bbps);
         const pending =
           !failed && ["pending_success", "pending_failure", "timeout"].includes(selected.scenario);
         const state = failed ? "failed" : pending ? "pending" : "success";
@@ -229,13 +355,14 @@ export function createSimulatorStore(config: SimulatorConfig) {
             : null;
         const settlementOutcome =
           settlement && !failed ? settlementResult(settlement, simulatorRef(), id) : null;
-        const result = aepsResult ?? settlementOutcome;
+        const bbpsAmounts = bbps && !failed ? { billAmount: bbps.billAmount, fee: bbps.fee } : null;
+        const result = aepsResult ?? settlementOutcome ?? bbpsAmounts;
         const partnerRef =
           state === "success"
             ? (settlementOutcome?.bankRef ?? aepsResult?.rrn ?? simulatorRef())
             : null;
         const [inserted] =
-          await tx`insert into transactions (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,partner_ref,result,deadline,scenario,resolve_at,reverse_at,created_at,updated_at,completed_at,settlement_transfer_amount) values (${id},${input.clientRef},${input.agentId},${input.service},${input.amount},${hash},${state},${reason},${reason},${partnerRef},${result ? tx.json(result) : null},${input.deadline},${selected.scenario},${pending ? due : null},${state === "success" && selected.scenario === "reversal" ? due : null},${now},${now},${state === "pending" ? null : now},${payoutAmount}) returning *`;
+          await tx`insert into transactions (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,partner_ref,result,deadline,scenario,resolve_at,reverse_at,created_at,updated_at,completed_at,settlement_transfer_amount,aeps_kind) values (${id},${input.clientRef},${input.agentId},${input.service},${input.amount},${hash},${state},${reason},${reason},${partnerRef},${result ? tx.json(result) : null},${input.deadline},${selected.scenario},${pending ? due : null},${state === "success" && selected.scenario === "reversal" ? due : null},${now},${now},${state === "pending" ? null : now},${payoutAmount},${aepsKind}) returning *`;
         if (!inserted) throw new Error("Insert failed");
         const row = bc ? await recordBc(tx, inserted, bc, input.clientRef) : inserted;
         if (settlement) await recordSettlement(tx, row, settlement);
@@ -259,6 +386,42 @@ export function createSimulatorStore(config: SimulatorConfig) {
       throw error;
     }
   }
+  async function updateCredit(id: string, input: z.infer<typeof updateCreditRequestSchema>) {
+    const { agentId, clientRef, depositDate, utr } = input;
+    const hash = hashEdit(input);
+    await sql.begin(async (tx) => {
+      // Use the same lock order as credit creates and decisions.
+      await tx`select pg_advisory_xact_lock(726115402)`;
+      const [edit] = await tx`select transaction_id, request_hash from credit_request_edits
+        where agent_id=${agentId} and client_ref=${clientRef}`;
+      if (edit) {
+        if (edit.transaction_id !== id || edit.request_hash !== hash)
+          fail(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+        return;
+      }
+
+      const [row] = await tx`select * from transactions
+        where id=${id} and agent_id=${agentId} and service='credit' for update`;
+      if (!row) return fail(404, "TRANSACTION_NOT_FOUND", "Credit request not found");
+      if (row.state !== "pending")
+        return fail(409, "ALREADY_DECIDED", "Credit request already decided");
+      if (utr === null && row.scenario !== "credit_cash")
+        return fail(422, "VALIDATION_ERROR", "Bank transfers require a UTR");
+      if (utr !== null) {
+        const [duplicate] = await tx`select 1 from transactions where service='credit'
+          and credit_account_ref=${row.credit_account_ref} and credit_utr=${utr}
+          and id<>${id} and state in ('pending','success') limit 1`;
+        if (duplicate) return fail(409, "DUPLICATE_UTR", "Reference already used for this account");
+      }
+
+      await tx`insert into credit_request_edits
+        (client_ref,transaction_id,agent_id,request_hash,previous_utr,previous_deposit_date,utr,deposit_date)
+        values (${clientRef},${id},${agentId},${hash},${row.credit_utr},${row.credit_deposit_date},${utr},${depositDate})`;
+      await tx`update transactions set credit_utr=${utr},credit_deposit_date=${depositDate},
+        updated_at=clock_timestamp() where id=${id}`;
+    });
+  }
+
   async function decide(id: string, input: DecideTransaction) {
     return sql.begin(async (tx) => {
       // Use the same lock order as create: feed, transaction, then wallet.
@@ -277,10 +440,10 @@ export function createSimulatorStore(config: SimulatorConfig) {
         return fail(409, "ALREADY_DECIDED", "Credit request already decided");
       }
 
-      const [w] = await tx`select balance from wallets where agent_id=${row.agent_id} for update`;
-      if (!w) throw new Error("Missing wallet");
       const now = new Date();
-      if (approved) {
+      if (approved && row.credit_wallet === "pg") {
+        await pgCredit(tx, row.agent_id, Number(row.amount), "PG wallet credit request");
+      } else if (approved) {
         const [updatedWallet] =
           await tx`update wallets set balance=balance+${row.amount},updated_at=${now} where agent_id=${row.agent_id} returning balance`;
         await tx`insert into ledger_entries (transaction_id,account,direction,amount,balance_after,narration,at) values (${id},${"wallet:" + row.agent_id},'credit',${row.amount},${updatedWallet!.balance},'Wallet credit request',${now})`;
@@ -309,7 +472,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
       return fail(422, "VALIDATION_ERROR", "Invalid cursor");
     }
     const rows =
-      await sql`select * from transactions where service=${service} and updated_at >= ${updatedFrom}::timestamptz and updated_at <= ${updatedTo}::timestamptz ${cursor ? sql`and (updated_at,id) > (${cursor[0]}::timestamptz,${cursor[1]})` : sql``} order by updated_at,id limit ${limit + 1}`;
+      await sql`select * from transactions where service=${service} and dmt_parent_id is null and updated_at >= ${updatedFrom}::timestamptz and updated_at <= ${updatedTo}::timestamptz ${cursor ? sql`and (updated_at,id) > (${cursor[0]}::timestamptz,${cursor[1]})` : sql``} order by updated_at,id limit ${limit + 1}`;
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
@@ -329,7 +492,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
         const [w] = await tx`select * from wallets where agent_id=${row.agent_id} for update`;
         if (!w) throw new Error("Missing wallet");
         const amount = Number(row.amount);
-        const direction = paymentDirection(row.service, amount);
+        const direction = paymentDirection(row.service, amount, row.aeps_kind);
         if (row.state === "pending") {
           const failed = row.scenario === "pending_failure";
           const balance = Number(w.balance) + (failed ? 0 : direction * amount);
@@ -340,8 +503,11 @@ export function createSimulatorStore(config: SimulatorConfig) {
           }
           const partnerRef = failed
             ? null
-            : ((row.service === "settlement" ? row.result?.bankRef : row.result?.rrn) ??
-              simulatorRef());
+            : ((row.dmt_parent_id
+                ? row.partner_ref
+                : row.service === "settlement"
+                  ? row.result?.bankRef
+                  : row.result?.rrn) ?? simulatorRef());
           await tx`update transactions set state=${failed ? "failed" : "success"},reason_code=${failed ? "PARTNER_DECLINED" : null},reason_message=${failed ? "PARTNER_DECLINED" : null},partner_ref=${partnerRef},result=case when ${failed} then null else result end,resolve_at=null,updated_at=${now},completed_at=${now} where id=${row.id}`;
           if (!failed && row.service === "bc") await finalizeBcSuccess(tx, row.id);
         } else {
@@ -352,7 +518,17 @@ export function createSimulatorStore(config: SimulatorConfig) {
           await ledger(tx, row, balance, true);
           await tx`update transactions set state='reversed',reason_code='PARTNER_REVERSED',reason_message='PARTNER_REVERSED',reverse_at=null,updated_at=${now},reversed_at=${now} where id=${row.id}`;
         }
-        await tx`insert into changes (transaction_id,at) values (${row.id},${now})`;
+        if (row.dmt_parent_id) await publishDmtBatch(tx, row.dmt_parent_id, now);
+        else {
+          if (row.service === "bc" && row.result?.chunks?.length === 1) {
+            await tx`update transactions set result=coalesce(result,'{}'::jsonb) || jsonb_build_object(
+              'chunks', jsonb_build_array(${tx.json(row.result.chunks[0])}::jsonb ||
+                jsonb_build_object('state',state,'reference',${row.result.chunks[0].reference}::text,
+                  'reasonCode',reason_code,'completedAt',${now.toISOString()}::text)))
+              where id=${row.id}`;
+          }
+          await tx`insert into changes (transaction_id,at) values (${row.id},${now})`;
+        }
         resolved++;
       }
       return resolved;
@@ -424,6 +600,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
   return {
     sql,
     create,
+    updateCredit,
     decide,
     list,
     getWallet,

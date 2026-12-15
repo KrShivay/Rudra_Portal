@@ -188,7 +188,9 @@ describe.skipIf(!runtimeAvailable)("Core CMS conformance", () => {
           cmsHistorySchema,
         )
       ).body;
-      expect(firstPage.items.length).toBeGreaterThan(0);
+      // History is success-only.
+      if (settled.status === "success") expect(firstPage.items.length).toBeGreaterThan(0);
+      expect(firstPage.items.every((item) => item.status === "success")).toBe(true);
       if (firstPage.nextCursor) {
         const secondPage = (
           await call(

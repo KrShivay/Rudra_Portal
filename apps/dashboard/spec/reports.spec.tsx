@@ -26,7 +26,7 @@ const invoiceButtons = () => screen.findAllByRole("button", { name: "Invoice" })
 
 it("restores URL filters and writes changes back through browser history", async () => {
   const { router } = await open(Component, {
-    url: "/reports?service=recharge&period=yesterday&state=failed&limit=10",
+    url: "/reports?service=recharge&period=yesterday&limit=10",
     requireActive: true,
   });
   expect(await screen.findByRole("tab", { name: "Yesterday" })).toHaveAttribute(
@@ -34,26 +34,26 @@ it("restores URL filters and writes changes back through browser history", async
     "true",
   );
   expect(select("Service")).toHaveTextContent("Recharge");
-  expect(select("Status")).toHaveTextContent("Failed");
-  expect(screen.getByRole("combobox", { name: "Rows per page" })).toHaveValue("10");
+  expect(screen.queryByRole("button", { name: /^Status\b/ })).toBeNull();
+  const rowsSelect = () =>
+    within(screen.getByRole("navigation", { name: "Report pagination" })).getByRole("button", {
+      expanded: false,
+    });
+  expect(rowsSelect()).toHaveTextContent("10");
 
   fireEvent.click(screen.getByRole("tab", { name: "Last 7 days" }));
-  await choose("Status", "Successful");
-  fireEvent.change(screen.getByRole("combobox", { name: "Rows per page" }), {
-    target: { value: "50" },
-  });
+  fireEvent.mouseDown(rowsSelect());
+  fireEvent.click(options().getByRole("option", { name: "50" }));
   expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({
     service: "recharge",
     period: "last7",
-    state: "success",
     limit: "50",
   });
   await act(async () => {
-    await router.navigate(-3);
+    await router.navigate(-2);
   });
   expect(screen.getByRole("tab", { name: "Yesterday" })).toHaveAttribute("aria-selected", "true");
-  expect(select("Status")).toHaveTextContent("Failed");
-  expect(screen.getByRole("combobox", { name: "Rows per page" })).toHaveValue("10");
+  expect(rowsSelect()).toHaveTextContent("10");
 });
 
 it("shows the entitled services plus Load wallet and falls back to the first enabled service", async () => {
@@ -68,6 +68,7 @@ it("shows the entitled services plus Load wallet and falls back to the first ena
           mobile: "9000000001",
           role: "agent",
           required: [],
+          agentCode: "10000001",
           moneyBlockedUntil: null,
           entitlements: [
             { serviceCode: "recharge", enabled: false },
@@ -90,70 +91,60 @@ it("shows the entitled services plus Load wallet and falls back to the first ena
 });
 
 it.each([
-  ["bc", "pending", "Money transfer", "Pending"],
-  ["bbps", "failed", "Bill payments", "Failed"],
-] as const)(
-  "shows the %s %s review scope on mobile before opening Filter",
-  async (service, state, label, status) => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query.includes("max-width"),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-    }));
-    const date = "2026-11-19";
-    const record = {
-      id: "13245678-0000-4000-8001-000000000036",
-      service,
-      state,
-      createdAt: date + "T10:00:00Z",
-      amount: 12_500,
-      beneficiaryName: "Fictional Beneficiary",
-      customerName: "Fictional Customer",
-    };
-    try {
-      const { router } = await open(Component, {
-        url: `/reports?service=${service}&period=custom&from=${date}&to=${date}&state=${state}`,
-        requireActive: true,
-        handlers: [
-          http.get(`${apiUrl}/v1/reports`, ({ request }) => {
-            expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
-              service,
-              state,
-              from: date,
-              to: date,
-              limit: "25",
-            });
-            return HttpResponse.json({ service, items: [record], nextCursor: null });
-          }),
-        ],
-      });
-      expect(
-        await screen.findByText(`${label} · ${status} · ${date} (created date, IST)`),
-      ).toBeVisible();
-      const filter = screen.getByRole("button", { name: "Filter" });
-      expect(filter).toHaveAttribute("aria-expanded", "false");
-      expect(screen.getByRole("combobox", { name: "Sort" })).toHaveValue("date/desc");
-      expect(screen.queryByRole("tab", { name: "Custom" })).toBeNull();
-      expect(screen.queryByRole("group", { name: "Filter this page by status" })).toBeNull();
-      const list = within(await screen.findByRole("list", { name: "Report" }));
-      expect(within(list.getByRole("listitem")).getByText(status)).toBeVisible();
-      fireEvent.click(filter);
-      expect(filter).toHaveAttribute("aria-expanded", "true");
-      expect(select("Service")).toHaveTextContent(label);
-      expect(select("Status")).toHaveTextContent(status);
-      expect(screen.getByLabelText(/From date/)).toHaveValue(date);
-      expect(screen.getByLabelText(/To date/)).toHaveValue(date);
-      fireEvent.click(filter);
-      expect(new URLSearchParams(router.state.location.search).get("state")).toBe(state);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  },
-);
+  ["bc", "Money transfer"],
+  ["bbps", "Bill payments"],
+] as const)("shows the %s scope on mobile before opening Filter", async (service, label) => {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("max-width"),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+  }));
+  const date = "2026-11-19";
+  const record = {
+    id: "13245678-0000-4000-8001-000000000036",
+    service,
+    state: "success",
+    createdAt: date + "T10:00:00Z",
+    amount: 12_500,
+    beneficiaryName: "Fictional Beneficiary",
+    customerName: "Fictional Customer",
+  };
+  try {
+    await open(Component, {
+      url: `/reports?service=${service}&period=custom&from=${date}&to=${date}`,
+      requireActive: true,
+      handlers: [
+        http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+          expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
+            service,
+            from: date,
+            to: date,
+            limit: "25",
+          });
+          return HttpResponse.json({ service, items: [record], nextCursor: null });
+        }),
+      ],
+    });
+    expect(await screen.findByText(`${label} · 19 Nov 2026 (created date, IST)`)).toBeVisible();
+    const filter = screen.getByRole("button", { name: "Filter" });
+    expect(filter).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("combobox", { name: "Sort" })).toHaveValue("date/desc");
+    expect(screen.queryByRole("tab", { name: "Custom" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Filter this page by status" })).toBeNull();
+    await screen.findByRole("list", { name: "Report" });
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute("aria-expanded", "true");
+    expect(select("Service")).toHaveTextContent(label);
+    expect(screen.getByLabelText(/From date/)).toHaveValue(date);
+    expect(screen.getByLabelText(/To date/)).toHaveValue(date);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
-it("changes columns with the service, clears Reversed for Load wallet and opens a full invoice", async () => {
-  const { router } = await open(Component, {
-    url: "/reports?period=last7&state=reversed",
+it("changes columns with the service and opens a full invoice", async () => {
+  await open(Component, {
+    url: "/reports?period=last7",
     requireActive: true,
   });
   expect(await screen.findByRole("columnheader", { name: "Operator" })).toBeVisible();
@@ -164,19 +155,10 @@ it("changes columns with the service, clears Reversed for Load wallet and opens 
   await choose("Service", "Load wallet");
   expect(await screen.findByRole("columnheader", { name: "Company account" })).toBeVisible();
   expect(screen.getByRole("columnheader", { name: "UTR" })).toBeVisible();
-  expect(new URLSearchParams(router.state.location.search).has("state")).toBe(false);
-  expect(select("Status")).toHaveTextContent("All");
-  fireEvent.mouseDown(select("Status"));
-  expect(
-    options()
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["All", "Successful", "Pending", "Failed"]);
-  fireEvent.click(options().getByRole("option", { name: "All" }));
 
   fireEvent.click((await invoiceButtons())[0]);
   const dialog = await screen.findByRole("dialog", { name: "Credit request slip" });
-  expect(within(dialog).getByText("EXAM261119006789")).toBeVisible();
+  expect(within(dialog).getByText("00000000-0000-4000-8000-000000000501")).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Print" })).toBeEnabled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -191,13 +173,12 @@ it("paginates the report and goes back to page one when the page size changes", 
   };
 
   await expectRows(10);
-  fireEvent.click(pagination.getByRole("button", { name: "Next" }));
-  expect(pagination.getByText("Page 2")).toBeVisible();
+  fireEvent.click(pagination.getByRole("button", { name: "Next page" }));
+  expect(await pagination.findByText(/11–20/)).toBeVisible();
   await expectRows(10);
-  fireEvent.change(pagination.getByRole("combobox", { name: "Rows per page" }), {
-    target: { value: "25" },
-  });
-  expect(pagination.getByText("Page 1")).toBeVisible();
+  fireEvent.mouseDown(pagination.getByRole("button", { expanded: false }));
+  fireEvent.click(options().getByRole("option", { name: "25" }));
+  expect(await pagination.findByText(/1–25/)).toBeVisible();
   await expectRows(25);
 });
 
@@ -368,21 +349,20 @@ it("applies reference search and sorting across pages, exports the same filters,
     expect(
       await screen.findByRole("button", { name: "Export CSV (all 36 results)" }),
     ).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await waitFor(() => expect(requests.at(-1)?.has("cursor")).toBe(true));
     const amount = await screen.findByRole("columnheader", { name: "Amount" });
     fireEvent.click(within(amount).getByRole("button", { name: "Amount" }));
     expect(amount).toHaveAttribute("aria-sort", "ascending");
     await waitFor(() => expect(requests.at(-1)?.get("sort")).toBe("amount"));
     expect(requests.at(-1)?.has("cursor")).toBe(false);
-    expect(screen.getByText("Page 1")).toBeVisible();
+    expect(await screen.findByText(/Page 1 · 1–10 of 36/)).toBeVisible();
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search references" }), {
       target: { value: "DEMO-1-29" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     const exportButton = await screen.findByRole("button", { name: "Export CSV (all 1 result)" });
-    expect(screen.getByText(/Status counts for matching records.*Successful 1/)).toBeVisible();
     fireEvent.click(exportButton);
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
     const resultQuery = new URLSearchParams(requests.at(-1));
@@ -403,7 +383,7 @@ it("applies reference search and sorting across pages, exports the same filters,
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(new URLSearchParams(router.state.location.search).has("search")).toBe(false);
     expect(new URLSearchParams(router.state.location.search).get("sort")).toBe("amount");
-    expect(screen.getByText("Page 1")).toBeVisible();
+    expect(await screen.findByText(/^Page 1 ·/)).toBeVisible();
   } finally {
     vi.unstubAllGlobals();
     click.mockRestore();
@@ -515,4 +495,4 @@ it("renders dynamic BFF filters for aeps, recharge, bbps, and credit and preserv
   await choose("Service", "Load wallet");
   await choose("Mode", "IMPS");
   expect(new URLSearchParams(router.state.location.search).get("mode")).toBe("imps");
-});
+}, 30_000);

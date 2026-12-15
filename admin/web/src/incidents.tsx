@@ -1,11 +1,23 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MenuItem, TableCell, TableRow, TextField } from "@mui/material";
-import { Button, PageHeader, Stack, StatusBadge, Typography } from "@rd/ui";
+import {
+  Button,
+  DataTable,
+  DetailDrawer,
+  FilterBar,
+  KeyValueList,
+  PageHeader,
+  Stack,
+  StatusBadge,
+  StatusFilters,
+  Typography,
+} from "@rd/ui";
 import { api, useGetV1IncidentsQuery, type GetV1IncidentsApiResponse } from "./api/generated-api";
-import { LocalAdminTable } from "./AdminTable";
 import { ActionDialog, field, formatIstDateTime, toLocalDateInput } from "./forms";
-import { messages as m } from "./messages";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
+import { useLocalTable } from "./table-helpers";
 
 type Item = GetV1IncidentsApiResponse[number];
 type IncidentStatus = "operational" | "degraded" | "down";
@@ -53,10 +65,29 @@ const fieldMessages = {
 };
 
 export function Incidents() {
+  const searchId = useId();
   const query = useGetV1IncidentsQuery();
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
+  const [selectedCode, setSelectedCode] = useState<string>();
   const close = () => setAction(undefined);
+
+  const table = useLocalTable<Item>({
+    rows: query.data,
+    getStatus: (item) => item.incident?.status ?? "operational",
+    getSearchText: (item) =>
+      [item.serviceCode, serviceName(item.serviceCode), item.incident?.message]
+        .filter(Boolean)
+        .join(" "),
+  });
+
+  const selectedIndex = selectedCode
+    ? table.matches.findIndex((item) => item.serviceCode === selectedCode)
+    : -1;
+  const selectedItem =
+    selectedCode !== undefined
+      ? query.data?.find((item) => item.serviceCode === selectedCode)
+      : undefined;
 
   async function save(data: FormData) {
     if (!action) return;
@@ -70,6 +101,11 @@ export function Incidents() {
       ).unwrap();
       close();
       void query.refetch();
+      showOutcome({
+        severity: "success",
+        title: "Service marked operational",
+        message: `${serviceName(action.item.serviceCode)} is now marked operational.`,
+      });
       return;
     }
 
@@ -103,30 +139,85 @@ export function Incidents() {
     ).unwrap();
     close();
     void query.refetch();
+    showOutcome({
+      severity: "success",
+      title: "Service status updated",
+      message: `${serviceName(action.item.serviceCode)} status set to ${m.incidentStatuses[status]}.`,
+    });
   }
 
   return (
     <Stack spacing={2}>
       <PageHeader title={m.incidents} />
-      <LocalAdminTable<Item>
+      <DataTable
         title={m.incidents}
         columns={[m.service, m.status, m.message, m.since, m.until, m.updated, m.actions]}
-        rows={query.data}
-        query={query}
+        showCompactToggle
         loading={query.isLoading}
-        empty={query.data && m.noIncidents}
-        statuses={statusFilters}
-        getStatus={(item) => item.incident?.status ?? "operational"}
-        getSearchText={(item) =>
-          [item.serviceCode, serviceName(item.serviceCode), item.incident?.message]
-            .filter(Boolean)
-            .join(" ")
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel={m.retry}
+        empty={
+          table.matches.length === 0
+            ? query.data?.length
+              ? "No results match these filters."
+              : query.data
+                ? m.noIncidents
+                : undefined
+            : undefined
         }
-        renderRow={(item) => {
+        emptyDescription={
+          query.data?.length
+            ? "Change or clear the filters to see more results."
+            : "All services are operating normally."
+        }
+        emptyAction={
+          query.data?.length && table.hasActiveFilters ? (
+            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <FilterBar
+            label="Filter service incidents"
+            hasActiveFilters={table.hasActiveFilters}
+            onClear={table.clearFilters}
+          >
+            <TextField
+              id={searchId}
+              label={m.search}
+              type="search"
+              size="small"
+              autoComplete="off"
+              value={table.term}
+              onChange={(event) => table.setTerm(event.target.value)}
+              sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+            />
+            <StatusFilters
+              options={statusFilters}
+              value={table.status}
+              onChange={table.setStatus}
+            />
+          </FilterBar>
+        }
+        pagination={table.pagination}
+      >
+        {table.pagedRows.map((item) => {
           const currentStatus: IncidentStatus = item.incident?.status ?? "operational";
           const badge = statusBadges[currentStatus];
           return (
-            <TableRow key={item.serviceCode} hover>
+            <TableRow
+              key={item.serviceCode}
+              hover
+              selected={item.serviceCode === selectedCode}
+              onClick={(event) => {
+                if (!(event.target instanceof Element && event.target.closest("button"))) {
+                  setSelectedCode(item.serviceCode);
+                }
+              }}
+              sx={{ cursor: "pointer" }}
+            >
               <TableCell component="th" scope="row">
                 <Typography variant="body2" fontWeight={600}>
                   {serviceName(item.serviceCode)}
@@ -139,18 +230,88 @@ export function Incidents() {
                 <StatusBadge status={badge.status} label={badge.label} />
               </TableCell>
               <TableCell sx={{ maxWidth: 280, overflowWrap: "anywhere" }}>
-                {item.incident?.message ?? m.noDecision}
+                {item.incident?.message ?? (
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {m.noDecision}
+                  </Typography>
+                )}
               </TableCell>
-              <TableCell>{formatIst(item.incident?.startsAt)}</TableCell>
-              <TableCell>{formatIst(item.incident?.endsAt)}</TableCell>
-              <TableCell>{formatIst(item.incident?.updatedAt)}</TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                {formatIst(item.incident?.startsAt)}
+              </TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                {formatIst(item.incident?.endsAt)}
+              </TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                {formatIst(item.incident?.updatedAt)}
+              </TableCell>
               <TableCell>
-                <Button onClick={() => setAction({ kind: "edit", item })}>{m.edit}</Button>
+                <Button size="small" onClick={() => setAction({ kind: "edit", item })}>
+                  {m.edit}
+                </Button>
               </TableCell>
             </TableRow>
           );
-        }}
-      />
+        })}
+      </DataTable>
+
+      <DetailDrawer
+        open={Boolean(selectedItem)}
+        onClose={() => setSelectedCode(undefined)}
+        title={selectedItem ? serviceName(selectedItem.serviceCode) : m.incidents}
+        subtitle={selectedItem?.serviceCode}
+        status={
+          selectedItem && (
+            <StatusBadge
+              status={statusBadges[selectedItem.incident?.status ?? "operational"].status}
+              label={statusBadges[selectedItem.incident?.status ?? "operational"].label}
+            />
+          )
+        }
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < table.matches.length - 1}
+        onPrev={
+          selectedIndex > 0
+            ? () => setSelectedCode(table.matches[selectedIndex - 1].serviceCode)
+            : undefined
+        }
+        onNext={
+          selectedIndex >= 0 && selectedIndex < table.matches.length - 1
+            ? () => setSelectedCode(table.matches[selectedIndex + 1].serviceCode)
+            : undefined
+        }
+        footer={
+          selectedItem && (
+            <Stack direction="row" justifyContent="flex-end" gap={1}>
+              <Button
+                variant="outlined"
+                onClick={() => setAction({ kind: "edit", item: selectedItem })}
+              >
+                {m.edit}
+              </Button>
+            </Stack>
+          )
+        }
+      >
+        {selectedItem && (
+          <KeyValueList
+            layout="grid"
+            columns={1}
+            rows={[
+              { label: m.service, value: serviceName(selectedItem.serviceCode) },
+              { label: "Service code", value: selectedItem.serviceCode },
+              {
+                label: m.status,
+                value: m.incidentStatuses[selectedItem.incident?.status ?? "operational"],
+              },
+              { label: m.message, value: selectedItem.incident?.message ?? m.noDecision },
+              { label: m.since, value: formatIst(selectedItem.incident?.startsAt) },
+              { label: m.until, value: formatIst(selectedItem.incident?.endsAt) },
+              { label: m.updated, value: formatIst(selectedItem.incident?.updatedAt) },
+            ]}
+          />
+        )}
+      </DetailDrawer>
       {action && (
         <ActionDialog
           title={

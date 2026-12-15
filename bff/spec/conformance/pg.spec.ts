@@ -1,7 +1,21 @@
+import { pgTransferOperations } from "../../src/core/contract/pg-transfers.js";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   pgAccountSchema,
+  pgBankVerificationSchema,
+  pgCustomerSchema,
+  pgIfscSchemaResponse,
+  pgKycSessionSchema,
+  pgOtpChallengeSchema,
+  pgOtpResultSchema,
+  pgReportCatalogueSchema,
+  pgReportDataSchema,
+  pgReportExportSchema,
+  pgSettlementQuoteSchema,
+  pgSettlementSchema,
+  pgStatsSchema,
+  pgWalletSchema,
   pgAccountsSchema,
   pgCardSchema,
   pgConfigSchema,
@@ -10,7 +24,6 @@ import {
   pgQuoteSchema,
   pgSessionSchema,
 } from "../../src/core/contract/pg.js";
-import { walletSchema } from "../../src/core/contract/schemas.js";
 import {
   createConformanceHarness,
   envVar,
@@ -26,7 +39,64 @@ describe.skipIf(!runtimeAvailable)("Core PG conformance", () => {
   const harness = createConformanceHarness({ closeHttpInSuite: true });
   const { call, json, post, problemCode, raw } = harness;
   const base = (agentId: string) => `/v1/agents/${agentId}/pg`;
+  const payerMobile = envVar("CORE_CONTRACT_PG_CUSTOMER_MOBILE") ?? "9000000123";
   const returnUrl = envVar("CORE_CONTRACT_PG_RETURN_URL") ?? "https://portal.example/pg/return";
+
+  it("drives PG transfer limits from config and validates top-up idempotency and ownership", async () => {
+    const agent = sandboxAgentId();
+    const path = base(agent);
+    const operations = pgTransferOperations;
+    const { body: limits } = await call(
+      path + "/transfer-config",
+      200,
+      operations.getPgTransferConfig.responses[200],
+    );
+    expect(limits.imps.dailyLimit).toBeGreaterThanOrEqual(limits.imps.minAmount);
+    expect(limits.intra.fixedBasisPoints).toBeGreaterThanOrEqual(0);
+    expect(limits.topUp.step).toBeGreaterThan(0);
+    const amount = Math.ceil(limits.topUp.minAmount / limits.topUp.step) * limits.topUp.step;
+    expect(amount).toBeLessThanOrEqual(limits.topUp.maxAmount);
+
+    expect(
+      await problemCode(
+        path + "/add-funds/sessions",
+        422,
+        post({ clientRef: randomUUID(), amount: limits.topUp.maxAmount + 1, returnUrl }),
+      ),
+    ).toBe("AMOUNT_OUT_OF_RANGE");
+    const input = { clientRef: randomUUID(), amount, returnUrl };
+    const status = operations.createPgTopUp.responses[200];
+    const { body: checkout } = await call(path + "/add-funds/sessions", 201, status, post(input));
+    expect(checkout.status).toBe("pending");
+    expect(checkout.redirectUrl).toBeTruthy();
+    const { body: replay } = await call(path + "/add-funds/sessions", 200, status, post(input));
+    expect(replay.id).toBe(checkout.id);
+    expect(
+      await problemCode(
+        path + "/add-funds/sessions",
+        409,
+        post({ ...input, amount: amount + limits.topUp.step }),
+      ),
+    ).toBe("IDEMPOTENCY_CONFLICT");
+    await call(path + "/add-funds/sessions/" + checkout.id, 200, status);
+    expect(await problemCode(base(randomUUID()) + "/add-funds/sessions/" + checkout.id, 404)).toBe(
+      "PG_PAYMENT_NOT_FOUND",
+    );
+    await call(path + "/imps/banks", 200, operations.listPgImpsBanks.responses[200]);
+    await call(
+      path + "/imps/transfers?service=VENDOR_TRANSFER",
+      200,
+      operations.listPgImpsTransfers.responses[200],
+    );
+    await call(path + "/inter-ft/agents", 200, operations.listPgInterAgents.responses[200]);
+    expect(
+      await problemCode(
+        path + "/imps/senders/lookup",
+        422,
+        json("POST", { service: "SENDER_TRANSFER", mobile: "123" }),
+      ),
+    ).toBe("VALIDATION_ERROR");
+  });
 
   it("reads PG config, quotes net banking, and rejects invalid inputs and unknown resources", async () => {
     const agent = sandboxAgentId();
@@ -112,17 +182,21 @@ describe.skipIf(!runtimeAvailable)("Core PG conformance", () => {
     const agent = sandboxAgentId();
     const other = randomUUID();
     const config = (await call(`${base(agent)}/config`, 200, pgConfigSchema)).body;
+    const category = config.categories[0]!;
     const netQuote = (
       await call(
         `${base(agent)}/quote`,
         200,
         pgQuoteSchema,
-        json("POST", { method: "net_banking", amount: config.minAmount }),
+        json("POST", { method: "net_banking", amount: category.minAmount, category: category.id }),
       )
     ).body;
 
     const netPayload = {
       clientRef: randomUUID(),
+      category: category.id,
+      customerMobile: payerMobile,
+      mode: "settle_later" as const,
       method: "net_banking" as const,
       amount: netQuote.amount,
       expectedFee: netQuote.fee,
@@ -171,7 +245,7 @@ describe.skipIf(!runtimeAvailable)("Core PG conformance", () => {
           `${base(agent)}/quote`,
           200,
           pgQuoteSchema,
-          json("POST", { method: "card", amount: config.minAmount, bin }),
+          json("POST", { method: "card", amount: category.minAmount, category: category.id, bin }),
         )
       ).body;
       const cardSession = (
@@ -183,6 +257,10 @@ describe.skipIf(!runtimeAvailable)("Core PG conformance", () => {
             clientRef: randomUUID(),
             method: "card",
             bin,
+            mode: "settle_later",
+            last4: "2345",
+            category: category.id,
+            customerMobile: payerMobile,
             amount: cardQuote.amount,
             expectedFee: cardQuote.fee,
             accountId: null,
@@ -208,87 +286,47 @@ describe.skipIf(!runtimeAvailable)("Core PG conformance", () => {
         pgHistorySchema,
       )
     ).body;
-    expect(page1.items).toHaveLength(1);
-    expect(page1.nextCursor).not.toBeNull();
-    const page2 = (
-      await call(
-        `${base(agent)}/payments?${new URLSearchParams({
-          from: day,
-          to: day,
-          limit: "1",
-          cursor: page1.nextCursor!,
-        })}`,
-        200,
-        pgHistorySchema,
-      )
-    ).body;
-    expect(page2.items).toHaveLength(1);
-    expect(page2.items[0]!.id).not.toBe(page1.items[0]!.id);
+    // History is success-only: the open sessions above are not listed.
+    expect(page1.items.every((item) => item.status === "success")).toBe(true);
   });
 
-  it.skipIf(
-    missingExternalEnv(
-      "CORE_CONTRACT_PG_ACCOUNT_NUMBER",
-      "CORE_CONTRACT_PG_IFSC",
-      "CORE_CONTRACT_PG_ACCOUNT_OTP",
-    ),
-  )(
-    "registers, verifies, toggles PG beneficiary accounts and enforces ownership (external requires CORE_CONTRACT_PG_ACCOUNT_NUMBER, CORE_CONTRACT_PG_IFSC, CORE_CONTRACT_PG_ACCOUNT_OTP)",
+  it.skipIf(missingExternalEnv("CORE_CONTRACT_PG_ACCOUNT_NUMBER", "CORE_CONTRACT_PG_IFSC"))(
+    "looks up the bank, confirms penny-drop and scopes the account to its agent",
     async () => {
       const agent = sandboxAgentId();
       const other = randomUUID();
       const accountNumber = envVar("CORE_CONTRACT_PG_ACCOUNT_NUMBER") ?? "160000123456";
       const ifsc = envVar("CORE_CONTRACT_PG_IFSC") ?? "FICT0000001";
-      const otp = envVar("CORE_CONTRACT_PG_ACCOUNT_OTP") ?? "123456";
-
+      const { body: bank } = await call(
+        `${base(agent)}/accounts/ifsc`,
+        200,
+        pgIfscSchemaResponse,
+        json("POST", { ifsc }),
+      );
+      const { body: proposed } = await call(
+        `${base(agent)}/accounts/penny-drop`,
+        200,
+        pgBankVerificationSchema,
+        json("POST", { accountNumber, ifsc, accountType: "savings" }),
+      );
+      expect(proposed).toMatchObject({ ...bank, accountNumber, accountType: "savings" });
+      const confirm = json("POST", { verificationId: proposed.verificationId });
+      expect(await problemCode(`${base(other)}/accounts`, 404, confirm)).toBe(
+        "PG_ACCOUNT_NOT_FOUND",
+      );
+      const { body: added } = await call(`${base(agent)}/accounts`, 200, pgAccountSchema, confirm);
+      expect(added).toMatchObject({
+        status: "active",
+        accountNumber,
+        bankName: bank.bankName,
+        holderName: proposed.holderName,
+      });
+      expect((await call(`${base(agent)}/accounts`, 200, pgAccountSchema, confirm)).body.id).toBe(
+        added.id,
+      );
       expect(
         (await call(`${base(agent)}/accounts`, 200, pgAccountsSchema)).body.items,
-      ).toBeInstanceOf(Array);
-      expect(
-        await problemCode(
-          `${base(agent)}/accounts`,
-          422,
-          json("POST", { holderName: "A", accountNumber: "123", ifsc: "BAD" }),
-        ),
-      ).toBe("VALIDATION_ERROR");
-
-      const added = (
-        await call(
-          `${base(agent)}/accounts`,
-          200,
-          pgAccountSchema,
-          json("POST", { holderName: "Demo Account", accountNumber, ifsc }),
-        )
-      ).body;
-      expect(added.last4).toBe(accountNumber.slice(-4));
-      expect(JSON.stringify(added)).not.toContain(accountNumber);
-
-      if (added.status === "pending") {
-        expect(
-          await problemCode(
-            `${base(agent)}/accounts/${added.id}/status`,
-            409,
-            json("PUT", { status: "active" }),
-          ),
-        ).toBe("PG_ACCOUNT_NOT_ACTIVE");
-        expect(
-          await problemCode(
-            `${base(other)}/accounts/${added.id}/verify`,
-            404,
-            json("POST", { otp }),
-          ),
-        ).toBe("PG_ACCOUNT_NOT_FOUND");
-        const verified = (
-          await call(
-            `${base(agent)}/accounts/${added.id}/verify`,
-            200,
-            pgAccountSchema,
-            json("POST", { otp }),
-          )
-        ).body;
-        expect(verified).toMatchObject({ status: "active", otpExpiresAt: null });
-      }
-
+      ).toContainEqual(added);
       expect(
         await problemCode(
           `${base(other)}/accounts/${added.id}/status`,
@@ -296,154 +334,230 @@ describe.skipIf(!runtimeAvailable)("Core PG conformance", () => {
           json("PUT", { status: "inactive" }),
         ),
       ).toBe("PG_ACCOUNT_NOT_FOUND");
-
-      const inactive = (
-        await call(
-          `${base(agent)}/accounts/${added.id}/status`,
-          200,
-          pgAccountSchema,
-          json("PUT", { status: "inactive" }),
-        )
-      ).body;
-      expect(inactive.status).toBe("inactive");
-      const active = (
-        await call(
-          `${base(agent)}/accounts/${added.id}/status`,
-          200,
-          pgAccountSchema,
-          json("PUT", { status: "active" }),
-        )
-      ).body;
-      expect(active.status).toBe("active");
-      expect(
-        (
-          await call(
-            `${base(agent)}/accounts/${added.id}/status`,
-            200,
-            pgAccountSchema,
-            json("PUT", { status: "active" }),
-          )
-        ).body.status,
-      ).toBe("active");
+      for (const status of ["inactive", "active"])
+        expect(
+          (
+            await call(
+              `${base(agent)}/accounts/${added.id}/status`,
+              200,
+              pgAccountSchema,
+              json("PUT", { status }),
+            )
+          ).body.status,
+        ).toBe(status);
     },
   );
 
-  describe.skipIf(Boolean(externalUrl))("PG (simulator fixtures)", () => {
-    it("confirms hosted checkout once, settles to wallet vs active beneficiary, and enforces BIN/OTP limits", async () => {
-      const agent = randomUUID();
-      const payload = {
-        clientRef: randomUUID(),
-        amount: 50_000,
-        method: "card" as const,
-        bin: "400000",
-        expectedFee: 250,
-        accountId: null,
-        returnUrl: "https://portal.v2.localhost:8443/pg/return",
-      };
-      const session = (await call(`${base(agent)}/sessions`, 201, pgSessionSchema, post(payload)))
-        .body;
-      const hostedPath = new URL(session.redirectUrl!).pathname;
-      const confirm = () =>
-        raw(hostedPath, {
-          method: "POST",
-          redirect: "manual",
-          headers: { "content-type": "text/plain" },
-          body: "",
-        });
-      const replies = await Promise.all([confirm(), confirm()]);
-      expect(replies.map((reply) => [reply.status, reply.headers.get("location")])).toEqual([
-        [303, `${payload.returnUrl}?id=${session.id}`],
-        [303, `${payload.returnUrl}?id=${session.id}`],
-      ]);
-      expect(
-        (await call(`${base(agent)}/payments/${session.id}`, 200, pgPaymentSchema)).body.status,
-      ).toBe("success");
-      expect((await call(`/v1/agents/${agent}/wallet`, 200, walletSchema)).body.balance).toBe(
-        49_750,
-      );
-      expect(
-        (await call(`${base(agent)}/sessions`, 200, pgSessionSchema, post(payload))).body
-          .redirectUrl,
-      ).toBeNull();
+  it("serves server-defined report filters, rows, CSV and stats", async () => {
+    const root = base(sandboxAgentId());
+    const to = istToday();
+    const { body: catalogue } = await call(`${root}/reports`, 200, pgReportCatalogueSchema);
+    expect(catalogue.items.length).toBeGreaterThan(0);
+    expect(new Set(catalogue.items.map(({ id }) => id)).size).toBe(catalogue.items.length);
+    const { id, filters } = catalogue.items[0]!;
+    expect(filters.some((filter) => filter.name === "from")).toBe(true);
+    const dates = new URLSearchParams({ from: to, to });
+    const { body: report } = await call(`${root}/reports/${id}?${dates}`, 200, pgReportDataSchema);
+    expect(report.rows[0]!.length).toBeGreaterThan(0);
+    expect(report.rows.every((row) => row.length === report.rows[0]!.length)).toBe(true);
+    const { body: exportResult } = await call(
+      `${root}/reports/${id}/export?${dates}`,
+      200,
+      pgReportExportSchema,
+    );
+    expect(exportResult.csv).toContain(report.rows[0]![0]);
+    expect((await call(`${root}/stats?period=monthly`, 200, pgStatsSchema)).body.to).toBe(to);
+    expect(await problemCode(`${root}/reports/unknown-report?${dates}`, 404)).toBe(
+      "PG_REPORT_NOT_FOUND",
+    );
+    expect((await call(`${root}/wallet`, 200, pgWalletSchema)).body.currency).toBe("INR");
+  });
 
-      const account = (
-        await call(
-          `${base(agent)}/accounts`,
-          200,
-          pgAccountSchema,
-          json("POST", {
-            holderName: "Bank Dest",
-            accountNumber: "160000123499",
-            ifsc: "FICT0000001",
-          }),
-        )
-      ).body;
-      await call(
-        `${base(agent)}/accounts/${account.id}/verify`,
-        200,
-        pgAccountSchema,
-        json("POST", { otp: "123456" }),
-      );
-      const bankSession = (
-        await call(
-          `${base(agent)}/sessions`,
-          201,
-          pgSessionSchema,
-          post({
-            clientRef: randomUUID(),
-            amount: 20_000,
-            method: "net_banking",
-            expectedFee: 200,
-            accountId: account.id,
-            returnUrl: payload.returnUrl,
-          }),
-        )
-      ).body;
-      await raw(new URL(bankSession.redirectUrl!).pathname, {
+  describe.skipIf(Boolean(externalUrl))("PG simulator provider fixtures", () => {
+    const hosted = (url: string) =>
+      raw(new URL(url).pathname, {
         method: "POST",
         redirect: "manual",
         headers: { "content-type": "text/plain" },
         body: "",
       });
+
+    it("links customer onboarding through hosted KYC and binds a payment OTP to its intent", async () => {
+      const agent = randomUUID();
+      const root = base(agent);
+      const { body: registered } = await call(
+        `${root}/customers/lookup`,
+        200,
+        pgCustomerSchema,
+        json("POST", { mobile: payerMobile }),
+      );
+      expect(registered.status).toBe("otp_required");
+      const customer = `${root}/customers/${registered.id}`;
       expect(
-        (await call(`${base(agent)}/payments/${bankSession.id}`, 200, pgPaymentSchema)).body,
-      ).toMatchObject({ status: "success", accountId: account.id, accountLast4: "3499" });
-      expect((await call(`/v1/agents/${agent}/wallet`, 200, walletSchema)).body.balance).toBe(
-        49_750,
-      );
+        await problemCode(`${customer}/digilocker/start`, 409, json("POST", { returnUrl })),
+      ).toBe("PG_CUSTOMER_STATE");
 
-      expect(await problemCode(`${base(agent)}/bin`, 422, json("POST", { bin: "300000" }))).toBe(
-        "PG_BIN_UNSUPPORTED",
-      );
-
-      const locked = (
-        await call(
-          `${base(agent)}/accounts`,
+      const send = (purpose: object) =>
+        call(`${customer}/otp`, 200, pgOtpChallengeSchema, json("POST", purpose));
+      const verify = (otpRef: string) =>
+        call(
+          `${customer}/otp/verify`,
           200,
-          pgAccountSchema,
-          json("POST", {
-            holderName: "Otp Limit",
-            accountNumber: "160000123457",
-            ifsc: "FICT0000001",
-          }),
-        )
-      ).body;
-      for (let i = 0; i < 3; i++) {
-        expect(
-          await problemCode(
-            `${base(agent)}/accounts/${locked.id}/verify`,
-            422,
-            json("POST", { otp: "000000" }),
-          ),
-        ).toBe("OTP_INVALID");
-      }
+          pgOtpResultSchema,
+          json("POST", { otpRef, otp: "123456" }),
+        );
+      const { body: first } = await send({ purpose: "onboarding" });
+      expect(
+        await problemCode(`${customer}/otp`, 429, json("POST", { purpose: "onboarding" })),
+      ).toBe("PG_OTP_COOLDOWN");
+      expect((await verify(first.otpRef)).body.customer.status).toBe("kyc_required");
+      const { body: kyc } = await call(
+        `${customer}/digilocker/start`,
+        200,
+        pgKycSessionSchema,
+        json("POST", { returnUrl }),
+      );
+      const kycReturn = await hosted(kyc.redirectUrl);
+      expect(kycReturn.status).toBe(303);
+      expect(new URL(kycReturn.headers.get("location")!).searchParams.get("customerId")).toBe(
+        registered.id,
+      );
+      expect((await call(`${customer}/digilocker/status`, 200, pgCustomerSchema)).body.status).toBe(
+        "verified",
+      );
+      await call(
+        `${customer}/profile`,
+        200,
+        pgCustomerSchema,
+        json("PUT", { email: "customer@example.test" }),
+      );
+
+      const { body: accountCheck } = await call(
+        `${customer}/accounts/penny-drop`,
+        200,
+        pgBankVerificationSchema,
+        json("POST", {
+          accountNumber: "160000123499",
+          ifsc: "FICT0000001",
+          accountType: "current",
+        }),
+      );
+      const { body: account } = await call(
+        `${customer}/accounts`,
+        200,
+        pgAccountSchema,
+        json("POST", { verificationId: accountCheck.verificationId }),
+      );
+      const intent = {
+        accountId: account.id,
+        amount: 150000,
+        category: "TRAVEL",
+        bin: "400000",
+        last4: "0198",
+        expectedFee: 750,
+      };
+      const { body: transactionOtp } = await send({ purpose: "payment", intent });
+      await verify(transactionOtp.otpRef);
+      const payload = {
+        ...intent,
+        mode: "settle_now",
+        method: "card",
+        returnUrl,
+        otpRef: transactionOtp.otpRef,
+        customerId: registered.id,
+        clientRef: randomUUID(),
+      };
+      expect(await problemCode(`${root}/sessions`, 409, post({ ...payload, last4: "0199" }))).toBe(
+        "PG_OTP_REQUIRED",
+      );
+      expect(await problemCode(`${base(randomUUID())}/sessions`, 404, post(payload))).toBe(
+        "PG_CUSTOMER_NOT_FOUND",
+      );
+      const { body: created } = await call(`${root}/sessions`, 201, pgSessionSchema, post(payload));
+      expect(
+        await problemCode(`${root}/sessions`, 409, post({ ...payload, clientRef: randomUUID() })),
+      ).toBe("PG_OTP_REQUIRED");
+      expect((await call(`${root}/sessions`, 200, pgSessionSchema, post(payload))).body.id).toBe(
+        created.id,
+      );
+      await hosted(created.redirectUrl!);
+      expect(
+        (await call(`${root}/payments/${created.id}`, 200, pgPaymentSchema)).body,
+      ).toMatchObject({
+        status: "success",
+        accountId: account.id,
+        accountNumber: account.accountNumber,
+        holderName: account.holderName,
+        bankName: account.bankName,
+        ifsc: account.ifsc,
+        accountType: "current",
+      });
+      expect((await call(`${root}/wallet`, 200, pgWalletSchema)).body.balance).toBe(0);
+    });
+
+    it("credits Settle Later once and quotes and debits a PG-wallet payout once", async () => {
+      const root = base(randomUUID());
+      const { body: session } = await call(
+        `${root}/sessions`,
+        201,
+        pgSessionSchema,
+        post({
+          mode: "settle_later",
+          customerMobile: payerMobile,
+          method: "net_banking",
+          category: "TRAVEL",
+          amount: 150000,
+          expectedFee: 1500,
+          accountId: null,
+          clientRef: randomUUID(),
+          returnUrl,
+        }),
+      );
+      await Promise.all([hosted(session.redirectUrl!), hosted(session.redirectUrl!)]);
+      expect((await call(`${root}/wallet`, 200, pgWalletSchema)).body.balance).toBe(148500);
+      const { body: verified } = await call(
+        `${root}/accounts/penny-drop`,
+        200,
+        pgBankVerificationSchema,
+        json("POST", {
+          accountNumber: "160000123498",
+          ifsc: "FICT0000001",
+          accountType: "savings",
+        }),
+      );
+      const { body: account } = await call(
+        `${root}/accounts`,
+        200,
+        pgAccountSchema,
+        json("POST", { verificationId: verified.verificationId }),
+      );
+      const input = { amount: 100000, accountId: account.id };
+      const { body: quote } = await call(
+        `${root}/settlement/charges`,
+        200,
+        pgSettlementQuoteSchema,
+        json("POST", input),
+      );
+      const payload = { ...input, expectedCharges: quote.totalCharges, clientRef: randomUUID() };
+      const { body: paid } = await call(
+        `${root}/settlements`,
+        201,
+        pgSettlementSchema,
+        post(payload),
+      );
+      expect(
+        (await call(`${root}/settlements`, 200, pgSettlementSchema, post(payload))).body.id,
+      ).toBe(paid.id);
+      expect((await call(`${root}/wallet`, 200, pgWalletSchema)).body.balance).toBe(
+        148500 - quote.debitAmount,
+      );
       expect(
         await problemCode(
-          `${base(agent)}/accounts/${locked.id}/verify`,
-          429,
-          json("POST", { otp: "123456" }),
+          `${root}/settlements`,
+          422,
+          post({ ...payload, clientRef: randomUUID() }),
         ),
-      ).toBe("PG_OTP_LIMIT");
+      ).toBe("INSUFFICIENT_BALANCE");
     });
   });
 });

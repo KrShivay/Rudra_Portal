@@ -6,6 +6,144 @@
 
 Agent-scoped reads use the BFF agent UUID. Core owns the wallet and ledger.
 
+## `POST /v1/agents/lookup`
+
+Look up a registered agent by mobile or PAN
+
+### Request schema
+
+| In     | Field          | Required | Schema                                    | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------- | ------------ |
+| header | `X-Request-ID` | Yes      | string                                    | —            |
+| header | `traceparent`  | No       | string                                    | —            |
+| Body   | `mobile`       | No       | string, pattern `^[6-9][0-9]{9}$`         | —            |
+| Body   | `pan`          | No       | string, pattern `^[A-Z]{5}[0-9]{4}[A-Z]$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/lookup
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9999000001"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+Identifier travels in the JSON POST body so edge logs stay free of PII. Response carries `Cache-Control: no-store`.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Provision the test fixture agents or seed them with `POST /_sim/kyc/reviews/seed`. Or submit and decide an onboarding application.
+
+Media type `application/json` using schema `AgentLookup`.
+
+```json
+{
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "mobile": "9999000001",
+  "mobileMasked": "XXXXXX0001",
+  "panMasked": "XXXXXX231F",
+  "name": "Ravi Fictional",
+  "status": "pending"
+}
+```
+
+#### HTTP 404 `NOT_FOUND`
+
+Simulator — Query a mobile or PAN with no agent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Agent not found",
+  "status": 404,
+  "code": "NOT_FOUND",
+  "detail": "Agent not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Supply both `mobile` and `pan`, neither, or a malformed identifier.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+### Additional request and response examples
+
+**undefined**
+
+```http
+POST /v1/agents/lookup
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "pan": "ABCDE1231F"
+}
+```
+
+#### HTTP 200
+
+Simulator — Provision the test fixture agents or seed them with `POST /_sim/kyc/reviews/seed`.
+
+Media type `application/json` using schema `AgentLookup`.
+
+```json
+{
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "mobile": "9999000001",
+  "mobileMasked": "XXXXXX0001",
+  "panMasked": "XXXXXX231F",
+  "name": "Ravi Fictional",
+  "status": "pending"
+}
+```
+
 ## `GET /v1/agents/{agentId}/wallet`
 
 Current wallet balance of an agent

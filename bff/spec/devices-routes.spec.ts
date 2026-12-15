@@ -72,6 +72,7 @@ async function setup(
           where: () => ({ limit: async () => (options.stored ? [options.stored] : []) }),
         }),
       }),
+      update: () => ({ set: () => ({ where: async () => undefined }) }),
       transaction: async (run: (t: typeof tx) => Promise<void>) => run(tx),
       delete: () => ({ where: vi.fn().mockResolvedValue(undefined) }),
     },

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadSimulatorConfig } from "../src/core/simulator/config.js";
 import { simulatorControlPaths } from "../src/core/contract/simulator-control.js";
 import {
@@ -11,6 +11,8 @@ import {
 } from "../src/core/simulator/helpers.js";
 import { aadhaarValid, bcTransferFee, maskAadhaar } from "../src/core/contract/bc.js";
 import {
+  bbpsFetchSchema,
+  bbpsQuoteSchema,
   createTransactionSchema,
   transactionSchema,
   type CreateTransaction,
@@ -69,6 +71,65 @@ describe("simulator helpers", () => {
 });
 
 describe("simulator HTTP without a database connection", () => {
+  it("quotes category fees and payer requirements and returns only masked card details", async () => {
+    const { buildSimulator } = await import("../src/core/simulator/app.js");
+    const { createSimulatorStore } = await import("../src/core/simulator/store.js");
+    const config = loadSimulatorConfig({
+      DEPLOY_ENV: "test",
+      LOG_LEVEL: "silent",
+      SIM_DATABASE_URL: "postgres://test:test@127.0.0.1:5432/test",
+      SIM_RESOLVE_INTERVAL_MS: "600000",
+    });
+    const store = createSimulatorStore(config);
+    const sql = Object.assign(
+      vi.fn(async () => []),
+      { json: (value: object) => value },
+    );
+    const app = await buildSimulator(config, {
+      store: { ...store, sql: sql as unknown as typeof store.sql },
+    });
+    const params = { accountNumber: "1234567890" };
+    try {
+      for (const [billerId, billAmount, fee, payerRequired] of [
+        ["meadow-energy", 49_999, 500, false],
+        ["meadow-energy", 50_000, 700, true],
+        ["spruce-fibre", 50_000, 0, true],
+      ] as const) {
+        const quoted = await app.inject({
+          method: "POST",
+          url: "/v1/bbps/payments/quote",
+          payload: {
+            agentId: "00000000-0000-4000-8000-000000000001",
+            billerId,
+            params,
+            billAmount,
+          },
+        });
+        expect(quoted.statusCode).toBe(200);
+        expect(bbpsQuoteSchema.parse(quoted.json())).toMatchObject({
+          billAmount,
+          fee,
+          total: billAmount + fee,
+          payerRequired,
+        });
+      }
+      const fetched = await app.inject({
+        method: "POST",
+        url: "/v1/bbps/bills/fetch",
+        payload: { billerId: "cedar-card", params },
+      });
+      expect(fetched.statusCode).toBe(200);
+      expect(bbpsFetchSchema.parse(fetched.json()).card).toEqual({
+        last4: "7890",
+        network: "visa",
+      });
+      expect(fetched.body).not.toContain(params.accountNumber);
+      expect(JSON.stringify(sql.mock.calls)).not.toContain(params.accountNumber);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("returns request IDs on credit and reconciliation validation errors", async () => {
     const { buildSimulator } = await import("../src/core/simulator/app.js");
     const app = await buildSimulator(

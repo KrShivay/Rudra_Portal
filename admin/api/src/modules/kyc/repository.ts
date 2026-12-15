@@ -126,7 +126,7 @@ const submittedIn = ({ from, end }: { from: Date; end: Date }) =>
   and(gte(kycReviews.submittedAt, from), lt(kycReviews.submittedAt, end));
 
 function reportWhere(
-  filters: ReportFilters,
+  filters: ReportFilters & { agentId?: string },
   officerId: string | undefined,
   range: { from: Date; end: Date },
 ) {
@@ -140,6 +140,7 @@ function reportWhere(
     submittedIn(range),
     officerId ? mine(officerId) : undefined,
     filters.status ? statuses[filters.status] : undefined,
+    filters.agentId ? eq(kycReviews.agentId, filters.agentId) : undefined,
     filters.agentMobile ? eq(kycReviews.agentMobile, filters.agentMobile) : undefined,
   );
 }
@@ -367,7 +368,13 @@ export function createKycRepository(db: Db) {
     queue: (
       id: string,
       limit: number,
-      filter: { reference?: string; agentMobile?: string; actionable: boolean; sort?: QueueSort },
+      filter: {
+        reference?: string;
+        agentMobile?: string;
+        agentId?: string;
+        actionable: boolean;
+        sort?: QueueSort;
+      },
       cursor?: ReturnType<typeof decodeCursor>,
     ) =>
       rows(
@@ -377,6 +384,7 @@ export function createKycRepository(db: Db) {
           filter.reference
             ? sql`starts_with(${kycReviews.reviewId}, ${filter.reference})`
             : undefined,
+          filter.agentId ? eq(kycReviews.agentId, filter.agentId) : undefined,
           filter.agentMobile ? eq(kycReviews.agentMobile, filter.agentMobile) : undefined,
         ),
         limit,
@@ -410,7 +418,7 @@ export function createKycRepository(db: Db) {
       ),
     queueCounts: async (id: string) => (await summaryCounts(mine(id))).counts,
     report: (
-      filters: ReportFilters,
+      filters: ReportFilters & { agentId?: string },
       id: string | undefined,
       range: { from: Date; end: Date },
       limit: number,
@@ -421,6 +429,7 @@ export function createKycRepository(db: Db) {
       const [agent] = await db
         .select({
           id: agents.id,
+          agentCode: agents.agentCode,
           mobile: agents.mobile,
           name: agents.name,
           role: agents.role,
@@ -437,7 +446,37 @@ export function createKycRepository(db: Db) {
         .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
         .where(eq(agents.mobile, mobile));
       if (!agent) throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
-      return agent;
+      return { ...agent, agentCode: agent.agentCode.toString() };
+    },
+    async agentByCode(agentCode: bigint) {
+      const [agent] = await db
+        .select({ id: agents.id, mobile: agents.mobile, agentCode: agents.agentCode })
+        .from(agents)
+        .where(eq(agents.agentCode, agentCode));
+      return agent ? { ...agent, agentCode: agent.agentCode.toString() } : undefined;
+    },
+    async agentProfileByCode(agentCode: bigint) {
+      const [agent] = await db
+        .select({
+          id: agents.id,
+          agentCode: agents.agentCode,
+          mobile: agents.mobile,
+          name: agents.name,
+          role: agents.role,
+          status: agents.status,
+          business: {
+            name: agentProfiles.businessName,
+            pinCode: agentProfiles.pinCode,
+            postOffice: agentProfiles.postOffice,
+            district: agentProfiles.district,
+            state: agentProfiles.state,
+          },
+        })
+        .from(agents)
+        .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+        .where(eq(agents.agentCode, agentCode));
+      if (!agent) throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+      return { ...agent, agentCode: agent.agentCode.toString() };
     },
     auditExport: (context: AuditContext) => appendAudit(db, context, "kyc.report.exported"),
     auditDocument: (context: AuditContext, id: string) =>

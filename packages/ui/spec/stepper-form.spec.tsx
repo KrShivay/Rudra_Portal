@@ -63,8 +63,22 @@ it("blocks Next when validation fails, then focuses the new step and supports Ba
   expect(submit).toHaveBeenCalledOnce();
 });
 
-it("disables actions while busy", () => {
-  render(view({ busy: true, onSubmit: vi.fn() }));
+it("disables actions while busy and shows busyLabel on tapped Next during async validation", async () => {
+  let resolveValidation!: (value: boolean) => void;
+  const validate = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        resolveValidation = resolve;
+      }),
+  );
+  const { rerender } = render(view({ validate, busy: false, onSubmit: vi.fn() }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  const checking = await screen.findByRole("button", { name: "Checking…", busy: true });
+  expect(checking).toBeDisabled();
+  await act(async () => resolveValidation(true));
+  await waitFor(() => expect(screen.getByRole("heading", { name: "Confirm" })).toHaveFocus());
+
+  rerender(view({ busy: true, onSubmit: vi.fn() }));
   expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
 });
 

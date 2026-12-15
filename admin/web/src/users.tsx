@@ -1,17 +1,32 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MenuItem, TableCell, TableRow, TextField } from "@mui/material";
-import { Button, PageHeader, Stack, StatusBadge, Typography } from "@rd/ui";
+import {
+  Box,
+  Button,
+  CopyableId,
+  DataTable,
+  DetailDrawer,
+  FilterBar,
+  KeyValueList,
+  PageHeader,
+  Stack,
+  StatusBadge,
+  StatusFilters,
+  Typography,
+  monoSx,
+  statusLabel,
+} from "@rd/ui";
 import {
   api,
   useGetV1UsersQuery,
   type GetV1MeApiResponse as Profile,
   type GetV1UsersApiResponse,
 } from "./api/generated-api";
-import { CopyableId, LocalAdminTable } from "./AdminTable";
-import { peopleFieldProps, peopleIdFont } from "./agents";
 import { ActionDialog, field, TemporaryPassword, TemporaryPasswordExpiry } from "./forms";
-import { messages as m } from "./messages";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
+import { useLocalTable } from "./table-helpers";
 
 type User = GetV1UsersApiResponse[number];
 type Action = { kind: "create" } | { kind: "edit" | "toggle"; user: User };
@@ -24,14 +39,31 @@ const roles: Profile["role"][] = [
   "kyc_manager",
 ];
 
+const userStatusOptions = [
+  { value: "enabled", label: statusLabel("enabled") },
+  { value: "disabled", label: statusLabel("disabled") },
+] as const;
+
 export function Users({ profile }: { profile: Profile }) {
+  const searchId = useId();
   const query = useGetV1UsersQuery();
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
+  const [selectedId, setSelectedId] = useState<string>();
   const [password, setPassword] = useState<string>();
   const close = () => setAction(undefined);
   const target = action && "user" in action ? action.user : undefined;
   const toggleLabel = target?.disabledAt ? m.enable : m.disable;
+
+  const table = useLocalTable({
+    rows: query.data,
+    getStatus: (user) => (user.disabledAt ? "disabled" : "enabled"),
+    getSearchText: (user) => [user.name, user.email, m.roles[user.role], user.id].join(" "),
+  });
+
+  const selectedIndex = selectedId ? table.matches.findIndex((user) => user.id === selectedId) : -1;
+  const selectedUser =
+    selectedId !== undefined ? query.data?.find((user) => user.id === selectedId) : undefined;
 
   async function save(data: FormData) {
     if (!action) return;
@@ -45,6 +77,13 @@ export function Users({ profile }: { profile: Profile }) {
           { track: false },
         ),
       ).unwrap();
+      showOutcome({
+        severity: "success",
+        title: !action.user.disabledAt ? "User disabled" : "User enabled",
+        message: !action.user.disabledAt
+          ? `${action.user.name} has been disabled.`
+          : `${action.user.name} has been enabled.`,
+      });
     } else {
       const name = field(data, "name").trim();
       const role = roles.find((value) => value === field(data, "role"));
@@ -68,6 +107,11 @@ export function Users({ profile }: { profile: Profile }) {
             { track: false },
           ),
         ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "User updated",
+          message: `Updated ${name}.`,
+        });
       }
     }
     close();
@@ -84,48 +128,106 @@ export function Users({ profile }: { profile: Profile }) {
           </Button>
         }
       />
-      <LocalAdminTable
+      <DataTable
         title={m.users}
         columns={[m.name, m.role, "User ID", m.status, m.actions]}
-        rows={query.data}
-        query={query}
+        showCompactToggle
         loading={query.isLoading}
-        empty={query.data && m.noUsers}
-        statuses={[
-          { value: "enabled", label: m.enabled },
-          { value: "disabled", label: m.disabled },
-        ]}
-        getStatus={(user) => (user.disabledAt ? "disabled" : "enabled")}
-        getSearchText={(user) => [user.name, user.email, m.roles[user.role], user.id].join(" ")}
-        renderRow={(user) => (
-          <TableRow key={user.id} hover>
-            <TableCell component="th" scope="row" sx={{ minWidth: 155, overflowWrap: "anywhere" }}>
-              <Typography fontWeight={600}>{user.name}</Typography>
-              <Typography variant="body2" color="text.secondary">
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel={m.retry}
+        empty={
+          table.matches.length === 0
+            ? query.data?.length
+              ? "No results match these filters."
+              : query.data
+                ? m.noUsers
+                : undefined
+            : undefined
+        }
+        emptyDescription={
+          query.data?.length
+            ? "Change or clear the filters to see more results."
+            : "Create a user to give a staff member access."
+        }
+        emptyAction={
+          query.data?.length && table.hasActiveFilters ? (
+            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+              Clear filters
+            </Button>
+          ) : (
+            <Button size="small" variant="outlined" onClick={() => setAction({ kind: "create" })}>
+              {m.createUser}
+            </Button>
+          )
+        }
+        toolbar={
+          <FilterBar
+            label="Filter users"
+            hasActiveFilters={table.hasActiveFilters}
+            onClear={table.clearFilters}
+          >
+            <TextField
+              id={searchId}
+              label={m.search}
+              type="search"
+              size="small"
+              autoComplete="off"
+              value={table.term}
+              onChange={(event) => table.setTerm(event.target.value)}
+              sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+            />
+            <StatusFilters
+              options={userStatusOptions}
+              value={table.status}
+              onChange={table.setStatus}
+            />
+          </FilterBar>
+        }
+        pagination={table.pagination}
+      >
+        {table.pagedRows.map((user) => (
+          <TableRow
+            key={user.id}
+            hover
+            selected={user.id === selectedId}
+            onClick={(event) => {
+              if (!(event.target instanceof Element && event.target.closest("button"))) {
+                setSelectedId(user.id);
+              }
+            }}
+            sx={{ cursor: "pointer" }}
+          >
+            <TableCell component="th" scope="row" sx={{ minWidth: 160, overflowWrap: "anywhere" }}>
+              <Typography variant="body2" fontWeight={600}>
+                {user.name}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
                 {user.email}
               </Typography>
             </TableCell>
-            <TableCell>{m.roles[user.role]}</TableCell>
-            <TableCell sx={{ "& .MuiTypography-root": { fontFamily: peopleIdFont } }}>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{m.roles[user.role]}</TableCell>
+            <TableCell>
               <CopyableId value={user.id} label="user ID" />
             </TableCell>
             <TableCell>
               <Stack spacing={0.5}>
-                <StatusBadge
-                  status={user.disabledAt ? "neutral" : "success"}
-                  label={user.disabledAt ? m.disabled : m.enabled}
-                />
-                {user.mustChange && <StatusBadge status="pending" label={m.mustChange} />}
+                <Stack direction="row" flexWrap="wrap" alignItems="center" gap={0.5}>
+                  <StatusBadge
+                    status={user.disabledAt ? "neutral" : "success"}
+                    label={statusLabel(user.disabledAt ? "disabled" : "enabled")}
+                  />
+                  {user.mustChange && <StatusBadge status="pending" label={m.mustChange} />}
+                </Stack>
                 {user.temporaryExpiresAt && (
-                  <Typography component="div" variant="body2" color="text.secondary">
-                    {m.temporaryPasswordExpiry}
+                  <Typography component="div" variant="caption" color="text.secondary">
                     <TemporaryPasswordExpiry expiresAt={user.temporaryExpiresAt} />
                   </Typography>
                 )}
               </Stack>
             </TableCell>
             <TableCell>
-              <Stack direction="row" gap={0.5}>
+              <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
                 <Button size="small" onClick={() => setAction({ kind: "edit", user })}>
                   {m.edit}
                 </Button>
@@ -137,8 +239,90 @@ export function Users({ profile }: { profile: Profile }) {
               </Stack>
             </TableCell>
           </TableRow>
+        ))}
+      </DataTable>
+
+      <DetailDrawer
+        open={Boolean(selectedUser)}
+        onClose={() => setSelectedId(undefined)}
+        title={selectedUser?.name ?? m.users}
+        subtitle={selectedUser?.email}
+        status={
+          selectedUser && (
+            <StatusBadge
+              status={selectedUser.disabledAt ? "neutral" : "success"}
+              label={statusLabel(selectedUser.disabledAt ? "disabled" : "enabled")}
+            />
+          )
+        }
+        hasPrev={selectedIndex > 0}
+        hasNext={selectedIndex >= 0 && selectedIndex < table.matches.length - 1}
+        onPrev={
+          selectedIndex > 0 ? () => setSelectedId(table.matches[selectedIndex - 1].id) : undefined
+        }
+        onNext={
+          selectedIndex >= 0 && selectedIndex < table.matches.length - 1
+            ? () => setSelectedId(table.matches[selectedIndex + 1].id)
+            : undefined
+        }
+        footer={
+          selectedUser && (
+            <Stack direction="row" justifyContent="flex-end" gap={1}>
+              <Button
+                variant="outlined"
+                onClick={() => setAction({ kind: "edit", user: selectedUser })}
+              >
+                {m.edit}
+              </Button>
+              {selectedUser.id !== profile.id && (
+                <Button
+                  variant="outlined"
+                  color={selectedUser.disabledAt ? "primary" : "error"}
+                  onClick={() => setAction({ kind: "toggle", user: selectedUser })}
+                >
+                  {selectedUser.disabledAt ? m.enable : m.disable}
+                </Button>
+              )}
+            </Stack>
+          )
+        }
+      >
+        {selectedUser && (
+          <KeyValueList
+            layout="grid"
+            columns={1}
+            rows={[
+              {
+                label: "User ID",
+                value: (
+                  <Box component="code" sx={monoSx}>
+                    {selectedUser.id}
+                  </Box>
+                ),
+                copyText: selectedUser.id,
+              },
+              { label: m.name, value: selectedUser.name },
+              { label: m.email, value: selectedUser.email },
+              { label: m.role, value: m.roles[selectedUser.role] },
+              {
+                label: m.mustChange,
+                value: selectedUser.mustChange ? m.yes : m.no,
+              },
+              ...(selectedUser.temporaryExpiresAt
+                ? [
+                    {
+                      label: m.temporaryPasswordExpiry,
+                      value: (
+                        <TemporaryPasswordExpiry expiresAt={selectedUser.temporaryExpiresAt} />
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         )}
-      />
+      </DetailDrawer>
+
       {action && (
         <ActionDialog
           twoColumns={action.kind !== "toggle"}
@@ -160,7 +344,6 @@ export function Users({ profile }: { profile: Profile }) {
               <>
                 {action.kind === "create" && (
                   <TextField
-                    {...peopleFieldProps}
                     name="email"
                     label={m.email}
                     type="email"
@@ -171,7 +354,6 @@ export function Users({ profile }: { profile: Profile }) {
                   />
                 )}
                 <TextField
-                  {...peopleFieldProps}
                   name="name"
                   label={m.name}
                   defaultValue={target?.name}
@@ -182,7 +364,6 @@ export function Users({ profile }: { profile: Profile }) {
                 />
                 {target?.id !== profile.id && (
                   <TextField
-                    {...peopleFieldProps}
                     name="role"
                     label={m.role}
                     select

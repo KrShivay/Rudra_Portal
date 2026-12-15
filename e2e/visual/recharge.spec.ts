@@ -60,7 +60,10 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel(/^Password\b/).fill("fictional-password");
   await page.getByLabel("Captcha answer").fill("3");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await main(page).getByRole("button", { name: "Recharge", exact: true }).click();
+  await main(page)
+    .getByRole("button", { name: /^Recharge/ })
+    .first()
+    .click();
   await expect(main(page).getByRole("heading", { name: "Recharge", exact: true })).toBeVisible();
   await expect(main(page).getByRole("combobox", { name: "Operator" })).toBeEnabled();
   await expect(main(page).getByRole("combobox", { name: "Circle" })).toBeEnabled();

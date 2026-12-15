@@ -4,17 +4,20 @@ import { Chip } from "@mui/material";
 import {
   Button,
   EmptyState,
+  formatDateTime,
   ServiceIcon,
   ServicePaymentHeader,
   SegmentedTabs,
   Stack,
   Typography,
 } from "@rd/ui";
+import { useLanguage } from "@rd/platform";
 import { useGetAepsAuthenticationQuery } from "@rd/api-client";
 import { AepsAccess } from "./AepsAccess";
-import { AgentAuthentication, AgentAuthenticationDialog } from "./AgentAuthentication";
+import { AgentAuthenticationDialog } from "./AgentAuthentication";
 import { AepsTransactionForm } from "./AepsTransactionForm";
 import { kindLabel, kinds } from "./aeps";
+import { aepsMessages } from "./messages";
 import type { AepsKind } from "./api";
 
 const TodayHistory = lazy(() =>
@@ -26,6 +29,8 @@ const InvoiceDialog = lazy(() =>
 const tabs = [...kinds, "today"] as const;
 
 function Aeps() {
+  const { language } = useLanguage();
+  const msg = aepsMessages[language];
   const query = useGetAepsAuthenticationQuery(undefined, {
     refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
@@ -35,24 +40,31 @@ function Aeps() {
   const transactionId = tab === "today" ? params.get("transactionId") : null;
   const id = useId();
   const [reauthOpen, setReauthOpen] = useState(false);
-  const [wasAuthenticated, setWasAuthenticated] = useState(false);
   const [expired, setExpired] = useState<string>();
   const [busy, setBusy] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const wasReauthOpen = useRef(false);
+  const autoOpened = useRef(false);
   const status = query.currentData;
   const validUntil = status?.validUntil;
-  const serverAuthenticated = Boolean(
+  const authenticated = Boolean(
     status?.authenticated &&
     validUntil &&
     validUntil !== expired &&
     Date.parse(validUntil) > Date.now(),
   );
-  const authenticated = serverAuthenticated || wasAuthenticated;
 
   useEffect(() => {
-    if (serverAuthenticated && !wasAuthenticated) setWasAuthenticated(true);
-  }, [serverAuthenticated, wasAuthenticated]);
+    if (query.isLoading || (query.isError && !status)) return;
+    if (authenticated) {
+      autoOpened.current = false;
+      return;
+    }
+    if (!autoOpened.current) {
+      autoOpened.current = true;
+      setReauthOpen(true);
+    }
+  }, [authenticated, query.isError, query.isLoading, status]);
 
   useEffect(() => {
     if (wasReauthOpen.current && !reauthOpen && document.activeElement === document.body) {
@@ -62,7 +74,7 @@ function Aeps() {
   }, [reauthOpen]);
 
   useEffect(() => {
-    if (!validUntil || !serverAuthenticated) return;
+    if (!validUntil || !authenticated) return;
     const timer = setTimeout(
       () => {
         setExpired(validUntil);
@@ -71,7 +83,7 @@ function Aeps() {
       Date.parse(validUntil) - Date.now(),
     );
     return () => clearTimeout(timer);
-  }, [serverAuthenticated, validUntil]);
+  }, [authenticated, validUntil]);
 
   function selectTab(value: AepsKind | "today") {
     const next = new URLSearchParams(params);
@@ -89,23 +101,25 @@ function Aeps() {
         title="AePS"
         description="Offer Aadhaar-enabled banking services."
         navigation={
-          authenticated && (
+          !(query.isLoading && !status) &&
+          !(query.isError && !status) && (
             <Stack
               spacing={1}
               sx={{
                 minWidth: 0,
                 maxWidth: "100%",
-                "& .MuiTabs-flexContainer": { flexWrap: "wrap" },
-                "& .MuiTab-root": { whiteSpace: "normal", overflow: "visible" },
+                "& .MuiTab-root": { whiteSpace: "nowrap", overflowWrap: "normal" },
               }}
             >
-              <Chip
-                label="Authenticated until 11:59 pm IST"
-                color="success"
-                variant="outlined"
-                size="small"
-                sx={{ alignSelf: "flex-start" }}
-              />
+              {authenticated && validUntil && (
+                <Chip
+                  label={`Authenticated until ${formatDateTime(validUntil)}`}
+                  color="success"
+                  variant="outlined"
+                  size="small"
+                  sx={{ alignSelf: "flex-start" }}
+                />
+              )}
               <SegmentedTabs
                 revealOptions
                 label="AePS services"
@@ -113,7 +127,12 @@ function Aeps() {
                 onChange={selectTab}
                 tabs={tabs.map((value) => ({
                   value,
-                  label: value === "today" ? "Today" : kindLabel[value],
+                  label:
+                    value === "today"
+                      ? "Today"
+                      : value === "cash_deposit"
+                        ? msg.cashDeposit
+                        : kindLabel[value],
                   id: id + value,
                   panelId: id + "-panel",
                   disabled: busy && value !== tab,
@@ -132,16 +151,19 @@ function Aeps() {
           />
         </Suspense>
       )}
-      {query.isLoading && !wasAuthenticated ? (
+      {query.isLoading && !status ? (
         <Typography role="status">Checking AePS authentication…</Typography>
-      ) : query.isError && !wasAuthenticated && !status ? (
-        <Stack alignItems="center">
-          <EmptyState title="AePS authentication unavailable" />
-          <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
-            Retry
-          </Button>
-        </Stack>
-      ) : authenticated && validUntil ? (
+      ) : query.isError && !status ? (
+        <EmptyState
+          title="AePS authentication unavailable"
+          description="Could not verify your daily AePS authentication status."
+          action={
+            <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      ) : (
         <Stack
           ref={panelRef}
           tabIndex={-1}
@@ -163,20 +185,13 @@ function Aeps() {
             <AepsTransactionForm
               key={tab}
               kind={tab}
-              validUntil={validUntil}
+              authenticated={authenticated}
+              validUntil={validUntil ?? undefined}
               onBusyChange={setBusy}
               onAuthenticationRequired={() => setReauthOpen(true)}
             />
           )}
         </Stack>
-      ) : (
-        <AgentAuthentication
-          onAuthenticated={() => {
-            setExpired(undefined);
-            setReauthOpen(false);
-            setWasAuthenticated(true);
-          }}
-        />
       )}
       <AgentAuthenticationDialog
         open={reauthOpen}

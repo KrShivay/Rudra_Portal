@@ -35,21 +35,13 @@ it.each(["success", "empty"] as const)(
       expect(summary.today).toEqual({
         volume: 0,
         count: 0,
-        success: 0,
-        pending: 0,
-        failed: 0,
-        reversed: 0,
-        successRate: null,
       });
-      expect(
-        summary.last7Days.every(
-          ({ volume, count, success, failed }) =>
-            volume === 0 && count === 0 && success === 0 && failed === 0,
-        ),
-      ).toBe(true);
+      expect(summary.last7Days.every(({ volume, count }) => volume === 0 && count === 0)).toBe(
+        true,
+      );
       expect(summary.serviceMix).toEqual([]);
     } else {
-      expect(summary.today.successRate).toBe(37 / 40);
+      expect(summary.today).toEqual({ volume: 2_634_800, count: 41 });
       expect(summary.serviceMix.map(({ service }) => service)).toEqual([
         "settlement",
         "bc",

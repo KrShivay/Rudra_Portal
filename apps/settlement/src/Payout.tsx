@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Chip, FormControl, FormControlLabel, FormLabel, Radio, RadioGroup } from "@mui/material";
 import { ThemeProvider as MuiThemeProvider, useTheme } from "@mui/material/styles";
 import {
   useGetWalletQuery,
@@ -8,17 +7,19 @@ import {
   type QuoteSettlementApiResponse,
 } from "@rd/api-client";
 import { InvoiceDialog, ServicePageLayout, type ServicePageLayoutProps } from "@rd/history";
+import { extractFieldErrors, useLanguage, useLeaveGuard, WalletBalance } from "@rd/platform";
 import {
-  Amount,
   BankMark,
   Box,
   Button,
-  EmptyState,
+  fieldWidth,
+  KeyValueList,
   maskPaymentAccount,
   monoSx,
   Paper,
   PaymentAmountField,
   SearchSelect,
+  SegmentedTabs,
   ServiceIcon,
   Stack,
   StatusPill,
@@ -26,7 +27,10 @@ import {
   SummaryCard,
   TpinDialog,
   Typography,
+  useFieldErrors,
 } from "@rd/ui";
+import { settlementMessages } from "./messages";
+import { AddAccount } from "./AddAccount";
 import { PaymentResult, useSettlementPayment } from "./Payment";
 import { quoteExpiryLabel, RefreshQuote } from "./QuoteSummary";
 import {
@@ -43,25 +47,42 @@ import {
 } from "./settlement";
 
 export function Payout({
-  accounts,
+  savedAccounts,
   limits,
   rules,
+  onAdded,
   onAccounts,
   onPayoutChanged,
   onBusyChange,
 }: {
-  accounts: Account[];
+  savedAccounts: Account[];
   limits: AccountsData["limits"];
   rules: ServicePageLayoutProps["rules"];
+  onAdded: (account: Account) => void;
   onAccounts: () => void;
   onPayoutChanged: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const { language } = useLanguage();
+  const msg = settlementMessages[language];
+  const accounts = savedAccounts.filter(({ status }) => status === "active");
+  const atLimit =
+    savedAccounts.filter(({ status }) => status === "active" || status === "pending").length >=
+    limits.maxAccounts;
+  const {
+    formRef,
+    errorFor,
+    helperFor,
+    validate,
+    showErrors,
+    setFieldError,
+    clearError,
+    clearAll,
+  } = useFieldErrors<"account" | "amount">();
   const [step, setStep] = useState(0);
   const [accountId, setAccountId] = useState<string>();
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<Mode>("imps");
-  const [error, setError] = useState<string>();
   const [quote, setQuote] = useState<QuoteSettlementApiResponse>();
   const [dismissed, setDismissed] = useState(false);
   const [invoice, setInvoice] = useState(false);
@@ -90,7 +111,21 @@ export function Payout({
 
   const { result } = payment;
   const busy = pricing.isLoading || payment.pending || payment.dialogProps.open;
-  const account = accounts.find(({ id }) => id === accountId);
+  const leaveGuard = useLeaveGuard(
+    !result &&
+      (busy || payment.uncertain || step > 0 || amount.length > 0 || accountId !== undefined),
+    {
+      title: "Leave this payout?",
+      message: payment.uncertain
+        ? "This payout's status is unknown. Check Today before starting another."
+        : "Your entered payout details will be lost if you leave now.",
+      blockSearch: true,
+    },
+  );
+  const singleAccountId =
+    accounts.length === 1 && !isCoolingDown(accounts[0]) ? accounts[0].id : undefined;
+  const effectiveAccountId = accountId !== undefined ? accountId : singleAccountId;
+  const account = accounts.find(({ id }) => id === effectiveAccountId);
   const daily = Math.max(0, limits.dailyMaxPaise - limits.dailyUsedPaise);
   const max = mode === "imps" ? limits.impsMaxPaise : limits.neftMaxPaise;
   const balance = wallet.currentData?.available ?? wallet.currentData?.balance;
@@ -113,7 +148,7 @@ export function Payout({
   }, [busy, onBusyChange]);
 
   function goTo(next: number) {
-    setError(undefined);
+    clearAll();
     if (next < 2) {
       setQuote(undefined);
       payment.reset();
@@ -125,28 +160,37 @@ export function Payout({
     const paise = parsePaise(amount);
     if (!account || isCoolingDown(account)) {
       goTo(0);
-      setError("Select an available account.");
+      setFieldError("account", msg.accountRequired);
       return false;
     }
-    const message =
-      paise === undefined || paise < limits.minPaise || paise > max
-        ? `Enter an amount from ${amountLabel(limits.minPaise)} to ${amountLabel(max)}.`
-        : paise > daily
-          ? `Only ${amountLabel(daily)} remains in your daily payout limit.`
-          : balance !== undefined && paise > balance
-            ? "Amount exceeds your available wallet balance."
-            : undefined;
-    setError(message);
-    if (message || paise === undefined || balance === undefined) {
+    const ok = validate(() => ({
+      amount:
+        paise === undefined || paise < limits.minPaise || paise > max
+          ? msg.amountRange(amountLabel(limits.minPaise), amountLabel(max))
+          : paise > daily
+            ? msg.amountDaily(amountLabel(daily))
+            : balance !== undefined && paise > balance
+              ? msg.amountBalance
+              : undefined,
+    }));
+    if (!ok || paise === undefined || balance === undefined) {
       setStep(1);
       return false;
     }
-    const { data } = await getQuote({
+    const { data, error: quoteError } = await getQuote({
       body: { kind: "payout", mode, accountId: account.id, amount: paise },
     });
+    if (quoteError) {
+      const mapped = extractFieldErrors(quoteError, { accountId: "account", amount: "amount" });
+      if (mapped) {
+        if (mapped.account) setStep(0);
+        showErrors(mapped);
+      }
+      return false;
+    }
     if (!data) return false;
     if (data.total > balance) {
-      setError("Amount plus fee and GST exceeds your available wallet balance.");
+      setFieldError("amount", msg.amountTotalBalance);
       setStep(1);
       return false;
     }
@@ -168,7 +212,7 @@ export function Payout({
     payment.reset();
     setDismissed(false);
     setInvoice(false);
-    setAccountId(undefined);
+    setAccountId(singleAccountId);
     setAmount("");
     setMode("imps");
     goTo(0);
@@ -214,16 +258,18 @@ export function Payout({
         onStepChange={goTo}
         onSubmit={start}
         submitLabel="Continue to TPIN"
+        busyLabel="Checking…"
         busy={busy}
         hideActions={step === 2 && (expired || Boolean(result) || payment.uncertain)}
         steps={[
           {
             label: "Account",
             content: (
-              <Box sx={formColumns}>
+              <Box ref={formRef} sx={formColumns}>
                 {/* Scope option disabling to this picker. SearchSelect renders MUI Autocomplete. */}
                 <MuiThemeProvider theme={pickerTheme}>
                   <SearchSelect
+                    name="account"
                     label="Settlement account"
                     options={accounts}
                     value={account ?? null}
@@ -231,17 +277,17 @@ export function Payout({
                     getOptionLabel={accountLabel}
                     onChange={(value) => {
                       if (value && isCoolingDown(value)) return;
-                      setAccountId(value?.id);
-                      setError(undefined);
+                      setAccountId(value?.id ?? "");
+                      clearError("account");
                     }}
-                    error={Boolean(error)}
-                    helperText={error}
+                    error={errorFor("account")}
+                    helperText={helperFor("account")}
                     renderOption={(option) => ({
                       primary: option.holderName,
                       secondary: (
                         <>
                           {option.bankName} · {option.accountNumber}
-                          {isCoolingDown(option) && <Box>{availableFrom(option)}</Box>}
+                          {isCoolingDown(option) && <Box>{availableFrom(option, language)}</Box>}
                         </>
                       ),
                       icon: <BankMark name={option.bankName} code={option.ifsc} size="small" />,
@@ -250,75 +296,77 @@ export function Payout({
                 </MuiThemeProvider>
               </Box>
             ),
-            validate: () => {
-              const valid = Boolean(account && !isCoolingDown(account));
-              if (!valid) setError("Select an available account.");
-              return valid;
-            },
+            validate: () =>
+              validate(() => ({
+                account: account && !isCoolingDown(account) ? undefined : msg.accountRequired,
+              })),
           },
           {
             label: "Amount & mode",
             content: (
-              <Box sx={formColumns}>
+              <Box ref={formRef} sx={formColumns}>
                 <Stack spacing={1}>
                   <PaymentAmountField
+                    name="amount"
                     value={amount}
                     disabled={busy}
                     onChange={(event) => {
                       setAmount(event.target.value);
-                      setError(undefined);
+                      clearError("amount");
                     }}
                     inputProps={{ maxLength: 12 }}
-                    error={Boolean(error)}
-                    helperText={
-                      error ??
-                      `Min ${amountLabel(limits.minPaise)} · ${mode.toUpperCase()} max ${amountLabel(max)}`
-                    }
+                    sx={{ maxWidth: fieldWidth.amount }}
+                    error={errorFor("amount")}
+                    helperText={helperFor(
+                      "amount",
+                      `Min ${amountLabel(limits.minPaise)} · ${mode.toUpperCase()} max ${amountLabel(max)}`,
+                    )}
                   />
                   <Typography variant="body2" color="text.secondary">
                     Daily remaining {amountLabel(daily)}
                   </Typography>
                   {available >= limits.minPaise && (
-                    <Chip
-                      label={
-                        <>
-                          Available to settle <Amount value={available / 100} />
-                        </>
-                      }
-                      onClick={() => {
-                        setAmount((available / 100).toFixed(2));
-                        setError(undefined);
-                      }}
-                      disabled={busy}
-                      variant="outlined"
-                      sx={{ alignSelf: "flex-start" }}
-                    />
+                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                      <WalletBalance amount={available} label="Available to settle" />
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={busy}
+                        onClick={() => {
+                          setAmount((available / 100).toFixed(2));
+                          clearError("amount");
+                        }}
+                      >
+                        Use max
+                      </Button>
+                    </Stack>
                   )}
                   {balance !== undefined ? (
-                    <Typography variant="body2" color="text.secondary">
-                      Available to spend {amountLabel(balance)}
-                    </Typography>
+                    <WalletBalance />
                   ) : wallet.isError ? (
                     <Button onClick={() => void wallet.refetch()}>Retry wallet balance</Button>
                   ) : (
                     <Typography role="status">Loading wallet balance…</Typography>
                   )}
                 </Stack>
-                <FormControl disabled={busy}>
-                  <FormLabel id="payout-mode">Mode</FormLabel>
-                  <RadioGroup
-                    row
-                    aria-labelledby="payout-mode"
+                <Stack spacing={0.75} alignItems="flex-start">
+                  <Typography variant="body2" color="text.secondary" id="payout-mode">
+                    Mode
+                  </Typography>
+                  <SegmentedTabs
+                    label="Mode"
                     value={mode}
-                    onChange={(_, value) => {
-                      setMode(value === "neft" ? "neft" : "imps");
-                      setError(undefined);
+                    onChange={(next) => {
+                      if (busy) return;
+                      setMode(next);
+                      clearError("amount");
                     }}
-                  >
-                    <FormControlLabel value="imps" control={<Radio />} label="IMPS" />
-                    <FormControlLabel value="neft" control={<Radio />} label="NEFT" />
-                  </RadioGroup>
-                </FormControl>
+                    tabs={[
+                      { value: "imps", label: "IMPS", disabled: busy },
+                      { value: "neft", label: "NEFT", disabled: busy },
+                    ]}
+                  />
+                </Stack>
               </Box>
             ),
             validate: requestQuote,
@@ -327,13 +375,15 @@ export function Payout({
             label: "Review payout",
             content: quote && (
               <Stack spacing={1}>
-                <Typography>Account: {account ? accountLabel(account) : "Unavailable"}</Typography>
-                <Typography>Mode: {mode.toUpperCase()}</Typography>
-                <Typography>Bank receives: {amountLabel(quote.amount)}</Typography>
-                <Typography>Fees and GST: {amountLabel(quote.fee + quote.gst)}</Typography>
-                <Typography fontWeight={700}>
-                  Total debited from wallet: {amountLabel(quote.total)}
-                </Typography>
+                <KeyValueList
+                  rows={[
+                    { label: "Account", value: account ? accountLabel(account) : "Unavailable" },
+                    { label: "Mode", value: mode.toUpperCase() },
+                    { label: "Bank receives", value: amountLabel(quote.amount) },
+                    { label: "Fees and GST", value: amountLabel(quote.fee + quote.gst) },
+                    { label: "Total debited from wallet", value: amountLabel(quote.total) },
+                  ]}
+                />
                 {!result && <Typography role="timer">{quoteExpiryLabel(remaining)}</Typography>}
               </Stack>
             ),
@@ -401,6 +451,7 @@ export function Payout({
       {invoice && result && (
         <InvoiceDialog service="settlement" id={result.id} onClose={() => setInvoice(false)} />
       )}
+      {leaveGuard}
     </Paper>
   );
 
@@ -411,12 +462,31 @@ export function Payout({
       payment={{ preview }}
       form={
         !accounts.length && !result && !busy ? (
-          <Paper variant="outlined">
-            <EmptyState title="No settlement accounts">
-              <Button variant="contained" onClick={onAccounts}>
-                Go to Accounts
-              </Button>
-            </EmptyState>
+          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
+            <Stack spacing={2}>
+              {atLimit ? (
+                <>
+                  <Typography color="text.secondary">
+                    {msg.accountLimit(limits.maxAccounts)}
+                  </Typography>
+                  <Button onClick={onAccounts}>{msg.manageAccounts}</Button>
+                </>
+              ) : (
+                <>
+                  <Typography color="text.secondary">
+                    Add a bank account to receive payouts.
+                  </Typography>
+                  <AddAccount
+                    onCancel={onAccounts}
+                    onAdded={(added) => {
+                      onAdded(added);
+                      if (added.status !== "active") onAccounts();
+                    }}
+                    onBusyChange={onBusyChange}
+                  />
+                </>
+              )}
+            </Stack>
           </Paper>
         ) : (
           form

@@ -9,9 +9,11 @@ type QueryContext = Parameters<typeof portalBaseQuery>[1];
 export function createTransaction({
   body,
   idempotencyKey,
+  onRequestId,
 }: {
   body: TransactionBody;
   idempotencyKey: string;
+  onRequestId?: (requestId: string | undefined) => void;
 }) {
   return async (
     dispatch: QueryContext["dispatch"],
@@ -37,10 +39,11 @@ export function createTransaction({
       },
       {},
     );
+    const response = result.meta?.response;
     if (result.error) {
-      const response = result.meta?.response;
       throw { ...result.error, ...(response && { headers: readResponseHeaders(response) }) };
     }
+    onRequestId?.(response?.headers.get("X-Request-ID") ?? undefined);
     return result.data as TransactionView;
   };
 }

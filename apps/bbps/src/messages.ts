@@ -1,0 +1,26 @@
+export const bbpsMessages = {
+  en: {
+    enterField: (label: string) => `Enter ${label}.`,
+    mobileInvalid: "Enter a valid 10-digit mobile number.",
+    nameEnglish: "Enter the payer name in English.",
+    dobFuture: "Enter a date before today.",
+    addressEnglish: "Enter the address in English.",
+    pinInvalid: "Enter a valid six-digit pincode.",
+    pinWait: "Wait for the pincode lookup.",
+    pinCheck: "Check the pincode.",
+    docInvalid: "Enter a valid ID document number.",
+    postOfficeRequired: "Choose a post office.",
+  },
+  hi: {
+    enterField: (label: string) => `${label} दर्ज करें।`,
+    mobileInvalid: "मान्य 10 अंकों का मोबाइल नंबर दर्ज करें।",
+    nameEnglish: "भुगतानकर्ता का नाम अंग्रेज़ी में दर्ज करें।",
+    dobFuture: "आज से पहले की तारीख चुनें।",
+    addressEnglish: "पता अंग्रेज़ी में दर्ज करें।",
+    pinInvalid: "मान्य 6 अंकों का पिनकोड दर्ज करें।",
+    pinWait: "पिनकोड खोज पूरी होने की प्रतीक्षा करें।",
+    pinCheck: "पिनकोड जांचें।",
+    docInvalid: "मान्य आईडी दस्तावेज़ नंबर दर्ज करें।",
+    postOfficeRequired: "डाकघर चुनें।",
+  },
+} as const;

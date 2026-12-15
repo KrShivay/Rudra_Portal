@@ -55,13 +55,16 @@ async function open(path = "/network", overrides: RequestHandler[] = []) {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const fill = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label, { exact: false }), { target: { value } });
+  fireEvent.change(screen.getByLabelText(label, { exact: false, selector: "input, textarea" }), {
+    target: { value },
+  });
 
 async function pickMember(name: RegExp) {
   const picker = await screen.findByRole("combobox", { name: "Network agent" });
   expect(screen.queryByText("Available balance")).toBeNull();
   expect(screen.queryByRole("region", { name: "Wallet balance" })).toBeNull();
   fireEvent.mouseDown(picker);
+  fireEvent.keyDown(picker, { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name }));
 }
 
@@ -84,6 +87,7 @@ it("sends credit to a consented agent and opens the invoice", async () => {
     await screen.findByText("Enter at least ₹1, with up to two decimal places."),
   ).toBeVisible();
   fill("Amount (₹)", "250.50");
+  expect(screen.getByText("Two hundred fifty rupees and fifty paise")).toBeVisible();
   fill("Remarks (optional)", "Float top-up");
   fireEvent.click(button("Next"));
   expect(await screen.findByText("Total wallet debit")).toBeVisible();
@@ -114,6 +118,7 @@ it("locks the submitted transfer and retries the same details and key with a fre
   fireEvent.click(button("Next"));
   await screen.findByLabelText("Amount (₹)");
   fill("Amount (₹)", "250.50");
+  expect(screen.getByText("Two hundred fifty rupees and fifty paise")).toBeVisible();
   fill("Remarks (optional)", "Float top-up");
   fireEvent.click(button("Next"));
   await screen.findByText("Total wallet debit");
@@ -154,7 +159,8 @@ it("looks up an agent in another network, shows the fee and a declined result", 
   expect(screen.getByText("₹101.01")).toBeVisible();
   fill("TPIN", "135790");
   fireEvent.click(button("Confirm transfer"));
-  expect(await screen.findByText("The transfer was declined.")).toBeVisible();
+  expect(await screen.findByText("Network transfer failed.")).toBeVisible();
+  expect(screen.getByText(/Agent code 10000001/)).toBeVisible();
 });
 
 it("shows only received credits to an agent who is not a distributor", async () => {
@@ -228,4 +234,51 @@ it("surfaces a polling failure alert on a pending network transfer and recovers 
   await waitFor(() =>
     expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible(),
   );
+});
+
+it("hides the empty aside on step 0, shows inline errors with format hints, and masks TPIN", async () => {
+  await open();
+  await screen.findByRole("combobox", { name: "Network agent" });
+  expect(screen.queryByRole("region", { name: "Service overview" })).toBeNull();
+  expect(screen.getByText("Choose a consented network agent")).toBeVisible();
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Select a network agent.")).toBeVisible();
+  expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Network agent" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  await pickMember(/Asha Fictional/);
+  fireEvent.click(button("Next"));
+  await screen.findByLabelText("Amount (₹)");
+  expect(screen.getByText("Minimum ₹1, up to two decimal places")).toBeVisible();
+  fill("Amount (₹)", "250.50");
+  fireEvent.click(button("Next"));
+
+  const tpinInput = await screen.findByLabelText("TPIN");
+  expect(tpinInput).toHaveAttribute("type", "password");
+  expect(screen.getByText("6-digit numeric TPIN")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show TPIN" }));
+  expect(tpinInput).toHaveAttribute("type", "text");
+});
+
+it("maps server fieldErrors onto the matching field and focuses it", async () => {
+  await open("/network", [
+    http.post(`${apiUrl}/v1/network/quote`, () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          detail: "Check the form fields.",
+          fieldErrors: { amount: "Amount exceeds daily transfer limit" },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  await screen.findByRole("combobox", { name: "Network agent" });
+  await pickMember(/Asha Fictional/);
+  fireEvent.click(button("Next"));
+  const amountInput = await screen.findByLabelText("Amount (₹)");
+  fill("Amount (₹)", "250");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Amount exceeds daily transfer limit")).toBeVisible();
+  expect(document.activeElement).toBe(amountInput);
 });

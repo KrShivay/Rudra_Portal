@@ -44,16 +44,28 @@ it("counts Redis errors and lock contention without retaining keys or double-cou
     const command = new Command("get", ["private-redis-key"]);
     redis.sendCommand = () => command.promise;
     redis.set = vi.fn(async () => null) as unknown as typeof redis.set;
+    redis.eval = vi.fn().mockRejectedValue(commandError);
     createRedisMetrics(registry)(redis, "app");
     expect(redis.sendCommand(command)).toBe(command.promise);
     expect(redis.sendCommand(command)).toBe(command.promise);
     command.reject(commandError);
     await expect(command.promise).rejects.toBe(commandError);
-    const locks = createIdempotencyStore(database, redis, 1000);
+    const logger = { warn: vi.fn() };
+    const locks = createIdempotencyStore(database, redis, 1000, logger);
     await expect(locks.acquire("agent", "private-idempotency-key")).resolves.toBeNull();
+    await expect(
+      locks.release("agent", "private-idempotency-key", "private-token"),
+    ).resolves.toBeUndefined();
     const body = await registry.metrics();
     expect(body).toContain('bff_redis_command_errors_total{role="app"} 1');
     expect(body).toContain("bff_idempotency_lock_contention_total 1");
+    expect(body).toContain(
+      'bff_redis_side_effect_failures_total{operation="idempotency_release"} 1',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      { operation: "idempotency_release" },
+      "Redis side effect failed",
+    );
     expect(body).not.toContain("private-");
   } finally {
     await database.close();

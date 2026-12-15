@@ -4,13 +4,17 @@ import { z } from "zod";
 import { ApplicationError } from "../../platform/errors.js";
 import {
   agentKycRecordSchema,
+  agentLookupSchema,
   kycCorrectionResultSchema,
   kycDocumentFileSchema,
   kycReviewDetailSchema,
   kycReviewDocumentSchema,
   kycReviewParamsSchema,
   kycReviewSummarySchema,
+  panSchema,
   type AgentKycRecord,
+  type AgentLookup,
+  type AgentLookupRequest,
   type ClassifyKycReviewDocument,
   type DecideKycReview,
   type CorrectKycProfile,
@@ -21,6 +25,7 @@ import {
   type KycReviewDocument,
   type KycReviewsQuery,
 } from "../contract/kyc.js";
+import type { CaptureContext } from "../contract/capture-context.js";
 import type { ChangesQuery } from "../contract/schemas.js";
 import { verifiedKycDocumentBytes } from "../kyc-document.js";
 import { encodeCursor } from "./helpers.js";
@@ -51,6 +56,7 @@ interface ReviewSummaryRow {
   agent_id: string;
   agent_name: string;
   agent_mobile: string;
+  agent_pan: string | null;
   submitted_at: Date;
   status: string;
   decided_at: Date | null;
@@ -63,11 +69,14 @@ interface OpenReviewRow extends ReviewSummaryRow {
 }
 
 interface ReviewDetailRow extends OpenReviewRow {
+  capture_context?: CaptureContext | null;
   captured: AgentKycRecord["captured"];
   decision: KycReviewDecision | null;
   correction: NonNullable<ReturnType<typeof kycReviewDetailSchema.parse>["correction"]> | null;
   files: Record<string, KycDocumentFile>;
 }
+
+const maskPan = (pan: string | null) => (pan ? "X".repeat(pan.length - 4) + pan.slice(-4) : null);
 
 function summary(row: ReviewSummaryRow) {
   return kycReviewSummarySchema.parse({
@@ -75,6 +84,7 @@ function summary(row: ReviewSummaryRow) {
     agentId: row.agent_id,
     agentName: row.agent_name,
     agentMobile: row.agent_mobile,
+    agentPanMasked: maskPan(row.agent_pan),
     submittedAt: row.submitted_at.toISOString(),
     status: row.status,
     decidedAt: row.decided_at?.toISOString() ?? null,
@@ -83,8 +93,71 @@ function summary(row: ReviewSummaryRow) {
   });
 }
 
+export async function lookupAgent(
+  sql: Sql,
+  { mobile, pan }: AgentLookupRequest,
+): Promise<AgentLookup> {
+  const normalizedPan = pan?.trim().toUpperCase();
+  const [review] = await sql<
+    {
+      agent_id: string;
+      agent_mobile: string;
+      agent_pan: string | null;
+      agent_name: string;
+      status: string;
+      kyc_status: string | null;
+    }[]
+  >`
+    select r.agent_id, r.agent_mobile, r.agent_pan, r.agent_name, r.status, k.status as kyc_status
+    from kyc_reviews r
+    left join agent_kyc k on k.agent_id = r.agent_id
+    where ${mobile ? sql`r.agent_mobile = ${mobile}` : sql`r.agent_pan = ${normalizedPan!}`}
+    order by r.submitted_at desc, r.review_id desc
+    limit 1`;
+  if (review) {
+    const status: AgentLookup["status"] =
+      review.kyc_status === "verified" || review.status === "approved"
+        ? "active"
+        : review.status === "rejected" || review.kyc_status === "rejected"
+          ? "inactive"
+          : "pending";
+    return agentLookupSchema.parse({
+      agentId: review.agent_id,
+      mobile: review.agent_mobile,
+      mobileMasked: `XXXXXX${review.agent_mobile.slice(-4)}`,
+      panMasked: maskPan(review.agent_pan),
+      name: review.agent_name,
+      status,
+    });
+  }
+  if (mobile) {
+    const [sub] = await sql<
+      {
+        id: string;
+        mobile: string;
+        first_name: string;
+        last_name: string;
+        status: AgentLookup["status"];
+      }[]
+    >`select id, mobile, first_name, last_name, status from sub_agents where mobile = ${mobile} limit 1`;
+    if (sub) {
+      return agentLookupSchema.parse({
+        agentId: sub.id,
+        mobile: sub.mobile,
+        mobileMasked: `XXXXXX${sub.mobile.slice(-4)}`,
+        panMasked: null,
+        name: `${sub.first_name} ${sub.last_name}`,
+        status: sub.status,
+      });
+    }
+  }
+  throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+}
+
 export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
-  const { status, submittedFrom, submittedTo, agentMobile, limit } = query;
+  const { status, submittedFrom, submittedTo, agentMobile, agentPan, limit } = query;
+  if (agentMobile && agentPan) throw invalid("Supply either agentMobile or agentPan, not both");
+  const normalizedPan = agentPan?.trim().toUpperCase();
   let cursor: [string, string] | undefined;
   if (query.cursor) {
     try {
@@ -98,12 +171,13 @@ export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
   const from = submittedFrom ? new Date(submittedFrom) : undefined;
   const end = submittedTo ? new Date(Date.parse(submittedTo) + dayMs) : undefined;
   const rows = await sql<ReviewSummaryRow[]>`
-    select review_id, agent_id, agent_name, agent_mobile, submitted_at, status, decided_at, version,
+    select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
            jsonb_array_length(documents) as document_count
     from kyc_reviews
     where true
       ${status ? sql`and status=${status}` : sql``}
       ${agentMobile ? sql`and agent_mobile=${agentMobile}` : sql``}
+      ${normalizedPan ? sql`and agent_pan=${normalizedPan}` : sql``}
       ${from && end ? sql`and submitted_at >= ${from} and submitted_at < ${end}` : sql``}
       ${cursor ? sql`and (submitted_at, review_id) < (${new Date(cursor[0])}, ${cursor[1]})` : sql``}
     order by submitted_at desc, review_id desc
@@ -118,13 +192,21 @@ export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
 
 export async function getKycReview(sql: Sql, reviewId: string) {
   const [row] = await sql<ReviewDetailRow[]>`
-    select review_id, agent_id, agent_name, agent_mobile, submitted_at, status, decided_at, version,
-           captured, documents, decision, correction, jsonb_array_length(documents) as document_count
+    select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
+           captured, documents, decision, correction, capture_context, jsonb_array_length(documents) as document_count
     from kyc_reviews where review_id=${reviewId}`;
   if (!row) throw reviewNotFound();
+  const captured = maskCapturedGstins(row.captured);
+  const rawEntryMode = captured
+    .find((item) => item.key === "address")
+    ?.fields.find((item) => item.key === "entry_mode")?.value;
+  const addressEntryMode =
+    rawEntryMode === "manual" || rawEntryMode === "lookup" ? rawEntryMode : undefined;
   return kycReviewDetailSchema.parse({
     ...summary(row),
-    captured: maskCapturedGstins(row.captured),
+    captured,
+    captureContext: row.capture_context ?? undefined,
+    ...(addressEntryMode ? { addressEntryMode } : {}),
     documents: row.documents,
     decisionHistory: row.decision ? [row.decision] : [],
     correction: row.correction ?? undefined,
@@ -155,7 +237,7 @@ async function writeReview<T extends KycReviewClassification | ReturnType<typeof
   const hash = sha(JSON.stringify([action, body]));
   const { response } = await sql.begin(async (tx) => {
     const [row] = await tx<OpenReviewRow[]>`
-      select review_id, agent_id, agent_name, agent_mobile, submitted_at, status, decided_at, version,
+      select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
              documents, jsonb_array_length(documents) as document_count
       from kyc_reviews where review_id=${reviewId} for update`;
     if (!row) throw reviewNotFound();
@@ -362,7 +444,7 @@ export function correctKycProfile(
   const hash = sha(JSON.stringify(["correct-profile", body]));
   return sql.begin(async (tx) => {
     const [source] = await tx<ReviewDetailRow[]>`
-      select review_id, agent_id, agent_name, agent_mobile, submitted_at, status, decided_at,
+      select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at,
              version, captured, documents, files
       from kyc_reviews where review_id=${reviewId} for update`;
     if (!source) throw reviewNotFound();
@@ -441,11 +523,11 @@ export function correctKycProfile(
       reason: body.reason,
     };
     const rows = await tx<ReviewSummaryRow[]>`insert into kyc_reviews
-      (review_id,agent_id,agent_mobile,agent_name,submitted_at,captured,documents,files,correction)
-      values (${newId},${source.agent_id},${source.agent_mobile},${agentName},${submittedAt},
+      (review_id,agent_id,agent_mobile,agent_pan,agent_name,submitted_at,captured,documents,files,correction)
+      values (${newId},${source.agent_id},${source.agent_mobile},${source.agent_pan?.toUpperCase() ?? null},${agentName},${submittedAt},
         ${tx.json(captureCorrection(source.captured, body.fields))},${tx.json(documents)},${tx.json(files)},${tx.json(correction)})
       on conflict do nothing
-      returning review_id, agent_id, agent_name, agent_mobile, submitted_at, status, decided_at,
+      returning review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at,
                 version, jsonb_array_length(documents) as document_count`;
     if (!rows[0])
       throw new ApplicationError(
@@ -462,14 +544,21 @@ export function correctKycProfile(
 
 export const kycReviewSeedSchema = z.strictObject({
   agents: z
-    .array(z.strictObject({ agentId: z.uuid(), mobile: z.string().regex(/^999900000[1-6]$/) }))
+    .array(
+      z.strictObject({
+        agentId: z.uuid(),
+        mobile: z.string().regex(/^999900000[1-6]$/),
+        pan: panSchema.optional(),
+      }),
+    )
     .min(1)
     .max(6),
 });
 
 export async function seedKycReviews(sql: Sql, { agents }: z.infer<typeof kycReviewSeedSchema>) {
   const today = new Date().setUTCHours(0, 0, 0, 0);
-  for (const { agentId, mobile } of agents) {
+  for (const { agentId, mobile, pan } of agents) {
+    const agentPan = (pan ?? `ABCDE123${mobile.at(-1)}F`).toUpperCase();
     const reviewId = `kr_${sha(`kyc-review:${agentId.toLowerCase()}`).slice(0, 24)}`;
     const submittedAt = new Date(today - (Number(mobile.at(-1)) - 1) * dayMs);
     const record = await getAgentKycRecord(sql, agentId);
@@ -480,7 +569,7 @@ export async function seedKycReviews(sql: Sql, { agents }: z.infer<typeof kycRev
     captured.push({
       key: "pan",
       title: "PAN",
-      fields: [{ key: "number", label: "PAN number", value: "XXXXXX123A", masked: true }],
+      fields: [{ key: "number", label: "PAN number", value: maskPan(agentPan)!, masked: true }],
     });
     const documents = record.documents.map((doc) => {
       const documentId = `d${sha(`${reviewId}:${doc.documentId}`).slice(0, 24)}`;
@@ -497,8 +586,8 @@ export async function seedKycReviews(sql: Sql, { agents }: z.infer<typeof kycRev
       const file = await getAgentKycDocument(sql, agentId, record.documents[index]!.documentId);
       files[doc.documentId] = { ...file, documentId: doc.documentId };
     }
-    await sql`insert into kyc_reviews (review_id, agent_id, agent_mobile, agent_name, submitted_at, captured, documents, files)
-      values (${reviewId}, ${agentId}, ${mobile}, ${name}, ${submittedAt}, ${sql.json(captured)},
+    await sql`insert into kyc_reviews (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files)
+      values (${reviewId}, ${agentId}, ${mobile}, ${agentPan}, ${name}, ${submittedAt}, ${sql.json(captured)},
               ${sql.json(documents)}, ${sql.json(files)}) on conflict do nothing`;
   }
 }

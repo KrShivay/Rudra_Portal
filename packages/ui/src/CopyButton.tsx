@@ -1,5 +1,7 @@
-import { useState } from "react";
-import { Box, Button, Snackbar } from "@mui/material";
+import { useEffect, useRef, useState } from "react";
+import { Box, IconButton, Snackbar, Tooltip } from "@mui/material";
+import CheckOutlined from "@mui/icons-material/CheckOutlined";
+import ContentCopyOutlined from "@mui/icons-material/ContentCopyOutlined";
 import { visuallyHidden } from "@mui/utils";
 import { useOptionalToast } from "./ToastProvider";
 
@@ -10,12 +12,19 @@ export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
   const notify = useOptionalToast();
   const [feedback, setFeedback] = useState<{ message: string }>();
   const [visible, setVisible] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy() {
     let message = "Copied to clipboard";
     let severity: "success" | "error" = "success";
     try {
       await navigator.clipboard.writeText(text);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1800);
     } catch {
       message = "Could not copy to clipboard";
       severity = "error";
@@ -30,19 +39,23 @@ export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
 
   return (
     <>
-      <Button
-        size="small"
-        aria-label={label}
-        onClick={() => void copy()}
-        sx={{
-          minWidth: 0,
-          flexShrink: 0,
-          whiteSpace: "nowrap",
-          "@media print": { display: "none" },
-        }}
-      >
-        Copy
-      </Button>
+      <Tooltip title={copied ? "Copied" : label}>
+        <IconButton
+          size="small"
+          aria-label={label}
+          onClick={() => void copy()}
+          sx={{
+            flexShrink: 0,
+            "@media print": { display: "none" },
+          }}
+        >
+          {copied ? (
+            <CheckOutlined fontSize="small" color="success" />
+          ) : (
+            <ContentCopyOutlined fontSize="small" />
+          )}
+        </IconButton>
+      </Tooltip>
       {!notify && (
         <>
           <Box aria-live="polite" sx={visuallyHidden}>

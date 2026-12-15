@@ -1,10 +1,18 @@
 package dev.rd.onboarding.demo
 
 import android.Manifest
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -21,8 +29,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import dev.rd.onboarding.ui.CameraTestFixture
 import java.io.File
 import java.net.HttpURLConnection
@@ -33,6 +45,7 @@ import java.security.MessageDigest
 import kotlin.random.Random
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -43,6 +56,7 @@ import org.junit.runner.RunWith
 class LocalDeployOnboardingTest {
     @get:Rule(order = 0)
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(
+        Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.ACCESS_COARSE_LOCATION,
         Manifest.permission.CAMERA,
     )
@@ -64,40 +78,11 @@ class LocalDeployOnboardingTest {
     @Test
     fun newAgentSubmitsAndReturnsPending() {
         val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}1"
+        val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}A"
         val email = "android-$mobile@example.test"
         val applicant = "Ravi Fictional"
 
-        compose.onNodeWithTag("demo-local-deploy").performClick().assertIsOn()
-        compose.onNodeWithTag("demo-new-agent").performClick()
-        step("GET_STARTED")
-        tap("choice-EN")
-        next()
-        step("MOBILE_PAN")
-        fill("mobile", mobile)
-        fill("pan", "ABCDE0123A")
-        next()
-        step("AGENT_TYPE")
-        tap("choice-AGENT")
-        next()
-        step("MOBILE_OTP")
-        verify(readOtp("mobile", mobile))
-
-        step("EMAIL")
-        fill("email", email)
-        next()
-        step("EMAIL_OTP")
-        verify(readOtp("email", email))
-        step("PAN_CHECK")
-        fill("pan-name", applicant)
-        next()
-        awaitTag("pan-verified")
-        next()
-        step("PERSONAL_DETAILS")
-        fill("personal-name", applicant)
-        pickDob("01011990")
-        next()
-
-        step("AADHAAR_METHOD")
+        advanceToAadhaarMethod(mobile, pan, email, applicant)
         tap("choice-AADHAAR_OTP")
         next()
         step("AADHAAR_OTP")
@@ -108,9 +93,6 @@ class LocalDeployOnboardingTest {
         step("ADDRESS")
         fill("address-line1", "1 Fictional Lane")
         fill("pincode", "560001")
-        tap("lookup-pincode")
-        choose("postal-state", "Karnataka")
-        choose("postal-district", "Fictional East")
         choose("postal-tehsil", "Cedar")
         next()
         step("DECLARATIONS")
@@ -137,6 +119,7 @@ class LocalDeployOnboardingTest {
         fill("holder", applicant)
         fill("ifsc", "FICT0000001")
         tap("lookup-ifsc")
+        awaitNode("IFSC branch confirmation", hasText("Main Branch", substring = true))
         next()
         step("PENNY_DROP")
         awaitTag("bank-verified")
@@ -148,15 +131,185 @@ class LocalDeployOnboardingTest {
         tap("consent")
         next()
         step("ESIGN")
-        next() // Start signing. The SDK remains resumed and polls the simulator to success.
+        next() // Start eSign: opens simulator page inside the hardened in-app WebView.
+        awaitTag("hosted-webview")
+        completeSimulatorHostedWebView("/_sim/onboarding/hosted/esign/")
         awaitTag("esign-signed")
         next()
         step("APPLICATION_RECEIVED").assertTextEquals("Application received").assertIsDisplayed()
         next()
-        val pending = hasTestTag("demo-result") and hasText("Pending (", substring = true)
+        awaitTag("demo-result").assertTextEquals(compose.activity.getString(R.string.demo_status_pending))
+        compose.onNodeWithTag("demo-dev-settings").performClick()
+        val pending = hasTestTag("demo-raw-result") and hasText("Pending (", substring = true)
         val result = awaitNode("Pending result in demo", pending).fetchSemanticsNode().config[SemanticsProperties.Text]
         assertTrue("Demo receives Pending with the application reference",
             Regex("""Pending \([0-9a-f-]{36}\)""").matches(result.single().text))
+    }
+
+    @Test
+    fun hostedWalletCompletesInsideWebViewWithoutManualSwitching() {
+        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}2"
+        val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}B"
+        val email = "android-$mobile@example.test"
+        val applicant = "Ravi Fictional"
+
+        advanceToAadhaarMethod(mobile, pan, email, applicant)
+        tap("choice-AADHAAR_WALLET")
+        next()
+        step("AADHAAR_WALLET")
+        awaitTag("wallet-intro").assertIsDisplayed()
+        compose.onAllNodes(hasText("Open in browser")).fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
+        tap("consent")
+        next()
+        awaitTag("hosted-webview")
+        completeSimulatorHostedWebView("/_sim/onboarding/hosted/wallet/")
+        enabled("step-continue")
+        next()
+        step("ADDRESS")
+    }
+
+    @Test
+    fun openInBrowserTrueUsesAuthTabInsteadOfWebView() {
+        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}3"
+        val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}C"
+        val email = "android-$mobile@example.test"
+        val applicant = "Ravi Fictional"
+
+        setHostedMode(kind = "wallet", openInBrowser = true, remaining = 1)
+        val filter = IntentFilter(Intent.ACTION_VIEW).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addDataScheme("https")
+        }
+        val monitor = Instrumentation.ActivityMonitor(
+            filter,
+            Instrumentation.ActivityResult(Activity.RESULT_OK, null),
+            true,
+        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.addMonitor(monitor)
+        try {
+            advanceToAadhaarMethod(mobile, pan, email, applicant)
+            tap("choice-AADHAAR_WALLET")
+            next()
+            step("AADHAAR_WALLET")
+            tap("consent")
+            next()
+            awaitNode(
+                "browser handoff notice",
+                hasText("Complete this step in your browser, then return to the app."),
+            ).assertIsDisplayed()
+            compose.waitUntil(conditionDescription = "Auth Tab activity launch", timeoutMillis = 15_000) {
+                monitor.hits >= 1
+            }
+            assertEquals(1, monitor.hits)
+            assertTrue(compose.onAllNodes(hasTestTag("hosted-webview")).fetchSemanticsNodes().isEmpty())
+            tapDirect("top-back")
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            runCatching { setHostedMode(kind = "wallet", openInBrowser = false, remaining = 0) }
+        }
+    }
+
+    private fun advanceToAadhaarMethod(mobile: String, pan: String, email: String, applicant: String) {
+        ensureLocalDeployChecked()
+        compose.onNodeWithTag("demo-new-agent").performClick()
+        step("GET_STARTED")
+        tap("choice-EN")
+        next()
+        step("MOBILE_PAN")
+        fill("mobile", mobile)
+        fill("pan", pan)
+        next()
+        step("MOBILE_OTP")
+        verify(readOtp("mobile", mobile))
+        step("AGENT_TYPE")
+        tap("choice-AGENT")
+        next()
+
+        step("EMAIL")
+        fill("email", email)
+        next()
+        step("EMAIL_OTP")
+        verify(readOtp("email", email))
+        step("PAN_CHECK")
+        fill("pan-name", applicant)
+        next()
+        awaitTag("pan-verified")
+        next()
+        step("PERSONAL_DETAILS")
+        fill("personal-name", applicant)
+        pickDob("01011990")
+        choose("education", "Graduate")
+        next()
+        step("AADHAAR_METHOD")
+    }
+
+    private fun ensureLocalDeployChecked() {
+        compose.waitUntil(conditionDescription = "demo home screen", timeoutMillis = 15_000) {
+            compose.onAllNodes(hasTestTag("demo-dev-settings") or hasTestTag("demo-new-agent"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        if (compose.onAllNodes(hasTestTag("demo-local-deploy")).fetchSemanticsNodes().isEmpty() &&
+            compose.onAllNodes(hasTestTag("demo-dev-settings")).fetchSemanticsNodes().isNotEmpty()
+        ) {
+            compose.onNodeWithTag("demo-dev-settings").performClick()
+        }
+        if (compose.onAllNodes(hasTestTag("demo-local-deploy")).fetchSemanticsNodes().isNotEmpty()) {
+            val checked = compose.onNodeWithTag("demo-local-deploy").fetchSemanticsNode()
+                .config[SemanticsProperties.ToggleableState]
+            if (checked != androidx.compose.ui.state.ToggleableState.On) {
+                compose.onNodeWithTag("demo-local-deploy").performClick()
+            }
+            compose.onNodeWithTag("demo-local-deploy").assertIsOn()
+        }
+    }
+
+    @Test
+    fun sameMobileAndPanReopenApplication() {
+        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}1"
+        val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}A"
+
+        ensureLocalDeployChecked()
+        compose.onNodeWithTag("demo-new-agent").performClick()
+        step("GET_STARTED")
+        tap("choice-EN")
+        next()
+        step("MOBILE_PAN")
+        fill("mobile", mobile)
+        fill("pan", pan)
+        next()
+        step("MOBILE_OTP")
+        val otp = readOtp("mobile", mobile)
+        val firstOtpReadAt = android.os.SystemClock.elapsedRealtime()
+        verify(otp)
+        step("AGENT_TYPE")
+        tap("choice-AGENT")
+        next()
+
+        step("EMAIL")
+        tapDirect("top-back")
+        if (compose.onAllNodes(hasTestTag("back-confirm")).fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("back-confirm").performClick()
+        }
+
+        // Both challenges share the default 30-second resend window for this mobile.
+        val elapsed = android.os.SystemClock.elapsedRealtime() - firstOtpReadAt
+        if (elapsed < 30_000L) Thread.sleep(30_000L - elapsed)
+        awaitTag("demo-new-agent").performClick()
+        step("GET_STARTED")
+        tap("choice-EN")
+        next()
+        step("MOBILE_PAN")
+        fill("mobile", mobile)
+        fill("pan", pan)
+        next()
+        step("MOBILE_OTP")
+        verify(readOtp("mobile", mobile))
+
+        step("EMAIL")
+        awaitTag("identity-mobile").assertIsDisplayed()
+        awaitTag("identity-pan").assertIsDisplayed()
+        awaitTag("support-reference").assertIsDisplayed()
     }
 
     private fun verify(code: String) {
@@ -185,6 +338,7 @@ class LocalDeployOnboardingTest {
 
     private fun fill(tag: String, text: String) {
         enabled(tag).performScrollTo().performTextReplacement(text)
+        Espresso.closeSoftKeyboard()
     }
 
     private fun next() = tapDirect("step-continue")
@@ -213,6 +367,66 @@ class LocalDeployOnboardingTest {
             compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
         }
         return compose.onNode(matcher)
+    }
+
+    private fun completeSimulatorHostedWebView(expectedPathFragment: String) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val deadline = SystemClock.uptimeMillis() + 20_000L
+        var clicked = false
+        while (!clicked && SystemClock.uptimeMillis() < deadline) {
+            instrumentation.runOnMainSync {
+                val activity = ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)
+                    .firstOrNull()
+                val webView = activity?.window?.decorView?.let(::findWebView)
+                if (webView != null &&
+                    webView.progress == 100 &&
+                    webView.url?.contains(expectedPathFragment) == true
+                ) {
+                    webView.evaluateJavascript(
+                        "(function(){var b=document.getElementById('sim-complete');if(b){b.click();return 'clicked';}return 'missing';})()",
+                    ) { value ->
+                        if (value == "\"clicked\"") clicked = true
+                    }
+                }
+            }
+            if (!clicked) SystemClock.sleep(250)
+        }
+        check(clicked) { "Timed out waiting to submit simulator WebView at $expectedPathFragment" }
+    }
+
+    private fun findWebView(view: View): WebView? {
+        if (view is WebView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findWebView(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun setHostedMode(kind: String, openInBrowser: Boolean, remaining: Int) {
+        val url = URL("http://localhost:3999/sim/onboarding/hosted-mode")
+        val connection = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        connection.requestMethod = "POST"
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 5_000
+        connection.instanceFollowRedirects = false
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json")
+        val payload = JSONObject()
+            .put("kind", kind)
+            .put("openInBrowser", openInBrowser)
+            .put("remaining", remaining)
+            .toString()
+        try {
+            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            check(connection.responseCode in 200..299) {
+                "Relay hosted-mode switch returned HTTP ${connection.responseCode}"
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun readOtp(channel: String, recipient: String): String {

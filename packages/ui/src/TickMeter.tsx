@@ -21,15 +21,17 @@ export function TickMeter({ label, value, max = 100, valueText }: TickMeterProps
       aria-valuenow={used}
       aria-valuetext={valueText}
       sx={{
-        height: 18,
-        borderRadius: "1px",
-        backgroundImage: `repeating-linear-gradient(90deg, ${cssVar("fx-track-2")} 0 3px, transparent 3px 7px)`,
+        height: 10,
+        borderRadius: cssVar("fx-radius-pill"),
+        overflow: "hidden",
+        bgcolor: cssVar("fx-track-2"),
         "&::before": {
           content: '""',
           display: "block",
           width: `${(used / limit) * 100}%`,
           height: "100%",
-          backgroundImage: `repeating-linear-gradient(90deg, ${cssVar("fx-brand-text")} 0 3px, transparent 3px 7px)`,
+          borderRadius: cssVar("fx-radius-pill"),
+          bgcolor: cssVar("fx-brand-text"),
         },
       }}
     />

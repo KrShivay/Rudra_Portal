@@ -109,7 +109,6 @@ function DigitInput({
                   borderColor: error ? "error.main" : cssVar("fx-control-border"),
                   outline: active ? `2px solid ${theme.palette.primary.main}` : undefined,
                   outlineOffset: -1,
-                  boxShadow: active ? cssVar("fx-ring") : undefined,
                   bgcolor: cssVar(selected ? "fx-brand-soft" : "fx-surface"),
                   fontSize: transaction ? "1.5rem" : "1.125rem",
                 })}

@@ -1,4 +1,4 @@
-import { Chip, Paper, Stack, Typography, monoSx } from "@rd/ui";
+import { Chip, Paper, Stack, Typography, monoSx, statusLabel } from "@rd/ui";
 import type { Sender } from "./dmt";
 
 export function maskedNumber(value: string) {
@@ -8,7 +8,12 @@ export function maskedNumber(value: string) {
 
 export function SenderCard({ sender }: { sender: Sender }) {
   return (
-    <Paper variant="outlined" component="section" aria-label="Sender details" sx={{ p: 2 }}>
+    <Paper
+      variant="outlined"
+      component="section"
+      aria-label="Sender details"
+      sx={{ p: 2, width: "100%", alignSelf: "stretch" }}
+    >
       <Stack spacing={1}>
         <Typography component="h3" variant="h5">
           {sender.name}
@@ -17,7 +22,7 @@ export function SenderCard({ sender }: { sender: Sender }) {
           {maskedNumber(sender.mobile)}
         </Typography>
         <Stack direction="row" gap={1} flexWrap="wrap">
-          <Chip size="small" color="success" label="Active" />
+          <Chip size="small" color="success" label={statusLabel(sender.status)} />
           <Chip
             size="small"
             color={sender.kyc === "verified" ? "success" : "warning"}

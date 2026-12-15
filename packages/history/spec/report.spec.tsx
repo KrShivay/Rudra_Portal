@@ -1,10 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { apiUrl, server, show, signIn } from "./harness";
 import { api, createApiStore, type ListReportApiResponse } from "@rd/api-client";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
-import { istToday, ReportTable, TodayHistory, type ReportRow } from "../src";
+import { istToday, ReportTable, TodayHistory, useReport, type ReportRow } from "../src";
 
 const reportUrl = apiUrl + "/v1/reports";
 const requests: URLSearchParams[] = [];
@@ -64,8 +65,8 @@ it("shows full numbers and copies the full ID, with extra actions beside Invoice
     top: "0px",
     right: "0px",
   });
-  expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Status");
-  expect(within(table).getByRole("cell", { name: "Pending" })).not.toHaveStyle({
+  expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Date & time (IST)");
+  expect(within(table).getByRole("cell", { name: "₹125.00" })).not.toHaveStyle({
     position: "sticky",
   });
   expect(within(table).getByText("Example Wireless")).toBeVisible();
@@ -73,13 +74,37 @@ it("shows full numbers and copies the full ID, with extra actions beside Invoice
   expect(within(table).getByText("13245678…000036")).toHaveAttribute("title", id);
   expect(within(table).getByText(/IST$/)).toBeVisible();
   expect(within(table).getByText("₹125.00")).toBeVisible();
-  expect(within(table).getByText("Pending")).toBeVisible();
   expect(within(table).getByRole("button", { name: "Cancel" })).toBeVisible();
   fireEvent.click(button("Invoice"));
   expect(onInvoice).toHaveBeenCalledWith(row);
   await act(async () => fireEvent.click(button("Copy transaction id")));
   expect(writeText).toHaveBeenCalledWith(id);
   Reflect.deleteProperty(navigator, "clipboard");
+});
+
+it("bounds long desktop cells and exposes the full reference ahead of Invoice", () => {
+  const operator = "Very long operator name ".repeat(10).trim();
+  const reference = "FULL-OPERATOR-REFERENCE-12345678901234567890";
+  show(
+    <ReportTable
+      service="recharge"
+      rows={[{ ...row, operator, reference }]}
+      loading={false}
+      onInvoice={vi.fn()}
+    />,
+  );
+  const table = screen.getByRole("table", { name: "Report" });
+  expect(within(table).getByText(operator)).toHaveStyle({
+    maxWidth: "14rem",
+    overflowWrap: "anywhere",
+  });
+  expect(within(table).getByText(reference).parentElement).toHaveAttribute("title", reference);
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .slice(-3)
+      .map((header) => header.textContent),
+  ).toEqual(["Transaction ID", "Operator ref.", "Invoice"]);
 });
 
 it("leads with amount, status, beneficiary and IST time, with full details one action away", () => {
@@ -114,9 +139,10 @@ it("leads with amount, status, beneficiary and IST time, with full details one a
   const entry = within(screen.getByRole("list", { name: "Report" })).getByRole("listitem");
   const card = within(entry);
   expect(card.getByText("₹125.00")).toBeVisible();
-  expect(card.getByText("Pending")).toBeVisible();
   expect(card.getByText(transfer.beneficiaryName!, { selector: "p" })).toBeVisible();
   expect(card.getByText(/IST$/)).toBeVisible();
+  expect(card.getByRole("button", { name: "Invoice" })).toBeVisible();
+  expect(entry.parentElement).toHaveStyle({ overflowY: "auto" });
   const details = card.getByText("Details");
   expect(details.closest("details")).not.toHaveAttribute("open");
   fireEvent.click(details);
@@ -127,53 +153,33 @@ it("leads with amount, status, beneficiary and IST time, with full details one a
   expect(onInvoice).toHaveBeenCalledWith(transfer);
 });
 
-it("paginates by cursor and resets on changing the limit or status filter", async () => {
+it("paginates by cursor and resets on changing the limit", async () => {
   await signIn();
   show(<TodayHistory service="recharge" />);
   expect(await screen.findAllByText("Example Mobile")).toHaveLength(25);
-  expect(button("Previous")).toBeDisabled();
+  expect(button("Previous page")).toBeDisabled();
 
-  fireEvent.click(button("Next"));
-  await screen.findByText("Page 2");
+  fireEvent.click(button("Next page"));
+  await screen.findByText(/^Page 2 /);
   expect(await screen.findAllByText("Example Mobile")).toHaveLength(7);
   expect(requests[1]?.get("cursor")).toBeTruthy();
-  expect(button("Next")).toBeDisabled();
+  expect(button("Next page")).toBeDisabled();
 
-  fireEvent.click(button("Previous"));
+  fireEvent.click(button("Previous page"));
   expect(await screen.findAllByText("Example Mobile")).toHaveLength(25);
   await waitFor(() => expect(requests[2]?.has("cursor")).toBe(false));
 
-  fireEvent.click(button("Next"));
-  await screen.findByText("Page 2");
-  fireEvent.change(screen.getByRole("combobox", { name: "Rows per page" }), {
-    target: { value: "10" },
-  });
+  fireEvent.click(button("Next page"));
+  await screen.findByText(/^Page 2 /);
+  fireEvent.mouseDown(screen.getByRole("button", { name: "Rows per page" }));
+  fireEvent.click(screen.getByRole("option", { name: "10" }));
   expect(await screen.findAllByText("Example Mobile")).toHaveLength(10);
-  expect(screen.getByText("Page 1")).toBeVisible();
+  expect(screen.getByText(/^Page 1 /)).toBeVisible();
   expect(requests.at(-1)?.get("limit")).toBe("10");
-  expect(requests.at(-1)?.has("cursor")).toBe(false);
-
-  fireEvent.click(button("Next"));
-  await screen.findByText("Page 2");
-  fireEvent.click(button("Pending"));
-  expect(await screen.findAllByText("Example Mobile")).toHaveLength(8);
-  expect(screen.getByText("Page 1")).toBeVisible();
-  expect(button("Pending")).toHaveAttribute("aria-pressed", "true");
-  expect(requests.at(-1)?.get("state")).toBe("pending");
   expect(requests.at(-1)?.has("cursor")).toBe(false);
   expect(
     requests.every((query) => query.get("from") === istToday() && query.get("to") === istToday()),
   ).toBe(true);
-
-  for (const [label, state] of [
-    ["Successful", "success"],
-    ["Failed", "failed"],
-    ["All", null],
-  ] as const) {
-    fireEvent.click(button(label));
-    await waitFor(() => expect(requests.at(-1)?.get("state")).toBe(state));
-    expect(button(label)).toHaveAttribute("aria-pressed", "true");
-  }
 });
 
 it("shows a Retry action after a blocking report load failure and recovers", async () => {
@@ -197,31 +203,26 @@ it("shows a Retry action after a blocking report load failure and recovers", asy
 });
 
 it("refreshes Today after the Transaction LIST invalidation sent by SSE", async () => {
-  let state: ReportRow["state"] = "pending";
+  let operator = "Initial Wireless";
   server.use(
     http.get(reportUrl, () =>
       HttpResponse.json({
         service: "recharge",
-        items: [{ ...row, state }],
+        items: [{ ...row, state: "success", operator }],
         nextCursor: null,
-        counts: {
-          success: Number(state === "success"),
-          pending: Number(state === "pending"),
-          failed: 0,
-          reversed: 0,
-        },
+        counts: { success: 1 },
       } satisfies ListReportApiResponse),
     ),
   );
   const store = createApiStore({ apiUrl, onUnauthorized: vi.fn() });
   show(<TodayHistory service="recharge" />, store);
   const table = await screen.findByRole("table", { name: "Report" });
-  expect(await within(table).findByText("Pending")).toBeVisible();
-  state = "success";
+  expect(await within(table).findByText("Initial Wireless")).toBeVisible();
+  operator = "Updated Wireless";
   act(() => {
     store.dispatch(api.util.invalidateTags([{ type: "Transaction", id: "LIST" }]));
   });
-  expect(await within(table).findByText("Successful")).toBeVisible();
+  expect(await within(table).findByText("Updated Wireless")).toBeVisible();
   expect(within(table).getByRole("link", { name: "Open transaction" })).toHaveAttribute(
     "href",
     `/reports?service=recharge&period=today&search=${row.id}&transactionId=${row.id}`,
@@ -268,12 +269,12 @@ it("navigates to Reports client-side by default and honors a custom transactionH
   expect(screen.getByTestId("location")).toHaveTextContent(inPlaceTarget);
 });
 
-it("searches row data even when the reference column is hidden, and counts matches on the page", async () => {
+it("searches row data even when the reference column is hidden", async () => {
   const operator = "Example Wireless";
   const rows: ReportRow[] = [
-    row,
-    { ...row, id: "other", state: "success", operator },
-    { ...row, id: "third", state: "failed", operator: "Another Provider" },
+    { ...row, state: "success" },
+    { ...row, id: "other", state: "success", operator, number: "9000000001" },
+    { ...row, id: "third", state: "success", operator: "Another Provider" },
   ];
   rows[1] = { ...rows[1]!, reference: "FULL-OPERATOR-REFERENCE-1829" };
   show(
@@ -285,17 +286,12 @@ it("searches row data even when the reference column is hidden, and counts match
       pagination={pagination}
     />,
   );
-  expect(screen.getByText("Status counts on this page")).toBeVisible();
   const search = screen.getByRole("searchbox", { name: "Search this page" });
   const table = within(screen.getByRole("table", { name: "Report" }));
 
   fireEvent.change(search, { target: { value: "  WIRELESS " } });
-  expect(button("All (2)")).toBeVisible();
-  expect(button("Failed (0)")).toBeVisible();
-  fireEvent.click(button("Successful (1)"));
-  expect(button("Successful (1)")).toHaveAttribute("aria-pressed", "true");
-  expect(table.getByText("Successful")).toBeVisible();
-  expect(table.queryByText("Pending")).toBeNull();
+  expect(table.getAllByRole("row")).toHaveLength(3);
+  expect(table.queryByText("Another Provider")).toBeNull();
 
   fireEvent.click(button("Compact rows"));
   expect(button("Compact rows")).toHaveAttribute("aria-pressed", "true");
@@ -307,8 +303,7 @@ it("searches row data even when the reference column is hidden, and counts match
   fireEvent.keyDown(column, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   fireEvent.change(search, { target: { value: "operator-reference-1829" } });
-  expect(table.getByText("Successful")).toBeVisible();
-  expect(button("All (1)")).toBeVisible();
+  expect(table.getByText("9000000001")).toBeVisible();
 
   fireEvent.change(search, { target: { value: "9876543210" } });
   expect(
@@ -316,7 +311,6 @@ it("searches row data even when the reference column is hidden, and counts match
       name: "Operator ref.",
     }),
   ).toBeNull();
-  fireEvent.click(button("All (3)"));
   fireEvent.change(search, { target: { value: id } });
   expect(within(screen.getByRole("table", { name: "Report" })).getAllByRole("row")).toHaveLength(2);
 });
@@ -352,13 +346,11 @@ it("exports filtered rows with full IDs, account numbers, UTRs and escaped CSV v
         payout,
         ...Array.from({ length: 19 }, (_, index) => ({ ...payout, id: "page-one-" + index })),
         { ...payout, id: "page-two", utr: "EXCLUDE-NEXT-PAGE-UTR" },
-        { ...payout, id: "failed", state: "failed", utr: "EXCLUDE-THIS-UTR" },
       ]}
       loading={false}
       onInvoice={vi.fn()}
     />,
   );
-  fireEvent.click(button("Pending (21)"));
   fireEvent.click(button("Export this page"));
 
   expect(click).toHaveBeenCalledOnce();
@@ -370,9 +362,18 @@ it("exports filtered rows with full IDs, account numbers, UTRs and escaped CSV v
     reader.onerror = () => reject(reader.error);
     reader.readAsText(blob!);
   });
+  const headers = within(screen.getByRole("table", { name: "Report" })).getAllByRole(
+    "columnheader",
+  );
+  expect(csv.split("\r\n")[0]).toBe(
+    headers
+      .slice(0, -1)
+      .map((header) => '"' + header.textContent + '"')
+      .join(","),
+  );
   for (const value of [
     id,
-    "Created at (IST)",
+    "Date & time (IST)",
     "2026-11-19T19:40:00.000+05:30",
     payout.accountNumber,
     payout.utr,
@@ -381,7 +382,6 @@ it("exports filtered rows with full IDs, account numbers, UTRs and escaped CSV v
     expect(csv).toContain('"' + value + '"');
   expect(csv).toContain('"Example, ""Agent"""');
   expect(csv).toContain('"\'=1+1"');
-  expect(csv).not.toContain("EXCLUDE-THIS-UTR");
   expect(csv).not.toContain("EXCLUDE-NEXT-PAGE-UTR");
   expect(csv).not.toContain('"Invoice"');
   await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:report"));
@@ -391,22 +391,25 @@ it("paginates a complete result set with an exact range and 10, 20 or 50 rows pe
   const rows = Array.from({ length: 134 }, (_, index) => ({ ...row, id: "id-" + index }));
   show(<ReportTable service="recharge" rows={rows} loading={false} onInvoice={vi.fn()} />);
   const nav = within(screen.getByRole("navigation", { name: "Report pagination" }));
-  const pageSize = nav.getByRole("combobox", { name: "Rows per page" });
-  expect(nav.getAllByRole("option").map((option) => option.textContent)).toEqual([
+  const pageSize = nav.getByRole("button", { name: "Rows per page" });
+  fireEvent.mouseDown(pageSize);
+  expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
     "10",
     "20",
     "50",
   ]);
+  fireEvent.click(screen.getByRole("option", { name: "20" }));
   expect(nav.getByText("1–20 of 134")).toBeVisible();
-  expect(nav.getByRole("button", { name: "Previous" })).toBeDisabled();
-  fireEvent.click(nav.getByRole("button", { name: "Next" }));
+  expect(nav.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  fireEvent.click(nav.getByRole("button", { name: "Next page" }));
   expect(nav.getByText("21–40 of 134")).toBeVisible();
-  fireEvent.change(pageSize, { target: { value: "50" } });
+  fireEvent.mouseDown(pageSize);
+  fireEvent.click(screen.getByRole("option", { name: "50" }));
   expect(nav.getByText("1–50 of 134")).toBeVisible();
-  fireEvent.click(nav.getByRole("button", { name: "Next" }));
-  fireEvent.click(nav.getByRole("button", { name: "Next" }));
+  fireEvent.click(nav.getByRole("button", { name: "Next page" }));
+  fireEvent.click(nav.getByRole("button", { name: "Next page" }));
   expect(nav.getByText("101–134 of 134")).toBeVisible();
-  expect(nav.getByRole("button", { name: "Next" })).toBeDisabled();
+  expect(nav.getByRole("button", { name: "Next page" })).toBeDisabled();
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "id-134" } });
   expect(screen.getByText("No matching records")).toBeVisible();
   expect(button("Export this page")).toBeDisabled();
@@ -425,9 +428,9 @@ it("uses range totals and delegates reference search, sorting and export", () =>
       onInvoice={vi.fn()}
       range={{
         search: "bank",
-        counts: { success: 21, pending: 8, failed: 7, reversed: 1 },
+        counts: { success: 37 },
         onSearch,
-        sort: "status",
+        sort: "amount",
         direction: "desc",
         onSort,
         exporting: false,
@@ -435,19 +438,76 @@ it("uses range totals and delegates reference search, sorting and export", () =>
       }}
     />,
   );
-  expect(
-    screen.getByText(/Status counts for matching records.*Successful 21.*Pending 8/),
-  ).toBeVisible();
-  expect(screen.getByRole("cell", { name: "Pending" })).toBeVisible();
   const search = screen.getByRole("searchbox", { name: "Search references" });
   expect(search).toHaveValue("bank");
   fireEvent.change(search, { target: { value: "  BANK-REF  " } });
   fireEvent.click(button("Search"));
   expect(onSearch).toHaveBeenCalledWith("BANK-REF");
-  const status = screen.getByRole("columnheader", { name: "Status" });
-  expect(status).toHaveAttribute("aria-sort", "descending");
-  fireEvent.click(within(status).getByRole("button", { name: "Status" }));
-  expect(onSort).toHaveBeenCalledWith("status", "asc");
+  const amount = screen.getByRole("columnheader", { name: "Amount" });
+  expect(amount).toHaveAttribute("aria-sort", "descending");
+  fireEvent.click(within(amount).getByRole("button", { name: "Amount" }));
+  expect(onSort).toHaveBeenCalledWith("amount", "asc");
+  expect(button("Search")).toHaveClass("MuiButton-text");
+  expect(button("Columns")).toHaveClass("MuiButton-text");
+  expect(button("Compact rows")).toHaveClass("MuiButton-text");
+  expect(button("Export CSV (all 37 results)")).toHaveClass("MuiButton-contained");
   fireEvent.click(button("Export CSV (all 37 results)"));
   expect(onExport).toHaveBeenCalledOnce();
+});
+
+it("keeps Today rows visible and puts progress on the refresh control", async () => {
+  let refreshing = false;
+  server.use(
+    http.get(reportUrl, async () => {
+      if (refreshing) await delay(120);
+      return HttpResponse.json({
+        service: "recharge",
+        items: [{ ...row, operator: refreshing ? "Updated operator" : "Original operator" }],
+        nextCursor: null,
+      });
+    }),
+  );
+  show(<TodayHistory service="recharge" />);
+  expect(await screen.findByText("Original operator")).toBeVisible();
+  refreshing = true;
+  fireEvent.click(button("Refresh"));
+  expect(await screen.findByRole("button", { name: "Refreshing…" })).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  expect(screen.getByText("Original operator")).toBeVisible();
+  expect(await screen.findByText("Updated operator")).toBeVisible();
+  expect(button("Refresh")).toBeEnabled();
+});
+
+it("uses a changed date range without reusing rows from the old query", async () => {
+  server.use(
+    http.get(reportUrl, async ({ request }) => {
+      const from = new URL(request.url).searchParams.get("from");
+      if (from === "2026-12-11") await delay(120);
+      return HttpResponse.json({
+        service: "recharge",
+        items: [{ ...row, operator: from }],
+        nextCursor: null,
+      });
+    }),
+  );
+  function Results() {
+    const [from, setFrom] = useState("2026-12-10");
+    const report = useReport({ service: "recharge", from, to: from });
+    return (
+      <>
+        <button onClick={() => setFrom("2026-12-11")}>Change dates</button>
+        <div>{report.loading ? "Loading" : report.rows[0]?.operator}</div>
+      </>
+    );
+  }
+
+  show(<Results />);
+  expect(await screen.findByText("2026-12-10")).toBeVisible();
+  fireEvent.click(button("Change dates"));
+  expect(screen.getByText("Loading")).toBeVisible();
+  expect(screen.queryByText("2026-12-10")).toBeNull();
+  expect(await screen.findByText("2026-12-11")).toBeVisible();
+  expect(requests.at(-1)?.get("to")).toBe("2026-12-11");
 });

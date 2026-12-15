@@ -1,12 +1,15 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query";
 import pkg from "../../package.json";
+import { notifyApiError, setLastRequestId } from "../outcome";
 
 const clientHeader = `kyc-web@${pkg.version}`;
 
 export const emptyApi = createApi({
   reducerPath: "kycApi",
   keepUnusedDataFor: 0,
-  baseQuery: (args, api, options) => {
+  baseQuery: async (args, api, options) => {
+    const requestId = crypto.randomUUID();
+    setLastRequestId(requestId);
     const query = fetchBaseQuery({
       baseUrl: api.extra as string,
       credentials: "include",
@@ -14,7 +17,7 @@ export const emptyApi = createApi({
       redirect: "error",
       referrerPolicy: "no-referrer",
       prepareHeaders: (headers) => {
-        headers.set("X-Request-ID", crypto.randomUUID());
+        headers.set("X-Request-ID", requestId);
         headers.set("X-Requested-With", "admin");
         headers.set("X-Client", clientHeader);
         return headers;
@@ -24,7 +27,7 @@ export const emptyApi = createApi({
       api.endpoint === "postV1KycReportsExport" ||
       api.endpoint === "getV1KycReviewsByReviewIdDocumentsAndDocumentId" ||
       api.endpoint === "getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId";
-    return query(
+    const result = await query(
       binary && typeof args !== "string"
         ? {
             ...args,
@@ -34,6 +37,37 @@ export const emptyApi = createApi({
       api,
       options,
     );
+    const responseRequestId = result.meta?.response?.headers.get("X-Request-ID");
+    if (responseRequestId) setLastRequestId(responseRequestId);
+    if (!result.error) return result;
+    const data = "data" in result.error ? result.error.data : undefined;
+    const error = {
+      ...result.error,
+      retryAfter: result.meta?.response?.headers.get("Retry-After"),
+      requestId:
+        responseRequestId ??
+        (data &&
+        typeof data === "object" &&
+        "requestId" in data &&
+        typeof data.requestId === "string"
+          ? data.requestId
+          : undefined) ??
+        requestId,
+    };
+    if (
+      !api.signal?.aborted &&
+      !(
+        result.error.status === "FETCH_ERROR" &&
+        "error" in result.error &&
+        /AbortError/i.test(String(result.error.error))
+      )
+    ) {
+      notifyApiError(error, api.endpoint);
+    }
+    return {
+      ...result,
+      error,
+    };
   },
   endpoints: () => ({}),
 });

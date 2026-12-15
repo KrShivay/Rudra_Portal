@@ -1,22 +1,65 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { subscribeApiErrors } from "@rd/api-client";
-import { useToast } from "@rd/ui";
+import { ApiOutcomeDialog, type OutcomeSupport } from "@rd/ui";
 import { describeApiError, isInlineApiError } from "./errors";
+import { useSupportBuild, useSupportIdentity } from "./support";
 
-/** Subscribes to API errors and surfaces non-inline errors as toast notifications. */
+type Outcome = {
+  id: number;
+  message: string;
+  retryAt?: number;
+  support: OutcomeSupport;
+};
+
+/** Shows non-inline API failures one at a time. */
 export function ApiErrorToasts() {
-  const { notify } = useToast();
+  const { version, build } = useSupportBuild();
+  const identity = useSupportIdentity();
+  const agentCode = identity?.agentCode;
+  const maskedMobile = identity?.maskedMobile;
+  const nextId = useRef(0);
+  const [queue, setQueue] = useState<Outcome[]>([]);
+
   useEffect(
     () =>
-      subscribeApiErrors((error) => {
-        if (isInlineApiError(error)) return;
+      subscribeApiErrors((error, context) => {
+        if (isInlineApiError(error, context)) return;
+        const occurredAt = Date.now();
         const { message, retryAfter, requestId } = describeApiError(error);
-        notify({
-          message: retryAfter === undefined ? message : `${message} Try again in ${retryAfter} s`,
-          ...(requestId ? { reference: requestId } : {}),
-        });
+        const outcome = {
+          id: ++nextId.current,
+          message,
+          retryAt: retryAfter === undefined ? undefined : occurredAt + retryAfter * 1000,
+          support: {
+            occurredAt,
+            version,
+            build,
+            requestId,
+            identity: agentCode ? { agentCode, maskedMobile } : undefined,
+          },
+        };
+        // Keep the open dialog and the latest waiting failure.
+        setQueue((current) => [...current.slice(0, 1), outcome]);
       }),
-    [notify],
+    [agentCode, maskedMobile, version, build],
   );
-  return null;
+
+  const active = queue[0];
+  if (!active) return null;
+  return (
+    <ApiOutcomeDialog
+      key={active.id}
+      open
+      severity="error"
+      title="Request failed"
+      message={active.message}
+      support={{
+        ...active.support,
+        identity:
+          active.support.identity?.agentCode === agentCode ? active.support.identity : undefined,
+      }}
+      retryAt={active.retryAt}
+      onClose={() => setQueue((current) => current.slice(1))}
+    />
+  );
 }

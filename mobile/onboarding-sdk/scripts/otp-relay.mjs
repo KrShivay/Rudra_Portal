@@ -46,6 +46,48 @@ async function latestOtp(redis, inbox, recipient) {
   return null;
 }
 
+async function readJsonBody(req) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > 1024) throw new Error("Body too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+async function handleHostedMode(req, res, send, coreBaseUrl) {
+  if (req.method !== "POST") return send(405, { error: "Method not allowed" });
+  const target = new URL("/_sim/onboarding/hosted-mode", coreBaseUrl);
+  if (!["127.0.0.1", "localhost", "::1"].includes(target.hostname)) {
+    return send(400, { error: "Core simulator URL must be loopback" });
+  }
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch {
+    return send(400, { error: "Invalid JSON body" });
+  }
+  if (
+    !body ||
+    typeof body !== "object" ||
+    (body.kind !== "wallet" && body.kind !== "esign") ||
+    typeof body.openInBrowser !== "boolean" ||
+    (body.remaining !== undefined && (!Number.isInteger(body.remaining) || body.remaining < 0 || body.remaining > 10))
+  ) {
+    return send(400, { error: "Expected { kind: wallet|esign, openInBrowser: boolean, remaining?: int }" });
+  }
+  const upstream = await fetch(target, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await upstream.text();
+  res.writeHead(upstream.status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+  res.end(text || "{}");
+}
+
 async function main() {
   const secrets = await localSecrets("local.env.enc");
   const config = loadConfig({ ...process.env, ...secrets });
@@ -71,6 +113,10 @@ async function main() {
     };
     try {
       const request = new URL(req.url, "http://127.0.0.1:3999");
+      if (request.pathname === "/sim/onboarding/hosted-mode") {
+        if (!config.CORE_BASE_URL) return send(500, { error: "Missing CORE_BASE_URL" });
+        return await handleHostedMode(req, res, send, config.CORE_BASE_URL);
+      }
       if (request.pathname !== "/otp") return send(404, { error: "Unknown path" });
       if (req.method !== "GET") return send(405, { error: "Method not allowed" });
       const mobile = request.searchParams.get("mobile") ?? "";
@@ -85,7 +131,7 @@ async function main() {
       const otp = await latestOtp(redis, inbox, mobile || `email:${email.toLowerCase()}`);
       return otp ? send(200, { otp }) : send(404, { error: "No unread OTP" });
     } catch {
-      return send(500, { error: "Could not read the local test inbox" });
+      return send(500, { error: "Could not process local test relay request" });
     }
   });
   server.on("error", () => {

@@ -1,6 +1,7 @@
 import { fileSchema } from "../agents/kyc.js";
 import type { CoreTransport } from "../../platform/core.js";
 import {
+  coreAgentLookupSchema,
   kycReviewClassificationSchema,
   kycReviewDetailSchema,
   kycReviewReasonsSchema,
@@ -19,12 +20,19 @@ const documentPath = (id: string, doc: string) =>
 
 export function createCoreReviews(read: CoreTransport) {
   return {
-    list(cursor: string | null, requestId: string, agentMobile?: string) {
+    list(cursor: string | null, requestId: string, agentMobile?: string, agentPan?: string) {
       const query = new URLSearchParams({ limit: "25" });
       if (cursor) query.set("cursor", cursor);
       if (agentMobile) query.set("agentMobile", agentMobile);
+      if (agentPan) query.set("agentPan", agentPan);
       return read(`${reviews}?${query}`, kycReviewsPageSchema, requestId);
     },
+    lookupAgent: (body: { mobile?: string; pan?: string }, requestId: string) =>
+      read("/v1/agents/lookup", coreAgentLookupSchema, requestId, {
+        method: "POST",
+        body,
+        readOnly: true,
+      }),
     detail: (id: string, requestId: string) =>
       read(reviewPath(id), kycReviewDetailSchema, requestId),
     document: (id: string, doc: string, requestId: string) =>

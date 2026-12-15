@@ -1,0 +1,198 @@
+package com.application.rdagent.signin
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.application.rdagent.AppStrings
+import com.application.rdagent.DebugSettingsStrings
+import com.application.rdagent.createBackendFactory
+import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SignInScreensTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun signInFormShowsValidationErrors() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(
+                        step = SignInStep.SIGN_IN,
+                        captchaId = "c1",
+                        captchaChallenge = "2 + 3",
+                        mobileError = AppStrings.mobileErrorInvalid,
+                        passwordError = AppStrings.passwordErrorEmpty,
+                    ),
+                    developerPanel = createBackendFactory().developerPanel,
+                    appVersionLabel = "v0.1.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText(AppStrings.mobileErrorInvalid).assertIsDisplayed()
+        composeRule.onNodeWithText(AppStrings.passwordErrorEmpty).assertIsDisplayed()
+    }
+
+    @Test
+    fun signInFormOpensLegalPagesBeforeSignIn() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(step = SignInStep.SIGN_IN, captchaId = "c1", captchaChallenge = "2 + 3"),
+                    appVersionLabel = "v0.1.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("signin-legal-privacy", useUnmergedTree = true).performScrollTo().performClick()
+        composeRule.onNodeWithTag("legal-screen-privacy").assertExists()
+        composeRule.onNodeWithTag("signin-submit").assertDoesNotExist()
+    }
+
+    @Test
+    fun otpScreenShowsResendCountdown() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(
+                        step = SignInStep.OTP,
+                        maskedMobile = "XXXXXX3210",
+                        resendInSeconds = 25,
+                        sendsLeft = 2,
+                    ),
+                    appVersionLabel = "v0.1.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("kit-resend-countdown").assertIsDisplayed()
+    }
+
+    @Test
+    fun pinSetupShowsMismatchError() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(
+                        step = SignInStep.PIN_SETUP,
+                        confirmPinError = AppStrings.pinErrorMismatch,
+                    ),
+                    appVersionLabel = "v0.1.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText(AppStrings.pinErrorMismatch).assertIsDisplayed()
+    }
+
+    @Test
+    fun unlockShowsAttemptsLeftAndDevTriggerHiddenInReleaseMode() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(
+                        step = SignInStep.UNLOCK,
+                        unlockError = "Incorrect app PIN.",
+                        attemptsLeft = 2,
+                    ),
+                    appVersionLabel = "v0.1.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Incorrect app PIN. 2 attempts left.").assertIsDisplayed()
+        composeRule.onNodeWithTag("brand-mark-dev-trigger").assertDoesNotExist()
+    }
+
+    @Test
+    fun signInHidesDevTriggerWhenDeveloperSettingsDisabled() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(step = SignInStep.SIGN_IN, captchaChallenge = "2 + 3"),
+                    appVersionLabel = "v0.1.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("brand-mark-dev-trigger").assertDoesNotExist()
+        composeRule.onNodeWithText(DebugSettingsStrings.devActiveBadge).assertDoesNotExist()
+    }
+}

@@ -188,16 +188,10 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
         today: {
           volume: 0,
           count: 0,
-          success: 0,
-          pending: 0,
-          failed: 0,
-          reversed: 0,
-          successRate: null,
         },
         yesterday: { volume: 0, count: 0 },
-        last7Days: emptyDays,
+        last7Days: emptyDays.map(({ date, volume, count }) => ({ date, volume, count })),
         serviceMix: [],
-        todayReview: [],
       });
 
       await owner.db
@@ -222,30 +216,19 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
       expect(response.json()).toEqual({
         asOf: asOf.toISOString(),
         today: {
-          volume: 10_000,
-          count: 5,
-          success: 2,
-          pending: 1,
-          failed: 1,
-          reversed: 1,
-          successRate: 2 / 3,
+          volume: 1500,
+          count: 2,
         },
         yesterday: { volume: 2000, count: 1 },
         last7Days: [
-          { date: "2026-11-14", volume: 3000, count: 1, success: 1, failed: 0 },
-          ...emptyDays.slice(1, 5),
-          { date: "2026-11-19", volume: 2000, count: 1, success: 1, failed: 0 },
-          { date: "2026-11-20", volume: 10_000, count: 5, success: 2, failed: 1 },
-        ],
-        todayReview: [
-          { service: "bc", pending: 0, failed: 1 },
-          { service: "settlement", pending: 1, failed: 0 },
+          { date: "2026-11-14", volume: 3000, count: 1 },
+          ...emptyDays.slice(1, 5).map(({ date, volume, count }) => ({ date, volume, count })),
+          { date: "2026-11-19", volume: 2000, count: 1 },
+          { date: "2026-11-20", volume: 1500, count: 2 },
         ],
         serviceMix: [
-          { service: "aeps", volume: 5000, count: 2 },
-          { service: "settlement", volume: 4000, count: 1 },
+          { service: "aeps", volume: 3000, count: 1 },
           { service: "bbps", volume: 3000, count: 2 },
-          { service: "bc", volume: 2500, count: 1 },
           { service: "recharge", volume: 500, count: 1 },
         ],
       });
@@ -400,6 +383,12 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
       has_table_privilege('admin.notices', 'SELECT') as notices,
       has_table_privilege('admin.backoffice_users', 'SELECT') as staff`);
     expect(grants).toEqual({ catalogue: true, banners: true, notices: true, staff: false });
+  });
+
+  it("denies the app role DELETE on onboarding request context", async () => {
+    const [grants] = await database.db.execute(sql`select
+      has_table_privilege('public.onboarding_request_context', 'DELETE') as can_delete`);
+    expect(grants).toEqual({ can_delete: false });
   });
 
   it("maps active incidents onto matching tiles, ignores expired/future rows, and tolerates incident read failure", async () => {

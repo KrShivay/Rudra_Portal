@@ -41,12 +41,7 @@ it("identifies a failed mobile lookup honestly, retries it and limits empty clai
     "href",
     "/dmt?tab=today&transactionId=tx-0",
   );
-  fireEvent.click(screen.getByRole("tab", { name: "Pending recent (0)" }));
-  expect(screen.getByText("No pending recent transactions")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Review more transactions in Reports" })).toHaveAttribute(
-    "href",
-    "/reports",
-  );
+  expect(screen.queryByRole("tab", { name: /Pending recent/ })).toBeNull();
   view.unmount();
 });
 it.each(["bc", "aeps"] as const)(
@@ -84,7 +79,7 @@ it.each(["bc", "aeps"] as const)(
           HttpResponse.json({
             items: [{ ...item, service }],
             nextCursor: null,
-            counts: { success: 1, pending: 0, failed: 0, reversed: 0 },
+            counts: { success: 1 },
           }),
         ),
       ],

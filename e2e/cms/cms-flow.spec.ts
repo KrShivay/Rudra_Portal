@@ -207,9 +207,11 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
   // The fixed loan cannot be paid again.
   await openCms(page);
   await fetchLoan(page, reference);
-  await expect(main(page).getByText("This collection has already been paid")).toBeVisible(
+  const duplicateDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(duplicateDialog.getByText("This collection has already been paid.")).toBeVisible(
     outcomeTimeout,
   );
+  await duplicateDialog.getByRole("button", { name: "Close" }).click();
 });
 
 test("a range biller accepts only in-range amounts and debits amount plus fee", async ({
@@ -282,18 +284,24 @@ test("shows declines, missing references and amount mismatches", async ({ page, 
 
   // 03: no such reference.
   await fetchLoan(page, loanRef("03"));
-  await expect(main(page).getByText("No customer reference matches these details")).toBeVisible(
-    outcomeTimeout,
-  );
+  const missingDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(
+    missingDialog.getByText("No collection matches these details. Check them and try again."),
+  ).toBeVisible(outcomeTimeout);
+  await missingDialog.getByRole("button", { name: "Close" }).click();
 
   // 04: the biller rejects the amount at the fee review.
   await main(page).getByLabel("Loan reference").fill(loanRef("04"));
   await next(page).click();
   await expect(main(page).getByText("Simulated CMS customer")).toBeVisible(outcomeTimeout);
   await next(page).click();
+  const mismatchDialog = page.getByRole("alertdialog", { name: "Request failed" });
   await expect(
-    main(page).getByText("The amount does not match the biller's payment rules"),
+    mismatchDialog.getByText(
+      "Check the collection details and use the amount shown before paying.",
+    ),
   ).toBeVisible(outcomeTimeout);
+  await mismatchDialog.getByRole("button", { name: "Close" }).click();
   await expect(main(page).getByText("Total wallet debit")).toHaveCount(0);
 
   // 01: the biller declines after the TPIN.
@@ -306,7 +314,11 @@ test("shows declines, missing references and amount mismatches", async ({ page, 
   await confirmWithTpin(page, credentials);
   const result = resultDialog(page);
   await expect(result.getByRole("status")).toContainText("Failed", outcomeTimeout);
-  await expect(result.getByText("The biller declined this payment.")).toBeVisible();
+  await expect(
+    result.getByText(
+      /The biller declined this payment\.|The partner bank or operator declined this request\./,
+    ),
+  ).toBeVisible();
   await result.getByRole("button", { name: "Done" }).click();
 
   // No wallet debit posts, and the failed payment is listed.

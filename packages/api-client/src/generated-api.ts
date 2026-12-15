@@ -242,7 +242,6 @@ const injectedRtkApi = api.injectEndpoints({
           to: queryArg.to,
           cursor: queryArg.cursor,
           service: queryArg.service,
-          state: queryArg.state,
         },
       }),
     }),
@@ -265,7 +264,6 @@ const injectedRtkApi = api.injectEndpoints({
           service: queryArg.service,
           from: queryArg["from"],
           to: queryArg.to,
-          state: queryArg.state,
           kind: queryArg.kind,
           category: queryArg.category,
           mode: queryArg.mode,
@@ -360,6 +358,19 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    getRechargeSuggestions: build.query<
+      GetRechargeSuggestionsApiResponse,
+      GetRechargeSuggestionsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/recharge/suggestions`,
+        params: {
+          number: queryArg["number"],
+          operatorCode: queryArg.operatorCode,
+          circleCode: queryArg.circleCode,
+        },
+      }),
+    }),
     listRechargePlans: build.query<
       ListRechargePlansApiResponse,
       ListRechargePlansApiArg
@@ -370,6 +381,24 @@ const injectedRtkApi = api.injectEndpoints({
           operatorCode: queryArg.operatorCode,
           circleCode: queryArg.circleCode,
         },
+      }),
+    }),
+    listOttPlans: build.query<ListOttPlansApiResponse, ListOttPlansApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/recharge/ott/plans`,
+        params: {
+          operatorCode: queryArg.operatorCode,
+        },
+      }),
+    }),
+    getDthCustomerInfo: build.mutation<
+      GetDthCustomerInfoApiResponse,
+      GetDthCustomerInfoApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/recharge/dth/customer-info`,
+        method: "POST",
+        body: queryArg.body,
       }),
     }),
     listBbpsCategories: build.query<
@@ -391,6 +420,16 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
+    quoteBbpsPayment: build.mutation<
+      QuoteBbpsPaymentApiResponse,
+      QuoteBbpsPaymentApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/bbps/payments/quote`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     fetchBbpsBill: build.mutation<
       FetchBbpsBillApiResponse,
       FetchBbpsBillApiArg
@@ -401,11 +440,68 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    getBbpsConsent: build.query<
+      GetBbpsConsentApiResponse,
+      GetBbpsConsentApiArg
+    >({
+      query: () => ({ url: `/v1/bbps/consent` }),
+    }),
+    submitBbpsConsent: build.mutation<
+      SubmitBbpsConsentApiResponse,
+      SubmitBbpsConsentApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/bbps/consent`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listBbpsComplaintReasons: build.query<
+      ListBbpsComplaintReasonsApiResponse,
+      ListBbpsComplaintReasonsApiArg
+    >({
+      query: () => ({ url: `/v1/bbps/complaints/reasons` }),
+    }),
+    raiseBbpsComplaint: build.mutation<
+      RaiseBbpsComplaintApiResponse,
+      RaiseBbpsComplaintApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/bbps/complaints`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listBbpsComplaints: build.query<
+      ListBbpsComplaintsApiResponse,
+      ListBbpsComplaintsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/bbps/complaints`,
+        params: {
+          status: queryArg.status,
+          search: queryArg.search,
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
     getDmtSender: build.query<GetDmtSenderApiResponse, GetDmtSenderApiArg>({
       query: (queryArg) => ({
         url: `/v1/dmt/senders/lookup`,
         method: "POST",
         body: queryArg.body,
+      }),
+    }),
+    getDmtConfig: build.query<GetDmtConfigApiResponse, GetDmtConfigApiArg>({
+      query: () => ({ url: `/v1/dmt/config` }),
+    }),
+    listDmtBanks: build.query<ListDmtBanksApiResponse, ListDmtBanksApiArg>({
+      query: () => ({ url: `/v1/dmt/banks` }),
+    }),
+    getDmtChunk: build.query<GetDmtChunkApiResponse, GetDmtChunkApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/dmt/transfers/${queryArg.clientRef}/chunks/${queryArg.chunkId}`,
       }),
     }),
     registerDmtSender: build.mutation<
@@ -513,6 +609,56 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    uploadSettlementSlip: build.mutation<
+      UploadSettlementSlipApiResponse,
+      UploadSettlementSlipApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/settlement/slips`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    addManualSettlementAccount: build.mutation<
+      AddManualSettlementAccountApiResponse,
+      AddManualSettlementAccountApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/settlement/accounts/manual`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listSettlementBanks: build.query<
+      ListSettlementBanksApiResponse,
+      ListSettlementBanksApiArg
+    >({
+      query: () => ({ url: `/v1/settlement/banks` }),
+    }),
+    listSettlementBankStates: build.query<
+      ListSettlementBankStatesApiResponse,
+      ListSettlementBankStatesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/settlement/banks/${queryArg.bankId}/states`,
+      }),
+    }),
+    listSettlementBankDistricts: build.query<
+      ListSettlementBankDistrictsApiResponse,
+      ListSettlementBankDistrictsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/settlement/banks/${queryArg.bankId}/states/${queryArg.stateId}/districts`,
+      }),
+    }),
+    listSettlementBankBranches: build.query<
+      ListSettlementBankBranchesApiResponse,
+      ListSettlementBankBranchesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/settlement/banks/${queryArg.bankId}/states/${queryArg.stateId}/districts/${queryArg.districtId}/branches`,
+      }),
+    }),
     deleteSettlementAccount: build.mutation<
       DeleteSettlementAccountApiResponse,
       DeleteSettlementAccountApiArg
@@ -541,6 +687,29 @@ const injectedRtkApi = api.injectEndpoints({
       LookupSettlementIfscApiArg
     >({
       query: (queryArg) => ({ url: `/v1/settlement/ifsc/${queryArg.ifsc}` }),
+    }),
+    getAepsLimits: build.query<GetAepsLimitsApiResponse, GetAepsLimitsApiArg>({
+      query: () => ({ url: `/v1/aeps/limits` }),
+    }),
+    startAepsIntent: build.mutation<
+      StartAepsIntentApiResponse,
+      StartAepsIntentApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/aeps/intents`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    proveAepsIntent: build.mutation<
+      ProveAepsIntentApiResponse,
+      ProveAepsIntentApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/aeps/intents/${queryArg.intentId}/proofs`,
+        method: "POST",
+        body: queryArg.body,
+      }),
     }),
     listAepsBanks: build.query<ListAepsBanksApiResponse, ListAepsBanksApiArg>({
       query: () => ({ url: `/v1/aeps/banks` }),
@@ -763,7 +932,6 @@ const injectedRtkApi = api.injectEndpoints({
         params: {
           from: queryArg["from"],
           to: queryArg.to,
-          status: queryArg.status,
           cursor: queryArg.cursor,
           limit: queryArg.limit,
         },
@@ -798,6 +966,40 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    getDynamicQrLimits: build.query<
+      GetDynamicQrLimitsApiResponse,
+      GetDynamicQrLimitsApiArg
+    >({
+      query: () => ({ url: `/v1/upi/dynamic-qr/limits` }),
+    }),
+    listDynamicQr: build.query<ListDynamicQrApiResponse, ListDynamicQrApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/upi/dynamic-qr`,
+        params: {
+          from: queryArg["from"],
+          to: queryArg.to,
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    createDynamicQr: build.mutation<
+      CreateDynamicQrApiResponse,
+      CreateDynamicQrApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/upi/dynamic-qr`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+          traceparent: queryArg.traceparent,
+        },
+      }),
+    }),
+    getDynamicQr: build.query<GetDynamicQrApiResponse, GetDynamicQrApiArg>({
+      query: (queryArg) => ({ url: `/v1/upi/dynamic-qr/${queryArg.id}` }),
+    }),
     getPgConfig: build.query<GetPgConfigApiResponse, GetPgConfigApiArg>({
       query: () => ({ url: `/v1/pg/config` }),
     }),
@@ -824,7 +1026,6 @@ const injectedRtkApi = api.injectEndpoints({
         params: {
           from: queryArg["from"],
           to: queryArg.to,
-          status: queryArg.status,
           cursor: queryArg.cursor,
           limit: queryArg.limit,
         },
@@ -844,6 +1045,9 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/pg/accounts`,
         method: "POST",
         body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
       }),
     }),
     verifyPgAccount: build.mutation<
@@ -882,6 +1086,435 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
+    lookupPgIfsc: build.mutation<LookupPgIfscApiResponse, LookupPgIfscApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/pg/accounts/ifsc`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    verifyPgBankAccount: build.mutation<
+      VerifyPgBankAccountApiResponse,
+      VerifyPgBankAccountApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/accounts/penny-drop`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    lookupPgCustomer: build.mutation<
+      LookupPgCustomerApiResponse,
+      LookupPgCustomerApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/lookup`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    sendPgCustomerOtp: build.mutation<
+      SendPgCustomerOtpApiResponse,
+      SendPgCustomerOtpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/otp`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    verifyPgCustomerOtp: build.mutation<
+      VerifyPgCustomerOtpApiResponse,
+      VerifyPgCustomerOtpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/otp/verify`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    startPgCustomerKyc: build.mutation<
+      StartPgCustomerKycApiResponse,
+      StartPgCustomerKycApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/digilocker/start`,
+        method: "POST",
+      }),
+    }),
+    getPgCustomerKyc: build.query<
+      GetPgCustomerKycApiResponse,
+      GetPgCustomerKycApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/digilocker/status`,
+      }),
+    }),
+    updatePgCustomerProfile: build.mutation<
+      UpdatePgCustomerProfileApiResponse,
+      UpdatePgCustomerProfileApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/profile`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    listPgCustomerAccounts: build.query<
+      ListPgCustomerAccountsApiResponse,
+      ListPgCustomerAccountsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/accounts`,
+      }),
+    }),
+    addPgCustomerAccount: build.mutation<
+      AddPgCustomerAccountApiResponse,
+      AddPgCustomerAccountApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/accounts`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    verifyPgCustomerBankAccount: build.mutation<
+      VerifyPgCustomerBankAccountApiResponse,
+      VerifyPgCustomerBankAccountApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/customers/${queryArg.customerId}/accounts/penny-drop`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getPgWallet: build.query<GetPgWalletApiResponse, GetPgWalletApiArg>({
+      query: () => ({ url: `/v1/pg/wallet` }),
+    }),
+    quotePgSettlement: build.mutation<
+      QuotePgSettlementApiResponse,
+      QuotePgSettlementApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/settlement/charges`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getPgStats: build.query<GetPgStatsApiResponse, GetPgStatsApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/pg/stats`,
+        params: {
+          period: queryArg.period,
+        },
+      }),
+    }),
+    listPgReports: build.query<ListPgReportsApiResponse, ListPgReportsApiArg>({
+      query: () => ({ url: `/v1/pg/reports` }),
+    }),
+    getPgReport: build.query<GetPgReportApiResponse, GetPgReportApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/pg/reports/${queryArg.reportId}`,
+        params: {
+          from: queryArg["from"],
+          to: queryArg.to,
+          searchField: queryArg.searchField,
+          search: queryArg.search,
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    exportPgReport: build.query<
+      ExportPgReportApiResponse,
+      ExportPgReportApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/reports/${queryArg.reportId}/export`,
+        params: {
+          from: queryArg["from"],
+          to: queryArg.to,
+          searchField: queryArg.searchField,
+          search: queryArg.search,
+        },
+      }),
+    }),
+    createPgSettlement: build.mutation<
+      CreatePgSettlementApiResponse,
+      CreatePgSettlementApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/settlements`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    getPgTransferConfig: build.query<
+      GetPgTransferConfigApiResponse,
+      GetPgTransferConfigApiArg
+    >({
+      query: () => ({ url: `/v1/pg/transfer-config` }),
+    }),
+    lookupPgImpsSender: build.mutation<
+      LookupPgImpsSenderApiResponse,
+      LookupPgImpsSenderApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/senders/lookup`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    lookupPgImpsPincode: build.mutation<
+      LookupPgImpsPincodeApiResponse,
+      LookupPgImpsPincodeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/pincode`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    registerPgImpsSender: build.mutation<
+      RegisterPgImpsSenderApiResponse,
+      RegisterPgImpsSenderApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/senders`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    sendPgImpsOtp: build.mutation<
+      SendPgImpsOtpApiResponse,
+      SendPgImpsOtpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/otp`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    verifyPgImpsOtp: build.mutation<
+      VerifyPgImpsOtpApiResponse,
+      VerifyPgImpsOtpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/otp/verify`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listPgImpsBanks: build.query<
+      ListPgImpsBanksApiResponse,
+      ListPgImpsBanksApiArg
+    >({
+      query: () => ({ url: `/v1/pg/imps/banks` }),
+    }),
+    quotePgImpsPennyDrop: build.mutation<
+      QuotePgImpsPennyDropApiResponse,
+      QuotePgImpsPennyDropApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/penny-drop/quote`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    verifyPgImpsBeneficiary: build.mutation<
+      VerifyPgImpsBeneficiaryApiResponse,
+      VerifyPgImpsBeneficiaryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/penny-drop`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    confirmPgImpsBeneficiary: build.mutation<
+      ConfirmPgImpsBeneficiaryApiResponse,
+      ConfirmPgImpsBeneficiaryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/beneficiaries`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    deactivatePgImpsBeneficiary: build.mutation<
+      DeactivatePgImpsBeneficiaryApiResponse,
+      DeactivatePgImpsBeneficiaryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/beneficiaries/status`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    quotePgImpsTransfer: build.mutation<
+      QuotePgImpsTransferApiResponse,
+      QuotePgImpsTransferApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/quote`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    createPgImpsTransfer: build.mutation<
+      CreatePgImpsTransferApiResponse,
+      CreatePgImpsTransferApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/transfers`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    listPgImpsTransfers: build.query<
+      ListPgImpsTransfersApiResponse,
+      ListPgImpsTransfersApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/imps/transfers`,
+        params: {
+          service: queryArg.service,
+        },
+      }),
+    }),
+    getPgImpsTransfer: build.query<
+      GetPgImpsTransferApiResponse,
+      GetPgImpsTransferApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/pg/imps/transfers/${queryArg.id}` }),
+    }),
+    lookupPgIntraRecipient: build.mutation<
+      LookupPgIntraRecipientApiResponse,
+      LookupPgIntraRecipientApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/intra-ft/recipient`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    quotePgIntraTransfer: build.mutation<
+      QuotePgIntraTransferApiResponse,
+      QuotePgIntraTransferApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/intra-ft/quote`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    createPgIntraTransfer: build.mutation<
+      CreatePgIntraTransferApiResponse,
+      CreatePgIntraTransferApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/intra-ft/transfers`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    listPgInterAgents: build.query<
+      ListPgInterAgentsApiResponse,
+      ListPgInterAgentsApiArg
+    >({
+      query: () => ({ url: `/v1/pg/inter-ft/agents` }),
+    }),
+    searchPgInterAgent: build.mutation<
+      SearchPgInterAgentApiResponse,
+      SearchPgInterAgentApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/inter-ft/agents/search`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    createPgInterTransfer: build.mutation<
+      CreatePgInterTransferApiResponse,
+      CreatePgInterTransferApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/inter-ft/transfers`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    createPgTopUp: build.mutation<
+      CreatePgTopUpApiResponse,
+      CreatePgTopUpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/add-funds/sessions`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    getPgTopUp: build.query<GetPgTopUpApiResponse, GetPgTopUpApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/pg/add-funds/sessions/${queryArg.id}`,
+      }),
+    }),
+    listPgCreditAccounts: build.query<
+      ListPgCreditAccountsApiResponse,
+      ListPgCreditAccountsApiArg
+    >({
+      query: () => ({ url: `/v1/pg/credit/accounts` }),
+    }),
+    uploadPgCreditSlip: build.mutation<
+      UploadPgCreditSlipApiResponse,
+      UploadPgCreditSlipApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/credit/slips`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    createPgCreditRequest: build.mutation<
+      CreatePgCreditRequestApiResponse,
+      CreatePgCreditRequestApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/pg/credit/requests`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    getPgCreditRequest: build.query<
+      GetPgCreditRequestApiResponse,
+      GetPgCreditRequestApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/pg/credit/requests/${queryArg.id}` }),
+    }),
     listCmsBillers: build.query<
       ListCmsBillersApiResponse,
       ListCmsBillersApiArg
@@ -919,7 +1552,6 @@ const injectedRtkApi = api.injectEndpoints({
           to: queryArg.to,
           cursor: queryArg.cursor,
           limit: queryArg.limit,
-          status: queryArg.status,
         },
       }),
     }),
@@ -1027,6 +1659,21 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    listInsurancePartners: build.query<
+      ListInsurancePartnersApiResponse,
+      ListInsurancePartnersApiArg
+    >({
+      query: () => ({ url: `/v1/insurance/renewals/partners` }),
+    }),
+    getInsuranceRenewalRedirect: build.mutation<
+      GetInsuranceRenewalRedirectApiResponse,
+      GetInsuranceRenewalRedirectApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/insurance/renewals/${queryArg.id}/redirect`,
+        method: "POST",
+      }),
+    }),
     fetchLicPolicy: build.mutation<
       FetchLicPolicyApiResponse,
       FetchLicPolicyApiArg
@@ -1058,7 +1705,6 @@ const injectedRtkApi = api.injectEndpoints({
           to: queryArg.to,
           cursor: queryArg.cursor,
           limit: queryArg.limit,
-          status: queryArg.status,
         },
       }),
     }),
@@ -1080,6 +1726,24 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/insurance/lic/payments/${queryArg.id}`,
       }),
     }),
+    getOnboardingConfig: build.query<
+      GetOnboardingConfigApiResponse,
+      GetOnboardingConfigApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/onboarding/config`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
+    }),
     startOnboardingSession: build.mutation<
       StartOnboardingSessionApiResponse,
       StartOnboardingSessionApiArg
@@ -1088,6 +1752,16 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/onboarding/sessions`,
         method: "POST",
         body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     startRekycSession: build.mutation<
@@ -1098,6 +1772,36 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/onboarding/rekyc-sessions`,
         method: "POST",
         body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
+    }),
+    startResumeSession: build.mutation<
+      StartResumeSessionApiResponse,
+      StartResumeSessionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/onboarding/resume-sessions`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     resendOnboardingOtp: build.mutation<
@@ -1107,6 +1811,35 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/v1/onboarding/sessions/${queryArg.id}/otp/resend`,
         method: "POST",
+        body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
+    }),
+    getOnboardingOtpDelivery: build.query<
+      GetOnboardingOtpDeliveryApiResponse,
+      GetOnboardingOtpDeliveryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/onboarding/sessions/${queryArg.id}/otp/delivery`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     verifyOnboardingOtp: build.mutation<
@@ -1117,25 +1850,93 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/onboarding/sessions/${queryArg.id}/otp/verify`,
         method: "POST",
         body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     logoutOnboardingApplicant: build.mutation<
       LogoutOnboardingApplicantApiResponse,
       LogoutOnboardingApplicantApiArg
     >({
-      query: () => ({ url: `/v1/onboarding/logout`, method: "POST" }),
+      query: (queryArg) => ({
+        url: `/v1/onboarding/logout`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
+    }),
+    createOnboardingApplication: build.mutation<
+      CreateOnboardingApplicationApiResponse,
+      CreateOnboardingApplicationApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/onboarding/application`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
     }),
     getOnboardingApplication: build.query<
       GetOnboardingApplicationApiResponse,
       GetOnboardingApplicationApiArg
     >({
-      query: () => ({ url: `/v1/onboarding/application` }),
+      query: (queryArg) => ({
+        url: `/v1/onboarding/application`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
     }),
     getOnboardingStatus: build.query<
       GetOnboardingStatusApiResponse,
       GetOnboardingStatusApiArg
     >({
-      query: () => ({ url: `/v1/onboarding/application/status` }),
+      query: (queryArg) => ({
+        url: `/v1/onboarding/application/status`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
+      }),
     }),
     saveOnboardingSection: build.mutation<
       SaveOnboardingSectionApiResponse,
@@ -1147,6 +1948,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1158,6 +1967,16 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/onboarding/application/email-otp`,
         method: "POST",
         body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     verifyOnboardingEmailOtp: build.mutation<
@@ -1168,6 +1987,16 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/onboarding/application/email-otp/verify`,
         method: "POST",
         body: queryArg.body,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     lookupOnboardingPincode: build.query<
@@ -1176,6 +2005,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/lookups/pincodes/${queryArg.pincode}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     lookupOnboardingIfsc: build.query<
@@ -1184,6 +2023,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/lookups/ifsc/${queryArg.ifsc}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     checkOnboardingPan: build.mutation<
@@ -1196,6 +2045,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1209,6 +2066,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1222,6 +2087,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1235,6 +2108,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1248,6 +2129,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1261,6 +2150,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1270,6 +2167,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/application/wallet/${queryArg.attemptId}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     checkOnboardingGstin: build.mutation<
@@ -1282,6 +2189,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1295,6 +2210,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1304,6 +2227,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/application/bank-checks/${queryArg.attemptId}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     acceptOnboardingBankMismatch: build.mutation<
@@ -1316,6 +2249,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1329,6 +2270,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1342,6 +2291,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1355,6 +2312,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1364,6 +2329,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/application/agreement/${queryArg.documentId}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     startOnboardingEsign: build.mutation<
@@ -1376,6 +2351,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1385,6 +2368,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/application/esign/${queryArg.attemptId}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     uploadOnboardingDocument: build.mutation<
@@ -1397,10 +2390,19 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
         params: {
           type: queryArg["type"],
           expectedVersion: queryArg.expectedVersion,
+          subtype: queryArg.subtype,
         },
       }),
     }),
@@ -1410,6 +2412,16 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/onboarding/application/documents/${queryArg.documentId}`,
+        headers: {
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
+        },
       }),
     }),
     submitOnboardingApplication: build.mutation<
@@ -1422,6 +2434,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
         headers: {
           "idempotency-key": queryArg["idempotency-key"],
+          "x-device-id": queryArg["x-device-id"],
+          "x-install-id": queryArg["x-install-id"],
+          "x-app": queryArg["x-app"],
+          "x-device": queryArg["x-device"],
+          "x-os": queryArg["x-os"],
+          "x-network": queryArg["x-network"],
+          "x-geo": queryArg["x-geo"],
+          "x-geo-address": queryArg["x-geo-address"],
         },
       }),
     }),
@@ -1493,6 +2513,20 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({ url: `/v1/credit/requests/${queryArg.id}` }),
     }),
+    editCreditRequest: build.mutation<
+      EditCreditRequestApiResponse,
+      EditCreditRequestApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/credit/requests/${queryArg.id}`,
+        method: "PATCH",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+          traceparent: queryArg.traceparent,
+        },
+      }),
+    }),
     cancelCreditRequest: build.mutation<
       CancelCreditRequestApiResponse,
       CancelCreditRequestApiArg
@@ -1500,6 +2534,7 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/v1/credit/requests/${queryArg.id}/cancel`,
         method: "POST",
+        body: queryArg.body,
       }),
     }),
     getHome: build.query<GetHomeApiResponse, GetHomeApiArg>({
@@ -1618,6 +2653,7 @@ export type LoginApiArg = {
 };
 export type GetMeApiResponse = /** status 200 Default Response */ {
   id: string;
+  agentCode: string;
   mobile: string;
   name: string;
   role: string;
@@ -1886,6 +2922,20 @@ export type CreateSupportTicketApiArg = {
 };
 export type CreateTransactionApiResponse =
   | /** status 200 Default Response */ {
+      dmtChunks?: {
+        amount: number;
+        fee: number;
+        id: string;
+        reference: string;
+        state: "pending" | "success" | "failed" | "reversed";
+        reasonCode: string | null;
+        completedAt: string | null;
+        message?: string;
+      }[];
+      handoff?: {
+        service: "upi_cash_withdrawal";
+        amount: number;
+      };
       id: string;
       service: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
       amount: number;
@@ -1910,8 +2960,23 @@ export type CreateTransactionApiResponse =
       updatedAt: string;
       completedAt: string | null;
       reversedAt: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
+      dmtChunks?: {
+        amount: number;
+        fee: number;
+        id: string;
+        reference: string;
+        state: "pending" | "success" | "failed" | "reversed";
+        reasonCode: string | null;
+        completedAt: string | null;
+        message?: string;
+      }[];
+      handoff?: {
+        service: "upi_cash_withdrawal";
+        amount: number;
+      };
       id: string;
       service: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
       amount: number;
@@ -1936,6 +3001,7 @@ export type CreateTransactionApiResponse =
       updatedAt: string;
       completedAt: string | null;
       reversedAt: string | null;
+      message?: string;
     };
 export type CreateTransactionApiArg = {
   "idempotency-key": string;
@@ -1952,6 +3018,20 @@ export type CreateTransactionApiArg = {
 };
 export type ListTransactionsApiResponse = /** status 200 Default Response */ {
   items: {
+    dmtChunks?: {
+      amount: number;
+      fee: number;
+      id: string;
+      reference: string;
+      state: "pending" | "success" | "failed" | "reversed";
+      reasonCode: string | null;
+      completedAt: string | null;
+      message?: string;
+    }[];
+    handoff?: {
+      service: "upi_cash_withdrawal";
+      amount: number;
+    };
     id: string;
     service: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
     amount: number;
@@ -1976,6 +3056,7 @@ export type ListTransactionsApiResponse = /** status 200 Default Response */ {
     updatedAt: string;
     completedAt: string | null;
     reversedAt: string | null;
+    message?: string;
   }[];
   nextCursor: string | null;
 };
@@ -1984,11 +3065,24 @@ export type ListTransactionsApiArg = {
   to: string;
   cursor?: string;
   service?: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
-  state?: "pending" | "success" | "failed" | "reversed";
 };
 export type StreamTransactionsApiResponse = unknown;
 export type StreamTransactionsApiArg = void;
 export type GetTransactionApiResponse = /** status 200 Default Response */ {
+  dmtChunks?: {
+    amount: number;
+    fee: number;
+    id: string;
+    reference: string;
+    state: "pending" | "success" | "failed" | "reversed";
+    reasonCode: string | null;
+    completedAt: string | null;
+    message?: string;
+  }[];
+  handoff?: {
+    service: "upi_cash_withdrawal";
+    amount: number;
+  };
   id: string;
   service: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
   amount: number;
@@ -2013,8 +3107,9 @@ export type GetTransactionApiResponse = /** status 200 Default Response */ {
   updatedAt: string;
   completedAt: string | null;
   reversedAt: string | null;
+  message?: string;
   receipt?: {
-    kind: "prepaid" | "postpaid" | "dth";
+    kind: "prepaid" | "postpaid" | "dth" | "ott";
     operatorName: string;
     circleName?: string;
     number: string;
@@ -2025,6 +3120,8 @@ export type GetTransactionApiResponse = /** status 200 Default Response */ {
   bbpsReceipt?: {
     bbpsRef: string;
     approvalRef?: string;
+    billAmount?: number;
+    fee?: number;
     billerName: string;
     category: string;
     params: {
@@ -2032,6 +3129,11 @@ export type GetTransactionApiResponse = /** status 200 Default Response */ {
     };
     customerName?: string;
     billNumber?: string;
+    card?: {
+      last4: string;
+      network: "visa" | "mastercard" | "rupay" | "amex" | "other";
+    };
+    payerDocumentMasked?: string;
     amount: number;
     completedAt: string;
   };
@@ -2061,7 +3163,12 @@ export type GetTransactionApiResponse = /** status 200 Default Response */ {
       direction: "credit" | "debit";
       amount: number;
     }[];
-    kind: "withdrawal" | "aadhaar_pay" | "balance" | "mini_statement";
+    kind:
+      | "withdrawal"
+      | "aadhaar_pay"
+      | "cash_deposit"
+      | "balance"
+      | "mini_statement";
     customerMobile: string;
     amount: number;
     completedAt: string;
@@ -2123,13 +3230,16 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
           | "prepaid"
           | "postpaid"
           | "dth"
+          | "ott"
           | "transfer"
           | "verify"
           | "payout"
           | "withdrawal"
           | "aadhaar_pay"
+          | "cash_deposit"
           | "balance"
           | "mini_statement"
+          | "dynamic_qr"
           | "card"
           | "net_banking"
           | "credit"
@@ -2138,7 +3248,7 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
       | null;
     createdAt: string;
     completedAt: string | null;
-    /** Amount in paise, excluding the fee for money transfers */
+    /** Amount in paise, excluding quoted fees for BBPS and money transfers */
     amount: number;
     /** Transaction, gateway or transfer fee in paise */
     fee?: number | null;
@@ -2170,6 +3280,8 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
     customerName?: string | null;
     /** BBPS bill number */
     billNumber?: string | null;
+    /** Last four digits of a fetched credit card bill */
+    cardLast4?: string | null;
     /** Insurance LIC policy number */
     policyNumber?: string | null;
     /** First full BBPS biller parameter or CMS customer reference. Older BBPS receipts without full parameters show the first masked value. */
@@ -2184,8 +3296,9 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
     holderName?: string | null;
     /** Money transfer or AePS bank */
     bankName?: string | null;
-    /** Full beneficiary account number or masked PG destination */
+    /** Full beneficiary account number when available */
     accountNumber?: string | null;
+    accountType?: ("savings" | "current") | null;
     /** Beneficiary bank IFSC */
     ifsc?: string | null;
     /** Money transfer or credit deposit mode */
@@ -2202,7 +3315,7 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
     decidedAt?: string | null;
     /** PG card type */
     cardType?: ("debit" | "credit") | null;
-    /** PG card network */
+    /** PG or BBPS card network */
     cardNetwork?: string | null;
     /** Network transfer direction */
     transferDirection?: ("sent" | "received") | null;
@@ -2217,10 +3330,7 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
   }[];
   nextCursor: string | null;
   counts: {
-    pending: number;
     success: number;
-    failed: number;
-    reversed: number;
   };
   filters?: {
     key:
@@ -2254,18 +3364,20 @@ export type ListReportApiArg = {
   from: string;
   /** Last IST day, inclusive. Up to 31 days including both endpoints. */
   to: string;
-  state?: "pending" | "success" | "failed" | "reversed";
   kind?:
     | "prepaid"
     | "postpaid"
     | "dth"
+    | "ott"
     | "transfer"
     | "verify"
     | "payout"
     | "withdrawal"
     | "aadhaar_pay"
+    | "cash_deposit"
     | "balance"
     | "mini_statement"
+    | "dynamic_qr"
     | "card"
     | "net_banking"
     | "credit"
@@ -2277,7 +3389,7 @@ export type ListReportApiArg = {
   cardNetwork?: string;
   /** Case-insensitive transaction ID, partner reference, bill number or UTR search. Sealed verification references with a lookup hash require an exact match. */
   search?: string;
-  sort?: "date" | "amount" | "status";
+  sort?: "date" | "amount";
   direction?: "asc" | "desc";
   /** Opaque cursor from the previous page */
   cursor?: string;
@@ -2400,11 +3512,13 @@ export type ListRechargeOperatorsApiResponse =
     items: {
       code: string;
       name: string;
-      kind: "prepaid" | "postpaid" | "dth";
+      kind: "prepaid" | "postpaid" | "dth" | "ott";
+      minAmountPaise?: number;
+      maxAmountPaise?: number;
     }[];
   };
 export type ListRechargeOperatorsApiArg = {
-  kind: "prepaid" | "postpaid" | "dth";
+  kind: "prepaid" | "postpaid" | "dth" | "ott";
 };
 export type ListRechargeCirclesApiResponse =
   /** status 200 Default Response */ {
@@ -2424,6 +3538,24 @@ export type LookupRechargeNumberApiArg = {
     number: string;
   };
 };
+export type GetRechargeSuggestionsApiResponse =
+  /** status 200 Default Response */ {
+    last?: {
+      amount: number;
+      operatorCode: string;
+      circleCode?: string;
+      at: string;
+    };
+    popular: {
+      amount: number;
+      count: number;
+    }[];
+  };
+export type GetRechargeSuggestionsApiArg = {
+  number: string;
+  operatorCode?: string;
+  circleCode?: string;
+};
 export type ListRechargePlansApiResponse = /** status 200 Default Response */ {
   items: {
     id: string;
@@ -2437,6 +3569,34 @@ export type ListRechargePlansApiResponse = /** status 200 Default Response */ {
 export type ListRechargePlansApiArg = {
   operatorCode: string;
   circleCode: string;
+};
+export type ListOttPlansApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    category: string;
+    amount: number;
+    validity: string;
+    description: string;
+  }[];
+  version: string;
+};
+export type ListOttPlansApiArg = {
+  operatorCode: string;
+};
+export type GetDthCustomerInfoApiResponse = /** status 200 Default Response */ {
+  operatorCode: string;
+  number: string;
+  customerName: string;
+  balance: number | null;
+  nextDueDate: string | null;
+  planName: string | null;
+  status: string | null;
+};
+export type GetDthCustomerInfoApiArg = {
+  body: {
+    operatorCode: string;
+    number: string;
+  };
 };
 export type ListBbpsCategoriesApiResponse = /** status 200 Default Response */ {
   items: {
@@ -2458,6 +3618,10 @@ export type ListBbpsBillersApiResponse = /** status 200 Default Response */ {
       regex: string;
       required: boolean;
       maxLength: number;
+      options?: {
+        key: string;
+        value: string;
+      }[];
     }[];
   }[];
   nextCursor: string | null;
@@ -2466,6 +3630,25 @@ export type ListBbpsBillersApiArg = {
   category?: string;
   q?: string;
   cursor?: string;
+};
+export type QuoteBbpsPaymentApiResponse = /** status 200 Default Response */ {
+  quoteRef: string;
+  billAmount: number;
+  fee: number;
+  /** Quoted bill amount plus fee, in paise */
+  total: number;
+  payerRequired: boolean;
+  expiresAt: string;
+};
+export type QuoteBbpsPaymentApiArg = {
+  body: {
+    billerId: string;
+    params: {
+      [key: string]: string;
+    };
+    fetchRef?: string;
+    billAmount: number;
+  };
 };
 export type FetchBbpsBillApiResponse = /** status 200 Default Response */ {
   fetchRef: string;
@@ -2476,6 +3659,10 @@ export type FetchBbpsBillApiResponse = /** status 200 Default Response */ {
   amount: number;
   minAmount?: number;
   maxAmount?: number;
+  card?: {
+    last4: string;
+    network: "visa" | "mastercard" | "rupay" | "amex" | "other";
+  };
   expiresAt: string;
 };
 export type FetchBbpsBillApiArg = {
@@ -2485,6 +3672,70 @@ export type FetchBbpsBillApiArg = {
       [key: string]: string;
     };
   };
+};
+export type GetBbpsConsentApiResponse = /** status 200 Default Response */ {
+  status: "accepted" | "pending";
+  message: string;
+  acceptedAt: string | null;
+};
+export type GetBbpsConsentApiArg = void;
+export type SubmitBbpsConsentApiResponse = /** status 200 Default Response */ {
+  status: "accepted" | "pending";
+  message: string;
+  acceptedAt: string | null;
+};
+export type SubmitBbpsConsentApiArg = {
+  body: {
+    accepted: true;
+  };
+};
+export type ListBbpsComplaintReasonsApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      code: string;
+      label: string;
+    }[];
+  };
+export type ListBbpsComplaintReasonsApiArg = void;
+export type RaiseBbpsComplaintApiResponse = /** status 201 Default Response */ {
+  id: string;
+  complaintRef: string;
+  transactionId: string;
+  disposition: string;
+  dispositionLabel: string;
+  description: string;
+  status: "open" | "in_progress" | "resolved" | "rejected";
+  resolution: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+export type RaiseBbpsComplaintApiArg = {
+  body: {
+    transactionId: string;
+    disposition: string;
+    description: string;
+  };
+};
+export type ListBbpsComplaintsApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    complaintRef: string;
+    transactionId: string;
+    disposition: string;
+    dispositionLabel: string;
+    description: string;
+    status: "open" | "in_progress" | "resolved" | "rejected";
+    resolution: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }[];
+  nextCursor: string | null;
+};
+export type ListBbpsComplaintsApiArg = {
+  status?: "open" | "in_progress" | "resolved" | "rejected";
+  search?: string;
+  cursor?: string;
+  limit?: number;
 };
 export type GetDmtSenderApiResponse = /** status 200 Default Response */ {
   mobile: string;
@@ -2503,6 +3754,46 @@ export type GetDmtSenderApiArg = {
     mobile: string;
   };
 };
+export type GetDmtConfigApiResponse = /** status 200 Default Response */ {
+  splitEnabled: boolean;
+  chunkAmount: number;
+  requiredSenderFields: ("address" | "dateOfBirth" | "pincode")[];
+};
+export type GetDmtConfigApiArg = void;
+export type ListDmtBanksApiResponse = /** status 200 Default Response */ {
+  items: {
+    name: string;
+    ifscPrefix: string;
+  }[];
+};
+export type ListDmtBanksApiArg = void;
+export type GetDmtChunkApiResponse = /** status 200 Default Response */ {
+  amount: number;
+  fee: number;
+  id: string;
+  reference: string;
+  state: "pending" | "success" | "failed" | "reversed";
+  reasonCode: string | null;
+  completedAt: string | null;
+  message?: string;
+  receipt?: {
+    kind: "transfer";
+    amount: number;
+    fee: number;
+    bankRef: string;
+    completedAt: string | null;
+    senderMobile: string;
+    beneficiaryName: string;
+    bankName: string;
+    accountNumber: string;
+    ifsc: string;
+    mode: string | null;
+  };
+};
+export type GetDmtChunkApiArg = {
+  clientRef: string;
+  chunkId: string;
+};
 export type RegisterDmtSenderApiResponse = /** status 201 Default Response */ {
   otpRef: string;
 };
@@ -2510,6 +3801,9 @@ export type RegisterDmtSenderApiArg = {
   body: {
     mobile: string;
     name: string;
+    address?: string;
+    dateOfBirth?: string;
+    pincode?: string;
   };
 };
 export type VerifyDmtSenderApiResponse = /** status 200 Default Response */ {
@@ -2583,6 +3877,7 @@ export type SubmitDmtKycBiometricApiArg = {
       rdsId: string;
       mi: string;
       dc: string;
+      profile?: "mantra-l1" | "startek-l1";
     };
     mobile: string;
   };
@@ -2642,6 +3937,13 @@ export type QuoteDmtApiResponse = /** status 200 Default Response */ {
   fee: number;
   total: number;
   expiresAt: string;
+  split?: {
+    chunkCount: number;
+    chunks: {
+      amount: number;
+      fee: number;
+    }[];
+  };
 };
 export type QuoteDmtApiArg = {
   body:
@@ -2664,9 +3966,10 @@ export type ListSettlementAccountsApiResponse =
       ifsc: string;
       accountMasked: string;
       holderName: string;
-      status: "active" | "deleted";
+      status: "active" | "pending" | "denied" | "deleted";
+      remarks?: string;
       addedAt: string;
-      payoutAllowedAt: string;
+      payoutAllowedAt: string | null;
       deletedAt: string | null;
       accountNumber: string;
     }[];
@@ -2677,28 +3980,128 @@ export type ListSettlementAccountsApiResponse =
       dailyMaxPaise: number;
       dailyUsedPaise: number;
       maxAccounts: 3;
+      payoutWaitHours: number;
     };
   };
 export type ListSettlementAccountsApiArg = void;
 export type AddSettlementAccountApiResponse =
+  | /** status 201 Default Response */ {
+      id: string;
+      bankName: string;
+      ifsc: string;
+      accountMasked: string;
+      holderName: string;
+      status: "active" | "pending" | "denied" | "deleted";
+      remarks?: string;
+      addedAt: string;
+      payoutAllowedAt: string | null;
+      deletedAt: string | null;
+      accountNumber: string;
+      otpFlag: 0 | 1;
+    }
+  | (
+      | /** status 202 Default Response */ {
+          otpFlag: 1;
+          mobileMasked: string;
+          message: string;
+          otpSent: false;
+        }
+      | {
+          otpFlag: 1;
+          mobileMasked: string;
+          message: string;
+          otpSent: true;
+          challengeId: string;
+          expiresIn: number;
+          resendIn: number | null;
+          sendsLeft: number;
+        }
+    );
+export type AddSettlementAccountApiArg = {
+  body: {
+    accountNumber: string;
+    ifsc: string;
+    verificationRef: string;
+    holderName: string;
+    sendOtp?: boolean;
+    otp?: {
+      challengeId: string;
+      code: string;
+    };
+  };
+};
+export type UploadSettlementSlipApiResponse =
+  /** status 201 Default Response */ {
+    slipId: string;
+  };
+export type UploadSettlementSlipApiArg = {
+  body: Blob;
+};
+export type AddManualSettlementAccountApiResponse =
   /** status 201 Default Response */ {
     id: string;
     bankName: string;
     ifsc: string;
     accountMasked: string;
     holderName: string;
-    status: "active" | "deleted";
+    status: "active" | "pending" | "denied" | "deleted";
+    remarks?: string;
     addedAt: string;
-    payoutAllowedAt: string;
+    payoutAllowedAt: string | null;
     deletedAt: string | null;
     accountNumber: string;
   };
-export type AddSettlementAccountApiArg = {
+export type AddManualSettlementAccountApiArg = {
   body: {
     accountNumber: string;
     ifsc: string;
-    verificationRef: string;
+    holderName: string;
+    bankName: string;
+    slipId: string;
+    tpin: string;
   };
+};
+export type ListSettlementBanksApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      name: string;
+    }[];
+  };
+export type ListSettlementBanksApiArg = void;
+export type ListSettlementBankStatesApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      name: string;
+    }[];
+  };
+export type ListSettlementBankStatesApiArg = {
+  bankId: string;
+};
+export type ListSettlementBankDistrictsApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      name: string;
+    }[];
+  };
+export type ListSettlementBankDistrictsApiArg = {
+  bankId: string;
+  stateId: string;
+};
+export type ListSettlementBankBranchesApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      name: string;
+      ifsc: string;
+    }[];
+  };
+export type ListSettlementBankBranchesApiArg = {
+  bankId: string;
+  stateId: string;
+  districtId: string;
 };
 export type DeleteSettlementAccountApiResponse =
   /** status 204 Default Response */ null | null;
@@ -2738,6 +4141,55 @@ export type LookupSettlementIfscApiResponse =
 export type LookupSettlementIfscApiArg = {
   ifsc: string;
 };
+export type GetAepsLimitsApiResponse = /** status 200 Default Response */ {
+  minAmount: number;
+  maxAmount: number;
+  step: number;
+  bankSteps: {
+    [key: string]: number;
+  };
+};
+export type GetAepsLimitsApiArg = void;
+export type StartAepsIntentApiResponse = /** status 200 Default Response */ {
+  intentId: string;
+  customerOtpRequired: boolean;
+  perTxn2faRequired: boolean;
+  ekycRequired: boolean;
+  expiresAt: string;
+};
+export type StartAepsIntentApiArg = {
+  body: {
+    kind: "withdrawal" | "aadhaar_pay" | "cash_deposit";
+    iin: string;
+    customerMobile: string;
+    amount: number;
+  };
+};
+export type ProveAepsIntentApiResponse = /** status 200 Default Response */ {
+  accepted: true;
+};
+export type ProveAepsIntentApiArg = {
+  intentId: string;
+  body:
+    | {
+        action: "send_otp";
+      }
+    | {
+        otp: string;
+        action: "verify_otp";
+      }
+    | {
+        pidData: string;
+        deviceInfo: {
+          dpId: string;
+          rdsId: string;
+          mi: string;
+          dc: string;
+          profile?: "mantra-l1" | "startek-l1";
+        };
+        action: "ekyc";
+      };
+};
 export type ListAepsBanksApiResponse = /** status 200 Default Response */ {
   items: {
     iin: string;
@@ -2771,6 +4223,7 @@ export type AuthenticateAepsAgentApiArg = {
       rdsId: string;
       mi: string;
       dc: string;
+      profile?: "mantra-l1" | "startek-l1";
     };
   };
 };
@@ -2921,6 +4374,7 @@ export type CreateDeviceBookingApiResponse =
           | "refunded";
         at: string;
       }[];
+      message?: string;
     }
   | /** status 201 Default Response */ {
       id: string;
@@ -2991,6 +4445,7 @@ export type CreateDeviceBookingApiResponse =
           | "refunded";
         at: string;
       }[];
+      message?: string;
     };
 export type CreateDeviceBookingApiArg = {
   "idempotency-key": string;
@@ -3079,6 +4534,7 @@ export type GetDeviceBookingApiResponse = /** status 200 Default Response */ {
       | "refunded";
     at: string;
   }[];
+  message?: string;
 };
 export type GetDeviceBookingApiArg = {
   id: string;
@@ -3349,6 +4805,7 @@ export type CreateSubAgentApiResponse =
         name: string;
         enabled: boolean;
       }[];
+      message?: string;
     }
   | /** status 201 Default Response */ {
       id: string;
@@ -3387,6 +4844,7 @@ export type CreateSubAgentApiResponse =
         name: string;
         enabled: boolean;
       }[];
+      message?: string;
     };
 export type CreateSubAgentApiArg = {
   "idempotency-key": string;
@@ -3455,6 +4913,7 @@ export type SetSubAgentStatusApiResponse = /** status 200 Default Response */ {
     name: string;
     enabled: boolean;
   }[];
+  message?: string;
 };
 export type SetSubAgentStatusApiArg = {
   id: string;
@@ -3498,6 +4957,7 @@ export type UpdateSubAgentServicesApiResponse =
       name: string;
       enabled: boolean;
     }[];
+    message?: string;
   };
 export type UpdateSubAgentServicesApiArg = {
   id: string;
@@ -3580,14 +5040,6 @@ export type ListUpiCollectionsApiArg = {
   from: string;
   /** Calendar date in Asia/Kolkata (IST) */
   to: string;
-  status?:
-    | "pending"
-    | "success"
-    | "failed"
-    | "expired"
-    | "cancelled"
-    | "late_refunded"
-    | "late_credited";
   cursor?: string;
   limit?: number;
 };
@@ -3620,6 +5072,7 @@ export type CreateUpiCollectionApiResponse =
       updatedAt: string;
       paidAt: string | null;
       completedAt: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
       id: string;
@@ -3649,6 +5102,7 @@ export type CreateUpiCollectionApiResponse =
       updatedAt: string;
       paidAt: string | null;
       completedAt: string | null;
+      message?: string;
     };
 export type CreateUpiCollectionApiArg = {
   "idempotency-key": string;
@@ -3658,6 +5112,8 @@ export type CreateUpiCollectionApiArg = {
     payable: number;
     customerMobile: string;
     consent: true;
+    /** Required at submit and on idempotent replay. Missing values return TPIN_REQUIRED. */
+    tpin?: string;
   };
 };
 export type GetUpiCollectionApiResponse = /** status 200 Default Response */ {
@@ -3688,6 +5144,7 @@ export type GetUpiCollectionApiResponse = /** status 200 Default Response */ {
   updatedAt: string;
   paidAt: string | null;
   completedAt: string | null;
+  message?: string;
 };
 export type GetUpiCollectionApiArg = {
   id: string;
@@ -3721,8 +5178,157 @@ export type CancelUpiCollectionApiResponse =
     updatedAt: string;
     paidAt: string | null;
     completedAt: string | null;
+    message?: string;
   };
 export type CancelUpiCollectionApiArg = {
+  id: string;
+};
+export type GetDynamicQrLimitsApiResponse = /** status 200 Default Response */ {
+  minAmount: number;
+  maxAmount: number;
+  step: number;
+  qrValiditySeconds: number;
+  fee: number;
+};
+export type GetDynamicQrLimitsApiArg = void;
+export type ListDynamicQrApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    clientRef: string;
+    amount: number;
+    fee: number;
+    payable: number;
+    commission: number;
+    status:
+      | "pending"
+      | "success"
+      | "failed"
+      | "expired"
+      | "cancelled"
+      | "late_refunded"
+      | "late_credited";
+    reason: {
+      code: "PAYMENT_DECLINED" | "CANCELLED" | "QR_EXPIRED" | "LATE_PAYMENT";
+      message: string;
+    } | null;
+    qrPayload: string;
+    expiresAt: string;
+    utr: string | null;
+    walletCredit: number | null;
+    createdAt: string;
+    updatedAt: string;
+    paidAt: string | null;
+    completedAt: string | null;
+  }[];
+  nextCursor: string | null;
+};
+export type ListDynamicQrApiArg = {
+  /** Calendar date in Asia/Kolkata (IST) */
+  from: string;
+  /** Calendar date in Asia/Kolkata (IST) */
+  to: string;
+  cursor?: string;
+  limit?: number;
+};
+export type CreateDynamicQrApiResponse =
+  | /** status 200 Default Response */ {
+      id: string;
+      clientRef: string;
+      amount: number;
+      fee: number;
+      payable: number;
+      commission: number;
+      status:
+        | "pending"
+        | "success"
+        | "failed"
+        | "expired"
+        | "cancelled"
+        | "late_refunded"
+        | "late_credited";
+      reason: {
+        code: "PAYMENT_DECLINED" | "CANCELLED" | "QR_EXPIRED" | "LATE_PAYMENT";
+        message: string;
+      } | null;
+      qrPayload: string;
+      expiresAt: string;
+      utr: string | null;
+      walletCredit: number | null;
+      createdAt: string;
+      updatedAt: string;
+      paidAt: string | null;
+      completedAt: string | null;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      id: string;
+      clientRef: string;
+      amount: number;
+      fee: number;
+      payable: number;
+      commission: number;
+      status:
+        | "pending"
+        | "success"
+        | "failed"
+        | "expired"
+        | "cancelled"
+        | "late_refunded"
+        | "late_credited";
+      reason: {
+        code: "PAYMENT_DECLINED" | "CANCELLED" | "QR_EXPIRED" | "LATE_PAYMENT";
+        message: string;
+      } | null;
+      qrPayload: string;
+      expiresAt: string;
+      utr: string | null;
+      walletCredit: number | null;
+      createdAt: string;
+      updatedAt: string;
+      paidAt: string | null;
+      completedAt: string | null;
+      message?: string;
+    };
+export type CreateDynamicQrApiArg = {
+  "idempotency-key": string;
+  traceparent?: string;
+  body: {
+    amount: number;
+    payable: number;
+    /** Required at submit and on idempotent replay. Missing values return TPIN_REQUIRED. */
+    tpin?: string;
+  };
+};
+export type GetDynamicQrApiResponse = /** status 200 Default Response */ {
+  id: string;
+  clientRef: string;
+  amount: number;
+  fee: number;
+  payable: number;
+  commission: number;
+  status:
+    | "pending"
+    | "success"
+    | "failed"
+    | "expired"
+    | "cancelled"
+    | "late_refunded"
+    | "late_credited";
+  reason: {
+    code: "PAYMENT_DECLINED" | "CANCELLED" | "QR_EXPIRED" | "LATE_PAYMENT";
+    message: string;
+  } | null;
+  qrPayload: string;
+  expiresAt: string;
+  utr: string | null;
+  walletCredit: number | null;
+  createdAt: string;
+  updatedAt: string;
+  paidAt: string | null;
+  completedAt: string | null;
+  message?: string;
+};
+export type GetDynamicQrApiArg = {
   id: string;
 };
 export type GetPgConfigApiResponse = /** status 200 Default Response */ {
@@ -3735,7 +5341,21 @@ export type GetPgConfigApiResponse = /** status 200 Default Response */ {
     minAmount: number;
     maxAmount: number;
     basisPoints: number;
+    category?: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+    scheme?: string;
   }[];
+  categories: {
+    id: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+    minAmount: number;
+    maxAmount: number;
+    suggestedAmounts: number[];
+  }[];
+  settlement: {
+    minAmount: number;
+    maxAmount: number;
+    serviceFeeBasisPoints: number;
+    gstBasisPoints: number;
+  };
 };
 export type GetPgConfigApiArg = void;
 export type LookupPgBinApiResponse = /** status 200 Default Response */ {
@@ -3756,17 +5376,22 @@ export type QuotePgApiResponse = /** status 200 Default Response */ {
     type: "debit" | "credit";
     network: string;
   } | null;
+  category?: ("TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION") | null;
+  last4?: string | null;
 };
 export type QuotePgApiArg = {
   body:
     | {
-        method: "card";
         amount: number;
+        category?: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+        method: "card";
         bin: string;
+        last4?: string;
       }
     | {
-        method: "net_banking";
         amount: number;
+        category?: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+        method: "net_banking";
       };
 };
 export type ListPgPaymentsApiResponse = /** status 200 Default Response */ {
@@ -3779,9 +5404,18 @@ export type ListPgPaymentsApiResponse = /** status 200 Default Response */ {
       type: "debit" | "credit";
       network: string;
     } | null;
+    category?: ("TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION") | null;
+    last4?: string | null;
     id: string;
     status: "pending" | "success" | "failed" | "expired";
     reason: ("PAYMENT_DECLINED" | "SESSION_EXPIRED") | null;
+    accountNumber?: string | null;
+    holderName?: string | null;
+    bankName?: string | null;
+    ifsc?: string | null;
+    accountType?: ("savings" | "current") | null;
+    mode?: "settle_now" | "settle_later";
+    customerMobile?: string | null;
     accountId: string | null;
     accountLast4: string | null;
     providerRef: string | null;
@@ -3796,7 +5430,6 @@ export type ListPgPaymentsApiArg = {
   from: string;
   /** Calendar date in Asia/Kolkata (IST) */
   to: string;
-  status?: "pending" | "success" | "failed" | "expired";
   cursor?: string;
   limit?: number;
 };
@@ -3809,50 +5442,70 @@ export type GetPgPaymentApiResponse = /** status 200 Default Response */ {
     type: "debit" | "credit";
     network: string;
   } | null;
+  category?: ("TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION") | null;
+  last4?: string | null;
   id: string;
   status: "pending" | "success" | "failed" | "expired";
   reason: ("PAYMENT_DECLINED" | "SESSION_EXPIRED") | null;
+  accountNumber?: string | null;
+  holderName?: string | null;
+  bankName?: string | null;
+  ifsc?: string | null;
+  accountType?: ("savings" | "current") | null;
+  mode?: "settle_now" | "settle_later";
+  customerMobile?: string | null;
   accountId: string | null;
   accountLast4: string | null;
   providerRef: string | null;
   createdAt: string;
   expiresAt: string;
   completedAt: string | null;
+  message?: string;
 };
 export type GetPgPaymentApiArg = {
   id: string;
 };
 export type ListPgAccountsApiResponse = /** status 200 Default Response */ {
   items: {
-    id: string;
+    accountNumber?: string | null;
     holderName: string;
-    last4: string;
+    bankName?: string | null;
     ifsc: string;
+    accountType?: ("savings" | "current") | null;
+    id: string;
+    last4: string;
     status: "pending" | "active" | "inactive";
     otpExpiresAt: string | null;
   }[];
 };
 export type ListPgAccountsApiArg = void;
 export type AddPgAccountApiResponse = /** status 200 Default Response */ {
-  id: string;
+  accountNumber?: string | null;
   holderName: string;
-  last4: string;
+  bankName?: string | null;
   ifsc: string;
+  accountType?: ("savings" | "current") | null;
+  id: string;
+  last4: string;
   status: "pending" | "active" | "inactive";
   otpExpiresAt: string | null;
+  message: string;
 };
 export type AddPgAccountApiArg = {
+  "idempotency-key": string;
   body: {
-    holderName: string;
-    accountNumber: string;
-    ifsc: string;
+    verificationId: string;
+    tpin: string;
   };
 };
 export type VerifyPgAccountApiResponse = /** status 200 Default Response */ {
-  id: string;
+  accountNumber?: string | null;
   holderName: string;
-  last4: string;
+  bankName?: string | null;
   ifsc: string;
+  accountType?: ("savings" | "current") | null;
+  id: string;
+  last4: string;
   status: "pending" | "active" | "inactive";
   otpExpiresAt: string | null;
 };
@@ -3863,10 +5516,13 @@ export type VerifyPgAccountApiArg = {
   };
 };
 export type SetPgAccountStatusApiResponse = /** status 200 Default Response */ {
-  id: string;
+  accountNumber?: string | null;
   holderName: string;
-  last4: string;
+  bankName?: string | null;
   ifsc: string;
+  accountType?: ("savings" | "current") | null;
+  id: string;
+  last4: string;
   status: "pending" | "active" | "inactive";
   otpExpiresAt: string | null;
 };
@@ -3875,7 +5531,7 @@ export type SetPgAccountStatusApiArg = {
   "idempotency-key": string;
   body: {
     status: "active" | "inactive";
-    tpin?: string;
+    tpin: string;
   };
 };
 export type CreatePgSessionApiResponse =
@@ -3888,9 +5544,18 @@ export type CreatePgSessionApiResponse =
         type: "debit" | "credit";
         network: string;
       } | null;
+      category?: ("TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION") | null;
+      last4?: string | null;
       id: string;
       status: "pending" | "success" | "failed" | "expired";
       reason: ("PAYMENT_DECLINED" | "SESSION_EXPIRED") | null;
+      accountNumber?: string | null;
+      holderName?: string | null;
+      bankName?: string | null;
+      ifsc?: string | null;
+      accountType?: ("savings" | "current") | null;
+      mode?: "settle_now" | "settle_later";
+      customerMobile?: string | null;
       accountId: string | null;
       accountLast4: string | null;
       providerRef: string | null;
@@ -3898,6 +5563,7 @@ export type CreatePgSessionApiResponse =
       expiresAt: string;
       completedAt: string | null;
       redirectUrl: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
       method: "card" | "net_banking";
@@ -3908,9 +5574,18 @@ export type CreatePgSessionApiResponse =
         type: "debit" | "credit";
         network: string;
       } | null;
+      category?: ("TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION") | null;
+      last4?: string | null;
       id: string;
       status: "pending" | "success" | "failed" | "expired";
       reason: ("PAYMENT_DECLINED" | "SESSION_EXPIRED") | null;
+      accountNumber?: string | null;
+      holderName?: string | null;
+      bankName?: string | null;
+      ifsc?: string | null;
+      accountType?: ("savings" | "current") | null;
+      mode?: "settle_now" | "settle_later";
+      customerMobile?: string | null;
       accountId: string | null;
       accountLast4: string | null;
       providerRef: string | null;
@@ -3918,25 +5593,1125 @@ export type CreatePgSessionApiResponse =
       expiresAt: string;
       completedAt: string | null;
       redirectUrl: string | null;
+      message?: string;
     };
 export type CreatePgSessionApiArg = {
   "idempotency-key": string;
   body:
     | {
         amount: number;
-        accountId: string | null;
+        category: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
         expectedFee: number;
-        method: "card";
+        accountId: string;
         bin: string;
-        tpin?: string;
+        last4: string;
+        mode: "settle_now";
+        method: "card";
+        customerId: string;
+        otpRef: string;
+        tpin: string;
+      }
+    | (
+        | {
+            amount: number;
+            category: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+            expectedFee: number;
+            mode: "settle_later";
+            accountId: null | null;
+            customerMobile: string;
+            method: "card";
+            bin: string;
+            last4: string;
+            tpin: string;
+          }
+        | {
+            amount: number;
+            category: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+            expectedFee: number;
+            mode: "settle_later";
+            accountId: null | null;
+            customerMobile: string;
+            method: "net_banking";
+            tpin: string;
+          }
+      );
+};
+export type LookupPgIfscApiResponse = /** status 200 Default Response */ {
+  ifsc: string;
+  bankName: string;
+};
+export type LookupPgIfscApiArg = {
+  body: {
+    ifsc: string;
+  };
+};
+export type VerifyPgBankAccountApiResponse =
+  /** status 200 Default Response */ {
+    accountNumber: string;
+    ifsc: string;
+    accountType: "savings" | "current";
+    verificationId: string;
+    holderName: string;
+    bankName: string;
+    expiresAt: string;
+    message: string;
+  };
+export type VerifyPgBankAccountApiArg = {
+  body: {
+    accountNumber: string;
+    ifsc: string;
+    accountType: "savings" | "current";
+  };
+};
+export type LookupPgCustomerApiResponse = /** status 200 Default Response */ {
+  id: string;
+  mobile: string;
+  status: "verified" | "otp_required" | "kyc_required";
+  name: string | null;
+  email: string | null;
+  digiLockerVerified: boolean;
+};
+export type LookupPgCustomerApiArg = {
+  body: {
+    mobile: string;
+  };
+};
+export type SendPgCustomerOtpApiResponse = /** status 200 Default Response */ {
+  otpRef: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+  message: string;
+};
+export type SendPgCustomerOtpApiArg = {
+  customerId: string;
+  body:
+    | {
+        purpose: "onboarding";
       }
     | {
-        amount: number;
-        accountId: string | null;
-        expectedFee: number;
-        method: "net_banking";
-        tpin?: string;
+        purpose: "payment";
+        intent: {
+          amount: number;
+          category: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+          expectedFee: number;
+          accountId: string;
+          bin: string;
+          last4: string;
+        };
       };
+};
+export type VerifyPgCustomerOtpApiResponse =
+  /** status 200 Default Response */ {
+    customer: {
+      id: string;
+      mobile: string;
+      status: "verified" | "otp_required" | "kyc_required";
+      name: string | null;
+      email: string | null;
+      digiLockerVerified: boolean;
+    };
+    otpRef: string;
+    message: string;
+  };
+export type VerifyPgCustomerOtpApiArg = {
+  customerId: string;
+  body: {
+    otp: string;
+    otpRef: string;
+  };
+};
+export type StartPgCustomerKycApiResponse = /** status 200 Default Response */ {
+  redirectUrl: string;
+  expiresAt: string;
+};
+export type StartPgCustomerKycApiArg = {
+  customerId: string;
+};
+export type GetPgCustomerKycApiResponse = /** status 200 Default Response */ {
+  id: string;
+  mobile: string;
+  status: "verified" | "otp_required" | "kyc_required";
+  name: string | null;
+  email: string | null;
+  digiLockerVerified: boolean;
+};
+export type GetPgCustomerKycApiArg = {
+  customerId: string;
+};
+export type UpdatePgCustomerProfileApiResponse =
+  /** status 200 Default Response */ {
+    id: string;
+    mobile: string;
+    status: "verified" | "otp_required" | "kyc_required";
+    name: string | null;
+    email: string | null;
+    digiLockerVerified: boolean;
+    message: string;
+  };
+export type UpdatePgCustomerProfileApiArg = {
+  customerId: string;
+  body: {
+    email: string;
+  };
+};
+export type ListPgCustomerAccountsApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      accountNumber?: string | null;
+      holderName: string;
+      bankName?: string | null;
+      ifsc: string;
+      accountType?: ("savings" | "current") | null;
+      id: string;
+      last4: string;
+      status: "pending" | "active" | "inactive";
+      otpExpiresAt: string | null;
+    }[];
+  };
+export type ListPgCustomerAccountsApiArg = {
+  customerId: string;
+};
+export type AddPgCustomerAccountApiResponse =
+  /** status 200 Default Response */ {
+    accountNumber?: string | null;
+    holderName: string;
+    bankName?: string | null;
+    ifsc: string;
+    accountType?: ("savings" | "current") | null;
+    id: string;
+    last4: string;
+    status: "pending" | "active" | "inactive";
+    otpExpiresAt: string | null;
+    message: string;
+  };
+export type AddPgCustomerAccountApiArg = {
+  customerId: string;
+  "idempotency-key": string;
+  body: {
+    verificationId: string;
+    tpin: string;
+  };
+};
+export type VerifyPgCustomerBankAccountApiResponse =
+  /** status 200 Default Response */ {
+    accountNumber: string;
+    ifsc: string;
+    accountType: "savings" | "current";
+    verificationId: string;
+    holderName: string;
+    bankName: string;
+    expiresAt: string;
+    message: string;
+  };
+export type VerifyPgCustomerBankAccountApiArg = {
+  customerId: string;
+  body: {
+    accountNumber: string;
+    ifsc: string;
+    accountType: "savings" | "current";
+  };
+};
+export type GetPgWalletApiResponse = /** status 200 Default Response */ {
+  balance: number;
+  currency: "INR";
+};
+export type GetPgWalletApiArg = void;
+export type QuotePgSettlementApiResponse = /** status 200 Default Response */ {
+  accountId: string;
+  amount: number;
+  serviceFee: number;
+  gst: number;
+  totalCharges: number;
+  debitAmount: number;
+  availableBalance: number;
+};
+export type QuotePgSettlementApiArg = {
+  body: {
+    accountId: string;
+    amount: number;
+  };
+};
+export type GetPgStatsApiResponse = /** status 200 Default Response */ {
+  period: "daily" | "monthly";
+  /** Calendar date in Asia/Kolkata (IST) */
+  from: string;
+  /** Calendar date in Asia/Kolkata (IST) */
+  to: string;
+  totals: {
+    category: "TRAVEL" | "UTILITY" | "FASTAG" | "EDUCATION";
+    count: number;
+    amount: number;
+    fee: number;
+    settlementAmount: number;
+  }[];
+};
+export type GetPgStatsApiArg = {
+  period: "daily" | "monthly";
+};
+export type ListPgReportsApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    label: string;
+    filters: {
+      name: string;
+      label: string;
+      type: "date" | "text" | "select";
+      required: boolean;
+      options?: {
+        value: string;
+        label: string;
+      }[];
+    }[];
+  }[];
+};
+export type ListPgReportsApiArg = void;
+export type GetPgReportApiResponse = /** status 200 Default Response */ {
+  rows: string[][];
+  nextCursor: string | null;
+  actions?: {
+    rowIndex: number;
+    actions: {
+      name: string;
+      label: string;
+      reference: string;
+    }[];
+  }[];
+};
+export type GetPgReportApiArg = {
+  /** Calendar date in Asia/Kolkata (IST) */
+  from: string;
+  /** Calendar date in Asia/Kolkata (IST) */
+  to: string;
+  searchField?: string;
+  search?: string;
+  cursor?: string;
+  limit?: number;
+  reportId: string;
+};
+export type ExportPgReportApiResponse =
+  /** status 200 Default Response */ string;
+export type ExportPgReportApiArg = {
+  /** Calendar date in Asia/Kolkata (IST) */
+  from: string;
+  /** Calendar date in Asia/Kolkata (IST) */
+  to: string;
+  searchField?: string;
+  search?: string;
+  reportId: string;
+};
+export type CreatePgSettlementApiResponse =
+  | /** status 200 Default Response */ {
+      accountId: string;
+      amount: number;
+      serviceFee: number;
+      gst: number;
+      totalCharges: number;
+      debitAmount: number;
+      availableBalance: number;
+      accountNumber?: string | null;
+      holderName?: string | null;
+      bankName?: string | null;
+      ifsc?: string | null;
+      accountType?: ("savings" | "current") | null;
+      id: string;
+      status: "success";
+      createdAt: string;
+      message: string;
+    }
+  | /** status 201 Default Response */ {
+      accountId: string;
+      amount: number;
+      serviceFee: number;
+      gst: number;
+      totalCharges: number;
+      debitAmount: number;
+      availableBalance: number;
+      accountNumber?: string | null;
+      holderName?: string | null;
+      bankName?: string | null;
+      ifsc?: string | null;
+      accountType?: ("savings" | "current") | null;
+      id: string;
+      status: "success";
+      createdAt: string;
+      message: string;
+    };
+export type CreatePgSettlementApiArg = {
+  "idempotency-key": string;
+  body: {
+    accountId: string;
+    amount: number;
+    expectedCharges: number;
+    tpin: string;
+  };
+};
+export type GetPgTransferConfigApiResponse =
+  /** status 200 Default Response */ {
+    imps: {
+      minAmount: number;
+      maxAmount: number;
+      dailyLimit: number;
+      pennyDropFee: number;
+      feeBasisPoints: number;
+      gstBasisPoints: number;
+    };
+    intra: {
+      minAmount: number;
+      maxAmount: number;
+      fixedBasisPoints: number;
+    };
+    inter: {
+      minAmount: number;
+      maxAmount: number;
+      step: number;
+    };
+    topUp: {
+      minAmount: number;
+      maxAmount: number;
+      step: number;
+      sessionValiditySeconds: number;
+    };
+  };
+export type GetPgTransferConfigApiArg = void;
+export type LookupPgImpsSenderApiResponse =
+  | /** status 200 Default Response */ {
+      status: "found";
+      name: string;
+      mobile: string;
+      profile: {
+        firstName: string;
+        lastName: string;
+        dob: string;
+        gender: "male" | "female" | "other";
+        pincode: string;
+        stateName: string;
+        address1: string;
+        address2?: string;
+        district: string;
+        city: string;
+        documentType: "aadhaar" | "voter_id";
+        idLast4: string;
+      };
+      remainingDailyLimit: number;
+      dailyLimit: number;
+      beneficiaries: {
+        bankName: string;
+        accountNumber: string;
+        ifsc: string;
+        nickname: string;
+        id: string;
+        holderName: string;
+        status: "active" | "inactive";
+      }[];
+    }
+  | {
+      status: "otp_required";
+    }
+  | {
+      status: "registration_required";
+    };
+export type LookupPgImpsSenderApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+  };
+};
+export type LookupPgImpsPincodeApiResponse =
+  /** status 200 Default Response */ {
+    pincode: string;
+    state: string;
+    district: string;
+    tehsils: string[];
+  };
+export type LookupPgImpsPincodeApiArg = {
+  body: {
+    pincode: string;
+  };
+};
+export type RegisterPgImpsSenderApiResponse =
+  | /** status 200 Default Response */ {
+      status: "found";
+      name: string;
+      mobile: string;
+      profile: {
+        firstName: string;
+        lastName: string;
+        dob: string;
+        gender: "male" | "female" | "other";
+        pincode: string;
+        stateName: string;
+        address1: string;
+        address2?: string;
+        district: string;
+        city: string;
+        documentType: "aadhaar" | "voter_id";
+        idLast4: string;
+      };
+      remainingDailyLimit: number;
+      dailyLimit: number;
+      beneficiaries: {
+        bankName: string;
+        accountNumber: string;
+        ifsc: string;
+        nickname: string;
+        id: string;
+        holderName: string;
+        status: "active" | "inactive";
+      }[];
+      message: string;
+    }
+  | {
+      status: "otp_required";
+    }
+  | {
+      status: "registration_required";
+    };
+export type RegisterPgImpsSenderApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    firstName: string;
+    lastName: string;
+    dob: string;
+    gender: "male" | "female" | "other";
+    pincode: string;
+    stateName: string;
+    address1: string;
+    address2?: string;
+    district: string;
+    city: string;
+    documentType: "aadhaar" | "voter_id";
+    idNumber: string;
+  };
+};
+export type SendPgImpsOtpApiResponse = /** status 200 Default Response */ {
+  otpRef: string;
+  expiresAt: string;
+  resendAvailableAt: string;
+  message?: string;
+};
+export type SendPgImpsOtpApiArg = {
+  body:
+    | {
+        mobile: string;
+        service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+        purpose: "view";
+      }
+    | {
+        mobile: string;
+        service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+        beneficiaryId: string;
+        amount: number;
+        nickname: string;
+        expectedCharges: number;
+        isMerchantOtp: boolean;
+        purpose: "transfer";
+      };
+};
+export type VerifyPgImpsOtpApiResponse = /** status 200 Default Response */ {
+  otpRef: string;
+  purpose: "view" | "transfer";
+  message?: string;
+};
+export type VerifyPgImpsOtpApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    otp: string;
+    otpRef: string;
+  };
+};
+export type ListPgImpsBanksApiResponse = /** status 200 Default Response */ {
+  items: {
+    bankName: string;
+    ifsc: string;
+  }[];
+};
+export type ListPgImpsBanksApiArg = void;
+export type QuotePgImpsPennyDropApiResponse =
+  /** status 200 Default Response */ {
+    fee: number;
+    gst: number;
+    totalCharges: number;
+  };
+export type QuotePgImpsPennyDropApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+  };
+};
+export type VerifyPgImpsBeneficiaryApiResponse =
+  | /** status 200 Default Response */ {
+      bankName: string;
+      accountNumber: string;
+      ifsc: string;
+      nickname: string;
+      fee: number;
+      gst: number;
+      totalCharges: number;
+      verificationId: string;
+      holderName: string;
+      expiresAt: string;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      bankName: string;
+      accountNumber: string;
+      ifsc: string;
+      nickname: string;
+      fee: number;
+      gst: number;
+      totalCharges: number;
+      verificationId: string;
+      holderName: string;
+      expiresAt: string;
+      message?: string;
+    };
+export type VerifyPgImpsBeneficiaryApiArg = {
+  "idempotency-key": string;
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    bankName: string;
+    accountNumber: string;
+    ifsc: string;
+    nickname: string;
+    expectedCharges: number;
+    tpin: string;
+  };
+};
+export type ConfirmPgImpsBeneficiaryApiResponse =
+  /** status 200 Default Response */ {
+    bankName: string;
+    accountNumber: string;
+    ifsc: string;
+    nickname: string;
+    id: string;
+    holderName: string;
+    status: "active" | "inactive";
+    message?: string;
+  };
+export type ConfirmPgImpsBeneficiaryApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    verificationId: string;
+  };
+};
+export type DeactivatePgImpsBeneficiaryApiResponse =
+  /** status 200 Default Response */ {
+    bankName: string;
+    accountNumber: string;
+    ifsc: string;
+    nickname: string;
+    id: string;
+    holderName: string;
+    status: "active" | "inactive";
+    message?: string;
+  };
+export type DeactivatePgImpsBeneficiaryApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    beneficiaryId: string;
+  };
+};
+export type QuotePgImpsTransferApiResponse =
+  /** status 200 Default Response */ {
+    fee: number;
+    gst: number;
+    totalCharges: number;
+    amount: number;
+    debitAmount: number;
+    remainingDailyLimit: number;
+  };
+export type QuotePgImpsTransferApiArg = {
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    beneficiaryId: string;
+    amount: number;
+  };
+};
+export type CreatePgImpsTransferApiResponse =
+  | /** status 200 Default Response */ {
+      fee: number;
+      gst: number;
+      totalCharges: number;
+      amount: number;
+      debitAmount: number;
+      remainingDailyLimit: number;
+      id: string;
+      service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+      mobile: string;
+      beneficiary: {
+        bankName: string;
+        accountNumber: string;
+        ifsc: string;
+        nickname: string;
+        id: string;
+        holderName: string;
+        status: "active" | "inactive";
+      };
+      nickname: string;
+      status: "success" | "failed";
+      reason: "PARTNER_DECLINED" | null;
+      createdAt: string;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      fee: number;
+      gst: number;
+      totalCharges: number;
+      amount: number;
+      debitAmount: number;
+      remainingDailyLimit: number;
+      id: string;
+      service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+      mobile: string;
+      beneficiary: {
+        bankName: string;
+        accountNumber: string;
+        ifsc: string;
+        nickname: string;
+        id: string;
+        holderName: string;
+        status: "active" | "inactive";
+      };
+      nickname: string;
+      status: "success" | "failed";
+      reason: "PARTNER_DECLINED" | null;
+      createdAt: string;
+      message?: string;
+    };
+export type CreatePgImpsTransferApiArg = {
+  "idempotency-key": string;
+  body: {
+    mobile: string;
+    service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+    beneficiaryId: string;
+    amount: number;
+    nickname: string;
+    expectedCharges: number;
+    isMerchantOtp: boolean;
+    otpRef: string;
+    tpin: string;
+  };
+};
+export type ListPgImpsTransfersApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      fee: number;
+      gst: number;
+      totalCharges: number;
+      amount: number;
+      debitAmount: number;
+      remainingDailyLimit: number;
+      id: string;
+      service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+      mobile: string;
+      beneficiary: {
+        bankName: string;
+        accountNumber: string;
+        ifsc: string;
+        nickname: string;
+        id: string;
+        holderName: string;
+        status: "active" | "inactive";
+      };
+      nickname: string;
+      status: "success" | "failed";
+      reason: "PARTNER_DECLINED" | null;
+      createdAt: string;
+    }[];
+  };
+export type ListPgImpsTransfersApiArg = {
+  service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+};
+export type GetPgImpsTransferApiResponse = /** status 200 Default Response */ {
+  fee: number;
+  gst: number;
+  totalCharges: number;
+  amount: number;
+  debitAmount: number;
+  remainingDailyLimit: number;
+  id: string;
+  service: "SENDER_TRANSFER" | "VENDOR_TRANSFER";
+  mobile: string;
+  beneficiary: {
+    bankName: string;
+    accountNumber: string;
+    ifsc: string;
+    nickname: string;
+    id: string;
+    holderName: string;
+    status: "active" | "inactive";
+  };
+  nickname: string;
+  status: "success" | "failed";
+  reason: "PARTNER_DECLINED" | null;
+  createdAt: string;
+  message?: string;
+};
+export type GetPgImpsTransferApiArg = {
+  id: string;
+};
+export type LookupPgIntraRecipientApiResponse =
+  /** status 200 Default Response */ {
+    id: string;
+    name: string;
+    mobile: string;
+    zone: string;
+  };
+export type LookupPgIntraRecipientApiArg = {
+  body: {
+    mobile: string;
+  };
+};
+export type QuotePgIntraTransferApiResponse =
+  /** status 200 Default Response */ {
+    recipientId: string;
+    amount: number;
+    customBasisPoints: number;
+    fixedBasisPoints: number;
+    fixedCharge: number;
+    customCharge: number;
+    finalAmount: number;
+    balance: number;
+  };
+export type QuotePgIntraTransferApiArg = {
+  body: {
+    recipientId: string;
+    amount: number;
+    customBasisPoints: number;
+  };
+};
+export type CreatePgIntraTransferApiResponse =
+  | /** status 200 Default Response */ {
+      recipientId: string;
+      amount: number;
+      customBasisPoints: number;
+      fixedBasisPoints: number;
+      fixedCharge: number;
+      customCharge: number;
+      finalAmount: number;
+      balance: number;
+      id: string;
+      recipient: {
+        id: string;
+        name: string;
+        mobile: string;
+        zone: string;
+      };
+      status: "success";
+      createdAt: string;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      recipientId: string;
+      amount: number;
+      customBasisPoints: number;
+      fixedBasisPoints: number;
+      fixedCharge: number;
+      customCharge: number;
+      finalAmount: number;
+      balance: number;
+      id: string;
+      recipient: {
+        id: string;
+        name: string;
+        mobile: string;
+        zone: string;
+      };
+      status: "success";
+      createdAt: string;
+      message?: string;
+    };
+export type CreatePgIntraTransferApiArg = {
+  "idempotency-key": string;
+  body: {
+    recipientId: string;
+    amount: number;
+    customBasisPoints: number;
+    expectedFinalAmount: number;
+    tpin: string;
+  };
+};
+export type ListPgInterAgentsApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    name: string;
+    mobile: string;
+    zone: string;
+    balance: number;
+    relationship: "parent" | "sub_agent";
+  }[];
+};
+export type ListPgInterAgentsApiArg = void;
+export type SearchPgInterAgentApiResponse = /** status 200 Default Response */ {
+  id: string;
+  name: string;
+  mobile: string;
+  zone: string;
+  balance: number;
+  relationship: "parent" | "sub_agent";
+};
+export type SearchPgInterAgentApiArg = {
+  body: {
+    mobile: string;
+  };
+};
+export type CreatePgInterTransferApiResponse =
+  | /** status 200 Default Response */ {
+      id: string;
+      counterparty: {
+        id: string;
+        name: string;
+        mobile: string;
+        zone: string;
+      };
+      amount: number;
+      mode: "push" | "pull" | "pull_any";
+      originalTransferId: string | null;
+      remaining: number | null;
+      status: "success";
+      createdAt: string;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      id: string;
+      counterparty: {
+        id: string;
+        name: string;
+        mobile: string;
+        zone: string;
+      };
+      amount: number;
+      mode: "push" | "pull" | "pull_any";
+      originalTransferId: string | null;
+      remaining: number | null;
+      status: "success";
+      createdAt: string;
+      message?: string;
+    };
+export type CreatePgInterTransferApiArg = {
+  "idempotency-key": string;
+  body: {
+    counterpartyId: string;
+    amount: number;
+    mode: "push" | "pull" | "pull_any";
+    originalTransferId?: string;
+    tpin: string;
+  };
+};
+export type CreatePgTopUpApiResponse =
+  | /** status 200 Default Response */ {
+      id: string;
+      amount: number;
+      status: "pending" | "success" | "failed" | "expired";
+      redirectUrl: string | null;
+      expiresAt: string;
+      createdAt: string;
+      completedAt: string | null;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      id: string;
+      amount: number;
+      status: "pending" | "success" | "failed" | "expired";
+      redirectUrl: string | null;
+      expiresAt: string;
+      createdAt: string;
+      completedAt: string | null;
+      message?: string;
+    };
+export type CreatePgTopUpApiArg = {
+  "idempotency-key": string;
+  body: {
+    amount: number;
+    tpin: string;
+  };
+};
+export type GetPgTopUpApiResponse = /** status 200 Default Response */ {
+  id: string;
+  amount: number;
+  status: "pending" | "success" | "failed" | "expired";
+  redirectUrl: string | null;
+  expiresAt: string;
+  createdAt: string;
+  completedAt: string | null;
+  message?: string;
+};
+export type GetPgTopUpApiArg = {
+  id: string;
+};
+export type ListPgCreditAccountsApiResponse =
+  /** status 200 Default Response */ {
+    accounts: {
+      bankName: string;
+      accountLast4: string;
+      id: string;
+      ifsc: string;
+      modes: ("neft" | "rtgs" | "imps" | "cash")[];
+    }[];
+    limits: {
+      minAmount: number;
+      maxAmount: number;
+      depositDateWindowDays: number;
+    };
+  };
+export type ListPgCreditAccountsApiArg = void;
+export type UploadPgCreditSlipApiResponse = /** status 201 Default Response */ {
+  slipId: string;
+};
+export type UploadPgCreditSlipApiArg = {
+  body: Blob;
+};
+export type CreatePgCreditRequestApiResponse =
+  | /** status 200 Default Response */ {
+      id: string;
+      account: {
+        bankName: string;
+        accountLast4: string;
+      };
+      mode: "neft" | "rtgs" | "imps" | "cash";
+      amount: number;
+      utrLast4: string | null;
+      utr: string | null;
+      depositDate: string;
+      branch: string | null;
+      branchName: string | null;
+      branchCode: string | null;
+      remarks: string | null;
+      hasSlip: boolean;
+      slipId: string | null;
+      state: "pending" | "success" | "failed";
+      reason: {
+        code:
+          | "INSUFFICIENT_BALANCE"
+          | "LIMIT_EXCEEDED"
+          | "PARTNER_DECLINED"
+          | "PARTNER_TIMEOUT"
+          | "PARTNER_REVERSED"
+          | "DEADLINE_EXCEEDED"
+          | "UTR_NOT_FOUND"
+          | "AMOUNT_MISMATCH"
+          | "DUPLICATE_UTR"
+          | "CANCELLED"
+          | "CORE_REJECTED"
+          | "CORE_UNAVAILABLE";
+      } | null;
+      createdAt: string;
+      updatedAt: string;
+      decidedAt: string | null;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      id: string;
+      account: {
+        bankName: string;
+        accountLast4: string;
+      };
+      mode: "neft" | "rtgs" | "imps" | "cash";
+      amount: number;
+      utrLast4: string | null;
+      utr: string | null;
+      depositDate: string;
+      branch: string | null;
+      branchName: string | null;
+      branchCode: string | null;
+      remarks: string | null;
+      hasSlip: boolean;
+      slipId: string | null;
+      state: "pending" | "success" | "failed";
+      reason: {
+        code:
+          | "INSUFFICIENT_BALANCE"
+          | "LIMIT_EXCEEDED"
+          | "PARTNER_DECLINED"
+          | "PARTNER_TIMEOUT"
+          | "PARTNER_REVERSED"
+          | "DEADLINE_EXCEEDED"
+          | "UTR_NOT_FOUND"
+          | "AMOUNT_MISMATCH"
+          | "DUPLICATE_UTR"
+          | "CANCELLED"
+          | "CORE_REJECTED"
+          | "CORE_UNAVAILABLE";
+      } | null;
+      createdAt: string;
+      updatedAt: string;
+      decidedAt: string | null;
+      message?: string;
+    };
+export type CreatePgCreditRequestApiArg = {
+  "idempotency-key": string;
+  body:
+    | {
+        depositDate: string;
+        branchName: string;
+        branchCode: string;
+        remarks: string;
+        slipId: string;
+        accountId: string;
+        amount: number;
+        mode: "neft" | "rtgs" | "imps";
+        utr: string;
+        tpin: string;
+      }
+    | {
+        depositDate: string;
+        branchName: string;
+        branchCode: string;
+        remarks: string;
+        slipId: string;
+        accountId: string;
+        amount: number;
+        mode: "cash";
+        utr?: string;
+        tpin: string;
+      };
+};
+export type GetPgCreditRequestApiResponse = /** status 200 Default Response */ {
+  id: string;
+  account: {
+    bankName: string;
+    accountLast4: string;
+  };
+  mode: "neft" | "rtgs" | "imps" | "cash";
+  amount: number;
+  utrLast4: string | null;
+  utr: string | null;
+  depositDate: string;
+  branch: string | null;
+  branchName: string | null;
+  branchCode: string | null;
+  remarks: string | null;
+  hasSlip: boolean;
+  slipId: string | null;
+  state: "pending" | "success" | "failed";
+  reason: {
+    code:
+      | "INSUFFICIENT_BALANCE"
+      | "LIMIT_EXCEEDED"
+      | "PARTNER_DECLINED"
+      | "PARTNER_TIMEOUT"
+      | "PARTNER_REVERSED"
+      | "DEADLINE_EXCEEDED"
+      | "UTR_NOT_FOUND"
+      | "AMOUNT_MISMATCH"
+      | "DUPLICATE_UTR"
+      | "CANCELLED"
+      | "CORE_REJECTED"
+      | "CORE_UNAVAILABLE";
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt: string | null;
+  message?: string;
+};
+export type GetPgCreditRequestApiArg = {
+  id: string;
 };
 export type ListCmsBillersApiResponse = /** status 200 Default Response */ {
   items: {
@@ -4003,7 +6778,7 @@ export type ListCmsPaymentsApiResponse = /** status 200 Default Response */ {
     fee: number;
     total: number;
     status: "pending" | "success" | "failed";
-    reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+    reason: string | null;
     providerRef: string | null;
     createdAt: string;
     completedAt: string | null;
@@ -4017,7 +6792,6 @@ export type ListCmsPaymentsApiArg = {
   to: string;
   cursor?: string;
   limit?: number;
-  status?: "pending" | "success" | "failed";
 };
 export type PayCmsApiResponse =
   | /** status 200 Default Response */ {
@@ -4029,10 +6803,11 @@ export type PayCmsApiResponse =
       fee: number;
       total: number;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       providerRef: string | null;
       createdAt: string;
       completedAt: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
       billerId: string;
@@ -4043,10 +6818,11 @@ export type PayCmsApiResponse =
       fee: number;
       total: number;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       providerRef: string | null;
       createdAt: string;
       completedAt: string | null;
+      message?: string;
     };
 export type PayCmsApiArg = {
   "idempotency-key": string;
@@ -4066,10 +6842,11 @@ export type GetCmsPaymentApiResponse = /** status 200 Default Response */ {
   fee: number;
   total: number;
   status: "pending" | "success" | "failed";
-  reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+  reason: string | null;
   providerRef: string | null;
   createdAt: string;
   completedAt: string | null;
+  message?: string;
 };
 export type GetCmsPaymentApiArg = {
   id: string;
@@ -4144,7 +6921,7 @@ export type ListNetworkTransfersApiResponse =
       total: number;
       remarks: string | null;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       createdAt: string;
       completedAt: string | null;
     }[];
@@ -4175,9 +6952,10 @@ export type CreateNetworkTransferApiResponse =
       total: number;
       remarks: string | null;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       createdAt: string;
       completedAt: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
       id: string;
@@ -4193,9 +6971,10 @@ export type CreateNetworkTransferApiResponse =
       total: number;
       remarks: string | null;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       createdAt: string;
       completedAt: string | null;
+      message?: string;
     };
 export type CreateNetworkTransferApiArg = {
   "idempotency-key": string;
@@ -4220,9 +6999,10 @@ export type GetNetworkTransferApiResponse = /** status 200 Default Response */ {
   total: number;
   remarks: string | null;
   status: "pending" | "success" | "failed";
-  reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+  reason: string | null;
   createdAt: string;
   completedAt: string | null;
+  message?: string;
 };
 export type GetNetworkTransferApiArg = {
   id: string;
@@ -4259,6 +7039,8 @@ export type ListInsuranceRenewalsApiResponse =
       dueDate: string;
       amount: number;
       status: "due" | "overdue" | "renewed";
+      partner: "zopper" | "insurancedekho" | "gibl";
+      vehicleNumber: string | null;
     }[];
     nextCursor: string | null;
     updatedAt: string;
@@ -4270,6 +7052,26 @@ export type ListInsuranceRenewalsApiArg = {
     search?: string;
     status?: "due" | "overdue" | "renewed";
   };
+};
+export type ListInsurancePartnersApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      code: "zopper" | "insurancedekho" | "gibl";
+      name: string;
+      countdownSeconds: number;
+    }[];
+  };
+export type ListInsurancePartnersApiArg = void;
+export type GetInsuranceRenewalRedirectApiResponse =
+  /** status 200 Default Response */ {
+    id: string;
+    partner: "zopper" | "insurancedekho" | "gibl";
+    partnerName: string;
+    vehicleNumber: string | null;
+    redirectUrl: string;
+  };
+export type GetInsuranceRenewalRedirectApiArg = {
+  id: string;
 };
 export type FetchLicPolicyApiResponse = /** status 200 Default Response */ {
   fetchRef: string;
@@ -4306,7 +7108,7 @@ export type ListLicPaymentsApiResponse = /** status 200 Default Response */ {
     total: number;
     policyNumber: string;
     status: "pending" | "success" | "failed";
-    reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+    reason: string | null;
     providerRef: string | null;
     createdAt: string;
     completedAt: string | null;
@@ -4320,7 +7122,6 @@ export type ListLicPaymentsApiArg = {
   to: string;
   cursor?: string;
   limit?: number;
-  status?: "pending" | "success" | "failed";
 };
 export type PayLicPremiumApiResponse =
   | /** status 200 Default Response */ {
@@ -4330,10 +7131,11 @@ export type PayLicPremiumApiResponse =
       total: number;
       policyNumber: string;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       providerRef: string | null;
       createdAt: string;
       completedAt: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
       id: string;
@@ -4342,10 +7144,11 @@ export type PayLicPremiumApiResponse =
       total: number;
       policyNumber: string;
       status: "pending" | "success" | "failed";
-      reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+      reason: string | null;
       providerRef: string | null;
       createdAt: string;
       completedAt: string | null;
+      message?: string;
     };
 export type PayLicPremiumApiArg = {
   "idempotency-key": string;
@@ -4362,13 +7165,885 @@ export type GetLicPaymentApiResponse = /** status 200 Default Response */ {
   total: number;
   policyNumber: string;
   status: "pending" | "success" | "failed";
-  reason: ("INSUFFICIENT_BALANCE" | "PARTNER_DECLINED") | null;
+  reason: string | null;
   providerRef: string | null;
   createdAt: string;
   completedAt: string | null;
+  message?: string;
 };
 export type GetLicPaymentApiArg = {
   id: string;
+};
+export type GetOnboardingConfigApiResponse =
+  /** status 200 Default Response */ {
+    version: number;
+    config: {
+      steps: {
+        id:
+          | "language"
+          | "mobile_pan"
+          | "mobile_otp"
+          | "agent_type"
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted";
+        enabled: boolean;
+        when?: {
+          agentType: ("agent" | "distributor")[];
+        };
+      }[];
+      fields: {
+        "personal.name": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.dob": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.email": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.gender": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.education": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.maritalStatus": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.religion": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.referralCode": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "personal.employeeCode": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.line1": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.line2": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.pincode": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.state": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.district": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.tehsil": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.city": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "address.entryMode": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "declarations.politicallyExposed": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "declarations.selfDeclared": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "business.name": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "business.category": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "business.areaType": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "business.gstin": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "bank.accountType": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "bank.accountNumber": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "bank.ifsc": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+        "bank.holderName": {
+          visible: boolean;
+          required: boolean;
+          label: {
+            en: string;
+            hi: string;
+          };
+          placeholder?: {
+            en: string;
+            hi: string;
+          };
+          minLength?: number;
+          maxLength?: number;
+          pattern?: string;
+          minAgeYears?: number;
+          maxAgeYears?: number;
+          options?: {
+            code: string;
+            label: {
+              en: string;
+              hi: string;
+            };
+          }[];
+          allowOther?: boolean;
+          otherMaxLength?: number;
+          masked?: boolean;
+          revealSeconds?: number;
+        };
+      };
+      documents: {
+        requiredByAgentType: {
+          agent: (
+            | "pan_card"
+            | "aadhaar_front"
+            | "aadhaar_back"
+            | "aadhaar_photo"
+            | "business_proof"
+            | "business_goods_photo"
+            | "shop_photo"
+            | "selfie_with_store"
+            | "employee_photo_with_owner"
+            | "bank_proof"
+          )[];
+          distributor: (
+            | "pan_card"
+            | "aadhaar_front"
+            | "aadhaar_back"
+            | "aadhaar_photo"
+            | "business_proof"
+            | "business_goods_photo"
+            | "shop_photo"
+            | "selfie_with_store"
+            | "employee_photo_with_owner"
+            | "bank_proof"
+          )[];
+        };
+        businessProofSubtypes: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+          exampleImage?: string;
+        }[];
+      };
+      deepLinks: {
+        [key: string]:
+          | "language"
+          | "mobile_pan"
+          | "mobile_otp"
+          | "agent_type"
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted";
+      };
+      meta: {
+        minSdkVersion?: string;
+      };
+    };
+  };
+export type GetOnboardingConfigApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type StartOnboardingSessionApiResponse =
   /** status 200 Default Response */ {
@@ -4377,13 +8052,72 @@ export type StartOnboardingSessionApiResponse =
     resendIn: number | null;
     sendsLeft: number;
     sessionId: string;
+    message?: string;
+    policy: {
+      blockMockLocation: boolean;
+    };
   };
 export type StartOnboardingSessionApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     mobile: string;
     pan: string;
-    agentType: "agent" | "distributor";
     locale: "en" | "hi";
+    agentType?: any;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type StartRekycSessionApiResponse = /** status 200 Default Response */ {
@@ -4392,11 +8126,141 @@ export type StartRekycSessionApiResponse = /** status 200 Default Response */ {
   resendIn: number | null;
   sendsLeft: number;
   sessionId: string;
+  message?: string;
+  policy: {
+    blockMockLocation: boolean;
+  };
 };
 export type StartRekycSessionApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
-    sourceReviewId: string;
+    sourceReviewId?: string;
     mobile: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
+  };
+};
+export type StartResumeSessionApiResponse = /** status 200 Default Response */ {
+  challengeId: string;
+  expiresIn: number;
+  resendIn: number | null;
+  sendsLeft: number;
+  sessionId: string;
+  policy: {
+    blockMockLocation: boolean;
+  };
+  message: string;
+};
+export type StartResumeSessionApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
+  body: {
+    identifier: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type ResendOnboardingOtpApiResponse =
@@ -4406,11 +8270,1173 @@ export type ResendOnboardingOtpApiResponse =
     resendIn: number | null;
     sendsLeft: number;
     sessionId: string;
+    message?: string;
   };
 export type ResendOnboardingOtpApiArg = {
   id: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
+  body: {
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
+  };
+};
+export type GetOnboardingOtpDeliveryApiResponse =
+  /** status 200 Default Response */ {
+    status: "queued" | "sent" | "failed";
+    reason?: "TEST_MODE_NUMBER" | "PROVIDER_UNAVAILABLE" | "DELIVERY_FAILED";
+    message?: string;
+  };
+export type GetOnboardingOtpDeliveryApiArg = {
+  id: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type VerifyOnboardingOtpApiResponse =
+  | /** status 200 Default Response */ {
+      accessToken: string;
+      tokenType: "Bearer";
+      expiresIn: number;
+      state: "new";
+      policy: {
+        blockMockLocation: boolean;
+      };
+    }
+  | {
+      accessToken: string;
+      tokenType: "Bearer";
+      expiresIn: number;
+      application: {
+        applicationId: string;
+        panMasked: string | null;
+        agentType: "agent" | "distributor";
+        locale: "en" | "hi";
+        version: number;
+        status: "draft" | "submitted";
+        sourceReviewId: string | null;
+        reviewId: string | null;
+        reviewStatus: ("pending" | "approved" | "rejected") | null;
+        corrections: (
+          | {
+              kind: "section";
+              key:
+                | "personal"
+                | "address"
+                | "declarations"
+                | "business"
+                | "pan"
+                | "aadhaar"
+                | "bank";
+              /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
+              field?: string;
+              reasonCode:
+                | "DOCUMENT_UNREADABLE"
+                | "KYC_DOCUMENT_MISMATCH"
+                | "DOCUMENT_EXPIRED"
+                | "INFORMATION_MISMATCH"
+                | "OTHER";
+              remark?: string;
+            }
+          | {
+              kind: "document";
+              key:
+                | "pan_card"
+                | "aadhaar_front"
+                | "aadhaar_back"
+                | "aadhaar_photo"
+                | "business_proof"
+                | "business_goods_photo"
+                | "shop_photo"
+                | "selfie_with_store"
+                | "employee_photo_with_owner"
+                | "bank_proof"
+                | "signed_agreement";
+              /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
+              field?: string;
+              reasonCode:
+                | "DOCUMENT_UNREADABLE"
+                | "KYC_DOCUMENT_MISMATCH"
+                | "DOCUMENT_EXPIRED"
+                | "INFORMATION_MISMATCH"
+                | "OTHER";
+              remark?: string;
+            }
+        )[];
+        correctedSections: (
+          | "personal"
+          | "address"
+          | "declarations"
+          | "business"
+          | "pan"
+          | "aadhaar"
+          | "bank"
+        )[];
+        sections: {
+          personal?: {
+            name: string;
+            dob: string;
+            email: string;
+            gender?: "male" | "female" | "other";
+            education?: string;
+            maritalStatus?: string;
+            religion?: string;
+            referralCode?: string;
+            employeeCode?: string;
+          };
+          address?: {
+            line1: string;
+            line2?: string;
+            pincode: string;
+            state: string;
+            district: string;
+            tehsil: string;
+            city?: string;
+            entryMode?: "lookup" | "manual";
+          };
+          declarations?: {
+            politicallyExposed: boolean;
+            selfDeclared: true;
+          };
+          business?: {
+            name: string;
+            category: string;
+            areaType?: "urban" | "rural";
+            /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
+            gstin?: string;
+          };
+        };
+        documents: {
+          documentId: string;
+          label: string;
+          contentType:
+            "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+          sizeBytes: number;
+          uploadedAt: string;
+          type:
+            | "pan_card"
+            | "aadhaar_front"
+            | "aadhaar_back"
+            | "aadhaar_photo"
+            | "business_proof"
+            | "business_goods_photo"
+            | "shop_photo"
+            | "selfie_with_store"
+            | "employee_photo_with_owner"
+            | "bank_proof"
+            | "signed_agreement";
+          subtype?: string;
+          sha256: string;
+          reviewStatus: "uploaded" | "accepted" | "rejected";
+          reasonCode?:
+            | (
+                | "DOCUMENT_UNREADABLE"
+                | "KYC_DOCUMENT_MISMATCH"
+                | "DOCUMENT_EXPIRED"
+                | "INFORMATION_MISMATCH"
+                | "OTHER"
+              )
+            | null;
+        }[];
+        panCheck: {
+          status: "active" | "inactive";
+          name: string;
+          submittedName: string;
+          nameMatch: "match" | "mismatch" | "unavailable";
+          declaration: {
+            name: string;
+            acceptedAt: string;
+          } | null;
+        } | null;
+        aadhaarOtp: {
+          sessionRef: string;
+          aadhaarMasked: string;
+          expiresAt: string;
+          resendAvailableAt: string | null;
+          sendsLeft: number;
+        } | null;
+        aadhaar: {
+          aadhaarMasked: string;
+          name: string;
+          dob: string;
+          address: {
+            line1: string;
+            line2?: string;
+            pincode: string;
+            state: string;
+            district: string;
+            tehsil: string;
+            city?: string;
+            entryMode?: "lookup" | "manual";
+          };
+          photoPresent: boolean;
+        } | null;
+        gstinCheck: {
+          /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
+          gstin: string;
+          status: "active" | "inactive";
+          legalName: string;
+        } | null;
+        bankCheck:
+          | (
+              | ({
+                  attemptId: string;
+                  accountType?: "savings" | "current";
+                  accountMasked: string;
+                  ifsc: string;
+                  holderName: string;
+                  status: "pending";
+                  returnedName: null | null;
+                  nameMatch: null | null;
+                  score: null | null;
+                  mismatchAcceptedAt: null | null;
+                  failureCode: null | null;
+                } | null)
+              | ({
+                  attemptId: string;
+                  accountType?: "savings" | "current";
+                  accountMasked: string;
+                  ifsc: string;
+                  holderName: string;
+                  status: "failed";
+                  returnedName: null | null;
+                  nameMatch: null | null;
+                  score: null | null;
+                  mismatchAcceptedAt: null | null;
+                  failureCode: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  accountType?: "savings" | "current";
+                  accountMasked: string;
+                  ifsc: string;
+                  holderName: string;
+                  status: "success";
+                  returnedName: string;
+                  nameMatch: "match" | "mismatch";
+                  score: number;
+                  mismatchAcceptedAt: string | null;
+                  failureCode: null | null;
+                } | null)
+            )
+          | null;
+        bankOcr:
+          | (
+              | ({
+                  documentId: string;
+                  status: "success";
+                  fields: {
+                    accountType?: "savings" | "current";
+                    accountNumber: string;
+                    ifsc: string;
+                    holderName: string;
+                  };
+                } | null)
+              | ({
+                  documentId: string;
+                  status: "failed";
+                  fields: null | null;
+                } | null)
+            )
+          | null;
+        agreementConsent: {
+          termsVersion: string;
+          acceptedAt: string;
+        } | null;
+        agreement: {
+          documentId: string;
+          sizeBytes: number;
+          sha256: string;
+        } | null;
+        wallet:
+          | (
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "pending";
+                  failureCode: null | null;
+                  identity: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "success";
+                  failureCode: null | null;
+                  identity: {
+                    aadhaarMasked: string;
+                    name: string;
+                    dob: string;
+                    address: {
+                      line1: string;
+                      line2?: string;
+                      pincode: string;
+                      state: string;
+                      district: string;
+                      tehsil: string;
+                      city?: string;
+                      entryMode?: "lookup" | "manual";
+                    };
+                    photoPresent: boolean;
+                  };
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "failed";
+                  failureCode: "WALLET_DECLINED";
+                  identity: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "cancelled";
+                  failureCode: "CANCELLED";
+                  identity: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+            )
+          | null;
+        esign:
+          | (
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "pending";
+                  failureCode: null | null;
+                  signedDocument: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "success";
+                  failureCode: null | null;
+                  signedDocument: {
+                    documentId: string;
+                    label: string;
+                    contentType:
+                      | "application/pdf"
+                      | "image/jpeg"
+                      | "image/png"
+                      | "image/webp";
+                    sizeBytes: number;
+                    uploadedAt: string;
+                    type: "signed_agreement";
+                    subtype?: string;
+                    sha256: string;
+                    reviewStatus: "uploaded" | "accepted" | "rejected";
+                    reasonCode?:
+                      | (
+                          | "DOCUMENT_UNREADABLE"
+                          | "KYC_DOCUMENT_MISMATCH"
+                          | "DOCUMENT_EXPIRED"
+                          | "INFORMATION_MISMATCH"
+                          | "OTHER"
+                        )
+                      | null;
+                  };
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "failed";
+                  failureCode: "ESIGN_FAILED";
+                  signedDocument: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "cancelled";
+                  failureCode: "CANCELLED";
+                  signedDocument: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+            )
+          | null;
+        mobileMasked: string;
+        emailVerified: boolean;
+        currentStep:
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted";
+        completedSteps: (
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted"
+        )[];
+        allowedNextSteps: (
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted"
+        )[];
+        editableSections: (
+          "personal" | "address" | "declarations" | "business"
+        )[];
+        allowedDocumentTypes: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        requiredDocumentTypes: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        readyToSubmit: boolean;
+        support?: {
+          phone?: string;
+          email?: string;
+        };
+      };
+      policy: {
+        blockMockLocation: boolean;
+      };
+      state: "draft";
+    }
+  | {
+      accessToken: string;
+      tokenType: "Bearer";
+      expiresIn: number;
+      application: {
+        applicationId: string;
+        panMasked: string | null;
+        agentType: "agent" | "distributor";
+        locale: "en" | "hi";
+        version: number;
+        status: "draft" | "submitted";
+        sourceReviewId: string | null;
+        reviewId: string | null;
+        reviewStatus: ("pending" | "approved" | "rejected") | null;
+        corrections: (
+          | {
+              kind: "section";
+              key:
+                | "personal"
+                | "address"
+                | "declarations"
+                | "business"
+                | "pan"
+                | "aadhaar"
+                | "bank";
+              /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
+              field?: string;
+              reasonCode:
+                | "DOCUMENT_UNREADABLE"
+                | "KYC_DOCUMENT_MISMATCH"
+                | "DOCUMENT_EXPIRED"
+                | "INFORMATION_MISMATCH"
+                | "OTHER";
+              remark?: string;
+            }
+          | {
+              kind: "document";
+              key:
+                | "pan_card"
+                | "aadhaar_front"
+                | "aadhaar_back"
+                | "aadhaar_photo"
+                | "business_proof"
+                | "business_goods_photo"
+                | "shop_photo"
+                | "selfie_with_store"
+                | "employee_photo_with_owner"
+                | "bank_proof"
+                | "signed_agreement";
+              /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
+              field?: string;
+              reasonCode:
+                | "DOCUMENT_UNREADABLE"
+                | "KYC_DOCUMENT_MISMATCH"
+                | "DOCUMENT_EXPIRED"
+                | "INFORMATION_MISMATCH"
+                | "OTHER";
+              remark?: string;
+            }
+        )[];
+        correctedSections: (
+          | "personal"
+          | "address"
+          | "declarations"
+          | "business"
+          | "pan"
+          | "aadhaar"
+          | "bank"
+        )[];
+        sections: {
+          personal?: {
+            name: string;
+            dob: string;
+            email: string;
+            gender?: "male" | "female" | "other";
+            education?: string;
+            maritalStatus?: string;
+            religion?: string;
+            referralCode?: string;
+            employeeCode?: string;
+          };
+          address?: {
+            line1: string;
+            line2?: string;
+            pincode: string;
+            state: string;
+            district: string;
+            tehsil: string;
+            city?: string;
+            entryMode?: "lookup" | "manual";
+          };
+          declarations?: {
+            politicallyExposed: boolean;
+            selfDeclared: true;
+          };
+          business?: {
+            name: string;
+            category: string;
+            areaType?: "urban" | "rural";
+            /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
+            gstin?: string;
+          };
+        };
+        documents: {
+          documentId: string;
+          label: string;
+          contentType:
+            "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+          sizeBytes: number;
+          uploadedAt: string;
+          type:
+            | "pan_card"
+            | "aadhaar_front"
+            | "aadhaar_back"
+            | "aadhaar_photo"
+            | "business_proof"
+            | "business_goods_photo"
+            | "shop_photo"
+            | "selfie_with_store"
+            | "employee_photo_with_owner"
+            | "bank_proof"
+            | "signed_agreement";
+          subtype?: string;
+          sha256: string;
+          reviewStatus: "uploaded" | "accepted" | "rejected";
+          reasonCode?:
+            | (
+                | "DOCUMENT_UNREADABLE"
+                | "KYC_DOCUMENT_MISMATCH"
+                | "DOCUMENT_EXPIRED"
+                | "INFORMATION_MISMATCH"
+                | "OTHER"
+              )
+            | null;
+        }[];
+        panCheck: {
+          status: "active" | "inactive";
+          name: string;
+          submittedName: string;
+          nameMatch: "match" | "mismatch" | "unavailable";
+          declaration: {
+            name: string;
+            acceptedAt: string;
+          } | null;
+        } | null;
+        aadhaarOtp: {
+          sessionRef: string;
+          aadhaarMasked: string;
+          expiresAt: string;
+          resendAvailableAt: string | null;
+          sendsLeft: number;
+        } | null;
+        aadhaar: {
+          aadhaarMasked: string;
+          name: string;
+          dob: string;
+          address: {
+            line1: string;
+            line2?: string;
+            pincode: string;
+            state: string;
+            district: string;
+            tehsil: string;
+            city?: string;
+            entryMode?: "lookup" | "manual";
+          };
+          photoPresent: boolean;
+        } | null;
+        gstinCheck: {
+          /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
+          gstin: string;
+          status: "active" | "inactive";
+          legalName: string;
+        } | null;
+        bankCheck:
+          | (
+              | ({
+                  attemptId: string;
+                  accountType?: "savings" | "current";
+                  accountMasked: string;
+                  ifsc: string;
+                  holderName: string;
+                  status: "pending";
+                  returnedName: null | null;
+                  nameMatch: null | null;
+                  score: null | null;
+                  mismatchAcceptedAt: null | null;
+                  failureCode: null | null;
+                } | null)
+              | ({
+                  attemptId: string;
+                  accountType?: "savings" | "current";
+                  accountMasked: string;
+                  ifsc: string;
+                  holderName: string;
+                  status: "failed";
+                  returnedName: null | null;
+                  nameMatch: null | null;
+                  score: null | null;
+                  mismatchAcceptedAt: null | null;
+                  failureCode: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  accountType?: "savings" | "current";
+                  accountMasked: string;
+                  ifsc: string;
+                  holderName: string;
+                  status: "success";
+                  returnedName: string;
+                  nameMatch: "match" | "mismatch";
+                  score: number;
+                  mismatchAcceptedAt: string | null;
+                  failureCode: null | null;
+                } | null)
+            )
+          | null;
+        bankOcr:
+          | (
+              | ({
+                  documentId: string;
+                  status: "success";
+                  fields: {
+                    accountType?: "savings" | "current";
+                    accountNumber: string;
+                    ifsc: string;
+                    holderName: string;
+                  };
+                } | null)
+              | ({
+                  documentId: string;
+                  status: "failed";
+                  fields: null | null;
+                } | null)
+            )
+          | null;
+        agreementConsent: {
+          termsVersion: string;
+          acceptedAt: string;
+        } | null;
+        agreement: {
+          documentId: string;
+          sizeBytes: number;
+          sha256: string;
+        } | null;
+        wallet:
+          | (
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "pending";
+                  failureCode: null | null;
+                  identity: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "success";
+                  failureCode: null | null;
+                  identity: {
+                    aadhaarMasked: string;
+                    name: string;
+                    dob: string;
+                    address: {
+                      line1: string;
+                      line2?: string;
+                      pincode: string;
+                      state: string;
+                      district: string;
+                      tehsil: string;
+                      city?: string;
+                      entryMode?: "lookup" | "manual";
+                    };
+                    photoPresent: boolean;
+                  };
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "failed";
+                  failureCode: "WALLET_DECLINED";
+                  identity: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "cancelled";
+                  failureCode: "CANCELLED";
+                  identity: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+            )
+          | null;
+        esign:
+          | (
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "pending";
+                  failureCode: null | null;
+                  signedDocument: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "success";
+                  failureCode: null | null;
+                  signedDocument: {
+                    documentId: string;
+                    label: string;
+                    contentType:
+                      | "application/pdf"
+                      | "image/jpeg"
+                      | "image/png"
+                      | "image/webp";
+                    sizeBytes: number;
+                    uploadedAt: string;
+                    type: "signed_agreement";
+                    subtype?: string;
+                    sha256: string;
+                    reviewStatus: "uploaded" | "accepted" | "rejected";
+                    reasonCode?:
+                      | (
+                          | "DOCUMENT_UNREADABLE"
+                          | "KYC_DOCUMENT_MISMATCH"
+                          | "DOCUMENT_EXPIRED"
+                          | "INFORMATION_MISMATCH"
+                          | "OTHER"
+                        )
+                      | null;
+                  };
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "failed";
+                  failureCode: "ESIGN_FAILED";
+                  signedDocument: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+              | ({
+                  attemptId: string;
+                  redirectUrl: string;
+                  openInBrowser: boolean;
+                  status: "cancelled";
+                  failureCode: "CANCELLED";
+                  signedDocument: null | null;
+                  allowedOrigins: string[];
+                  returnUrl: string;
+                } | null)
+            )
+          | null;
+        mobileMasked: string;
+        emailVerified: boolean;
+        currentStep:
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted";
+        completedSteps: (
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted"
+        )[];
+        allowedNextSteps: (
+          | "email"
+          | "pan"
+          | "pan_declaration"
+          | "personal"
+          | "aadhaar"
+          | "address"
+          | "declarations"
+          | "business"
+          | "documents"
+          | "bank"
+          | "bank_mismatch"
+          | "corrections"
+          | "review"
+          | "esign"
+          | "submit"
+          | "submitted"
+        )[];
+        editableSections: (
+          "personal" | "address" | "declarations" | "business"
+        )[];
+        allowedDocumentTypes: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        requiredDocumentTypes: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        readyToSubmit: boolean;
+        support?: {
+          phone?: string;
+          email?: string;
+        };
+      };
+      policy: {
+        blockMockLocation: boolean;
+      };
+      state: "rejected";
+    }
+  | {
+      accessToken?: string;
+      tokenType?: "Bearer";
+      expiresIn?: number;
+      state: "submitted";
+      policy: {
+        blockMockLocation: boolean;
+      };
+      reference: string;
+      submittedAt?: string;
+    }
+  | {
+      state: "registered";
+      policy: {
+        blockMockLocation: boolean;
+      };
+    };
+export type VerifyOnboardingOtpApiArg = {
+  id: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
+  body: {
+    otp: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
+  };
+};
+export type LogoutOnboardingApplicantApiResponse =
+  /** status 200 Default Response */ {
+    status: "ok";
+  };
+export type LogoutOnboardingApplicantApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
+  body: {
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
+  };
+};
+export type CreateOnboardingApplicationApiResponse =
   /** status 200 Default Response */ {
     accessToken: string;
     tokenType: "Bearer";
@@ -4452,9 +9478,12 @@ export type VerifyOnboardingOtpApiResponse =
               | "pan_card"
               | "aadhaar_front"
               | "aadhaar_back"
+              | "aadhaar_photo"
               | "business_proof"
+              | "business_goods_photo"
               | "shop_photo"
               | "selfie_with_store"
+              | "employee_photo_with_owner"
               | "bank_proof"
               | "signed_agreement";
             /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -4496,6 +9525,8 @@ export type VerifyOnboardingOtpApiResponse =
           state: string;
           district: string;
           tehsil: string;
+          city?: string;
+          entryMode?: "lookup" | "manual";
         };
         declarations?: {
           politicallyExposed: boolean;
@@ -4504,6 +9535,7 @@ export type VerifyOnboardingOtpApiResponse =
         business?: {
           name: string;
           category: string;
+          areaType?: "urban" | "rural";
           /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
           gstin?: string;
         };
@@ -4519,11 +9551,15 @@ export type VerifyOnboardingOtpApiResponse =
           | "pan_card"
           | "aadhaar_front"
           | "aadhaar_back"
+          | "aadhaar_photo"
           | "business_proof"
+          | "business_goods_photo"
           | "shop_photo"
           | "selfie_with_store"
+          | "employee_photo_with_owner"
           | "bank_proof"
           | "signed_agreement";
+        subtype?: string;
         sha256: string;
         reviewStatus: "uploaded" | "accepted" | "rejected";
         reasonCode?:
@@ -4564,54 +9600,11 @@ export type VerifyOnboardingOtpApiResponse =
           state: string;
           district: string;
           tehsil: string;
+          city?: string;
+          entryMode?: "lookup" | "manual";
         };
         photoPresent: boolean;
       } | null;
-      wallet:
-        | (
-            | ({
-                attemptId: string;
-                redirectUrl: string;
-                status: "pending";
-                failureCode: null | null;
-                identity: null | null;
-              } | null)
-            | ({
-                attemptId: string;
-                redirectUrl: string;
-                status: "success";
-                failureCode: null | null;
-                identity: {
-                  aadhaarMasked: string;
-                  name: string;
-                  dob: string;
-                  address: {
-                    line1: string;
-                    line2?: string;
-                    pincode: string;
-                    state: string;
-                    district: string;
-                    tehsil: string;
-                  };
-                  photoPresent: boolean;
-                };
-              } | null)
-            | ({
-                attemptId: string;
-                redirectUrl: string;
-                status: "failed";
-                failureCode: "WALLET_DECLINED";
-                identity: null | null;
-              } | null)
-            | ({
-                attemptId: string;
-                redirectUrl: string;
-                status: "cancelled";
-                failureCode: "CANCELLED";
-                identity: null | null;
-              } | null)
-          )
-        | null;
       gstinCheck: {
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin: string;
@@ -4622,6 +9615,7 @@ export type VerifyOnboardingOtpApiResponse =
         | (
             | ({
                 attemptId: string;
+                accountType?: "savings" | "current";
                 accountMasked: string;
                 ifsc: string;
                 holderName: string;
@@ -4634,6 +9628,7 @@ export type VerifyOnboardingOtpApiResponse =
               } | null)
             | ({
                 attemptId: string;
+                accountType?: "savings" | "current";
                 accountMasked: string;
                 ifsc: string;
                 holderName: string;
@@ -4646,6 +9641,7 @@ export type VerifyOnboardingOtpApiResponse =
               } | null)
             | ({
                 attemptId: string;
+                accountType?: "savings" | "current";
                 accountMasked: string;
                 ifsc: string;
                 holderName: string;
@@ -4664,6 +9660,7 @@ export type VerifyOnboardingOtpApiResponse =
                 documentId: string;
                 status: "success";
                 fields: {
+                  accountType?: "savings" | "current";
                   accountNumber: string;
                   ifsc: string;
                   holderName: string;
@@ -4685,18 +9682,81 @@ export type VerifyOnboardingOtpApiResponse =
         sizeBytes: number;
         sha256: string;
       } | null;
+      wallet:
+        | (
+            | ({
+                attemptId: string;
+                redirectUrl: string;
+                openInBrowser: boolean;
+                status: "pending";
+                failureCode: null | null;
+                identity: null | null;
+                allowedOrigins: string[];
+                returnUrl: string;
+              } | null)
+            | ({
+                attemptId: string;
+                redirectUrl: string;
+                openInBrowser: boolean;
+                status: "success";
+                failureCode: null | null;
+                identity: {
+                  aadhaarMasked: string;
+                  name: string;
+                  dob: string;
+                  address: {
+                    line1: string;
+                    line2?: string;
+                    pincode: string;
+                    state: string;
+                    district: string;
+                    tehsil: string;
+                    city?: string;
+                    entryMode?: "lookup" | "manual";
+                  };
+                  photoPresent: boolean;
+                };
+                allowedOrigins: string[];
+                returnUrl: string;
+              } | null)
+            | ({
+                attemptId: string;
+                redirectUrl: string;
+                openInBrowser: boolean;
+                status: "failed";
+                failureCode: "WALLET_DECLINED";
+                identity: null | null;
+                allowedOrigins: string[];
+                returnUrl: string;
+              } | null)
+            | ({
+                attemptId: string;
+                redirectUrl: string;
+                openInBrowser: boolean;
+                status: "cancelled";
+                failureCode: "CANCELLED";
+                identity: null | null;
+                allowedOrigins: string[];
+                returnUrl: string;
+              } | null)
+          )
+        | null;
       esign:
         | (
             | ({
                 attemptId: string;
                 redirectUrl: string;
+                openInBrowser: boolean;
                 status: "pending";
                 failureCode: null | null;
                 signedDocument: null | null;
+                allowedOrigins: string[];
+                returnUrl: string;
               } | null)
             | ({
                 attemptId: string;
                 redirectUrl: string;
+                openInBrowser: boolean;
                 status: "success";
                 failureCode: null | null;
                 signedDocument: {
@@ -4710,6 +9770,7 @@ export type VerifyOnboardingOtpApiResponse =
                   sizeBytes: number;
                   uploadedAt: string;
                   type: "signed_agreement";
+                  subtype?: string;
                   sha256: string;
                   reviewStatus: "uploaded" | "accepted" | "rejected";
                   reasonCode?:
@@ -4722,20 +9783,28 @@ export type VerifyOnboardingOtpApiResponse =
                       )
                     | null;
                 };
+                allowedOrigins: string[];
+                returnUrl: string;
               } | null)
             | ({
                 attemptId: string;
                 redirectUrl: string;
+                openInBrowser: boolean;
                 status: "failed";
                 failureCode: "ESIGN_FAILED";
                 signedDocument: null | null;
+                allowedOrigins: string[];
+                returnUrl: string;
               } | null)
             | ({
                 attemptId: string;
                 redirectUrl: string;
+                openInBrowser: boolean;
                 status: "cancelled";
                 failureCode: "CANCELLED";
                 signedDocument: null | null;
+                allowedOrigins: string[];
+                returnUrl: string;
               } | null)
           )
         | null;
@@ -4801,18 +9870,24 @@ export type VerifyOnboardingOtpApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
       )[];
       requiredDocumentTypes: (
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
       )[];
       readyToSubmit: boolean;
@@ -4821,18 +9896,70 @@ export type VerifyOnboardingOtpApiResponse =
         email?: string;
       };
     };
+    policy: {
+      blockMockLocation: boolean;
+    };
   };
-export type VerifyOnboardingOtpApiArg = {
-  id: string;
+export type CreateOnboardingApplicationApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
-    otp: string;
+    agentType: "agent" | "distributor";
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
-export type LogoutOnboardingApplicantApiResponse =
-  /** status 200 Default Response */ {
-    status: "ok";
-  };
-export type LogoutOnboardingApplicantApiArg = void;
 export type GetOnboardingApplicationApiResponse =
   /** status 200 Default Response */ {
     applicationId: string;
@@ -4871,9 +9998,12 @@ export type GetOnboardingApplicationApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -4915,6 +10045,8 @@ export type GetOnboardingApplicationApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -4923,6 +10055,7 @@ export type GetOnboardingApplicationApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -4938,11 +10071,15 @@ export type GetOnboardingApplicationApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -4983,54 +10120,11 @@ export type GetOnboardingApplicationApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -5041,6 +10135,7 @@ export type GetOnboardingApplicationApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5053,6 +10148,7 @@ export type GetOnboardingApplicationApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5065,6 +10161,7 @@ export type GetOnboardingApplicationApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5083,6 +10180,7 @@ export type GetOnboardingApplicationApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -5104,18 +10202,81 @@ export type GetOnboardingApplicationApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -5126,6 +10287,7 @@ export type GetOnboardingApplicationApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -5138,20 +10300,28 @@ export type GetOnboardingApplicationApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -5215,18 +10385,24 @@ export type GetOnboardingApplicationApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -5235,7 +10411,24 @@ export type GetOnboardingApplicationApiResponse =
       email?: string;
     };
   };
-export type GetOnboardingApplicationApiArg = void;
+export type GetOnboardingApplicationApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
+};
 export type GetOnboardingStatusApiResponse =
   /** status 200 Default Response */ {
     applicationId: string;
@@ -5250,9 +10443,12 @@ export type GetOnboardingStatusApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
       /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -5264,7 +10460,24 @@ export type GetOnboardingStatusApiResponse =
       email?: string;
     };
   };
-export type GetOnboardingStatusApiArg = void;
+export type GetOnboardingStatusApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
+};
 export type SaveOnboardingSectionApiResponse =
   /** status 200 Default Response */ {
     applicationId: string;
@@ -5303,9 +10516,12 @@ export type SaveOnboardingSectionApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -5347,6 +10563,8 @@ export type SaveOnboardingSectionApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -5355,6 +10573,7 @@ export type SaveOnboardingSectionApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -5370,11 +10589,15 @@ export type SaveOnboardingSectionApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -5415,54 +10638,11 @@ export type SaveOnboardingSectionApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -5473,6 +10653,7 @@ export type SaveOnboardingSectionApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5485,6 +10666,7 @@ export type SaveOnboardingSectionApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5497,6 +10679,7 @@ export type SaveOnboardingSectionApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5515,6 +10698,7 @@ export type SaveOnboardingSectionApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -5536,18 +10720,81 @@ export type SaveOnboardingSectionApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -5558,6 +10805,7 @@ export type SaveOnboardingSectionApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -5570,20 +10818,28 @@ export type SaveOnboardingSectionApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -5647,18 +10903,24 @@ export type SaveOnboardingSectionApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -5670,6 +10932,22 @@ export type SaveOnboardingSectionApiResponse =
 export type SaveOnboardingSectionApiArg = {
   section: "personal" | "address" | "declarations" | "business";
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body:
     | {
         expectedVersion: number;
@@ -5684,6 +10962,45 @@ export type SaveOnboardingSectionApiArg = {
           referralCode?: string;
           employeeCode?: string;
         };
+        context?: {
+          device?: {
+            androidId: string;
+            installId: string;
+            manufacturer: string;
+            model: string;
+          };
+          app?: {
+            package: string;
+            version: string;
+            sdkVersion: string;
+          };
+          os?: {
+            name: "android";
+            release: string;
+            apiLevel: number;
+          };
+          network?: {
+            type: "wifi" | "cellular" | "none" | "other";
+            carrier: string | null;
+          };
+          geo?: {
+            latitude: number;
+            longitude: number;
+            accuracyM: number;
+            fixAt: string;
+            mock: boolean;
+            precision: "precise" | "approximate";
+          } | null;
+          geocode?: {
+            line: string | null;
+            subLocality: string | null;
+            locality: string | null;
+            district: string | null;
+            state: string | null;
+            pincode: string | null;
+            country: string | null;
+          } | null;
+        };
       }
     | {
         expectedVersion: number;
@@ -5694,6 +11011,47 @@ export type SaveOnboardingSectionApiArg = {
           state: string;
           district: string;
           tehsil: string;
+          city?: string;
+          entryMode?: "lookup" | "manual";
+        };
+        context?: {
+          device?: {
+            androidId: string;
+            installId: string;
+            manufacturer: string;
+            model: string;
+          };
+          app?: {
+            package: string;
+            version: string;
+            sdkVersion: string;
+          };
+          os?: {
+            name: "android";
+            release: string;
+            apiLevel: number;
+          };
+          network?: {
+            type: "wifi" | "cellular" | "none" | "other";
+            carrier: string | null;
+          };
+          geo?: {
+            latitude: number;
+            longitude: number;
+            accuracyM: number;
+            fixAt: string;
+            mock: boolean;
+            precision: "precise" | "approximate";
+          } | null;
+          geocode?: {
+            line: string | null;
+            subLocality: string | null;
+            locality: string | null;
+            district: string | null;
+            state: string | null;
+            pincode: string | null;
+            country: string | null;
+          } | null;
         };
       }
     | {
@@ -5702,13 +11060,92 @@ export type SaveOnboardingSectionApiArg = {
           politicallyExposed: boolean;
           selfDeclared: true;
         };
+        context?: {
+          device?: {
+            androidId: string;
+            installId: string;
+            manufacturer: string;
+            model: string;
+          };
+          app?: {
+            package: string;
+            version: string;
+            sdkVersion: string;
+          };
+          os?: {
+            name: "android";
+            release: string;
+            apiLevel: number;
+          };
+          network?: {
+            type: "wifi" | "cellular" | "none" | "other";
+            carrier: string | null;
+          };
+          geo?: {
+            latitude: number;
+            longitude: number;
+            accuracyM: number;
+            fixAt: string;
+            mock: boolean;
+            precision: "precise" | "approximate";
+          } | null;
+          geocode?: {
+            line: string | null;
+            subLocality: string | null;
+            locality: string | null;
+            district: string | null;
+            state: string | null;
+            pincode: string | null;
+            country: string | null;
+          } | null;
+        };
       }
     | {
         expectedVersion: number;
         data: {
           name: string;
           category: string;
+          areaType?: "urban" | "rural";
           gstin?: string;
+        };
+        context?: {
+          device?: {
+            androidId: string;
+            installId: string;
+            manufacturer: string;
+            model: string;
+          };
+          app?: {
+            package: string;
+            version: string;
+            sdkVersion: string;
+          };
+          os?: {
+            name: "android";
+            release: string;
+            apiLevel: number;
+          };
+          network?: {
+            type: "wifi" | "cellular" | "none" | "other";
+            carrier: string | null;
+          };
+          geo?: {
+            latitude: number;
+            longitude: number;
+            accuracyM: number;
+            fixAt: string;
+            mock: boolean;
+            precision: "precise" | "approximate";
+          } | null;
+          geocode?: {
+            line: string | null;
+            subLocality: string | null;
+            locality: string | null;
+            district: string | null;
+            state: string | null;
+            pincode: string | null;
+            country: string | null;
+          } | null;
         };
       };
 };
@@ -5720,8 +11157,63 @@ export type StartOnboardingEmailOtpApiResponse =
     sendsLeft: number;
   };
 export type StartOnboardingEmailOtpApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     email: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type VerifyOnboardingEmailOtpApiResponse =
@@ -5762,9 +11254,12 @@ export type VerifyOnboardingEmailOtpApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -5806,6 +11301,8 @@ export type VerifyOnboardingEmailOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -5814,6 +11311,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -5829,11 +11327,15 @@ export type VerifyOnboardingEmailOtpApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -5874,54 +11376,11 @@ export type VerifyOnboardingEmailOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -5932,6 +11391,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5944,6 +11404,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5956,6 +11417,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -5974,6 +11436,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -5995,18 +11458,81 @@ export type VerifyOnboardingEmailOtpApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -6017,6 +11543,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -6029,20 +11556,28 @@ export type VerifyOnboardingEmailOtpApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -6106,18 +11641,24 @@ export type VerifyOnboardingEmailOtpApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -6127,8 +11668,63 @@ export type VerifyOnboardingEmailOtpApiResponse =
     };
   };
 export type VerifyOnboardingEmailOtpApiArg = {
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     otp: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
     challengeId: string;
   };
 };
@@ -6141,6 +11737,22 @@ export type LookupOnboardingPincodeApiResponse =
   };
 export type LookupOnboardingPincodeApiArg = {
   pincode: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type LookupOnboardingIfscApiResponse =
   /** status 200 Default Response */ {
@@ -6150,6 +11762,22 @@ export type LookupOnboardingIfscApiResponse =
   };
 export type LookupOnboardingIfscApiArg = {
   ifsc: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
   applicationId: string;
@@ -6188,9 +11816,12 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
           | "pan_card"
           | "aadhaar_front"
           | "aadhaar_back"
+          | "aadhaar_photo"
           | "business_proof"
+          | "business_goods_photo"
           | "shop_photo"
           | "selfie_with_store"
+          | "employee_photo_with_owner"
           | "bank_proof"
           | "signed_agreement";
         /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -6232,6 +11863,8 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
       state: string;
       district: string;
       tehsil: string;
+      city?: string;
+      entryMode?: "lookup" | "manual";
     };
     declarations?: {
       politicallyExposed: boolean;
@@ -6240,6 +11873,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
     business?: {
       name: string;
       category: string;
+      areaType?: "urban" | "rural";
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin?: string;
     };
@@ -6254,11 +11888,15 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
       | "signed_agreement";
+    subtype?: string;
     sha256: string;
     reviewStatus: "uploaded" | "accepted" | "rejected";
     reasonCode?:
@@ -6299,54 +11937,11 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
       state: string;
       district: string;
       tehsil: string;
+      city?: string;
+      entryMode?: "lookup" | "manual";
     };
     photoPresent: boolean;
   } | null;
-  wallet:
-    | (
-        | ({
-            attemptId: string;
-            redirectUrl: string;
-            status: "pending";
-            failureCode: null | null;
-            identity: null | null;
-          } | null)
-        | ({
-            attemptId: string;
-            redirectUrl: string;
-            status: "success";
-            failureCode: null | null;
-            identity: {
-              aadhaarMasked: string;
-              name: string;
-              dob: string;
-              address: {
-                line1: string;
-                line2?: string;
-                pincode: string;
-                state: string;
-                district: string;
-                tehsil: string;
-              };
-              photoPresent: boolean;
-            };
-          } | null)
-        | ({
-            attemptId: string;
-            redirectUrl: string;
-            status: "failed";
-            failureCode: "WALLET_DECLINED";
-            identity: null | null;
-          } | null)
-        | ({
-            attemptId: string;
-            redirectUrl: string;
-            status: "cancelled";
-            failureCode: "CANCELLED";
-            identity: null | null;
-          } | null)
-      )
-    | null;
   gstinCheck: {
     /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
     gstin: string;
@@ -6357,6 +11952,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
     | (
         | ({
             attemptId: string;
+            accountType?: "savings" | "current";
             accountMasked: string;
             ifsc: string;
             holderName: string;
@@ -6369,6 +11965,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
           } | null)
         | ({
             attemptId: string;
+            accountType?: "savings" | "current";
             accountMasked: string;
             ifsc: string;
             holderName: string;
@@ -6381,6 +11978,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
           } | null)
         | ({
             attemptId: string;
+            accountType?: "savings" | "current";
             accountMasked: string;
             ifsc: string;
             holderName: string;
@@ -6399,6 +11997,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
             documentId: string;
             status: "success";
             fields: {
+              accountType?: "savings" | "current";
               accountNumber: string;
               ifsc: string;
               holderName: string;
@@ -6420,18 +12019,81 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
     sizeBytes: number;
     sha256: string;
   } | null;
+  wallet:
+    | (
+        | ({
+            attemptId: string;
+            redirectUrl: string;
+            openInBrowser: boolean;
+            status: "pending";
+            failureCode: null | null;
+            identity: null | null;
+            allowedOrigins: string[];
+            returnUrl: string;
+          } | null)
+        | ({
+            attemptId: string;
+            redirectUrl: string;
+            openInBrowser: boolean;
+            status: "success";
+            failureCode: null | null;
+            identity: {
+              aadhaarMasked: string;
+              name: string;
+              dob: string;
+              address: {
+                line1: string;
+                line2?: string;
+                pincode: string;
+                state: string;
+                district: string;
+                tehsil: string;
+                city?: string;
+                entryMode?: "lookup" | "manual";
+              };
+              photoPresent: boolean;
+            };
+            allowedOrigins: string[];
+            returnUrl: string;
+          } | null)
+        | ({
+            attemptId: string;
+            redirectUrl: string;
+            openInBrowser: boolean;
+            status: "failed";
+            failureCode: "WALLET_DECLINED";
+            identity: null | null;
+            allowedOrigins: string[];
+            returnUrl: string;
+          } | null)
+        | ({
+            attemptId: string;
+            redirectUrl: string;
+            openInBrowser: boolean;
+            status: "cancelled";
+            failureCode: "CANCELLED";
+            identity: null | null;
+            allowedOrigins: string[];
+            returnUrl: string;
+          } | null)
+      )
+    | null;
   esign:
     | (
         | ({
             attemptId: string;
             redirectUrl: string;
+            openInBrowser: boolean;
             status: "pending";
             failureCode: null | null;
             signedDocument: null | null;
+            allowedOrigins: string[];
+            returnUrl: string;
           } | null)
         | ({
             attemptId: string;
             redirectUrl: string;
+            openInBrowser: boolean;
             status: "success";
             failureCode: null | null;
             signedDocument: {
@@ -6442,6 +12104,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
               sizeBytes: number;
               uploadedAt: string;
               type: "signed_agreement";
+              subtype?: string;
               sha256: string;
               reviewStatus: "uploaded" | "accepted" | "rejected";
               reasonCode?:
@@ -6454,20 +12117,28 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
                   )
                 | null;
             };
+            allowedOrigins: string[];
+            returnUrl: string;
           } | null)
         | ({
             attemptId: string;
             redirectUrl: string;
+            openInBrowser: boolean;
             status: "failed";
             failureCode: "ESIGN_FAILED";
             signedDocument: null | null;
+            allowedOrigins: string[];
+            returnUrl: string;
           } | null)
         | ({
             attemptId: string;
             redirectUrl: string;
+            openInBrowser: boolean;
             status: "cancelled";
             failureCode: "CANCELLED";
             signedDocument: null | null;
+            allowedOrigins: string[];
+            returnUrl: string;
           } | null)
       )
     | null;
@@ -6531,18 +12202,24 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
     | "pan_card"
     | "aadhaar_front"
     | "aadhaar_back"
+    | "aadhaar_photo"
     | "business_proof"
+    | "business_goods_photo"
     | "shop_photo"
     | "selfie_with_store"
+    | "employee_photo_with_owner"
     | "bank_proof"
   )[];
   requiredDocumentTypes: (
     | "pan_card"
     | "aadhaar_front"
     | "aadhaar_back"
+    | "aadhaar_photo"
     | "business_proof"
+    | "business_goods_photo"
     | "shop_photo"
     | "selfie_with_store"
+    | "employee_photo_with_owner"
     | "bank_proof"
   )[];
   readyToSubmit: boolean;
@@ -6553,9 +12230,64 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
 };
 export type CheckOnboardingPanApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     name: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type DeclareOnboardingPanNameApiResponse =
@@ -6596,9 +12328,12 @@ export type DeclareOnboardingPanNameApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -6640,6 +12375,8 @@ export type DeclareOnboardingPanNameApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -6648,6 +12385,7 @@ export type DeclareOnboardingPanNameApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -6663,11 +12401,15 @@ export type DeclareOnboardingPanNameApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -6708,54 +12450,11 @@ export type DeclareOnboardingPanNameApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -6766,6 +12465,7 @@ export type DeclareOnboardingPanNameApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -6778,6 +12478,7 @@ export type DeclareOnboardingPanNameApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -6790,6 +12491,7 @@ export type DeclareOnboardingPanNameApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -6808,6 +12510,7 @@ export type DeclareOnboardingPanNameApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -6829,18 +12532,81 @@ export type DeclareOnboardingPanNameApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -6851,6 +12617,7 @@ export type DeclareOnboardingPanNameApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -6863,20 +12630,28 @@ export type DeclareOnboardingPanNameApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -6940,18 +12715,24 @@ export type DeclareOnboardingPanNameApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -6962,10 +12743,65 @@ export type DeclareOnboardingPanNameApiResponse =
   };
 export type DeclareOnboardingPanNameApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     name: string;
     consent: true;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type StartOnboardingAadhaarOtpApiResponse =
@@ -7006,9 +12842,12 @@ export type StartOnboardingAadhaarOtpApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -7050,6 +12889,8 @@ export type StartOnboardingAadhaarOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -7058,6 +12899,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -7073,11 +12915,15 @@ export type StartOnboardingAadhaarOtpApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -7118,54 +12964,11 @@ export type StartOnboardingAadhaarOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -7176,6 +12979,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -7188,6 +12992,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -7200,6 +13005,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -7218,6 +13024,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -7239,18 +13046,81 @@ export type StartOnboardingAadhaarOtpApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -7261,6 +13131,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -7273,20 +13144,28 @@ export type StartOnboardingAadhaarOtpApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -7350,18 +13229,24 @@ export type StartOnboardingAadhaarOtpApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -7372,10 +13257,65 @@ export type StartOnboardingAadhaarOtpApiResponse =
   };
 export type StartOnboardingAadhaarOtpApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     aadhaar: string;
     consent: true;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type ResendOnboardingAadhaarOtpApiResponse =
@@ -7416,9 +13356,12 @@ export type ResendOnboardingAadhaarOtpApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -7460,6 +13403,8 @@ export type ResendOnboardingAadhaarOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -7468,6 +13413,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -7483,11 +13429,15 @@ export type ResendOnboardingAadhaarOtpApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -7528,54 +13478,11 @@ export type ResendOnboardingAadhaarOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -7586,6 +13493,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -7598,6 +13506,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -7610,6 +13519,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -7628,6 +13538,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -7649,18 +13560,81 @@ export type ResendOnboardingAadhaarOtpApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -7671,6 +13645,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -7683,20 +13658,28 @@ export type ResendOnboardingAadhaarOtpApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -7760,18 +13743,24 @@ export type ResendOnboardingAadhaarOtpApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -7782,9 +13771,64 @@ export type ResendOnboardingAadhaarOtpApiResponse =
   };
 export type ResendOnboardingAadhaarOtpApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     sessionRef: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type VerifyOnboardingAadhaarOtpApiResponse =
@@ -7825,9 +13869,12 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -7869,6 +13916,8 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -7877,6 +13926,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -7892,11 +13942,15 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -7937,54 +13991,11 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -7995,6 +14006,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8007,6 +14019,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8019,6 +14032,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8037,6 +14051,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -8058,18 +14073,81 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -8080,6 +14158,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -8092,20 +14171,28 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -8169,18 +14256,24 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -8191,10 +14284,65 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
   };
 export type VerifyOnboardingAadhaarOtpApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     sessionRef: string;
     otp: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type StartOnboardingWalletApiResponse =
@@ -8235,9 +14383,12 @@ export type StartOnboardingWalletApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -8279,6 +14430,8 @@ export type StartOnboardingWalletApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -8287,6 +14440,7 @@ export type StartOnboardingWalletApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -8302,11 +14456,15 @@ export type StartOnboardingWalletApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -8347,54 +14505,11 @@ export type StartOnboardingWalletApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -8405,6 +14520,7 @@ export type StartOnboardingWalletApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8417,6 +14533,7 @@ export type StartOnboardingWalletApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8429,6 +14546,7 @@ export type StartOnboardingWalletApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8447,6 +14565,7 @@ export type StartOnboardingWalletApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -8468,18 +14587,81 @@ export type StartOnboardingWalletApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -8490,6 +14672,7 @@ export type StartOnboardingWalletApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -8502,20 +14685,28 @@ export type StartOnboardingWalletApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -8579,18 +14770,24 @@ export type StartOnboardingWalletApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -8601,22 +14798,81 @@ export type StartOnboardingWalletApiResponse =
   };
 export type StartOnboardingWalletApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     consent: true;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type GetOnboardingWalletApiResponse =
   | /** status 200 Default Response */ {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "pending";
       failureCode: null | null;
       identity: null | null;
+      allowedOrigins: string[];
+      returnUrl: string;
     }
   | {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "success";
       failureCode: null | null;
       identity: {
@@ -8630,26 +14886,52 @@ export type GetOnboardingWalletApiResponse =
           state: string;
           district: string;
           tehsil: string;
+          city?: string;
+          entryMode?: "lookup" | "manual";
         };
         photoPresent: boolean;
       };
+      allowedOrigins: string[];
+      returnUrl: string;
     }
   | {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "failed";
       failureCode: "WALLET_DECLINED";
       identity: null | null;
+      allowedOrigins: string[];
+      returnUrl: string;
     }
   | {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "cancelled";
       failureCode: "CANCELLED";
       identity: null | null;
+      allowedOrigins: string[];
+      returnUrl: string;
     };
 export type GetOnboardingWalletApiArg = {
   attemptId: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type CheckOnboardingGstinApiResponse =
   /** status 200 Default Response */ {
@@ -8689,9 +14971,12 @@ export type CheckOnboardingGstinApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -8733,6 +15018,8 @@ export type CheckOnboardingGstinApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -8741,6 +15028,7 @@ export type CheckOnboardingGstinApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -8756,11 +15044,15 @@ export type CheckOnboardingGstinApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -8801,54 +15093,11 @@ export type CheckOnboardingGstinApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -8859,6 +15108,7 @@ export type CheckOnboardingGstinApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8871,6 +15121,7 @@ export type CheckOnboardingGstinApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8883,6 +15134,7 @@ export type CheckOnboardingGstinApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -8901,6 +15153,7 @@ export type CheckOnboardingGstinApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -8922,18 +15175,81 @@ export type CheckOnboardingGstinApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -8944,6 +15260,7 @@ export type CheckOnboardingGstinApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -8956,20 +15273,28 @@ export type CheckOnboardingGstinApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -9033,18 +15358,24 @@ export type CheckOnboardingGstinApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -9055,8 +15386,63 @@ export type CheckOnboardingGstinApiResponse =
   };
 export type CheckOnboardingGstinApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type StartOnboardingBankCheckApiResponse =
@@ -9097,9 +15483,12 @@ export type StartOnboardingBankCheckApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -9141,6 +15530,8 @@ export type StartOnboardingBankCheckApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -9149,6 +15540,7 @@ export type StartOnboardingBankCheckApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -9164,11 +15556,15 @@ export type StartOnboardingBankCheckApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -9209,54 +15605,11 @@ export type StartOnboardingBankCheckApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -9267,6 +15620,7 @@ export type StartOnboardingBankCheckApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -9279,6 +15633,7 @@ export type StartOnboardingBankCheckApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -9291,6 +15646,7 @@ export type StartOnboardingBankCheckApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -9309,6 +15665,7 @@ export type StartOnboardingBankCheckApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -9330,18 +15687,81 @@ export type StartOnboardingBankCheckApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -9352,6 +15772,7 @@ export type StartOnboardingBankCheckApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -9364,20 +15785,28 @@ export type StartOnboardingBankCheckApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -9441,18 +15870,24 @@ export type StartOnboardingBankCheckApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -9463,16 +15898,73 @@ export type StartOnboardingBankCheckApiResponse =
   };
 export type StartOnboardingBankCheckApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
+    accountType?: "savings" | "current";
     accountNumber: string;
     ifsc: string;
     holderName: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type GetOnboardingBankCheckApiResponse =
   | /** status 200 Default Response */ {
       attemptId: string;
+      accountType?: "savings" | "current";
       accountMasked: string;
       ifsc: string;
       holderName: string;
@@ -9485,6 +15977,7 @@ export type GetOnboardingBankCheckApiResponse =
     }
   | {
       attemptId: string;
+      accountType?: "savings" | "current";
       accountMasked: string;
       ifsc: string;
       holderName: string;
@@ -9497,6 +15990,7 @@ export type GetOnboardingBankCheckApiResponse =
     }
   | {
       attemptId: string;
+      accountType?: "savings" | "current";
       accountMasked: string;
       ifsc: string;
       holderName: string;
@@ -9509,6 +16003,22 @@ export type GetOnboardingBankCheckApiResponse =
     };
 export type GetOnboardingBankCheckApiArg = {
   attemptId: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type AcceptOnboardingBankMismatchApiResponse =
   /** status 200 Default Response */ {
@@ -9548,9 +16058,12 @@ export type AcceptOnboardingBankMismatchApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -9592,6 +16105,8 @@ export type AcceptOnboardingBankMismatchApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -9600,6 +16115,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -9615,11 +16131,15 @@ export type AcceptOnboardingBankMismatchApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -9660,54 +16180,11 @@ export type AcceptOnboardingBankMismatchApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -9718,6 +16195,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -9730,6 +16208,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -9742,6 +16221,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -9760,6 +16240,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -9781,18 +16262,81 @@ export type AcceptOnboardingBankMismatchApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -9803,6 +16347,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -9815,20 +16360,28 @@ export type AcceptOnboardingBankMismatchApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -9892,18 +16445,24 @@ export type AcceptOnboardingBankMismatchApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -9914,10 +16473,65 @@ export type AcceptOnboardingBankMismatchApiResponse =
   };
 export type AcceptOnboardingBankMismatchApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     attemptId: string;
     consent: true;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type RunOnboardingBankOcrApiResponse =
@@ -9958,9 +16572,12 @@ export type RunOnboardingBankOcrApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -10002,6 +16619,8 @@ export type RunOnboardingBankOcrApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -10010,6 +16629,7 @@ export type RunOnboardingBankOcrApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -10025,11 +16645,15 @@ export type RunOnboardingBankOcrApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -10070,54 +16694,11 @@ export type RunOnboardingBankOcrApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -10128,6 +16709,7 @@ export type RunOnboardingBankOcrApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10140,6 +16722,7 @@ export type RunOnboardingBankOcrApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10152,6 +16735,7 @@ export type RunOnboardingBankOcrApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10170,6 +16754,7 @@ export type RunOnboardingBankOcrApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -10191,18 +16776,81 @@ export type RunOnboardingBankOcrApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -10213,6 +16861,7 @@ export type RunOnboardingBankOcrApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -10225,20 +16874,28 @@ export type RunOnboardingBankOcrApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -10302,18 +16959,24 @@ export type RunOnboardingBankOcrApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -10324,9 +16987,64 @@ export type RunOnboardingBankOcrApiResponse =
   };
 export type RunOnboardingBankOcrApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     documentId: string;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type ConsentOnboardingAgreementApiResponse =
@@ -10367,9 +17085,12 @@ export type ConsentOnboardingAgreementApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -10411,6 +17132,8 @@ export type ConsentOnboardingAgreementApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -10419,6 +17142,7 @@ export type ConsentOnboardingAgreementApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -10434,11 +17158,15 @@ export type ConsentOnboardingAgreementApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -10479,54 +17207,11 @@ export type ConsentOnboardingAgreementApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -10537,6 +17222,7 @@ export type ConsentOnboardingAgreementApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10549,6 +17235,7 @@ export type ConsentOnboardingAgreementApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10561,6 +17248,7 @@ export type ConsentOnboardingAgreementApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10579,6 +17267,7 @@ export type ConsentOnboardingAgreementApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -10600,18 +17289,81 @@ export type ConsentOnboardingAgreementApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -10622,6 +17374,7 @@ export type ConsentOnboardingAgreementApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -10634,20 +17387,28 @@ export type ConsentOnboardingAgreementApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -10711,18 +17472,24 @@ export type ConsentOnboardingAgreementApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -10733,10 +17500,65 @@ export type ConsentOnboardingAgreementApiResponse =
   };
 export type ConsentOnboardingAgreementApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
     termsVersion: string;
     consent: true;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type GenerateOnboardingAgreementApiResponse =
@@ -10777,9 +17599,12 @@ export type GenerateOnboardingAgreementApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -10821,6 +17646,8 @@ export type GenerateOnboardingAgreementApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -10829,6 +17656,7 @@ export type GenerateOnboardingAgreementApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -10844,11 +17672,15 @@ export type GenerateOnboardingAgreementApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -10889,54 +17721,11 @@ export type GenerateOnboardingAgreementApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -10947,6 +17736,7 @@ export type GenerateOnboardingAgreementApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10959,6 +17749,7 @@ export type GenerateOnboardingAgreementApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10971,6 +17762,7 @@ export type GenerateOnboardingAgreementApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -10989,6 +17781,7 @@ export type GenerateOnboardingAgreementApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -11010,18 +17803,81 @@ export type GenerateOnboardingAgreementApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -11032,6 +17888,7 @@ export type GenerateOnboardingAgreementApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -11044,20 +17901,28 @@ export type GenerateOnboardingAgreementApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -11121,18 +17986,24 @@ export type GenerateOnboardingAgreementApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -11143,14 +18014,85 @@ export type GenerateOnboardingAgreementApiResponse =
   };
 export type GenerateOnboardingAgreementApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type DownloadOnboardingAgreementApiResponse =
   /** status 200 The file with its own content type */ Blob;
 export type DownloadOnboardingAgreementApiArg = {
   documentId: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type StartOnboardingEsignApiResponse =
   /** status 200 Default Response */ {
@@ -11190,9 +18132,12 @@ export type StartOnboardingEsignApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -11234,6 +18179,8 @@ export type StartOnboardingEsignApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -11242,6 +18189,7 @@ export type StartOnboardingEsignApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -11257,11 +18205,15 @@ export type StartOnboardingEsignApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -11302,54 +18254,11 @@ export type StartOnboardingEsignApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -11360,6 +18269,7 @@ export type StartOnboardingEsignApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -11372,6 +18282,7 @@ export type StartOnboardingEsignApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -11384,6 +18295,7 @@ export type StartOnboardingEsignApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -11402,6 +18314,7 @@ export type StartOnboardingEsignApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -11423,18 +18336,81 @@ export type StartOnboardingEsignApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -11445,6 +18421,7 @@ export type StartOnboardingEsignApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -11457,20 +18434,28 @@ export type StartOnboardingEsignApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -11534,18 +18519,24 @@ export type StartOnboardingEsignApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -11556,21 +18547,80 @@ export type StartOnboardingEsignApiResponse =
   };
 export type StartOnboardingEsignApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
   };
 };
 export type GetOnboardingEsignApiResponse =
   | /** status 200 Default Response */ {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "pending";
       failureCode: null | null;
       signedDocument: null | null;
+      allowedOrigins: string[];
+      returnUrl: string;
     }
   | {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "success";
       failureCode: null | null;
       signedDocument: {
@@ -11581,6 +18631,7 @@ export type GetOnboardingEsignApiResponse =
         sizeBytes: number;
         uploadedAt: string;
         type: "signed_agreement";
+        subtype?: string;
         sha256: string;
         reviewStatus: "uploaded" | "accepted" | "rejected";
         reasonCode?:
@@ -11593,23 +18644,47 @@ export type GetOnboardingEsignApiResponse =
             )
           | null;
       };
+      allowedOrigins: string[];
+      returnUrl: string;
     }
   | {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "failed";
       failureCode: "ESIGN_FAILED";
       signedDocument: null | null;
+      allowedOrigins: string[];
+      returnUrl: string;
     }
   | {
       attemptId: string;
       redirectUrl: string;
+      openInBrowser: boolean;
       status: "cancelled";
       failureCode: "CANCELLED";
       signedDocument: null | null;
+      allowedOrigins: string[];
+      returnUrl: string;
     };
 export type GetOnboardingEsignApiArg = {
   attemptId: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type UploadOnboardingDocumentApiResponse =
   /** status 200 Default Response */ {
@@ -11649,9 +18724,12 @@ export type UploadOnboardingDocumentApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -11693,6 +18771,8 @@ export type UploadOnboardingDocumentApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -11701,6 +18781,7 @@ export type UploadOnboardingDocumentApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -11716,11 +18797,15 @@ export type UploadOnboardingDocumentApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -11761,54 +18846,11 @@ export type UploadOnboardingDocumentApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -11819,6 +18861,7 @@ export type UploadOnboardingDocumentApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -11831,6 +18874,7 @@ export type UploadOnboardingDocumentApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -11843,6 +18887,7 @@ export type UploadOnboardingDocumentApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -11861,6 +18906,7 @@ export type UploadOnboardingDocumentApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -11882,18 +18928,81 @@ export type UploadOnboardingDocumentApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -11904,6 +19013,7 @@ export type UploadOnboardingDocumentApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -11916,20 +19026,28 @@ export type UploadOnboardingDocumentApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -11993,18 +19111,24 @@ export type UploadOnboardingDocumentApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -12018,18 +19142,54 @@ export type UploadOnboardingDocumentApiArg = {
     | "pan_card"
     | "aadhaar_front"
     | "aadhaar_back"
+    | "aadhaar_photo"
     | "business_proof"
+    | "business_goods_photo"
     | "shop_photo"
     | "selfie_with_store"
+    | "employee_photo_with_owner"
     | "bank_proof";
   expectedVersion: number;
+  subtype?: string;
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: Blob;
 };
 export type DownloadOnboardingDocumentApiResponse =
   /** status 200 The file with its own content type */ Blob;
 export type DownloadOnboardingDocumentApiArg = {
   documentId: string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
 };
 export type SubmitOnboardingApplicationApiResponse =
   /** status 200 Default Response */ {
@@ -12069,9 +19229,12 @@ export type SubmitOnboardingApplicationApiResponse =
             | "pan_card"
             | "aadhaar_front"
             | "aadhaar_back"
+            | "aadhaar_photo"
             | "business_proof"
+            | "business_goods_photo"
             | "shop_photo"
             | "selfie_with_store"
+            | "employee_photo_with_owner"
             | "bank_proof"
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
@@ -12113,6 +19276,8 @@ export type SubmitOnboardingApplicationApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       declarations?: {
         politicallyExposed: boolean;
@@ -12121,6 +19286,7 @@ export type SubmitOnboardingApplicationApiResponse =
       business?: {
         name: string;
         category: string;
+        areaType?: "urban" | "rural";
         /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
         gstin?: string;
       };
@@ -12136,11 +19302,15 @@ export type SubmitOnboardingApplicationApiResponse =
         | "pan_card"
         | "aadhaar_front"
         | "aadhaar_back"
+        | "aadhaar_photo"
         | "business_proof"
+        | "business_goods_photo"
         | "shop_photo"
         | "selfie_with_store"
+        | "employee_photo_with_owner"
         | "bank_proof"
         | "signed_agreement";
+      subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
       reasonCode?:
@@ -12181,54 +19351,11 @@ export type SubmitOnboardingApplicationApiResponse =
         state: string;
         district: string;
         tehsil: string;
+        city?: string;
+        entryMode?: "lookup" | "manual";
       };
       photoPresent: boolean;
     } | null;
-    wallet:
-      | (
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "pending";
-              failureCode: null | null;
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "success";
-              failureCode: null | null;
-              identity: {
-                aadhaarMasked: string;
-                name: string;
-                dob: string;
-                address: {
-                  line1: string;
-                  line2?: string;
-                  pincode: string;
-                  state: string;
-                  district: string;
-                  tehsil: string;
-                };
-                photoPresent: boolean;
-              };
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "failed";
-              failureCode: "WALLET_DECLINED";
-              identity: null | null;
-            } | null)
-          | ({
-              attemptId: string;
-              redirectUrl: string;
-              status: "cancelled";
-              failureCode: "CANCELLED";
-              identity: null | null;
-            } | null)
-        )
-      | null;
     gstinCheck: {
       /** GSTIN with the embedded PAN masked, for example 29XXXXXX123A1Z0. */
       gstin: string;
@@ -12239,6 +19366,7 @@ export type SubmitOnboardingApplicationApiResponse =
       | (
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -12251,6 +19379,7 @@ export type SubmitOnboardingApplicationApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -12263,6 +19392,7 @@ export type SubmitOnboardingApplicationApiResponse =
             } | null)
           | ({
               attemptId: string;
+              accountType?: "savings" | "current";
               accountMasked: string;
               ifsc: string;
               holderName: string;
@@ -12281,6 +19411,7 @@ export type SubmitOnboardingApplicationApiResponse =
               documentId: string;
               status: "success";
               fields: {
+                accountType?: "savings" | "current";
                 accountNumber: string;
                 ifsc: string;
                 holderName: string;
@@ -12302,18 +19433,81 @@ export type SubmitOnboardingApplicationApiResponse =
       sizeBytes: number;
       sha256: string;
     } | null;
+    wallet:
+      | (
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "pending";
+              failureCode: null | null;
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "success";
+              failureCode: null | null;
+              identity: {
+                aadhaarMasked: string;
+                name: string;
+                dob: string;
+                address: {
+                  line1: string;
+                  line2?: string;
+                  pincode: string;
+                  state: string;
+                  district: string;
+                  tehsil: string;
+                  city?: string;
+                  entryMode?: "lookup" | "manual";
+                };
+                photoPresent: boolean;
+              };
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "failed";
+              failureCode: "WALLET_DECLINED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+          | ({
+              attemptId: string;
+              redirectUrl: string;
+              openInBrowser: boolean;
+              status: "cancelled";
+              failureCode: "CANCELLED";
+              identity: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
+            } | null)
+        )
+      | null;
     esign:
       | (
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "pending";
               failureCode: null | null;
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "success";
               failureCode: null | null;
               signedDocument: {
@@ -12324,6 +19518,7 @@ export type SubmitOnboardingApplicationApiResponse =
                 sizeBytes: number;
                 uploadedAt: string;
                 type: "signed_agreement";
+                subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
                 reasonCode?:
@@ -12336,20 +19531,28 @@ export type SubmitOnboardingApplicationApiResponse =
                     )
                   | null;
               };
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "failed";
               failureCode: "ESIGN_FAILED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
           | ({
               attemptId: string;
               redirectUrl: string;
+              openInBrowser: boolean;
               status: "cancelled";
               failureCode: "CANCELLED";
               signedDocument: null | null;
+              allowedOrigins: string[];
+              returnUrl: string;
             } | null)
         )
       | null;
@@ -12413,18 +19616,24 @@ export type SubmitOnboardingApplicationApiResponse =
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     requiredDocumentTypes: (
       | "pan_card"
       | "aadhaar_front"
       | "aadhaar_back"
+      | "aadhaar_photo"
       | "business_proof"
+      | "business_goods_photo"
       | "shop_photo"
       | "selfie_with_store"
+      | "employee_photo_with_owner"
       | "bank_proof"
     )[];
     readyToSubmit: boolean;
@@ -12435,8 +19644,63 @@ export type SubmitOnboardingApplicationApiResponse =
   };
 export type SubmitOnboardingApplicationApiArg = {
   "idempotency-key": string;
+  /** Android ID using ASCII letters, digits, underscores and hyphens */
+  "x-device-id"?: string;
+  /** Installation UUID */
+  "x-install-id"?: string;
+  /** <package>@<versionName>+<versionCode>;sdk=<sdkVersion> */
+  "x-app"?: string;
+  /** <manufacturer>;<model>, with each part percent-encoded */
+  "x-device"?: string;
+  /** android;<release>;<apiLevel> */
+  "x-os"?: string;
+  /** <wifi|cellular|none|other>;<percent-encoded carrier or empty> */
+  "x-network"?: string;
+  /** <lat>;<lon>;<accuracyM>;<fixEpochMs>;<0|1>;<precise|approximate> */
+  "x-geo"?: string;
+  /** Percent-encoded formatted address, up to 500 characters after decoding */
+  "x-geo-address"?: string;
   body: {
     expectedVersion: number;
+    context?: {
+      device?: {
+        androidId: string;
+        installId: string;
+        manufacturer: string;
+        model: string;
+      };
+      app?: {
+        package: string;
+        version: string;
+        sdkVersion: string;
+      };
+      os?: {
+        name: "android";
+        release: string;
+        apiLevel: number;
+      };
+      network?: {
+        type: "wifi" | "cellular" | "none" | "other";
+        carrier: string | null;
+      };
+      geo?: {
+        latitude: number;
+        longitude: number;
+        accuracyM: number;
+        fixAt: string;
+        mock: boolean;
+        precision: "precise" | "approximate";
+      } | null;
+      geocode?: {
+        line: string | null;
+        subLocality: string | null;
+        locality: string | null;
+        district: string | null;
+        state: string | null;
+        pincode: string | null;
+        country: string | null;
+      } | null;
+    };
     consentTimestamp: string;
   };
 };
@@ -12451,6 +19715,7 @@ export type GetCreditAccountsApiResponse = /** status 200 Default Response */ {
   limits: {
     minAmount: number;
     maxAmount: number;
+    depositDateWindowDays: number;
   };
 };
 export type GetCreditAccountsApiArg = void;
@@ -12505,10 +19770,14 @@ export type CreateCreditRequestApiResponse =
       mode: "neft" | "rtgs" | "imps" | "cash";
       amount: number;
       utrLast4: string | null;
+      utr: string | null;
       depositDate: string;
       branch: string | null;
+      branchName: string | null;
+      branchCode: string | null;
       remarks: string | null;
       hasSlip: boolean;
+      slipId: string | null;
       state: "pending" | "success" | "failed";
       reason: {
         code:
@@ -12528,6 +19797,7 @@ export type CreateCreditRequestApiResponse =
       createdAt: string;
       updatedAt: string;
       decidedAt: string | null;
+      message?: string;
     }
   | /** status 201 Default Response */ {
       id: string;
@@ -12538,10 +19808,14 @@ export type CreateCreditRequestApiResponse =
       mode: "neft" | "rtgs" | "imps" | "cash";
       amount: number;
       utrLast4: string | null;
+      utr: string | null;
       depositDate: string;
       branch: string | null;
+      branchName: string | null;
+      branchCode: string | null;
       remarks: string | null;
       hasSlip: boolean;
+      slipId: string | null;
       state: "pending" | "success" | "failed";
       reason: {
         code:
@@ -12561,29 +19835,35 @@ export type CreateCreditRequestApiResponse =
       createdAt: string;
       updatedAt: string;
       decidedAt: string | null;
+      message?: string;
     };
 export type CreateCreditRequestApiArg = {
   "idempotency-key": string;
   traceparent?: string;
   body:
     | {
+        depositDate: string;
+        branchName: string;
+        branchCode: string;
+        remarks: string;
+        slipId: string;
         accountId: string;
         amount: number;
-        depositDate: string;
-        remarks?: string;
-        slipId?: string;
         mode: "neft" | "rtgs" | "imps";
         utr: string;
+        tpin: string;
       }
     | {
+        depositDate: string;
+        branchName: string;
+        branchCode: string;
+        remarks: string;
+        slipId: string;
         accountId: string;
         amount: number;
-        depositDate: string;
-        remarks?: string;
-        slipId?: string;
         mode: "cash";
         utr?: string;
-        branch?: string;
+        tpin: string;
       };
 };
 export type ListCreditRequestsApiResponse = /** status 200 Default Response */ {
@@ -12596,10 +19876,14 @@ export type ListCreditRequestsApiResponse = /** status 200 Default Response */ {
     mode: "neft" | "rtgs" | "imps" | "cash";
     amount: number;
     utrLast4: string | null;
+    utr: string | null;
     depositDate: string;
     branch: string | null;
+    branchName: string | null;
+    branchCode: string | null;
     remarks: string | null;
     hasSlip: boolean;
+    slipId: string | null;
     state: "pending" | "success" | "failed";
     reason: {
       code:
@@ -12619,6 +19903,7 @@ export type ListCreditRequestsApiResponse = /** status 200 Default Response */ {
     createdAt: string;
     updatedAt: string;
     decidedAt: string | null;
+    message?: string;
   }[];
   nextCursor: string | null;
 };
@@ -12637,10 +19922,14 @@ export type GetCreditRequestApiResponse = /** status 200 Default Response */ {
   mode: "neft" | "rtgs" | "imps" | "cash";
   amount: number;
   utrLast4: string | null;
+  utr: string | null;
   depositDate: string;
   branch: string | null;
+  branchName: string | null;
+  branchCode: string | null;
   remarks: string | null;
   hasSlip: boolean;
+  slipId: string | null;
   state: "pending" | "success" | "failed";
   reason: {
     code:
@@ -12660,9 +19949,62 @@ export type GetCreditRequestApiResponse = /** status 200 Default Response */ {
   createdAt: string;
   updatedAt: string;
   decidedAt: string | null;
+  message?: string;
 };
 export type GetCreditRequestApiArg = {
   id: string;
+};
+export type EditCreditRequestApiResponse = /** status 200 Default Response */ {
+  id: string;
+  account: {
+    bankName: string;
+    accountLast4: string;
+  };
+  mode: "neft" | "rtgs" | "imps" | "cash";
+  amount: number;
+  utrLast4: string | null;
+  utr: string | null;
+  depositDate: string;
+  branch: string | null;
+  branchName: string | null;
+  branchCode: string | null;
+  remarks: string | null;
+  hasSlip: boolean;
+  slipId: string | null;
+  state: "pending" | "success" | "failed";
+  reason: {
+    code:
+      | "INSUFFICIENT_BALANCE"
+      | "LIMIT_EXCEEDED"
+      | "PARTNER_DECLINED"
+      | "PARTNER_TIMEOUT"
+      | "PARTNER_REVERSED"
+      | "DEADLINE_EXCEEDED"
+      | "UTR_NOT_FOUND"
+      | "AMOUNT_MISMATCH"
+      | "DUPLICATE_UTR"
+      | "CANCELLED"
+      | "CORE_REJECTED"
+      | "CORE_UNAVAILABLE";
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt: string | null;
+  message?: string;
+};
+export type EditCreditRequestApiArg = {
+  id: string;
+  "idempotency-key": string;
+  traceparent?: string;
+  body: {
+    depositDate?: string;
+    branchName?: string;
+    branchCode?: string;
+    remarks?: string;
+    slipId?: string;
+    utr?: string | null;
+    tpin: string;
+  };
 };
 export type CancelCreditRequestApiResponse =
   /** status 200 Default Response */ {
@@ -12674,10 +20016,14 @@ export type CancelCreditRequestApiResponse =
     mode: "neft" | "rtgs" | "imps" | "cash";
     amount: number;
     utrLast4: string | null;
+    utr: string | null;
     depositDate: string;
     branch: string | null;
+    branchName: string | null;
+    branchCode: string | null;
     remarks: string | null;
     hasSlip: boolean;
+    slipId: string | null;
     state: "pending" | "success" | "failed";
     reason: {
       code:
@@ -12697,9 +20043,13 @@ export type CancelCreditRequestApiResponse =
     createdAt: string;
     updatedAt: string;
     decidedAt: string | null;
+    message?: string;
   };
 export type CancelCreditRequestApiArg = {
   id: string;
+  body: {
+    remarks: string;
+  };
 };
 export type GetHomeApiResponse = /** status 200 Default Response */ {
   tiles: {
@@ -12752,11 +20102,6 @@ export type GetDashboardSummaryApiResponse =
     today: {
       volume: number;
       count: number;
-      success: number;
-      pending: number;
-      failed: number;
-      reversed: number;
-      successRate: number | null;
     };
     yesterday: {
       volume: number;
@@ -12766,18 +20111,11 @@ export type GetDashboardSummaryApiResponse =
       volume: number;
       count: number;
       date: string;
-      success: number;
-      failed: number;
     }[];
     serviceMix: {
       volume: number;
       count: number;
       service: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
-    }[];
-    todayReview: {
-      service: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
-      pending: number;
-      failed: number;
     }[];
   };
 export type GetDashboardSummaryApiArg = void;
@@ -12966,11 +20304,23 @@ export const {
   useListRechargeOperatorsQuery,
   useListRechargeCirclesQuery,
   useLookupRechargeNumberQuery,
+  useGetRechargeSuggestionsQuery,
   useListRechargePlansQuery,
+  useListOttPlansQuery,
+  useGetDthCustomerInfoMutation,
   useListBbpsCategoriesQuery,
   useListBbpsBillersQuery,
+  useQuoteBbpsPaymentMutation,
   useFetchBbpsBillMutation,
+  useGetBbpsConsentQuery,
+  useSubmitBbpsConsentMutation,
+  useListBbpsComplaintReasonsQuery,
+  useRaiseBbpsComplaintMutation,
+  useListBbpsComplaintsQuery,
   useGetDmtSenderQuery,
+  useGetDmtConfigQuery,
+  useListDmtBanksQuery,
+  useGetDmtChunkQuery,
   useRegisterDmtSenderMutation,
   useVerifyDmtSenderMutation,
   useStartDmtKycOtpMutation,
@@ -12983,9 +20333,18 @@ export const {
   useQuoteDmtMutation,
   useListSettlementAccountsQuery,
   useAddSettlementAccountMutation,
+  useUploadSettlementSlipMutation,
+  useAddManualSettlementAccountMutation,
+  useListSettlementBanksQuery,
+  useListSettlementBankStatesQuery,
+  useListSettlementBankDistrictsQuery,
+  useListSettlementBankBranchesQuery,
   useDeleteSettlementAccountMutation,
   useQuoteSettlementMutation,
   useLookupSettlementIfscQuery,
+  useGetAepsLimitsQuery,
+  useStartAepsIntentMutation,
+  useProveAepsIntentMutation,
   useListAepsBanksQuery,
   useGetAepsAuthenticationQuery,
   useAuthenticateAepsAgentMutation,
@@ -13015,6 +20374,10 @@ export const {
   useCreateUpiCollectionMutation,
   useGetUpiCollectionQuery,
   useCancelUpiCollectionMutation,
+  useGetDynamicQrLimitsQuery,
+  useListDynamicQrQuery,
+  useCreateDynamicQrMutation,
+  useGetDynamicQrQuery,
   useGetPgConfigQuery,
   useLookupPgBinMutation,
   useQuotePgMutation,
@@ -13025,6 +20388,51 @@ export const {
   useVerifyPgAccountMutation,
   useSetPgAccountStatusMutation,
   useCreatePgSessionMutation,
+  useLookupPgIfscMutation,
+  useVerifyPgBankAccountMutation,
+  useLookupPgCustomerMutation,
+  useSendPgCustomerOtpMutation,
+  useVerifyPgCustomerOtpMutation,
+  useStartPgCustomerKycMutation,
+  useGetPgCustomerKycQuery,
+  useUpdatePgCustomerProfileMutation,
+  useListPgCustomerAccountsQuery,
+  useAddPgCustomerAccountMutation,
+  useVerifyPgCustomerBankAccountMutation,
+  useGetPgWalletQuery,
+  useQuotePgSettlementMutation,
+  useGetPgStatsQuery,
+  useListPgReportsQuery,
+  useGetPgReportQuery,
+  useExportPgReportQuery,
+  useCreatePgSettlementMutation,
+  useGetPgTransferConfigQuery,
+  useLookupPgImpsSenderMutation,
+  useLookupPgImpsPincodeMutation,
+  useRegisterPgImpsSenderMutation,
+  useSendPgImpsOtpMutation,
+  useVerifyPgImpsOtpMutation,
+  useListPgImpsBanksQuery,
+  useQuotePgImpsPennyDropMutation,
+  useVerifyPgImpsBeneficiaryMutation,
+  useConfirmPgImpsBeneficiaryMutation,
+  useDeactivatePgImpsBeneficiaryMutation,
+  useQuotePgImpsTransferMutation,
+  useCreatePgImpsTransferMutation,
+  useListPgImpsTransfersQuery,
+  useGetPgImpsTransferQuery,
+  useLookupPgIntraRecipientMutation,
+  useQuotePgIntraTransferMutation,
+  useCreatePgIntraTransferMutation,
+  useListPgInterAgentsQuery,
+  useSearchPgInterAgentMutation,
+  useCreatePgInterTransferMutation,
+  useCreatePgTopUpMutation,
+  useGetPgTopUpQuery,
+  useListPgCreditAccountsQuery,
+  useUploadPgCreditSlipMutation,
+  useCreatePgCreditRequestMutation,
+  useGetPgCreditRequestQuery,
   useListCmsBillersQuery,
   useFetchCmsReferenceMutation,
   useQuoteCmsPaymentMutation,
@@ -13040,16 +20448,22 @@ export const {
   useGetNetworkConsentQuery,
   useSetNetworkConsentMutation,
   useListInsuranceRenewalsQuery,
+  useListInsurancePartnersQuery,
+  useGetInsuranceRenewalRedirectMutation,
   useFetchLicPolicyMutation,
   useQuoteLicPremiumMutation,
   useListLicPaymentsQuery,
   usePayLicPremiumMutation,
   useGetLicPaymentQuery,
+  useGetOnboardingConfigQuery,
   useStartOnboardingSessionMutation,
   useStartRekycSessionMutation,
+  useStartResumeSessionMutation,
   useResendOnboardingOtpMutation,
+  useGetOnboardingOtpDeliveryQuery,
   useVerifyOnboardingOtpMutation,
   useLogoutOnboardingApplicantMutation,
+  useCreateOnboardingApplicationMutation,
   useGetOnboardingApplicationQuery,
   useGetOnboardingStatusQuery,
   useSaveOnboardingSectionMutation,
@@ -13084,6 +20498,7 @@ export const {
   useCreateCreditRequestMutation,
   useListCreditRequestsQuery,
   useGetCreditRequestQuery,
+  useEditCreditRequestMutation,
   useCancelCreditRequestMutation,
   useGetHomeQuery,
   useGetDashboardSummaryQuery,

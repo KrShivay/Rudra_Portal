@@ -61,6 +61,15 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
     params: { accountNumber: "1234567890", division: "DIV123" },
   };
   const quickPay = { billerId: "spruce-fibre", params: { accountNumber: "1234567890" } };
+  const payer = {
+    name: "Asha Rao",
+    mobile: "9876543210",
+    gender: "female",
+    dob: "1990-01-01",
+    address: { line1: "3 Park Road", pinCode: "110001", postOffice: "New Delhi GPO" },
+    documentType: "pan",
+    documentNumber: "AAAAA1234A",
+  };
   const any = { billerId: "ridge-broadband", params: { accountNumber: "1234567890" } };
 
   beforeAll(async () => {
@@ -191,6 +200,41 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
     });
   }
 
+  function quote(details: object, billAmount: number, session = cookie) {
+    return app.inject({
+      method: "POST",
+      url: "/v1/bbps/payments/quote",
+      headers: { cookie: session, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      payload: { ...details, billAmount },
+    });
+  }
+
+  async function pay(details: object, billAmount: number, extra?: object) {
+    const quoted = await quote(details, billAmount);
+    expect(quoted.statusCode).toBe(200);
+    const { quoteRef, total } = quoted.json();
+    return post({ ...details, quoteRef, ...extra }, total);
+  }
+
+  it("blocks bill fetch, quote and payment until BBPS consent is accepted", async () => {
+    const statusBefore = await get("/bbps/consent");
+    expect(statusBefore.statusCode).toBe(200);
+    expect(statusBefore.json()).toMatchObject({ status: "pending", acceptedAt: null });
+    expect((await fetchBill(exact)).json().code).toBe("BBPS_CONSENT_REQUIRED");
+    expect((await quote(quickPay, 15_000)).json().code).toBe("BBPS_CONSENT_REQUIRED");
+    expect((await post(quickPay, 15_000)).json().code).toBe("BBPS_CONSENT_REQUIRED");
+
+    const accepted = await app.inject({
+      method: "POST",
+      url: "/v1/bbps/consent",
+      headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      payload: { accepted: true },
+    });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json()).toMatchObject({ status: "accepted", acceptedAt: expect.any(String) });
+    expect((await get("/bbps/consent")).json().status).toBe("accepted");
+  });
+
   it("guards the catalogue and fetch and keeps bill quotes private", async () => {
     expect((await get("/bbps/categories", "")).statusCode).toBe(401);
     expect((await get("/bbps/categories", otherCookie)).json().code).toBe("SERVICE_NOT_ENABLED");
@@ -251,32 +295,40 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
     await owner.db
       .insert(entitlements)
       .values({ agentId: otherId, serviceCode: "bbps", enabled: true });
+    await app.inject({
+      method: "POST",
+      url: "/v1/bbps/consent",
+      headers: { cookie: otherCookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      payload: { accepted: true },
+    });
     const { fetchRef } = (await fetchBill(exact)).json();
-    const details = { ...exact, fetchRef };
-    expect((await post(details, 48_600, { tpin: null })).json().code).toBe("TPIN_REQUIRED");
+    const fetched = { ...exact, fetchRef };
+    const { quoteRef, total } = (await quote(fetched, 48_600)).json();
+    const details = { ...fetched, quoteRef };
+    expect((await post(details, total, { tpin: null })).json().code).toBe("TPIN_REQUIRED");
     expect(
-      (await post({ ...quickPay, params: { ...quickPay.params, undeclared: "x" } }, 15_000)).json()
+      (await quote({ ...quickPay, params: { ...quickPay.params, undeclared: "x" } }, 15_000)).json()
         .code,
     ).toBe("VALIDATION_ERROR");
     expect((await post(exact, 48_600)).json().code).toBe("VALIDATION_ERROR");
     expect((await post(details, 48_500)).json().code).toBe("AMOUNT_NOT_ALLOWED");
     expect(
-      (await post(details, 48_600, { session: otherCookie })).json().fieldErrors,
-    ).toHaveProperty(["details.fetchRef"]);
+      (await post(details, total, { session: otherCookie })).json().fieldErrors,
+    ).toHaveProperty(["details.quoteRef"]);
     expect(
-      (await post({ ...details, params: { accountNumber: "1234567891" } }, 48_600)).json().code,
+      (await post({ ...details, params: { accountNumber: "1234567891" } }, total)).json().code,
     ).toBe("VALIDATION_ERROR");
     const expired = { ...exact, params: { accountNumber: "1234569999" } };
     const expiredBill = (await fetchBill(expired)).json();
-    expect((await post({ ...expired, fetchRef: expiredBill.fetchRef }, 48_600)).json().code).toBe(
+    expect((await quote({ ...expired, fetchRef: expiredBill.fetchRef }, 48_600)).json().code).toBe(
       "VALIDATION_ERROR",
     );
     const partialBill = (await fetchBill(partial)).json();
-    expect((await post({ ...partial, fetchRef: partialBill.fetchRef }, 48_601)).json().code).toBe(
+    expect((await quote({ ...partial, fetchRef: partialBill.fetchRef }, 48_601)).json().code).toBe(
       "AMOUNT_NOT_ALLOWED",
     );
     const anyBill = (await fetchBill(any)).json();
-    expect((await post({ ...any, fetchRef: anyBill.fetchRef }, 100_001)).json().code).toBe(
+    expect((await quote({ ...any, fetchRef: anyBill.fetchRef }, 100_001)).json().code).toBe(
       "AMOUNT_NOT_ALLOWED",
     );
     expect(coreCreate).not.toHaveBeenCalled();
@@ -285,16 +337,39 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
   it("creates an exact payment and replays it after quote expiry, projecting a receipt with the full account", async () => {
     const { fetchRef } = (await fetchBill(exact)).json();
     const key = randomUUID();
-    const details = { ...exact, fetchRef };
-    const paid = await post(details, 48_600, { key });
+    const fetched = { ...exact, fetchRef };
+    const quoted = (await quote(fetched, 48_600)).json();
+    expect(quoted).toMatchObject({
+      billAmount: 48_600,
+      fee: 500,
+      total: 49_100,
+      payerRequired: false,
+    });
+    const { quoteRef, total } = quoted;
+    const details = { ...fetched, quoteRef };
+    const ctx = { requestId: "bbps-fee-test" };
+    const before = await core.getWallet(agentId, ctx);
+    const paid = await post(details, total, { key });
     expect(paid.statusCode).toBe(201);
     expect(paid.json().state).toBe("success");
     const { id, partnerRef } = paid.json();
     await redis.del(`bbps:fetch:${agentId}:${fetchRef}`);
-    const replay = await post(details, 48_600, { key });
+    await redis.del(`bbps:quote:${agentId}:${quoteRef}`);
+    const replay = await post(details, total, { key });
     expect(replay.statusCode).toBe(200);
     expect(replay.json().id).toBe(id);
-    expect((await post(details, 48_601, { key })).json().code).toBe("IDEMPOTENCY_CONFLICT");
+    expect((await post(details, total + 1, { key })).json().code).toBe("IDEMPOTENCY_CONFLICT");
+    expect((await core.getWallet(agentId, ctx)).balance).toBe(before.balance - total);
+    const today = istDay(new Date());
+    const report = await get(`/reports?service=bbps&from=${today}&to=${today}&sort=amount`);
+    expect(report.json().items).toContainEqual(
+      expect.objectContaining({
+        id,
+        amount: 48_600,
+        fee: 500,
+        total,
+      }),
+    );
     const view = await get(`/transactions/${id}`);
     expect(view.json().bbpsReceipt).toEqual({
       billerName: "Cedar Power",
@@ -302,7 +377,9 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
       params: { accountNumber: exact.params.accountNumber },
       customerName: "Asha Rao",
       billNumber: "BILL-7890",
-      amount: 48_600,
+      amount: total,
+      billAmount: 48_600,
+      fee: 500,
       bbpsRef: partnerRef,
       approvalRef: expect.stringMatching(/^APP-/),
       completedAt: expect.any(String),
@@ -327,13 +404,17 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
       [any, 60_000],
     ] as const) {
       const { fetchRef } = (await fetchBill(details)).json();
-      const response = await post({ ...details, fetchRef }, amount);
+      const response = await pay(
+        { ...details, fetchRef },
+        amount,
+        amount >= 50_000 ? { payer } : undefined,
+      );
       expect(response.statusCode).toBe(201);
       expect(response.json().state).toBe("success");
     }
-    const success = await post(quickPay, 15_000);
+    const success = await pay(quickPay, 15_000);
     expect(success.json().state).toBe("success");
-    const pending = await post(quickPay, 15_012);
+    const pending = await pay(quickPay, 15_012);
     expect(pending.statusCode).toBe(201);
     expect(pending.json().state).toBe("pending");
     await simulatorStore.resolveDue(new Date(Date.now() + 4000));
@@ -346,8 +427,69 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
     expect((await get(`/transactions/${id}`)).json().bbpsReceipt).toBeUndefined();
     expect(changed).toHaveBeenCalledWith(agentId, expect.objectContaining({ id, state: "failed" }));
     const today = istDay(new Date());
-    const history = await get(`/transactions?service=bbps&state=failed&from=${today}&to=${today}`);
-    expect(history.json().items).toContainEqual(expect.objectContaining({ id }));
+    const history = await get(`/transactions?service=bbps&from=${today}&to=${today}`);
+    expect(history.json().items).not.toContainEqual(expect.objectContaining({ id }));
+  });
+
+  it("requires valid payer details before Core and stores only a masked document on the receipt", async () => {
+    coreCreate.mockClear();
+    const quoted = (await quote(quickPay, 50_000)).json();
+    expect(quoted).toMatchObject({ payerRequired: true, fee: 0, total: 50_000 });
+    const details = { ...quickPay, quoteRef: quoted.quoteRef };
+    expect((await post(details, quoted.total)).json().fieldErrors).toHaveProperty([
+      "details.payer",
+    ]);
+    expect(
+      (await post({ ...details, payer: { ...payer, documentNumber: "BAD" } }, quoted.total))
+        .statusCode,
+    ).toBe(422);
+    expect(coreCreate).not.toHaveBeenCalled();
+    const response = await post({ ...details, payer }, quoted.total);
+    expect(response.statusCode).toBe(201);
+    const receipt = (await get(`/transactions/${response.json().id}`)).json().bbpsReceipt;
+    expect(receipt.payerDocumentMasked).toBe("••••234A");
+    expect(JSON.stringify(receipt)).not.toContain(payer.documentNumber);
+    expect(JSON.stringify(await owner.db.select().from(bbpsReceipts))).not.toContain(
+      payer.documentNumber,
+    );
+  });
+
+  it("raises and tracks BBPS complaints for successful transactions", async () => {
+    const reasons = await get("/bbps/complaints/reasons");
+    expect(reasons.statusCode).toBe(200);
+    expect(reasons.json().items.length).toBeGreaterThan(0);
+    const paid = await pay(quickPay, 15_000);
+    expect(paid.statusCode).toBe(201);
+    const txnId = paid.json().id;
+    const disposition = reasons.json().items[0].code;
+
+    const raised = await app.inject({
+      method: "POST",
+      url: "/v1/bbps/complaints",
+      headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      payload: { transactionId: txnId, disposition, description: "Bill not updated by biller" },
+    });
+    expect(raised.statusCode).toBe(201);
+    expect(raised.json()).toMatchObject({
+      transactionId: txnId,
+      disposition,
+      status: "open",
+      complaintRef: expect.stringMatching(/^CMP-/),
+    });
+
+    const dup = await app.inject({
+      method: "POST",
+      url: "/v1/bbps/complaints",
+      headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      payload: { transactionId: txnId, disposition, description: "Duplicate complaint" },
+    });
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json().code).toBe("COMPLAINT_ALREADY_EXISTS");
+
+    const list = await get(`/bbps/complaints?status=open&search=${raised.json().complaintRef}`);
+    expect(list.statusCode).toBe(200);
+    expect(list.json().items).toHaveLength(1);
+    expect(list.json().items[0].id).toBe(raised.json().id);
   });
 
   it("rate-limits bill fetches independently for each agent", async () => {

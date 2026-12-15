@@ -27,10 +27,12 @@ async function start() {
       !(process.env.NODE_ENV === "development" && url.protocol === "http:"))
   )
     throw new Error(m.configError);
+  const releaseId =
+    "releaseId" in config && typeof config.releaseId === "string" ? config.releaseId : undefined;
   root.render(
     <Provider store={createAdminStore(url.origin)}>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <App adminApiUrl={url.origin} />
+        <App adminApiUrl={url.origin} releaseId={releaseId} />
       </BrowserRouter>
     </Provider>,
   );

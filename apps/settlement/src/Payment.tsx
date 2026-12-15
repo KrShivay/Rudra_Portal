@@ -8,7 +8,7 @@ import {
   type TransactionView,
   type createApiStore,
 } from "@rd/api-client";
-import { useMoneyForm } from "@rd/platform";
+import { useMoneyForm, useOutcomeSupport } from "@rd/platform";
 import {
   Button,
   ServicePaymentReceipt,
@@ -143,6 +143,7 @@ export function PaymentResult({
   onClose: () => void;
   children?: ReactNode;
 }) {
+  const support = useOutcomeSupport();
   const receipt = result.settlementReceipt;
   const reference = receipt?.utr ?? receipt?.bankRef ?? result.partnerRef;
   const state = result.state === "success" && !receipt ? "pending" : result.state;
@@ -166,13 +167,15 @@ export function PaymentResult({
         reference ? { label: receipt?.utr ? "UTR" : "Bank reference", value: reference } : undefined
       }
       message={
-        state === "pending"
+        result.message ??
+        (state === "pending"
           ? "We’ll update this result when bank details are available."
           : state === "failed" || state === "reversed"
             ? (result.reason && reasons[result.reason.code]) ||
               "The transaction could not be completed."
-            : undefined
+            : undefined)
       }
+      support={state !== "success" ? support(result.completedAt ?? result.createdAt) : undefined}
       actions={actions?.map(({ label, onClick, variant }, index) => (
         <Button
           key={label}

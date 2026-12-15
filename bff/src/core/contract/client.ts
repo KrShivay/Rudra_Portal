@@ -1,3 +1,5 @@
+import type { moneyParityOperations } from "./money-parity-operations.js";
+import type { PgTransferOperation, PgTransferResponse } from "./pg-transfers.js";
 import type * as onboarding from "./onboarding.js";
 import type { OnboardingApplication } from "./onboarding.js";
 import type {
@@ -26,7 +28,9 @@ import type {
   cmsHistorySchema,
 } from "./cms.js";
 import type {
+  insurancePartnersSchema,
   insuranceRenewalQuerySchema,
+  insuranceRenewalRedirectSchema,
   insuranceRenewalsSchema,
   licFetchRequestSchema,
   licPolicySchema,
@@ -51,6 +55,31 @@ import type {
   pgAccountsSchema,
   pgAddAccountSchema,
   pgAccountSchema,
+  pgBankVerificationSchema,
+  pgCreateSettlementSchema,
+  pgCustomerLookupSchema,
+  pgCustomerSchema,
+  pgIfscRequestSchema,
+  pgIfscSchemaResponse,
+  pgKycSessionSchema,
+  pgKycStartSchema,
+  pgOtpChallengeSchema,
+  pgOtpResultSchema,
+  pgOtpSendSchema,
+  pgOtpVerifySchema,
+  pgPennyDropSchema,
+  pgProfileSchema,
+  pgReportCatalogueSchema,
+  pgReportDataSchema,
+  pgReportExportQuerySchema,
+  pgReportExportSchema,
+  pgReportQuerySchema,
+  pgSettlementQuoteSchema,
+  pgSettlementRequestSchema,
+  pgSettlementSchema,
+  pgStatsQuerySchema,
+  pgStatsSchema,
+  pgWalletSchema,
   pgVerifyAccountSchema,
   pgAccountStatusSchema,
 } from "./pg.js";
@@ -64,6 +93,8 @@ import type {
 import type {
   AgentKyc,
   AgentKycRecord,
+  AgentLookup,
+  AgentLookupRequest,
   KycBiometric,
   KycDocumentFile,
   ClassifyKycReviewDocument,
@@ -111,7 +142,16 @@ import type {
   BbpsFetch,
   BbpsFetchRequest,
   bbpsBillersSchema,
+  BbpsCoreQuoteRequest,
+  BbpsQuote,
   bbpsCategoriesSchema,
+  bbpsComplaintReasonsSchema,
+  bbpsComplaintsQuerySchema,
+  bbpsComplaintsSchema,
+  bbpsComplaintSchema,
+  bbpsConsentStatusSchema,
+  bbpsConsentSubmitSchema,
+  bbpsRaiseComplaintRequestSchema,
   ChangesPage,
   ChangesQuery,
   CommissionEarnings,
@@ -145,9 +185,18 @@ import type {
   SettlementQuote,
   SettlementQuoteRequest,
   settlementAccountsSchema,
+  settlementAccountCheckSchema,
+  settlementBranchesSchema,
+  settlementCheckAccountSchema,
+  settlementDirectorySchema,
+  settlementManualAccountSchema,
+  updateCreditRequestSchema,
   StatementQuery,
   Transaction,
   TransactionListPage,
+  dthCustomerInfoRequestSchema,
+  dthCustomerInfoSchema,
+  ottPlansQuerySchema,
   rechargeOperatorsQuerySchema,
   rechargeOperatorsSchema,
   rechargeCirclesSchema,
@@ -172,7 +221,62 @@ type CreateCoreInput =
       details: Record<string, unknown>;
     });
 
+type MoneyResponse<K extends keyof typeof moneyParityOperations> = z.infer<
+  (typeof moneyParityOperations)[K]["responses"][200]
+>;
+type MoneyBody<K extends "startAepsIntent" | "proveAepsIntent" | "createDynamicQr"> = z.infer<
+  (typeof moneyParityOperations)[K]["body"]
+>;
+
 export interface CoreClient {
+  getDmtConfig(context: CoreCallContext): Promise<MoneyResponse<"getDmtConfig">>;
+  listDmtBanks(context: CoreCallContext): Promise<MoneyResponse<"listDmtBanks">>;
+  getDmtChunk(
+    agentId: string,
+    clientRef: string,
+    chunkId: string,
+    context: CoreCallContext,
+  ): Promise<MoneyResponse<"getDmtChunk">>;
+  getAepsLimits(context: CoreCallContext): Promise<MoneyResponse<"getAepsLimits">>;
+  startAepsIntent(
+    agentId: string,
+    body: MoneyBody<"startAepsIntent">,
+    context: CoreCallContext,
+  ): Promise<MoneyResponse<"startAepsIntent">>;
+  proveAepsIntent(
+    agentId: string,
+    intentId: string,
+    body: MoneyBody<"proveAepsIntent">,
+    context: CoreCallContext,
+  ): Promise<MoneyResponse<"proveAepsIntent">>;
+  getDynamicQrLimits(
+    agentId: string,
+    context: CoreCallContext,
+  ): Promise<MoneyResponse<"getDynamicQrLimits">>;
+  createDynamicQr(
+    agentId: string,
+    body: MoneyBody<"createDynamicQr">,
+    context: CoreCallContext,
+  ): Promise<{ collection: MoneyResponse<"createDynamicQr">; replayed: boolean }>;
+  getDynamicQr(
+    agentId: string,
+    id: string,
+    context: CoreCallContext,
+  ): Promise<MoneyResponse<"getDynamicQr">>;
+  listDynamicQr(
+    agentId: string,
+    query: UpiCollectionQuery,
+    context: CoreCallContext,
+  ): Promise<MoneyResponse<"listDynamicQr">>;
+
+  pgTransfer<K extends PgTransferOperation>(
+    operation: K,
+    context: CoreCallContext,
+    params: Record<string, string>,
+    query?: object,
+    body?: object,
+  ): Promise<{ value: PgTransferResponse<K>; replayed: boolean }>;
+
   createOnboardingApplication(
     body: z.infer<typeof onboarding.onboardingCreateSchema>,
     context: CoreCallContext,
@@ -277,7 +381,7 @@ export interface CoreClient {
   ): Promise<z.infer<typeof onboarding.onboardingAgreementFileSchema>>;
   startOnboardingEsign(
     applicationId: string,
-    body: z.infer<typeof onboarding.onboardingWriteSchema>,
+    body: z.infer<typeof onboarding.onboardingEsignStartSchema>,
     context: CoreCallContext,
   ): Promise<OnboardingApplication>;
   getOnboardingEsign(
@@ -287,7 +391,7 @@ export interface CoreClient {
   ): Promise<z.infer<typeof onboarding.onboardingEsignSchema>>;
   submitOnboardingApplication(
     applicationId: string,
-    body: z.infer<typeof onboarding.onboardingWriteSchema>,
+    body: z.infer<typeof onboarding.onboardingSubmitSchema>,
     context: CoreCallContext,
   ): Promise<OnboardingApplication>;
   listKycReviewChanges(
@@ -323,6 +427,7 @@ export interface CoreClient {
   listKycReviewReasons(context: CoreCallContext): Promise<z.infer<typeof kycReviewReasonsSchema>>;
 
   getAgentKyc(agentId: string, context: CoreCallContext): Promise<AgentKyc>;
+  lookupAgent(body: AgentLookupRequest, context: CoreCallContext): Promise<AgentLookup>;
   startAgentKycOtp(
     agentId: string,
     body: { aadhaar: string; consent: true },
@@ -395,6 +500,11 @@ export interface CoreClient {
     id: string,
     context: CoreCallContext,
   ): Promise<z.infer<typeof networkTransferSchema>>;
+  findNetworkTransfer(
+    agentId: string,
+    clientRef: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof networkTransferSchema> | null>;
   getNetworkConsent(
     agentId: string,
     context: CoreCallContext,
@@ -433,11 +543,22 @@ export interface CoreClient {
     id: string,
     context: CoreCallContext,
   ): Promise<z.infer<typeof cmsPaymentSchema>>;
+  findCmsPayment(
+    agentId: string,
+    clientRef: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof cmsPaymentSchema> | null>;
   listInsuranceRenewals(
     agentId: string,
     query: z.input<typeof insuranceRenewalQuerySchema>,
     context: CoreCallContext,
   ): Promise<z.infer<typeof insuranceRenewalsSchema>>;
+  listInsurancePartners(context: CoreCallContext): Promise<z.infer<typeof insurancePartnersSchema>>;
+  getInsuranceRenewalRedirect(
+    agentId: string,
+    id: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof insuranceRenewalRedirectSchema>>;
   fetchLicPolicy(
     agentId: string,
     body: z.infer<typeof licFetchRequestSchema>,
@@ -463,6 +584,11 @@ export interface CoreClient {
     id: string,
     context: CoreCallContext,
   ): Promise<z.infer<typeof licPaymentSchema>>;
+  findLicPayment(
+    agentId: string,
+    clientRef: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof licPaymentSchema> | null>;
   getPgConfig(agentId: string, context: CoreCallContext): Promise<z.infer<typeof pgConfigSchema>>;
   lookupPgBin(
     agentId: string,
@@ -489,6 +615,11 @@ export interface CoreClient {
     id: string,
     context: CoreCallContext,
   ): Promise<z.infer<typeof pgPaymentSchema>>;
+  findPgPayment(
+    agentId: string,
+    clientRef: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgPaymentSchema> | null>;
   listPgAccounts(
     agentId: string,
     context: CoreCallContext,
@@ -510,6 +641,99 @@ export interface CoreClient {
     body: z.infer<typeof pgAccountStatusSchema>,
     context: CoreCallContext,
   ): Promise<z.infer<typeof pgAccountSchema>>;
+  lookupPgIfsc(
+    agentId: string,
+    body: z.infer<typeof pgIfscRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgIfscSchemaResponse>>;
+  verifyPgBankAccount(
+    agentId: string,
+    body: z.infer<typeof pgPennyDropSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgBankVerificationSchema>>;
+  lookupPgCustomer(
+    agentId: string,
+    body: z.infer<typeof pgCustomerLookupSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgCustomerSchema>>;
+  sendPgCustomerOtp(
+    agentId: string,
+    customerId: string,
+    body: z.infer<typeof pgOtpSendSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgOtpChallengeSchema>>;
+  verifyPgCustomerOtp(
+    agentId: string,
+    customerId: string,
+    body: z.infer<typeof pgOtpVerifySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgOtpResultSchema>>;
+  startPgCustomerKyc(
+    agentId: string,
+    customerId: string,
+    body: z.infer<typeof pgKycStartSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgKycSessionSchema>>;
+  getPgCustomerKyc(
+    agentId: string,
+    customerId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgCustomerSchema>>;
+  updatePgCustomerProfile(
+    agentId: string,
+    customerId: string,
+    body: z.infer<typeof pgProfileSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgCustomerSchema>>;
+  listPgCustomerAccounts(
+    agentId: string,
+    customerId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgAccountsSchema>>;
+  verifyPgCustomerBankAccount(
+    agentId: string,
+    customerId: string,
+    body: z.infer<typeof pgPennyDropSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgBankVerificationSchema>>;
+  addPgCustomerAccount(
+    agentId: string,
+    customerId: string,
+    body: z.infer<typeof pgAddAccountSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgAccountSchema>>;
+  getPgWallet(agentId: string, context: CoreCallContext): Promise<z.infer<typeof pgWalletSchema>>;
+  quotePgSettlement(
+    agentId: string,
+    body: z.infer<typeof pgSettlementRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgSettlementQuoteSchema>>;
+  createPgSettlement(
+    agentId: string,
+    body: z.infer<typeof pgCreateSettlementSchema>,
+    context: CoreCallContext,
+  ): Promise<{ settlement: z.infer<typeof pgSettlementSchema>; replayed: boolean }>;
+  getPgStats(
+    agentId: string,
+    query: z.output<typeof pgStatsQuerySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgStatsSchema>>;
+  listPgReports(
+    agentId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgReportCatalogueSchema>>;
+  getPgReport(
+    agentId: string,
+    reportId: string,
+    query: z.output<typeof pgReportQuerySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgReportDataSchema>>;
+  exportPgReport(
+    agentId: string,
+    reportId: string,
+    query: z.output<typeof pgReportExportQuerySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgReportExportSchema>>;
   getUpiLimits(agentId: string, context: CoreCallContext): Promise<UpiLimits>;
   quoteUpi(agentId: string, body: UpiQuoteRequest, context: CoreCallContext): Promise<UpiQuote>;
   createUpiCollection(
@@ -588,6 +812,14 @@ export interface CoreClient {
     query: z.infer<typeof rechargePlansQuerySchema>,
     context: CoreCallContext,
   ): Promise<z.infer<typeof rechargePlansSchema>>;
+  listOttPlans(
+    query: z.infer<typeof ottPlansQuerySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof rechargePlansSchema>>;
+  getDthCustomerInfo(
+    body: z.infer<typeof dthCustomerInfoRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof dthCustomerInfoSchema>>;
 
   listBbpsCategories(context: CoreCallContext): Promise<z.infer<typeof bbpsCategoriesSchema>>;
   listBbpsBillers(
@@ -595,6 +827,29 @@ export interface CoreClient {
     context: CoreCallContext,
   ): Promise<z.infer<typeof bbpsBillersSchema>>;
   fetchBbpsBill(body: BbpsFetchRequest, context: CoreCallContext): Promise<BbpsFetch>;
+  quoteBbpsPayment(body: BbpsCoreQuoteRequest, context: CoreCallContext): Promise<BbpsQuote>;
+  getBbpsConsent(
+    agentId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof bbpsConsentStatusSchema>>;
+  submitBbpsConsent(
+    agentId: string,
+    body: z.infer<typeof bbpsConsentSubmitSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof bbpsConsentStatusSchema>>;
+  listBbpsComplaintReasons(
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof bbpsComplaintReasonsSchema>>;
+  raiseBbpsComplaint(
+    agentId: string,
+    body: z.infer<typeof bbpsRaiseComplaintRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof bbpsComplaintSchema>>;
+  listBbpsComplaints(
+    agentId: string,
+    query: z.input<typeof bbpsComplaintsQuerySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof bbpsComplaintsSchema>>;
 
   // BC (money transfer). Aadhaar numbers and PID data pass through: never log them.
   getDmtSender(mobile: string, context: CoreCallContext): Promise<DmtSender>;
@@ -646,6 +901,30 @@ export interface CoreClient {
     body: SettlementAddAccount,
     context: CoreCallContext,
   ): Promise<SettlementAccount>;
+  checkSettlementAccount(
+    body: z.infer<typeof settlementCheckAccountSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof settlementAccountCheckSchema>>;
+  addManualSettlementAccount(
+    body: z.infer<typeof settlementManualAccountSchema>,
+    context: CoreCallContext,
+  ): Promise<SettlementAccount>;
+  listSettlementBanks(context: CoreCallContext): Promise<z.infer<typeof settlementDirectorySchema>>;
+  listSettlementBankStates(
+    bankId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof settlementDirectorySchema>>;
+  listSettlementBankDistricts(
+    bankId: string,
+    stateId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof settlementDirectorySchema>>;
+  listSettlementBankBranches(
+    bankId: string,
+    stateId: string,
+    districtId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof settlementBranchesSchema>>;
   deleteSettlementAccount(id: string, agentId: string, context: CoreCallContext): Promise<void>;
   quoteSettlement(body: SettlementQuoteRequest, context: CoreCallContext): Promise<SettlementQuote>;
 
@@ -679,6 +958,11 @@ export interface CoreClient {
     input: CreateCoreInput,
     context: CoreCallContext,
   ): Promise<{ transaction: Transaction; replayed: boolean }>;
+  updateCreditRequest(
+    id: string,
+    body: z.infer<typeof updateCreditRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<void>;
   decideTransaction(
     id: string,
     body: DecideTransaction,
@@ -701,6 +985,7 @@ export class CoreProblemError extends Error {
     public readonly status: number,
     public readonly code: CoreErrorCode,
     public readonly retryAfterSeconds?: number,
+    public readonly availableAt?: string,
   ) {
     super(`Core returned ${status} ${code}`);
     this.name = "CoreProblemError";

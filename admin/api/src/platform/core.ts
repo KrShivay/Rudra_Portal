@@ -8,7 +8,9 @@ export type CoreConfig = Pick<
   Config,
   "CORE_BASE_URL" | "CORE_TLS_CA_FILE" | "CORE_TLS_CERT_FILE" | "CORE_TLS_KEY_FILE"
 >;
-type CoreWrite = { method: "PUT" | "POST"; body: { clientRef: string; actorRef: string } };
+type CoreWrite =
+  | { method: "PUT" | "POST"; body: { clientRef: string; actorRef: string }; readOnly?: false }
+  | { method: "POST"; body: Record<string, unknown>; readOnly: true };
 export const coreUnavailable = () =>
   new ApplicationError(503, "SERVICE_UNAVAILABLE", "Core is unavailable");
 
@@ -50,7 +52,7 @@ export function createCoreTransport(config: CoreConfig, fetcher: typeof fetch = 
           "x-request-id": requestId,
           ...(write && {
             "content-type": "application/json",
-            "idempotency-key": write.body.clientRef,
+            ...(!write.readOnly && { "idempotency-key": write.body.clientRef }),
           }),
         },
         ...(write && { body: JSON.stringify(write.body) }),
@@ -67,9 +69,17 @@ export function createCoreTransport(config: CoreConfig, fetcher: typeof fetch = 
       if (response.status === 404) {
         const missing =
           code === "KYC_REVIEW_NOT_FOUND" || code === "KYC_DOCUMENT_NOT_FOUND" ? code : "NOT_FOUND";
-        throw new ApplicationError(404, missing, "Not Found");
+        throw new ApplicationError(
+          404,
+          missing,
+          missing === "KYC_DOCUMENT_NOT_FOUND"
+            ? "This document could not be found."
+            : missing === "KYC_REVIEW_NOT_FOUND"
+              ? "This review could not be found."
+              : "This record could not be found.",
+        );
       }
-      if (write && response.status === 409) {
+      if (write && !write.readOnly && response.status === 409) {
         const conflict =
           code === "KYC_REVIEW_OPEN" ||
           code === "KYC_REVIEW_CLOSED" ||
@@ -86,7 +96,11 @@ export function createCoreTransport(config: CoreConfig, fetcher: typeof fetch = 
         );
       }
       if (write && response.status === 422)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Core rejected the review change");
+        throw new ApplicationError(
+          422,
+          "VALIDATION_ERROR",
+          write.readOnly ? "Core rejected the lookup request" : "Core rejected the review change",
+        );
       throw coreUnavailable();
     }
     const parsed = schema.safeParse(await response.json().catch(() => undefined));

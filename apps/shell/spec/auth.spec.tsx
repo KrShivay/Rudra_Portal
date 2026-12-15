@@ -70,8 +70,8 @@ function start(scenario?: AuthMockScenario, path: string | null = "/") {
       >
         <ApiStoreProvider>
           <ToastProvider>
-            <ApiErrorToasts />
             <SessionProvider>
+              <ApiErrorToasts />
               <Shell runtime={runtime} initialEntries={path === null ? undefined : [path]} />
             </SessionProvider>
           </ToastProvider>
@@ -106,20 +106,24 @@ it("opens sign-in with empty, immediately editable fields", async () => {
   }
 });
 
-const toast = { selector: ".MuiSnackbar-root .MuiAlert-message" };
+const outcomeMessage = { selector: '[role="alertdialog"] .MuiDialogContent-root p' };
 
-async function expectSingleToast(message: string | RegExp) {
-  expect(await screen.findByText(message, toast)).toBeVisible();
-  expect(screen.getAllByText(message, toast)).toHaveLength(1);
-  expect(within(screen.getByRole("main")).queryByText(message)).not.toBeInTheDocument();
-  expect(within(screen.getByRole("main")).queryByRole("alert")).not.toBeInTheDocument();
+async function expectSingleOutcome(message: string | RegExp) {
+  expect(await screen.findByText(message, outcomeMessage)).toBeVisible();
+  expect(screen.getAllByText(message, outcomeMessage)).toHaveLength(1);
+  expect(
+    within(screen.getByRole("main", { hidden: true })).queryByText(message),
+  ).not.toBeInTheDocument();
+  expect(
+    within(screen.getByRole("main", { hidden: true })).queryByRole("alert"),
+  ).not.toBeInTheDocument();
 }
 
 it("signs in, renders the dashboard and logs out", async () => {
   start();
   await login();
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Account menu for Fictional Agent" }));
+  fireEvent.click(screen.getByRole("button", { name: /Account menu for Fictional Agent/ }));
   expect(screen.getByText("Fictional Agent")).toBeVisible();
   fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
   expect(await screen.findByText("You have signed out.")).toBeVisible();
@@ -138,21 +142,21 @@ it("shows wrong credentials and attempts inline once", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Invalid credentials 2 attempts left.",
   );
-  expect(screen.queryByText(/Invalid credentials/, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Invalid credentials/, outcomeMessage)).not.toBeInTheDocument();
 });
 it("shows an expired temporary password on the password field", async () => {
   start();
+  const message = "Ask support to issue a new temporary password.";
   server.use(
     http.post(`${url}/v1/login`, () =>
-      HttpResponse.json({ code: "TEMPORARY_PASSWORD_EXPIRED" }, { status: 401 }),
+      HttpResponse.json({ code: "TEMPORARY_PASSWORD_EXPIRED", detail: message }, { status: 401 }),
     ),
   );
   await login();
-  const message = "Temporary password expired. Ask support to reissue it.";
   await waitFor(() =>
     expect(screen.getByLabelText(/^Password\b/)).toHaveAccessibleDescription(message),
   );
-  expect(screen.queryByText(message, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(message, outcomeMessage)).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Grievance officer" })).toHaveAttribute(
     "href",
     "/legal/grievance",
@@ -166,7 +170,7 @@ it("shows an invalid captcha on the answer field", async () => {
   await waitFor(() =>
     expect(screen.getByLabelText(/Captcha answer/)).toHaveAccessibleDescription(message),
   );
-  expect(screen.queryByText(message, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(message, outcomeMessage)).not.toBeInTheDocument();
 });
 it.each([
   [
@@ -178,12 +182,12 @@ it.each([
       ),
     "Sign-in is unavailable",
   ],
-  ["network", () => HttpResponse.error(), /failed to fetch/i],
-] as const)("toasts a %s sign-in error once", async (_kind, response, message) => {
+  ["network", () => HttpResponse.error(), /can.t reach the server/i],
+] as const)("shows a dialog for a %s sign-in error once", async (_kind, response, message) => {
   start();
   server.use(http.post(`${url}/v1/login`, response));
   await login();
-  await expectSingleToast(message);
+  await expectSingleOutcome(message);
   expect(screen.getByLabelText(/Mobile number/)).not.toHaveAccessibleDescription();
 });
 it("blocks sign-in after a failed captcha refresh until a new question loads", async () => {
@@ -197,8 +201,9 @@ it("blocks sign-in after a failed captcha refresh until a new question loads", a
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "Refresh captcha" }));
+  await expectSingleOutcome("Could not load captcha");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   const reload = await screen.findByRole("button", { name: "Reload question" });
-  await expectSingleToast("Could not load captcha");
   expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
   expect(screen.queryByText("Captcha challenge: 1 + 2")).not.toBeInTheDocument();
   fireEvent.click(reload);
@@ -217,7 +222,9 @@ it("shows Retry-After on a limited login", async () => {
     ),
   );
   await login();
-  await expectSingleToast("Please wait Try again in 37 s");
+  await expectSingleOutcome("Please wait");
+  expect(within(screen.getByRole("alertdialog")).getByText("Try again in 37 s")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.getByRole("button", { name: "Try again in 37 s" })).toBeDisabled();
 });
 it("verifies a pending OTP login directly when only OTP is offered", async () => {
@@ -260,9 +267,9 @@ it("shows an expired OTP error", async () => {
   fireEvent.change(field, { target: { value: "123456" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Verify" }));
-  const message = "This code has expired. Tap Resend OTP to get a new one.";
+  const message = "This OTP has expired. Request a new one.";
   await waitFor(() => expect(field).toHaveAccessibleDescription(message));
-  expect(screen.queryByText(message, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(message, outcomeMessage)).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Verify" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Resend OTP" })).toBeEnabled();
 });
@@ -278,6 +285,7 @@ it("explains client expiry on Enter and verifies a replacement challenge", async
       name: "Fictional Agent",
       entitlements: [],
       required: [],
+      agentCode: "10000001",
       moneyBlockedUntil: null,
     });
   server.use(
@@ -382,13 +390,11 @@ it("shows a rejected weak PIN and stays on the setup step", async () => {
   fireEvent.change(pin, { target: { value: "123456" } });
   fireEvent.change(screen.getByLabelText("Confirm sign-in PIN"), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Set sign-in PIN" }));
-  await waitFor(() =>
-    expect(pin).toHaveAccessibleDescription("Choose a PIN without repeated or consecutive digits."),
-  );
+  await waitFor(() => expect(pin).toHaveAccessibleDescription("PIN too weak"));
   expect(screen.getByRole("heading", { name: "Set sign-in PIN" })).toBeVisible();
-  expect(screen.queryByText(/Choose a PIN without repeated/, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText("PIN too weak", outcomeMessage)).not.toBeInTheDocument();
 });
-it("toasts a failed setup request once", async () => {
+it("shows a dialog for a failed setup request once", async () => {
   start("first-login");
   server.use(
     http.post(`${url}/v1/pin/setup`, () =>
@@ -401,7 +407,7 @@ it("toasts a failed setup request once", async () => {
   });
   fireEvent.change(screen.getByLabelText("Confirm sign-in PIN"), { target: { value: "246810" } });
   fireEvent.click(screen.getByRole("button", { name: "Set sign-in PIN" }));
-  await expectSingleToast("PIN setup unavailable");
+  await expectSingleOutcome("PIN setup unavailable");
 });
 it("redirects an anonymous visitor from a protected route", async () => {
   start("success", "/recover/pin");
@@ -417,7 +423,7 @@ it("shows an invalid PIN", async () => {
   await waitFor(() =>
     expect(screen.getByLabelText("Sign-in PIN")).toHaveAccessibleDescription(message),
   );
-  expect(screen.queryByText(message, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(message, outcomeMessage)).not.toBeInTheDocument();
 });
 it("returns to sign-in when the OTP flow is exhausted", async () => {
   start("otp-limit");
@@ -425,9 +431,10 @@ it("returns to sign-in when the OTP flow is exhausted", async () => {
   fireEvent.change(await screen.findByLabelText(/OTP code/), { target: { value: "000000" } });
   await waitFor(() => expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+  await expectSingleOutcome("You have reached the OTP limit.");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
-  await expectSingleToast(/You have reached the limit for this verification/);
-  expect(within(screen.getByRole("main")).getByRole("status")).toHaveTextContent(
+  expect(within(screen.getByRole("main", { hidden: true })).getByRole("status")).toHaveTextContent(
     "You have reached the OTP limit for this sign-in. Please sign in again.",
   );
 });
@@ -488,7 +495,9 @@ it("honors Retry-After when OTP issuance is limited", async () => {
       ),
     );
     await login();
-    await expectSingleToast("Wait to resend Try again in 37 s");
+    await expectSingleOutcome("Wait to resend");
+    expect(within(screen.getByRole("alertdialog")).getByText("Try again in 37 s")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("button", { name: "Try again in 37 s" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Resend OTP/ })).toBeDisabled();
     clock.mockReturnValue(now + 37_000);
@@ -505,7 +514,7 @@ it("redirects an active session away from login", async () => {
   await screen.findByRole("heading", { name: "Dashboard page" });
   fireEvent.click(screen.getByRole("link", { name: "Login route" }));
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Account menu for Fictional Agent" })).toBeVisible();
+  expect(screen.getByRole("button", { name: /Account menu for Fictional Agent/ })).toBeVisible();
 });
 
 it("shows the OTP cooldown before allowing a resend", async () => {
@@ -560,7 +569,7 @@ it("lets an agent change a temporary password from the setup gate", async () => 
       screen.getByLabelText(/Current password/, { selector: "input" }),
     ).toHaveAccessibleDescription("Invalid credentials"),
   );
-  expect(screen.queryByText("Invalid credentials", toast)).not.toBeInTheDocument();
+  expect(screen.queryByText("Invalid credentials", outcomeMessage)).not.toBeInTheDocument();
   server.use(
     http.post(
       `${url}/v1/password/change`,
@@ -581,9 +590,11 @@ it("lets an agent change a temporary password from the setup gate", async () => 
   fireEvent.click(screen.getByRole("button", { name: "Change password" }));
   const newPassword = screen.getByLabelText(/New password/, { selector: "input" });
   await waitFor(() =>
-    expect(newPassword).toHaveAccessibleDescription(/choose a less predictable password/i),
+    expect(newPassword).toHaveAccessibleDescription("Choose a less predictable password."),
   );
-  expect(screen.queryByText(/choose a less predictable password/i, toast)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(/choose a less predictable password/i, outcomeMessage),
+  ).not.toBeInTheDocument();
   fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82-Ridge" } });
   fireEvent.click(screen.getByRole("button", { name: "Change password" }));
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
@@ -620,7 +631,7 @@ it("associates BFF field errors with their inputs and toggles password visibilit
     );
   });
   expect(
-    screen.queryByText(/Enter a registered mobile number|Check the answer/, toast),
+    screen.queryByText(/Enter a registered mobile number|Check the answer/, outcomeMessage),
   ).not.toBeInTheDocument();
 });
 
@@ -648,9 +659,9 @@ it.each(["ACCOUNT_LOCKED", "RATE_LIMITED"])(
       ),
     );
     await login();
-    await expectSingleToast(
-      /(?:Account temporarily locked\.|Too many requests\.) Try again in 2 s/,
-    );
+    await expectSingleOutcome(/Account temporarily locked\.|Too many requests\./);
+    expect(within(screen.getByRole("alertdialog")).getByText("Try again in 2 s")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("button", { name: "Try again in 2 s" })).toBeDisabled();
     expect(await screen.findByRole("button", { name: "Try again in 1 s" })).toBeDisabled();
     await waitFor(() => expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled(), {
@@ -679,7 +690,7 @@ it("shows OTP attempts left and stops using the spent challenge", async () => {
       "Invalid OTP 0 attempts left.",
     ),
   );
-  expect(screen.queryByText(/Invalid OTP/, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Invalid OTP/, outcomeMessage)).not.toBeInTheDocument();
   expect(submit).toBeDisabled();
 });
 
@@ -706,9 +717,10 @@ it("offers SMS OTP after the PIN locks and shows attempts on an invalid PIN", as
       "Invalid PIN 1 attempt left.",
     ),
   );
-  expect(screen.queryByText(/Invalid PIN/, toast)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Invalid PIN/, outcomeMessage)).not.toBeInTheDocument();
   fireEvent.click(submit);
-  await expectSingleToast(/Contact support/);
+  await expectSingleOutcome("PIN locked");
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(submit).toBeDisabled();
   expect(screen.getByRole("link", { name: "Forgot sign-in PIN?" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Send SMS OTP" }));
@@ -725,7 +737,10 @@ it("shows a TPIN matching the PIN as an inline setup error", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Set sign-in PIN" }));
   server.use(
     http.post(`${url}/v1/tpin/setup`, () =>
-      HttpResponse.json({ code: "TPIN_SAME_AS_PIN" }, { status: 422 }),
+      HttpResponse.json(
+        { code: "TPIN_SAME_AS_PIN", detail: "Choose a different transaction PIN." },
+        { status: 422 },
+      ),
     ),
   );
   const input = await screen.findByLabelText("New transaction PIN (TPIN)");
@@ -735,7 +750,7 @@ it("shows a TPIN matching the PIN as an inline setup error", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Set transaction PIN (TPIN)" }));
   await waitFor(() =>
-    expect(input).toHaveAccessibleDescription("Your PIN and TPIN must be different."),
+    expect(input).toHaveAccessibleDescription("Choose a different transaction PIN."),
   );
   expect(screen.getByText("Step 2 of 2")).toBeInTheDocument();
 });
@@ -752,8 +767,8 @@ function renderShell(initialEntries: string[] = ["/"], customRuntime: RemoteRunt
       >
         <ApiStoreProvider>
           <ToastProvider>
-            <ApiErrorToasts />
             <SessionProvider>
+              <ApiErrorToasts />
               <Shell runtime={customRuntime} initialEntries={initialEntries} />
             </SessionProvider>
           </ToastProvider>
@@ -806,7 +821,7 @@ it("does not show the expired notice on reload after explicit sign-out or loggin
   const signedIn = start();
   await login();
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Account menu for Fictional Agent" }));
+  fireEvent.click(screen.getByRole("button", { name: /Account menu for Fictional Agent/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
   expect(await screen.findByText("You have signed out.")).toBeVisible();
   signedIn.unmount();

@@ -42,7 +42,7 @@ async function searchAgent(page: Page) {
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Agents", exact: true })
     .click();
-  await page.getByLabel("Mobile number").fill(fixtures.pinLocked);
+  await page.getByLabel("Mobile, PAN, or agent code").fill(fixtures.pinLocked);
   await page.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
   await page.locator("main a[href^='/agents/']").click();
   await expect(page.locator("dd").getByText(fixtures.pinLocked, { exact: true })).toBeVisible();
@@ -97,6 +97,10 @@ test("manager creates, edits and deletes a banner", async ({ page }) => {
   await dialog.getByLabel("Ends at").fill("2027-01-01T00:00");
   await dialog.getByLabel("Sort order").fill("0");
   await dialog.getByRole("button", { name: "Save" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Banner created" })
+    .getByRole("button", { name: "Close" })
+    .click();
   const banner = page
     .getByRole("main")
     .getByRole("row")
@@ -113,6 +117,10 @@ test("manager creates, edits and deletes a banner", async ({ page }) => {
   await dialog.getByLabel("Ends at").clear();
   await dialog.getByLabel("Link route").clear();
   await dialog.getByRole("button", { name: "Save" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Banner updated" })
+    .getByRole("button", { name: "Close" })
+    .click();
   const updated = page
     .getByRole("main")
     .getByRole("row")
@@ -122,6 +130,10 @@ test("manager creates, edits and deletes a banner", async ({ page }) => {
   await expect(updated.getByText("/dashboard", { exact: true })).toHaveCount(0);
   await updated.getByRole("button", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Banner deleted" })
+    .getByRole("button", { name: "Close" })
+    .click();
   await expect(updated).toHaveCount(0);
 });
 
@@ -168,7 +180,9 @@ test("a portal session cookie does not authorize the admin API", async ({ page, 
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
 
-  const portalCookie = (await context.cookies(apiUrl())).find(({ name }) => name === "__Host-sid");
+  const portalCookie = (await context.cookies(apiUrl())).find(({ name }) =>
+    ["__Host-sid", "sid"].includes(name),
+  );
   if (!portalCookie) throw new Error("Portal session cookie missing");
   expect(
     (await context.cookies(adminApiOrigin())).some(({ name }) => name === portalCookie.name),
@@ -197,6 +211,10 @@ test("admin edits and deactivates a company bank account", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: "Cash", exact: true }).check();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
+  await page
+    .getByRole("alertdialog", { name: "Bank account updated" })
+    .getByRole("button", { name: "Close" })
+    .click();
   await expect(account.getByText(/Fictional Bank Test Edit/).first()).toBeVisible();
   // UX7b shows payment modes as one "A · B" string per row.
   await expect(account).not.toContainText("RTGS");

@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -9,11 +8,11 @@ import {
 } from "../../core/contract/client.js";
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
-import { auditLog } from "../../platform/db-schema.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
-import { sessionCookie, type Session } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import { createMoneySubmitter } from "../../platform/money-create.js";
+import type { Session } from "../../platform/session.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
 export const routeErrors = {
   401: problemSchema,
@@ -65,6 +64,7 @@ export type ServiceRouteDeps = {
   redis: Redis;
   config: Config;
   factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
+  events?: { scheduleStandaloneCheck?(id: string, attempt: number): Promise<void> };
 };
 
 export type RouteLimitConfig = {
@@ -88,11 +88,14 @@ type IdempotentRequest<TBody extends { tpin?: string }> = {
 export function createServiceContext(
   app: FastifyInstance,
   serviceCode: "cms" | "insurance" | "pg",
-  deps: ServiceRouteDeps,
+  deps: ServiceRouteDeps & {
+    factors: Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+  },
 ) {
   const { database, redis, config, factors } = deps;
+  const currentFor = resolveCurrentFor(factors.current, factors.currentFor);
   const sessions = new WeakMap<object, Session>();
-  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS);
+  const submitMoney = createMoneySubmitter(database, redis, config, app.log);
   const session = (r: object) => sessions.get(r)!;
   const agentId = (r: object) => session(r).agentId;
   const audit = (r: { id: string }, action: string, target?: string) => ({
@@ -103,7 +106,7 @@ export function createServiceContext(
   });
 
   app.addHook("preValidation", async (r, reply) => {
-    const { session, profile } = await factors.current(r.cookies[sessionCookie], true);
+    const { session, profile } = await currentFor(r, true);
     if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === serviceCode))
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
     const { bucket, limit } = r.routeOptions.config as RouteLimitConfig;
@@ -130,15 +133,19 @@ export function createServiceContext(
     request,
     reply,
     operation,
-    normalizeKey = false,
+    normalizeKey = true,
     auditMeta,
+    schema,
     submit,
+    present,
   }: {
     request: IdempotentRequest<TBody>;
     reply: FastifyReply;
     operation: string;
     normalizeKey?: boolean;
     auditMeta: (payload: WithoutTpin<TBody>) => Record<string, unknown>;
+    schema: z.ZodType<TResult>;
+    present?: (resource: TResult, replayed: boolean) => TResult;
     submit: (args: {
       agentId: string;
       payload: WithoutTpin<TBody>;
@@ -147,7 +154,7 @@ export function createServiceContext(
   }) {
     const id = agentId(request);
     const rawKey = request.headers["idempotency-key"];
-    const key = normalizeKey ? rawKey.toLowerCase() : rawKey;
+    const key = normalizeKey ? normalizeIdempotencyKey(rawKey) : rawKey;
     const { tpin, ...rest } = request.body as { tpin?: string } & Record<string, unknown>;
     const payload = rest as WithoutTpin<TBody>;
     await factors.verifyTpin(
@@ -156,52 +163,22 @@ export function createServiceContext(
       { requestId: request.id, ip: request.ip },
       key,
     );
-    const hash = requestHash(payload);
-    const lock = await idem.acquire(id, key);
-    if (!lock) {
-      reply.header("Retry-After", "1");
-      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
-    }
-    try {
-      const existing = await idem.find(id, key);
-      if (
-        existing &&
-        (existing.operation !== operation || existing.requestHash !== hash || !existing.resourceId)
-      )
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed");
-      const clientRef = existing?.resourceId ?? randomUUID();
-      if (!existing) {
-        const createdAt = new Date();
-        await database.db.transaction(async (tx) => {
-          await idem.insert(tx, {
-            agentId: id,
-            key,
-            operation,
-            requestHash: hash,
-            resourceId: clientRef,
-            responseStatus: 201,
-            createdAt,
-            expiresAt: new Date(createdAt.getTime() + config.IDEMPOTENCY_TTL_SECONDS * 1000),
-          });
-          await tx.insert(auditLog).values({
-            ...audit(request, operation, clientRef),
-            meta: auditMeta(payload),
-          });
-        });
-      }
-      try {
-        const result = await submit({ agentId: id, payload, clientRef });
-        return await reply.code(existing || result.replayed ? 200 : 201).send(result.resource);
-      } catch (error) {
-        if (!existing && error instanceof ApplicationError && error.status < 500)
-          await idem.delete(id, key);
-        if (error instanceof ApplicationError && error.status === 503)
-          reply.header("Retry-After", "1");
-        throw error;
-      }
-    } finally {
-      await idem.release(id, key, lock);
-    }
+    return submitMoney({
+      agentId: id,
+      key,
+      operation,
+      input: payload,
+      audit: (clientRef) => ({ ...audit(request, operation, clientRef), meta: auditMeta(payload) }),
+      reply,
+      schema,
+      submit: (clientRef) => submit({ agentId: id, payload, clientRef }),
+      present,
+      conflictMessage: "Payment details changed",
+      reconcile: {
+        service: serviceCode,
+        scheduleCheck: deps.events?.scheduleStandaloneCheck,
+      },
+    });
   }
 
   return { session, agentId, audit, executeIdempotent };

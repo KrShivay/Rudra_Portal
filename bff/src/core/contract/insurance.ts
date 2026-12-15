@@ -14,6 +14,25 @@ const listFields = {
   limit: z.coerce.number().int().min(1).max(100).default(25),
 };
 const renewalStatus = z.enum(["due", "overdue", "renewed"]);
+export const insurancePartnerCodeSchema = z.enum(["zopper", "insurancedekho", "gibl"]);
+export const insurancePartnerSchema = z.object({
+  code: insurancePartnerCodeSchema,
+  name: z.string().min(1).max(80),
+  countdownSeconds: z.number().int().min(1).max(30),
+});
+export const insurancePartnersSchema = z.object({
+  items: z.array(insurancePartnerSchema),
+});
+export const insuranceRenewalIdSchema = z.object({ id: z.uuid() });
+export const insuranceRenewalRedirectSchema = z.object({
+  id: z.uuid(),
+  partner: insurancePartnerCodeSchema,
+  partnerName: z.string().min(1).max(80),
+  vehicleNumber: z.string().min(1).max(32).nullable(),
+  redirectUrl: z
+    .url()
+    .refine((url) => url.startsWith("https://"), "Partner redirect URL must use https"),
+});
 export const insuranceRenewalQuerySchema = z.strictObject({
   ...listFields,
   search: z.string().trim().min(1).max(100).optional(),
@@ -29,6 +48,8 @@ export const insuranceRenewalsSchema = z.object({
       dueDate: z.iso.date(),
       amount,
       status: renewalStatus,
+      partner: insurancePartnerCodeSchema,
+      vehicleNumber: z.string().min(1).max(32).nullable(),
     }),
   ),
   nextCursor: z.uuid().nullable(),
@@ -63,13 +84,13 @@ export const licPaymentSchema = licPaymentIdSchema.extend({
   ...fees,
   policyNumber,
   status: licStatus,
-  reason: z.enum(["INSUFFICIENT_BALANCE", "PARTNER_DECLINED"]).nullable(),
+  reason: z.string().min(1).max(64).nullable(),
   providerRef: z.string().min(1).max(64).nullable(),
   createdAt: timestamp,
   completedAt: timestamp.nullable(),
 });
 export const licHistoryQuerySchema = agentReportDatesSchema
-  .extend({ ...listFields, status: licStatus.optional() })
+  .extend(listFields)
   .refine(agentReportWindow, agentReportWindowMessage);
 export const licHistorySchema = z.object({
   items: z.array(licPaymentSchema),

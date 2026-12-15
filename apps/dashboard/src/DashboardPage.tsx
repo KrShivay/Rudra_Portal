@@ -2,20 +2,18 @@ import { lazy, Suspense, useEffect, useId, useState, type ReactNode } from "reac
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { Avatar, DialogActions, DialogContent, DialogTitle, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { visuallyHidden } from "@mui/utils";
 import AddOutlined from "@mui/icons-material/AddOutlined";
-import GridViewOutlined from "@mui/icons-material/GridViewOutlined";
 import {
   useGetDashboardSummaryQuery,
   useGetHomeQuery,
-  useGetWalletQuery,
   type GetDashboardSummaryApiResponse,
   type GetHomeApiResponse,
 } from "@rd/api-client";
-import { istRange, reportStatuses } from "@rd/history";
+import { istRange } from "@rd/history";
 import {
   orderServices,
   toggleServiceFavourite,
+  useMaskedWalletBalance,
   useReadNoticeIds,
   useServiceFavourites,
   useSession,
@@ -29,8 +27,11 @@ import {
   Button,
   Dialog,
   EmptyState,
+  GridViewOutlined,
   KpiTile,
   Link,
+  MaskedBalance,
+  PageHeader,
   Panel,
   Paper,
   ServiceIcon,
@@ -111,13 +112,12 @@ function Retry({ title, onRetry }: { title: string; onRetry: () => void }) {
 }
 
 function Balance({
-  wallet,
+  walletState,
   compact,
 }: {
-  wallet: ReturnType<typeof useGetWalletQuery>;
+  walletState: ReturnType<typeof useMaskedWalletBalance>;
   compact?: boolean;
 }) {
-  const ready = wallet.data && !wallet.isError ? wallet.data : undefined;
   return (
     <Box
       sx={{
@@ -149,22 +149,34 @@ function Balance({
         label="Wallet balance"
         tone="band"
         value={
-          wallet.isError ? (
-            <Retry title="Balance unavailable" onRetry={wallet.refetch} />
-          ) : ready ? (
-            <Amount value={(ready.available ?? ready.balance) / 100} variant="hero" />
-          ) : (
+          walletState.isError ? (
+            <Retry title="Balance unavailable" onRetry={walletState.refresh} />
+          ) : walletState.isLoading ? (
             <Box role="status" aria-label="Loading balance">
               <Skeleton
                 sx={{ width: "65%", height: 24, bgcolor: "var(--rd-fx-band-tile-border)" }}
               />
             </Box>
+          ) : (
+            <MaskedBalance
+              amount={walletState.available}
+              revealed={walletState.revealed}
+              onToggle={walletState.toggle}
+              onRefresh={walletState.refresh}
+              refreshing={walletState.refreshing}
+              variant="hero"
+            />
           )
         }
         delta={
-          ready && !compact ? (
+          !walletState.isLoading && !walletState.isError && !compact ? (
             <Stack direction="row" gap={1} flexWrap="wrap">
-              <span>Held {formatInr(ready.held / 100)}</span>
+              <span>
+                Held{" "}
+                {walletState.revealed && walletState.held !== undefined
+                  ? formatInr(walletState.held / 100)
+                  : "₹ ••••"}
+              </span>
               <Link component={RouterLink} to="/credit" sx={bandLink}>
                 Load wallet
               </Link>
@@ -200,7 +212,7 @@ function Balance({
   );
 }
 
-const kpiLabels = ["Today's volume", "Transactions today", "Success rate"] as const;
+const kpiLabels = ["Today's volume", "Transactions today"] as const;
 
 function ActivityCards({ summary }: { summary: ReturnType<typeof useGetDashboardSummaryQuery> }) {
   if (summary.isError || !summary.data) {
@@ -279,81 +291,19 @@ function ActivityCards({ summary }: { summary: ReturnType<typeof useGetDashboard
           )
         }
       />
-      <KpiTile
-        tone="band"
-        label={kpiLabels[2]}
-        value={today.successRate === null ? "—" : percent.format(today.successRate)}
-        delta={
-          <Stack direction="row" gap={1} flexWrap="wrap">
-            <span>
-              {count.format(today.pending)} pending · {count.format(today.failed)} failed
-            </span>
-            <ReviewLinks summary={summary.data} />
-          </Stack>
-        }
-        sparkline={
-          last7Days.some(({ success, failed }) => success + failed > 0) && (
-            <Sparkline
-              label="Success rate trend"
-              data={last7Days.map(({ success, failed }) => success / (success + failed))}
-              xLabels={dayLabels}
-              formatValue={percent.format}
-            />
-          )
-        }
-      />
     </>
   );
 }
 
-function ReviewLinks({ summary }: { summary: Summary }) {
-  const session = useSession();
-  const date = summary.last7Days.at(-1)?.date;
-  if (!date || session.status !== "active" || (!summary.today.pending && !summary.today.failed))
-    return null;
-
-  const services = summary.todayReview.filter(({ service }) =>
-    session.agent.entitlements.some(
-      ({ serviceCode, enabled }) => enabled && serviceCode === service,
-    ),
-  );
-
-  return services.flatMap(({ service, ...counts }) =>
-    (["pending", "failed"] as const)
-      .filter((state) => counts[state] > 0)
-      .map((state) => (
-        <ReviewLink key={`${service}/${state}`} service={service} state={state} date={date} />
-      )),
-  );
-}
-
-function ReviewLink({
-  service,
-  state,
-  date,
-}: {
-  service: Summary["serviceMix"][number]["service"];
-  state: "pending" | "failed";
-  date: string;
-}) {
-  const filters = { service, state, from: date, to: date };
-  const query = new URLSearchParams({ ...filters, period: "custom" });
-  return (
-    <Link component={RouterLink} to={`/reports?${query}`} sx={bandLink}>
-      Review {serviceLabel(service)} · {reportStatuses[state].label}
-    </Link>
-  );
-}
-
 function Hero({
-  wallet,
+  walletState,
   summary,
   name,
   paused,
   openServices,
   compact,
 }: {
-  wallet: ReturnType<typeof useGetWalletQuery>;
+  walletState: ReturnType<typeof useMaskedWalletBalance>;
   summary: ReturnType<typeof useGetDashboardSummaryQuery>;
   name?: string;
   paused: boolean;
@@ -364,14 +314,16 @@ function Hero({
   const hour = Number(istHour.format(now));
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   if (compact)
-    return <CompactHero wallet={wallet} summary={summary} name={name} greeting={greeting} />;
+    return (
+      <CompactHero walletState={walletState} summary={summary} name={name} greeting={greeting} />
+    );
 
-  const firstName = name?.trim().split(/\s+/)[0];
+  const displayName = name?.trim();
   const { from, to } = istRange("today");
   return (
     <HomeBand
       date={dateLabel.format(now)}
-      greeting={`${greeting}${firstName ? `, ${firstName}` : ""}`}
+      greeting={`${greeting}${displayName ? `, ${displayName}` : ""}`}
       actions={
         <>
           <Button
@@ -402,19 +354,19 @@ function Hero({
         </>
       }
     >
-      <Balance wallet={wallet} />
+      <Balance walletState={walletState} />
       <ActivityCards summary={summary} />
     </HomeBand>
   );
 }
 
 function CompactHero({
-  wallet,
+  walletState,
   summary,
   name,
   greeting,
 }: {
-  wallet: ReturnType<typeof useGetWalletQuery>;
+  walletState: ReturnType<typeof useMaskedWalletBalance>;
   summary: ReturnType<typeof useGetDashboardSummaryQuery>;
   name?: string;
   greeting: string;
@@ -430,10 +382,6 @@ function CompactHero({
   const stats = [
     { label: "Today", value: today && formatInr(today.volume / 100) },
     { label: "Transactions", value: today && count.format(today.count) },
-    {
-      label: "Success",
-      value: today && (today.successRate === null ? "—" : percent.format(today.successRate)),
-    },
   ];
   return (
     <Stack
@@ -476,14 +424,14 @@ function CompactHero({
           )}
         </Box>
       </Stack>
-      <Balance wallet={wallet} compact />
+      <Balance walletState={walletState} compact />
       {summary.isError ? (
         <Retry title="Unavailable" onRetry={summary.refetch} />
       ) : (
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
             gap: 0.75,
           }}
         >
@@ -516,11 +464,6 @@ function CompactHero({
             </Box>
           ))}
         </Box>
-      )}
-      {summary.data && !summary.isError && (
-        <Stack direction="row" flexWrap="wrap" gap={1} sx={{ "&:empty": { display: "none" } }}>
-          <ReviewLinks summary={summary.data} />
-        </Stack>
       )}
     </Stack>
   );
@@ -680,7 +623,6 @@ function CompactServices({
           <Button
             key={tile.code}
             disabled={paused || !tile.available}
-            aria-label={label}
             aria-describedby={
               paused || !tile.available || incident ? `${descriptionId}-${tile.code}` : undefined
             }
@@ -807,7 +749,11 @@ function Updates({ banners }: { banners: GetHomeApiResponse["banners"] }) {
       })}
     </Box>
   ) : (
-    <EmptyState title="No updates" />
+    <Paper variant="outlined" sx={{ alignSelf: "flex-start", px: 2, py: 1 }}>
+      <Typography variant="body2" color="text.secondary">
+        No updates
+      </Typography>
+    </Paper>
   );
 }
 
@@ -827,7 +773,7 @@ function NoticeAlert({ notice }: { notice: Notice }) {
 
 export function Component() {
   const home = useGetHomeQuery();
-  const wallet = useGetWalletQuery();
+  const walletState = useMaskedWalletBalance();
   const summary = useGetDashboardSummaryQuery();
   const session = useSession();
   const navigate = useNavigate();
@@ -886,9 +832,7 @@ export function Component() {
 
   return (
     <Stack sx={{ gap: { xs: 2, sm: 2.5 } }}>
-      <Typography component="h1" sx={visuallyHidden}>
-        Home
-      </Typography>
+      <PageHeader title="Home" />
       <KycBanner />
       {until && paused && (
         <Alert severity="warning" variant="outlined" sx={{ py: 0.25 }}>
@@ -903,7 +847,7 @@ export function Component() {
         </Stack>
       )}
       <Hero
-        wallet={wallet}
+        walletState={walletState}
         summary={summary}
         name={agent?.name}
         paused={paused}

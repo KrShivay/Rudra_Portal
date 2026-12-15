@@ -1,0 +1,236 @@
+package com.application.rdagent.recharge
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import com.application.rdagent.common.WalletBalance
+import com.application.rdagent.common.api.generated.AppGetDthCustomerInfoResponse
+import com.application.rdagent.common.api.generated.AppListRechargeCirclesResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListRechargeOperatorsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListRechargeOperatorsResponseItemsItemKind
+import com.application.rdagent.common.api.generated.AppListRechargePlansResponseItemsItem
+import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class RechargeScreensTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    @Test
+    fun homeFormDisplaysBalanceFieldsAndBrowsePlans() {
+        var browseClicked = false
+        var continueClicked = false
+        val state = RechargeUiState(
+            kind = RechargeKind.PREPAID,
+            number = "9876543210",
+            operatorCode = "JIO",
+            circleCode = "DEL",
+            amountInput = "299.00",
+            operators = listOf(
+                AppListRechargeOperatorsResponseItemsItem(
+                    code = "JIO",
+                    name = "Reliance Jio",
+                    kind = AppListRechargeOperatorsResponseItemsItemKind.PREPAID,
+                ),
+            ),
+            circles = listOf(
+                AppListRechargeCirclesResponseItemsItem(code = "DEL", name = "Delhi NCR"),
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                RechargeHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryCatalogue = {},
+                    onSelectKind = {},
+                    onNumberChange = {},
+                    onSelectOperator = {},
+                    onSelectCircle = {},
+                    onAmountChange = {},
+                    onApplySuggestion = {},
+                    onBrowsePlans = { browseClicked = true },
+                    onContinueToConfirm = { continueClicked = true },
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("₹ ••••").assertIsDisplayed()
+        rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-browse-plans"))
+        rule.onNodeWithTag("recharge-browse-plans").assertIsDisplayed().performClick()
+        assertTrue(browseClicked)
+        rule.onNodeWithTag("recharge-continue").assertIsDisplayed().performClick()
+        assertTrue(continueClicked)
+    }
+
+    @Test
+    fun prepaidIsPlanOnlyAndHidesFreeAmountInput() {
+        val plan = AppListRechargePlansResponseItemsItem("p-299", "unlimited", 29900L, "28 days", "2 GB/day")
+        val state = RechargeUiState(
+            kind = RechargeKind.PREPAID,
+            number = "9876543210",
+            operatorCode = "JIO",
+            circleCode = "DEL",
+            selectedPlan = plan,
+            operators = listOf(
+                AppListRechargeOperatorsResponseItemsItem(
+                    code = "JIO",
+                    name = "Reliance Jio",
+                    kind = AppListRechargeOperatorsResponseItemsItemKind.PREPAID,
+                ),
+            ),
+            circles = listOf(
+                AppListRechargeCirclesResponseItemsItem(code = "DEL", name = "Delhi NCR"),
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                RechargeHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryCatalogue = {},
+                    onSelectKind = {},
+                    onNumberChange = {},
+                    onSelectOperator = {},
+                    onSelectCircle = {},
+                    onAmountChange = {},
+                    onApplySuggestion = {},
+                    onBrowsePlans = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("recharge-amount-input").assertDoesNotExist()
+        rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-browse-plans"))
+        rule.onNodeWithText("₹299.00 · 28 days").assertIsDisplayed()
+    }
+
+    @Test
+    fun ottShowsEmailFieldAndPlanPickerAndHidesCircleAndAmountInput() {
+        val state = RechargeUiState(
+            kind = RechargeKind.OTT,
+            number = "9876543210",
+            operatorCode = "HOTSTAR",
+            email = "agent@example.com",
+            operators = listOf(
+                AppListRechargeOperatorsResponseItemsItem(
+                    code = "HOTSTAR",
+                    name = "Disney+ Hotstar",
+                    kind = AppListRechargeOperatorsResponseItemsItemKind.OTT,
+                ),
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                RechargeHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryCatalogue = {},
+                    onSelectKind = {},
+                    onNumberChange = {},
+                    onSelectOperator = {},
+                    onSelectCircle = {},
+                    onAmountChange = {},
+                    onApplySuggestion = {},
+                    onBrowsePlans = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-email-input"))
+        rule.onNodeWithTag("recharge-email-input").assertIsDisplayed()
+        rule.onNodeWithTag("recharge-circle-select").assertDoesNotExist()
+        rule.onNodeWithTag("recharge-amount-input").assertDoesNotExist()
+        rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-browse-plans"))
+        rule.onNodeWithTag("recharge-browse-plans").assertIsDisplayed()
+    }
+
+    @Test
+    fun dthDisplaysCheckSubscriberInfoButtonAndResultCard() {
+        var checkClicked = false
+        val state = RechargeUiState(
+            kind = RechargeKind.DTH,
+            number = "1234567890",
+            operatorCode = "TATA_PLAY",
+            operators = listOf(
+                AppListRechargeOperatorsResponseItemsItem(
+                    code = "TATA_PLAY",
+                    name = "Tata Play",
+                    kind = AppListRechargeOperatorsResponseItemsItemKind.DTH,
+                    minAmountPaise = 5000L,
+                    maxAmountPaise = 999900L,
+                ),
+            ),
+            dthCustomerInfo = AppGetDthCustomerInfoResponse(
+                operatorCode = "TATA_PLAY",
+                number = "1234567890",
+                customerName = "Ramesh Verma",
+                balance = 24500L,
+                nextDueDate = "2026-12-28",
+                planName = "Hindi Family HD",
+                status = "Active",
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                RechargeHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryCatalogue = {},
+                    onSelectKind = {},
+                    onNumberChange = {},
+                    onSelectOperator = {},
+                    onSelectCircle = {},
+                    onAmountChange = {},
+                    onApplySuggestion = {},
+                    onCheckDthInfo = { checkClicked = true },
+                    onBrowsePlans = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-dth-check-info"))
+        rule.onNodeWithTag("recharge-dth-check-info").assertIsDisplayed().performClick()
+        assertTrue(checkClicked)
+        rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-dth-info-card"))
+        rule.onNodeWithText("Ramesh Verma").assertIsDisplayed()
+        rule.onNodeWithText("Hindi Family HD").assertIsDisplayed()
+    }
+}

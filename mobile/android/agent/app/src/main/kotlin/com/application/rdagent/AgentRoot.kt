@@ -1,0 +1,221 @@
+package com.application.rdagent
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.TpinSheet
+import com.application.rdagent.frame.AppFrameScreen
+import com.application.rdagent.frame.AppTab
+import com.application.rdagent.signin.BiometricHelper
+import com.application.rdagent.signin.SignInFlowScreen
+import com.application.rdagent.signin.SignInViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+@Composable
+fun AgentRoot(activity: FragmentActivity? = null) {
+    val context = LocalContext.current
+    AppGraph.agentHost.BindRdActivityResult(activity)
+    val scope = rememberCoroutineScope()
+    val sessionGeneration by AppGraph.sessionGeneration.collectAsState()
+    val brandConfig by AppGraph.brandConfig.collectAsState()
+    val appearance by AppGraph.appearance.collectAsState()
+    val language by AppGraph.language.collectAsState()
+    val sessionNotice by AppGraph.sessionNotice.collectAsState()
+    val tpinSetupRequired by AppGraph.tpinSetupRequired.collectAsState()
+    val tpinPrompt by AppGraph.tpinController.current.collectAsState()
+
+    val vmFactory = remember(sessionGeneration) {
+        object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                return SignInViewModel(
+                    savedStateHandle = extras.createSavedStateHandle(),
+                    authApi = AppGraph.authApi,
+                    session = AppGraph.session,
+                    tokenStore = AppGraph.tokenStore,
+                    deviceKeys = AppGraph.deviceKeys,
+                    deviceModel = AppGraph.deviceModel,
+                    appVersion = AppGraph.appVersion,
+                    biometricHardwareAvailable = { BiometricHelper.canAuthenticateStrong(AppGraph.appContext) },
+                    onDeviceBound = { deviceId -> AppGraph.rebuildPendingStoreForDevice(deviceId) },
+                    onTpinSetupRequiredChanged = { required -> AppGraph.setTpinSetupRequired(required) },
+                    initialSessionNotice = sessionNotice,
+                ) as T
+            }
+        }
+    }
+
+    val signInVm: SignInViewModel = viewModel(
+        key = "signin-$sessionGeneration",
+        factory = vmFactory,
+    )
+    val signInState by signInVm.state.collectAsState()
+    val sessionState by AppGraph.session.state.collectAsState()
+    val darkTheme = isSystemInDarkTheme()
+    // Sign-in screens have a dark header; module screens a light top bar unless the theme is dark.
+    val lightStatusIcons = darkTheme || !signInState.authenticated
+    SideEffect {
+        activity?.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView)
+                .isAppearanceLightStatusBars = !lightStatusIcons
+        }
+    }
+
+    LaunchedEffect(signInVm) {
+        signInVm.bootstrap()
+    }
+    LaunchedEffect(sessionState, signInVm) {
+        AppGraph.agentHost.refreshBiometricState()
+        signInVm.onSessionStateChanged(sessionState, sessionNotice)
+        if (sessionNotice != null) AppGraph.clearSessionNotice()
+    }
+    LaunchedEffect(sessionState is SessionState.Active) {
+        if (sessionState is SessionState.Active) {
+            try {
+                AppGraph.refreshSessionInfo()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep the last known services; the next unlock retries.
+            }
+        } else {
+            AppGraph.clearSessionInfo()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!signInState.authenticated) {
+            val knownAgentCode = (sessionState as? SessionState.Active)?.agentCode
+            SignInFlowScreen(
+                state = signInState,
+                developerPanel = AppGraph.backendFactory.developerPanel,
+                appVersionLabel = "v${AppGraph.appVersion}",
+                agentCode = knownAgentCode,
+                onSubmitLogin = signInVm::submitLogin,
+                onRefreshCaptcha = signInVm::refreshCaptcha,
+                onSubmitOtp = signInVm::submitOtp,
+                onResendOtp = signInVm::resendOtp,
+                onBackToSignIn = signInVm::backToSignIn,
+                onSubmitPinSetup = signInVm::submitPinSetup,
+                onEnableBiometric = {
+                    if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
+                        signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                    } else {
+                        try {
+                            BiometricHelper.launchEnrollmentPrompt(
+                                activity = activity,
+                                keys = AppGraph.deviceKeys,
+                                negativeButtonText = AppStrings.biometricSkipLabel,
+                                onAuthenticated = signInVm::registerBiometricAfterPrompt,
+                                onError = { signInVm.onBiometricPromptError(it) },
+                            )
+                        } catch (_: Exception) {
+                            signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                        }
+                    }
+                },
+                onSkipBiometric = signInVm::skipBiometricOffer,
+                onSubmitUnlockPin = signInVm::submitUnlockPin,
+                onUnlockWithBiometric = {
+                    if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
+                        signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                    } else {
+                        try {
+                            val signature = AppGraph.deviceKeys.biometricSignature()
+                            BiometricHelper.launchPrompt(
+                                activity = activity,
+                                title = AppStrings.biometricUnlockPromptTitle,
+                                subtitle = AppStrings.biometricUnlockPromptSubtitle,
+                                negativeButtonText = AppStrings.biometricCancelLabel,
+                                signature = signature,
+                                onAuthenticated = { authed -> signInVm.unlockWithBiometric(authed) },
+                                onError = { signInVm.onBiometricPromptError(it) },
+                            )
+                        } catch (_: Exception) {
+                            signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                        }
+                    }
+                },
+                onForgotPin = signInVm::startForgotPin,
+                onDismissOutcome = signInVm::dismissOutcome,
+                logoUrl = brandConfig.logoUrl,
+            )
+        } else {
+            val navController = rememberNavController()
+            val host = AppGraph.agentHost
+            DisposableEffect(navController, signInVm, activity) {
+                host.attach(navController, activity) {
+                    signInVm.onSignedOutByApp(AppStrings.sessionExpiredDefault)
+                }
+                onDispose { host.detach(navController) }
+            }
+            val services by host.services.collectAsState()
+            var selectedTab by remember { mutableStateOf(AppTab.HOME) }
+            var noticeDismissed by remember { mutableStateOf(false) }
+
+            NavHost(navController = navController, startDestination = "frame") {
+                composable("frame") {
+                    AppFrameScreen(
+                        host = host,
+                        selectedTab = selectedTab,
+                        services = services,
+                        tpinSetupNoticeVisible = (tpinSetupRequired || signInState.tpinSetupRequired) && !noticeDismissed,
+                        onSelectTab = { selectedTab = it },
+                        onOpenModule = { module -> navController.navigate(module.startRoute) },
+                        onLockNow = {
+                            scope.launch { AppGraph.session.logout() }
+                        },
+                        onDismissTpinNotice = { noticeDismissed = true },
+                        logoUrl = brandConfig.logoUrl,
+                        appearance = appearance,
+                        onSelectAppearance = AppGraph::setAppearance,
+                        language = language,
+                        onSelectLanguage = AppGraph::setLanguage,
+                        appVersionLabel = "v${AppGraph.appVersion}",
+                        onSignOut = {
+                            scope.launch { host.navigator.signOut() }
+                        },
+                    )
+                }
+                allAgentModules.forEach { it.register(this, host) }
+            }
+        }
+
+        val activePrompt = tpinPrompt
+        if (activePrompt != null) {
+            TpinSheet(
+                title = activePrompt.request.title,
+                amountPaise = activePrompt.request.amountPaise,
+                error = activePrompt.request.errorCode,
+                attemptsLeft = activePrompt.request.attemptsLeft,
+                busy = activePrompt.busy,
+                onSubmit = { digits -> AppGraph.tpinController.submit(digits) },
+                onDismiss = { AppGraph.tpinController.dismiss() },
+            )
+        }
+    }
+}

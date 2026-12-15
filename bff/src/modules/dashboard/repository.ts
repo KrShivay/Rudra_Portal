@@ -1,9 +1,5 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
-import {
-  paymentServiceCodes,
-  paymentServiceCodeSchema,
-  type TransactionState,
-} from "../../core/contract/schemas.js";
+import { paymentServiceCodes, paymentServiceCodeSchema } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
 import {
   banners,
@@ -27,23 +23,18 @@ export function createDashboardRepository(db: Database["db"]) {
     summaryRows(agentId: string, from: Date, until: Date) {
       const { service, state, amount, createdAt } = transactions;
       const date = sql<string>`to_char(${createdAt} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`;
-      const stateCount = (value: TransactionState) =>
-        sql`count(*) filter (where ${state} = ${value})`.mapWith(Number);
       return db
         .select({
           date,
           service: sql`${service}`.mapWith(paymentServiceCodeSchema.parse),
           volume: sql`sum(${amount})`.mapWith(Number),
           count: count(),
-          success: stateCount("success"),
-          pending: stateCount("pending"),
-          failed: stateCount("failed"),
-          reversed: stateCount("reversed"),
         })
         .from(transactions)
         .where(
           and(
             eq(transactions.agentId, agentId),
+            eq(state, "success"),
             gte(createdAt, from),
             lt(createdAt, until),
             inArray(service, paymentServiceCodes),
@@ -110,7 +101,7 @@ export function createDashboardRepository(db: Database["db"]) {
       const rows = await db
         .select()
         .from(transactions)
-        .where(eq(transactions.agentId, agentId))
+        .where(and(eq(transactions.agentId, agentId), eq(transactions.state, "success")))
         .orderBy(desc(transactions.createdAt), desc(transactions.id))
         .limit(5);
       return rows.map(transactionView);

@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.25`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.39`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -27,10 +27,34 @@ Core IDs are opaque strings of at most 64 characters; `clientRef` and `agentId` 
 The BFF generates `clientRef`. Pagination cursors are opaque strings up to 200 characters.
 Statement pages default to 50 entries, maximum 100; the `from`/`to` window is at most
 93 days. Change pages default to 100, maximum 500.
-The create amount must be positive and no greater than 100,000,000 paise, with two
+A `POST /v1/transactions` amount must be positive and no greater than 100,000,000 paise, with two
 exceptions. AePS balance and mini statement use zero. A settlement payout can exceed
 the cap by up to the fee and GST from its quote. Service and agent limits are separate
 business rules. Money must fit JavaScript's safe integer range.
+
+API values are English. Send codes for enumerated choices, Latin-script free text and
+English geocoding. Localized labels and hints belong in the client UI.
+
+## Changelog
+
+- `1.0.0-draft.39` adds DMT split quotes, chunk outcomes, registration configuration and banks. It adds AePS Cash Deposit, configurable amounts and intent proofs, plus merchant Dynamic QR alongside QR cash withdrawal. See [Money parity](core-handover/money-parity.md).
+
+- `1.0.0-draft.38` adds `address.city`, `business.areaType` (`urban` | `rural`), `bank.accountType` (`savings` | `current`), optional document `subtype`, and the three legacy onboarding document types (`aadhaar_photo`, `business_goods_photo`, `employee_photo_with_owner`). See [Onboarding parity](core-handover/onboarding-parity.md).
+- `1.0.0-draft.37` adds PG sender/vendor IMPS, Intra FT, Inter FT, hosted wallet top-ups, and the PG wallet destination for bank credit requests. See [PG transfers](core-handover/pg-transfers.md).
+- `1.0.0-draft.36` adds PG Settle Now customer onboarding and payment OTP, IFSC lookup and penny-drop accounts, destination details, category limits and scheme MDR, Settle Later PG wallet and bank settlement, success-only stats, and a server-driven report catalogue, data and CSV. See [PG parity implementation](core-handover/pg-parity.md).
+
+- `1.0.0-draft.35` adds Recharge OTT subscription (`ott` kind, `listOttPlans`), DTH subscriber lookup (`getDthCustomerInfo`), operator `minAmountPaise`/`maxAmountPaise` limits, BBPS agent consent (`getBbpsConsent`, `submitBbpsConsent`), BBPS complaints (`listBbpsComplaintReasons`, `raiseBbpsComplaint`, `listBbpsComplaints`), BBPS parameter `options`, and Insurance renewal partner config & redirect (`listInsurancePartners`, `getInsuranceRenewalRedirect`, `partner` and `vehicleNumber` on renewal items).
+- `1.0.0-draft.34` restricts report, history, statement and ledger reads to successful transactions only (removing `status` filters on `listPgPayments`, `listLicPayments`, `listCmsPayments`, and `listUpiCollections`); pending and unknown outcomes are visible only through transaction status reads and callbacks during the payment flow.
+- `1.0.0-draft.33` adds manual settlement accounts, quick-add name checks, the settlement IFSC directory and idempotent edits to pending credit requests.
+
+- `1.0.0-draft.32` adds `by-client-ref/{clientRef}` lookup endpoints for CMS (`GET /v1/agents/{agentId}/cms/payments/by-client-ref/{clientRef}`), LIC (`GET /v1/agents/{agentId}/insurance/lic/payments/by-client-ref/{clientRef}`), PG (`GET /v1/agents/{agentId}/pg/payments/by-client-ref/{clientRef}`), and Network (`GET /v1/agents/{agentId}/network/transfers/by-client-ref/{clientRef}`) so the BFF reconciler can resolve `OUTCOME_UNKNOWN` timeouts without re-submitting mutations.
+- `1.0.0-draft.31` aligns the generated OpenAPI security scheme to `mutualTLS` (mTLS), widens `cms`/`insurance`/`network` failure `reason` to accept any documented Core failure reason code (bounded string), and adds optional `availableAt` to RFC 9457 `Problem` bodies for `409 ACCOUNT_NOT_READY`.
+- `1.0.0-draft.30` adds a BBPS quote for the convenience fee, total debit and payer requirements, and optional masked card metadata on bill fetch. See the [draft.30 handover note](core-handover/bbps-draft-30.md).
+- `1.0.0-draft.29` adds optional `captureContext` to the shared onboarding and re-KYC
+  submit endpoint and to KYC review detail. The idempotency fingerprint excludes
+  `captureContext`, and replays keep the first request's context.
+- `1.0.0-draft.28` adds address `entryMode` and the corresponding review
+  `addressEntryMode`.
 
 ## Transaction model
 
@@ -99,7 +123,8 @@ It uses the same idempotency key, deadline and lookup by `clientRef` as other
 transactions. A new request starts `pending` with no balance check or hold. An expired
 deadline creates a `failed` request with `DEADLINE_EXCEEDED`.
 
-Credit `details` accepts four fields. `accountRef` identifies the company bank account
+Credit `details` accepts an optional `wallet: "pg"` to post an approval to the PG wallet.
+Omit it for the main wallet. `accountRef` identifies the company bank account
 and contains 1–64 letters, digits, underscores or hyphens. `mode` is `neft`, `rtgs`,
 `imps` or `cash`. `utr` contains 6–22 ASCII letters or digits and is required for
 bank transfers. A cash deposit may omit it or send `null`. `depositDate` is a
@@ -109,6 +134,19 @@ For a non-null UTR, Core checks for a pending or successful request with the sam
 `accountRef` and `utr`. A duplicate is recorded as `failed` with `DUPLICATE_UTR`
 and HTTP 201. Rejecting or cancelling a pending request releases the reference for
 reuse. Cash requests with a null UTR always pass the duplicate check.
+
+The BFF verifies TPIN and enforces the configurable deposit date window in IST before
+creating or editing a request. Branch name, branch code, remarks and the deposit slip
+are BFF-owned. Core owns UTR and deposit date used for reconciliation.
+
+`PATCH /v1/credit/requests/{id}` (`updateCreditRequest`) takes
+`{ agentId, clientRef, depositDate, utr }` and requires `Idempotency-Key` equal to the
+edit's `clientRef` (a UUID). It returns 204 and never changes the amount, company account,
+mode or ledger. Apply only while the request is pending and belongs to the agent. Validate
+UTR against the same account and states as on create, excluding the edited request. Return
+409 `DUPLICATE_UTR` on a conflict without altering the request. Serialize edits with
+decisions and retain their history. Replay an applied edit with 204 even after a decision,
+and reject a reused edit key with a different payload or target as `IDEMPOTENCY_CONFLICT`.
 
 `POST /v1/transactions/{id}/decision` accepts `decision`, a `decidedBy` UUID and an
 optional `note` of up to 200 characters. A pending request accepts the following decisions.
@@ -121,9 +159,10 @@ optional `note` of up to 200 characters. A pending request accepts the following
 
 Only reject accepts `reasonCode`. Each decision sets `completedAt` and writes a change
 feed entry. Approval posts exactly one wallet ledger credit and updates the wallet
-balance atomically with the decision. The statement entry references the Core
-transaction ID and uses the narration “Wallet credit request”. Concurrent approvals
-post one credit in total.
+balance atomically with the decision. The main-wallet statement entry references the
+Core transaction ID and uses the narration “Wallet credit request”. PG credits use the
+PG wallet ledger and appear in the PG Credit Request Report after approval.
+Concurrent approvals post one credit in total.
 
 Repeating a decision with the same resulting state and reason returns HTTP 200 with
 the current transaction. A different decision returns 409 `ALREADY_DECIDED`. Credit
@@ -138,31 +177,34 @@ ascending. The page size defaults to 100 and accepts 1–500. Pass a non-null
 
 ## Recharge
 
-Send `service: "recharge"` to `POST /v1/transactions` for prepaid mobile, postpaid mobile
-or DTH. Recharge is a wallet debit and uses the standard idempotency, deadline, pending
+Send `service: "recharge"` to `POST /v1/transactions` for prepaid mobile, postpaid mobile,
+DTH or OTT subscription. Recharge is a wallet debit and uses the standard idempotency, deadline, pending
 and reversal rules. It has no commission in this release.
 
 The strict `details` object contains:
 
 | Field          | Rule                                                                                   |
 | -------------- | -------------------------------------------------------------------------------------- |
-| `kind`         | `prepaid`, `postpaid` or `dth`                                                         |
+| `kind`         | `prepaid`, `postpaid`, `dth` or `ott`                                                  |
 | `operatorCode` | 2–16 uppercase letters, digits or underscores                                          |
 | `circleCode`   | 2–8 uppercase letters, digits or underscores. Required for prepaid, optional otherwise |
-| `number`       | 10 digits starting with 6–9 for mobile. 6–16 ASCII letters or digits for DTH           |
-| `planId`       | Optional prepaid plan identifier of up to 32 characters                                |
+| `number`       | 10 digits starting with 6–9 for mobile/OTT. 6–16 ASCII letters or digits for DTH       |
+| `email`        | Required for OTT (valid email up to 100 characters)                                    |
+| `planId`       | Optional prepaid plan identifier, or required OTT plan identifier, up to 32 characters |
 
 On success, `result` contains `operatorRef` of at most 64 characters, and `partnerRef`
-contains the same value. Catalogue amounts are in paise. An agent may enter any amount
-within the applicable limits without a plan ID. When a plan ID is supplied and its amount
-does not match, return a failed transaction with `PARTNER_DECLINED`.
+contains the same value. Catalogue amounts are in paise. For prepaid and OTT, the web portal
+selects from plans; when a plan ID is supplied and its amount does not match, Core returns a
+failed transaction with `PARTNER_DECLINED`.
 
-| Read operation                                   | Successful response                                                     |
-| ------------------------------------------------ | ----------------------------------------------------------------------- |
-| `GET /v1/recharge/operators?kind`                | `{ items: [{ code, name, kind }] }`                                     |
-| `GET /v1/recharge/circles`                       | `{ items: [{ code, name }] }`                                           |
-| `GET /v1/recharge/lookup?number`                 | `{ operatorCode, circleCode }`; unknown numbers return 404 `NOT_FOUND`  |
-| `GET /v1/recharge/plans?operatorCode&circleCode` | `{ items: [{ id, category, amount, validity, description }], version }` |
+| Read operation                                   | Successful response                                                              |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `GET /v1/recharge/operators?kind`                | `{ items: [{ code, name, kind, minAmountPaise?, maxAmountPaise? }] }`            |
+| `GET /v1/recharge/circles`                       | `{ items: [{ code, name }] }`                                                    |
+| `GET /v1/recharge/lookup?number`                 | `{ operatorCode, circleCode }`; unknown numbers return 404 `NOT_FOUND`           |
+| `GET /v1/recharge/plans?operatorCode&circleCode` | `{ items: [{ id, category, amount, validity, description }], version }`          |
+| `GET /v1/recharge/ott/plans?operatorCode`        | `{ items: [{ id, category, amount, validity, description }], version }`          |
+| `POST /v1/recharge/dth/customer-info`            | `{ operatorCode, number, customerName, balance, nextDueDate, planName, status }` |
 
 Plan category is an extensible string, such as `unlimited`, `data`, `talktime` or
 `topup`. Validity is at most 32 characters and description at most 200. The BFF caches
@@ -172,19 +214,25 @@ Core fails. Lookup is uncached. Omit the subscriber number and query string from
 ## BBPS
 
 Send `service: "bbps"` to `POST /v1/transactions`. BBPS is a wallet debit with the
-standard idempotency, deadline, pending and reversal rules. Complaints are outside this
-release.
+standard idempotency, deadline, pending and reversal rules. Draft `1.0.0-draft.35` adds
+agent consent gating, parameter `options` dropdowns, and BBPS complaint raising/tracking.
 
-| Operation                                | Successful response                                                                                        |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `GET /v1/bbps/categories`                | `{ items: [{ code, name }] }`                                                                              |
-| `GET /v1/bbps/billers?category&q&cursor` | `{ items: [{ id, name, category, fetchRequired, amountRule, params }], nextCursor }`                       |
-| `POST /v1/bbps/bills/fetch`              | `{ fetchRef, customerName?, billNumber?, billDate?, dueDate?, amount, minAmount?, maxAmount?, expiresAt }` |
+| Operation                                   | Successful response                                                                                                                                |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/bbps/categories`                   | `{ items: [{ code, name }] }`                                                                                                                      |
+| `GET /v1/bbps/billers?category&q&cursor`    | `{ items: [{ id, name, category, fetchRequired, amountRule, params }], nextCursor }`                                                               |
+| `POST /v1/bbps/bills/fetch`                 | `{ fetchRef, customerName?, billNumber?, billDate?, dueDate?, amount, minAmount?, maxAmount?, card?, expiresAt }`                                  |
+| `POST /v1/bbps/payments/quote`              | `{ quoteRef, billAmount, fee, total, payerRequired, expiresAt }`                                                                                   |
+| `GET /v1/agents/{agentId}/bbps/consent`     | `{ status: "accepted"                                                                                                                              | "pending", message, acceptedAt }` |
+| `POST /v1/agents/{agentId}/bbps/consent`    | `{ status: "accepted", message, acceptedAt }` (body `{ accepted: true }`)                                                                          |
+| `GET /v1/bbps/complaints/reasons`           | `{ items: [{ code, label }] }`                                                                                                                     |
+| `POST /v1/agents/{agentId}/bbps/complaints` | `201` complaint record `{ id, complaintRef, transactionId, disposition, dispositionLabel, description, status, resolution, createdAt, updatedAt }` |
+| `GET /v1/agents/{agentId}/bbps/complaints`  | `{ items: [...], nextCursor }` (optional `status`, `search`, `cursor`, `limit`)                                                                    |
 
 The biller filters are optional. Matching by `q` is case-insensitive across name and ID.
 An exact ID match must appear on the first page so the BFF can resolve a selected biller
 by ID. Pass the opaque `nextCursor` with the same filters. The final page returns null.
-Each biller parameter declares `{ name, label, regex, required, maxLength }`. The regex
+Each biller parameter declares `{ name, label, regex, required, maxLength, options? }`. The regex
 uses ECMAScript syntax with Unicode enabled and must match the entire value. Parameters
 are sent as a record of strings by name. Reject undeclared parameters.
 
@@ -196,9 +244,17 @@ use `YYYY-MM-DD` and `expiresAt` is an ISO 8601 UTC timestamp. The BFF rate-limi
 fetches by agent, stores each valid quote by agent and fetch reference until expiry,
 and caches catalogue reads for 24 hours with stale fallback for up to seven more days.
 
-The strict transaction `details` object is `{ billerId, params, fetchRef?, customerName? }`.
-Require a matching, unexpired reference when the selected biller requires fetch.
-When a reference is supplied, check the requested payment against the referenced bill.
+On card billers, bill fetch can include `card: { last4, network }`. Core resolves
+biller-specific enrichment as part of fetch. The public catalogue supplies an account
+reference the agent can safely enter and display. Keep full card numbers and any
+partner-only customer email out of portal and BFF payloads.
+
+The quote body is `{ agentId, billerId, params, fetchRef?, billAmount }`. The BFF
+supplies the authenticated agent ID and validates the amount rule. Core applies the
+rule independently and sets the fee and payer requirement for the biller and amount.
+The quote binds the agent, biller, parameters, optional fetch reference and total
+debit. Its expiry must be no later than the expiry of the fetched bill, when present.
+Quote all payments, including quick pay and zero-fee payments.
 
 | Amount rule | Allowed payment                                                                                                                |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -206,16 +262,27 @@ When a reference is supplied, check the requested payment against the referenced
 | `partial`   | A positive amount up to the fetched bill amount, within any supplied bounds.                                                   |
 | `any`       | Any positive amount within any supplied bounds and applicable service limits. Quick-pay billers use this rule without a fetch. |
 
-The BFF rejects rule violations before Core with 422 `AMOUNT_NOT_ALLOWED`. Core applies
-the rule independently and records a failed transaction with `PARTNER_DECLINED` on
-mismatch. On success, `result` is `{ bbpsRef, approvalRef? }`. Each reference is at
-most 64 characters. Set `partnerRef` to the same value as `bbpsRef`. The BFF detail
-response exposes a masked receipt as `bbpsReceipt`. Omit the fetch body, account
-parameters and customer details from request logs.
+New BBPS transactions require `details.quoteRef` alongside the same `billerId`,
+`params`, and `fetchRef` when present. Set transaction `amount` to the quote's `total`.
+When `payerRequired` is true, include `payer` with `mobile`, `name`, `dob`, `gender`,
+`address: { line1, pinCode, postOffice }`, `documentType` and `documentNumber`. Use
+the postal directory for the pincode and post office. Omit the payer when it is not
+required. Core rejects a new transaction with a mismatched or expired quote as
+`PARTNER_DECLINED` before debiting the wallet. For an idempotent replay, return the
+original outcome before applying expiry or payer rules. Hold, post and reverse the
+entire quoted debit.
 
-The simulator uses fictional billers. Valid account numbers ending in `0000` return
-404, those ending in `9999` return an expired quote, and other valid numbers return a
-five-minute quote. Debit outcomes follow the standard simulator scenarios.
+A new success returns `result: { bbpsRef, approvalRef?, billAmount, fee }`.
+Set `partnerRef` to `bbpsRef`. Historical results may omit the amount breakdown.
+The BFF receipt stores the breakdown, masked card metadata and at most the masked
+payer document. Full payer details pass to Core for the payment and stay out of
+receipt, report, audit and log payloads.
+
+The simulator uses fictional billers. A valid account reference ending in `0000`
+returns 404 and a reference ending in `9999` returns an expired fetch. Other valid
+references yield a five-minute fetch. Quotes expire after five minutes or at
+the fetch expiry, whichever comes first. Fees and payer requirements are simulator
+fixtures detailed in the draft.30 note.
 
 ## BC / money transfer
 
@@ -278,7 +345,10 @@ The BFF gets the customer fee from `POST /v1/dmt/quote`
 shows it before the TPIN. `amount` is the transfer amount (0 for `verify`), `total = amount + fee`,
 and `expiresAt` is five minutes away. A `verify` quote is informational: `verify` details carry
 no `quoteRef`, and Core accepts the current verification fee as the amount.
-The customer quote excludes agent commission. The agent's own plan and earnings
+An optional `split` lists the principal and fee of each chunk in order. Core uses
+the stored quote to create the batch under the original `clientRef`. See the
+[money parity handover](core-handover/money-parity.md) for chunk results,
+idempotency and partial success. The customer quote excludes agent commission. The agent's own plan and earnings
 are available through the commission reads below.
 
 Create returns 422 `QUOTE_INVALID` and creates nothing when the amount of a `verify` is not
@@ -311,31 +381,48 @@ Settlement debits an agent's wallet to pay the agent's own bank account. Core ow
 accounts. All account operations are scoped to `agentId`. The BFF seals full account numbers
 for receipts and reports. Keep full account numbers out of responses, logs and traces.
 
-| Operation                                                                               | Successful response                                                                                                           |
-| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/settlement/accounts?agentId=`                                                  | `{ items }` with active accounts newest first, followed by accounts deleted in the last 90 days, most recently deleted first. |
-| `POST /v1/settlement/accounts` with `{ agentId, accountNumber, ifsc, verificationRef }` | 201 with the account. The bank's verified name becomes `holderName` and `payoutAllowedAt` is 24 hours after `addedAt`.        |
-| `DELETE /v1/settlement/accounts/{id}?agentId=`                                          | 204 without a body, including repeat deletes.                                                                                 |
-| `POST /v1/settlement/quote`                                                             | `{ quoteRef, amount, fee, gst, total, expiresAt }`.                                                                           |
-| `GET /v1/dmt/ifsc/{ifsc}`                                                               | Use the existing DMT lookup for bank and branch. An unknown IFSC returns 404 `NOT_FOUND`.                                     |
+| Operation                                                                            | Successful response                                                         |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `GET /v1/settlement/accounts?agentId=`                                               | `{ items }` with current accounts and accounts deleted in the last 90 days. |
+| `POST /v1/settlement/accounts/check`                                                 | `{ otpFlag, verifiedName }` for the bound penny-drop reference.             |
+| `POST /v1/settlement/accounts`                                                       | 201 with the active account.                                                |
+| `POST /v1/settlement/accounts/manual`                                                | 201 with an account pending review.                                         |
+| `DELETE /v1/settlement/accounts/{id}?agentId=`                                       | 204, including repeat deletes.                                              |
+| `GET /v1/settlement/banks`                                                           | Directory entries `{ id, name }` in `{ items }`.                            |
+| `GET /v1/settlement/banks/{bankId}/states`                                           | States for that bank.                                                       |
+| `GET /v1/settlement/banks/{bankId}/states/{stateId}/districts`                       | Districts for that bank and state.                                          |
+| `GET /v1/settlement/banks/{bankId}/states/{stateId}/districts/{districtId}/branches` | Branches with `ifsc` for that selection.                                    |
+| `POST /v1/settlement/quote`                                                          | `{ quoteRef, amount, fee, gst, total, expiresAt }`.                         |
+| `GET /v1/dmt/ifsc/{ifsc}`                                                            | Existing lookup. An unknown IFSC returns 404 `NOT_FOUND`.                   |
 
-An account contains `{ id, bankName, ifsc, accountMasked, holderName, status, addedAt,
-payoutAllowedAt, deletedAt }`. `id` is a UUID, `accountMasked` uses the format
-`XXXXXX1234`, and `status` is `active` or `deleted`. `deletedAt` is null for an active account.
-Account numbers are 9–18 digits and IFSC follows the DMT format. Add accepts only the four
-listed fields and requires a reference from a successful penny-drop verification. The
-reference is valid for 30 minutes from success and is bound to the agent, full account
-number and IFSC. An unknown, expired, used or mismatched reference returns 422
-`VERIFICATION_INVALID`. Core consumes the reference atomically with the account insert.
-An already active account with that number and IFSC returns 409 `ACCOUNT_EXISTS`. Three
-active accounts returns 409 `ACCOUNT_LIMIT`, including under concurrent adds. Deleting an
-account frees a slot. An unknown account ID or one owned by a different agent returns
+Accounts have `active`, `pending`, `denied` or `deleted` status and optional decision
+remarks. Only active accounts can receive payouts. A pending manual account has null
+`payoutAllowedAt` until approval. Approval uses the configured wait after approval.
+Quick add uses the configured wait after creation. The default is 24 hours and zero
+enables immediate payouts. The BFF exposes `payoutWaitHours` in its account limits.
+
+Check and quick add take `agentId`, `accountNumber`, `ifsc`, `verificationRef` and the
+agent-entered `holderName`. Account numbers contain 6–25 ASCII letters or digits and are
+canonicalized to uppercase by the BFF. IFSC uses the DMT format. The verification must
+belong to that agent, account number and IFSC. It expires 30 minutes after a successful
+penny drop. Names are compared case-insensitively after removing spaces, periods and
+slashes. A match yields `otpFlag: 0`. A mismatch yields `otpFlag: 1`. The BFF prompts the agent to send an SMS OTP to the
+registered mobile and verifies the code before attesting `otpVerified: true`
+on quick add. Core validates the attestation for mismatches, consumes the verification
+atomically and stores the bank's verified name. Quick-add retries can recover the account
+for the same reference and account details while the reference is valid.
+
+Manual add takes `{ agentId, accountNumber, ifsc, holderName, bankName, slipId }`.
+The BFF stores and owns the uploaded slip. Core uses the opaque slip ID as the retry key
+and verifies the selected bank agrees with the IFSC. Pending and active accounts both
+count toward the three-account limit and block duplicates for the same number and IFSC.
+A denial or deletion releases the slot. An account belonging to another agent returns
 404 `ACCOUNT_NOT_FOUND` on delete, payout quote and payout create.
 
 Quote accepts a strict `{ agentId, kind: "verify" }` or
 `{ agentId, kind: "payout", accountId, amount, mode }`. A quote lasts five minutes.
 `amount` is the transfer amount (zero for verification) and `total = amount + fee + gst`
-in paise. Modes are `imps` and `neft`. A deleted account or an account still in its
+in paise. Modes are `imps` and `neft`. A non-active account or an account still in its
 cooldown returns 409 `ACCOUNT_NOT_READY` on quote and create. Payout is at least 10,000
 paise, with a maximum of 50,000,000 for IMPS and 100,000,000 for NEFT. A transfer amount
 outside these limits returns 422 `AMOUNT_OUT_OF_RANGE`.
@@ -368,7 +455,9 @@ the nearest paisa. Verifying an account ending in `0000` returns a failed transa
 triggers use the transfer amount before charges. The `/_sim/settlement/accounts/backdate`
 and `/_sim/settlement/accounts/reset` controls take `{ agentIds }`. Backdate makes active
 accounts eligible for payout. Reset clears accounts, quotes and verification references for
-those agents and preserves their transaction history.
+those agents and preserves their transaction history. The simulator also accepts
+`POST /_sim/settlement/accounts/{id}/decision` with
+`{ agentId, decision: "approve" | "deny", remarks? }` for a pending manual account.
 
 ## AePS
 
@@ -400,6 +489,7 @@ as agent authentication. Use a fresh customer capture and consent for each new t
 | `balance`        | Exactly 0       | None                     | `balance`                  |
 | `mini_statement` | Exactly 0       | None                     | `miniStatement`            |
 | `aadhaar_pay`    | Positive        | Credit                   |                            |
+| `cash_deposit`   | Positive        | Debit                    | `balance` after deposit    |
 
 Successful results contain `{ rrn, bankName, aadhaarMasked, balance?, miniStatement?, customerName? }`.
 Set `partnerRef` to `rrn`. A mini statement contains at most 10
@@ -424,6 +514,10 @@ are read from Core, including for enquiries with an amount of zero.
 The simulator uses fictional banks, balances and statements. An agent capture with
 `qScore` of at least 40 succeeds. Positive amounts follow the standard scenarios.
 Zero-amount enquiries succeed unless the request is rejected or its deadline has elapsed.
+Draft 39 applies configured bank limits and steps to money amounts. Use explicit
+scenario rules to test AePS pending, decline and reversal with aligned amounts.
+See the [money parity handover](core-handover/money-parity.md) for AePS intent
+proofs and the UPI handoff.
 A simulated credit reversal waits for sufficient replacement funds if the original
 credit has already been spent or held.
 
@@ -465,49 +559,49 @@ Re-KYC and other decisions leave existing portal credentials intact.
 Errors use RFC 9457 `application/problem+json` with `type`, `title`, integer `status`,
 `code`, `detail`, and `requestId`. The operation table defines response statuses.
 
-| Code                        | HTTP status | Meaning                                                                       |
-| --------------------------- | ----------- | ----------------------------------------------------------------------------- |
-| `VALIDATION_ERROR`          | 422         | Request fails validation.                                                     |
-| `WALLET_NOT_FOUND`          | 404         | Agent wallet is unknown.                                                      |
-| `TRANSACTION_NOT_FOUND`     | 404         | Transaction or client reference is unknown.                                   |
-| `BILL_NOT_FOUND`            | 404         | The biller did not return a bill.                                             |
-| `SENDER_NOT_FOUND`          | 404         | No money-transfer sender has this mobile number.                              |
-| `SENDER_EXISTS`             | 409         | An active sender already exists for this mobile number.                       |
-| `SENDER_NOT_ACTIVE`         | 409         | The sender has not completed OTP verification.                                |
-| `BENEFICIARY_NOT_FOUND`     | 404         | The beneficiary is unknown for this sender, or was deleted.                   |
-| `BENEFICIARY_EXISTS`        | 409         | The sender already has this account and IFSC as a beneficiary.                |
-| `ACCOUNT_NOT_FOUND`         | 404         | The settlement account is unknown for this agent.                             |
-| `ACCOUNT_NOT_READY`         | 409         | The settlement account is deleted or still in its cooldown.                   |
-| `ACCOUNT_LIMIT`             | 409         | The agent already has three active settlement accounts.                       |
-| `ACCOUNT_EXISTS`            | 409         | The agent already has an active settlement account with this number and IFSC. |
-| `AMOUNT_OUT_OF_RANGE`       | 422         | The settlement transfer amount is outside the selected mode's limits.         |
-| `VERIFICATION_INVALID`      | 422         | The account verification reference is unknown, expired, used or mismatched.   |
-| `OTP_INVALID`               | 422         | The OTP is wrong or expired, or its reference is unknown.                     |
-| `KYC_FAILED`                | 422         | Aadhaar e-KYC (biometric) did not succeed.                                    |
-| `AGENT_AUTH_FAILED`         | 422         | The AePS agent's biometric capture was rejected.                              |
-| `AGENT_AUTH_REQUIRED`       | 409         | The AePS agent must authenticate before starting a transaction.               |
-| `QUOTE_INVALID`             | 422         | The quote or verification fee is unknown, expired, used or mismatched.        |
-| `DEVICE_NOT_FOUND`          | 404         | The device model is not in the catalogue.                                     |
-| `DEVICE_UNAVAILABLE`        | 409         | The device model exists but cannot be booked now.                             |
-| `DEVICE_PRICE_CHANGED`      | 409         | The booking total differs from the catalogue total times the quantity.        |
-| `DEVICE_BOOKING_NOT_FOUND`  | 404         | The booking is unknown for this agent.                                        |
-| `KYC_AADHAAR_INVALID`       | 422         | The Aadhaar number was not found at the identity provider.                    |
-| `KYC_ALREADY_VERIFIED`      | 409         | The agent's KYC is verified and no re-KYC is due.                             |
-| `KYC_SESSION_NOT_FOUND`     | 404         | The eKYC session is unknown for this agent.                                   |
-| `KYC_SESSION_STATE`         | 409         | The call does not fit the session step (for example biometric before OTP).    |
-| `KYC_OTP_INVALID`           | 422         | The Aadhaar OTP is wrong.                                                     |
-| `KYC_OTP_EXPIRED`           | 422         | The Aadhaar OTP has expired; resend it.                                       |
-| `KYC_OTP_LIMIT`             | 429         | Too many sends or wrong OTPs for this session.                                |
-| `KYC_OTP_COOLDOWN`          | 429         | A resend came before the 30 second cooldown; `Retry-After` gives the wait.    |
-| `KYC_BIOMETRIC_MISMATCH`    | 422         | The fingerprint did not match or its quality was too low.                     |
-| `KYC_DEVICE_NOT_REGISTERED` | 422         | The biometric device is not registered with the identity provider.            |
-| `KYC_PARTNER_NOT_ALLOWED`   | 403         | The agent does not manage partner KYC.                                        |
-| `KYC_RECORD_NOT_FOUND`      | 404         | No KYC record exists for this agent or partner.                               |
-| `NOT_FOUND`                 | 404         | Resource or route is unknown.                                                 |
-| `IDEMPOTENCY_CONFLICT`      | 409         | A key was reused with a different body.                                       |
-| `ALREADY_DECIDED`           | 409         | The credit request has a terminal outcome incompatible with this decision.    |
-| `SERVICE_UNAVAILABLE`       | 503         | Nothing was created; retry after the header delay.                            |
-| `INTERNAL_ERROR`            | 500         | Unexpected internal failure; a create outcome may be unknown.                 |
+| Code                        | HTTP status | Meaning                                                                                 |
+| --------------------------- | ----------- | --------------------------------------------------------------------------------------- |
+| `VALIDATION_ERROR`          | 422         | Request fails validation.                                                               |
+| `WALLET_NOT_FOUND`          | 404         | Agent wallet is unknown.                                                                |
+| `TRANSACTION_NOT_FOUND`     | 404         | Transaction or client reference is unknown.                                             |
+| `BILL_NOT_FOUND`            | 404         | The biller did not return a bill.                                                       |
+| `SENDER_NOT_FOUND`          | 404         | No money-transfer sender has this mobile number.                                        |
+| `SENDER_EXISTS`             | 409         | An active sender already exists for this mobile number.                                 |
+| `SENDER_NOT_ACTIVE`         | 409         | The sender has not completed OTP verification.                                          |
+| `BENEFICIARY_NOT_FOUND`     | 404         | The beneficiary is unknown for this sender, or was deleted.                             |
+| `BENEFICIARY_EXISTS`        | 409         | The sender already has this account and IFSC as a beneficiary.                          |
+| `ACCOUNT_NOT_FOUND`         | 404         | The settlement account is unknown for this agent.                                       |
+| `ACCOUNT_NOT_READY`         | 409         | The settlement account is deleted or still in its cooldown (may include `availableAt`). |
+| `ACCOUNT_LIMIT`             | 409         | The agent already has three active settlement accounts.                                 |
+| `ACCOUNT_EXISTS`            | 409         | The agent already has an active settlement account with this number and IFSC.           |
+| `AMOUNT_OUT_OF_RANGE`       | 422         | The settlement transfer amount is outside the selected mode's limits.                   |
+| `VERIFICATION_INVALID`      | 422         | The account verification reference is unknown, expired, used or mismatched.             |
+| `OTP_INVALID`               | 422         | The OTP is wrong or expired, or its reference is unknown.                               |
+| `KYC_FAILED`                | 422         | Aadhaar e-KYC (biometric) did not succeed.                                              |
+| `AGENT_AUTH_FAILED`         | 422         | The AePS agent's biometric capture was rejected.                                        |
+| `AGENT_AUTH_REQUIRED`       | 409         | The AePS agent must authenticate before starting a transaction.                         |
+| `QUOTE_INVALID`             | 422         | The quote or verification fee is unknown, expired, used or mismatched.                  |
+| `DEVICE_NOT_FOUND`          | 404         | The device model is not in the catalogue.                                               |
+| `DEVICE_UNAVAILABLE`        | 409         | The device model exists but cannot be booked now.                                       |
+| `DEVICE_PRICE_CHANGED`      | 409         | The booking total differs from the catalogue total times the quantity.                  |
+| `DEVICE_BOOKING_NOT_FOUND`  | 404         | The booking is unknown for this agent.                                                  |
+| `KYC_AADHAAR_INVALID`       | 422         | The Aadhaar number was not found at the identity provider.                              |
+| `KYC_ALREADY_VERIFIED`      | 409         | The agent's KYC is verified and no re-KYC is due.                                       |
+| `KYC_SESSION_NOT_FOUND`     | 404         | The eKYC session is unknown for this agent.                                             |
+| `KYC_SESSION_STATE`         | 409         | The call does not fit the session step (for example biometric before OTP).              |
+| `KYC_OTP_INVALID`           | 422         | The Aadhaar OTP is wrong.                                                               |
+| `KYC_OTP_EXPIRED`           | 422         | The Aadhaar OTP has expired; resend it.                                                 |
+| `KYC_OTP_LIMIT`             | 429         | Too many sends or wrong OTPs for this session.                                          |
+| `KYC_OTP_COOLDOWN`          | 429         | A resend came before the 30 second cooldown; `Retry-After` gives the wait.              |
+| `KYC_BIOMETRIC_MISMATCH`    | 422         | The fingerprint did not match or its quality was too low.                               |
+| `KYC_DEVICE_NOT_REGISTERED` | 422         | The biometric device is not registered with the identity provider.                      |
+| `KYC_PARTNER_NOT_ALLOWED`   | 403         | The agent does not manage partner KYC.                                                  |
+| `KYC_RECORD_NOT_FOUND`      | 404         | No KYC record exists for this agent or partner.                                         |
+| `NOT_FOUND`                 | 404         | Resource or route is unknown.                                                           |
+| `IDEMPOTENCY_CONFLICT`      | 409         | A key was reused with a different body.                                                 |
+| `ALREADY_DECIDED`           | 409         | The credit request has a terminal outcome incompatible with this decision.              |
+| `SERVICE_UNAVAILABLE`       | 503         | Nothing was created; retry after the header delay.                                      |
+| `INTERNAL_ERROR`            | 500         | Unexpected internal failure; a create outcome may be unknown.                           |
 
 ## BFF load and timeouts
 
@@ -824,6 +918,7 @@ owns officer assignment, queue presentation, permissions and reports. It uses th
 
 | Operation                   | Method and path                                              |
 | --------------------------- | ------------------------------------------------------------ |
+| `lookupAgent`               | `POST /v1/agents/lookup`                                     |
 | `listKycReviews`            | `GET /v1/kyc/reviews`                                        |
 | `getKycReview`              | `GET /v1/kyc/reviews/{reviewId}`                             |
 | `getKycReviewDocument`      | `GET /v1/kyc/reviews/{reviewId}/documents/{documentId}`      |
@@ -833,14 +928,27 @@ owns officer assignment, queue presentation, permissions and reports. It uses th
 | `listKycReviewReasons`      | `GET /v1/kyc/reasons`                                        |
 
 The list filters by optional `status` (`pending`, `approved`, `rejected`), exact
-10-digit `agentMobile`, and submission date. Supply `submittedFrom` and
+10-digit `agentMobile` or uppercase 10-character `agentPan` (mutually exclusive;
+return `422 VALIDATION_ERROR` if both are supplied), and submission date. Supply `submittedFrom` and
 `submittedTo` together as inclusive UTC calendar dates (`YYYY-MM-DD`), with a maximum
 of 31 calendar days. Omitting both gives an unbounded date range. Pages use an opaque
 `cursor` with the same filters, sorted by `submittedAt` descending and then `reviewId`
 descending. `limit` defaults to 25 and is capped at 100. Summaries carry the review and
-agent IDs, agent mobile and name, submission and nullable decision timestamps, status,
-version, and document count. Aadhaar and PAN numbers are excluded from summaries.
-Mobile filters and review content must be kept out of request logging.
+agent IDs, agent mobile, nullable `agentPanMasked` (`XXXXXX234F`), agent name, submission and nullable decision timestamps, status,
+version, and document count. Full Aadhaar and PAN numbers are excluded from summaries.
+Mobile/PAN filters and review content must be kept out of request logging.
+
+`POST /v1/agents/lookup` (draft.26) resolves a registered agent by either `mobile`
+(10 digits starting with 6–9) or uppercase `pan` (`[A-Z]{5}[0-9]{4}[A-Z]`) in the
+JSON request body (never in a query string, keeping edge logs free of PII). Supplying
+both or neither returns `422 VALIDATION_ERROR`. It returns `200` with `Cache-Control: no-store`
+and `{ agentId, mobile, mobileMasked, panMasked, name, status }` (`status`: `pending`,
+`active`, or `inactive`), or `404 NOT_FOUND` when no agent matches.
+
+### Changes in `1.0.0-draft.26` (for the Java team)
+
+- `GET /v1/kyc/reviews` (`listKycReviews`): added optional `agentPan` query filter (uppercase PAN `[A-Z]{5}[0-9]{4}[A-Z]`, mutually exclusive with `agentMobile`; return `422 VALIDATION_ERROR` if both are passed) and optional nullable `agentPanMasked` (`XXXXXX234F`) on `KycReviewSummary` / `KycReviewDetail` / `KycCorrectionResult`. Full PAN is never returned.
+- `POST /v1/agents/lookup` (`lookupAgent`): new operation taking `{ mobile }` or `{ pan }` in the POST body (never in URL query strings) and returning `{ agentId, mobile, mobileMasked, panMasked, name, status }` with `Cache-Control: no-store`, or `404 NOT_FOUND`. Used by back-office staff searches and future re-KYC lookup by PAN.
 
 Detail adds draft.12 captured sections, with masked Aadhaar, PAN and GSTIN values, and document
 metadata including the current type, verified `contentType`, decoded `sizeBytes` and
@@ -959,9 +1067,10 @@ Paths in the table are relative to `/v1/onboarding`. In application-scoped paths
 
 Writes return the application at the committed version. Creation returns HTTP 201
 at version 1, and an identical replay returns HTTP 200 (draft.24). All writes carry `X-Request-ID` and an `Idempotency-Key` UUID equal
-to `clientRef`. The key is scoped across onboarding writes. The same operation,
-path and body replay the saved response. Changing any of those returns
-`409 IDEMPOTENCY_CONFLICT`. A committed invalid OTP guess also replays with the
+to `clientRef`. The key is scoped across onboarding writes. The fingerprint uses the
+operation, path and all body fields except the top-level `captureContext`. A matching
+fingerprint replays the saved response and keeps the first request's context. A different
+fingerprint returns `409 IDEMPOTENCY_CONFLICT`. A committed invalid OTP guess also replays with the
 same key. Supply the latest `expectedVersion` on every update. A stale version
 returns `409 ONBOARDING_VERSION_MISMATCH`. Writes against incompatible application
 or attempt states return 409. Invalid input returns 422. Missing references return 404. If a partner completes during polling, the application advances one version.
@@ -981,16 +1090,41 @@ OTP without logging or persisting them. The Core simulator stores masked Aadhaar
 and internal session counters. Keep bodies, file content, identity values and
 hosted URLs out of operational logs and telemetry.
 
-Wallet and eSign session starts return an HTTPS `redirectUrl`. Configure
-`ONBOARDING_REDIRECT_ORIGINS` as a comma-separated list of exact HTTPS origins.
-The HTTP client rejects credentials in URLs and rejects origins outside the
-list when it is configured. An empty or omitted list uses the HTTPS-only check
-in production and defaults to `https://onboarding.example` in local and test. Core
-owns callback validation, correlation and reconciliation. The BFF polls
-Core and treats browser return or closure solely as a prompt to check status.
-The simulator returns synthetic hosted URLs and drives outcomes on status polls.
-Pending attempts resolve on the first poll at or after one second. Real Core
-may also resolve them from authenticated partner callbacks.
+Wallet and eSign session starts accept an optional HTTPS `returnUrl` (no credentials or
+fragment) and return an HTTPS `redirectUrl` plus an optional `openInBrowser` boolean
+(draft.27; absent or `false` uses the in-app WebView; `true` requests an external Auth Tab
+or browser when the provider requires it). When the hosted session finishes (success,
+cancel, or failure), the hosted page redirects the user agent to `returnUrl` with only
+non-secret query parameters (`attemptId` and `outcome`). Configure `HOSTED_PROVIDERS`
+(replacing deprecated `ONBOARDING_REDIRECT_ORIGINS` and `PG_REDIRECT_ORIGINS`) with exact
+HTTPS origins, optional `openInBrowser`, and `returnPath` per provider (`aadhaarWallet`,
+`esign`, `pg`). The HTTP client rejects credentials in URLs and rejects origins outside the
+configured list. An empty or omitted list uses the HTTPS-only check in production and
+defaults to `https://onboarding.example` in local and test. Core owns callback validation,
+correlation and reconciliation. The BFF polls Core and treats return-URL navigation or
+closure solely as a prompt to check status. The simulator serves interactive hosted pages
+for local testing.
+
+In draft.29, `POST /v1/onboarding/applications/{applicationId}/submit` accepts
+optional `captureContext` for both new applications and re-KYC. Save the snapshot
+atomically with the pending review and return it on
+`GET /v1/kyc/reviews/{reviewId}`. Reviews created without a snapshot omit the field.
+
+`captureContext.device` contains nullable `manufacturer`, `model`, `os`
+(`android;<release>;<apiLevel>`), `appVersion` (`<versionName>+<versionCode>`)
+and `installId` (UUID). The `geo` and `geocode` members are nullable.
+A location fix has `latitude`, `longitude`, integer `accuracyM`, UTC `fixAt`,
+`mock` and `precision` (`precise` or `approximate`). Geocode has nullable
+`line`, `subLocality`, `locality`, `district`, `state`, `pincode` and `country`.
+The BFF supplies `serverIp` (IPv4 or IPv6) from its trusted-proxy resolution.
+Treat the snapshot as sensitive KYC data and omit it from application logs.
+
+The `address` section accepts an optional `entryMode` (`"lookup" | "manual"`, default `"lookup"` in draft.28). In `"lookup"` mode, Core validates `state`, `district` and `tehsil` against the pincode directory; in `"manual"` mode, Core validates `state` against the official Indian state/UT list and `district`/`tehsil` format (2–80 characters, letters, spaces and `. - ' ( )`), and stores `entryMode: "manual"` with the address and in the KYC review snapshot (`addressEntryMode` and `captured` address `entry_mode`). A subsequent `"lookup"` save resets `entryMode` to `"lookup"`.
+at `/_sim/onboarding/hosted/{wallet|esign}/{attemptId}` that redirect to `returnUrl` on
+submission, and still resolves pending attempts on the first status poll at or after one
+second. Use `POST /_sim/onboarding/hosted-mode` to toggle `openInBrowser: true` on
+simulator attempts. Real Core may also resolve attempts from authenticated partner
+callbacks.
 
 Registration follows draft.12/19 JSON transport with canonical base64, the
 decoded length, approved media type and matching file signature, and a SHA-256
@@ -1141,78 +1275,63 @@ mobile: `00` never pays (expires), `01` is declined (`failed`), `02` pays after 
 `POST /_sim/upi/pay` (`{ agentId, id }`) makes the customer pay a pending QR now. The
 generated [upi](core-handover/upi.md) page has request and response examples.
 
-## Card payments
+## Card payments and PG wallet
 
-Draft `1.0.0-draft.15` adds ten operations for hosted card and net banking collections.
-Core owns the beneficiary, gateway session and settlement. The customer enters payment
-credentials on the provider's top-level HTTPS page. The portal only requests 6–8 BIN
-digits for a card quote. Core and BFF must keep BINs, OTPs, account data and hosted URLs
-out of logs and audits. The simulator permits HTTP on loopback for local testing.
+Draft `1.0.0-draft.36` supports Settle Now, Settle Later, bank account verification,
+customer onboarding, quick stats and server-driven reports. All Core PG operations
+are scoped to the agent under `/v1/agents/{agentId}/pg`. The permitted card inputs
+are the first six and last four digits for payment and 6–8 BIN digits for a standalone
+lookup. The customer enters full payment credentials on the provider's hosted page.
+Keep OTPs, bank and card details, and hosted URLs out of logs and audits.
 
-| Operation            | Method and path                                     | Notes                                                                                  |
-| -------------------- | --------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `getPgConfig`        | `GET /v1/agents/{agentId}/pg/config`                | Paise limits, session validity, fee slabs in basis points.                             |
-| `lookupPgBin`        | `POST /v1/agents/{agentId}/pg/bin`                  | BIN in the body. Returns card type and network.                                        |
-| `quotePg`            | `POST /v1/agents/{agentId}/pg/quote`                | Card with BIN, or net banking without BIN.                                             |
-| `createPgSession`    | `POST /v1/agents/{agentId}/pg/sessions`             | `Idempotency-Key` equals `clientRef`. Returns a hosted URL and expiry.                 |
-| `listPgPayments`     | `GET /v1/agents/{agentId}/pg/payments`              | Inclusive IST dates, up to 31 days. Optional status and cursor.                        |
-| `getPgPayment`       | `GET /v1/agents/{agentId}/pg/payments/{id}`         | Source of truth after the browser returns.                                             |
-| `listPgAccounts`     | `GET /v1/agents/{agentId}/pg/accounts`              | Masked agent-owned beneficiary accounts.                                               |
-| `addPgAccount`       | `POST /v1/agents/{agentId}/pg/accounts`             | Register an account and send a verification OTP, or reissue it after expiry.           |
-| `verifyPgAccount`    | `POST /v1/agents/{agentId}/pg/accounts/{id}/verify` | Verify the OTP and activate the beneficiary.                                           |
-| `setPgAccountStatus` | `PUT /v1/agents/{agentId}/pg/accounts/{id}/status`  | Activate or deactivate an already verified beneficiary. Repeating a status is a no-op. |
+- **Settle Now** looks up the customer by mobile. The customer verifies a mobile OTP,
+  completes hosted DigiLocker and supplies an email. The customer selects a bank account
+  verified against that customer. The agent quotes using the Core category and fee
+  config, then verifies a customer payment OTP bound to the account, amount, category,
+  BIN, last four digits and fee. Core consumes this proof atomically with creation.
+  Successful payment settles directly to the bank.
+- **Settle Later** creates an agent-anchored card or net-banking checkout with the
+  entered payer mobile. Successful payment credits `settlementAmount` (amount less
+  fee) to the separate PG wallet. Settlement from this wallet pays `amount` to a
+  saved, active agent PG account. Core quotes the service fee and GST, then deducts
+  the amount and both charges atomically with the payout record.
+- **Add bank account** resolves the bank by IFSC and verifies the submitted account
+  number, IFSC and type through penny-drop. Confirming the returned verification
+  reference activates the account. The existing beneficiary OTP endpoint supports
+  previously pending accounts. New accounts use penny-drop and confirmation.
+- **Reporting** uses successful records only. Core supplies the ordered report
+  catalogue, filter definitions, headers, data rows and optional action names.
+  PG destination fields are agent-scoped and captured on the payment or payout.
+  See question 99 for the remaining Java confirmation.
 
-The customer pays `amount`. Core deducts `fee` and settles the difference. A null
-`accountId` routes the proceeds to the agent wallet, with a Card payments credit in its
-statement. A supplied ID must be an active beneficiary at session creation. That
-destination is fixed for the session and settles directly to the bank. Direct bank
-settlement appears in PG reports and leaves the wallet balance unchanged. PG resources
-are separate from the debit-oriented transaction and refund APIs.
+New sessions and settlements return 201. Core replays the same agent and
+`clientRef` with the same intent as 200, or returns `409 IDEMPOTENCY_CONFLICT`
+for a different intent. Core recalculates fees and returns `422 QUOTE_INVALID`
+for a stale quote. The BFF requires the PG entitlement and verifies a fresh
+six-digit TPIN before every payment or payout submit, including retries, and
+before final account confirmation or account status changes. TPIN is never sent
+to Core. The browser returns to the BFF-configured portal route with `id` for a
+payment or `customerId` for DigiLocker. The UI reads status from the API.
 
-Create sends the fee the agent accepted as `expectedFee`. Core recalculates it and
-answers `422 QUOTE_INVALID` if it differs. A new intent returns 201. The same
-agent and `clientRef` with the same intent returns 200 with current status, including
-the hosted URL only if payment is still accepted for that session. Conflicting intent
-returns `409 IDEMPOTENCY_CONFLICT`. `returnUrl` is the BFF-configured portal URL
-ending in `/pg/return`. The provider integration appends the payment UUID as `id`.
-The portal ignores provider-reported status and polls Core until `success`, `failed`
-or `expired`. The pending status covers waiting for the customer and provider settlement.
-`reason` is `PAYMENT_DECLINED` or `SESSION_EXPIRED` for their respective terminal
-states. Ledger posting and the success transition must commit together.
-
-The BFF requires the `pg` entitlement, rate-limits reads and mutations per agent,
-and checks a fresh TPIN on session creation, including retries, and beneficiary status
-changes. Add and verification use the OTP challenge. Audit entries contain opaque
-references and payment amounts, fees and method. The beneficiary account number is only
-sent on add. Responses keep the last four digits.
-
-Errors include `422 PG_BIN_UNSUPPORTED`, `422 AMOUNT_OUT_OF_RANGE`, `422 OTP_INVALID`,
-`404 PG_PAYMENT_NOT_FOUND`, `404 PG_ACCOUNT_NOT_FOUND`, `409 PG_ACCOUNT_NOT_ACTIVE`,
-`409 PG_ACCOUNT_LIMIT`, `409 PG_OTP_EXPIRED`, and `429 PG_OTP_LIMIT`. Unknown and
-other-agent resources both return 404. The generated [agents page](core-handover/pg.md)
-contains wire examples.
-
-The simulator accepts ₹100–₹50,000. BIN prefixes 4, 5 and 6 map to Visa debit,
-Mastercard credit and RuPay debit respectively. The hosted page
-(`/_sim/pg/hosted/{token}`) presents one test confirmation action. The whole-rupee
-amount suffix `01` declines, `02` settles after 8 seconds, and `03` expires after
-10 seconds. Other amounts succeed on confirmation. Standard sessions expire after
-180 seconds. The account OTP is `123456`, valid for five minutes with three wrong
-guesses allowed. The simulator allows ten beneficiaries per agent.
+[PG parity implementation](core-handover/pg-parity.md) specifies the operation
+order, validation, errors, retry rules and simulator fixtures. The
+[Core OpenAPI](../contracts/core-api/openapi.json) has the wire schemas.
 
 ## Insurance renewals and LIC premiums
 
 Draft `1.0.0-draft.16` adds six agent-scoped operations under
 `/v1/agents/{agentId}/insurance`.
 
-| Operation               | Method and suffix        | Notes                                                                                                  |
-| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `listInsuranceRenewals` | `POST /renewals/search`  | Optional case-insensitive search, status, limit and cursor. Read-only report.                          |
-| `fetchLicPolicy`        | `POST /lic/fetch`        | Policy number, policyholder email and birth date. Returns the payable premium and expiring `fetchRef`. |
-| `quoteLicPremium`       | `POST /lic/quote`        | Agent-bound `fetchRef`. Returns premium, fee, total and expiry.                                        |
-| `payLicPremium`         | `POST /lic/payments`     | `fetchRef`, `expectedTotal` and `clientRef`. Set `Idempotency-Key` to `clientRef`.                     |
-| `listLicPayments`       | `GET /lic/payments`      | Inclusive IST dates up to 31 days, optional status, limit and cursor.                                  |
-| `getLicPayment`         | `GET /lic/payments/{id}` | Current payment for the owning agent.                                                                  |
+| Operation                     | Method and suffix                  | Notes                                                                                                  |
+| ----------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `listInsuranceRenewals`       | `POST /renewals/search`            | Optional case-insensitive search, status, limit and cursor. Includes `partner` and `vehicleNumber`.    |
+| `listInsurancePartners`       | `GET /insurance/renewals/partners` | Returns configured renewal partners (`code`, `name`, `countdownSeconds`).                              |
+| `getInsuranceRenewalRedirect` | `POST /renewals/{id}/redirect`     | Returns simulated/live `https://` partner redirect URL for the renewal policy.                         |
+| `fetchLicPolicy`              | `POST /lic/fetch`                  | Policy number, policyholder email and birth date. Returns the payable premium and expiring `fetchRef`. |
+| `quoteLicPremium`             | `POST /lic/quote`                  | Agent-bound `fetchRef`. Returns premium, fee, total and expiry.                                        |
+| `payLicPremium`               | `POST /lic/payments`               | `fetchRef`, `expectedTotal` and `clientRef`. Set `Idempotency-Key` to `clientRef`.                     |
+| `listLicPayments`             | `GET /lic/payments`                | Inclusive IST dates up to 31 days, optional status, limit and cursor.                                  |
+| `getLicPayment`               | `GET /lic/payments/{id}`           | Current payment for the owning agent.                                                                  |
 
 Policy numbers are 1–20 digits and preserve leading zeros. Send the birth date in
 `YYYY-MM-DD`. Verify the lookup details against the provider before returning a
@@ -1237,7 +1356,8 @@ exactly once, links the provider receipt reference to the payment, and posts a
 wallet statement debit narrated “LIC premium”. LIC payments have dedicated
 history and status resources. The wallet statement entry uses a null
 `transactionId` and appears alongside other wallet entries. A failed payment
-has `INSUFFICIENT_BALANCE` or `PARTNER_DECLINED` as its reason and leaves no debit.
+carries a Core failure `reason` (such as `INSUFFICIENT_BALANCE`, `LIMIT_EXCEEDED`,
+`PARTNER_DECLINED`, `PARTNER_TIMEOUT`, or `DEADLINE_EXCEEDED`) and leaves no debit.
 Core atomically releases any associated hold on failure. The portal uses the
 payment ID to check pending status and offers the invoice on success.
 
@@ -1533,3 +1653,5 @@ A balance below the total fails with `INSUFFICIENT_BALANCE`.
     - UPI customer payment triggers: settling, failing, expiring, or late-paying a pending `createUpiCollection` QR.
     - Sub-agent activation & distributor setup: promoting an agent to distributor/manager and activating a `pending` `createSubAgent` record.
     - Device fulfilment transitions: advancing a `createDeviceBooking` order through `dispatched`, `delivered`, `cancelled`, and `refunded`.
+98. Standalone `by-client-ref` lookups (`draft.32`): Java Core must implement `GET /v1/agents/{agentId}/cms/payments/by-client-ref/{clientRef}`, `GET /v1/agents/{agentId}/insurance/lic/payments/by-client-ref/{clientRef}`, `GET /v1/agents/{agentId}/pg/payments/by-client-ref/{clientRef}`, and `GET /v1/agents/{agentId}/network/transfers/by-client-ref/{clientRef}` (returning 200 with the resource or 404 with the service's `*_NOT_FOUND` code) so the BFF background reconciler can resolve `OUTCOME_UNKNOWN` timeouts safely without re-POSTing.
+99. PG destination accounts (owner, 14 Dec 2026): the portal added full destination account number, verified holder name, bank name, IFSC and account type to the PG contract and simulator in draft.36. Java confirmation is still needed that Core can supply these agent-scoped fields for accounts, payouts and their reports. Pre-draft records may lack some destination fields.

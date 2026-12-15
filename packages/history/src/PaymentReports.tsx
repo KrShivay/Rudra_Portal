@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from "react";
 import {
-  MenuItem,
+  Box,
+  CircularProgress,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
-  TextField,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
-import { Button, EmptyState, Panel, Stack, Typography } from "@rd/ui";
-import { istToday } from "./dates";
+import { Button, EmptyState, KeyValueList, Panel, Stack, Typography } from "@rd/ui";
+import { useIstToday } from "./dates";
+import { CursorPaginationBar } from "./CursorPaginationBar";
 
 export type PaymentReportColumn<T> = {
   key: string;
@@ -31,13 +34,13 @@ export type PaymentReportQueryResult<T> = {
   refetch: () => unknown;
 };
 
-export type PaymentReportsProps<T extends { id: string }, TStatus extends string> = {
+export type PaymentReportsProps<T extends { id: string }, TStatus extends string = string> = {
   title: string;
   tableLabel: string;
-  statuses: readonly PaymentReportStatusOption<TStatus>[];
+  statuses?: readonly PaymentReportStatusOption<TStatus>[];
   columns: readonly PaymentReportColumn<T>[];
   useQuery: (
-    arg: { from: string; to: string; status?: TStatus; limit: number; cursor?: string },
+    arg: { from: string; to: string; limit: number; cursor?: string },
     options: { refetchOnMountOrArgChange: boolean; refetchOnFocus: boolean },
   ) => PaymentReportQueryResult<T>;
   renderAction: (item: T, open: (item: T) => void) => ReactNode;
@@ -47,11 +50,10 @@ export type PaymentReportsProps<T extends { id: string }, TStatus extends string
   loadingText?: string;
 };
 
-/** Shared Today payment list with status filter, cursor paging, and detail dialog. */
-export function PaymentReports<T extends { id: string }, TStatus extends string>({
+/** Shared Today payment list with cursor paging and detail dialog. */
+export function PaymentReports<T extends { id: string }, TStatus extends string = string>({
   title,
   tableLabel,
-  statuses,
   columns,
   useQuery,
   renderAction,
@@ -60,92 +62,168 @@ export function PaymentReports<T extends { id: string }, TStatus extends string>
   unavailableTitle = "Payments unavailable",
   loadingText = "Loading payments…",
 }: PaymentReportsProps<T, TStatus>) {
-  const today = istToday();
-  const [status, setStatus] = useState<TStatus>();
+  const today = useIstToday();
+  const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
+  const [limit, setLimit] = useState(mobile ? 10 : 25);
   const [cursors, setCursors] = useState<string[]>([]);
   const [selected, setSelected] = useState<T>();
   const query = useQuery(
     {
       from: today,
       to: today,
-      status,
-      limit: 25,
+      limit,
       cursor: cursors.at(-1),
     },
     { refetchOnMountOrArgChange: true, refetchOnFocus: true },
   );
   const next = query.currentData?.nextCursor;
+  const rows = query.currentData?.items ?? [];
+  const refresh = () => void query.refetch();
+  const refreshing = Boolean(query.currentData && query.isFetching);
+  const mobileSummary = columns.filter(({ key }) =>
+    ["createdAt", "amount", "status"].includes(key),
+  );
+  const details = columns.filter((column) => !mobileSummary.includes(column));
 
   return (
     <Panel title={title}>
       <Stack spacing={2}>
         <Stack direction={{ xs: "column", sm: "row" }} gap={1}>
-          <TextField
-            select
-            label="Status"
-            size="small"
-            value={status ?? ""}
-            sx={{ minWidth: 170 }}
-            onChange={(event) => {
-              setStatus((event.target.value || undefined) as TStatus | undefined);
-              setCursors([]);
-            }}
+          <Button
+            onClick={refresh}
+            disabled={query.isFetching}
+            aria-busy={refreshing || undefined}
+            startIcon={refreshing ? <CircularProgress size={14} color="inherit" /> : undefined}
           >
-            <MenuItem value="">All statuses</MenuItem>
-            {statuses.map((option) => (
-              <MenuItem key={option.value} value={option.value}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Button onClick={() => void query.refetch()}>Refresh</Button>
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </Button>
         </Stack>
         {query.isError && (
-          <EmptyState title={unavailableTitle}>
-            <Button onClick={() => void query.refetch()}>Retry</Button>
-          </EmptyState>
+          <EmptyState
+            title={unavailableTitle}
+            description="Try loading the payments again."
+            action={<Button onClick={refresh}>Retry</Button>}
+          />
         )}
         {!query.currentData && query.isFetching && (
           <Typography role="status">{loadingText}</Typography>
         )}
-        {query.currentData?.items.length === 0 && <EmptyState title={emptyTitle} />}
-        {!!query.currentData?.items.length && (
-          <TableContainer>
-            <Table size="small" aria-label={tableLabel}>
-              <TableHead>
-                <TableRow>
-                  {columns.map((column) => (
-                    <TableCell key={column.key} align={column.align}>
-                      {column.label}
-                    </TableCell>
-                  ))}
-                  <TableCell>Action</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {query.currentData.items.map((payment) => (
-                  <TableRow key={payment.id}>
+        {query.currentData?.items.length === 0 && (
+          <EmptyState
+            title={emptyTitle}
+            description="Check for new payments."
+            action={
+              <Button onClick={refresh} disabled={query.isFetching}>
+                Check for payments
+              </Button>
+            }
+          />
+        )}
+        {rows.length > 0 &&
+          (mobile ? (
+            <Stack
+              component="ul"
+              aria-label={tableLabel}
+              tabIndex={0}
+              sx={{
+                listStyle: "none",
+                m: 0,
+                p: 0,
+                maxHeight: "min(28rem, 55dvh)",
+                overflowY: "auto",
+              }}
+            >
+              {rows.map((payment) => (
+                <Box
+                  component="li"
+                  key={payment.id}
+                  sx={{ py: 0.75, "& + &": { borderTop: 1, borderColor: "divider" } }}
+                >
+                  <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+                    {mobileSummary.map((column) => (
+                      <Typography key={column.key} component="span" variant="body2">
+                        {column.render(payment)}
+                      </Typography>
+                    ))}
+                  </Stack>
+                  <Stack
+                    direction="row"
+                    alignItems="start"
+                    justifyContent="space-between"
+                    gap={0.5}
+                  >
+                    <Box component="details" sx={{ flex: 1, minWidth: 0 }}>
+                      <Box
+                        component="summary"
+                        sx={{
+                          alignContent: "center",
+                          minHeight: 44,
+                          cursor: "pointer",
+                          color: "var(--rd-fx-brand-text)",
+                        }}
+                      >
+                        Details
+                      </Box>
+                      <KeyValueList
+                        rows={details.map((column) => ({
+                          label: column.label,
+                          value: column.render(payment),
+                        }))}
+                      />
+                    </Box>
+                    <Box sx={{ "& .MuiButton-root": { minHeight: 44 } }}>
+                      {renderAction(payment, setSelected)}
+                    </Box>
+                  </Stack>
+                </Box>
+              ))}
+            </Stack>
+          ) : (
+            <TableContainer>
+              <Table size="small" aria-label={tableLabel}>
+                <TableHead>
+                  <TableRow>
                     {columns.map((column) => (
                       <TableCell key={column.key} align={column.align}>
-                        {column.render(payment)}
+                        {column.label}
                       </TableCell>
                     ))}
-                    <TableCell>{renderAction(payment, setSelected)}</TableCell>
+                    <TableCell>Action</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        )}
-        {(cursors.length > 0 || next) && (
-          <Stack direction="row" justifyContent="flex-end">
-            <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
-              Previous
-            </Button>
-            <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
-              Next
-            </Button>
-          </Stack>
+                </TableHead>
+                <TableBody>
+                  {rows.map((payment) => (
+                    <TableRow key={payment.id}>
+                      {columns.map((column) => (
+                        <TableCell
+                          key={column.key}
+                          align={column.align}
+                          sx={{ maxWidth: "16rem", overflowWrap: "anywhere" }}
+                        >
+                          {column.render(payment)}
+                        </TableCell>
+                      ))}
+                      <TableCell>{renderAction(payment, setSelected)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          ))}
+        {(query.currentData || cursors.length > 0) && (
+          <CursorPaginationBar
+            page={cursors.length + 1}
+            limit={limit}
+            rows={rows.length}
+            total={query.currentData && !next ? cursors.length * limit + rows.length : undefined}
+            hasNext={Boolean(next)}
+            onNext={() => next && setCursors([...cursors, next])}
+            onPrevious={() => setCursors(cursors.slice(0, -1))}
+            onLimitChange={(size) => {
+              setLimit(size);
+              setCursors([]);
+            }}
+          />
         )}
         {selected &&
           renderDetail(selected, {

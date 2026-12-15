@@ -2,7 +2,6 @@ import { useId, useState, type FormEvent } from "react";
 import { useDispatch } from "react-redux";
 import {
   Checkbox,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -10,11 +9,12 @@ import {
   FormHelperText,
 } from "@mui/material";
 import { reportApiError, type createApiStore } from "@rd/api-client";
-import { describeApiError, isInlineApiError, useBiometricCapture } from "@rd/platform";
-import { formColumnSx, Button, Paper, Stack, Typography } from "@rd/ui";
+import { describeApiError, isInlineApiError, useBiometricCapture, useLanguage } from "@rd/platform";
+import { Button, Dialog, Stack, Typography } from "@rd/ui";
 import { authenticateAgent } from "./api";
 import { agentConsent } from "./aeps";
 import { biometricProof, FingerprintCapture } from "./biometric";
+import { aepsMessages } from "./messages";
 
 function useAgentAuthenticationForm(onAuthenticated: () => void) {
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
@@ -66,6 +66,8 @@ function AgentAuthenticationFields({
   state: ReturnType<typeof useAgentAuthenticationForm>;
   autoFocusConsent?: boolean;
 }) {
+  const { language } = useLanguage();
+  const msg = aepsMessages[language];
   const { biometric, consent, setConsent, showConsentError, busy, error } = state;
   return (
     <>
@@ -85,7 +87,7 @@ function AgentAuthenticationFields({
           label={agentConsent}
         />
         {showConsentError && !consent && (
-          <FormHelperText error>Consent is required to continue.</FormHelperText>
+          <FormHelperText error>{msg.consentRequired}</FormHelperText>
         )}
       </div>
       {!busy && (
@@ -103,44 +105,6 @@ function AgentAuthenticationFields({
         </div>
       )}
     </>
-  );
-}
-
-export function AgentAuthentication({ onAuthenticated }: { onAuthenticated: () => void }) {
-  const state = useAgentAuthenticationForm(onAuthenticated);
-
-  return (
-    <Paper
-      component="section"
-      aria-labelledby="aeps-agent-title"
-      variant="outlined"
-      sx={{
-        p: { xs: 2, sm: 3 },
-        "& .rd-biometric-actions > :is(button, a)": { width: { xs: "100%", sm: "auto" } },
-      }}
-    >
-      <Stack
-        component="form"
-        autoComplete="off"
-        spacing={2}
-        sx={{ ...formColumnSx, display: "flex" }}
-        onSubmit={(event) => void state.submit(event)}
-        noValidate
-      >
-        <Typography id="aeps-agent-title" component="h2" variant="h5">
-          Authenticate for today
-        </Typography>
-        <AgentAuthenticationFields state={state} />
-        <Button
-          type="submit"
-          variant="contained"
-          disabled={!state.ready || state.busy}
-          sx={{ alignSelf: { sm: "flex-start" } }}
-        >
-          {state.busy ? "Authenticating…" : "Authenticate"}
-        </Button>
-      </Stack>
-    </Paper>
   );
 }
 

@@ -25,7 +25,6 @@ const brandText = cssVar("fx-brand-text");
 export const focusRing = {
   outline: `2px solid ${brandText}`,
   outlineOffset: 2,
-  boxShadow: cssVar("fx-ring"),
 };
 const headings = { fontWeight: 600, lineHeight: 1.25 };
 
@@ -48,7 +47,8 @@ export function createPortalTheme(mode: PaletteMode = "light") {
         contrastText: dark ? c.background : color.textInverse,
       },
       background: { default: c.background, paper: c.surface },
-      text: { primary: c.foreground, secondary: c.muted },
+      text: { primary: c.foreground, secondary: c.muted, disabled: c["text-tertiary"] },
+      action: { disabled: c["text-tertiary"], disabledBackground: c.track },
       divider: c.border,
       error: { main: c["status-failed-fg"] },
       success: { main: c["status-success-fg"] },
@@ -139,14 +139,27 @@ export function createPortalTheme(mode: PaletteMode = "light") {
           }),
         },
       },
+      MuiInputLabel: {
+        styleOverrides: {
+          root: {
+            "&.Mui-focused:not(.Mui-error)": { color: brandText },
+            "&.Mui-disabled": { color: cssVar("fx-text-tertiary") },
+          },
+        },
+      },
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
             minHeight: 44,
             borderRadius: cssVar("fx-radius-input"),
-            "&.Mui-focused": { boxShadow: cssVar("fx-ring") },
+            "&.Mui-focused": { boxShadow: "none" },
+            "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
+              borderColor: brandText,
+            },
           },
-          input: { padding: "12px" },
+          // The notched outline border indicates focus; the global :focus-visible ring on the
+          // square inner input would stack outside it and cover the label and helper text.
+          input: { padding: "12px", "&:focus-visible": { outline: "none", boxShadow: "none" } },
           notchedOutline: { borderColor: strongBorder },
         },
       },
@@ -253,6 +266,16 @@ export function createPortalTheme(mode: PaletteMode = "light") {
             ...tabularNumerals,
           },
           arrow: { color: cssVar("fx-foreground") },
+        },
+      },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            backgroundColor: cssVar("fx-surface"),
+            backgroundImage: "none",
+            border,
+            borderRadius: cardRadius,
+          },
         },
       },
       MuiMenuItem: {

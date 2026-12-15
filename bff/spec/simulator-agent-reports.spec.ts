@@ -28,14 +28,32 @@ it("seeds valid existing transaction scenarios with fixed per-agent references",
   vi.useFakeTimers({ now: new Date("2026-11-21T10:00:00Z") });
   try {
     const create = vi.fn<SimulatorStore["create"]>().mockResolvedValue({ unavailable: true });
-    await expect(seedAgentReports({ create }, agentId)).rejects.toMatchObject({ status: 503 });
+    // No seeded rows yet; BBPS quotes are stored through the same fake.
+    const sql = Object.assign(
+      vi.fn(async () => []),
+      { json: (value: unknown) => value },
+    ) as unknown as SimulatorStore["sql"];
+    await expect(seedAgentReports({ create, sql }, agentId)).rejects.toMatchObject({
+      status: 503,
+    });
     create.mockResolvedValue({} as Awaited<ReturnType<SimulatorStore["create"]>>);
-    await seedAgentReports({ create }, agentId);
-    await seedAgentReports({ create }, agentId);
-    await seedAgentReports({ create }, other);
-    const inputs = create.mock.calls
+    await seedAgentReports({ create, sql }, agentId);
+    await seedAgentReports({ create, sql }, agentId);
+    await seedAgentReports({ create, sql }, other);
+    const parsed = create.mock.calls
       .slice(1)
       .map(([input]) => createTransactionSchema.parse(input));
+    // Each seed run asks for a fresh BBPS quote; compare everything else.
+    expect(
+      parsed
+        .filter(({ service }) => service === "bbps")
+        .every(({ details }) => "quoteRef" in details && details.quoteRef),
+    ).toBe(true);
+    const inputs = parsed.map((input) =>
+      input.service === "bbps"
+        ? { ...input, details: { ...input.details, quoteRef: undefined } }
+        : input,
+    );
     expect(inputs.slice(0, 4)).toEqual(inputs.slice(4, 8));
     expect(inputs[0]?.clientRef).not.toBe(inputs[8]?.clientRef);
     expect(inputs.slice(0, 4).map(({ amount }) => amount % 100)).toEqual([14, 12, 0, 0]);

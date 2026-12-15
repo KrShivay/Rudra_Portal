@@ -1,5 +1,8 @@
 import type { z } from "zod";
+import { ApplicationError } from "../../platform/errors.js";
 import type {
+  dthCustomerInfoRequestSchema,
+  ottPlansQuerySchema,
   rechargeKindSchema,
   rechargePlansQuerySchema,
   RechargeDetails,
@@ -11,9 +14,14 @@ const mobileOperators = [
   { code: "EXAMPLE", name: "Example Wireless" },
 ];
 const dthOperators = [
-  { code: "DEMO_DTH", name: "Demo DTH" },
-  { code: "SAMPLE_TV", name: "Sample Satellite" },
-  { code: "EXAMPLE_TV", name: "Example TV" },
+  { code: "DEMO_DTH", name: "Demo DTH", minAmountPaise: 5_000, maxAmountPaise: 999_900 },
+  { code: "SAMPLE_TV", name: "Sample Satellite", minAmountPaise: 15_000, maxAmountPaise: 999_900 },
+  { code: "EXAMPLE_TV", name: "Example TV", minAmountPaise: 15_000, maxAmountPaise: 999_900 },
+];
+const ottOperators = [
+  { code: "STREAM_PLUS", name: "StreamPlus", minAmountPaise: 14_900, maxAmountPaise: 149_900 },
+  { code: "CINE_BOX", name: "CineBox", minAmountPaise: 9_900, maxAmountPaise: 99_900 },
+  { code: "PLAY_MAX", name: "PlayMax", minAmountPaise: 19_900, maxAmountPaise: 199_900 },
 ];
 
 export const rechargeCircles = {
@@ -26,8 +34,18 @@ export const rechargeCircles = {
 };
 
 export function rechargeOperators(kind: z.infer<typeof rechargeKindSchema>) {
+  if (kind === "dth") {
+    return { items: dthOperators.map((op) => ({ ...op, kind })) };
+  }
+  if (kind === "ott") {
+    return { items: ottOperators.map((op) => ({ ...op, kind })) };
+  }
+  const limits =
+    kind === "postpaid"
+      ? { minAmountPaise: 10_000, maxAmountPaise: 1_000_000 }
+      : { minAmountPaise: 1_000, maxAmountPaise: 500_000 };
   return {
-    items: (kind === "dth" ? dthOperators : mobileOperators).map((op) => ({ ...op, kind })),
+    items: mobileOperators.map((op) => ({ ...op, ...limits, kind })),
   };
 }
 
@@ -74,7 +92,58 @@ export function rechargePlans({
   };
 }
 
+const ottOffers = [
+  ["monthly", 149, "30 days", "Ad-free HD streaming on 1 screen"],
+  ["quarterly", 399, "90 days", "Full HD streaming on 2 screens"],
+  ["annual", 999, "365 days", "4K UHD streaming on 4 screens"],
+  ["sports", 299, "30 days", "Live sports and entertainment pack"],
+] as const;
+
+export function ottPlans({ operatorCode }: z.infer<typeof ottPlansQuerySchema>) {
+  const operator = ottOperators.findIndex((item) => item.code === operatorCode);
+  return {
+    version: "sim-1",
+    items:
+      operator < 0
+        ? []
+        : ottOffers.map(([category, rupees, validity, description], index) => ({
+            id: `${operatorCode}_OTT_${index + 1}`,
+            category,
+            amount: (rupees + 10 * operator) * 100,
+            validity,
+            description,
+          })),
+  };
+}
+
+export function dthCustomerInfo({
+  operatorCode,
+  number,
+}: z.infer<typeof dthCustomerInfoRequestSchema>) {
+  if (!dthOperators.some((item) => item.code === operatorCode)) {
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Unknown DTH operator");
+  }
+  if (number.endsWith("0000")) {
+    throw new ApplicationError(404, "CUSTOMER_NOT_FOUND", "Subscriber details not found");
+  }
+  const due = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  return {
+    operatorCode,
+    number,
+    customerName: "Asha Rao",
+    balance: 24_500,
+    nextDueDate: due,
+    planName: "Family HD Pack",
+    status: "Active",
+  };
+}
+
 export function mismatchedRechargePlan(details: RechargeDetails, amount: number) {
+  if (details.kind === "ott") {
+    return !ottPlans(details).items.some(
+      (plan) => plan.id === details.planId && plan.amount === amount,
+    );
+  }
   if (details.kind !== "prepaid" || details.planId === undefined) return false;
   return !rechargePlans(details).items.some(
     (plan) => plan.id === details.planId && plan.amount === amount,

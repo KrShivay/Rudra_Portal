@@ -29,6 +29,7 @@ export function BankField({
 
   return (
     <SearchSelect
+      name="bank"
       label="Bank"
       disablePortal
       options={[...recent, ...items]}

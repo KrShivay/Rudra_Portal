@@ -12,6 +12,7 @@ import {
   type RefundPage,
   type refundsQuerySchema,
 } from "../contract/schemas.js";
+import { quoteBbpsPayment } from "./bbps.js";
 import { encodeCursor } from "./helpers.js";
 import type { SimulatorStore } from "./store.js";
 
@@ -267,7 +268,10 @@ export async function getCommissionEarnings(
 
 type SlabService = CommissionPlan["items"][number]["service"];
 
-export async function seedAgentReports(store: Pick<SimulatorStore, "create">, agentId: string) {
+export async function seedAgentReports(
+  store: Pick<SimulatorStore, "create" | "sql">,
+  agentId: string,
+) {
   const now = new Date();
   const day = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -298,13 +302,13 @@ export async function seedAgentReports(store: Pick<SimulatorStore, "create">, ag
       service: "bbps",
       amount: 42_000,
       details: {
-        billerId: "meadow-energy",
+        billerId: "lake-water",
         params: { accountNumber: "9000000003" },
       },
     },
     {
       service: "bbps",
-      amount: 89_400,
+      amount: 49_400,
       details: {
         billerId: "lake-water",
         params: { accountNumber: "9000000004" },
@@ -316,12 +320,31 @@ export async function seedAgentReports(store: Pick<SimulatorStore, "create">, ag
       .update(`agent-reports:${agentId}:${day}:${index}`)
       .digest("hex");
     const clientRef = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
-    const input: CreateTransaction = {
+    // Re-seeding the same day is a no-op; a fresh quote would change the request hash.
+    const [seeded] = await store.sql`select 1 from transactions where client_ref = ${clientRef}`;
+    if (seeded) continue;
+    // BBPS payments need an accepted quote; the fee-free billers below the
+    // payer threshold keep the seeded amounts equal to the bill amounts.
+    const details =
+      payment.service === "bbps"
+        ? {
+            ...payment.details,
+            quoteRef: (
+              await quoteBbpsPayment(store.sql, {
+                ...payment.details,
+                billAmount: payment.amount,
+                agentId,
+              })
+            ).quoteRef,
+          }
+        : payment.details;
+    const input = {
       ...payment,
+      details,
       clientRef,
       agentId,
       deadline: new Date(now.getTime() + 30_000).toISOString(),
-    };
+    } as CreateTransaction;
     const result = await store.create(input);
     if ("unavailable" in result)
       throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");

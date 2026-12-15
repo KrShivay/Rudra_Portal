@@ -4,15 +4,18 @@ import {
   Alert,
   Box,
   Button,
+  fieldWidth,
   FlowStepper,
   OtpInput,
   PinInput,
   ResendTimer,
+  SensitiveInput,
   Stack,
   Typography,
+  useFieldErrors,
   useRemainingSeconds,
 } from "@rd/ui";
-import { InputAdornment, TextField } from "@mui/material";
+import { TextField } from "@mui/material";
 import {
   useLoginMutation,
   useIssueFactorOtpMutation,
@@ -26,10 +29,12 @@ import {
 import {
   isInlineApiError,
   RequireActive,
+  useLanguage,
   useSession,
   useSessionActions,
   type SetupItem,
 } from "@rd/platform";
+import { shellMessages } from "../messages";
 import {
   authFeedback,
   fieldMessage,
@@ -65,18 +70,24 @@ export function LoginPage() {
     refreshAt,
     isFetching,
   } = useLoginCaptcha(clearAnswer, true, loginState.isLoading);
+  const { language } = useLanguage();
+  const msg = shellMessages[language];
+  const { formRef, errorFor, helperFor, validate, clearError, clearAll } = useFieldErrors<
+    "mobile" | "password" | "answer"
+  >();
   const [error, setError] = useState<unknown>();
   const [retryUntil, setRetryUntil] = useState(0);
-  const [showPassword, setShowPassword] = useState(false);
   const credentialId = useId();
   const retryRemaining = useRemainingSeconds(retryUntil);
   const captchaReady = !captchaFailed && !isFetching ? captcha : undefined;
   const feedback = error === undefined ? undefined : authFeedback(error);
-  const mobileError = fieldMessage(error, "mobile");
+  const mobileError = helperFor("mobile") ?? fieldMessage(error, "mobile");
   const passwordError =
+    helperFor("password") ??
     fieldMessage(error, "password") ??
-    (feedback?.code === "TEMPORARY_PASSWORD_EXPIRED" ? m.temporaryPasswordExpired : undefined);
+    (feedback?.code === "TEMPORARY_PASSWORD_EXPIRED" ? feedback.message : undefined);
   const answerError =
+    helperFor("answer") ??
     fieldMessage(error, "answer") ??
     fieldMessage(error, "captcha.answer") ??
     fieldMessage(error, "captcha") ??
@@ -92,6 +103,12 @@ export function LoginPage() {
       refreshCaptcha();
       return;
     }
+    const ok = validate(() => ({
+      mobile: /^\d{10}$/.test(mobile.trim()) ? undefined : msg.mobileRequired,
+      password: password ? undefined : msg.passwordRequired,
+      answer: answer.trim() ? undefined : msg.captchaRequired,
+    }));
+    if (!ok) return;
     setError(undefined);
     try {
       await login({
@@ -117,43 +134,44 @@ export function LoginPage() {
           {notices[session.notice]}
         </Alert>
       )}
-      <Box component="form" autoComplete="off" onSubmit={(e: FormEvent) => void submit(e)}>
+      <Box
+        ref={formRef}
+        component="form"
+        noValidate
+        autoComplete="off"
+        onSubmit={(e: FormEvent) => void submit(e)}
+      >
         <Stack spacing={2}>
           <TextField
             label={m.mobile}
+            sx={{ maxWidth: fieldWidth.mobile }}
             name={`${credentialId}-1`}
             value={mobile}
-            error={Boolean(mobileError)}
+            error={errorFor("mobile") || Boolean(mobileError)}
             helperText={mobileError}
             FormHelperTextProps={{ "aria-live": "polite" }}
-            onChange={(e) => setMobile(e.target.value)}
+            onChange={(e) => {
+              setMobile(e.target.value);
+              clearError("mobile");
+            }}
             required
             autoComplete="off"
             inputProps={{ inputMode: "numeric" }}
           />
-          <TextField
+          <SensitiveInput
             label={m.password}
+            showLabel="Show password"
+            hideLabel="Hide password"
+            sx={{ maxWidth: fieldWidth.name }}
             name={`${credentialId}-2`}
-            type={showPassword ? "text" : "password"}
             value={password}
-            error={Boolean(passwordError)}
+            error={errorFor("password") || Boolean(passwordError)}
             helperText={passwordError}
             FormHelperTextProps={{ "aria-live": "polite" }}
-            InputProps={{
-              endAdornment: (
-                <InputAdornment position="end">
-                  <Button
-                    type="button"
-                    size="small"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? "Hide" : "Show"}
-                  </Button>
-                </InputAdornment>
-              ),
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearError("password");
             }}
-            onChange={(e) => setPassword(e.target.value)}
             required
             autoComplete="new-password"
           />
@@ -188,10 +206,14 @@ export function LoginPage() {
           <TextField
             label={m.captcha}
             value={answer}
-            error={Boolean(answerError)}
+            error={errorFor("answer") || Boolean(answerError)}
             helperText={answerError}
             FormHelperTextProps={{ "aria-live": "polite" }}
-            onChange={(e) => setAnswer(e.target.value)}
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              clearError("answer");
+              clearAll();
+            }}
             required
             autoComplete="off"
           />
@@ -235,7 +257,7 @@ export function FactorPage() {
   const [busy, setBusy] = useState(false);
   const [pinLocked, setPinLocked] = useState(false);
   const [invalidChallenge, setInvalidChallenge] = useState(false);
-  const [serverExpired, setServerExpired] = useState(false);
+  const [serverExpired, setServerExpired] = useState<string>();
   const [attemptedExpired, setAttemptedExpired] = useState(false);
   const [retryUntil, setRetryUntil] = useState(0);
   const started = useRef(Boolean(savedChallenge));
@@ -245,7 +267,7 @@ export function FactorPage() {
   const method = chosen ?? (usableMethods.length === 1 ? usableMethods[0] : undefined);
   const expiresAt = challenge ? challenge.issuedAt + challenge.expiresIn * 1000 : 0;
   const expiry = useRemainingSeconds(expiresAt);
-  const expired = serverExpired || Boolean(challenge && !expiry);
+  const expired = Boolean(serverExpired || (challenge && !expiry));
   const canResend = challenge
     ? challenge.sendsLeft > 0 && challenge.resendIn !== null
     : issueStatus === "failed";
@@ -260,7 +282,7 @@ export function FactorPage() {
         return;
       }
       if (next.code === "OTP_EXPIRED" && verifying) {
-        setServerExpired(true);
+        setServerExpired(fieldMessage(error, "code") ?? next.message);
         return;
       }
       if (verifying && isInlineApiError(error)) {
@@ -280,7 +302,7 @@ export function FactorPage() {
       const next = { ...(await issue().unwrap()), issuedAt: Date.now() };
       setChallenge(next);
       setInvalidChallenge(false);
-      setServerExpired(false);
+      setServerExpired(undefined);
       setAttemptedExpired(false);
       setIssueStatus("idle");
     } catch (error) {
@@ -379,7 +401,8 @@ export function FactorPage() {
               autoFocus
               readOnly={busy}
               error={
-                serverExpired || attemptedExpired ? expiredMessage : expired ? undefined : codeError
+                serverExpired ??
+                (attemptedExpired ? expiredMessage : expired ? undefined : codeError)
               }
               helperText={expired ? otpExpired : undefined}
             />
@@ -487,10 +510,9 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
   const retryRemaining = useRemainingSeconds(retryUntil);
   const feedback = error === undefined ? undefined : authFeedback(error);
   const weakPassword = password && feedback?.code === "WEAK_PASSWORD";
-  const fieldError = weakPassword
-    ? m.weakPassword
-    : (fieldMessage(error, password ? "newPassword" : pin ? "pin" : "tpin") ??
-      (isPinPolicyError(feedback?.code) ? feedback?.message : undefined));
+  const fieldError =
+    fieldMessage(error, password ? "newPassword" : pin ? "pin" : "tpin") ??
+    (weakPassword || isPinPolicyError(feedback?.code) ? feedback?.message : undefined);
   const currentPasswordError =
     fieldMessage(error, "currentPassword") ??
     (feedback?.code === "INVALID_CREDENTIALS" ? messageWithAttempts(feedback) : undefined);
@@ -529,9 +551,9 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
         <Stack spacing={2}>
           {password ? (
             <>
-              <TextField
+              <SensitiveInput
                 label={m.currentPassword}
-                type="password"
+                sx={{ maxWidth: fieldWidth.name }}
                 autoComplete="new-password"
                 value={currentPassword}
                 error={Boolean(currentPasswordError)}
@@ -542,9 +564,9 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
                 required
                 inputProps={{ maxLength: 1024 }}
               />
-              <TextField
+              <SensitiveInput
                 label={m.newPassword}
-                type="password"
+                sx={{ maxWidth: fieldWidth.name }}
                 autoComplete="new-password"
                 value={value}
                 error={Boolean(fieldError)}

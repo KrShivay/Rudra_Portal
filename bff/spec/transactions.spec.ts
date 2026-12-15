@@ -117,6 +117,40 @@ describe("transaction service", () => {
     expect(f.events.scheduleCheck).toHaveBeenCalledWith(id, 0);
     expect(mocks.idem.release).toHaveBeenCalled();
   });
+  it("keeps the pending reservation when Redis fails during receipt preparation", async () => {
+    const f = fixture();
+    f.core.createTransaction.mockRejectedValueOnce(new Error("Command timed out"));
+    const created = await f.service.create(body);
+    expect(created.transaction).toMatchObject({ id, state: "pending" });
+    expect(mocks.idem.delete).not.toHaveBeenCalled();
+    mocks.idem.find.mockResolvedValue(mocks.idem.insert.mock.calls[0]![1]);
+    expect(await f.service.create(body)).toEqual({
+      transaction: created.transaction,
+      replayed: true,
+    });
+    expect(f.core.createTransaction).toHaveBeenCalledTimes(1);
+  });
+  it.each(["success", "pending"] as const)(
+    "returns and replays %s when Redis publishing and scheduling fail",
+    async (state) => {
+      const f = fixture();
+      f.core.createTransaction.mockResolvedValue({ transaction: f.transaction(state) });
+      f.events.changed.mockRejectedValue(new Error("Command timed out"));
+      f.events.scheduleCheck.mockRejectedValue(new Error("Connection is closed."));
+
+      const created = await f.service.create(body);
+      expect(created.transaction).toMatchObject({ id, state });
+      if (state === "pending") expect(f.getRow().nextCheckAt).toBeInstanceOf(Date);
+
+      mocks.idem.find.mockResolvedValue(mocks.idem.insert.mock.calls[0]![1]);
+      mocks.idem.acquire.mockRejectedValueOnce(new Error("Command timed out"));
+      expect(await f.service.create(body)).toEqual({
+        transaction: created.transaction,
+        replayed: true,
+      });
+      expect(f.core.createTransaction).toHaveBeenCalledTimes(1);
+    },
+  );
   it("marks rejected requests failed and releases unavailable keys", async () => {
     const f = fixture();
     f.core.createTransaction.mockRejectedValueOnce(new CoreProblemError(422, "VALIDATION_ERROR"));

@@ -57,7 +57,8 @@ All routes in this table are under `/v1`.
 Temporary passwords are returned on staff creation, agent creation and agent
 password reset. They expire after `TEMP_CREDENTIAL_TTL_HOURS` and require a
 password change when used. Agent detail and staff management responses expose
-`temporaryExpiresAt` as an ISO timestamp or `null`. Agent searches mask the
+`temporaryExpiresAt` as an ISO timestamp or `null`. Agent searches (`GET /agents?mobile=`) accept a 10-digit mobile number or a
+10-character PAN (resolved via Core `POST /v1/agents/lookup`) and mask the
 mobile number. Agent detail includes the full number, factor state, proof
 presence and entitlements. During identity pepper rotation, replace both
 existing proofs together to migrate their version.
@@ -83,8 +84,10 @@ Queue, dashboard and report requests each advance one page of the shared Core
 review scan. When `syncPending` is true, clients can refresh the list from its
 first page to bring the local view up to date. CSV export uses that reporting
 data and returns `KYC_SYNC_PENDING` while it advances an unfinished scan.
-The dashboard accepts up to 31 inclusive UTC submission days. Reports and CSV
-accept up to seven, with exact mobile filtering in the request body.
+The dashboard accepts up to 31 inclusive UTC submission days. Reports, CSV,
+CRM lookup, and profile lookup accept exact mobile or PAN filtering (`agentMobile`
+or mutually exclusive `agentPan`, resolved via Core `POST /v1/agents/lookup`). Raw
+PAN values are never stored in local Postgres tables or written unredacted to logs.
 
 For a decision or classification, send a fresh UUID `clientRef` and the
 `expectedVersion` from the review detail. Keep the same `clientRef` when

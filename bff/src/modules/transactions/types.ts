@@ -3,9 +3,12 @@
 import { z } from "zod";
 import {
   aepsEnquiryKinds,
+  aepsHandoffSchema,
+  dmtChunkSchema,
   aepsKindSchema,
   aepsResultSchema,
   bbpsBillerSchema,
+  bbpsCardSchema,
   bbpsFetchSchema,
   bbpsResultSchema,
   bcResultSchema,
@@ -30,7 +33,11 @@ const rechargeReceiptSchema = z.object({
   operatorRef: z.string().max(64),
   completedAt: timestamp,
 });
-export const transactionViewSchema = z.object({
+export const moneyParitySchema = z.object({
+  dmtChunks: z.array(dmtChunkSchema.extend({ message: z.string().optional() })).optional(),
+  handoff: aepsHandoffSchema.optional(),
+});
+export const transactionViewSchema = moneyParitySchema.extend({
   // BFF transaction ID; also the clientRef sent to Core.
   id: z.uuid(),
   service: paymentServiceCodeSchema,
@@ -42,6 +49,7 @@ export const transactionViewSchema = z.object({
   updatedAt: timestamp,
   completedAt: timestamp.nullable(),
   reversedAt: timestamp.nullable(),
+  message: z.string().optional(),
 });
 const bbpsReceiptSchema = bbpsResultSchema.extend({
   billerName: bbpsBillerSchema.shape.name,
@@ -49,6 +57,8 @@ const bbpsReceiptSchema = bbpsResultSchema.extend({
   params: z.record(z.string().max(64), z.string().max(128)),
   customerName: bbpsFetchSchema.shape.customerName,
   billNumber: bbpsFetchSchema.shape.billNumber,
+  card: bbpsCardSchema.optional(),
+  payerDocumentMasked: z.string().max(8).optional(),
   amount: z.number().int().positive(),
   completedAt: timestamp,
 });

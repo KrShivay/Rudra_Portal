@@ -29,7 +29,9 @@ export function preparePayment(service, agent, read, post) {
     case "bbps": {
       const bill = { billerId: "cedar-power", params: { accountNumber: "88" + agent.mobile } };
       const { amount, fetchRef } = post("/bbps/bills/fetch", bill);
-      return { amount, details: { ...bill, fetchRef } };
+      const details = { ...bill, fetchRef };
+      const { total, quoteRef } = post("/bbps/payments/quote", { ...details, billAmount: amount });
+      return { amount: total, details: { ...details, quoteRef } };
     }
     case "bc": {
       const senderMobile = agent.mobile;

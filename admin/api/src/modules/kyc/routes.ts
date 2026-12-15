@@ -1,4 +1,5 @@
 import { Readable } from "node:stream";
+import { validationLanguage } from "@rd/server-kit/validation-fields";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -21,6 +22,7 @@ import {
   classifyKycReviewDocumentSchema,
   decideKycReviewSchema,
   documentParams,
+  isPanInput,
   kycReviewClassificationSchema,
   kycReviewReasonsSchema,
   kycReviewSummarySchema,
@@ -29,9 +31,12 @@ import {
   profileCorrectionResult,
   profileLookupResult,
   profileSubject,
+  quickUploadInputSchema,
+  quickUploadResultSchema,
   type ReviewDetail,
   reviewParams,
 } from "./core-schemas.js";
+import { kycFieldMessages } from "./messages.js";
 import { createKycRepository } from "./repository.js";
 import {
   assignment,
@@ -136,6 +141,29 @@ export function registerKycRoutes(
   const writeErrors = { ...errors, 409: problemSchema };
   const csvType = "text/csv";
 
+  async function resolveReviewFilter(
+    {
+      agentMobile,
+      agentPan,
+      agentCode,
+    }: { agentMobile?: string; agentPan?: string; agentCode?: string },
+    requestId: string,
+  ): Promise<{ agentMobile?: string; agentId?: string; empty?: boolean }> {
+    if (agentCode) {
+      const agent = await repository.agentByCode(BigInt(agentCode));
+      return agent ? { agentMobile: agent.mobile, agentId: agent.id } : { empty: true };
+    }
+    const pan = agentPan ?? (agentMobile && isPanInput(agentMobile) ? agentMobile : undefined);
+    if (!pan) return { agentMobile };
+    try {
+      const agent = await core.lookupAgent({ pan }, requestId);
+      return { agentId: agent.agentId };
+    } catch (error) {
+      if (error instanceof ApplicationError && error.status === 404) return { empty: true };
+      throw error;
+    }
+  }
+
   api.get(
     "/kyc/queue",
     {
@@ -147,19 +175,28 @@ export function registerKycRoutes(
       },
     },
     async (request) => {
-      const { limit, cursor, reference, agentMobile, actionable, sort } = request.query;
+      const { limit, cursor, reference, agentMobile, agentPan, agentCode, actionable, sort } =
+        request.query;
       const after = decodeCursor(cursor);
       if (after && sort.startsWith("status_") && !after.status)
         throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"]);
+      const resolved = await resolveReviewFilter({ agentMobile, agentPan, agentCode }, request.id);
       const syncPending = await service.sync(request.id);
+      if (resolved.empty) return { items: [], nextCursor: null, syncPending };
       const rows = await repository.queue(
         request.staff!.user.id,
         limit + 1,
-        { reference, agentMobile, actionable: actionable === "true", sort },
+        {
+          reference,
+          agentMobile: resolved.agentMobile,
+          agentId: resolved.agentId,
+          actionable: actionable === "true",
+          sort,
+        },
         after,
       );
       const assignedElsewhere =
-        rows.length === 0 && reference && !agentMobile
+        rows.length === 0 && reference && !agentMobile && !agentPan && !agentCode
           ? await repository.assignedElsewhere(reference, request.staff!.user.id)
           : false;
       return {
@@ -357,11 +394,13 @@ export function registerKycRoutes(
       const { limit, cursor, ...filters } = request.body;
       const range = instantRange(filters, 7);
       const after = decodeCursor(cursor);
+      const resolved = await resolveReviewFilter(filters, request.id);
       const syncPending = await service.sync(request.id);
+      if (resolved.empty) return { items: [], nextCursor: null, syncPending };
       const { id, role } = request.staff!.user;
       const rows = await repository.report(
-        filters,
-        role === "kyc_officer" ? id : undefined,
+        { ...filters, agentMobile: resolved.agentMobile, agentId: resolved.agentId },
+        role === "kyc_officer" ? id : filters.officerId,
         range,
         limit + 1,
         after,
@@ -389,7 +428,15 @@ export function registerKycRoutes(
           "KYC_SYNC_PENDING",
           "Review sync is in progress. Retry the export.",
         );
-      const rows = await repository.report(request.body, undefined, range, exportLimit + 1);
+      const resolved = await resolveReviewFilter(request.body, request.id);
+      const rows = resolved.empty
+        ? []
+        : await repository.report(
+            { ...request.body, agentMobile: resolved.agentMobile, agentId: resolved.agentId },
+            request.body.officerId,
+            range,
+            exportLimit + 1,
+          );
       if (rows.length > exportLimit)
         throw new ApplicationError(
           422,
@@ -432,11 +479,12 @@ export function registerKycRoutes(
     {
       preHandler: auth.requireGrant("kyc_crm_agent"),
       schema: {
-        summary: "Find the local agent profile by exact mobile",
+        summary: "Find the local agent profile by exact mobile, PAN, or 8-digit agent code",
         body: profileSubject,
         response: {
           200: z.object({
             id: z.uuid(),
+            agentCode: z.string(),
             mobile: mobileSchema,
             name: z.string(),
             role: z.string(),
@@ -451,11 +499,18 @@ export function registerKycRoutes(
               })
               .nullable(),
           }),
-          ...targetErrors,
+          ...errors,
         },
       },
     },
-    (request) => repository.agentProfile(request.body.agentMobile),
+    async (request) => {
+      const { agentMobile, agentPan, agentCode } = request.body;
+      if (agentCode) return repository.agentProfileByCode(BigInt(agentCode));
+      const pan = agentPan ?? (agentMobile && isPanInput(agentMobile) ? agentMobile : undefined);
+      if (!pan) return repository.agentProfile(agentMobile!);
+      const resolved = await core.lookupAgent({ pan }, request.id);
+      return repository.agentProfile(resolved.mobile);
+    },
   );
 
   const edit = auth.requireGrant("kyc_profile_edit");
@@ -474,14 +529,22 @@ export function registerKycRoutes(
     {
       preHandler: edit,
       schema: {
-        summary: "Find the agent's latest review and editable profile by mobile",
+        summary:
+          "Find the agent's latest review and editable profile by mobile, PAN, or 8-digit agent code",
         body: profileSubject,
         response: { 200: profileLookupResult, ...errors },
       },
     },
     async (request) => {
-      const { agentMobile } = request.body;
-      const agent = await repository.agentProfile(agentMobile);
+      const { agentMobile: rawMobile, agentPan, agentCode } = request.body;
+      const agent = agentCode
+        ? await repository.agentProfileByCode(BigInt(agentCode))
+        : await (async () => {
+            const pan = agentPan ?? (rawMobile && isPanInput(rawMobile) ? rawMobile : undefined);
+            const resolved = pan ? await core.lookupAgent({ pan }, request.id) : undefined;
+            return repository.agentProfile(resolved?.mobile ?? rawMobile!);
+          })();
+      const agentMobile = agent.mobile;
       const page = await core.list(null, request.id, agentMobile);
       const latest = page.items.find(
         (review) => review.agentId === agent.id && review.agentMobile === agentMobile,
@@ -566,6 +629,104 @@ export function registerKycRoutes(
         throw coreUnavailable();
       await appendAudit(db, context, "kyc.profile.corrected", pending.reviewId, reason);
       return pending;
+    },
+  );
+
+  api.post(
+    "/kyc/profile/quick-upload",
+    {
+      bodyLimit: 5 * 1024 * 1024,
+      preHandler: edit,
+      schema: {
+        summary:
+          "Replace a single agent KYC image (employee photo, bank proof, or PAN) with required remarks",
+        body: quickUploadInputSchema,
+        response: { 200: quickUploadResultSchema, 413: problemSchema, ...writeErrors },
+      },
+    },
+    async (request) => {
+      const { agentMobile, imageType, remarks, clientRef, file } = request.body;
+      const lang = validationLanguage(request.headers["accept-language"]);
+      const context = auditContext(request, request.staff!.user);
+      if (!verifiedDocument({ ...file, documentId: "quick-upload" }))
+        throw new ApplicationError(
+          422,
+          "VALIDATION_ERROR",
+          kycFieldMessages.invalidImageFile.en,
+          ["file"],
+          { fieldErrors: { file: kycFieldMessages.invalidImageFile[lang] } },
+        );
+      let agent: Awaited<ReturnType<typeof repository.agentProfile>>;
+      try {
+        agent = await repository.agentProfile(agentMobile);
+      } catch (error) {
+        if (error instanceof ApplicationError && error.status === 404)
+          throw new ApplicationError(
+            404,
+            "NOT_FOUND",
+            kycFieldMessages.mobileNotFound.en,
+            ["agentMobile"],
+            { fieldErrors: { agentMobile: kycFieldMessages.mobileNotFound[lang] } },
+          );
+        throw error;
+      }
+      const reviews = await core.list(null, request.id, agentMobile);
+      const latest = reviews.items.find(
+        (review) => review.agentId === agent.id && review.agentMobile === agentMobile,
+      );
+      if (!latest)
+        throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "This agent has no KYC review");
+      const review = await core.detail(latest.reviewId, request.id);
+      if (
+        review.reviewId !== latest.reviewId ||
+        review.agentId !== agent.id ||
+        review.agentMobile !== agentMobile
+      )
+        throw coreUnavailable();
+      const targetDoc = review.documents.find((doc) => doc.type === imageType);
+      if (!targetDoc)
+        throw new ApplicationError(
+          422,
+          "VALIDATION_ERROR",
+          kycFieldMessages.documentTypeMissing.en,
+          ["imageType"],
+          { fieldErrors: { imageType: kycFieldMessages.documentTypeMissing[lang] } },
+        );
+      const reason = `QUICK_UPLOAD (${imageType}): ${remarks}`;
+      await appendAudit(
+        db,
+        context,
+        "kyc.quick_upload.requested",
+        `${review.reviewId}/${targetDoc.documentId}`,
+        reason,
+      );
+      const pending = await core.correct(
+        review.reviewId,
+        {
+          expectedVersion: review.version,
+          clientRef,
+          reasonCode: "OTHER",
+          reason: remarks,
+          fields: {},
+          replacements: [{ ...file, documentId: targetDoc.documentId }],
+        },
+        request.staff!.user.id,
+        request.id,
+      );
+      if (
+        pending.reviewId === review.reviewId ||
+        pending.agentId !== review.agentId ||
+        pending.agentMobile !== agentMobile
+      )
+        throw coreUnavailable();
+      await appendAudit(
+        db,
+        context,
+        "kyc.quick_upload.completed",
+        `${pending.reviewId}/${targetDoc.documentId}`,
+        reason,
+      );
+      return { ...pending, replacedDocumentId: targetDoc.documentId, imageType };
     },
   );
 }

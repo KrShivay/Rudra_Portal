@@ -3,6 +3,12 @@ package dev.rd.onboarding.bff
 import dev.rd.onboarding.BuildConfig
 import dev.rd.onboarding.OnboardingLogEvent
 import dev.rd.onboarding.OnboardingLogger
+import dev.rd.onboarding.context.DeviceContextDto
+import dev.rd.onboarding.context.DeviceContextProvider
+import dev.rd.onboarding.context.DeviceSnapshot
+import dev.rd.onboarding.flow.SmsDelivery
+import dev.rd.onboarding.flow.SmsDeliveryReason
+import dev.rd.onboarding.flow.SmsDeliveryStatus
 import java.io.IOException
 import java.net.InetAddress
 import java.security.MessageDigest
@@ -15,6 +21,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionSpec
@@ -30,7 +40,7 @@ import okhttp3.Response
 internal enum class BffFailure {
     NETWORK, MALFORMED, SESSION_EXPIRED, VALIDATION, VERSION_CONFLICT, STEP_UNAVAILABLE, INCOMPLETE,
     RATE_LIMITED, OTP_INVALID, OTP_EXPIRED, OTP_LOCKED, OTP_COOLDOWN, EMAIL_NOT_VERIFIED, FILE_REJECTED,
-    NOT_FOUND, FORBIDDEN, UNAVAILABLE, OTHER,
+    NOT_FOUND, FORBIDDEN, PAN_IN_USE, MOCK_LOCATION_BLOCKED, UNAVAILABLE, OTHER,
 }
 
 /** Typed failure from the BFF. It carries codes and counts, never request or response bodies. */
@@ -43,6 +53,9 @@ internal class BffException(
     val fieldErrors: Set<String> = emptySet(),
     val requestId: String? = null,
     cause: Throwable? = null,
+    val fieldErrorMessages: Map<String, String> = emptyMap(),
+    val smsDelivery: SmsDelivery? = null,
+    val detail: String? = null,
 ) : Exception("BFF failure $failure status=$status code=$code requestId=$requestId", cause) {
     companion object {
         fun classify(status: Int, problem: ProblemDto?, retryAfter: Int?, requestId: String?): BffException {
@@ -63,18 +76,29 @@ internal class BffException(
                 code == "UNSUPPORTED_FILE" || code == "FILE_TOO_LARGE" || status == 413 || status == 415 -> BffFailure.FILE_REJECTED
                 status == 429 -> BffFailure.RATE_LIMITED
                 status == 404 -> BffFailure.NOT_FOUND
+                status == 403 && code == "MOCK_LOCATION_BLOCKED" -> BffFailure.MOCK_LOCATION_BLOCKED
+                status == 403 && code == "ONBOARDING_PAN_IN_USE" -> BffFailure.PAN_IN_USE
                 status == 403 -> BffFailure.FORBIDDEN
                 status == 400 || status == 422 -> BffFailure.VALIDATION
                 status == 409 -> BffFailure.STEP_UNAVAILABLE
                 status >= 500 -> BffFailure.UNAVAILABLE
                 else -> BffFailure.OTHER
             }
+            val messages = problem?.fieldErrors.orEmpty()
+            val reason = SmsDeliveryReason.entries.firstOrNull { it.name == code }
             return BffException(
                 failure, status, code.ifEmpty { null }, retryAfter, problem?.attemptsLeft,
-                problem?.fieldErrors?.keys.orEmpty(), problem?.requestId ?: requestId,
+                messages.keys, problem?.requestId ?: requestId, fieldErrorMessages = messages,
+                smsDelivery = reason?.let { SmsDelivery(SmsDeliveryStatus.FAILED, it, problem?.detail) },
+                detail = problem?.detail?.takeIf { it.isNotBlank() },
             )
         }
     }
+}
+
+internal sealed interface ConditionalResponse {
+    data object NotModified : ConditionalResponse
+    data class Ok(val body: String, val etag: String?, val requestId: String, val durationMs: Long) : ConditionalResponse
 }
 
 /**
@@ -92,6 +116,7 @@ internal class BffClient(
     httpClient: OkHttpClient? = null,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val logger: OnboardingLogger = OnboardingLogger.None,
+    private val contextProvider: DeviceContextProvider? = null,
 ) {
     private val root: HttpUrl = requireNotNull(baseUrl.trimEnd('/').plus("/").toHttpUrlOrNull()) { "Invalid base URL" }
         .also { require(it.isHttps || allowInsecureForTests) { "HTTPS is required" } }
@@ -100,6 +125,12 @@ internal class BffClient(
     @Volatile private var issuedAt = 0L
     @Volatile private var lastUsed = 0L
     @Volatile private var idleMillis = DEFAULT_IDLE_MILLIS
+    @Volatile var blockMockLocation: Boolean = true
+        private set
+    @Volatile var acceptLanguage: String = "en"
+    @Volatile var lastRequestId: String? = null
+        private set
+    @Volatile private var lastHeaders: Map<String, String> = emptyMap()
     private val keys = HashMap<String, String>()
 
     val hasToken: Boolean get() = token != null
@@ -122,6 +153,7 @@ internal class BffClient(
         val path = "v1/onboarding/logout"
         val route = routeTemplateOf(path)
         val req = request(path).header("Authorization", "Bearer $current")
+            .apply { lastHeaders.forEach { (k, v) -> header(k, v) } }
             .post(ByteArray(0).toRequestBody(null)).build()
         val requestId = req.header("X-Request-ID").orEmpty()
         val startedAt = nowMillis()
@@ -146,6 +178,61 @@ internal class BffClient(
         execute("GET", path, request(path).get(), authorized, null) { payload ->
             decode(payload.body, response, payload.requestId)
         }
+
+    suspend fun getConditional(
+        path: String,
+        ifNoneMatch: String? = null,
+        authorized: Boolean = false,
+    ): ConditionalResponse {
+        val builder = request(path).get()
+        if (!ifNoneMatch.isNullOrBlank()) {
+            builder.header("If-None-Match", ifNoneMatch)
+        }
+        val resolvedSnapshot = contextProvider?.snapshot()
+        if (resolvedSnapshot != null) {
+            lastHeaders = resolvedSnapshot.headers
+            resolvedSnapshot.headers.forEach { (k, v) -> builder.header(k, v) }
+        }
+        if (authorized) {
+            val current = token ?: throw BffException(BffFailure.SESSION_EXPIRED, 401, "APPLICANT_REQUIRED")
+            val now = nowMillis()
+            if (now - lastUsed >= idleMillis || now - issuedAt >= ABSOLUTE_MILLIS) {
+                token = null
+                throw BffException(BffFailure.SESSION_EXPIRED, 401, "APPLICANT_REQUIRED")
+            }
+            builder.header("Authorization", "Bearer $current")
+        }
+        val req = builder.build()
+        val requestId = req.header("X-Request-ID").orEmpty()
+        val route = routeTemplateOf(path)
+        val startedAt = nowMillis()
+        val (status, payload, etag) = try {
+            withContext(Dispatchers.IO) {
+                http.newCall(req).await().use { resp ->
+                    Triple(resp.code, read(resp, requestId), resp.header("ETag"))
+                }
+            }
+        } catch (error: IOException) {
+            emitLog("GET", route, 0, startedAt, requestId, BffFailure.NETWORK.name)
+            throw BffException(BffFailure.NETWORK, requestId = requestId.ifEmpty { null }, cause = error)
+        }
+        val elapsedMs = (nowMillis() - startedAt).coerceAtLeast(0L)
+        if (status == 304) {
+            if (authorized) lastUsed = nowMillis()
+            emitLog("GET", route, 304, startedAt, requestId, null)
+            return ConditionalResponse.NotModified
+        }
+        if (status in 200..299) {
+            if (authorized) lastUsed = nowMillis()
+            emitLog("GET", route, status, startedAt, requestId, null)
+            return ConditionalResponse.Ok(payload.body, etag, requestId, elapsedMs)
+        }
+        val problem = runCatching { bffJson.decodeFromString(ProblemDto.serializer(), payload.body) }.getOrNull()
+        if (status == 401 && authorized) token = null
+        val failure = BffException.classify(status, problem, payload.retryAfter, requestId.ifEmpty { null })
+        emitLog("GET", route, status, startedAt, failure.requestId ?: requestId, failure.code ?: failure.failure.name)
+        throw failure
+    }
 
     suspend fun getBytes(path: String, authorized: Boolean = true): ByteArray =
         execute("GET", path, request(path, accept = "*/*").get(), authorized, null) { it.bytes }
@@ -195,11 +282,21 @@ internal class BffClient(
         idempotent: Boolean,
         response: KSerializer<R>,
     ): R {
-        val json = bffJson.encodeToString(serializer, body)
-        val bytes = json.toByteArray(Charsets.UTF_8)
+        val rawElement = bffJson.encodeToJsonElement(serializer, body)
+        val rawBytes = bffJson.encodeToString(serializer, body).toByteArray(Charsets.UTF_8)
+        val sig = if (idempotent) signature(method, path, MessageDigest.getInstance("SHA-256").digest(rawBytes)) else null
+        val snapshot = contextProvider?.snapshot()
+        val payloadJson = if (snapshot != null && rawElement is JsonObject) {
+            val enriched = JsonObject(
+                rawElement + ("context" to contextJson.encodeToJsonElement(DeviceContextDto.serializer(), snapshot.context)),
+            )
+            bffJson.encodeToString(JsonObject.serializer(), enriched)
+        } else {
+            bffJson.encodeToString(serializer, body)
+        }
+        val bytes = payloadJson.toByteArray(Charsets.UTF_8)
         val builder = request(path).method(method, bytes.toRequestBody(JSON))
-        val sig = if (idempotent) signature(method, path, MessageDigest.getInstance("SHA-256").digest(bytes)) else null
-        return execute(method, path, builder, authorized, sig) { payload ->
+        return execute(method, path, builder, authorized, sig, snapshot) { payload ->
             decode(payload.body, response, payload.requestId)
         }
     }
@@ -216,6 +313,7 @@ internal class BffClient(
         return Request.Builder()
             .url(url)
             .header("Accept", accept)
+            .header("Accept-Language", acceptLanguage)
             .header("X-Request-ID", newId())
             .header("X-Client", CLIENT_HEADER)
     }
@@ -226,8 +324,14 @@ internal class BffClient(
         builder: Request.Builder,
         authorized: Boolean,
         signature: String?,
+        snapshot: DeviceSnapshot? = null,
         parse: (Payload) -> R,
     ): R {
+        val resolvedSnapshot = snapshot ?: contextProvider?.snapshot()
+        if (resolvedSnapshot != null) {
+            lastHeaders = resolvedSnapshot.headers
+            resolvedSnapshot.headers.forEach { (k, v) -> builder.header(k, v) }
+        }
         if (authorized) {
             val current = token ?: throw BffException(BffFailure.SESSION_EXPIRED, 401, "APPLICANT_REQUIRED")
             val now = nowMillis()
@@ -288,18 +392,32 @@ internal class BffClient(
         val body: String get() = String(bytes, Charsets.UTF_8)
     }
 
-    private fun read(response: Response, requestId: String) = Payload(
-        response.body?.bytes() ?: ByteArray(0),
-        response.header("Retry-After")?.trim()?.toIntOrNull()?.coerceIn(0, 86_400),
-        requestId.ifEmpty { null },
-    )
+    private fun read(response: Response, requestId: String): Payload {
+        val resolvedId = response.header("X-Request-ID")?.takeIf { it.isNotBlank() } ?: requestId.ifEmpty { null }
+        lastRequestId = resolvedId
+        return Payload(
+            response.body?.bytes() ?: ByteArray(0),
+            response.header("Retry-After")?.trim()?.toIntOrNull()?.coerceIn(0, 86_400),
+            resolvedId,
+        )
+    }
 
     private fun <R> decode(body: String, serializer: KSerializer<R>, requestId: String?): R = try {
+        updatePolicyFromResponse(body)
         bffJson.decodeFromString(serializer, body)
     } catch (_: SerializationException) {
         throw BffException(BffFailure.MALFORMED, requestId = requestId)
     } catch (_: IllegalArgumentException) {
         throw BffException(BffFailure.MALFORMED, requestId = requestId)
+    }
+
+    private fun updatePolicyFromResponse(body: String) {
+        runCatching {
+            val obj = bffJson.parseToJsonElement(body) as? JsonObject ?: return
+            val policyObj = obj["policy"] as? JsonObject ?: return
+            val block = (policyObj["blockMockLocation"] as? JsonPrimitive)?.booleanOrNull
+            if (block != null) blockMockLocation = block
+        }
     }
 
     private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
@@ -334,6 +452,10 @@ internal class BffClient(
 
     internal companion object {
         val JSON = "application/json".toMediaType()
+        val contextJson = Json {
+            explicitNulls = true
+            encodeDefaults = true
+        }
         val IP_LITERAL = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}")
         const val DEFAULT_IDLE_MILLIS = 15 * 60_000L
         const val ABSOLUTE_MILLIS = 2 * 60 * 60_000L

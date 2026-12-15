@@ -1,10 +1,13 @@
 import { http, HttpResponse } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   CreateCreditRequestApiArg,
+  EditCreditRequestApiArg,
   GetCreditAccountsApiResponse,
   GetCreditRequestApiResponse,
   ListCreditDepositBanksApiResponse,
   ListCreditDepositBranchesApiResponse,
+  ListReportApiResponse,
 } from "./generated-api";
 
 const accounts: GetCreditAccountsApiResponse["accounts"] = [
@@ -23,7 +26,7 @@ const accounts: GetCreditAccountsApiResponse["accounts"] = [
     modes: ["neft", "imps", "cash"],
   },
 ];
-const limits = { minAmount: 10_000, maxAmount: 50_000_000 };
+const limits = { minAmount: 10_000, maxAmount: 50_000_000, depositDateWindowDays: 30 };
 const depositBanks: ListCreditDepositBanksApiResponse["banks"] = [
   {
     ...accounts[0],
@@ -77,14 +80,17 @@ export function creditHandlers(
   url: (path: string) => string,
   scenario: string,
   session: () => Response | null,
-  problem: (status: number, code: string) => Response,
+  problem: (status: number, code: string, attemptsLeft?: number, extra?: object) => Response,
+  verifyTpin: (value?: string) => Response | null,
+  nowAt: number,
 ) {
   const requests = new Map<string, CreditView>();
   const slips = new Set<string>();
   const attempts = new Map<string, { id: string; payload: string }>();
   const references = new Set<string>();
+  const edited = new Map<string, { id: string; payload: string; view: CreditView }>();
   if (scenario !== "empty-list") {
-    const now = Date.now();
+    const now = nowAt;
     for (let index = 0; index < 28; index++) {
       const account = accounts[index % accounts.length];
       const created = now - index * 30_000;
@@ -98,8 +104,12 @@ export function creditHandlers(
         mode,
         amount: 250_000 + index * 10_000,
         depositDate: istDate(created),
+        utr: mode === "cash" ? null : reference,
         utrLast4: mode === "cash" ? null : reference.slice(-4),
-        branch: mode === "cash" ? "Central branch" : null,
+        branch: "Central branch",
+        branchName: "Central branch",
+        branchCode: "PUNE1",
+        slipId: index === 0 ? "00000000-0000-4000-8000-000000000900" : null,
         remarks: index === 0 ? "Transfer for wallet funding" : null,
         hasSlip: index === 0,
         state,
@@ -118,7 +128,7 @@ export function creditHandlers(
       : scenario === "unauthorized"
         ? problem(401, "SESSION_EXPIRED")
         : session();
-  return [
+  const handlers = [
     http.get(url("/credit/accounts"), () => denied() ?? HttpResponse.json({ accounts, limits })),
     http.get(
       url("/credit/deposit-banks"),
@@ -157,7 +167,10 @@ export function creditHandlers(
       if (blocked) return blocked;
       const key = request.headers.get("Idempotency-Key");
       const body = (await request.json()) as CreateCreditRequestApiArg["body"];
-      const payload = JSON.stringify(body);
+      const { tpin, ...details } = body;
+      const rejected = verifyTpin(tpin);
+      if (rejected) return rejected;
+      const payload = JSON.stringify(details);
       const previous = key && attempts.get(key);
       if (previous)
         return previous.payload === payload
@@ -165,7 +178,7 @@ export function creditHandlers(
           : problem(409, "IDEMPOTENCY_CONFLICT");
       const account = accounts.find(({ id }) => id === body.accountId);
       const now = Date.now();
-      const utr = body.mode === "cash" ? undefined : body.utr?.toUpperCase();
+      const utr = body.utr?.toUpperCase();
       if (
         !key ||
         !account ||
@@ -174,12 +187,15 @@ export function creditHandlers(
         body.amount < limits.minAmount ||
         body.amount > limits.maxAmount ||
         !/^\d{4}-\d{2}-\d{2}$/.test(body.depositDate) ||
-        body.depositDate < istDate(now - 30 * 86_400_000) ||
+        body.depositDate < istDate(now - limits.depositDateWindowDays * 86_400_000) ||
         body.depositDate > istDate(now) ||
-        (body.mode !== "cash" && !/^[A-Z0-9]{6,22}$/.test(utr ?? ""))
+        ((utr || body.mode !== "cash") && !/^[A-Z0-9]{6,22}$/.test(utr ?? "")) ||
+        !/^[A-Za-z ]{1,55}$/.test(body.branchName?.trim() ?? "") ||
+        !/^[A-Za-z0-9]{1,15}$/.test(body.branchCode?.trim() ?? "") ||
+        !/^[A-Za-z0-9,. ]{1,140}$/.test(body.remarks?.trim() ?? "")
       )
         return problem(422, "VALIDATION_ERROR");
-      if (body.slipId && !slips.has(body.slipId)) return problem(422, "INVALID_SLIP");
+      if (!slips.has(body.slipId)) return problem(422, "INVALID_SLIP");
       const reference = utr && `${account.id}:${utr}`;
       if (reference && (scenario === "duplicate-utr" || references.has(reference)))
         return problem(409, "DUPLICATE_UTR");
@@ -190,15 +206,20 @@ export function creditHandlers(
         mode: body.mode,
         amount: body.amount,
         depositDate: body.depositDate,
+        utr: utr ?? null,
         utrLast4: utr?.slice(-4) ?? null,
-        branch: body.mode === "cash" ? (body.branch ?? null) : null,
-        remarks: body.remarks ?? null,
-        hasSlip: Boolean(body.slipId),
+        branch: body.branchName,
+        branchName: body.branchName,
+        branchCode: body.branchCode,
+        remarks: body.remarks,
+        slipId: body.slipId,
+        hasSlip: true,
         state: "pending",
         reason: null,
         createdAt: at,
         updatedAt: at,
         decidedAt: null,
+        message: mockOutcomeMessage("credit", "pending"),
       };
       requests.set(view.id, view);
       attempts.set(key, { id: view.id, payload });
@@ -237,13 +258,100 @@ export function creditHandlers(
       const blocked = denied();
       if (blocked) return blocked;
       const item = requests.get(String(params.id));
-      return item ? HttpResponse.json(item) : problem(404, "CREDIT_REQUEST_NOT_FOUND");
+      return item
+        ? HttpResponse.json({
+            ...item,
+            message: item.message ?? mockOutcomeMessage("credit", item.state),
+          })
+        : problem(404, "CREDIT_REQUEST_NOT_FOUND");
     }),
-    http.post(url("/credit/requests/:id/cancel"), ({ params }) => {
+    http.patch(url("/credit/requests/:id"), async ({ params, request }) => {
+      const blocked = denied();
+      if (blocked) return blocked;
+      const key = request.headers.get("Idempotency-Key");
+      const { tpin, ...details } = (await request.json()) as EditCreditRequestApiArg["body"];
+      const rejected = verifyTpin(tpin);
+      if (rejected) return rejected;
+      if (
+        !key ||
+        !Object.keys(details).length ||
+        Object.keys(details).some(
+          (field) =>
+            !["depositDate", "branchName", "branchCode", "remarks", "slipId", "utr"].includes(
+              field,
+            ),
+        )
+      )
+        return problem(422, "VALIDATION_ERROR");
+      const id = String(params.id);
+      const payload = JSON.stringify(details);
+      const prior = edited.get(key);
+      if (prior)
+        return prior.id === id && prior.payload === payload
+          ? HttpResponse.json(prior.view)
+          : problem(409, "IDEMPOTENCY_CONFLICT");
+      const item = requests.get(id);
+      if (!item) return problem(404, "CREDIT_REQUEST_NOT_FOUND");
+      if (item.state !== "pending") return problem(409, "CREDIT_EDIT_NOT_PENDING");
+      const slipId = details.slipId ?? item.slipId;
+      if (!slipId || (slipId !== item.slipId && !slips.has(slipId)))
+        return problem(422, "INVALID_SLIP");
+      const depositDate = details.depositDate ?? item.depositDate;
+      const now = Date.now();
+      if (
+        depositDate !== item.depositDate &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(depositDate) ||
+          depositDate < istDate(now - limits.depositDateWindowDays * 86_400_000) ||
+          depositDate > istDate(now))
+      )
+        return problem(422, "VALIDATION_ERROR");
+      const branchName = details.branchName ?? item.branchName;
+      const branchCode = details.branchCode ?? item.branchCode;
+      const remarks = details.remarks ?? item.remarks;
+      const utr = details.utr === undefined ? item.utr : (details.utr?.toUpperCase() ?? null);
+      if (
+        !/^[A-Za-z ]{1,55}$/.test(branchName?.trim() ?? "") ||
+        !/^[A-Za-z0-9]{1,15}$/.test(branchCode?.trim() ?? "") ||
+        !/^[A-Za-z0-9,. ]{1,140}$/.test(remarks?.trim() ?? "") ||
+        ((utr || item.mode !== "cash") && !/^[A-Z0-9]{6,22}$/.test(utr ?? ""))
+      )
+        return problem(422, "VALIDATION_ERROR");
+      const account = accounts.find(
+        ({ accountLast4 }) => accountLast4 === item.account.accountLast4,
+      )!;
+      const reference = utr && `${account.id}:${utr}`;
+      if (reference && utr !== item.utr && references.has(reference))
+        return problem(409, "DUPLICATE_UTR");
+      if (item.utr) references.delete(`${account.id}:${item.utr}`);
+      if (reference) references.add(reference);
+      if (slipId !== item.slipId) slips.delete(slipId);
+      const view: CreditView = {
+        ...item,
+        depositDate,
+        branch: branchName,
+        branchName,
+        branchCode,
+        remarks,
+        slipId,
+        hasSlip: true,
+        utr,
+        utrLast4: utr?.slice(-4) ?? null,
+        updatedAt: new Date(now).toISOString(),
+      };
+      requests.set(id, view);
+      edited.set(key, { id, payload, view });
+      return HttpResponse.json(view);
+    }),
+    http.post(url("/credit/requests/:id/cancel"), async ({ params, request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const item = requests.get(String(params.id));
       if (!item) return problem(404, "CREDIT_REQUEST_NOT_FOUND");
+      const { remarks } = (await request.json()) as { remarks?: string };
+      if (!/^[A-Za-z0-9, ]{1,140}$/.test(remarks?.trim() ?? ""))
+        return problem(422, "VALIDATION_ERROR", undefined, {
+          fieldErrors: { remarks: "Enter the reason for cancelling." },
+        });
       if (item.reason?.code === "CANCELLED") return HttpResponse.json(item);
       if (item.state !== "pending") return problem(409, "NOT_CANCELLABLE");
       const at = new Date().toISOString();
@@ -253,9 +361,27 @@ export function creditHandlers(
         reason: { code: "CANCELLED" },
         updatedAt: at,
         decidedAt: at,
+        message: mockOutcomeMessage("credit", "failed"),
       };
       requests.set(item.id, cancelled);
       return HttpResponse.json(cancelled);
     }),
   ];
+  const reportRows = (): ListReportApiResponse["items"] =>
+    [...requests.values()].map((item) => ({
+      id: item.id,
+      service: "credit",
+      state: item.state,
+      createdAt: item.createdAt,
+      completedAt: item.decidedAt,
+      reasonCode: item.reason?.code ?? null,
+      reference: null,
+      amount: item.amount,
+      total: item.amount,
+      companyAccount: `${item.account.bankName} ••${item.account.accountLast4}`,
+      mode: item.mode,
+      depositDate: item.depositDate,
+      utr: item.utr,
+    }));
+  return { handlers, reportRows };
 }

@@ -15,16 +15,38 @@ import {
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { auditLog, transactions } from "../../platform/db-schema.js";
-import { ApplicationError } from "../../platform/errors.js";
+import { ApplicationError, isRedisUnavailable } from "../../platform/errors.js";
 import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
+import { recordRedisSideEffectFailure } from "../../platform/redis-metrics.js";
 import type { AuditWriter } from "../auth/service.js";
 import type { withSettlementReceipts } from "../settlement/receipts.js";
 import { createTransactionRepository, transactionView, type TransactionRow } from "./repository.js";
-import type { TransactionEvents, TransactionService } from "./types.js";
+import { moneyParitySchema, type TransactionEvents, type TransactionService } from "./types.js";
 
 export class TransactionUnavailableError extends ApplicationError {
   constructor(public readonly retryAfterSeconds?: number) {
     super(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+  }
+}
+
+function aepsRejection(code: string) {
+  switch (code) {
+    case "AMOUNT_OUT_OF_RANGE":
+      return new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", code, {
+        fieldErrors: { amount: "FIELD_PG_AMOUNT_RANGE" },
+      });
+    case "AEPS_INTENT_REQUIRED":
+      return new ApplicationError(422, "AEPS_INTENT_REQUIRED", code, {
+        fieldErrors: { "details.intentId": "FIELD_OTP_CHALLENGE" },
+      });
+    case "AEPS_OTP_REQUIRED":
+      return new ApplicationError(422, "AEPS_OTP_REQUIRED", code);
+    case "AEPS_AGENT_CAPTURE_REQUIRED":
+      return new ApplicationError(422, "AEPS_AGENT_CAPTURE_REQUIRED", code);
+    case "AEPS_EKYC_REQUIRED":
+      return new ApplicationError(422, "AEPS_EKYC_REQUIRED", code);
+    default:
+      return undefined;
   }
 }
 
@@ -43,13 +65,24 @@ export function createTransactionService(deps: {
   const warn = (msg: string, obj: object) => (deps.logger ?? { warn: () => {} }).warn(obj, msg);
   const now = deps.now ?? (() => new Date());
   const repo = createTransactionRepository(database);
-  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS);
+  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS, deps.logger);
   const operation = "transaction.create";
+  async function publish(agentId: string, view: ReturnType<typeof transactionView>) {
+    try {
+      await events.changed(agentId, view);
+    } catch {
+      recordRedisSideEffectFailure(redis, "transaction_publish", deps.logger);
+    }
+  }
   async function replay(record: NonNullable<Awaited<ReturnType<typeof idem.find>>>, hash: string) {
     if (record.operation !== operation || record.requestHash !== hash)
       throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
     const row = record.resourceId && (await repo.find(record.resourceId));
     if (!row) throw new Error("Idempotency resource missing");
+    if (row.service === "aeps" && row.reasonCode) {
+      const rejection = aepsRejection(row.reasonCode);
+      if (rejection) throw rejection;
+    }
     return { transaction: transactionView(row), replayed: true };
   }
   async function applyCoreTransaction(t: Transaction) {
@@ -64,7 +97,15 @@ export function createTransactionService(deps: {
       const state = row.state as TransactionState;
       if (state !== t.state && !canTransition(state, t.state))
         return { view: transactionView(row), changed: false };
+      if (row.moneyParity && Date.parse(t.updatedAt) < row.updatedAt.getTime())
+        return { view: transactionView(row), changed: false };
+      const parity = moneyParitySchema.safeParse({
+        dmtChunks: t.service === "bc" ? t.result?.chunks : undefined,
+        handoff: t.service === "aeps" ? t.handoff : undefined,
+      });
+      const moneyParity = parity.data?.dmtChunks || parity.data?.handoff ? parity.data : undefined;
       const updated = await repo.update(row, {
+        ...(moneyParity && { moneyParity }),
         state: t.state,
         coreId: t.id,
         reasonCode: t.reason?.code ?? row.reasonCode,
@@ -83,10 +124,12 @@ export function createTransactionService(deps: {
         row.coreId !== updated.coreId ||
         row.partnerRef !== updated.partnerRef ||
         row.reasonCode !== updated.reasonCode ||
+        (moneyParity !== undefined &&
+          JSON.stringify(row.moneyParity) !== JSON.stringify(updated.moneyParity)) ||
         row.completedAt?.getTime() !== updated.completedAt?.getTime() ||
         row.reversedAt?.getTime() !== updated.reversedAt?.getTime();
       const view = transactionView(updated);
-      if (changed) await events.changed(updated.agentId, view);
+      if (changed) await publish(updated.agentId, view);
       return { view, changed };
     }
     return null;
@@ -98,7 +141,14 @@ export function createTransactionService(deps: {
       checkAttempts: attempt,
       nextCheckAt: new Date(now().getTime() + delay),
     });
-    if (updated) await events.scheduleCheck(row.id, attempt);
+    if (updated) {
+      try {
+        await events.scheduleCheck(row.id, attempt);
+      } catch {
+        // The periodic sweep finds due rows using nextCheckAt in Postgres.
+        recordRedisSideEffectFailure(redis, "transaction_schedule", deps.logger);
+      }
+    }
     return updated;
   }
   async function fail(row: TransactionRow, reasonCode: string) {
@@ -109,7 +159,7 @@ export function createTransactionService(deps: {
       completedAt: now(),
       nextCheckAt: null,
     });
-    if (updated) await events.changed(updated.agentId, transactionView(updated));
+    if (updated) await publish(updated.agentId, transactionView(updated));
     return updated ?? (await repo.find(row.id));
   }
   return {
@@ -119,7 +169,16 @@ export function createTransactionService(deps: {
         amount: input.amount,
         details: input.details,
       });
-      const token = await idem.acquire(input.agentId, input.idempotencyKey);
+      let token;
+      try {
+        token = await idem.acquire(input.agentId, input.idempotencyKey);
+      } catch (error) {
+        if (isRedisUnavailable(error)) {
+          const record = await idem.find(input.agentId, input.idempotencyKey);
+          if (record) return replay(record, hash);
+        }
+        throw error;
+      }
       if (!token) {
         const record = await idem.find(input.agentId, input.idempotencyKey);
         if (record) return replay(record, hash);
@@ -200,8 +259,12 @@ export function createTransactionService(deps: {
             await idem.delete(input.agentId, input.idempotencyKey);
             throw new TransactionUnavailableError(error.retryAfterSeconds);
           }
-          if (error instanceof CoreProblemError && error.status >= 400 && error.status < 500)
-            row = (await fail(row, "CORE_REJECTED"))!;
+          if (error instanceof CoreProblemError && error.status >= 400 && error.status < 500) {
+            const rejection = input.service === "aeps" ? aepsRejection(error.code) : undefined;
+            row = (await fail(row, rejection ? error.code : "CORE_REJECTED"))!;
+            if (rejection) throw rejection;
+          } else if (isRedisUnavailable(error))
+            recordRedisSideEffectFailure(redis, "receipt_prepare", deps.logger);
           else if (
             !(error instanceof CoreOutcomeUnknownError) &&
             !(error instanceof CoreProblemError && error.status >= 500)

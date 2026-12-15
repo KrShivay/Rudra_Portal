@@ -17,7 +17,7 @@ it("opens an image, adjusts the view, resets and closes", () => {
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(close).toHaveBeenCalledTimes(1);
   fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
-  expect(close).toHaveBeenCalledTimes(2);
+  expect(close).toHaveBeenCalledTimes(1);
 });
 
 it("renders PDFs in an iframe", () => {

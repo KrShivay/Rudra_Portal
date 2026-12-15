@@ -7,6 +7,7 @@ import { memoryRedis } from "./auth-fixture.js";
 import { fakeSmsSender } from "../src/modules/auth/otp.js";
 import { fakePushSender, sendPushJob, pushJobSchema } from "../src/modules/notifications/push.js";
 import { createSecurityAlerts } from "../src/modules/notifications/alerts.js";
+import { SmsDeliveryError } from "../src/modules/notifications/sms-delivery.js";
 import { testConfig } from "./helpers.js";
 
 const cleanup: Array<() => void> = [];
@@ -43,6 +44,7 @@ async function serviceFixture(
     authenticate: vi.fn().mockResolvedValue({ agentId: id, generation: 0 }),
     profile: vi.fn().mockResolvedValue({
       id,
+      agentCode: "10000001",
       mobile: "9000000001",
       name: "Fictional",
       role: "agent",
@@ -276,7 +278,7 @@ it("unavailable SMS fails identically before looking up either recovery account"
     ).rejects.toMatchObject({ status: 503, code: "NOT_READY" });
   expect(f.repository.findMobile).not.toHaveBeenCalled();
 });
-it("password recovery issues indistinguishable replies for missing accounts", async () => {
+it.each([false, true])("password recovery stays neutral when delivery fails=%s", async (fails) => {
   const issued = { id: randomUUID(), code: "123456", expiresIn: 300, resendIn: 30, sendsLeft: 2 };
   vi.spyOn(otpModule, "createOtpStore").mockReturnValue({
     issue: vi.fn().mockResolvedValue(issued),
@@ -286,6 +288,7 @@ it("password recovery issues indistinguishable replies for missing accounts", as
     claimReset: vi.fn(),
   });
   const f = await serviceFixture();
+  if (fails) f.sms.send.mockRejectedValueOnce(new SmsDeliveryError("DELIVERY_FAILED"));
   const captcha = { id: randomUUID(), answer: "1" };
   const known = await f.service.recoverPassword("9000000001", captcha, context);
   f.repository.findMobile.mockResolvedValueOnce(null);

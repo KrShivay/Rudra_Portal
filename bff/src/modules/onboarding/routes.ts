@@ -14,23 +14,38 @@ import { verifiedKycDocumentBytes } from "../../core/kyc-document.js";
 import type { Config } from "../../platform/config.js";
 import { openapiTransform } from "../../platform/openapi.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
 import { setRequestActor } from "../../platform/logger.js";
 import type { createKeyring } from "../../platform/keyring.js";
 import { seal, unseal } from "../../platform/sealed.js";
 import { slipContentTypes } from "../credit/types.js";
 import { inspectSlip } from "../credit/slip-inspect.js";
 import type { AuditWriter } from "../auth/service.js";
+import { smsDeliverySchema } from "../notifications/sms-delivery.js";
 import { applicantAuthorization, type Applicant, type OnboardingAuth } from "./auth.js";
 import { callCore, coreContext, scopedClientRef, sha256 } from "./core.js";
+import {
+  mergeOnboardingContext,
+  mockLocationBlocked,
+  parseContextHeaders,
+  requestContextBodyLimit,
+  toCaptureContext,
+  validateOnboardingText,
+  type RequestDeviceContext,
+} from "./device-context.js";
 import {
   applicationStatus,
   applicationView,
   flow,
-  hostedUrl,
+  hostedAttemptView,
+  hostedReturnUrl,
   incomplete,
+  isOnboardingStepActive,
   stepUnavailable,
   supportFromConfig,
 } from "./flow.js";
+import { createOnboardingConfigStore, type OnboardingConfigStore } from "./config-store.js";
+import { validateSectionWithConfig } from "./config-validation.js";
 import type { OnboardingRepository } from "./repository.js";
 import {
   aadhaarResendBody,
@@ -44,6 +59,9 @@ import {
   bankStartBody,
   bankStatusSchema,
   challengeSchema,
+  contextOnlyBody,
+  createApplicationBody,
+  createdApplicationSchema,
   documentParams,
   documentUploadQuery,
   emailBody,
@@ -52,19 +70,23 @@ import {
   esignStatusSchema,
   mobileChallenge,
   ocrBody,
+  onboardingConfigResponseSchema,
   otpBody,
   panCheckBody,
   panDeclarationBody,
   pincodeParams,
   pincodeResultSchema,
   rekycSchema,
+  resumeChallenge,
+  resumeSchema,
   sectionBody,
   sectionParams,
   sessionParams,
+  startChallenge,
   startSchema,
   statusSchema,
   submitBody,
-  tokenSchema,
+  verifyResponseSchema,
   versionBody,
   walletBody,
   walletStatusSchema,
@@ -111,6 +133,7 @@ export interface OnboardingDependencies {
   core: Core;
   auth: OnboardingAuth;
   repository: OnboardingRepository;
+  configStore?: OnboardingConfigStore;
   keyring: ReturnType<typeof createKeyring>;
   audit: AuditWriter;
   count?: (event: string) => void;
@@ -156,13 +179,42 @@ export function rejectApplicantTokensOutsideOnboarding(app: FastifyInstance) {
 
 export async function registerOnboardingRoutes(app: FastifyInstance, deps: OnboardingDependencies) {
   const { config, redis, core, auth, repository, keyring, audit } = deps;
+  const configStore =
+    deps.configStore ?? createOnboardingConfigStore({ redis, deployEnv: config.DEPLOY_ENV });
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const policy = { blockMockLocation: config.ONBOARDING_BLOCK_MOCK_LOCATION };
+  const contexts = new WeakMap<FastifyRequest, RequestDeviceContext>();
+  const links = new WeakMap<
+    FastifyRequest,
+    {
+      applicationId?: string;
+      sessionId?: string;
+      challengeId?: string;
+    }
+  >();
+  const uuid = z.uuid();
+  const context = (request: FastifyRequest) => contexts.get(request) ?? {};
+  const link = (request: FastifyRequest, values: Record<string, unknown>) => {
+    const current = links.get(request) ?? {};
+    for (const key of ["applicationId", "sessionId", "challengeId"] as const) {
+      const parsed = uuid.safeParse(values[key]);
+      if (parsed.success) current[key] = parsed.data;
+    }
+    links.set(request, current);
+  };
   const applicants = new WeakMap<FastifyRequest, Applicant & { token: string }>();
   const applicant = (request: FastifyRequest) => applicants.get(request)!;
 
   // Agent cookies are never read here: only an applicant bearer token authorizes these routes.
   async function authorize(request: FastifyRequest) {
     const session = await auth.authorize(request.headers.authorization);
+    if (!("applicationId" in session))
+      throw new ApplicationError(
+        401,
+        "APPLICANT_REQUIRED",
+        "An application bearer token is required",
+      );
+    link(request, { applicationId: session.applicationId });
     setRequestActor("applicant", session.applicationId, request);
     await auth.requestQuota(session.mobileKey);
     applicants.set(request, session);
@@ -174,23 +226,134 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   async function record(
     request: FastifyRequest,
     event: string,
-    applicationId: string,
+    applicationId: string | null,
     meta: Record<string, string | number | boolean | null> = {},
   ) {
     deps.count?.(event);
-    await audit({
-      action: `onboarding.${event}`,
-      ip: request.ip,
-      requestId: request.id,
-      meta: { applicationId, ...meta },
+    try {
+      await audit({
+        action: `onboarding.${event}`,
+        ip: request.ip,
+        requestId: request.id,
+        meta: {
+          ...(applicationId ? { applicationId } : {}),
+          ...meta,
+          deviceInstallId: context(request).installId ?? null,
+          geoMock: context(request).geo?.mock ?? null,
+        },
+      });
+    } catch (error) {
+      if (error instanceof ApplicationError) throw error;
+      // Database errors can include query parameters in their messages.
+      throw new Error("Onboarding audit write failed");
+    }
+  }
+  async function enforceMockPolicy(request: FastifyRequest) {
+    if (!policy.blockMockLocation || !context(request).geo?.mock) return;
+    await record(request, "location.mock_blocked", null, {
+      route: request.routeOptions.url ?? null,
+    }).catch(() => {
+      app.log.warn("Onboarding mock-location denial audit failed");
     });
+    throw new ApplicationError(403, mockLocationBlocked, "Mock location is blocked");
+  }
+  api.addHook("onRequest", async (request) => {
+    if (request.params && typeof request.params === "object" && "id" in request.params)
+      link(request, { sessionId: request.params.id });
+    contexts.set(request, parseContextHeaders(request.headers));
+    if (
+      request.method === "GET" ||
+      request.method === "HEAD" ||
+      (request.method === "POST" && request.routeOptions.url?.endsWith("/application/documents"))
+    )
+      await enforceMockPolicy(request);
+  });
+  api.addHook("preValidation", async (request) => {
+    if (
+      request.body == null &&
+      !request.headers["content-type"] &&
+      request.routeOptions.schema?.body === contextOnlyBody
+    )
+      request.body = {};
+    const body = request.body;
+    if (body && typeof body === "object" && !Array.isArray(body) && !Buffer.isBuffer(body)) {
+      if ("challengeId" in body) link(request, { challengeId: body.challengeId });
+      const resolved = mergeOnboardingContext(
+        context(request),
+        "context" in body ? body.context : undefined,
+      );
+      contexts.set(request, resolved);
+      await enforceMockPolicy(request);
+      validateOnboardingText(body);
+    } else {
+      await enforceMockPolicy(request);
+    }
+  });
+  api.addHook("preHandler", async (request) => {
+    // External context is consumed at the BFF boundary, before any Core payload is built.
+    if (request.body && typeof request.body === "object" && "context" in request.body)
+      delete request.body.context;
+  });
+  api.addHook("preSerialization", async (request, _reply, payload) => {
+    if (payload && typeof payload === "object") link(request, payload as Record<string, unknown>);
+    return payload;
+  });
+  api.addHook("onResponse", async (request) => {
+    const route = request.routeOptions.url;
+    if (!route) return;
+    const {
+      androidId,
+      installId,
+      app: appHeader,
+      manufacturer,
+      model,
+      os,
+      networkType,
+      carrier,
+      geo,
+      geocode,
+    } = context(request);
+    void repository
+      .recordRequestContext({
+        ...links.get(request),
+        requestId: request.id,
+        route,
+        method: request.method,
+        androidId,
+        installId,
+        app: appHeader,
+        device: manufacturer !== undefined && model !== undefined ? { manufacturer, model } : null,
+        os,
+        networkType,
+        carrier,
+        latitude: geo?.latitude,
+        longitude: geo?.longitude,
+        accuracyM: geo?.accuracyM,
+        precise: geo ? geo.precision === "precise" : null,
+        mock: geo?.mock,
+        fixAt: geo ? new Date(geo.fixAt) : null,
+        geocode,
+        serverIp: request.ip,
+      })
+      .catch(() => {
+        deps.count?.("context.insert_failed");
+        app.log.warn("Onboarding request context insert failed");
+      });
+  });
+  async function pinnedConfig(applicationId: string) {
+    const version = (await repository.configVersion?.(applicationId)) ?? null;
+    return (await configStore.getByVersion(version)).config;
   }
   async function load(request: FastifyRequest, reply: FastifyReply) {
     const { applicationId } = applicant(request);
     const current = await callCore(reply, () =>
       core.getOnboardingApplication(applicationId, coreContext(request)),
     );
-    return { current, email: await auth.verifiedEmail(applicationId) };
+    const [email, onboardingConfig] = await Promise.all([
+      auth.verifiedEmail(applicationId),
+      pinnedConfig(applicationId),
+    ]);
+    return { current, email, onboardingConfig };
   }
   const idempotencyKey = (request: FastifyRequest) => request.headers["idempotency-key"] as string;
 
@@ -200,23 +363,29 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     reply: FastifyReply,
     options: {
       event: string;
-      meta?: Record<string, string | number | boolean | null>;
+      meta?:
+        | Record<string, string | number | boolean | null>
+        | ((updated: OnboardingApplication) => Record<string, string | number | boolean | null>);
       bucket?: [string, number, number];
       gate?: (state: State, current: OnboardingApplication, email: string | null) => void;
       run: (
         current: OnboardingApplication,
         clientRef: string,
         email: string | null,
+        onboardingConfig: Awaited<ReturnType<typeof pinnedConfig>>,
       ) => Promise<OnboardingApplication>;
     },
   ) {
     if (options.bucket) await limit(request, ...options.bucket);
-    const { current, email } = await load(request, reply);
-    options.gate?.(flow(current, email), current, email);
+    const { current, email, onboardingConfig } = await load(request, reply);
+    options.gate?.(flow(current, email, onboardingConfig), current, email);
     const clientRef = scopedClientRef(current.applicationId, idempotencyKey(request));
-    const updated = await callCore(reply, () => options.run(current, clientRef, email));
-    await record(request, options.event, updated.applicationId, options.meta);
-    return applicationView(updated, email, config);
+    const updated = await callCore(reply, () =>
+      options.run(current, clientRef, email, onboardingConfig),
+    );
+    const meta = typeof options.meta === "function" ? options.meta(updated) : options.meta;
+    await record(request, options.event, updated.applicationId, meta);
+    return applicationView(updated, email, config, onboardingConfig);
   }
   const allow =
     (
@@ -235,113 +404,258 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     ...extra,
   });
 
+  // ---- Onboarding configuration (public, or pinned version with applicant bearer token).
+  api.get(
+    "/config",
+    {
+      schema: {
+        operationId: "getOnboardingConfig",
+        response: {
+          200: onboardingConfigResponseSchema,
+          304: z.undefined(),
+          ...errors,
+        },
+      },
+    },
+    async (request, reply) => {
+      await auth.quota(
+        `config-ip:${sha256(request.ip)}`,
+        config.AUTH_IP_LIMIT,
+        config.AUTH_WINDOW_SECONDS,
+      );
+      let snapshot;
+      if (request.headers.authorization) {
+        const session = await auth.authorize(request.headers.authorization);
+        await auth.requestQuota(session.mobileKey);
+        if ("applicationId" in session) {
+          const version = await repository.configVersion(session.applicationId);
+          snapshot = await configStore.getByVersion(version);
+        } else {
+          snapshot = await configStore.getPublished();
+        }
+      } else {
+        snapshot = await configStore.getPublished();
+      }
+      const etag = `"${snapshot.checksum}"`;
+      reply.header("ETag", etag);
+      reply.header("Cache-Control", "no-cache");
+      const ifNoneMatch = request.headers["if-none-match"];
+      if (ifNoneMatch) {
+        const tags = ifNoneMatch.split(",").map((tag) => tag.trim());
+        if (tags.includes("*") || tags.includes(etag)) {
+          return reply.code(304).send();
+        }
+      }
+      return { version: snapshot.version, config: snapshot.config };
+    },
+  );
+
   // ---- Applicant identity (public): mobile OTP, then an applicant bearer token.
-  const challengeResponse = { 200: mobileChallenge, ...errors };
+  const challengeResponse = { 200: startChallenge, ...errors };
   api.post(
     "/sessions",
     {
-      bodyLimit: 2048,
+      bodyLimit: 2048 + requestContextBodyLimit,
       schema: {
         operationId: "startOnboardingSession",
         body: startSchema,
         response: challengeResponse,
       },
     },
-    async (request) => {
-      const result = await auth.start({ kind: "new", ...request.body }, request.ip);
-      deps.count?.("session.started");
-      await audit({
-        action: "onboarding.session.started",
-        ip: request.ip,
-        requestId: request.id,
-        meta: { kind: "new" },
-      });
-      return result;
+    async (request, reply) => {
+      const { mobile, pan, locale } = request.body;
+      const result = await callCore(reply, () =>
+        auth.start({ kind: "new", mobile, pan, locale }, request.ip, coreContext(request)),
+      );
+      link(request, result);
+      await record(request, "session.started", null, { kind: "new" });
+      return { ...result, policy };
     },
   );
   api.post(
     "/rekyc-sessions",
     {
-      bodyLimit: 2048,
+      bodyLimit: 2048 + requestContextBodyLimit,
       schema: { operationId: "startRekycSession", body: rekycSchema, response: challengeResponse },
     },
-    async (request) => {
-      const result = await auth.start({ kind: "rekyc", ...request.body }, request.ip);
-      deps.count?.("session.started");
-      await audit({
-        action: "onboarding.session.started",
-        ip: request.ip,
-        requestId: request.id,
-        meta: { kind: "rekyc" },
-      });
-      return result;
+    async (request, reply) => {
+      const result = await callCore(reply, () =>
+        auth.start({ kind: "rekyc", ...request.body }, request.ip, coreContext(request)),
+      );
+      link(request, result);
+      await record(request, "session.started", null, { kind: "rekyc" });
+      return { ...result, policy };
+    },
+  );
+  api.post(
+    "/resume-sessions",
+    {
+      bodyLimit: 2048 + requestContextBodyLimit,
+      schema: {
+        operationId: "startResumeSession",
+        body: resumeSchema,
+        response: { 200: resumeChallenge, ...errors },
+      },
+    },
+    async (request, reply) => {
+      const result = await callCore(reply, () =>
+        auth.start({ kind: "resume", ...request.body }, request.ip, coreContext(request)),
+      );
+      link(request, result);
+      await record(request, "session.started", null, { kind: "resume" });
+      return { ...result, policy } as z.infer<typeof resumeChallenge>;
     },
   );
   api.post(
     "/sessions/:id/otp/resend",
     {
-      bodyLimit: 1024,
+      bodyLimit: 1024 + requestContextBodyLimit,
       schema: {
         operationId: "resendOnboardingOtp",
         params: sessionParams,
-        response: challengeResponse,
+        body: contextOnlyBody,
+        response: { 200: mobileChallenge, ...errors },
       },
     },
-    async (request) => auth.resend(request.params.id, request.ip),
+    async (request, reply) =>
+      callCore(reply, () => auth.resend(request.params.id, request.ip, coreContext(request))),
+  );
+  api.get(
+    "/sessions/:id/otp/delivery",
+    {
+      schema: {
+        operationId: "getOnboardingOtpDelivery",
+        params: sessionParams,
+        response: { 200: smsDeliverySchema, ...errors },
+      },
+    },
+    async (request) => {
+      const delivery = await auth.delivery(request.params.id, request.ip);
+      return delivery.status === "failed" && delivery.reason
+        ? {
+            ...delivery,
+            message: userMessage(
+              delivery.reason,
+              selectMessageLanguage(request.headers["accept-language"]),
+            ),
+          }
+        : delivery;
+    },
   );
   api.post(
     "/sessions/:id/otp/verify",
     {
-      bodyLimit: 1024,
+      bodyLimit: 1024 + requestContextBodyLimit,
       schema: {
         operationId: "verifyOnboardingOtp",
         params: sessionParams,
         body: otpBody,
-        response: { 200: tokenSchema, ...errors },
+        response: { 200: verifyResponseSchema, ...errors },
       },
     },
     async (request, reply) => {
-      const current = await callCore(reply, () =>
+      const result = await callCore(reply, () =>
         auth.verify(request.params.id, request.body.otp, request.ip, coreContext(request)),
       );
-      const token = await auth.createToken(current.applicationId, current.mobile);
-      const email = await auth.verifiedEmail(current.applicationId);
-      deps.count?.("session.verified");
-      await audit({
-        action: "onboarding.session.verified",
-        ip: request.ip,
-        requestId: request.id,
-        meta: {
-          applicationId: current.applicationId,
-          kind: current.sourceReviewId ? "rekyc" : "new",
-        },
+      const { state } = result;
+      const current = "application" in result ? result.application : undefined;
+      if (current) link(request, { applicationId: current.applicationId });
+      await record(request, "session.verified", current?.applicationId ?? null, {
+        kind: current?.sourceReviewId ? "rekyc" : "new",
       });
-      return { ...token, application: applicationView(current, email, config) };
+      if (state === "registered") return { state, policy };
+      if (state === "new")
+        return { state, policy, ...(await auth.createEntryToken(result.identity)) };
+      if (state === "submitted") {
+        const token = current && (await auth.createToken(current.applicationId, current.mobile));
+        return {
+          state,
+          policy,
+          ...token,
+          reference: result.reference,
+          submittedAt: result.submittedAt,
+        };
+      }
+      const { application } = result;
+      const token = await auth.createToken(application.applicationId, application.mobile);
+      const [email, onboardingConfig] = await Promise.all([
+        auth.verifiedEmail(application.applicationId),
+        pinnedConfig(application.applicationId),
+      ]);
+      return {
+        state,
+        ...token,
+        policy,
+        application: applicationView(application, email, config, onboardingConfig),
+      };
     },
   );
   api.post(
     "/logout",
     {
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
       schema: {
         operationId: "logoutOnboardingApplicant",
         ...security,
+        body: contextOnlyBody,
         response: { 200: z.object({ status: z.literal("ok") }), ...errors },
       },
     },
     async (request) => {
-      const { token, applicationId } = applicant(request);
-      await auth.revoke(token);
+      const session = await auth.authorize(request.headers.authorization);
+      const applicationId = "applicationId" in session ? session.applicationId : null;
+      if (applicationId) {
+        link(request, { applicationId });
+        setRequestActor("applicant", applicationId, request);
+      }
+      await auth.requestQuota(session.mobileKey);
+      await auth.revoke(session.token);
       await record(request, "session.revoked", applicationId);
       return { status: "ok" as const };
     },
   );
 
   // ---- Application state and sections.
+  api.post(
+    "/application",
+    {
+      bodyLimit: 1024 + requestContextBodyLimit,
+      schema: {
+        operationId: "createOnboardingApplication",
+        ...security,
+        body: createApplicationBody,
+        response: { 200: createdApplicationSchema, ...errors },
+      },
+    },
+    async (request, reply) => {
+      const session = await auth.authorize(request.headers.authorization);
+      if (!("entryEnc" in session)) {
+        throw new ApplicationError(401, "APPLICANT_REQUIRED", "A verified entry token is required");
+      }
+      await auth.requestQuota(session.mobileKey);
+      const current = await callCore(reply, () =>
+        auth.createApplication(session.entryEnc, request.body.agentType, coreContext(request)),
+      );
+      link(request, { applicationId: current.applicationId });
+      setRequestActor("applicant", current.applicationId, request);
+      const token = await auth.createToken(current.applicationId, current.mobile);
+      await auth.revoke(session.token);
+      const [email, onboardingConfig] = await Promise.all([
+        auth.verifiedEmail(current.applicationId),
+        pinnedConfig(current.applicationId),
+      ]);
+      await record(request, "application.created", current.applicationId);
+      return {
+        ...token,
+        policy,
+        application: applicationView(current, email, config, onboardingConfig),
+      };
+    },
+  );
   api.get(
     "/application",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "getOnboardingApplication",
         ...security,
@@ -349,14 +663,14 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       },
     },
     async (request, reply) => {
-      const { current, email } = await load(request, reply);
-      return applicationView(current, email, config);
+      const { current, email, onboardingConfig } = await load(request, reply);
+      return applicationView(current, email, config, onboardingConfig);
     },
   );
   api.get(
     "/application/status",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "getOnboardingStatus",
         ...security,
@@ -391,26 +705,43 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.put(
     "/application/sections/:section",
     {
-      bodyLimit: 16 * 1024,
-      onRequest: authorize,
+      bodyLimit: 16 * 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("saveOnboardingSection", { params: sectionParams, body: sectionBody }),
     },
     (request, reply) => {
       const { section } = request.params;
       return mutate(request, reply, {
         event: "section.saved",
-        meta: { section },
+        meta: (updated): Record<string, string | number | boolean | null> =>
+          section === "address"
+            ? {
+                section,
+                addressEntryMode: updated.sections.address?.entryMode ?? "lookup",
+              }
+            : { section },
         gate: allow((state) => state.editableSections.includes(section)),
-        run: async (current, clientRef, email) => {
+        run: async (current, clientRef, email, onboardingConfig) => {
           const body = onboardingUpdateSectionSchema.parse({
             ...(request.body as object),
             section,
             clientRef,
           });
+          validateSectionWithConfig(
+            section,
+            body.data as Record<string, unknown>,
+            onboardingConfig,
+          );
           if (body.section === "personal") {
             body.data.email = body.data.email.toLowerCase();
-            if (email !== body.data.email)
+            if (
+              isOnboardingStepActive(onboardingConfig, "email", current.agentType) &&
+              email !== body.data.email
+            )
               throw new ApplicationError(422, "EMAIL_NOT_VERIFIED", "Verify this email first");
+          }
+          if (body.section === "address") {
+            body.data = { ...body.data, entryMode: body.data.entryMode ?? "lookup" };
           }
           return core.updateOnboardingSection(current.applicationId, body, coreContext(request));
         },
@@ -422,8 +753,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/email-otp",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: {
         operationId: "startOnboardingEmailOtp",
         ...security,
@@ -433,8 +764,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     },
     async (request, reply) => {
       await limit(request, "email-otp", 10, 600);
-      const { current, email } = await load(request, reply);
-      allow((state) => state.canVerifyEmail)(flow(current, email));
+      const { current, email, onboardingConfig } = await load(request, reply);
+      allow((state) => state.canVerifyEmail)(flow(current, email, onboardingConfig));
       const result = await auth.sendEmail(
         current.applicationId,
         current.mobile,
@@ -447,8 +778,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/email-otp/verify",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: {
         operationId: "verifyOnboardingEmailOtp",
         ...security,
@@ -458,11 +789,16 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     },
     async (request, reply) => {
       await limit(request, "email-verify", 20, 600);
-      const { current, email } = await load(request, reply);
-      allow((state) => state.canVerifyEmail)(flow(current, email));
+      const { current, email, onboardingConfig } = await load(request, reply);
+      allow((state) => state.canVerifyEmail)(flow(current, email, onboardingConfig));
       await auth.verifyEmail(current.applicationId, request.body.challengeId, request.body.otp);
       await record(request, "email.verified", current.applicationId);
-      return applicationView(current, await auth.verifiedEmail(current.applicationId), config);
+      return applicationView(
+        current,
+        await auth.verifiedEmail(current.applicationId),
+        config,
+        onboardingConfig,
+      );
     },
   );
 
@@ -485,7 +821,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.get(
     "/lookups/pincodes/:pincode",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "lookupOnboardingPincode",
         ...security,
@@ -507,7 +843,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.get(
     "/lookups/ifsc/:ifsc",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "lookupOnboardingIfsc",
         ...security,
@@ -531,8 +867,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/pan-check",
     {
-      bodyLimit: 2048,
-      onRequest: authorize,
+      bodyLimit: 2048 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("checkOnboardingPan", { body: panCheckBody }),
     },
     (request, reply) =>
@@ -550,8 +886,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/pan-declaration",
     {
-      bodyLimit: 2048,
-      onRequest: authorize,
+      bodyLimit: 2048 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("declareOnboardingPanName", { body: panDeclarationBody }),
     },
     (request, reply) =>
@@ -573,8 +909,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/aadhaar-otp",
     {
-      bodyLimit: 2048,
-      onRequest: authorize,
+      bodyLimit: 2048 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("startOnboardingAadhaarOtp", { body: aadhaarStartBody }),
     },
     (request, reply) =>
@@ -592,8 +928,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/aadhaar-otp/resend",
     {
-      bodyLimit: 2048,
-      onRequest: authorize,
+      bodyLimit: 2048 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("resendOnboardingAadhaarOtp", { body: aadhaarResendBody }),
     },
     (request, reply) =>
@@ -611,8 +947,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/aadhaar-otp/verify",
     {
-      bodyLimit: 2048,
-      onRequest: authorize,
+      bodyLimit: 2048 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("verifyOnboardingAadhaarOtp", { body: aadhaarVerifyBody }),
     },
     (request, reply) =>
@@ -632,8 +968,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/wallet",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("startOnboardingWallet", { body: walletBody }),
     },
     (request, reply) =>
@@ -644,7 +980,11 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         run: (current, clientRef) =>
           core.startOnboardingWallet(
             current.applicationId,
-            { ...request.body, clientRef },
+            {
+              ...request.body,
+              clientRef,
+              returnUrl: hostedReturnUrl(config, "aadhaarWallet"),
+            },
             coreContext(request),
           ),
       }),
@@ -652,7 +992,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.get(
     "/application/wallet/:attemptId",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "getOnboardingWallet",
         ...security,
@@ -668,15 +1008,14 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
           coreContext(request),
         ),
       );
-      hostedUrl(config, wallet.redirectUrl);
-      return wallet;
+      return hostedAttemptView(config, "aadhaarWallet", wallet);
     },
   );
   api.post(
     "/application/gstin-check",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("checkOnboardingGstin", { body: versionBody }),
     },
     (request, reply) =>
@@ -697,8 +1036,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/bank-checks",
     {
-      bodyLimit: 2048,
-      onRequest: authorize,
+      bodyLimit: 2048 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("startOnboardingBankCheck", { body: bankStartBody }),
     },
     (request, reply) =>
@@ -706,18 +1045,24 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         event: "bank.check.started",
         bucket: ["bank", 10, 600],
         gate: allow((state) => state.canCheckBank),
-        run: (current, clientRef) =>
-          core.startOnboardingBankCheck(
+        run: async (current, clientRef, _email, onboardingConfig) => {
+          validateSectionWithConfig(
+            "bank",
+            request.body as Record<string, unknown>,
+            onboardingConfig,
+          );
+          return core.startOnboardingBankCheck(
             current.applicationId,
             { ...request.body, clientRef },
             coreContext(request),
-          ),
+          );
+        },
       }),
   );
   api.get(
     "/application/bank-checks/:attemptId",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "getOnboardingBankCheck",
         ...security,
@@ -737,8 +1082,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/bank-mismatch-consent",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("acceptOnboardingBankMismatch", { body: bankConsentBody }),
     },
     (request, reply) =>
@@ -756,8 +1101,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/bank-ocr",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("runOnboardingBankOcr", { body: ocrBody }),
     },
     (request, reply) =>
@@ -786,8 +1131,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/agreement-consent",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("consentOnboardingAgreement", { body: agreementConsentBody }),
     },
     (request, reply) =>
@@ -805,8 +1150,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/agreement",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("generateOnboardingAgreement", { body: versionBody }),
     },
     (request, reply) =>
@@ -825,7 +1170,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     "/application/agreement/:documentId",
     {
       config: fileResponse,
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "downloadOnboardingAgreement",
         ...security,
@@ -851,8 +1196,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/esign",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("startOnboardingEsign", { body: versionBody }),
     },
     (request, reply) =>
@@ -866,7 +1211,11 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         run: (current, clientRef) =>
           core.startOnboardingEsign(
             current.applicationId,
-            { ...request.body, clientRef },
+            {
+              ...request.body,
+              clientRef,
+              returnUrl: hostedReturnUrl(config, "esign"),
+            },
             coreContext(request),
           ),
       }),
@@ -874,7 +1223,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.get(
     "/application/esign/:attemptId",
     {
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "getOnboardingEsign",
         ...security,
@@ -890,8 +1239,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
           coreContext(request),
         ),
       );
-      hostedUrl(config, esign.redirectUrl);
-      return esign;
+      return hostedAttemptView(config, "esign", esign);
     },
   );
 
@@ -938,18 +1286,40 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         if (!type) throw unsupportedFile(415);
         const bytes = request.body;
         if (!Buffer.isBuffer(bytes) || !inspectSlip(type, bytes)) throw unsupportedFile(422);
-        const { type: documentType, expectedVersion } = request.query;
+        const { type: documentType, expectedVersion, subtype } = request.query;
         return mutate(request, reply, {
           event: "document.uploaded",
           meta: { type: documentType },
           bucket: ["upload", 30, 600],
           gate: allow((state) => state.allowedDocumentTypes.includes(documentType)),
-          run: async (current, clientRef) => {
+          run: async (current, clientRef, _email, onboardingConfig) => {
+            if (subtype !== undefined) {
+              if (documentType !== "business_proof") {
+                throw new ApplicationError(
+                  422,
+                  "VALIDATION_ERROR",
+                  "The request does not match the expected schema.",
+                  { fieldErrors: { subtype: "FIELD_DISABLED" } },
+                );
+              }
+              const allowedSubtypes = new Set(
+                onboardingConfig.documents?.businessProofSubtypes.map((s) => s.code) ?? [],
+              );
+              if (!allowedSubtypes.has(subtype)) {
+                throw new ApplicationError(
+                  422,
+                  "VALIDATION_ERROR",
+                  "The request does not match the expected schema.",
+                  { fieldErrors: { subtype: "FIELD_OPTION" } },
+                );
+              }
+            }
             const digest = sha256(bytes);
             const body = onboardingRegisterDocumentSchema.parse({
               clientRef,
               expectedVersion,
               type: documentType,
+              ...(subtype ? { subtype } : {}),
               contentType: type,
               sizeBytes: bytes.length,
               contentBase64: bytes.toString("base64"),
@@ -977,7 +1347,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     "/application/documents/:documentId",
     {
       config: fileResponse,
-      onRequest: authorize,
+      preValidation: authorize,
       schema: {
         operationId: "downloadOnboardingDocument",
         ...security,
@@ -1013,8 +1383,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   api.post(
     "/application/submit",
     {
-      bodyLimit: 1024,
-      onRequest: authorize,
+      bodyLimit: 1024 + requestContextBodyLimit,
+      preValidation: authorize,
       schema: writeSchema("submitOnboardingApplication", { body: submitBody }),
     },
     async (request, reply) => {
@@ -1022,9 +1392,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       const now = Date.now();
       if (!(stamp >= now - consentWindowMs.past && stamp <= now + consentWindowMs.future))
         throw new ApplicationError(422, "CONSENT_TIMESTAMP_INVALID", "Consent time is not current");
-      const { current, email } = await load(request, reply);
+      const { current, email, onboardingConfig } = await load(request, reply);
       // A retry after a lost response reads the committed result.
-      if (current.status === "submitted") return applicationView(current, email, config);
+      if (current.status === "submitted")
+        return applicationView(current, email, config, onboardingConfig);
       const { consentTimestamp, ...write } = request.body;
       return mutate(request, reply, {
         event: "application.submitted",
@@ -1036,7 +1407,11 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         run: (_current, clientRef) =>
           core.submitOnboardingApplication(
             current.applicationId,
-            { ...write, clientRef },
+            {
+              ...write,
+              clientRef,
+              captureContext: toCaptureContext(context(request), request.ip),
+            },
             coreContext(request),
           ),
       });

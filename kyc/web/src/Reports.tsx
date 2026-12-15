@@ -1,12 +1,32 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { MenuItem, TableCell, TableRow, TextField } from "@mui/material";
 import FileDownloadOutlined from "@mui/icons-material/FileDownloadOutlined";
-import { Alert, Button, Stack, Typography } from "@rd/ui";
-import { Link, useLocation } from "react-router-dom";
-import { addDays, istBounds, istToday, type KycApi, type ReportFilters as ApiFilters } from "./api";
-import { RequestError, useQuery, useSubmission } from "./forms";
+import {
+  Alert,
+  Button,
+  DataTable,
+  FilterBar,
+  PageHeader,
+  PagePagination,
+  Stack,
+  Typography,
+} from "@rd/ui";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import {
+  ApiError,
+  addDays,
+  agentIdentifierError,
+  agentIdentifierInputPattern,
+  isAgentIdentifier,
+  istBounds,
+  istToday,
+  normalizeAgentIdentifier,
+  type KycApi,
+  type ReportFilters as ApiFilters,
+} from "./api";
+import { RequestError, focusFirstError, useQuery, useSubmission } from "./forms";
 import { messages as m, statuses } from "./messages";
-import { CaseBadge, CursorNav, DataTable, dateTime, useCursor } from "./tables";
+import { CaseBadge, dateTime } from "./tables";
 
 // Dates are IST calendar days; the API receives exact instants for their bounds.
 type ReportFilters = {
@@ -14,31 +34,104 @@ type ReportFilters = {
   submittedTo: string;
   status?: ApiFilters["status"];
   agentMobile?: string;
+  officerId?: string;
 };
 const maxDays = 7;
+const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
 const endLimit = (from: string) => addDays(from, maxDays - 1);
-const apiFilters = ({ submittedFrom, submittedTo, status, agentMobile }: ReportFilters) => ({
-  ...istBounds(submittedFrom, submittedTo),
+const apiFilters = ({
+  submittedFrom,
+  submittedTo,
   status,
   agentMobile,
+  officerId,
+}: ReportFilters) => ({
+  ...istBounds(submittedFrom, submittedTo),
+  status,
+  ...(officerId ? { officerId } : {}),
+  agentMobile: agentMobile?.trim() ? normalizeAgentIdentifier(agentMobile) : undefined,
 });
+
+function defaultRange() {
+  return {
+    submittedFrom: addDays(istToday(), 1 - maxDays),
+    submittedTo: istToday(),
+  };
+}
+
+function parseStatusParam(raw: string | null): ApiFilters["status"] | undefined {
+  if (raw && Object.hasOwn(statuses, raw)) {
+    return raw as ApiFilters["status"];
+  }
+  return undefined;
+}
+
+function initialFiltersFromParams(
+  searchParams: URLSearchParams,
+  stateAgent?: unknown,
+  manager?: boolean,
+): ReportFilters {
+  const defaults = defaultRange();
+  const rawFrom = searchParams.get("from");
+  const rawTo = searchParams.get("to");
+  const from = rawFrom && dayPattern.test(rawFrom) ? rawFrom : defaults.submittedFrom;
+  const maxTo = [istToday(), endLimit(from)].sort()[0]!;
+  const to =
+    rawTo && dayPattern.test(rawTo) && rawTo >= from
+      ? [rawTo, maxTo].sort()[0]!
+      : rawFrom && dayPattern.test(rawFrom)
+        ? maxTo
+        : defaults.submittedTo;
+  const rawAgent = searchParams.get("agent") ?? (typeof stateAgent === "string" ? stateAgent : "");
+  const officerId = manager ? searchParams.get("officerId") || undefined : undefined;
+  return {
+    submittedFrom: from,
+    submittedTo: to,
+    status: parseStatusParam(searchParams.get("status")),
+    agentMobile:
+      rawAgent && isAgentIdentifier(rawAgent) ? normalizeAgentIdentifier(rawAgent) : undefined,
+    officerId,
+  };
+}
+
+function toSearchParams(filters: ReportFilters, pages: string[] = []): URLSearchParams {
+  const defaults = defaultRange();
+  const next = new URLSearchParams();
+  if (filters.status) next.set("status", filters.status);
+  if (filters.submittedFrom !== defaults.submittedFrom) next.set("from", filters.submittedFrom);
+  if (filters.submittedTo !== defaults.submittedTo) next.set("to", filters.submittedTo);
+  if (filters.agentMobile) next.set("agent", filters.agentMobile);
+  if (filters.officerId) next.set("officerId", filters.officerId);
+  if (pages.length) next.set("pages", pages.join(","));
+  return next;
+}
 
 export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
   const title = manager ? "Report" : "My report";
   const { state } = useLocation();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const agentMobile = state?.agentMobile;
-  const [draft, setDraft] = useState<ReportFilters>(() => ({
-    submittedFrom: addDays(istToday(), 1 - maxDays),
-    submittedTo: istToday(),
-    agentMobile:
-      typeof agentMobile === "string" && /^[6-9][0-9]{9}$/.test(agentMobile)
-        ? agentMobile
-        : undefined,
-  }));
+  const [draft, setDraft] = useState<ReportFilters>(() =>
+    initialFiltersFromParams(searchParams, agentMobile, manager),
+  );
   const [filters, setFilters] = useState(draft);
   const [notice, setNotice] = useState<string>();
-  const cursor = useCursor();
-  const current = cursor.current;
+  const loadOfficers = useCallback(
+    (signal: AbortSignal) => (manager ? api.officers(signal) : Promise.resolve([])),
+    [api, manager],
+  );
+  const officers = useQuery(loadOfficers);
+  const pages = (searchParams.get("pages") ?? "").split(",").filter(Boolean);
+  const current = pages.at(-1);
+  const cursor = {
+    current,
+    number: pages.length + 1,
+    previous: () => setSearchParams(toSearchParams(filters, pages.slice(0, -1)), { replace: true }),
+    next: (nextCursor: string) =>
+      setSearchParams(toSearchParams(filters, [...pages, nextCursor]), { replace: true }),
+    reset: () => setSearchParams(toSearchParams(filters, []), { replace: true }),
+  };
   const load = useCallback(
     (signal: AbortSignal) => api.report({ ...apiFilters(filters), cursor: current }, signal),
     [api, filters, current],
@@ -48,12 +141,14 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
   const maxTo = draft.submittedFrom
     ? [istToday(), endLimit(draft.submittedFrom)].sort()[0]!
     : istToday();
-  const valid =
+  const agentValid = !draft.agentMobile?.trim() || isAgentIdentifier(draft.agentMobile);
+  const rangeValid =
     draft.submittedFrom &&
     draft.submittedTo &&
     draft.submittedTo >= draft.submittedFrom &&
     draft.submittedTo <= maxTo;
-  const rangeError = !valid
+  const valid = Boolean(rangeValid && agentValid);
+  const rangeError = !rangeValid
     ? !draft.submittedFrom || !draft.submittedTo
       ? "Enter both dates."
       : draft.submittedTo < draft.submittedFrom
@@ -64,11 +159,23 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
     draft.submittedFrom !== filters.submittedFrom ||
     draft.submittedTo !== filters.submittedTo ||
     draft.status !== filters.status ||
-    draft.agentMobile !== filters.agentMobile;
+    draft.agentMobile !== filters.agentMobile ||
+    draft.officerId !== filters.officerId;
+  const defaults = defaultRange();
+  const hasActiveFilters = Boolean(
+    filters.status ||
+    filters.agentMobile ||
+    filters.officerId ||
+    filters.submittedFrom !== defaults.submittedFrom ||
+    filters.submittedTo !== defaults.submittedTo ||
+    draft.status ||
+    draft.agentMobile ||
+    draft.officerId,
+  );
   const rows = query.data?.items ?? [];
   const columns = [
-    "Agent mobile",
     "Submitted (IST)",
+    "Agent mobile",
     "Status",
     ...(manager ? ["Officer"] : []),
     "Decided (IST)",
@@ -94,10 +201,23 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!valid) return;
+    if (!valid) {
+      requestAnimationFrame(() => focusFirstError(formRef.current));
+      return;
+    }
     csv.clear();
-    cursor.reset();
-    setFilters({ ...draft });
+    const nextFilters = { ...draft };
+    setFilters(nextFilters);
+    setSearchParams(toSearchParams(nextFilters, []), { replace: true });
+  }
+
+  function clearFilters() {
+    const next = defaultRange();
+    csv.clear();
+    setNotice(undefined);
+    setDraft(next);
+    setFilters(next);
+    setSearchParams({}, { replace: true });
   }
 
   function exportCsv() {
@@ -115,31 +235,51 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
   }
 
   return (
-    <Stack gap={2}>
-      <Typography component="h1" variant="h1">
-        {title}
-      </Typography>
+    <Stack gap={2.5}>
+      <PageHeader
+        title={title}
+        subtitle="Filter KYC review history by IST calendar day, status, or agent."
+      />
       <DataTable
         title={title}
         columns={columns}
+        showCompactToggle
         loading={!query.data && !query.error}
-        error={query.error}
-        retry={query.reload}
+        error={
+          query.error
+            ? query.error instanceof ApiError
+              ? query.error.message
+              : m.unavailable
+            : undefined
+        }
+        onRetry={query.reload}
+        retryLabel={m.retry}
         empty={query.data && !rows.length ? m.noCases : undefined}
+        emptyAction={
+          hasActiveFilters ? (
+            <Button size="small" variant="outlined" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
         toolbar={
-          <Stack gap={1.5}>
-            <Stack component="form" onSubmit={apply} autoComplete="off" gap={1.5}>
+          <Stack gap={1} sx={{ width: "100%" }}>
+            <FilterBar
+              compact
+              label={`Filter ${title.toLowerCase()}`}
+              hasActiveFilters={hasActiveFilters}
+              onClear={clearFilters}
+            >
               <Stack
+                ref={formRef}
+                component="form"
+                onSubmit={apply}
+                autoComplete="off"
                 direction="row"
-                alignItems="start"
+                alignItems="center"
                 flexWrap="wrap"
-                gap={1.5}
-                sx={{
-                  "& > .MuiFormControl-root": {
-                    flex: { xs: "1 1 100%", sm: "0 1 165px" },
-                    minWidth: 0,
-                  },
-                }}
+                gap={1}
+                sx={{ minWidth: 0 }}
               >
                 <TextField
                   select
@@ -152,6 +292,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                       status: (event.target.value || undefined) as ReportFilters["status"],
                     })
                   }
+                  sx={{ minWidth: 140 }}
                 >
                   <MenuItem value="">All statuses</MenuItem>
                   {Object.entries(statuses).map(([value, label]) => (
@@ -169,6 +310,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                   InputLabelProps={{ shrink: true }}
                   inputProps={{ max: istToday() }}
                   onChange={(event) => changeFrom(event.target.value)}
+                  sx={{ width: 148 }}
                 />
                 <TextField
                   label="To (IST)"
@@ -183,40 +325,49 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                     setNotice(undefined);
                     setDraft({ ...draft, submittedTo: event.target.value });
                   }}
+                  sx={{ width: 148 }}
                 />
                 <TextField
-                  label="Agent mobile"
+                  label="Mobile, agent code, or PAN"
                   type="search"
                   size="small"
+                  placeholder="Mobile, code, or PAN"
                   value={draft.agentMobile ?? ""}
-                  inputProps={{ inputMode: "numeric", pattern: "[6-9][0-9]{9}", maxLength: 10 }}
+                  error={!agentValid}
+                  helperText={!agentValid ? agentIdentifierError : undefined}
+                  inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
                   onChange={(event) =>
                     setDraft({ ...draft, agentMobile: event.target.value || undefined })
                   }
+                  sx={{ width: { xs: "100%", sm: 200 } }}
                 />
-              </Stack>
-              <Typography variant="caption" color="text.secondary">
-                Dates are IST calendar days (00:00 to 24:00 IST), up to 7 days, inclusive. Enter the
-                full 10-digit mobile number to search. CSV timestamps are UTC.
-              </Typography>
-              {rangeError && (
-                <Typography variant="caption" color="error" role="alert">
-                  {rangeError}
-                </Typography>
-              )}
-              {notice && (
-                <Typography variant="caption" role="status">
-                  {notice}
-                </Typography>
-              )}
-              <Stack direction="row" flexWrap="wrap" gap={1}>
-                <Button type="submit" variant="contained" disabled={!valid}>
+                {manager && officers.data && (
+                  <TextField
+                    select
+                    label="Officer"
+                    size="small"
+                    value={draft.officerId ?? ""}
+                    onChange={(event) =>
+                      setDraft({ ...draft, officerId: event.target.value || undefined })
+                    }
+                    sx={{ minWidth: 160 }}
+                  >
+                    <MenuItem value="">All officers</MenuItem>
+                    {officers.data.map((officer) => (
+                      <MenuItem key={officer.id} value={officer.id}>
+                        {officer.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+                <Button type="submit" size="small" variant="contained" disabled={!valid}>
                   Apply filters
                 </Button>
                 {manager && (
                   <Button
+                    size="small"
                     variant="outlined"
-                    startIcon={<FileDownloadOutlined />}
+                    startIcon={<FileDownloadOutlined fontSize="small" />}
                     onClick={exportCsv}
                     disabled={!query.data || query.data.syncPending || filterChanged || csv.busy}
                   >
@@ -224,7 +375,20 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                   </Button>
                 )}
               </Stack>
-            </Stack>
+            </FilterBar>
+            <Typography variant="caption" color="text.secondary">
+              IST calendar days (max 7 days, inclusive). CSV timestamps are UTC.
+            </Typography>
+            {rangeError && (
+              <Typography variant="caption" color="error" role="alert">
+                {rangeError}
+              </Typography>
+            )}
+            {notice && (
+              <Typography variant="caption" role="status">
+                {notice}
+              </Typography>
+            )}
             {query.data?.syncPending && (
               <Alert severity="info" action={<Button onClick={query.reload}>Refresh</Button>}>
                 {m.syncPending}
@@ -233,22 +397,31 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
             {!!csv.error && <RequestError error={csv.error} />}
           </Stack>
         }
-        pagination={query.data && <CursorNav cursor={cursor} next={query.data.nextCursor} />}
+        pagination={
+          query.data && <PagePagination cursor={cursor} nextCursor={query.data.nextCursor} />
+        }
       >
         {rows.map((row) => (
-          <TableRow key={row.reviewId}>
-            <TableCell>{row.agentMobile}</TableCell>
-            <TableCell>{dateTime(row.submittedAt)}</TableCell>
+          <TableRow key={row.reviewId} hover>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{dateTime(row.submittedAt)}</TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{row.agentMobile}</TableCell>
             <TableCell>
               <CaseBadge status={row.status} />
             </TableCell>
-            {manager && <TableCell>{row.officer?.name ?? "Unassigned"}</TableCell>}
-            <TableCell>{row.decidedAt ? dateTime(row.decidedAt) : "—"}</TableCell>
-            <TableCell>
+            {manager && (
+              <TableCell sx={{ whiteSpace: "nowrap" }}>
+                {row.officer?.name ?? "Unassigned"}
+              </TableCell>
+            )}
+            <TableCell sx={{ whiteSpace: "nowrap" }}>
+              {row.decidedAt ? dateTime(row.decidedAt) : "—"}
+            </TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>
               <Button
                 size="small"
                 component={Link}
                 to={`/${manager ? "manager" : "officer/report"}/cases/${encodeURIComponent(row.reviewId)}`}
+                sx={{ whiteSpace: "nowrap" }}
               >
                 View case
               </Button>

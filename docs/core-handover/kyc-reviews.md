@@ -109,6 +109,7 @@ List KYC review summaries
 | query  | `submittedFrom` | No       | string, date, UTC calendar date, inclusive. Supply both dates for a range of at most 31 days. | —            |
 | query  | `submittedTo`   | No       | string, date, UTC calendar date, inclusive. Supply both dates for a range of at most 31 days. | —            |
 | query  | `agentMobile`   | No       | string, pattern `^[6-9][0-9]{9}$`                                                             | —            |
+| query  | `agentPan`      | No       | string, pattern `^[A-Z]{5}[0-9]{4}[A-Z]$`                                                     | —            |
 | query  | `cursor`        | No       | string, min length `1`, max length `200`                                                      | —            |
 | query  | `limit`         | No       | integer, min `1`, max `100`, default `25`                                                     | —            |
 | header | `X-Request-ID`  | Yes      | string                                                                                        | —            |
@@ -126,7 +127,7 @@ X-Request-ID: java-handover-001
 
 The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
 
-Dates are inclusive UTC calendar days. Supply both dates or omit both. Use the same filters for each cursor page.
+Dates are inclusive UTC calendar days. Supply both dates or omit both. `agentPan` (uppercase PAN) is mutually exclusive with `agentMobile`. Use the same filters for each cursor page.
 
 ### Responses
 
@@ -143,6 +144,7 @@ Media type `application/json` using schema `KycReviewsPage`.
       "reviewId": "kr_example01",
       "agentId": "42953e99-d24f-4878-a13e-832729b77916",
       "agentMobile": "9999000001",
+      "agentPanMasked": "XXXXXX231F",
       "agentName": "Ravi Fictional",
       "submittedAt": "2026-11-21T09:00:00.000Z",
       "status": "pending",
@@ -157,7 +159,7 @@ Media type `application/json` using schema `KycReviewsPage`.
 
 #### HTTP 422 `VALIDATION_ERROR`
 
-Simulator — Request a submission date range longer than 31 calendar days.
+Simulator — Supply both `agentMobile` and `agentPan`, or a date range longer than 31 days.
 
 Media type `application/problem+json` using schema `Problem`.
 
@@ -190,6 +192,42 @@ Media type `application/problem+json` using schema `Problem`.
   "code": "SERVICE_UNAVAILABLE",
   "detail": "Service unavailable",
   "requestId": "java-handover-001"
+}
+```
+
+### Additional request and response examples
+
+**undefined**
+
+```http
+GET /v1/kyc/reviews
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+#### HTTP 200
+
+Simulator — Provision the test fixture agents or seed them with `POST /_sim/kyc/reviews/seed`.
+
+Media type `application/json` using schema `KycReviewsPage`.
+
+```json
+{
+  "items": [
+    {
+      "reviewId": "kr_example01",
+      "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+      "agentMobile": "9999000001",
+      "agentPanMasked": "XXXXXX231F",
+      "agentName": "Ravi Fictional",
+      "submittedAt": "2026-11-21T09:00:00.000Z",
+      "status": "pending",
+      "decidedAt": null,
+      "version": 1,
+      "documentCount": 2
+    }
+  ],
+  "nextCursor": null
 }
 ```
 
@@ -230,6 +268,7 @@ Media type `application/json` using schema `KycReviewDetail`.
   "reviewId": "kr_example01",
   "agentId": "42953e99-d24f-4878-a13e-832729b77916",
   "agentMobile": "9999000001",
+  "agentPanMasked": "XXXXXX231F",
   "agentName": "Ravi Fictional",
   "submittedAt": "2026-11-21T09:00:00.000Z",
   "status": "pending",
@@ -728,6 +767,7 @@ Media type `application/json` using schema `KycReviewSummary`.
   "reviewId": "kr_example01",
   "agentId": "42953e99-d24f-4878-a13e-832729b77916",
   "agentMobile": "9999000001",
+  "agentPanMasked": "XXXXXX231F",
   "agentName": "Ravi Fictional",
   "submittedAt": "2026-11-21T09:00:00.000Z",
   "status": "approved",
@@ -885,6 +925,7 @@ Media type `application/json` using schema `KycReviewSummary`.
   "reviewId": "kr_example01",
   "agentId": "42953e99-d24f-4878-a13e-832729b77916",
   "agentMobile": "9999000001",
+  "agentPanMasked": "XXXXXX231F",
   "agentName": "Ravi Fictional",
   "submittedAt": "2026-11-21T09:00:00.000Z",
   "status": "rejected",
@@ -969,6 +1010,7 @@ Media type `application/json` using schema `KycCorrectionResult`.
   "reviewId": "kr_correction01",
   "agentId": "42953e99-d24f-4878-a13e-832729b77916",
   "agentMobile": "9999000001",
+  "agentPanMasked": "XXXXXX231F",
   "agentName": "Ravi Fictional",
   "submittedAt": "2026-11-21T09:00:03.000Z",
   "status": "pending",

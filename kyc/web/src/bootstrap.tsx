@@ -19,11 +19,11 @@ function renderStatus(failed = false) {
   );
 }
 
-async function apiOrigin() {
+async function apiConfig(): Promise<{ origin: string; releaseId?: string }> {
   if (process.env.NODE_ENV === "development" && process.env.KYC_MOCK === "1") {
     const { startMocks } = await import("./mocks/browser");
     await startMocks(window.location.origin);
-    return window.location.origin;
+    return { origin: window.location.origin };
   }
   const response = await fetch("/config.json", { cache: "no-store" });
   if (!response.ok) throw new Error(m.config);
@@ -42,15 +42,17 @@ async function apiOrigin() {
       !(process.env.NODE_ENV === "development" && url.protocol === "http:"))
   )
     throw new Error(m.config);
-  return url.origin;
+  const releaseId =
+    "releaseId" in config && typeof config.releaseId === "string" ? config.releaseId : undefined;
+  return { origin: url.origin, releaseId };
 }
 
 renderStatus();
-void apiOrigin()
-  .then((origin) => {
+void apiConfig()
+  .then(({ origin, releaseId }) => {
     root.render(
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <App adminApiUrl={origin} />
+        <App adminApiUrl={origin} releaseId={releaseId} />
       </BrowserRouter>,
     );
   })

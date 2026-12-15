@@ -70,6 +70,7 @@ it("exposes the meter range, current value and optional formatted value", () => 
   expect(meter).toHaveAttribute("aria-valuemax", "50000");
   expect(meter).toHaveAttribute("aria-valuenow", "37000");
   expect(meter).toHaveAttribute("aria-valuetext", "₹37,000 of ₹50,000");
+  expect(getComputedStyle(meter).backgroundImage).not.toContain("repeating-linear-gradient");
   rerender(<TickMeter label="Daily limit used" value={150} />);
   expect(meter).toHaveAttribute("aria-valuemax", "100");
   expect(meter).toHaveAttribute("aria-valuenow", "100");

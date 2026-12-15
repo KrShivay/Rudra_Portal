@@ -14,6 +14,14 @@ import type { AuthService } from "../auth/routes.js";
 import { dobValue, panValue } from "./proofs.js";
 import type { createAgentService } from "./service.js";
 
+const agentSearch = z
+  .string()
+  .trim()
+  .transform((value) => (/^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(value) ? value.toUpperCase() : value))
+  .refine(
+    (value) => /^(?:\d{8}|\d{10}|[A-Z]{5}[0-9]{4}[A-Z])$/.test(value),
+    "Enter a 10-digit mobile number, 10-character PAN, or 8-digit agent code",
+  );
 const mobile = z.string().regex(/^\d{10}$/);
 const services = z
   .array(z.string().trim().min(1).max(80))
@@ -21,6 +29,7 @@ const services = z
   .transform((values) => [...new Set(values)]);
 const summary = z.object({
   id: z.uuid(),
+  agentCode: z.string().regex(/^\d{8,}$/),
   mobileMasked: z.string(),
   name: z.string(),
   status: z.string(),
@@ -43,6 +52,14 @@ const detail = summary.omit({ mobileMasked: true }).extend({
   entitlements: z.array(z.string()),
 });
 const temporaryPassword = z.object({ temporaryPassword: z.string() });
+const appDevice = z.object({
+  id: z.uuid(),
+  model: z.string(),
+  appVersion: z.string(),
+  boundAt: z.iso.datetime(),
+  lastSeenAt: z.iso.datetime(),
+  biometricEnabled: z.boolean(),
+});
 
 export function registerAgentRoutes(
   app: FastifyInstance,
@@ -59,11 +76,20 @@ export function registerAgentRoutes(
     {
       preHandler: read,
       schema: {
-        querystring: z.object({ mobile }),
-        response: { 200: z.array(summary), ...authenticatedErrors, 422: problemSchema },
+        querystring: z.object({
+          mobile: agentSearch.describe(
+            "10-digit mobile number, 10-character PAN, or 8-digit agent code",
+          ),
+        }),
+        response: {
+          200: z.array(summary),
+          ...authenticatedErrors,
+          422: problemSchema,
+          503: problemSchema,
+        },
       },
     },
-    async (request) => service.findByMobile(request.query.mobile),
+    async (request) => service.findByMobileOrPan(request.query.mobile, request.id),
   );
 
   api.get(
@@ -73,6 +99,28 @@ export function registerAgentRoutes(
       schema: { params: idParams, response: { 200: detail, ...targetErrors } },
     },
     async (request) => service.detail(request.params.id),
+  );
+
+  api.get(
+    "/agents/:id/app-device",
+    {
+      preHandler: read,
+      schema: { params: idParams, response: { 200: appDevice.nullable(), ...targetErrors } },
+    },
+    async (request) => service.appDevice(request.params.id),
+  );
+
+  api.post(
+    "/agents/:id/app-device/revoke",
+    {
+      preHandler: support,
+      schema: {
+        params: idParams,
+        response: { 200: z.object({ revoked: z.boolean() }), ...targetErrors },
+      },
+    },
+    async (request) =>
+      service.revokeAppDevice(auditContext(request, request.staff!.user), request.params.id),
   );
 
   api.post(

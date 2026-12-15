@@ -130,7 +130,6 @@ export function ServiceShortcuts({
                         variant="text"
                         color="inherit"
                         disabled={disabled}
-                        aria-label={label}
                         aria-describedby={hintId}
                         aria-keyshortcuts={shortcut}
                         onClick={onClick}

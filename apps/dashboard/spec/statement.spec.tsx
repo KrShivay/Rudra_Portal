@@ -87,8 +87,8 @@ it("appends another page, disables loading and reports the end", async () => {
   expect(firstEntry()).toBeVisible();
   expect(screen.queryByRole("link", { name: "Open transaction" })).toBeNull();
   const table = within(screen.getByRole("table"));
-  expect(table.getByText("Credit +₹5,000.00")).toBeVisible();
-  expect(table.getByText("Debit −₹299.00")).toBeVisible();
+  expect(table.getByText("+₹5,000.00")).toBeVisible();
+  expect(table.getByText("−₹299.00")).toBeVisible();
   expect(table.getAllByText(/IST/)).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   expect(screen.getByRole("button", { name: "Loading more…" })).toBeDisabled();

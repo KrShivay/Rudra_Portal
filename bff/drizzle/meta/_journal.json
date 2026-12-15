@@ -260,6 +260,104 @@
       "when": 1795599400059,
       "tag": "0036_service_incidents",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796193901479,
+      "tag": "0037_onboarding_pan_hash",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796213626401,
+      "tag": "0038_onboarding_request_context",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796284815001,
+      "tag": "0039_onboarding_request_context_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796287159269,
+      "tag": "0040_money_create_replay",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796287420226,
+      "tag": "0041_bbps_payment_summary",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796299144644,
+      "tag": "0042_onboarding_configs",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796814013841,
+      "tag": "0043_agent_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796889679122,
+      "tag": "0044_standalone_transactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796889788374,
+      "tag": "0045_push_token_revoked",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796975499037,
+      "tag": "0046_sdk_platform",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797072390217,
+      "tag": "0047_app_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797240000000,
+      "tag": "0048_settlement_credit_parity",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797251648002,
+      "tag": "0049_pg_credit_wallet",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797314679017,
+      "tag": "0050_money_parity",
+      "breakpoints": true
     }
   ]
 }

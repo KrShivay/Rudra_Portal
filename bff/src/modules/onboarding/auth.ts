@@ -1,8 +1,13 @@
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { Redis } from "ioredis";
 import { z } from "zod";
-import type { CoreCallContext, CoreClient } from "../../core/contract/client.js";
 import {
+  CoreProblemError,
+  type CoreCallContext,
+  type CoreClient,
+} from "../../core/contract/client.js";
+import {
+  type OnboardingApplication,
   onboardingCreateRekycSchema,
   onboardingCreateSchema,
 } from "../../core/contract/onboarding.js";
@@ -11,10 +16,12 @@ import { ApplicationError } from "../../platform/errors.js";
 import { createKeyring } from "../../platform/keyring.js";
 import { seal, unseal } from "../../platform/sealed.js";
 import { createOtpStore, type SmsSender } from "../auth/otp.js";
+import { createSmsDeliveryStore, SmsDeliveryError } from "../notifications/sms-delivery.js";
 import { sha256 } from "./core.js";
-import { correctionsFromReview } from "./flow.js";
+import { correctionsFromReview, stepUnavailable } from "./flow.js";
 import type { OnboardingRepository } from "./repository.js";
-import { rekycSchema, startSchema } from "./schemas.js";
+import { SEED_ONBOARDING_CONFIG_VERSION } from "./default-config.js";
+import { entryIdentitySchema, rekycSchema, resumeSchema, startSchema } from "./schemas.js";
 
 export const applicantAuthorization = /^Bearer oa_/i;
 const tokenPattern = /^Bearer (oa_[a-zA-Z0-9_-]{43})$/i;
@@ -34,15 +41,31 @@ return raw`;
 const challengeInput = z.discriminatedUnion("kind", [
   startSchema.extend({ kind: z.literal("new") }),
   rekycSchema.extend({ kind: z.literal("rekyc") }),
+  resumeSchema.extend({ kind: z.literal("resume") }),
 ]);
 export type ChallengeInput = z.infer<typeof challengeInput>;
+const resumeChallengeMessage = "If an application exists, we sent a code to the linked mobile";
 const challengeRecord = z.object({ challengeId: z.uuid(), input: challengeInput });
 const sessionSchema = z.object({
-  applicationId: z.uuid(),
   mobileKey: z.string(),
   expiresAt: z.number(),
 });
-export type Applicant = z.infer<typeof sessionSchema>;
+const applicationSession = sessionSchema.extend({ applicationId: z.uuid() });
+const entrySession = sessionSchema.extend({ entryEnc: z.string() });
+const applicantSession = z.union([applicationSession, entrySession]);
+export type Applicant = z.infer<typeof applicationSession>;
+type EntryIdentity = z.infer<typeof entryIdentitySchema>;
+type AgentType = z.infer<typeof onboardingCreateSchema>["agentType"];
+type VerifiedEntry =
+  | { state: "new"; identity: EntryIdentity }
+  | { state: "draft" | "rejected"; application: OnboardingApplication }
+  | {
+      state: "submitted";
+      application?: OnboardingApplication;
+      reference: string;
+      submittedAt?: string;
+    }
+  | { state: "registered" };
 
 export interface EmailOtpSender {
   available(): boolean;
@@ -63,8 +86,21 @@ export function fakeEmailSender(config: Config, log: () => void): EmailOtpSender
 }
 const forbidden = () =>
   new ApplicationError(403, "ONBOARDING_NOT_ELIGIBLE", "This onboarding session is unavailable");
+const panInUse = () =>
+  new ApplicationError(
+    403,
+    "ONBOARDING_PAN_IN_USE",
+    "Onboarding entry details could not be verified.",
+  );
 const expired = () => new ApplicationError(422, "OTP_EXPIRED", "Invalid or expired OTP");
 const noDelivery = () => new ApplicationError(503, "NOT_READY", "OTP delivery unavailable");
+
+function parseResumeIdentifier(value: string): { kind: "mobile" | "pan"; value: string } {
+  const normalized = value.trim().toUpperCase();
+  if (/^[6-9][0-9]{9}$/.test(normalized)) return { kind: "mobile", value: normalized };
+  if (/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(normalized)) return { kind: "pan", value: normalized };
+  throw new ApplicationError(422, "VALIDATION_ERROR", "Enter a 10-digit mobile number or a PAN");
+}
 
 export function createOnboardingAuth(
   config: Config,
@@ -75,16 +111,34 @@ export function createOnboardingAuth(
   emailSender: EmailOtpSender,
   findAgent: (mobile: string) => Promise<{ id: string } | null>,
   now = Date.now,
+  getPublishedConfigVersion?: () => Promise<number>,
 ) {
+  const resolveConfigVersion = async () =>
+    getPublishedConfigVersion ? getPublishedConfigVersion() : SEED_ONBOARDING_CONFIG_VERSION;
   const keyring = createKeyring(config);
   const otp = createOtpStore(redis, config);
+  const smsDelivery = createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS);
+  const identityPepper = (version: Config["IDENTITY_PEPPER_CURRENT_VERSION"]) =>
+    config[`IDENTITY_PEPPER_V${version}`];
+  const currentPepper = () => identityPepper(config.IDENTITY_PEPPER_CURRENT_VERSION);
   const mobileKey = (mobile: string) =>
-    createHmac("sha256", config[`IDENTITY_PEPPER_V${config.IDENTITY_PEPPER_CURRENT_VERSION}`])
-      .update(`onboarding-mobile:${mobile}`)
+    createHmac("sha256", currentPepper()).update(`onboarding-mobile:${mobile}`).digest("hex");
+  const panHmac = (pan: string, pepper: string) =>
+    createHmac("sha256", pepper).update(`onboarding-pan:${pan.trim().toUpperCase()}`).digest("hex");
+  const panHash = (pan: string) => panHmac(pan, currentPepper());
+  const panHashes = (pan: string) =>
+    (["1", "2"] as const)
+      .map((version) => identityPepper(version))
+      .filter(Boolean)
+      .map((pepper) => panHmac(pan, pepper));
+  const resumeIdentifierKey = (kind: "mobile" | "pan", value: string) =>
+    createHmac("sha256", currentPepper())
+      .update(`onboarding-resume:${kind}:${value}`)
       .digest("hex");
   const challengeKey = (id: string) => `onboarding:challenge:${id}`;
   const tokenKey = (token: string) => `onboarding:token:${sha256(token)}`;
   const binding = (mobile: string) => `onboarding:mobile:${mobileKey(mobile)}`;
+  const resumeBinding = (idKey: string) => `onboarding:resume:${idKey}`;
   const emailBinding = (applicationId: string) => `onboarding:email:${applicationId}`;
 
   async function quota(key: string, max: number, window: number) {
@@ -94,10 +148,110 @@ export function createOnboardingAuth(
   async function mobileQuota(key: string) {
     await quota(`mobile:${key}`, config.AUTH_MOBILE_LIMIT, config.AUTH_WINDOW_SECONDS);
   }
-  async function issue(input: ChallengeInput, id: string, ip: string) {
+  async function findResumeBinding(kind: "mobile" | "pan", value: string) {
+    return kind === "mobile"
+      ? repository.get(`mobile:${value}`)
+      : repository.findByPanHashes(panHashes(value));
+  }
+  async function lookupAgentByPan(pan: string, context: CoreCallContext) {
+    try {
+      return await core.lookupAgent({ pan }, context);
+    } catch (error) {
+      if (error instanceof CoreProblemError && error.status === 404) return null;
+      throw error;
+    }
+  }
+  async function openRekycApplication(
+    mobile: string,
+    registered: { id: string },
+    sourceReviewId: string,
+    context: CoreCallContext,
+    pan?: string,
+  ) {
+    const scope = `review:${sourceReviewId}`;
+    let record = await repository.get(scope);
+    if (!record) {
+      const review = await core.getKycReview(sourceReviewId, context);
+      if (
+        review.agentId !== registered.id ||
+        review.agentMobile !== mobile ||
+        review.status === "pending"
+      )
+        throw forbidden();
+      const pending = {
+        sourceReviewId,
+        corrections: correctionsFromReview(review),
+      };
+      record = await repository.reserve(scope, seal(keyring, JSON.stringify(pending)));
+      if (!record) throw forbidden();
+    }
+    let app;
+    if (record.applicationId) {
+      app = await core.getOnboardingApplication(record.applicationId, context);
+    } else {
+      const data = {
+        ...JSON.parse(unseal(keyring, record.pendingEnc!)),
+        clientRef: record.clientRef,
+      };
+      // Recheck ownership before replaying an interrupted create.
+      const review = await core.getKycReview(sourceReviewId, context);
+      if (
+        review.agentId !== registered.id ||
+        review.agentMobile !== mobile ||
+        review.status === "pending"
+      )
+        throw forbidden();
+      app = await core.createRekycApplication(onboardingCreateRekycSchema.parse(data), context);
+    }
+    if (pan && app.panMasked && app.panMasked !== `XXXXXX${pan.slice(6)}`) throw forbidden();
+    if (
+      app.mobile !== mobile ||
+      app.sourceReviewId !== sourceReviewId ||
+      app.agentId !== registered.id
+    )
+      throw forbidden();
+    if (!record.applicationId) {
+      await repository.attach(scope, app.applicationId, await resolveConfigVersion());
+    }
+    return app;
+  }
+  async function issue(input: ChallengeInput, id: string, ip: string, context: CoreCallContext) {
     await quota(`otp-ip:${sha256(ip)}`, config.AUTH_IP_LIMIT, config.AUTH_WINDOW_SECONDS);
+    if (input.kind === "resume") {
+      const parsed = parseResumeIdentifier(input.identifier);
+      const idKey = resumeIdentifierKey(parsed.kind, parsed.value);
+      await quota(`resume-id:${idKey}`, config.AUTH_MOBILE_LIMIT, config.AUTH_WINDOW_SECONDS);
+      if (!sms.available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+      const record = await findResumeBinding(parsed.kind, parsed.value);
+      let targetMobile = record?.scope.startsWith("mobile:")
+        ? record.scope.slice("mobile:".length)
+        : undefined;
+      if (!targetMobile && parsed.kind === "pan") {
+        const agent = await lookupAgentByPan(parsed.value, context);
+        if (agent) {
+          const registered = await findAgent(agent.mobile);
+          if (registered && registered.id === agent.agentId) targetMobile = agent.mobile;
+        }
+      }
+      const { id: challengeId, code, ...limits } = await otp.issue(resumeBinding(idKey), id);
+      await redis.set(
+        challengeKey(id),
+        seal(keyring, JSON.stringify({ challengeId, input })),
+        "EX",
+        config.OTP_FLOW_TTL_SECONDS,
+      );
+      if (targetMobile) {
+        try {
+          await sms.send(targetMobile, code, challengeId);
+        } catch (error) {
+          // A delivery error here would confirm that the resume identifier matched.
+          if (!(error instanceof SmsDeliveryError)) throw error;
+        }
+      }
+      return { sessionId: id, challengeId, ...limits, message: resumeChallengeMessage };
+    }
     await mobileQuota(mobileKey(input.mobile));
-    if (!sms.available()) throw noDelivery();
+    if (!sms.available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
     const { id: challengeId, code, ...limits } = await otp.issue(binding(input.mobile), id);
     await redis.set(
       challengeKey(id),
@@ -113,9 +267,234 @@ export function createOnboardingAuth(
     if (!envelope) throw expired();
     return challengeRecord.parse(JSON.parse(unseal(keyring, envelope)));
   }
-  async function verify(id: string, code: string, ip: string, context: CoreCallContext) {
+  async function entryBinding(identity: EntryIdentity, context: CoreCallContext) {
+    const scope = `mobile:${identity.mobile}`;
+    const [record, byPan, agent] = await Promise.all([
+      repository.get(scope),
+      repository.findByPanHashes(panHashes(identity.pan)),
+      lookupAgentByPan(identity.pan, context),
+    ]);
+    if ((byPan && byPan.scope !== scope) || (agent && agent.mobile !== identity.mobile)) {
+      throw panInUse();
+    }
+    if (record?.panHash && !panHashes(identity.pan).includes(record.panHash)) throw forbidden();
+    return { scope, record, agent };
+  }
+
+  async function openApplication(
+    record: NonNullable<Awaited<ReturnType<OnboardingRepository["get"]>>>,
+    identity: EntryIdentity,
+    context: CoreCallContext,
+  ) {
+    if (record.panHash && !panHashes(identity.pan).includes(record.panHash)) throw forbidden();
+    let app: OnboardingApplication;
+    if (record.applicationId) {
+      app = await core.getOnboardingApplication(record.applicationId, context);
+    } else {
+      const data = onboardingCreateSchema.parse({
+        ...JSON.parse(unseal(keyring, record.pendingEnc!)),
+        clientRef: record.clientRef,
+      });
+      if (data.mobile !== identity.mobile || data.pan !== identity.pan) throw forbidden();
+      app = await core.createOnboardingApplication(data, context);
+    }
+    if (
+      app.mobile !== identity.mobile ||
+      app.sourceReviewId ||
+      (app.panMasked && app.panMasked !== `XXXXXX${identity.pan.slice(6)}`)
+    )
+      throw forbidden();
+    if (!record.applicationId) {
+      await repository.attach(record.scope, app.applicationId, await resolveConfigVersion());
+    }
+    return app;
+  }
+
+  async function resolveEntry(
+    identity: EntryIdentity,
+    context: CoreCallContext,
+  ): Promise<VerifiedEntry> {
+    const { record, agent } = await entryBinding(identity, context);
+    const registered = await findAgent(identity.mobile);
+    if (registered && agent && registered.id !== agent.agentId) throw forbidden();
+    if (!record && !agent && !registered) return { state: "new", identity };
+    const application = record && (await openApplication(record, identity, context));
+    const owner = registered?.id ?? agent?.agentId ?? application?.agentId;
+    if (!owner || (application && application.agentId !== owner)) throw forbidden();
+    if (application?.status === "draft") return { state: "draft", application };
+    const {
+      items: [latest],
+    } = await core.listKycReviews({ agentMobile: identity.mobile, limit: 1 }, context);
+    if (latest) {
+      if (
+        latest.agentId !== owner ||
+        latest.agentMobile !== identity.mobile ||
+        (!record && !agent && !!latest.agentPanMasked) ||
+        (latest.agentPanMasked && latest.agentPanMasked !== `XXXXXX${identity.pan.slice(6)}`)
+      )
+        throw forbidden();
+      if (latest.status === "rejected") {
+        return {
+          state: "rejected",
+          application: await openRekycApplication(
+            identity.mobile,
+            { id: owner },
+            latest.reviewId,
+            context,
+            identity.pan,
+          ),
+        };
+      }
+      if (latest.status === "pending") {
+        const submitted = application?.reviewId === latest.reviewId ? application : undefined;
+        return {
+          state: "submitted",
+          application: submitted,
+          reference: submitted?.applicationId ?? latest.reviewId,
+          submittedAt: latest.submittedAt,
+        };
+      }
+    }
+    if (registered || agent?.status === "active" || application?.reviewStatus === "approved") {
+      return { state: "registered" };
+    }
+    if (application?.status === "submitted") {
+      return {
+        state: "submitted",
+        application,
+        reference: application.applicationId,
+      };
+    }
+    throw stepUnavailable();
+  }
+
+  async function createApplication(
+    entryEnc: string,
+    agentType: AgentType,
+    context: CoreCallContext,
+  ) {
+    const identity = entryIdentitySchema.parse(JSON.parse(unseal(keyring, entryEnc)));
+    const { scope, record, agent } = await entryBinding(identity, context);
+    if (!record && (agent || (await findAgent(identity.mobile)))) throw stepUnavailable();
+    const reservation =
+      record ??
+      (await repository.reserve(
+        scope,
+        seal(keyring, JSON.stringify({ ...identity, agentType })),
+        panHash(identity.pan),
+      ));
+    if (!reservation) throw panInUse();
+    const app = await openApplication(reservation, identity, context);
+    if (app.status !== "draft") throw stepUnavailable();
+    return app;
+  }
+
+  const legacyResult = (application: OnboardingApplication): VerifiedEntry => ({
+    state: application.sourceReviewId ? "rejected" : "draft",
+    application,
+  });
+
+  async function verify(
+    id: string,
+    code: string,
+    ip: string,
+    context: CoreCallContext,
+  ): Promise<VerifiedEntry> {
     await quota(`verify-ip:${sha256(ip)}`, config.AUTH_IP_LIMIT, config.AUTH_WINDOW_SECONDS);
     const { input, challengeId } = await challenge(id);
+    if (input.kind === "resume") {
+      const parsed = parseResumeIdentifier(input.identifier);
+      const idKey = resumeIdentifierKey(parsed.kind, parsed.value);
+      await quota(
+        `verify-resume:${idKey}`,
+        config.OTP_FLOW_MAX_WRONG + config.OTP_FLOW_MAX_SENDS,
+        config.OTP_FLOW_TTL_SECONDS,
+      );
+      if ((await otp.consume(challengeId, code, resumeBinding(idKey))) !== id) throw expired();
+      await redis.del(challengeKey(id));
+
+      const record = await findResumeBinding(parsed.kind, parsed.value);
+      if (record) {
+        if (!record.scope.startsWith("mobile:")) throw forbidden();
+        const mobile = record.scope.slice("mobile:".length);
+        const registered = await findAgent(mobile);
+        if (registered && parsed.kind === "pan") {
+          const page = await core.listKycReviews({ agentPan: parsed.value, limit: 1 }, context);
+          const latest = page.items[0];
+          if (latest?.status === "rejected") {
+            if (
+              latest.agentId !== registered.id ||
+              latest.agentMobile !== mobile ||
+              (latest.agentPanMasked && latest.agentPanMasked !== `XXXXXX${parsed.value.slice(6)}`)
+            )
+              throw forbidden();
+            return legacyResult(
+              await openRekycApplication(
+                mobile,
+                registered,
+                latest.reviewId,
+                context,
+                parsed.value,
+              ),
+            );
+          }
+        }
+        let app;
+        if (record.applicationId) {
+          app = await core.getOnboardingApplication(record.applicationId, context);
+        } else {
+          const data = {
+            ...JSON.parse(unseal(keyring, record.pendingEnc!)),
+            clientRef: record.clientRef,
+          };
+          app = await core.createOnboardingApplication(onboardingCreateSchema.parse(data), context);
+        }
+        if (
+          parsed.kind === "pan" &&
+          app.panMasked &&
+          app.panMasked !== `XXXXXX${parsed.value.slice(6)}`
+        )
+          throw forbidden();
+        if (
+          app.mobile !== mobile ||
+          !!app.sourceReviewId ||
+          (!!registered && registered.id !== app.agentId)
+        )
+          throw forbidden();
+        if (!record.applicationId) {
+          await repository.attach(record.scope, app.applicationId, await resolveConfigVersion());
+        }
+        return legacyResult(app);
+      }
+
+      if (parsed.kind !== "pan") throw forbidden();
+      const agent = await lookupAgentByPan(parsed.value, context);
+      if (!agent) throw forbidden();
+      if (agent.panMasked && agent.panMasked !== `XXXXXX${parsed.value.slice(6)}`)
+        throw forbidden();
+      const registered = await findAgent(agent.mobile);
+      if (!registered || registered.id !== agent.agentId) throw forbidden();
+      const page = await core.listKycReviews({ agentPan: parsed.value, limit: 1 }, context);
+      const latest = page.items[0];
+      if (!latest) throw stepUnavailable();
+      if (
+        latest.agentId !== registered.id ||
+        latest.agentMobile !== agent.mobile ||
+        (latest.agentPanMasked && latest.agentPanMasked !== `XXXXXX${parsed.value.slice(6)}`)
+      )
+        throw forbidden();
+      if (latest.status !== "rejected") throw stepUnavailable();
+      return legacyResult(
+        await openRekycApplication(
+          agent.mobile,
+          registered,
+          latest.reviewId,
+          context,
+          parsed.value,
+        ),
+      );
+    }
+
     await quota(
       `verify-mobile:${mobileKey(input.mobile)}`,
       config.OTP_FLOW_MAX_WRONG + config.OTP_FLOW_MAX_SENDS,
@@ -124,85 +503,66 @@ export function createOnboardingAuth(
     if ((await otp.consume(challengeId, code, binding(input.mobile))) !== id) throw expired();
     await redis.del(challengeKey(id));
 
-    const registered = await findAgent(input.mobile);
-    const scope =
-      input.kind === "new" ? `mobile:${input.mobile}` : `review:${input.sourceReviewId}`;
-    let record = await repository.get(scope);
-    if (input.kind === "rekyc" && !registered) throw forbidden();
-    if (input.kind === "new" && registered && !record) throw forbidden();
+    if (input.kind === "rekyc") {
+      const registered = await findAgent(input.mobile);
+      if (!registered) throw forbidden();
+      let sourceReviewId = input.sourceReviewId;
+      if (!sourceReviewId) {
+        const page = await core.listKycReviews({ agentMobile: input.mobile, limit: 1 }, context);
+        const latest = page.items[0];
+        if (!latest) throw stepUnavailable();
+        if (latest.agentId !== registered.id || latest.agentMobile !== input.mobile)
+          throw forbidden();
+        if (latest.status !== "rejected") throw stepUnavailable();
+        sourceReviewId = latest.reviewId;
+      }
+      return legacyResult(
+        await openRekycApplication(input.mobile, registered, sourceReviewId, context),
+      );
+    }
 
-    if (!record) {
-      let pending: object;
-      if (input.kind === "new") {
-        pending = Object.fromEntries(Object.entries(input).filter(([key]) => key !== "kind"));
-      } else {
-        const review = await core.getKycReview(input.sourceReviewId, context);
-        if (
-          review.agentId !== registered?.id ||
-          review.agentMobile !== input.mobile ||
-          review.status === "pending"
-        )
-          throw forbidden();
-        pending = {
-          sourceReviewId: input.sourceReviewId,
-          corrections: correctionsFromReview(review),
-        };
-      }
-      record = await repository.reserve(scope, seal(keyring, JSON.stringify(pending)));
-    }
-    let app;
-    if (record.applicationId) {
-      app = await core.getOnboardingApplication(record.applicationId, context);
-    } else {
-      const data = {
-        ...JSON.parse(unseal(keyring, record.pendingEnc!)),
-        clientRef: record.clientRef,
-      };
-      if (input.kind === "rekyc") {
-        // Recheck ownership before replaying an interrupted create.
-        const review = await core.getKycReview(input.sourceReviewId, context);
-        if (
-          review.agentId !== registered?.id ||
-          review.agentMobile !== input.mobile ||
-          review.status === "pending"
-        )
-          throw forbidden();
-        app = await core.createRekycApplication(onboardingCreateRekycSchema.parse(data), context);
-      } else {
-        app = await core.createOnboardingApplication(onboardingCreateSchema.parse(data), context);
-      }
-    }
-    if (input.kind === "new" && app.panMasked && app.panMasked !== `XXXXXX${input.pan.slice(6)}`)
-      throw forbidden();
-    if (
-      app.mobile !== input.mobile ||
-      (input.kind === "rekyc"
-        ? app.sourceReviewId !== input.sourceReviewId || app.agentId !== registered?.id
-        : !!app.sourceReviewId || (!!registered && registered.id !== app.agentId))
-    )
-      throw forbidden();
-    if (!record.applicationId) await repository.attach(scope, app.applicationId);
-    return app;
+    const { mobile, pan, locale } = input;
+    return resolveEntry({ mobile, pan, locale }, context);
+  }
+
+  async function issueToken(
+    mobile: string,
+    scope: { applicationId: string } | { entryEnc: string },
+  ) {
+    const accessToken = `oa_${randomBytes(32).toString("base64url")}`;
+    const expiresAt = Math.floor(now() / 1000) + absoluteSeconds;
+    await redis.set(
+      tokenKey(accessToken),
+      JSON.stringify({ ...scope, mobileKey: mobileKey(mobile), expiresAt }),
+      "EX",
+      idleSeconds,
+    );
+    return { accessToken, tokenType: "Bearer" as const, expiresIn: idleSeconds };
   }
 
   return {
-    start: (input: ChallengeInput, ip: string) => issue(input, randomUUID(), ip),
-    async resend(id: string, ip: string) {
+    start: (input: ChallengeInput, ip: string, context: CoreCallContext) =>
+      issue(input, randomUUID(), ip, context),
+    async resend(id: string, ip: string, context: CoreCallContext) {
       const { input } = await challenge(id);
-      return issue(input, id, ip);
+      return issue(input, id, ip, context);
+    },
+    async delivery(id: string, ip: string) {
+      await quota(`delivery-ip:${sha256(ip)}`, config.AUTH_IP_LIMIT, 60);
+      const { challengeId, input } = await challenge(id);
+      await quota(`delivery-session:${id}`, 30, 60);
+      // Resume accepts an unverified mobile or PAN and must not reveal a match.
+      if (input.kind === "resume") return { status: "queued" as const };
+      const status = await smsDelivery.get(challengeId);
+      if (status) return status;
+      if (!(await redis.exists(`otp:${challengeId}`))) throw expired();
+      return { status: "queued" as const };
     },
     verify,
-    async createToken(applicationId: string, mobile: string) {
-      const accessToken = `oa_${randomBytes(32).toString("base64url")}`;
-      const expiresAt = Math.floor(now() / 1000) + absoluteSeconds;
-      await redis.set(
-        tokenKey(accessToken),
-        JSON.stringify({ applicationId, mobileKey: mobileKey(mobile), expiresAt }),
-        "EX",
-        idleSeconds,
-      );
-      return { accessToken, tokenType: "Bearer" as const, expiresIn: idleSeconds };
-    },
+    createApplication,
+    createToken: (applicationId: string, mobile: string) => issueToken(mobile, { applicationId }),
+    createEntryToken: (identity: EntryIdentity) =>
+      issueToken(identity.mobile, { entryEnc: seal(keyring, JSON.stringify(identity)) }),
     async authorize(authorization?: string) {
       const token = authorization?.match(tokenPattern)?.[1];
       if (!token) throw applicantRequired();
@@ -214,7 +574,7 @@ export function createOnboardingAuth(
         idleSeconds,
       );
       if (typeof raw !== "string") throw applicantRequired();
-      const applicant = sessionSchema.parse(JSON.parse(raw));
+      const applicant = applicantSession.parse(JSON.parse(raw));
       return { ...applicant, token };
     },
     async revoke(token: string) {

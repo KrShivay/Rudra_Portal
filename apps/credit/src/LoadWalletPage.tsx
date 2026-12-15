@@ -1,34 +1,62 @@
 import { useState } from "react";
-import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "@rd/api-client";
+import { extractFieldErrors, useLanguage } from "@rd/platform";
 import { TodayHistory } from "@rd/history";
 import {
   Box,
   Button,
   Dialog,
   EmptyState,
-  formatIst,
+  formatDateTime,
   KeyValueList,
   Paper,
   Typography,
+  useFieldErrors,
+  useToast,
   ServiceIcon,
   ServicePaymentHeader,
   SegmentedTabs,
   Skeleton,
   Stack,
 } from "@rd/ui";
+import { EditRequest } from "./EditRequest";
+import { creditMessages } from "./messages";
 import { RequestForm } from "./RequestForm";
 import { requestStatus, supportHref } from "./credit";
 
 function CreditToday() {
+  const { language } = useLanguage();
+  const msg = creditMessages[language];
+  const { notify } = useToast();
   const [selectedId, setSelectedId] = useState<string>();
+  const [editing, setEditing] = useState<string>();
+  const [remarks, setRemarks] = useState("");
+  const validation = useFieldErrors<"remarks">();
   const [cancel, { isLoading }] = api.endpoints.cancelCreditRequest.useMutation();
+
+  function close() {
+    setSelectedId(undefined);
+    setRemarks("");
+    validation.clearAll();
+  }
 
   async function confirmCancellation() {
     if (!selectedId || isLoading) return;
-    const result = await cancel({ id: selectedId });
-    if ("data" in result) setSelectedId(undefined);
+    const note = remarks.trim();
+    if (
+      !validation.validate(() => ({
+        remarks: /^[A-Za-z0-9, ]{1,140}$/.test(note) ? undefined : msg.cancelRemarks,
+      }))
+    )
+      return;
+    const result = await cancel({ id: selectedId, body: { remarks: note } });
+    if (result.data) close();
+    else {
+      const errors = extractFieldErrors<"remarks">(result.error);
+      if (errors?.remarks) validation.showErrors(errors);
+    }
   }
 
   return (
@@ -37,24 +65,56 @@ function CreditToday() {
         service="credit"
         renderActions={(row) =>
           row.state === "pending" && (
-            <Button size="small" color="error" onClick={() => setSelectedId(row.id)}>
-              Cancel
-            </Button>
+            <>
+              <Button size="small" onClick={() => setEditing(row.id)}>
+                {msg.edit}
+              </Button>
+              <Button size="small" color="error" onClick={() => setSelectedId(row.id)}>
+                {msg.cancel}
+              </Button>
+            </>
           )
         }
       />
+      {editing && (
+        <EditRequest
+          key={editing}
+          id={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            notify({ message: msg.editSaved });
+          }}
+        />
+      )}
       <Dialog
         open={selectedId !== undefined}
-        onClose={() => !isLoading && setSelectedId(undefined)}
+        onClose={() => !isLoading && close()}
         aria-labelledby="credit-cancel-title"
       >
-        <DialogTitle id="credit-cancel-title">Cancel this request?</DialogTitle>
+        <DialogTitle id="credit-cancel-title">{msg.cancelTitle}</DialogTitle>
         <DialogContent>
-          Your deposit request will be withdrawn if it is still pending.
+          <Stack ref={validation.formRef} gap={2}>
+            <Typography>{msg.cancelDescription}</Typography>
+            <TextField
+              name="remarks"
+              label={msg.remarks}
+              required
+              value={remarks}
+              disabled={isLoading}
+              inputProps={{ maxLength: 140 }}
+              onChange={(event) => {
+                setRemarks(event.target.value);
+                validation.clearError("remarks");
+              }}
+              error={validation.errorFor("remarks")}
+              helperText={validation.helperFor("remarks")}
+            />
+          </Stack>
         </DialogContent>
         <DialogActions>
-          <Button autoFocus disabled={isLoading} onClick={() => setSelectedId(undefined)}>
-            Keep request
+          <Button autoFocus disabled={isLoading} onClick={close}>
+            {msg.keep}
           </Button>
           <Button
             variant="contained"
@@ -62,7 +122,7 @@ function CreditToday() {
             disabled={isLoading}
             onClick={() => void confirmCancellation()}
           >
-            Confirm cancellation
+            {msg.confirmCancel}
           </Button>
         </DialogActions>
       </Dialog>
@@ -142,16 +202,17 @@ export function Component() {
         ) : (
           !today &&
           (accounts.isError ? (
-            <Stack alignItems="center">
-              <EmptyState title="Company accounts unavailable" />
-              <Button size="small" variant="outlined" onClick={() => void accounts.refetch()}>
-                Retry
-              </Button>
-            </Stack>
+            <EmptyState
+              title="Company accounts unavailable"
+              description="Could not load company deposit accounts."
+              actionLabel="Retry"
+              onAction={() => void accounts.refetch()}
+            />
           ) : accounts.data ? (
-            <EmptyState title="No company accounts available">
-              Check back later to load your wallet.
-            </EmptyState>
+            <EmptyState
+              title="No company accounts available"
+              description="Check back later to load your wallet."
+            />
           ) : (
             <Box role="status" aria-label="Loading company accounts">
               <Skeleton sx={{ height: 240 }} />
@@ -183,7 +244,10 @@ export function Component() {
                             ? `•••• ${request.currentData.utrLast4}`
                             : "Not provided",
                         },
-                        { label: "Last update", value: formatIst(request.currentData.updatedAt) },
+                        {
+                          label: "Last update",
+                          value: formatDateTime(request.currentData.updatedAt),
+                        },
                       ]}
                     />
                     {supportHref(request.currentData.id) && (

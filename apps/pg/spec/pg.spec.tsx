@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { http, HttpResponse, type RequestHandler } from "msw";
@@ -60,69 +60,499 @@ async function open(path = "/pg", overrides: RequestHandler[] = []) {
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
+const visibleAmount = (amount: string) => (_: string, node: Element | null) =>
+  node?.textContent === amount && [...node.children].every((child) => child.textContent !== amount);
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-it("validates BIN input and displays the card network and type before quoting", async () => {
-  await open();
-  const bin = await screen.findByLabelText("First 6–8 digits of the card", {}, { timeout: 4000 });
-  expect(screen.queryByText("Available balance")).toBeNull();
-  expect(screen.queryByRole("region", { name: "Wallet balance" })).toBeNull();
-  expect(bin).toHaveAttribute("maxlength", "8");
-  fireEvent.click(button("Next"));
-  expect(screen.getByText(/Enter the first 6–8 digits of the card\./)).toBeVisible();
-  await waitFor(() => expect(button("Next")).toBeEnabled());
-  fill("First 6–8 digits of the card", "400000");
-  fireEvent.click(button("Next"));
-  expect(await screen.findByText("Visa debit card")).toBeVisible();
-  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("");
-}, 8000);
+const pgUrl = apiUrl + "/v1/pg";
+const sampleId = "42953e99-d24f-4878-a13e-832729b77916";
+const at = "2026-04-02T10:00:00.000Z";
 
-it("registers and verifies a masked settlement beneficiary", async () => {
-  await open("/pg?tab=accounts");
-  await screen.findByRole("heading", { name: "Add beneficiary" });
-  fill("Account holder name", "Demo Account");
-  fill("Account number", "123456789012");
-  fill("IFSC", "FICT0000001");
-  fireEvent.click(button("Request verification OTP"));
-  await screen.findByRole("heading", { name: "Verify beneficiary" });
-  fill("Beneficiary OTP", "123456");
-  fireEvent.click(button("Confirm"));
-  expect(await screen.findByText("Beneficiary verified.")).toBeVisible();
-  expect(screen.getByText(/•••• 9012/)).toBeVisible();
-  expect(screen.queryByText("123456789012")).not.toBeInTheDocument();
+function payment(status = "success") {
+  return {
+    id: sampleId,
+    status,
+    amount: 100_000,
+    fee: 500,
+    settlementAmount: 99_500,
+    method: "card",
+    card: { network: "Visa", type: "debit" },
+    accountId: null,
+    accountLast4: null,
+    providerRef: "FICTIONAL-PG",
+    createdAt: at,
+    expiresAt: at,
+    completedAt: status === "success" ? at : null,
+    reason: null,
+  };
+}
+
+async function choose(label: string, option: string) {
+  const input =
+    screen.queryByRole("combobox", { name: label }) ??
+    screen.getByRole("button", { name: (name) => name.startsWith(label) });
+  if (input.tagName === "INPUT") fireEvent.keyDown(input, { key: "ArrowDown" });
+  else fireEvent.mouseDown(input);
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+async function confirm(tpin = "135790") {
+  const dialog = await screen.findByRole("dialog", { name: "Confirm with TPIN" });
+  fireEvent.change(within(dialog).getByLabelText("TPIN"), { target: { value: tpin } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+}
+
+async function bankPreview() {
+  await screen.findByLabelText("IFSC");
+  fill("IFSC", "fict0000001");
+  fireEvent.click(button("Look up IFSC"));
+  expect(await screen.findByText(/Bank · Fictional/)).toBeVisible();
+  fill("Account number", "AB1234567890");
+  await choose("Account type", "Savings");
+  fireEvent.click(button("Verify bank account"));
+  expect(await screen.findByText("RAVI FICTIONAL")).toBeVisible();
+  fireEvent.click(button("Confirm bank account"));
+  await confirm();
+}
+
+async function paymentQuote(card = true) {
+  if (card) {
+    fill("First six digits of the card", "400000");
+    fill("Last four digits of the card", "1234");
+  }
+  fireEvent.click(screen.getByRole("button", { name: /^Travel/ }));
+  fireEvent.click(button("₹1,000.00"));
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Gateway fee (MDR)")).toBeVisible();
+}
+
+it("settles now through onboarding OTP, hosted KYC return, email, customer penny-drop, payment OTP and TPIN", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  server.events.on("request:start", ({ request }) => {
+    if (request.method === "POST" && request.url === pgUrl + "/sessions") {
+      void request
+        .clone()
+        .json()
+        .then((body: Record<string, unknown>) => bodies.push(body));
+    }
+  });
+  await open();
+  await screen.findByLabelText("Customer mobile");
+  fill("Customer mobile", "9876543210");
+  fireEvent.click(button("Look up customer"));
+  expect(await screen.findByText("Verify customer mobile")).toBeVisible();
+  fireEvent.click(button("Send OTP"));
+  await screen.findByLabelText("Customer OTP");
+  expect(screen.getByRole("button", { name: /Resend OTP in/ })).toBeDisabled();
+  fill("Customer OTP", "111111");
+  fireEvent.click(button("Continue"));
+  expect(await screen.findByText("Enter the correct customer OTP.")).toBeVisible();
+  expect(screen.getByLabelText("Customer OTP")).toHaveFocus();
+  fill("Customer OTP", "123456");
+  fireEvent.click(button("Continue"));
+  fireEvent.click(await screen.findByRole("button", { name: "Open DigiLocker" }));
+  expect(await screen.findByText("DigiLocker verification complete.")).toBeVisible();
+  fill("Customer email", "fictional@example.test");
+  fireEvent.click(button("Save email"));
+  fireEvent.click(await screen.findByRole("button", { name: "Add bank account" }));
+  await bankPreview();
+  await screen.findByLabelText("First six digits of the card");
+  await paymentQuote();
+  fireEvent.click(button("Send OTP"));
+  await screen.findByLabelText("Customer OTP");
+  fill("Customer OTP", "123456");
+  fireEvent.click(button("Continue"));
+  fireEvent.click(await screen.findByRole("button", { name: "Open payment gateway" }));
+  await confirm();
+  expect(
+    await screen.findByRole("dialog", { name: "Payment successful" }, { timeout: 5000 }),
+  ).toBeVisible();
+  expect(bodies).toEqual([
+    expect.objectContaining({
+      mode: "settle_now",
+      amount: 100_000,
+      category: "TRAVEL",
+      bin: "400000",
+      last4: "1234",
+      customerId: expect.any(String),
+      accountId: expect.any(String),
+      otpRef: expect.any(String),
+      expectedFee: 500,
+      tpin: "135790",
+    }),
+  ]);
+  fireEvent.click(button("View receipt"));
+  const receipt = await screen.findByRole("dialog", { name: "Card payments receipt" });
+  expect(within(receipt).getByText("AB1234567890")).toBeVisible();
+  expect(within(receipt).getByText("9876543210")).toBeVisible();
+}, 15_000);
+
+it("loads incomplete DigiLocker status using the hosted customerId", async () => {
+  await open(`/pg/return?customerId=${sampleId}`, [
+    http.get(`${pgUrl}/customers/${sampleId}/digilocker/status`, () =>
+      HttpResponse.json({
+        id: sampleId,
+        mobile: "9876543210",
+        name: null,
+        email: null,
+        status: "kyc_required",
+        digiLockerVerified: false,
+      }),
+    ),
+  ]);
+  expect(await screen.findByText(/DigiLocker verification is incomplete/)).toBeVisible();
+  expect(button("Open DigiLocker")).toBeEnabled();
+  expect(screen.queryByLabelText("Customer email")).not.toBeInTheDocument();
 });
 
-it("polls Core-derived status after return and opens the payment receipt", async () => {
-  const id = "42953e99-d24f-4878-a13e-832729b77916";
-  const at = new Date().toISOString();
-  let calls = 0;
-  await open(`/pg/return?id=${id}&status=failed`, [
-    http.get(`${apiUrl}/v1/pg/payments/${id}`, () => {
-      calls += 1;
+it("settles later into the PG wallet and retries a timeout with the same key and a fresh TPIN", async () => {
+  const attempts: Array<{ key: string | null; body: Record<string, unknown> }> = [];
+  await open("/pg?tab=later", [
+    http.post(pgUrl + "/sessions", async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      attempts.push({ key: request.headers.get("Idempotency-Key"), body });
+      return attempts.length === 1
+        ? HttpResponse.error()
+        : HttpResponse.json({ ...payment(), redirectUrl: null }, { status: 201 });
+    }),
+    http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+  ]);
+  await screen.findByLabelText("Payer mobile");
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Enter a valid 10-digit mobile number.")).toBeVisible();
+  expect(screen.getByText("Enter the first six digits of the card.")).toBeVisible();
+  expect(screen.getByText("Enter the last four digits of the card.")).toBeVisible();
+  expect(screen.getByText("Select a payment category.")).toBeVisible();
+  expect(screen.getByText("Enter an amount.")).toBeVisible();
+  expect(screen.getByLabelText("Payer mobile")).toHaveFocus();
+  fill("Payer mobile", "9876543210");
+  await choose("Payment method", "Net banking");
+  await paymentQuote(false);
+  expect(screen.getByText("PG wallet credit")).toBeVisible();
+  fireEvent.click(button("Open payment gateway"));
+  await confirm();
+  expect(await screen.findByRole("alertdialog", { name: "Outcome unknown" })).toBeVisible();
+  fireEvent.click(button("Close"));
+  fireEvent.click(button("Retry"));
+  const dialog = await screen.findByRole("dialog", { name: "Confirm with TPIN" });
+  expect(within(dialog).getByLabelText("TPIN")).toHaveValue("");
+  await confirm("246802");
+  expect(await screen.findByRole("dialog", { name: "Payment successful" })).toBeVisible();
+  expect(attempts[0]?.key).toMatch(/^[\da-f-]{36}$/);
+  expect(attempts[1]?.key).toBe(attempts[0]?.key);
+  expect(attempts.map(({ body }) => body)).toEqual(
+    ["135790", "246802"].map((tpin) => ({
+      mode: "settle_later",
+      accountId: null,
+      customerMobile: "9876543210",
+      method: "net_banking",
+      category: "TRAVEL",
+      amount: 100_000,
+      expectedFee: expect.any(Number),
+      tpin,
+    })),
+  );
+});
+
+it("maps a stale Settle Now quote to its field and focuses the form", async () => {
+  await open("/pg", [
+    http.post(pgUrl + "/customers/lookup", () =>
+      HttpResponse.json({
+        id: sampleId,
+        mobile: "9876543210",
+        name: "Fictional Customer",
+        email: "fictional@example.test",
+        status: "verified",
+        digiLockerVerified: true,
+      }),
+    ),
+    http.get(pgUrl + "/customers/" + sampleId + "/accounts", () =>
+      HttpResponse.json({ items: [savedAccount] }),
+    ),
+    http.post(pgUrl + "/customers/" + sampleId + "/otp", () =>
+      HttpResponse.json(
+        {
+          detail: "Fee changed",
+          fieldErrors: { "intent.expectedFee": "The fee changed. Get a new quote." },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  await screen.findByLabelText("Customer mobile");
+  fill("Customer mobile", "9876543210");
+  fireEvent.click(button("Look up customer"));
+  await screen.findByRole("combobox", { name: "Bank account" });
+  await choose("Bank account", "RAVI FICTIONAL · •••• 7890");
+  fireEvent.click(button("Continue"));
+  await paymentQuote();
+  fireEvent.click(button("Send OTP"));
+  expect(await screen.findByText("The fee changed. Get a new quote.")).toBeVisible();
+  expect(screen.getByLabelText("Amount (₹)")).toHaveFocus();
+});
+
+it("validates add-bank fields before submitting and confirms a bank-verified name with agent TPIN", async () => {
+  await open("/pg?tab=accounts");
+  await screen.findByLabelText("IFSC");
+  fireEvent.click(button("Verify bank account"));
+  expect(await screen.findByText("Enter an 11-character IFSC.")).toBeVisible();
+  expect(screen.getByText("Enter 6–40 letters or digits.")).toBeVisible();
+  expect(screen.getByText("Select an account type.")).toBeVisible();
+  expect(screen.getByLabelText("IFSC")).toHaveFocus();
+  fill("IFSC", "none0000000");
+  fireEvent.click(button("Look up IFSC"));
+  expect(await screen.findByText("This IFSC was not found.")).toBeVisible();
+  await bankPreview();
+  expect(await screen.findByLabelText("Account number")).toHaveValue("");
+});
+
+const savedAccount = {
+  id: sampleId,
+  status: "active",
+  accountNumber: "AB1234567890",
+  holderName: "RAVI FICTIONAL",
+  bankName: "Fictional Bank",
+  ifsc: "FICT0000001",
+  accountType: "savings",
+  last4: "7890",
+  otpExpiresAt: null,
+};
+const settlementQuote = {
+  accountId: sampleId,
+  amount: 100_000,
+  serviceFee: 200,
+  gst: 36,
+  totalCharges: 236,
+  debitAmount: 100_236,
+  availableBalance: 200_000,
+};
+
+it("shows the settlement charges, keeps the payout key across failure, and refreshes the masked PG wallet", async () => {
+  const keys: (string | null)[] = [];
+  let balance = 200_000;
+  await open("/pg?tab=wallet", [
+    http.get(pgUrl + "/wallet", () => HttpResponse.json({ balance, currency: "INR" })),
+    http.get(pgUrl + "/accounts", () => HttpResponse.json({ items: [savedAccount] })),
+    http.post(pgUrl + "/settlement/charges", async ({ request }) => {
+      expect(await request.json()).toEqual({ accountId: sampleId, amount: 100_000 });
+      return HttpResponse.json(settlementQuote);
+    }),
+    http.post(pgUrl + "/settlements", async ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      const input = (await request.json()) as { tpin: string; expectedCharges: number };
+      expect(input.expectedCharges).toBe(236);
+      expect(input.tpin).toBe("135790");
+      if (keys.length === 1) return HttpResponse.error();
+      balance -= settlementQuote.debitAmount;
       return HttpResponse.json({
-        id,
-        amount: 50_000,
-        fee: 500,
-        settlementAmount: 49_500,
-        method: "net_banking",
-        card: null,
-        accountId: null,
-        accountLast4: null,
-        providerRef: calls === 1 ? null : "DEMO-PG",
+        ...settlementQuote,
+        id: sampleId,
+        status: "success",
         createdAt: at,
-        expiresAt: at,
-        completedAt: calls === 1 ? null : at,
-        reason: null,
-        status: calls === 1 ? "pending" : "success",
+        message: "Payout complete.",
+        accountNumber: savedAccount.accountNumber,
       });
     }),
   ]);
-  expect(await screen.findByText("Payment pending")).toBeVisible();
-  expect(await screen.findByText("Payment successful", {}, { timeout: 4000 })).toBeVisible();
+  const show = await screen.findByRole("button", { name: "Show PG wallet balance" });
+  expect(screen.getByText("₹ ••••")).toBeVisible();
+  fireEvent.click(show);
+  expect(await screen.findByText(visibleAmount("₹2,000.00"))).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Settle account" }));
+  await screen.findByRole("combobox", { name: "Bank account" });
+  await choose("Bank account", "RAVI FICTIONAL · •••• 7890");
+  fill("Amount (₹)", "1000");
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("GST")).toBeVisible();
+  expect(screen.getByText("₹0.36")).toBeVisible();
+  expect(screen.getByText("₹1,002.36")).toBeVisible();
+  expect(screen.queryByText("₹2,000.00")).not.toBeInTheDocument();
+  fireEvent.click(button("Settle account"));
+  await confirm();
+  expect(await screen.findByRole("alertdialog", { name: "Outcome unknown" })).toBeVisible();
+  fireEvent.click(button("Close"));
+  fireEvent.click(button("Retry"));
+  expect(within(await screen.findByRole("dialog")).getByLabelText("TPIN")).toHaveValue("");
+  await confirm();
+  expect(await screen.findByText("Payout complete.")).toBeVisible();
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
+  fireEvent.click(button("Close"));
+  fireEvent.click(screen.getByRole("tab", { name: "PG wallet" }));
+  expect(await screen.findByText("₹ ••••")).toBeVisible();
+  fireEvent.click(button("Show PG wallet balance"));
+  expect(await screen.findByText(visibleAmount("₹997.64"))).toBeVisible();
+  balance = 100_000;
+  fireEvent.click(button("Refresh PG wallet balance"));
+  expect(await screen.findByText(visibleAmount("₹1,000.00"))).toBeVisible();
+}, 12_000);
+
+it("preserves report order and renders dynamic rows, labels, filters, cursor pages and server CSV", async () => {
+  const calls: URL[] = [];
+  const filters = [
+    { name: "to", label: "End", type: "date", required: true },
+    { name: "from", label: "Start", type: "date", required: true },
+    {
+      name: "searchField",
+      label: "Find by",
+      type: "select",
+      required: false,
+      options: [{ value: "mobile", label: "Mobile" }],
+    },
+    { name: "search", label: "Find value", type: "text", required: false },
+  ];
+  const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:pg-test");
+  const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const clickLink = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    await open("/pg?tab=reports", [
+      http.get(pgUrl + "/reports", () =>
+        HttpResponse.json({
+          items: [
+            { id: "zeta", label: "Zeta first", filters },
+            { id: "alpha", label: "Alpha second", filters: [] },
+          ],
+        }),
+      ),
+      http.get(pgUrl + "/reports/zeta", ({ request }) => {
+        const url = new URL(request.url);
+        calls.push(url);
+        const cursor = url.searchParams.get("cursor");
+        return HttpResponse.json({
+          rows: [
+            ["Device", "Completeness", "Operator", "Channel", "Trace", "Extra"],
+            [
+              cursor ? "device-2" : "device-1",
+              "Complete",
+              "Server",
+              "Card",
+              "Trace 07",
+              "Extra 01",
+            ],
+          ],
+          nextCursor: cursor ? null : "pg-cursor-example",
+          actions: [
+            {
+              rowIndex: 1,
+              actions: [
+                { name: "details", label: "Inspect server reference", reference: sampleId },
+              ],
+            },
+          ],
+        });
+      }),
+      http.get(pgUrl + "/reports/zeta/export", ({ request }) => {
+        calls.push(new URL(request.url));
+        return new HttpResponse("Device,Extra\r\ndevice-1,Extra 01", {
+          headers: { "Content-Type": "text/csv" },
+        });
+      }),
+      http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+    ]);
+    const table = await screen.findByRole("table", { name: "Zeta first" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Device", "Completeness", "Operator", "Channel", "Trace", "Extra"]);
+    const catalogue = screen.getByRole("combobox", { name: "Reports" });
+    fireEvent.keyDown(catalogue, { key: "ArrowDown" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Zeta first",
+      "Alpha second",
+    ]);
+    fireEvent.keyDown(catalogue, { key: "Escape" });
+    fireEvent.click(button("Inspect server reference"));
+    expect(await screen.findByRole("dialog", { name: "Inspect server reference" })).toBeVisible();
+    expect(await screen.findByText("FICTIONAL-PG")).toBeVisible();
+    fireEvent.click(button("Close"));
+    fill("Find value", "9876543210");
+    fireEvent.click(button("Apply filters"));
+    expect(
+      await screen.findByText("Select a search field and enter a search value."),
+    ).toBeVisible();
+    await choose("Find by", "Mobile");
+    fireEvent.click(button("Apply filters"));
+    await waitFor(() => expect(calls.at(-1)?.searchParams.get("search")).toBe("9876543210"));
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("device-2")).toBeVisible();
+    expect(calls.at(-1)?.searchParams.get("cursor")).toBe("pg-cursor-example");
+    fireEvent.click(button("Previous page"));
+    expect(await screen.findByText("device-1")).toBeVisible();
+    fireEvent.click(button("Export CSV"));
+    await waitFor(() => expect(clickLink).toHaveBeenCalledOnce());
+    expect(createUrl.mock.calls[0]?.[0]).toMatchObject({ type: "text/csv;charset=utf-8" });
+    expect(calls.at(-1)?.pathname).toBe("/v1/pg/reports/zeta/export");
+    expect(calls.at(-1)?.searchParams.get("searchField")).toBe("mobile");
+    expect(calls.at(-1)?.searchParams.get("cursor")).toBeNull();
+    await waitFor(() => expect(revokeUrl).toHaveBeenCalled());
+  } finally {
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    clickLink.mockRestore();
+  }
+});
+
+it("shows server daily and monthly category stats", async () => {
+  const seen: (string | null)[] = [];
+  await open("/pg?tab=stats", [
+    http.get(pgUrl + "/stats", ({ request }) => {
+      const period = new URL(request.url).searchParams.get("period");
+      seen.push(period);
+      return HttpResponse.json({
+        period,
+        from: "2026-04-02",
+        to: "2026-04-02",
+        totals: [
+          {
+            category: period === "daily" ? "FASTAG" : "EDUCATION",
+            count: 9,
+            amount: 123_456,
+            fee: 321,
+            settlementAmount: 123_135,
+          },
+        ],
+      });
+    }),
+  ]);
+  expect(await screen.findByRole("cell", { name: "FASTag" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "₹1,234.56" })).toBeVisible();
+  fireEvent.click(button("Monthly"));
+  expect(await screen.findByRole("cell", { name: "Education" })).toBeVisible();
+  expect(seen).toEqual(["daily", "monthly"]);
+});
+
+it("polls hosted payment status using id, ignores URL status and shows a receipt", async () => {
+  let calls = 0;
+  await open(`/pg/return?id=${sampleId}&status=failed`, [
+    http.get(pgUrl + "/payments/" + sampleId, () =>
+      HttpResponse.json(payment(++calls === 1 ? "pending" : "success")),
+    ),
+  ]);
+  expect(await screen.findByRole("dialog", { name: "Payment pending" })).toBeVisible();
+  expect(
+    await screen.findByRole("dialog", { name: "Payment successful" }, { timeout: 5000 }),
+  ).toBeVisible();
   fireEvent.click(button("View receipt"));
   expect(await screen.findByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
-}, 8000);
+}, 9000);
+
+it("guards a dirty form during tab navigation and keeps its input when staying", async () => {
+  const router = await open("/pg?tab=accounts");
+  await screen.findByLabelText("IFSC");
+  fill("IFSC", "FICT0000001");
+  fireEvent.click(screen.getByRole("tab", { name: "PG wallet" }));
+  const dialog = await screen.findByRole("dialog", { name: "Leave this form?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Stay" }));
+  expect(screen.getByLabelText("IFSC")).toHaveValue("FICT0000001");
+  await act(() => router.navigate("/pg?tab=wallet"));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Leave this form?" })).getByRole("button", {
+      name: "Leave",
+    }),
+  );
+  expect(await screen.findByText("₹ ••••")).toBeVisible();
+});
 
 it("rejects unsafe gateway URLs and parses exact paise", async () => {
   const { hostedUrl, parsePaise } = await import("../src/pg");
@@ -135,119 +565,428 @@ it("rejects unsafe gateway URLs and parses exact paise", async () => {
   expect(parsePaise("12.345")).toBeUndefined();
 });
 
-it("shows the exact net wallet credit at review without a repeated balance card", async () => {
-  await open();
-  await screen.findByLabelText("First 6–8 digits of the card");
-  fill("First 6–8 digits of the card", "400000");
-  fireEvent.click(button("Next"));
-  await screen.findByLabelText("Amount (₹)");
-  fill("Amount (₹)", "500");
-  fireEvent.mouseDown(screen.getByLabelText("Settlement destination"));
-  fireEvent.click(await screen.findByRole("option", { name: "Agent wallet" }));
-  fireEvent.click(button("Next"));
-  const credit = await screen.findByText("Wallet credit");
-  expect(credit.nextElementSibling?.textContent).toMatch(/₹/);
-  expect(screen.getByText("Net settlement").nextElementSibling?.textContent).toBe(
-    credit.nextElementSibling?.textContent,
-  );
-  expect(screen.queryByText("Available balance")).toBeNull();
-});
-
-it("links to All reports from Today and redirects legacy ?tab=reports URLs", async () => {
-  await open("/pg?tab=today");
-  await screen.findByRole("heading", { name: "Today's payments" });
-  expect(screen.queryByRole("tab", { name: "Reports" })).toBeNull();
-  expect(screen.queryByLabelText("From date (IST)")).toBeNull();
-  expect(screen.getByRole("link", { name: "All reports" })).toHaveAttribute(
-    "href",
-    "/reports?service=pg",
-  );
-
-  const router = await open("/pg?tab=reports");
-  expect(await screen.findByTestId("shared-reports")).toBeVisible();
-  expect(router.state.location.pathname + router.state.location.search).toBe("/reports?service=pg");
-});
-
-it("shows unknown-status guidance on an unresolved PG session, reuses the key on retry, and keeps 4xx rejections", async () => {
-  const keys: Array<string | null> = [];
-  let attempt = 0;
-  const sessionId = "42953e99-d24f-4878-a13e-832729b77917";
-  const at = new Date().toISOString();
-  await open("/pg", [
-    http.post(`${apiUrl}/v1/pg/sessions`, ({ request }) => {
-      keys.push(request.headers.get("Idempotency-Key"));
-      attempt++;
-      if (attempt === 1) return HttpResponse.error();
-      if (attempt === 2) {
-        return HttpResponse.json(
-          { code: "PG_ACCOUNT_NOT_ACTIVE", detail: "The selected settlement account is inactive." },
-          { status: 409 },
-        );
-      }
-      return HttpResponse.json(
-        {
-          id: sessionId,
-          amount: 50_000,
-          fee: 500,
-          settlementAmount: 49_500,
-          method: "card",
-          card: { network: "Visa", type: "debit" },
-          accountId: null,
-          accountLast4: null,
-          providerRef: null,
-          createdAt: at,
-          expiresAt: at,
-          completedAt: null,
-          reason: null,
-          status: "pending",
-          redirectUrl: null,
-        },
-        { status: 201 },
-      );
-    }),
-    http.get(`${apiUrl}/v1/pg/payments/${sessionId}`, () =>
+it("lists successful payments in Today and opens their receipts", async () => {
+  await open("/pg?tab=today", [
+    http.get(pgUrl + "/payments", () =>
       HttpResponse.json({
-        id: sessionId,
-        amount: 50_000,
-        fee: 500,
-        settlementAmount: 49_500,
-        method: "card",
-        card: { network: "Visa", type: "debit" },
-        accountId: null,
-        accountLast4: null,
-        providerRef: null,
-        createdAt: at,
-        expiresAt: at,
-        completedAt: null,
-        reason: null,
-        status: "pending",
+        items: [payment(), { ...payment("failed"), id: "fictional-failed-id" }],
+        nextCursor: null,
       }),
     ),
   ]);
+  expect(await screen.findByText(sampleId)).toBeVisible();
+  expect(screen.queryByText("fictional-failed-id")).not.toBeInTheDocument();
+  fireEvent.click(button("View receipt"));
+  expect(await screen.findByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
+});
 
-  await screen.findByLabelText("First 6–8 digits of the card");
-  fill("First 6–8 digits of the card", "400000");
-  fireEvent.click(button("Next"));
+async function seedPgFunds() {
+  const session = await fetch(pgUrl + "/add-funds/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ amount: 200_000, tpin: "135790" }),
+  });
+  expect(session.status).toBe(201);
+  const { id } = (await session.json()) as { id: string };
+  const status = await fetch(pgUrl + "/add-funds/sessions/" + id);
+  expect(await status.json()).toMatchObject({ status: "success" });
+}
+
+function watchWrites(path: string) {
+  const writes: Array<Promise<Record<string, unknown>>> = [];
+  server.events.on("request:start", ({ request }) => {
+    if (request.url === pgUrl + path && request.method === "POST") {
+      writes.push(request.clone().json() as Promise<Record<string, unknown>>);
+    }
+  });
+  return writes;
+}
+
+async function findImps(mobile: string, vendor = false) {
+  const label = vendor ? "Vendor mobile" : "Sender mobile";
+  await screen.findByLabelText(label);
+  fill(label, mobile);
+  fireEvent.click(button(vendor ? "Find vendor" : "Find sender"));
+}
+
+async function verifyImpsOtp(otp = "123456") {
+  fireEvent.click(await screen.findByRole("button", { name: "Send OTP" }));
+  await screen.findByLabelText("OTP code");
+  fill("OTP code", otp);
+  fireEvent.click(button("Continue"));
+}
+
+async function payImps(merchant = false) {
+  fireEvent.click(await screen.findByRole("button", { name: "IMPS" }));
+  fill("Amount (₹)", "123.45");
+  if (merchant) await choose("OTP recipient", "Merchant");
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Total debit")).toBeVisible();
+  expect(screen.getByText("₹124.90")).toBeVisible();
+  await verifyImpsOtp(merchant ? "654321" : "123456");
+  fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
+  await confirm();
+  return screen.findByRole("dialog", { name: "IMPS receipt" });
+}
+
+it("runs DMP for a found sender, refreshes wallet/history and opens the report invoice", async () => {
+  const router = await open("/pg?tab=dmp");
+  await seedPgFunds();
+  const writes = watchWrites("/imps/transfers");
+  let walletReads = 0;
+  server.events.on("request:start", ({ request }) => {
+    if (request.url === pgUrl + "/wallet") walletReads += 1;
+  });
+  await findImps("9000000072");
+  const receipt = await payImps();
+  expect(within(receipt).getByText("Success")).toBeVisible();
+  expect(await writes[0]).toMatchObject({
+    amount: 12_345,
+    service: "SENDER_TRANSFER",
+    expectedCharges: 145,
+    isMerchantOtp: false,
+    tpin: "135790",
+  });
+  expect(walletReads).toBeGreaterThan(0);
+  fireEvent.click(within(receipt).getByRole("button", { name: "Close" }));
+  expect(await screen.findByRole("button", { name: "View receipt" })).toBeVisible();
+  await act(async () => {
+    await router.navigate("/pg?tab=reports&report=dmp");
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Invoice" }));
+  await waitFor(() => {
+    const invoice = screen.getByRole("dialog", { name: "IMPS receipt" });
+    expect(within(invoice).getByText("Bank-verified name")).toBeVisible();
+  });
+});
+
+it("runs Vendor through the shared flow with merchant OTP", async () => {
+  await open("/pg?tab=vendor");
+  await seedPgFunds();
+  const otp = watchWrites("/imps/otp");
+  const writes = watchWrites("/imps/transfers");
+  await findImps("9000000072", true);
+  expect(within(await payImps(true)).getByText("Success")).toBeVisible();
+  expect(await otp[0]).toMatchObject({
+    purpose: "transfer",
+    service: "VENDOR_TRANSFER",
+    isMerchantOtp: true,
+  });
+  expect(await writes[0]).toMatchObject({
+    service: "VENDOR_TRANSFER",
+    isMerchantOtp: true,
+    otpRef: expect.any(String),
+  });
+});
+
+it("verifies the view OTP and repeats the sender lookup", async () => {
+  await open("/pg?tab=dmp");
+  const lookups = watchWrites("/imps/senders/lookup");
+  await findImps("9000000073");
+  expect(await screen.findByText("Verify mobile to view details")).toBeVisible();
+  expect(screen.queryByText("Primary beneficiary")).not.toBeInTheDocument();
+  await verifyImpsOtp();
+  expect(await screen.findByText("Primary beneficiary")).toBeVisible();
+  expect(await Promise.all(lookups)).toEqual([
+    { mobile: "9000000073", service: "SENDER_TRANSFER" },
+    { mobile: "9000000073", service: "SENDER_TRANSFER" },
+  ]);
+});
+
+it("registers a sender with geography from the PIN code lookup", async () => {
+  await open("/pg?tab=dmp");
+  const registrations = watchWrites("/imps/senders");
+  await findImps("9000000074");
+  await screen.findByLabelText("First name");
+  fireEvent.click(button("Register"));
+  expect(screen.getByText("Enter a first name of 2–50 letters and spaces.")).toBeVisible();
+  expect(screen.getByText("Select a document type.")).toBeVisible();
+  expect(screen.getByLabelText("First name")).toHaveFocus();
+  fill("First name", "Asha");
+  fill("Last name", "Example");
+  fill("Date of birth", "1992-05-20");
+  await choose("Gender", "Female");
+  fill("PIN code", "560001");
+  fireEvent.click(button("Look up PIN code"));
+  await waitFor(() => expect(screen.getByLabelText("State")).toHaveValue("Karnataka"));
+  await choose("City or tehsil", "Cedar");
+  fill("Address line 1", "12 Example Road");
+  await choose("Document type", "Aadhaar");
+  fill("Document number", "100000000042");
+  fireEvent.click(button("Register"));
+  expect(await screen.findByText("Asha Example · 9000000074")).toBeVisible();
+  expect(await registrations[0]).toMatchObject({
+    stateName: "Karnataka",
+    district: "Fictional East",
+    city: "Cedar",
+  });
+});
+
+it("maps penny-drop field errors, verifies a beneficiary and shows a decline receipt", async () => {
+  await open("/pg?tab=dmp");
+  await seedPgFunds();
+  const checks = watchWrites("/imps/penny-drop");
+  await findImps("9000000072");
+  fireEvent.click(await screen.findByRole("button", { name: "Add beneficiary" }));
+  await screen.findByRole("combobox", { name: "Bank" });
+  await choose("Bank", "Fictional Bank");
+  fill("Account number", "1234500");
+  fill("Beneficiary nickname", "Decline test");
+  fireEvent.click(button("Get quote"));
+  fireEvent.click(await screen.findByRole("button", { name: "Verify with penny-drop" }));
+  await confirm();
+  expect(await screen.findByText("The bank could not verify the account.")).toBeVisible();
+  expect(screen.getByLabelText("Account number")).toHaveFocus();
+  fill("Account number", "1234501");
+  fireEvent.click(button("Get quote"));
+  fireEvent.click(await screen.findByRole("button", { name: "Verify with penny-drop" }));
+  await confirm();
+  expect(await screen.findByText("Bank-verified name")).toBeVisible();
+  fireEvent.click(button("Confirm beneficiary"));
+  const added = await screen.findByText("Decline test");
+  fireEvent.click(
+    within(added.closest("section") ?? added.parentElement!.parentElement!).getByRole("button", {
+      name: "IMPS",
+    }),
+  );
+  fill("Amount (₹)", "100");
+  fireEvent.click(button("Get quote"));
+  await verifyImpsOtp();
+  fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
+  await confirm();
+  const result = await screen.findByRole("dialog", { name: "IMPS receipt" });
+  expect(within(result).getByText("Failed")).toBeVisible();
+  expect(await checks[1]).toMatchObject({
+    accountNumber: "1234501",
+    expectedCharges: 236,
+    tpin: "135790",
+  });
+  fireEvent.click(within(result).getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("button", { name: "View receipt" })).not.toBeInTheDocument();
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Decline test" })).getByRole("button", {
+      name: "Deactivate",
+    }),
+  );
+  const deactivate = await screen.findByRole("dialog", { name: "Deactivate this beneficiary?" });
+  fireEvent.click(within(deactivate).getByRole("button", { name: "Deactivate" }));
+  await waitFor(() => expect(screen.queryByText("Decline test")).not.toBeInTheDocument());
+});
+
+it("uses the separately rounded Intra FT quote and retries a timeout with a fresh TPIN and original key", async () => {
+  const attempts: Array<{ key: string | null; body: unknown }> = [];
+  await open("/pg?tab=intra-ft", [
+    http.post(pgUrl + "/intra-ft/transfers", async ({ request }) => {
+      attempts.push({ key: request.headers.get("Idempotency-Key"), body: await request.json() });
+      if (attempts.length === 1) return HttpResponse.error();
+      return HttpResponse.json({
+        id: sampleId,
+        status: "success",
+        finalAmount: 9966,
+        createdAt: at,
+        message: "Transfer posted.",
+      });
+    }),
+  ]);
+  await seedPgFunds();
+  await screen.findByLabelText("Recipient mobile");
+  fill("Recipient mobile", "9000000071");
+  fireEvent.click(button("Find recipient"));
+  await screen.findByText("Sample Sub-agent · 9000000071");
+  fill("Amount (₹)", "101.25");
+  fill("Custom charge (%)", "1.37");
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("₹99.66")).toBeVisible();
+  expect(screen.getByText("₹0.20")).toBeVisible();
+  expect(screen.getByText("₹1.39")).toBeVisible();
+  fireEvent.click(button("Transfer"));
+  await confirm();
+  expect(await screen.findByRole("alertdialog", { name: "Outcome unknown" })).toBeVisible();
+  fireEvent.click(button("Close"));
+  expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  fireEvent.click(button("Retry"));
+  const dialog = await screen.findByRole("dialog", { name: "Confirm with TPIN" });
+  expect(within(dialog).getByLabelText("TPIN")).toHaveValue("");
+  await confirm("246802");
+  expect(await screen.findAllByText("Transfer posted.")).not.toHaveLength(0);
+  expect(attempts).toEqual([
+    {
+      key: expect.any(String),
+      body: {
+        recipientId: "00000000-0000-4000-8000-000000000071",
+        amount: 10_125,
+        customBasisPoints: 137,
+        expectedFinalAmount: 9_966,
+        tpin: "135790",
+      },
+    },
+    { key: attempts[0]?.key, body: { ...(attempts[0]?.body as object), tpin: "246802" } },
+  ]);
+});
+
+it("pushes to a searched mapped agent and pulls from its original report row", async () => {
+  const router = await open("/pg?tab=inter-ft");
+  await seedPgFunds();
+  const writes = watchWrites("/inter-ft/transfers");
+  await screen.findByLabelText("Agent mobile");
+  fill("Agent mobile", "9000000071");
+  fireEvent.click(button("Find mapped agent"));
+  await screen.findByRole("button", { name: "Mapped agents" });
+  fireEvent.click(button("Push funds"));
+  fill("Amount (₹)", "90");
+  await waitFor(() => expect(button("Review details")).toBeEnabled());
+  fireEvent.click(button("Review details"));
+  fireEvent.click(await screen.findByRole("button", { name: "Push funds" }));
+  await confirm();
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Transfer complete" })).getByRole("button", {
+      name: "Close",
+    }),
+  );
+  await screen.findByLabelText("Agent mobile");
+  await act(async () => {
+    await router.navigate("/pg?tab=reports&report=inter-ft");
+  });
+  const pull = await screen.findByRole("button", { name: "Pull funds" });
+  const row = within(pull.closest("tr")!);
+  const originalId = row.getAllByRole("cell")[0].textContent;
+  expect(row.getByText("90.00", { exact: true, selector: "td:nth-child(8)" })).toBeVisible();
+  fireEvent.click(pull);
+  expect(await screen.findByText("Remaining push principal")).toBeVisible();
+  fill("Amount (₹)", "91");
+  fireEvent.click(button("Review details"));
+  expect(await screen.findByText("Amount exceeds the available source funds.")).toBeVisible();
+  fill("Amount (₹)", "40");
+  fireEvent.click(button("Review details"));
+  fireEvent.click(await screen.findByRole("button", { name: "Pull funds" }));
+  await confirm();
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Transfer complete" })).getByRole("button", {
+      name: "Close",
+    }),
+  );
+  await screen.findByRole("table", { name: "Inter FT" });
+  expect(await writes[0]).toMatchObject({ mode: "push", amount: 9000, tpin: "135790" });
+  expect(await writes[1]).toMatchObject({
+    mode: "pull",
+    amount: 4000,
+    originalTransferId: originalId,
+    counterpartyId: "00000000-0000-4000-8000-000000000071",
+    tpin: "135790",
+  });
+  expect(await screen.findByText("50.00")).toBeVisible();
+});
+
+it("creates a hosted top-up with a fresh TPIN and reads status on return", async () => {
+  const router = await open("/pg?tab=add-funds");
+  const writes = watchWrites("/add-funds/sessions");
   await screen.findByLabelText("Amount (₹)");
-  fill("Amount (₹)", "500");
-  fireEvent.mouseDown(screen.getByLabelText("Settlement destination"));
-  fireEvent.click(await screen.findByRole("option", { name: "Agent wallet" }));
-  fireEvent.click(button("Next"));
-  await screen.findByLabelText("TPIN");
-
-  fill("TPIN", "135790");
-  fireEvent.click(button("Open payment gateway"));
+  fill("Amount (₹)", "250");
+  fireEvent.click(button("Review details"));
+  expect(await screen.findByText(/Enter a multiple of/)).toBeVisible();
+  fill("Amount (₹)", "300");
+  fireEvent.click(button("Review details"));
+  fireEvent.click(button("Add funds"));
+  await confirm();
   expect(
-    await screen.findByText(/status is unknown.*Do not pay again.*Today or Reports/i),
+    await within(await screen.findByRole("region", { name: "Top-up status" })).findByText(
+      "Top-up ID",
+    ),
   ).toBeVisible();
+  expect(router.state.location.pathname).toBe("/pg/return");
+  expect(new URLSearchParams(router.state.location.search).get("topUpId")).toMatch(
+    /^[\da-f-]{36}$/,
+  );
+  expect(await writes[0]).toEqual({ amount: 30_000, tpin: "135790" });
+  expect(screen.getByRole("status")).toHaveTextContent(/Payment completed/);
+});
 
-  fill("TPIN", "135790");
-  fireEvent.click(button("Open payment gateway"));
-  expect(await screen.findByText("The selected settlement account is inactive.")).toBeVisible();
-  expect(screen.queryByText(/status is unknown/i)).toBeNull();
+it("uploads a raw PNG, submits a PG credit slip with TPIN, and reads the owned pending request", async () => {
+  let reads = 0;
+  let bytes: number[] = [];
+  const png = [137, 80, 78, 71, 13, 10, 26, 10];
+  await open("/pg?tab=credit-request", [
+    http.post(pgUrl + "/credit/slips", async ({ request }) => {
+      expect(request.headers.get("Content-Type")).toBe("image/png");
+      bytes = [...new Uint8Array(await request.clone().arrayBuffer())];
+    }),
+    http.get(pgUrl + "/credit/requests/:id", () => {
+      reads += 1;
+    }),
+  ]);
+  const writes = watchWrites("/credit/requests");
+  await screen.findByLabelText("Amount (₹)");
+  await choose("Bank", "Fictional Bank · •••• 0042 · FICT0000001");
+  await choose("Payment mode", "IMPS");
+  fill("Amount (₹)", "302.45");
+  fill("UTR", "sampleutr123");
+  fill("Branch name", "Main Branch");
+  fill("Branch code", "EX01");
+  fill("Deposit date", screen.getByLabelText("Deposit date").getAttribute("max")!);
+  fill("Remarks", "Example deposit");
+  fireEvent.change(screen.getByLabelText("Deposit slip"), {
+    target: { files: [new File([new Uint8Array(png)], "deposit.png", { type: "image/png" })] },
+  });
+  fireEvent.click(button("Review details"));
+  fireEvent.click(await screen.findByRole("button", { name: "Submit request" }));
+  await confirm();
+  expect(await screen.findByText(/Credit request submitted/)).toBeVisible();
+  expect(await writes[0]).toMatchObject({
+    amount: 30_245,
+    utr: "SAMPLEUTR123",
+    mode: "imps",
+    slipId: expect.any(String),
+    tpin: "135790",
+  });
+  expect(bytes).toEqual(png);
+  await waitFor(() => expect(reads).toBeGreaterThan(0));
+});
 
-  fill("TPIN", "135790");
-  fireEvent.click(button("Open payment gateway"));
-  expect(await screen.findByText("Payment pending")).toBeVisible();
-  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0], keys[0]]);
+it("opens owned credit details from the server report action without adding a column", async () => {
+  let ids: string[] = [];
+  const headers = ["Reference", "Amount (INR)"];
+  await open("/pg?tab=reports&report=credit-request", [
+    http.get(pgUrl + "/reports/credit-request", () =>
+      HttpResponse.json({
+        rows: [headers, [sampleId, "302.45"]],
+        nextCursor: null,
+        actions: [
+          {
+            rowIndex: 1,
+            actions: [{ name: "details", label: "Deposit details", reference: sampleId }],
+          },
+        ],
+      }),
+    ),
+    http.get(pgUrl + "/credit/requests/:id", ({ params }) => {
+      ids = [...ids, String(params.id)];
+      return HttpResponse.json({
+        id: sampleId,
+        account: { bankName: "Fictional Bank", accountLast4: "0042" },
+        mode: "cash",
+        amount: 30_245,
+        state: "success",
+        depositDate: "2026-04-02",
+        branchName: "Main Branch",
+        branchCode: "EX01",
+        remarks: "Example deposit",
+        hasSlip: true,
+        createdAt: at,
+        updatedAt: at,
+        decidedAt: at,
+        message: "PG credit approved.",
+      });
+    }),
+  ]);
+  const table = await screen.findByRole("table", { name: "Credit Request Report" });
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map(({ textContent }) => textContent),
+  ).toEqual(headers);
+  fireEvent.click(within(table).getByRole("button", { name: "Deposit details" }));
+  expect(await screen.findByText("PG credit approved.")).toBeVisible();
+  expect(screen.getByText("Fictional Bank · •••• 0042")).toBeVisible();
+  expect(ids).toEqual([sampleId]);
 });

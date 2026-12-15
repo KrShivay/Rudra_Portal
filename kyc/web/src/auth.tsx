@@ -1,6 +1,6 @@
 import { useId, type FormEvent, type PropsWithChildren } from "react";
 import { TextField } from "@mui/material";
-import { Alert, Box, Button, Paper, Stack, Typography } from "@rd/ui";
+import { SensitiveInput, Alert, Box, Button, Paper, Stack, Typography } from "@rd/ui";
 import type { KycApi, Staff } from "./api";
 import { ApiError } from "./api";
 import { RequestError, useSubmission } from "./forms";
@@ -37,7 +37,7 @@ export function AuthForm({
   expired?: boolean;
   denied?: boolean;
 }) {
-  const auth = useSubmission();
+  const auth = useSubmission(mustChange ? "postV1PasswordChange" : "postV1Login");
   const credentialId = useId();
   const emailName = `${credentialId}-1`;
   const passwordName = `${credentialId}-2`;
@@ -89,19 +89,17 @@ export function AuthForm({
             required
           />
         )}
-        <TextField
+        <SensitiveInput
           label={mustChange ? "Current password" : m.password}
           name={passwordName}
-          type="password"
           autoComplete="new-password"
           inputProps={{ maxLength: 1024 }}
           required
         />
         {mustChange && (
-          <TextField
+          <SensitiveInput
             label="New password"
             name="new"
-            type="password"
             autoComplete="new-password"
             inputProps={{ minLength: 12, maxLength: 128 }}
             required

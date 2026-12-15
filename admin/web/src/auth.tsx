@@ -3,7 +3,7 @@
 
 import { useId, type FormEvent, type PropsWithChildren } from "react";
 import { TextField } from "@mui/material";
-import { Alert, Box, Button, Paper, Stack, Typography } from "@rd/ui";
+import { SensitiveInput, Alert, Box, Button, Paper, Stack, Typography } from "@rd/ui";
 import brandMark from "../../../assets/brand/brand-logo-mark.svg?raw";
 import { api } from "./api/generated-api";
 import { field, useSubmission } from "./forms";
@@ -106,20 +106,18 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
             required
           />
         )}
-        <TextField
+        <SensitiveInput
           label={mustChange ? m.currentPassword : m.password}
           name={passwordName}
-          type="password"
           autoComplete="new-password"
           required
           inputProps={{ maxLength: 1024 }}
           autoFocus={mustChange}
         />
         {mustChange && (
-          <TextField
+          <SensitiveInput
             label={m.newPassword}
             name="new"
-            type="password"
             autoComplete="new-password"
             required
             error={weakPassword}

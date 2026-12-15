@@ -3,13 +3,16 @@ import type {
   GetCreditAccountsApiResponse,
   GetCreditRequestApiResponse,
 } from "@rd/api-client";
-import { isInlineApiError } from "@rd/platform";
+import { extractFieldErrors } from "@rd/platform";
 import { formatInr } from "@rd/ui";
+import { creditMessages } from "./messages";
 
 export type CreditRequest = GetCreditRequestApiResponse;
 export type Account = GetCreditAccountsApiResponse["accounts"][number];
 export type Limits = GetCreditAccountsApiResponse["limits"];
-type RequestBody = CreateCreditRequestApiArg["body"];
+type DraftBody<T> = T extends object ? Omit<T, "tpin" | "slipId"> : never;
+type RequestBody = DraftBody<CreateCreditRequestApiArg["body"]>;
+type Language = keyof typeof creditMessages;
 
 export const modeLabels = { neft: "NEFT", rtgs: "RTGS", imps: "IMPS", cash: "Cash deposit" };
 
@@ -66,7 +69,8 @@ export type Draft = {
   amount: string;
   depositDate: string;
   utr: string;
-  branch: string;
+  branchName: string;
+  branchCode: string;
   remarks: string;
 };
 export type Feedback = Partial<Record<keyof Draft | "slip", string>>;
@@ -77,94 +81,92 @@ export const emptyDraft = (): Draft => ({
   amount: "",
   depositDate: "",
   utr: "",
-  branch: "",
+  branchName: "",
+  branchCode: "",
   remarks: "",
 });
 
 export const slipTypes = ["image/png", "image/jpeg", "application/pdf"];
-const slipTypeError = "Choose a PNG, JPEG or PDF file.";
-const slipSizeError = "Choose a slip no larger than 1 MB.";
+export function checkSlip(file: File, language: Language = "en") {
+  const msg = creditMessages[language];
+  if (!slipTypes.includes(file.type) || !file.size) return msg.slipType;
+  if (file.size > 1_048_576) return msg.slipSize;
+}
 
-export function checkSlip(file: File) {
-  if (!slipTypes.includes(file.type) || !file.size) return slipTypeError;
-  if (file.size > 1_048_576) return slipSizeError;
+export const validRemarks = (value: string) => /^[A-Za-z0-9,. ]{1,140}$/.test(value.trim());
+
+export function depositErrors(
+  draft: Pick<Draft, "depositDate" | "branchName" | "branchCode" | "remarks" | "utr" | "mode">,
+  windowDays: number,
+  language: Language,
+  originalDate?: string,
+): Feedback {
+  const msg = creditMessages[language];
+  const { mode, depositDate, branchName, branchCode, remarks, utr } = draft;
+  const errors: Feedback = {};
+  if (!validDate(depositDate)) errors.depositDate = msg.depositDateRequired;
+  else if (
+    depositDate !== originalDate &&
+    (depositDate < istDay(windowDays) || depositDate > istDay())
+  )
+    errors.depositDate = msg.depositDateRange(windowDays);
+  if ((utr.trim() || (mode && mode !== "cash")) && !/^[A-Z0-9]{6,22}$/.test(utr.trim()))
+    errors.utr = msg.utrInvalid;
+  if (!/^[A-Za-z ]{1,55}$/.test(branchName.trim())) errors.branchName = msg.branchRequired;
+  if (!/^[A-Za-z0-9]{1,15}$/.test(branchCode.trim())) errors.branchCode = msg.branchCodeRequired;
+  if (!validRemarks(remarks)) errors.remarks = msg.remarksRequired;
+  return errors;
 }
 
 export function prepareRequest(
   draft: Draft,
   account: Account | undefined,
   limits: Limits,
+  language: Language = "en",
 ): { errors: Feedback; body?: never } | { body: RequestBody; errors?: never } {
-  const { accountId, mode, depositDate, remarks, branch, utr } = draft;
-  const errors: Feedback = {};
+  const msg = creditMessages[language];
+  const { accountId, mode, depositDate, remarks, branchName, branchCode, utr } = draft;
+  const errors = depositErrors(draft, limits.depositDateWindowDays, language);
   const [rupees, fraction = ""] = draft.amount.trim().split(".");
   const amount = Number(rupees) * 100 + Number(fraction.padEnd(2, "0"));
-
-  if (!account) errors.accountId = "Choose a company account.";
-  if (!account || !mode || !account.modes.includes(mode)) errors.mode = "Choose a payment mode.";
-  if (!/^\d+(\.\d{1,2})?$/.test(draft.amount.trim())) {
-    errors.amount = "Enter an amount in rupees with up to two decimal places.";
-  } else if (
-    !Number.isSafeInteger(amount) ||
-    amount < limits.minAmount ||
-    amount > limits.maxAmount
-  ) {
-    errors.amount = `Enter an amount from ${amountLabel(limits.minAmount)} to ${amountLabel(limits.maxAmount)}.`;
-  }
-  if (!validDate(depositDate)) errors.depositDate = "Enter the deposit date.";
-  else if (depositDate < istDay(30) || depositDate > istDay())
-    errors.depositDate = "Choose a deposit date from the last 30 days through today (IST).";
-
-  if (mode && mode !== "cash" && !/^[A-Z0-9]{6,22}$/.test(utr.trim()))
-    errors.utr = "Enter 6–22 letters or digits for the UTR or reference.";
-  if (mode === "cash" && branch.length > 60) errors.branch = "Use up to 60 characters.";
-  if (remarks.length > 140) errors.remarks = "Use up to 140 characters.";
+  if (!account) errors.accountId = msg.accountRequired;
+  if (!account || !mode || !account.modes.includes(mode)) errors.mode = msg.modeRequired;
+  if (!/^\d+(\.\d{1,2})?$/.test(draft.amount.trim())) errors.amount = msg.amountInvalid;
+  else if (!Number.isSafeInteger(amount) || amount < limits.minAmount || amount > limits.maxAmount)
+    errors.amount = msg.amountRange(amountLabel(limits.minAmount), amountLabel(limits.maxAmount));
   if (Object.keys(errors).length || !mode) return { errors };
 
-  const fields = { accountId, amount, depositDate, remarks: remarks.trim() || undefined };
+  const fields = {
+    accountId,
+    amount,
+    depositDate,
+    branchName: branchName.trim(),
+    branchCode: branchCode.trim(),
+    remarks: remarks.trim(),
+  };
   return {
     body:
       mode === "cash"
-        ? { ...fields, mode, branch: branch.trim() || undefined }
+        ? { ...fields, mode, utr: utr.trim() || undefined }
         : { ...fields, mode, utr: utr.trim() },
   };
 }
 
-export function submitFeedback(error: unknown): Feedback {
-  const { data, status } =
-    (error as { data?: { code?: string; detail?: string }; status?: unknown } | null) ?? {};
-  const fieldCode = data?.code === "UNSUPPORTED_FILE" || data?.code === "VALIDATION_ERROR";
-  if (
-    !isInlineApiError(error) &&
-    !(fieldCode && typeof status === "number" && status >= 400 && status < 500)
-  )
-    return {};
-  switch (data?.code) {
+export function submitFeedback(error: unknown, language: Language = "en"): Feedback {
+  const mapped = extractFieldErrors<keyof Feedback>(error, { slipId: "slip", file: "slip" });
+  if (mapped) return mapped;
+  const msg = creditMessages[language];
+  const code = (error as { data?: { code?: string } } | undefined)?.data?.code;
+  switch (code) {
     case "DUPLICATE_UTR":
-      return { utr: "This UTR or reference has already been used for this account." };
+      return { utr: msg.duplicateUtr };
     case "FILE_TOO_LARGE":
     case "PAYLOAD_TOO_LARGE":
-      return { slip: slipSizeError };
+      return { slip: msg.slipSize };
     case "UNSUPPORTED_FILE":
-      return { slip: slipTypeError };
+      return { slip: msg.slipType };
     case "INVALID_SLIP":
-      return { slip: "Remove the slip and select it again before retrying." };
-    case "VALIDATION_ERROR":
-      switch (data.detail) {
-        case "Amount is outside credit request limits":
-          return { amount: "The amount is outside the current request limits." };
-        case "Deposit date must be within the last 30 days in IST":
-          return {
-            depositDate: "Choose a deposit date from the last 30 days through today (IST).",
-          };
-        case "Account or payment mode unavailable":
-          return {
-            accountId:
-              "This account or payment mode is unavailable. Choose another account or mode.",
-          };
-        default:
-          return {};
-      }
+      return { slip: msg.invalidSlip };
     default:
       return {};
   }

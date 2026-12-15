@@ -1,4 +1,5 @@
 import { HttpResponse, http } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   CreateDeviceBookingApiArg,
   GetDeviceBookingApiResponse,
@@ -154,7 +155,12 @@ export function deviceHandlers(
       const denied = authorize();
       if (denied) return denied;
       const booking = bookings.find(({ id }) => id === params.id);
-      return booking ? HttpResponse.json(booking) : problem(404, "DEVICE_BOOKING_NOT_FOUND");
+      return booking
+        ? HttpResponse.json({
+            ...booking,
+            message: booking.message ?? mockOutcomeMessage("device_booking", booking.status),
+          })
+        : problem(404, "DEVICE_BOOKING_NOT_FOUND");
     }),
     http.post(url("/devices/bookings"), async ({ request }) => {
       const denied = authorize();
@@ -190,6 +196,7 @@ export function deviceHandlers(
           { status: "pending", at },
           { status: "booked", at },
         ],
+        message: mockOutcomeMessage("device_booking", "booked"),
       };
       bookings.unshift(booking);
       return HttpResponse.json(booking, { status: 201 });

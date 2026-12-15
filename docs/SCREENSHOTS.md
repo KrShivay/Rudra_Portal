@@ -1,6 +1,6 @@
 # Screenshots
 
-What the portal looks like, captured on 27 November 2026 from this repository with the Playwright visual suite. Agent portal screens use the mock API (`pnpm test:visual`). Back-office and KYC screens use the local HTTPS deployment (`E2E_TARGET=local-deploy`). All names, numbers and contacts are fictional. The magenta bars hide values that change on every run, such as IDs and timestamps.
+What the portal looks like, captured on 7 December 2026 (refresh with `scripts/update-gallery.sh` after the visual runs) from this repository with the Playwright visual suite. Agent portal screens use the mock API (`pnpm test:visual`). Back-office and KYC screens use the local HTTPS deployment (`E2E_TARGET=local-deploy`). All names, numbers and contacts are fictional. The magenta bars hide values that change on every run, such as IDs and timestamps.
 
 To capture every screen in four variants (desktop and mobile, light and dark), run the visual suite. The images go to `e2e/visual/__screens__/`, which git ignores. See [Build, test and verify](HANDOVER.md#build-test-and-verify).
 
@@ -10,6 +10,7 @@ To capture every screen in four variants (desktop and mobile, light and dark), r
 - [Agent portal: services](#agent-portal-services)
 - [Back office](#back-office)
 - [KYC portal](#kyc-portal)
+- [Android onboarding SDK](#android-onboarding-sdk)
 - [Dark mode and mobile](#dark-mode-and-mobile)
 
 ## Agent portal: sign-in and home
@@ -36,6 +37,12 @@ The agent signs in with mobile, password and captcha, then confirms with an SMS 
 
 ![Home: wallet, today's numbers, services, recent transactions, notices](screenshots/agent/05-home.webp)
 
+### Home: Favourites and Most used
+
+Services starred with the star toggle appear in the Favourites group above Most used.
+
+![Home: Favourites and Most used](screenshots/agent/05-home-favourites.webp)
+
 ### Services menu
 
 ![Services menu](screenshots/agent/06-services-menu.webp)
@@ -51,6 +58,24 @@ The agent signs in with mobile, password and captcha, then confirms with an SMS 
 ### Reports (recharge)
 
 ![Reports (recharge)](screenshots/agent/09-reports.webp)
+
+### Reports (AePS with service-specific filter)
+
+Reports lets the agent switch services with the service picker and filter by service-specific attributes such as AePS transaction type.
+
+![Reports (AePS with service-specific filter)](screenshots/agent/10-reports-aeps.webp)
+
+### API error dialog (signed in)
+
+When a non-inline API request fails while signed in, a blocking outcome dialog shows the error alongside support details (agent code, masked mobile, IST timestamp, app build and request reference).
+
+![API error dialog (signed in)](screenshots/agent/11-api-error-signed-in.webp)
+
+### API error dialog (signed out)
+
+On the sign-in page, the same outcome dialog appears without agent identity fields.
+
+![API error dialog (signed out)](screenshots/agent/12-api-error-signed-out.webp)
 
 ## Agent portal: services
 
@@ -68,6 +93,18 @@ Each service is its own federated app. Money actions end with a TPIN check and a
 
 ![Recharge: result](screenshots/services/recharge-3-success.webp)
 
+### Recharge: outcome unknown alert
+
+When a submission fails without returning a transaction ID, a warning tells the agent not to pay again before checking Today or Reports.
+
+![Recharge: outcome unknown alert](screenshots/services/recharge-4-outcome-unknown.webp)
+
+### Recharge: pending result with status-check error
+
+When refreshing a pending transaction fails, the dialog shows "Couldn't get the latest status" alongside the Check status action.
+
+![Recharge: pending result with status-check error](screenshots/services/recharge-5-pending-status-error.webp)
+
 ### Bill payments (BBPS): categories
 
 ![Bill payments (BBPS): categories](screenshots/services/bbps-1-categories.webp)
@@ -75,6 +112,10 @@ Each service is its own federated app. Money actions end with a TPIN check and a
 ### Bill payments: fetched bill
 
 ![Bill payments: fetched bill](screenshots/services/bbps-2-bill.webp)
+
+### Bill payments: confirm with fee and total
+
+![Bill payments: confirm with fee and total](screenshots/services/bbps-3-review.webp)
 
 ### Money transfer (DMT): beneficiaries
 
@@ -88,9 +129,19 @@ Each service is its own federated app. Money actions end with a TPIN check and a
 
 ![Money transfer: receipt](screenshots/services/dmt-3-receipt.webp)
 
+### Money transfer: pending result
+
+When a transfer remains pending, the result dialog includes the support details strip for follow-up.
+
+![Money transfer: pending result](screenshots/services/dmt-4-pending.webp)
+
 ### AePS: services
 
 ![AePS: services](screenshots/services/aeps-1-tabs.webp)
+
+### AePS: bank picker with bank logos
+
+![AePS: bank picker with bank logos](screenshots/services/aeps-bank-search.webp)
 
 ### AePS: fingerprint capture
 
@@ -168,6 +219,12 @@ Staff web app for agents, credentials, credit requests, complaints, staff users 
 
 ![Banners](screenshots/backoffice/07-banners.webp)
 
+### Onboarding config editor
+
+Admins create drafts and edit the runtime onboarding configuration in the structured editor, raw JSON view or preview.
+
+![Onboarding config editor](screenshots/backoffice/08-onboarding-config.webp)
+
 ## KYC portal
 
 KYC officers review onboarding cases and their documents; managers reassign and report.
@@ -192,6 +249,30 @@ KYC officers review onboarding cases and their documents; managers reassign and 
 
 ![Report](screenshots/kyc/05-report.webp)
 
+## Android onboarding SDK
+
+Captured on 7 December 2026 on a Pixel 9 Pro emulator with `mobile/onboarding-sdk/scripts/capture-screenshots.sh`, English and Hindi side by side.
+
+### Location disclosure (English, Hindi)
+
+Shown before the system permission prompt; location is collected even when only approximate access is granted.
+
+<img src="screenshots/sdk/01-en-location-disclosure.webp" alt="Location disclosure, English" width="270"> <img src="screenshots/sdk/02-hi-location-disclosure.webp" alt="Location disclosure, Hindi" width="270">
+
+### Mock location blocked (English, Hindi)
+
+<img src="screenshots/sdk/03-en-mock-location-blocked.webp" alt="Mock location blocked, English" width="270"> <img src="screenshots/sdk/04-hi-mock-location-blocked.webp" alt="Mock location blocked, Hindi" width="270">
+
+### Address with pincode lookup (English, Hindi)
+
+<img src="screenshots/sdk/05-address-en.webp" alt="Address with pincode lookup, English" width="270"> <img src="screenshots/sdk/06-address-hi.webp" alt="Address with pincode lookup, Hindi" width="270">
+
+### Address entered manually (English, Hindi)
+
+A pincode that does not match the chosen state is allowed; the KYC officer checks the address (owner decision, 3 December 2026).
+
+<img src="screenshots/sdk/07-address-manual-en.webp" alt="Manual address entry, English" width="270"> <img src="screenshots/sdk/08-address-manual-hi.webp" alt="Manual address entry, Hindi" width="270">
+
 ## Dark mode and mobile
 
 Every screen has light and dark themes and a mobile layout.
@@ -211,3 +292,11 @@ Every screen has light and dark themes and a mobile layout.
 ### Sign-in, mobile
 
 ![Sign-in, mobile](screenshots/themes/login-mobile.webp)
+
+### API error dialog, dark mode
+
+![API error dialog, dark mode](screenshots/themes/api-error-dark.webp)
+
+### API error dialog, mobile
+
+![API error dialog, mobile](screenshots/themes/api-error-mobile.webp)

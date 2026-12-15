@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import {
   AadhaarField,
+  SensitiveInput,
   aadhaarError,
   digitsOnly,
   groupAadhaar,
@@ -9,9 +10,9 @@ import {
   ThemeProvider,
 } from "../src/index";
 
-it("formats Aadhaar digits into groups of four and filters input to 12 digits", () => {
+it("masks Aadhaar by default, toggles visibility, re-masks on reset, and filters input to 12 digits", () => {
   const onChange = vi.fn();
-  render(
+  const { rerender } = render(
     <ThemeProvider>
       <AadhaarField value="234567890124" onChange={onChange} />
     </ThemeProvider>,
@@ -19,15 +20,52 @@ it("formats Aadhaar digits into groups of four and filters input to 12 digits", 
 
   const input = screen.getByLabelText("Aadhaar number");
   expect(input).toHaveValue("2345 6789 0124");
-  expect(input).toHaveAttribute("type", "text");
+  expect(input).toHaveAttribute("type", "password");
   expect(input).toHaveAttribute("inputmode", "numeric");
   expect(input).toHaveAttribute("autocomplete", "off");
   expect(input).toHaveAttribute("maxlength", "14");
   expect(input).toHaveAttribute("spellcheck", "false");
   expect(screen.getByText("12 digits")).toBeVisible();
 
+  fireEvent.click(screen.getByRole("button", { name: "Show Aadhaar number" }));
+  expect(input).toHaveAttribute("type", "text");
+  fireEvent.click(screen.getByRole("button", { name: "Hide Aadhaar number" }));
+  expect(input).toHaveAttribute("type", "password");
+
+  fireEvent.click(screen.getByRole("button", { name: "Show Aadhaar number" }));
+  expect(input).toHaveAttribute("type", "text");
+  rerender(
+    <ThemeProvider>
+      <AadhaarField value="" onChange={onChange} />
+    </ThemeProvider>,
+  );
+  expect(input).toHaveAttribute("type", "password");
+
   fireEvent.change(input, { target: { value: "2345 6789-012499abc" } });
   expect(onChange).toHaveBeenCalledWith("234567890124");
+});
+
+it("masks SensitiveInput by default, toggles visibility, and re-masks on reset", () => {
+  const onChange = vi.fn();
+  const { rerender } = render(
+    <ThemeProvider>
+      <SensitiveInput
+        label="Account number"
+        value="1234567890"
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </ThemeProvider>,
+  );
+  const input = screen.getByLabelText("Account number");
+  expect(input).toHaveAttribute("type", "password");
+  fireEvent.click(screen.getByRole("button", { name: "Show Account number" }));
+  expect(input).toHaveAttribute("type", "text");
+  rerender(
+    <ThemeProvider>
+      <SensitiveInput label="Account number" value="" onChange={(e) => onChange(e.target.value)} />
+    </ThemeProvider>,
+  );
+  expect(input).toHaveAttribute("type", "password");
 });
 
 it("shows error helper text and invalid state when error is set", () => {

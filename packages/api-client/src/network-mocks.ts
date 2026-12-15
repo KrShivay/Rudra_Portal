@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { mockOutcomeMessage } from "./mock-messages";
 import type {
   CreateNetworkTransferApiArg,
   GetNetworkConsentApiResponse as Consent,
@@ -158,6 +159,7 @@ export function networkHandlers(
         reason: status === "failed" ? "PARTNER_DECLINED" : null,
         createdAt,
         completedAt: status === "pending" ? null : createdAt,
+        message: mockOutcomeMessage("network", status),
       };
       attempts.set(key, { quoteId, total: expectedTotal, remarks: remarks || null, transfer });
       return HttpResponse.json(transfer, { status: 201 });
@@ -167,7 +169,12 @@ export function networkHandlers(
       if (blocked) return blocked;
       const found =
         transfers().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
-      return found ? HttpResponse.json(found) : problem(404, "NETWORK_TRANSFER_NOT_FOUND");
+      return found
+        ? HttpResponse.json({
+            ...found,
+            message: found.message ?? mockOutcomeMessage("network", found.status),
+          })
+        : problem(404, "NETWORK_TRANSFER_NOT_FOUND");
     }),
     http.get(url("/network/transfers"), ({ request }) => {
       const blocked = guard();

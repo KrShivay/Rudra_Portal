@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -15,7 +15,7 @@ test("token generator reproduces portal outputs", () => {
       mkdirSync(join(temp, dir), { recursive: true });
     }
     cpSync(join(root, "scripts/gen-tokens.mjs"), join(temp, "scripts/gen-tokens.mjs"));
-    for (const name of ["tokens.json", "brand.json", "fintech.json"]) {
+    for (const name of ["tokens.json", "brand.json", "fintech.json", "palettes.json"]) {
       cpSync(join(root, "packages/tokens", name), join(temp, "packages/tokens", name));
     }
     execFileSync(process.execPath, [join(temp, "scripts/gen-tokens.mjs")]);
@@ -33,7 +33,53 @@ test("token generator reproduces portal outputs", () => {
     const indexTs = readFileSync(join(root, "packages/tokens/src/index.ts"), "utf8");
     assert.match(indexTs, /sm:\s*"0\.875rem"/);
     assert.match(indexTs, /"2xl":\s*"1\.5rem"/);
+
+    const kotlinRel = "mobile/android/ui/src/main/kotlin/dev/rd/kit/ui/tokens/KitTokens.kt";
+    const kitTokensKt = readFileSync(join(temp, kotlinRel), "utf8");
+    assert.equal(kitTokensKt, readFileSync(join(root, kotlinRel), "utf8"), "KitTokens.kt");
+    assert.match(kitTokensKt, /val primary = Color\(0xFF2742D6\)/);
+    assert.match(kitTokensKt, /val band = Color\(0xFF0E1430\)/);
+    assert.match(kitTokensKt, /val brandSoft = Color\(0x245C73F5\)/);
+    assert.match(kitTokensKt, /val pageTitle = 24\.sp/);
+    assert.match(kitTokensKt, /val card = 14\.dp/);
+    assert.match(kitTokensKt, /object KitPalettes/);
+    assert.match(kitTokensKt, /object GraphiteEmerald/);
+    assert.match(kitTokensKt, /object Neutral/);
+    assert.match(kitTokensKt, /val overlay = Color\(0x66000000\)/);
+
+    execFileSync(process.execPath, [join(temp, "scripts/gen-tokens.mjs"), "--check"]);
+    writeFileSync(join(temp, kotlinRel), "// stale\n");
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [join(temp, "scripts/gen-tokens.mjs"), "--check"], {
+          stdio: "pipe",
+        }),
+      (err) => err.status === 1,
+    );
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
+});
+
+function hasAlpha(value) {
+  const rgba = /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)$/.exec(value.trim());
+  if (rgba) return Number(rgba[1]) > 0 && Number(rgba[1]) < 1;
+  const hex8 = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})$/.exec(value.trim());
+  if (hex8) return parseInt(hex8[1], 16) > 0 && parseInt(hex8[1], 16) < 255;
+  return false;
+}
+
+test("every scrim token value has alpha", () => {
+  const fintechJson = JSON.parse(readFileSync(join(root, "packages/tokens/fintech.json"), "utf8"));
+  const tokensJson = JSON.parse(readFileSync(join(root, "packages/tokens/tokens.json"), "utf8"));
+  for (const mode of ["light", "dark"]) {
+    assert.ok(
+      hasAlpha(fintechJson[mode].scrim),
+      `fintech.json ${mode}.scrim must have alpha, got ${fintechJson[mode].scrim}`,
+    );
+  }
+  assert.ok(
+    hasAlpha(tokensJson.color.scrim),
+    `tokens.json color.scrim must have alpha, got ${tokensJson.color.scrim}`,
+  );
 });

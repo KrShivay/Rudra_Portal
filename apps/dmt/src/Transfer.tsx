@@ -8,8 +8,22 @@ import {
   TextField,
 } from "@mui/material";
 import { useQuoteDmtMutation } from "@rd/api-client";
-import { isInlineApiError } from "@rd/platform";
-import { Amount, amountInWords, Box, Button, Chip, Paper, Stack, Typography } from "@rd/ui";
+import { isInlineApiError, useLanguage } from "@rd/platform";
+import {
+  Amount,
+  amountInWords,
+  Box,
+  Button,
+  Chip,
+  KeyValueList,
+  MaskedBalance,
+  type MaskedBalanceProps,
+  Paper,
+  Stack,
+  Typography,
+  fieldWidth,
+} from "@rd/ui";
+import { dmtMessages } from "./messages";
 import {
   amountLabel,
   dmtErrorMessage,
@@ -140,11 +154,16 @@ function FeeBreakdown({
               component="dt"
               variant="body2"
               color={index === 2 ? "text.primary" : "text.secondary"}
-              fontWeight={index === 2 ? 600 : undefined}
+              fontWeight={600}
             >
               {label}
             </Typography>
-            <Typography component="dd" variant={index === 2 ? "h5" : "body2"} sx={{ m: 0 }}>
+            <Typography
+              component="dd"
+              variant={index === 2 ? "h5" : "body2"}
+              fontWeight={400}
+              sx={{ m: 0 }}
+            >
               <Amount value={value / 100} />
             </Typography>
           </Stack>
@@ -160,7 +179,9 @@ export function Transfer({
   mode,
   error,
   available,
+  senderLimit,
   balance,
+  balanceProps,
   pricing,
   expired,
   onAmount,
@@ -170,6 +191,8 @@ export function Transfer({
   mode: Mode;
   error?: string;
   available: number;
+  senderLimit?: number;
+  balanceProps: MaskedBalanceProps;
   balance?: number;
   pricing: ReturnType<typeof useTransferQuote>;
   expired: boolean;
@@ -180,14 +203,20 @@ export function Transfer({
   const words = paise === undefined ? undefined : amountInWords(paise);
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={1.5} sx={{ width: "100%" }}>
       <Stack spacing={1}>
         <TextField
           fullWidth
+          name="amount"
           value={amount}
           onChange={(event) => onAmount(event.target.value)}
           error={Boolean(error || pricing.error)}
-          helperText={error ?? pricing.error ?? `Up to ${amountLabel(available)}`}
+          helperText={
+            error ??
+            pricing.error ??
+            (senderLimit === undefined ? undefined : `Up to ${amountLabel(senderLimit)}`)
+          }
+          sx={{ maxWidth: fieldWidth.amount }}
           inputProps={{ "aria-label": "Amount (₹)", inputMode: "decimal", autoComplete: "off" }}
           InputProps={{
             startAdornment: (
@@ -204,7 +233,7 @@ export function Transfer({
         />
         {balance !== undefined && (
           <Typography variant="body2" color="text.secondary">
-            Available to spend <Amount value={balance / 100} />
+            Available to spend <MaskedBalance {...balanceProps} amount={balance} compact />
           </Typography>
         )}
         {words && (
@@ -248,7 +277,7 @@ export function Transfer({
               value={value}
               control={<Radio size="small" inputProps={{ "aria-label": modeLabel[value] }} />}
               label={
-                <Stack sx={{ py: 1.25, pr: 1 }} gap={0.25}>
+                <Stack sx={{ py: 1, pr: 1 }} gap={0.25}>
                   <Stack direction="row" flexWrap="wrap" gap={0.5} alignItems="center">
                     <Typography variant="subtitle2">{modeLabel[value]}</Typography>
                     {value === "imps" && (
@@ -277,14 +306,17 @@ export function Transfer({
                 borderColor: mode === value ? "primary.main" : "divider",
                 borderRadius: "var(--rd-fx-radius-tile)",
                 bgcolor: mode === value ? "var(--rd-fx-brand-soft)" : "background.paper",
-                "&:focus-within": { boxShadow: "var(--rd-fx-ring)" },
+                "&:has(:focus-visible)": {
+                  outline: "2px solid var(--rd-fx-brand-text)",
+                  outlineOffset: "2px",
+                },
               }}
             />
           ))}
         </RadioGroup>
       </Box>
       {pricing.waiting && <Typography role="status">Getting fee…</Typography>}
-      {pricing.quote && <FeeBreakdown quote={pricing.quote} expired={expired} />}
+      {expired && <Alert severity="warning">{QUOTE_EXPIRED}</Alert>}
       {(expired || pricing.failed) && (
         <Button
           variant="outlined"
@@ -299,11 +331,24 @@ export function Transfer({
 }
 
 export function TransferReview({ mode, quote }: { mode: Mode; quote: Quote }) {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   return (
-    <Stack spacing={2}>
-      <Typography variant="body2">
-        Transfer mode <strong>{modeLabel[mode]}</strong>
-      </Typography>
+    <Stack spacing={2} sx={{ width: "100%" }}>
+      <KeyValueList rows={[{ label: "Transfer mode", value: modeLabel[mode] }]} />
+      {quote.split && (
+        <Paper variant="outlined" sx={{ p: 2 }}>
+          <Typography component="h3" variant="subtitle2">
+            {msg.chunkPlan(quote.split.chunkCount)}
+          </Typography>
+          <KeyValueList
+            rows={quote.split.chunks.map(({ amount, fee }, index) => ({
+              label: msg.chunk(index + 1),
+              value: `${amountLabel(amount)} · ${msg.chunkFee(amountLabel(fee))}`,
+            }))}
+          />
+        </Paper>
+      )}
       <FeeBreakdown quote={quote} review />
     </Stack>
   );

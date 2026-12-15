@@ -1,0 +1,26 @@
+export const rechargeMessages = {
+  en: {
+    dthInvalid: "Enter a subscriber ID with 6–16 letters or digits.",
+    mobileRequired: "Enter a 10-digit mobile number.",
+    mobileInvalid: "Enter a 10-digit mobile number starting with 6–9.",
+    operatorRequired: "Choose an operator.",
+    circleRequired: "Choose a circle.",
+    emailRequired: "Enter an email address.",
+    emailInvalid: "Enter a valid email address.",
+    planRequired: "Choose a plan.",
+    amountInvalid: "Enter an amount from ₹0.01 to ₹10,00,000 with up to two decimal places.",
+    amountOutOfRange: "Enter an amount within the allowed range for this operator.",
+  },
+  hi: {
+    dthInvalid: "6 से 16 अक्षरों या अंकों की सब्सक्राइबर आईडी दर्ज करें।",
+    mobileRequired: "10 अंकों का मोबाइल नंबर दर्ज करें।",
+    mobileInvalid: "6–9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।",
+    operatorRequired: "ऑपरेटर चुनें।",
+    circleRequired: "सर्किल चुनें।",
+    emailRequired: "ईमेल पता दर्ज करें।",
+    emailInvalid: "मान्य ईमेल पता दर्ज करें।",
+    planRequired: "एक प्लान चुनें।",
+    amountInvalid: "₹0.01 से ₹10,00,000 के बीच राशि दर्ज करें।",
+    amountOutOfRange: "इस ऑपरेटर के लिए अनुमत सीमा के भीतर राशि दर्ज करें।",
+  },
+} as const;

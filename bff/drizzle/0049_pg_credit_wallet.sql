@@ -1,0 +1,2 @@
+ALTER TABLE "credit_requests" ADD COLUMN "wallet" text DEFAULT 'main' NOT NULL;--> statement-breakpoint
+ALTER TABLE "credit_requests" ADD CONSTRAINT "credit_requests_wallet_check" CHECK ("credit_requests"."wallet" in ('main','pg'));

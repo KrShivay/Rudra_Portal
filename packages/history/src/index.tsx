@@ -33,3 +33,4 @@ export { istRange, istToday, type IstPeriod } from "./dates";
 export { ServiceContextPanel, type ServiceContextPanelProps } from "./ServiceContextPanel";
 export { ServicePageLayout, type ServicePageLayoutProps } from "./ServicePageLayout";
 export { SortSelect, type SortDirection } from "./SortSelect";
+export { FilterToggle } from "./FilterToggle";

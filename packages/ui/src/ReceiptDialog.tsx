@@ -1,7 +1,6 @@
 import { useId } from "react";
 import {
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -10,7 +9,9 @@ import {
   useTheme,
 } from "@mui/material";
 import { BRAND } from "@rd/tokens";
-import { ReceiptCard, formatIst } from "./ReceiptCard";
+import { Dialog } from "./Dialog";
+import { ReceiptCard } from "./ReceiptCard";
+import { formatDateTime } from "./format";
 import { formatInr } from "./home";
 
 type ReceiptCardProps = Parameters<typeof ReceiptCard>[0];
@@ -43,7 +44,7 @@ export function receiptShareText({
     `Amount: ${formatInr(amount / 100)}`,
     ...rows.map(([label, value]) => `${label}: ${value}`),
     ...(reference ? [`Reference: ${reference}`] : []),
-    `Completed: ${formatIst(completedAt)}`,
+    `Completed: ${formatDateTime(completedAt)}`,
   ].join("\n");
 }
 

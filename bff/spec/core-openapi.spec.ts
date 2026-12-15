@@ -36,6 +36,26 @@ describe("Core OpenAPI", () => {
     );
     expect(file).toBe(`${JSON.stringify(doc, null, 2)}\n`);
   });
+  it("documents optional captureContext on shared submit and KYC review detail", () => {
+    const schemas = doc.components.schemas;
+    const captureFields = {
+      properties: {
+        device: expect.objectContaining({
+          properties: expect.objectContaining({ installId: expect.any(Object) }),
+        }),
+        geo: expect.any(Object),
+        geocode: expect.any(Object),
+        serverIp: expect.any(Object),
+      },
+    };
+    for (const name of ["OnboardingSubmit", "KycReviewDetail"] as const) {
+      expect(schemas[name]).toMatchObject({ properties: { captureContext: captureFields } });
+      expect(schemas[name]).not.toMatchObject({
+        required: expect.arrayContaining(["captureContext"]),
+      });
+    }
+    expect(schemas.OnboardingWrite).not.toHaveProperty("properties.captureContext");
+  });
   it("documents every operation and its parameters", () => {
     for (const [id, operation] of Object.entries(coreOperations)) {
       const path = operation.path.replace(/:([^/]+)/g, "{$1}");
@@ -226,9 +246,12 @@ describe("Core OpenAPI", () => {
   it("has the required OpenAPI structure and response content", () => {
     expect(doc).toMatchObject({
       openapi: "3.1.0",
-      info: { title: "Core API", version: "1.0.0-draft.25" },
+      info: { title: "Core API", version: "1.0.0-draft.39" },
       paths: expect.any(Object),
-      components: { schemas: expect.any(Object), securitySchemes: expect.any(Object) },
+      components: {
+        schemas: expect.any(Object),
+        securitySchemes: { serviceAuth: { type: "mutualTLS" } },
+      },
     });
     for (const methods of Object.values(doc.paths)) {
       for (const value of Object.values(methods)) {

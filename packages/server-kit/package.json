@@ -24,9 +24,33 @@
       "types": "./src/request-id.d.ts",
       "default": "./src/request-id.js"
     },
+    "./onboarding-config": {
+      "types": "./src/onboarding-config.d.ts",
+      "default": "./src/onboarding-config.js"
+    },
+    "./onboarding-config-server": {
+      "types": "./src/onboarding-config-server.d.ts",
+      "default": "./src/onboarding-config-server.js"
+    },
     "./client-header": {
       "types": "./src/client-header.d.ts",
       "default": "./src/client-header.js"
+    },
+    "./sdk-config": {
+      "types": "./src/sdk-config.d.ts",
+      "default": "./src/sdk-config.js"
+    },
+    "./sdk-config-eval": {
+      "types": "./src/sdk-config-eval.d.ts",
+      "default": "./src/sdk-config-eval.js"
+    },
+    "./i18n-format": {
+      "types": "./src/i18n-format.d.ts",
+      "default": "./src/i18n-format.js"
+    },
+    "./validation-fields": {
+      "types": "./src/validation-fields.d.ts",
+      "default": "./src/validation-fields.js"
     }
   },
   "scripts": {
@@ -35,7 +59,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@node-rs/argon2": "2.2.2"
+    "@node-rs/argon2": "2.2.2",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "9.39.1",

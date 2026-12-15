@@ -17,50 +17,56 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rd.onboarding.R
 
+internal object OnboardingBrandColors {
+    val bandLight = Color(0xFF0E1430)
+    val bandDark = Color(0xFF121831)
+    val bandBorderDark = Color(0xFF242B47)
+}
+
 private val lightColors = lightColorScheme(
-    primary = Color(0xFF335299),
+    primary = Color(0xFF2742D6),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE0E7F7),
-    onPrimaryContainer = Color(0xFF17398A),
+    primaryContainer = Color(0xFFEEF1FD),
+    onPrimaryContainer = Color(0xFF1E34B0),
     secondary = Color(0xFFBA5100),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFFCF0E7),
     onSecondaryContainer = Color(0xFF865834),
-    background = Color(0xFFF4F6FB),
-    onBackground = Color(0xFF40444F),
+    background = Color(0xFFF5F6F8),
+    onBackground = Color(0xFF0F172A),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF40444F),
-    surfaceVariant = Color(0xFFF5F5F5),
-    onSurfaceVariant = Color(0xFF555555),
-    outline = Color(0xFF7A8599),
-    outlineVariant = Color(0xFFE0E0E0),
-    error = Color(0xFFD32F2F),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFF8F9FB),
+    onSurfaceVariant = Color(0xFF475467),
+    outline = Color(0xFFD3D7DE),
+    outlineVariant = Color(0xFFE6E8EC),
+    error = Color(0xFFB42318),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFEAEA),
-    onErrorContainer = Color(0xFF333333),
+    errorContainer = Color(0xFFFEF3F2),
+    onErrorContainer = Color(0xFF7A1710),
 )
 
 private val darkColors = darkColorScheme(
-    primary = Color(0xFFACC5FF),
-    onPrimary = Color(0xFF101827),
-    primaryContainer = Color(0xFF273A61),
-    onPrimaryContainer = Color(0xFFF2F5FC),
+    primary = Color(0xFF4C63F0),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF1D2442),
+    onPrimaryContainer = Color(0xFFF1F3F6),
     secondary = Color(0xFFEAB68F),
-    onSecondary = Color(0xFF101827),
+    onSecondary = Color(0xFF0A0C10),
     secondaryContainer = Color(0xFF34445D),
-    onSecondaryContainer = Color(0xFFF2F5FC),
-    background = Color(0xFF101827),
-    onBackground = Color(0xFFF2F5FC),
-    surface = Color(0xFF182335),
-    onSurface = Color(0xFFF2F5FC),
-    surfaceVariant = Color(0xFF273A61),
-    onSurfaceVariant = Color(0xFFB7C3D8),
-    outline = Color(0xFF8494B1),
-    outlineVariant = Color(0xFF34445D),
-    error = Color(0xFFFFB4B0),
-    onError = Color(0xFF101827),
-    errorContainer = Color(0xFF34445D),
-    onErrorContainer = Color(0xFFFFB4B0),
+    onSecondaryContainer = Color(0xFFF1F3F6),
+    background = Color(0xFF0A0C10),
+    onBackground = Color(0xFFF1F3F6),
+    surface = Color(0xFF111419),
+    onSurface = Color(0xFFF1F3F6),
+    surfaceVariant = Color(0xFF161A21),
+    onSurfaceVariant = Color(0xFFB3BBC7),
+    outline = Color(0xFF2F3644),
+    outlineVariant = Color(0xFF222833),
+    error = Color(0xFFF97066),
+    onError = Color(0xFF0A0C10),
+    errorContainer = Color(0xFF2C1618),
+    onErrorContainer = Color(0xFFF97066),
 )
 
 private val bodyFamily = FontFamily(

@@ -2,11 +2,13 @@ import { useId, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import {
   useGetUpiCollectionQuery,
+  useGetDynamicQrQuery,
+  useListDynamicQrQuery,
   useGetUpiLimitsQuery,
   useListUpiCollectionsQuery,
 } from "@rd/api-client";
 import { istToday, ServicePageLayout } from "@rd/history";
-import { useSession } from "@rd/platform";
+import { useLanguage, useSession } from "@rd/platform";
 import {
   Alert,
   Button,
@@ -17,6 +19,9 @@ import {
   Stack,
   Typography,
 } from "@rd/ui";
+import { DynamicQr } from "./DynamicQr";
+import { upiMessages } from "./messages";
+import { MerchantHistory } from "./MerchantHistory";
 import { History } from "./History";
 import { QrPanel } from "./QrPanel";
 import { Withdraw } from "./Withdraw";
@@ -24,6 +29,7 @@ import { amountLabel, statuses, type Collection, type Limits } from "./upi";
 
 const tabs = [
   { id: "withdraw", label: "Withdraw" },
+  { id: "dynamic", label: "" },
   { id: "history", label: "History" },
 ] as const;
 type TabId = (typeof tabs)[number]["id"];
@@ -43,6 +49,10 @@ function rules(limits: Limits) {
 function Upi() {
   const [params, setParams] = useSearchParams();
   const tab = tabs.find(({ id }) => id === params.get("tab"))?.id ?? "withdraw";
+  const { language } = useLanguage();
+  const msg = upiMessages[language];
+  const merchant = params.get("kind") === "dynamic_qr";
+  const handoff = Number(params.get("amount"));
   const collectionId = tab === "history" ? params.get("id") : null;
   const period = params.get("period");
   const redirectToReports =
@@ -52,8 +62,17 @@ function Upi() {
       ((period !== null && period !== "today") || params.has("from") || params.has("to")));
   const collection = useGetUpiCollectionQuery(
     { id: collectionId ?? "" },
-    { skip: !collectionId || redirectToReports, refetchOnMountOrArgChange: true },
+    { skip: !collectionId || redirectToReports || merchant, refetchOnMountOrArgChange: true },
   );
+  const dynamic = useGetDynamicQrQuery(
+    { id: collectionId ?? "" },
+    { skip: !collectionId || !merchant },
+  );
+  const detail = merchant ? dynamic : collection;
+  const current =
+    merchant && dynamic.currentData
+      ? { ...dynamic.currentData, customerMobile: "" }
+      : collection.currentData;
   const panelId = useId();
   const [active, setActive] = useState<Collection>();
   const limits = useGetUpiLimitsQuery(undefined, {
@@ -63,6 +82,10 @@ function Upi() {
   });
 
   const today = istToday();
+  const merchantRecent = useListDynamicQrQuery(
+    { from: today, to: today, limit: 10 },
+    { skip: tab !== "dynamic" || redirectToReports, refetchOnMountOrArgChange: true },
+  );
   const recent = useListUpiCollectionsQuery(
     { from: today, to: today, limit: 10 },
     { skip: redirectToReports, refetchOnMountOrArgChange: true },
@@ -76,36 +99,39 @@ function Upi() {
     }
     return <Navigate to={`/reports?${target}`} replace />;
   }
+  const activityQuery = tab === "dynamic" ? merchantRecent : recent;
   const activity = {
     href: "/upi?tab=history",
-    items: recent.currentData?.items.map(({ id, amount, createdAt, status }) => ({
+    items: activityQuery.currentData?.items.map(({ id, amount, createdAt, status }) => ({
       id,
       amount,
       createdAt,
       state: statuses[status].badge,
       label: statuses[status].label,
     })),
-    failed: recent.isError,
-    retry: () => void recent.refetch(),
+    failed: activityQuery.isError,
+    retry: () => void activityQuery.refetch(),
   };
   const frame = (form: ReactNode, preview?: { label: string; delta: number }) => (
     <ServicePageLayout
       activity={activity}
-      rules={limits.currentData ? rules(limits.currentData) : undefined}
+      rules={tab === "withdraw" && limits.currentData ? rules(limits.currentData) : undefined}
       payment={{ preview }}
       form={form}
     />
   );
 
-  function selectTab(next: TabId) {
+  function selectTab(next: TabId, replace = false) {
     const updated = new URLSearchParams(params);
     updated.delete("id");
+    updated.delete("kind");
+    updated.delete("amount");
     updated.delete("period");
     updated.delete("from");
     updated.delete("to");
     if (next === "withdraw") updated.delete("tab");
     else updated.set("tab", next);
-    setParams(updated);
+    setParams(updated, replace ? { replace: true } : undefined);
   }
 
   function open(collection: Collection) {
@@ -117,34 +143,44 @@ function Upi() {
     const updated = new URLSearchParams(params);
     updated.set("tab", "history");
     updated.set("id", collection.id);
-    setParams(updated);
+    setParams(updated, { replace: true });
   }
 
   let content;
   if (collectionId) {
     content = (
       <Stack spacing={2}>
-        <Button onClick={() => selectTab("history")} sx={{ alignSelf: "flex-start" }}>
+        <Button onClick={() => selectTab("history", true)} sx={{ alignSelf: "flex-start" }}>
           All withdrawals
         </Button>
-        {collection.currentData ? (
+        {current ? (
           <QrPanel
             key={collectionId}
-            initial={collection.currentData}
+            initial={current}
+            merchant={merchant}
             frame={frame}
             inHistory
-            onDone={() => selectTab("history")}
+            onDone={() => selectTab("history", true)}
           />
-        ) : collection.isError ? (
-          <EmptyState title="Collection status unavailable">
-            <Button onClick={() => void collection.refetch()}>Check again</Button>
-          </EmptyState>
+        ) : detail.isError ? (
+          <EmptyState
+            title="Collection status unavailable"
+            actionLabel="Check again"
+            onAction={() => void detail.refetch()}
+          />
         ) : (
           <Typography role="status">Loading collection…</Typography>
         )}
       </Stack>
     );
-  } else if (tab === "history") content = <History onOpen={open} />;
+  } else if (tab === "history")
+    content = (
+      <Stack spacing={2}>
+        <History onOpen={open} />
+        <MerchantHistory />
+      </Stack>
+    );
+  else if (tab === "dynamic") content = <DynamicQr frame={frame} />;
   else if (active)
     content = (
       <QrPanel
@@ -158,12 +194,21 @@ function Upi() {
       />
     );
   else if (limits.currentData)
-    content = <Withdraw limits={limits.currentData} frame={frame} onCreated={setActive} />;
+    content = (
+      <Withdraw
+        initialAmount={Number.isSafeInteger(handoff) && handoff > 0 ? handoff : undefined}
+        limits={limits.currentData}
+        frame={frame}
+        onCreated={setActive}
+      />
+    );
   else if (limits.isError)
     content = (
-      <EmptyState title="UPI cash withdrawal unavailable">
-        <Button onClick={() => void limits.refetch()}>Retry</Button>
-      </EmptyState>
+      <EmptyState
+        title="UPI cash withdrawal unavailable"
+        actionLabel="Retry"
+        onAction={() => void limits.refetch()}
+      />
     );
   else content = <Typography role="status">Loading UPI cash withdrawal…</Typography>;
 
@@ -171,8 +216,8 @@ function Upi() {
     <>
       <ServicePaymentHeader
         icon={<ServiceIcon name="qr" />}
-        title={title}
-        description={description}
+        title={tab === "dynamic" || merchant ? msg.dynamic : title}
+        description={tab === "dynamic" || merchant ? msg.dynamicDescription : description}
         navigation={
           <SegmentedTabs
             revealOptions
@@ -181,7 +226,7 @@ function Upi() {
             onChange={selectTab}
             tabs={tabs.map(({ id, label }) => ({
               value: id,
-              label,
+              label: id === "dynamic" ? msg.dynamic : label,
               id: panelId + id,
               panelId,
             }))}

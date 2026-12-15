@@ -108,12 +108,12 @@ it("pages with next and previous using the cursor", async () => {
     ],
   });
   expect(await screen.findByText("First Page")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Previous" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
   expect(await screen.findByText("Second Page")).toBeVisible();
   expect(cursors).toEqual([null, "c2"]);
-  expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+  expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
   expect(await screen.findByText("First Page")).toBeVisible();
 });
 

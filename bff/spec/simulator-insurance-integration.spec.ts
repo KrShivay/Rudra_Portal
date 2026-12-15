@@ -131,4 +131,23 @@ describe.skipIf(!docker)("Insurance simulator", () => {
       held: 0,
     });
   });
+
+  it("returns renewal partners and https partner redirect URLs", async () => {
+    const agent = randomUUID();
+    const partners = await app.inject({ url: "/v1/insurance/renewals/partners" });
+    expect(partners.statusCode).toBe(200);
+    expect(partners.json().items.length).toBeGreaterThanOrEqual(3);
+
+    const renewals = await post(`${base(agent)}/renewals/search`, { limit: 10 });
+    expect(renewals.statusCode).toBe(200);
+    const first = renewals.json().items[0];
+    expect(first).toMatchObject({
+      partner: expect.stringMatching(/^(zopper|insurancedekho|gibl)$/),
+      vehicleNumber: expect.any(String),
+    });
+
+    const redirect = await post(`${base(agent)}/renewals/${first.id}/redirect`, {});
+    expect(redirect.statusCode).toBe(200);
+    expect(redirect.json().redirectUrl).toMatch(/^https:\/\//);
+  });
 });

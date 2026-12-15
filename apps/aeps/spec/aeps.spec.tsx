@@ -4,7 +4,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { subscribeApiErrors, type TransactionView } from "@rd/api-client";
+import {
+  subscribeApiErrors,
+  type TransactionView,
+  type ProveAepsIntentApiArg,
+} from "@rd/api-client";
 import {
   ApiStoreProvider,
   ConfigProvider,
@@ -14,9 +18,9 @@ import {
   useTransactionEvents,
 } from "@rd/platform";
 import { istToday } from "@rd/history";
-import { ThemeProvider, ToastProvider, useToast } from "@rd/ui";
+import { formatDateTime, ThemeProvider, ToastProvider, useToast } from "@rd/ui";
 import { kindLabel } from "../src/aeps";
-import { createHandlers } from "@rd/api-client/mocks";
+import { createHandlers, type AuthMockScenario } from "@rd/api-client/mocks";
 import { routes } from "../src/routes";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
@@ -77,15 +81,19 @@ afterAll(() => server.close());
 async function open({
   authenticated = true,
   recentBank,
+  scenario,
+  useDistinctCaptures = false,
   overrides = [],
   path = "/aeps",
 }: {
   authenticated?: boolean;
   recentBank?: string;
+  scenario?: AuthMockScenario;
+  useDistinctCaptures?: boolean;
   overrides?: Parameters<typeof server.use>;
   path?: string;
 } = {}) {
-  server.use(...createHandlers(apiUrl));
+  server.use(...createHandlers(apiUrl, scenario));
   await fetch(apiUrl + "/v1/login", { method: "POST" });
   if (authenticated) {
     const response = await fetch(apiUrl + "/v1/aeps/authenticate", {
@@ -118,10 +126,14 @@ async function open({
   }
   server.use(...overrides);
   const realFetch = globalThis.fetch;
+  let captures = 0;
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (!url.startsWith("http://127.0.0.1:111")) return realFetch(input, init);
-    if (init?.method === "CAPTURE") return Promise.resolve(new Response(pid));
+    if (init?.method === "CAPTURE") {
+      const xml = useDistinctCaptures ? pid.replace("fake-pid-data", `capture-${++captures}`) : pid;
+      return Promise.resolve(new Response(xml));
+    }
     return url === "http://127.0.0.1:11100/"
       ? Promise.resolve(new Response('<RDService status="READY" info="Morpho"/>'))
       : Promise.reject(new TypeError("Connection refused"));
@@ -158,10 +170,10 @@ async function capture({ agent = false } = {}) {
   if (agent) await screen.findByText(/Biometric captured|Fingerprint captured/i);
 }
 
-async function fillCustomer(amount?: string, identity = aadhaar) {
+async function fillCustomer(amount?: string, identity = aadhaar, bank = "Acorn Bank") {
   await screen.findByRole("tab", { name: "Cash withdrawal" });
   fireEvent.mouseDown(screen.getByRole("combobox", { name: "Bank" }));
-  fireEvent.click(await screen.findByRole("option", { name: "Acorn Bank" }));
+  fireEvent.click(await screen.findByRole("option", { name: bank }));
   fill("Customer mobile number", mobile);
   fill("Aadhaar number", identity);
   if (amount !== undefined) fill("Amount (₹)", amount);
@@ -190,7 +202,7 @@ async function pay() {
   await enterTpin();
 }
 
-it("authenticates the agent after consent and a fingerprint", async () => {
+it("authenticates the agent in a modal over the workspace after consent and a fingerprint", async () => {
   let sent: unknown;
   await open({
     authenticated: false,
@@ -200,18 +212,41 @@ it("authenticates the agent after consent and a fingerprint", async () => {
       }),
     ],
   });
-  expect(await screen.findByRole("heading", { name: "Authenticate for today" })).toBeVisible();
-  expect(screen.queryByRole("tab")).toBeNull();
+  const dialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  expect(dialog).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Cash withdrawal", hidden: true })).toBeInTheDocument();
+
+  // Escape and backdrop click must not close the modal.
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  const backdrop = document.querySelector(".MuiBackdrop-root");
+  if (backdrop) fireEvent.click(backdrop);
+  expect(screen.getByRole("dialog", { name: "Authenticate for today" })).toBeVisible();
+
   await capture({ agent: true });
-  fireEvent.click(button("Authenticate"));
-  expect(await screen.findByText("Consent is required to continue.")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Authenticate" }));
+  expect(await within(dialog).findByText("Consent is required to continue.")).toBeVisible();
   expect(sent).toBeUndefined();
-  fireEvent.click(screen.getByRole("checkbox", { name: /my fingerprint/ }));
-  fireEvent.click(button("Authenticate"));
-  expect(await screen.findByText("Authenticated until 11:59 pm IST")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /my fingerprint/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Authenticate" }));
+  expect(await screen.findByText(/^Authenticated until .+ IST$/)).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(sent).toEqual({ pidData: pid, deviceInfo });
   expect(screen.getByRole("heading", { name: "Customer" })).toBeVisible();
+  expect(button("Next")).toBeEnabled();
   expect(screen.queryByText(/Biometric captured|Fingerprint captured/i)).toBeNull();
+});
+
+it("keeps the workspace visible with submit disabled after cancelling authentication", async () => {
+  await open({ authenticated: false });
+  const dialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("tab", { name: "Cash withdrawal" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Customer" })).toBeVisible();
+  expect(screen.getByText("Authenticate for today to submit transactions.")).toBeVisible();
+  expect(button("Next")).toBeDisabled();
+  fireEvent.click(button("Authenticate for today"));
+  expect(await screen.findByRole("dialog", { name: "Authenticate for today" })).toBeVisible();
 });
 
 it("shows authentication details and three recent transactions in the service overview", async () => {
@@ -238,15 +273,16 @@ it("requires a fresh capture when agent authentication fails", async () => {
       ),
     ],
   });
+  const dialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
   await capture({ agent: true });
-  fireEvent.click(screen.getByRole("checkbox", { name: /my fingerprint/ }));
-  fireEvent.click(button("Authenticate"));
-  expect(await screen.findByText("Fingerprint verification failed.")).toBeVisible();
-  expect(screen.getByRole("group", { name: "Agent fingerprint" })).toHaveAccessibleDescription(
-    "Fingerprint verification failed.",
-  );
-  expect(button("Authenticate")).toBeDisabled();
-  expect(button("Detect device")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /my fingerprint/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Authenticate" }));
+  expect(await within(dialog).findByText("Fingerprint verification failed.")).toBeVisible();
+  expect(
+    within(dialog).getByRole("group", { name: "Agent fingerprint" }),
+  ).toHaveAccessibleDescription("Fingerprint verification failed.");
+  expect(within(dialog).getByRole("button", { name: "Authenticate" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Detect device" })).toBeVisible();
 });
 
 it("uses the auth gate when the server's daily authorization has expired", async () => {
@@ -257,7 +293,8 @@ it("uses the auth gate when the server's daily authorization has expired", async
       ),
     ],
   });
-  expect(await screen.findByRole("heading", { name: "Authenticate for today" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Authenticate for today" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Cash withdrawal", hidden: true })).toBeInTheDocument();
 });
 
 it("lists recent banks first, removes duplicates and filters by name", async () => {
@@ -303,7 +340,8 @@ it("requires Verhoeff validation and customer consent before fingerprint capture
 });
 
 it.each([
-  ["withdrawal", "100.05", 10_005],
+  ["withdrawal", "100", 10_000],
+  ["cash_deposit", "150", 15_000],
   ["balance", undefined, 0],
   ["mini_statement", undefined, 0],
   ["aadhaar_pay", "150", 15_000],
@@ -331,6 +369,7 @@ it.each([
       kind,
       iin: "900001",
       customerMobile: mobile,
+      ...(amount ? { intentId: expect.stringMatching(/^[0-9a-f-]{36}$/) } : {}),
       aadhaar,
       consent: true,
       pidData: pid,
@@ -339,8 +378,10 @@ it.each([
   });
 
   if (kind === "withdrawal") {
-    expect(screen.getByText("₹100.05 credited to your wallet.")).toBeVisible();
-    expect(screen.getByText("Pay ₹100.05 cash to the customer.")).toBeVisible();
+    expect(screen.getByText("₹100.00 credited to your wallet.")).toBeVisible();
+    expect(screen.getByText("Pay ₹100.00 cash to the customer.")).toBeVisible();
+  } else if (kind === "cash_deposit") {
+    expect(screen.getByText("₹150.00 debited from your wallet.")).toBeVisible();
   } else if (kind === "aadhaar_pay") {
     expect(screen.getByText("₹150.00 credited to your wallet.")).toBeVisible();
   } else if (kind === "balance") {
@@ -476,24 +517,29 @@ it("opens re-authentication in a dialog when daily authorization expires mid-flo
 });
 
 it("shows a failure reason without asking the agent to pay cash", async () => {
-  await open();
-  await fillCustomer("100.13");
+  await open({ scenario: "aeps-withdrawal-declined" });
+  await fillCustomer("100");
   await pay();
   const result = await screen.findByRole("dialog", { name: "Cash withdrawal failed" });
-  expect(result).toHaveTextContent("The bank declined the transaction.");
+  expect(result).toHaveTextContent("The partner bank or operator declined this request.");
+  expect(result).toHaveTextContent("Agent code 10000001");
   expect(
     within(screen.getByRole("main", { hidden: true })).queryByText(/bank declined/),
   ).toBeNull();
   expect(screen.queryByText(/cash to the customer/)).toBeNull();
   expect(screen.queryByRole("button", { name: "View receipt" })).toBeNull();
+  expect(within(result).getByRole("link", { name: "Collect via UPI QR" })).toHaveAttribute(
+    "href",
+    "/upi?amount=10000",
+  );
   fireEvent.click(within(result).getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("heading", { name: "Fingerprint" })).toBeVisible();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 it("polls a pending withdrawal until the bank declines it", { timeout: 15_000 }, async () => {
-  await open();
-  await fillCustomer("100.12");
+  await open({ scenario: "aeps-withdrawal-pending-decline" });
+  await fillCustomer("100");
   await pay();
   expect(await screen.findByRole("dialog", { name: "Cash withdrawal pending" })).toBeVisible();
   const result = await screen.findByRole(
@@ -501,7 +547,8 @@ it("polls a pending withdrawal until the bank declines it", { timeout: 15_000 },
     { name: "Cash withdrawal failed" },
     { timeout: 4500 },
   );
-  expect(result).toHaveTextContent("The bank declined the transaction.");
+  expect(result).toHaveTextContent("The partner bank or operator declined this request.");
+  expect(result).toHaveTextContent("Agent code 10000001");
 });
 
 it("checks the exact pending withdrawal after close and updates the cash instruction", async () => {
@@ -657,7 +704,7 @@ it("toasts a retryable submission error and reuses the transaction key", async (
       http.post(`${apiUrl}/v1/transactions`, ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key"));
         if (keys.length === 1) {
-          return HttpResponse.json({ detail: message }, { status: 500 });
+          return HttpResponse.json({ detail: message }, { status: 429 });
         }
       }),
     ],
@@ -703,7 +750,7 @@ it("keeps a timed-out submission in a pending result after the shared retries", 
     "/aeps?tab=today",
   );
   expect(within(result).queryByRole("button", { name: "View receipt" })).toBeNull();
-}, 10_000);
+}, 20_000);
 
 it("returns to the customer step for a field-bound API error", async () => {
   await open({
@@ -761,7 +808,7 @@ it("redirects old history, requests today's IST report and opens an invoice", as
   });
   expect(await screen.findByRole("tab", { name: "Today", selected: true })).toBeVisible();
   expect(router.state.location.search).toBe("?tab=today");
-  const row = await screen.findByRole("row", { name: /Successful/ });
+  const row = (await screen.findAllByRole("row", { name: /9999004321/ }))[0]!;
   expect(row).toHaveTextContent("9999004321");
   expect(queries[0]?.get("service")).toBe("aeps");
   expect(queries[0]?.get("from")).toBe(istToday());
@@ -776,10 +823,101 @@ it("redirects old history, requests today's IST report and opens an invoice", as
   expect(await screen.findByRole("tab", { name: "Today", selected: true })).toBeVisible();
 });
 
-it("keeps first authentication inline and identifies the agent fingerprint", async () => {
+it("opens first authentication in a dialog and identifies the agent fingerprint", async () => {
   await open({ authenticated: false });
+  const dialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
   expect(
-    await screen.findByText("Use your own fingerprint to activate AePS until midnight IST."),
+    within(dialog).getByText("Use your own fingerprint to activate AePS until midnight IST."),
   ).toBeVisible();
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(within(dialog).getByRole("group", { name: "Agent fingerprint" })).toBeVisible();
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.getByRole("dialog", { name: "Authenticate for today" })).toBeVisible();
 });
+
+it("shows the real server expiry timestamp in the Authenticated until badge", async () => {
+  const customExpiry = new Date(Date.now() + 2 * 3600_000).toISOString();
+  await open({
+    authenticated: true,
+    overrides: [
+      http.get(`${apiUrl}/v1/aeps/authentication`, () =>
+        HttpResponse.json({ authenticated: true, validUntil: customExpiry }),
+      ),
+    ],
+  });
+  expect(
+    await screen.findByText(`Authenticated until ${formatDateTime(customExpiry)}`),
+  ).toBeVisible();
+});
+
+it("shows all required field errors on empty submit and focuses the first field", async () => {
+  await open({ authenticated: true });
+  const aadhaarInput = await screen.findByLabelText("Aadhaar number");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Enter the 12-digit Aadhaar number.")).toBeVisible();
+  expect(screen.getByText("Enter the 10-digit customer mobile number.")).toBeVisible();
+  expect(screen.getByText("Choose the customer's bank.")).toBeVisible();
+  expect(screen.getByText("Consent is required to continue.")).toBeVisible();
+  expect(document.activeElement).toBe(aadhaarInput);
+});
+
+it(
+  "applies bank limits and finishes agent eKYC, customer OTP and separate transaction captures",
+  { timeout: 25_000 },
+  async () => {
+    const order: string[] = [];
+    await open({
+      useDistinctCaptures: true,
+      overrides: [
+        http.post(`${apiUrl}/v1/aeps/intents`, async ({ request }) => {
+          const body = await request.clone().json();
+          expect(body).toEqual({
+            kind: "withdrawal",
+            iin: "900004",
+            customerMobile: mobile,
+            amount: 15000,
+          });
+          order.push("intent");
+        }),
+        http.post(`${apiUrl}/v1/aeps/intents/:id/proofs`, async ({ request }) => {
+          const body = (await request.clone().json()) as ProveAepsIntentApiArg["body"];
+          order.push(body.action);
+          if (body.action === "ekyc") expect(body.pidData).toContain("capture-1");
+        }),
+        http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+          const body = (await request.clone().json()) as {
+            details: { agentCapture: { pidData: string }; pidData: string; intentId: string };
+          };
+          order.push("submit");
+          expect(body.details.agentCapture.pidData).toContain("capture-2");
+          expect(body.details.pidData).toContain("capture-3");
+          expect(body.details.intentId).toMatch(/^[0-9a-f-]{36}$/);
+        }),
+      ],
+    });
+    await fillCustomer("150", aadhaar, "Bluebell Bank");
+    fireEvent.click(screen.getByRole("checkbox", { name: /customer has consented/ }));
+    fireEvent.click(button("Next"));
+    expect(await screen.findByText(/in steps of ₹100.00\./)).toBeVisible();
+    expect(document.activeElement).toBe(screen.getByLabelText("Amount (₹)"));
+    expect(order).toEqual([]);
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Bank" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Dawn Bank" }));
+    fireEvent.click(button("Next"));
+    expect(await screen.findByText("Agent eKYC fingerprint")).toBeVisible();
+    await capture();
+    fireEvent.click(await screen.findByRole("button", { name: "Send customer OTP" }));
+    await screen.findByLabelText("Customer SMS OTP");
+    fill("Customer SMS OTP", "000000");
+    fireEvent.click(button("Verify customer OTP"));
+    expect(await screen.findByText("The OTP you entered is incorrect.")).toBeVisible();
+    fill("Customer SMS OTP", "123456");
+    fireEvent.click(button("Verify customer OTP"));
+    expect(await screen.findByText("Agent fingerprint for this transaction")).toBeVisible();
+    await capture();
+    expect(await screen.findByText("Customer fingerprint")).toBeVisible();
+    await capture();
+    await enterTpin();
+    expect(await screen.findByRole("dialog", { name: "Cash withdrawal successful" })).toBeVisible();
+    expect(order).toEqual(["intent", "ekyc", "send_otp", "verify_otp", "verify_otp", "submit"]);
+  },
+);

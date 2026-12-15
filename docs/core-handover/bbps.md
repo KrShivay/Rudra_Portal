@@ -4,7 +4,7 @@
 
 [Handover overview](README.md)
 
-Pass the biller's exact parameters and any required fetch reference to [transaction create](transactions.md#post-v1transactions).
+Fetch the bill when required, then quote the bill amount. Pass the same biller parameters and references with the quoted total to [transaction create](transactions.md#post-v1transactions). See the [draft.30 BBPS handover note](bbps-draft-30.md).
 
 ## `GET /v1/bbps/categories`
 
@@ -55,6 +55,10 @@ Media type `application/json` using schema `BbpsCategories`.
     {
       "code": "broadband",
       "name": "Broadband"
+    },
+    {
+      "code": "credit_card",
+      "name": "Credit card"
     }
   ]
 }
@@ -154,6 +158,104 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "Invalid biller cursor",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/bbps/payments/quote`
+
+Quote the BBPS fee, total debit and payer requirements
+
+### Request schema
+
+| In     | Field          | Required | Schema                                                                                                | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------------------------------------------------------------------- | ------------ |
+| header | `X-Request-ID` | Yes      | string                                                                                                | —            |
+| header | `traceparent`  | No       | string                                                                                                | —            |
+| Body   | `billerId`     | Yes      | string, min length `1`, max length `64`                                                               | —            |
+| Body   | `params`       | Yes      | object, keys string, min length `1`, max length `64`, values string, min length `1`, max length `128` | —            |
+| Body   | `fetchRef`     | No       | string, min length `1`, max length `64`                                                               | —            |
+| Body   | `billAmount`   | Yes      | integer, max `100000000`, greater than `0`                                                            | —            |
+| Body   | `agentId`      | Yes      | string, uuid                                                                                          | —            |
+
+### Request example
+
+```http
+POST /v1/bbps/payments/quote
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "billerId": "cedar-power",
+  "params": {
+    "accountNumber": "7012345678"
+  },
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "fetchRef": "f19d310a-84da-40d3-9a37-3d76441ed271",
+  "billAmount": 48600
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+A payment quote is bound to the authenticated agent, biller, parameters, optional fetch reference and total. Quote quick payments too.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fetch an exact Cedar Power bill and quote its amount before the fetch expires.
+
+Media type `application/json` using schema `BbpsQuote`.
+
+```json
+{
+  "quoteRef": "84ed72b4-6688-4051-a43e-40079582d7b6",
+  "billAmount": 48600,
+  "fee": 500,
+  "total": 49100,
+  "payerRequired": false,
+  "expiresAt": "2026-11-21T09:05:00.000Z"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Change the bill amount for the exact-amount biller or use an expired fetch reference.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Fetch the current bill and check the amount",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "Fetch the current bill and check the amount",
   "requestId": "java-handover-001"
 }
 ```

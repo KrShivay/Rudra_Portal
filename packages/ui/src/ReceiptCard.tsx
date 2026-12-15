@@ -4,15 +4,10 @@ import { PortalBrand } from "./BrandPanel";
 import { Amount } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
 import { StatusBadge } from "./StatusBadge";
+import { formatDateTime, formatIst } from "./format";
 import { monoSx } from "./theme";
 
-const dateTime = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Kolkata",
-});
-
-export const formatIst = (time: string) => `${dateTime.format(new Date(time))} IST`;
+export { formatIst };
 
 type ReceiptCardProps = {
   title: string;
@@ -116,7 +111,7 @@ export function ReceiptCard({
               ]}
             />
             <Typography variant="body2" color="text.secondary">
-              Completed <time dateTime={completedAt}>{formatIst(completedAt)}</time>
+              Completed <time dateTime={completedAt}>{formatDateTime(completedAt)}</time>
             </Typography>
           </Stack>
         </Stack>

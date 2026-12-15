@@ -13,10 +13,12 @@ import {
   type onboardingCreateRekycSchema,
   type onboardingCreateSchema,
   type onboardingRegisterDocumentSchema,
+  type onboardingSubmitSchema,
   type onboardingUpdateSectionSchema,
 } from "../contract/onboarding.js";
 import { verifiedKycDocumentBytes } from "../kyc-document.js";
 import { fictionalName, lookupPincode, sameName, storePdf } from "./onboarding-checks.js";
+import { simulatorSubAgentStates } from "./subagents.js";
 import { lockKycReviewCreation, reviewReasons } from "./kyc-review.js";
 import {
   allowCorrection,
@@ -46,9 +48,12 @@ const documentLabels: Record<OnboardingDocumentType, string> = {
   pan_card: "PAN card",
   aadhaar_front: "Aadhaar card (front)",
   aadhaar_back: "Aadhaar card (back)",
+  aadhaar_photo: "Aadhaar photo",
   business_proof: "Business proof",
+  business_goods_photo: "Business goods photo",
   shop_photo: "Shop photo",
   selfie_with_store: "Selfie with store",
+  employee_photo_with_owner: "Employee photo with business owner",
   bank_proof: "Cheque or passbook",
   signed_agreement: "Signed agreement",
 };
@@ -99,6 +104,7 @@ export function newApplication({
 interface ReviewSnapshot {
   agent_id: string;
   agent_mobile: string;
+  agent_pan: string | null;
   status: string;
   captured: Captured;
   documents: KycReviewDocument[];
@@ -114,7 +120,7 @@ export async function newRekyc(
       throw invalid("Unknown KYC review reason code");
   const [source] = await tx<
     ReviewSnapshot[]
-  >`select agent_id, agent_mobile, status, captured, documents, files
+  >`select agent_id, agent_mobile, agent_pan, status, captured, documents, files
     from kyc_reviews where review_id=${sourceReviewId} for update`;
   if (!source)
     throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Source KYC review not found");
@@ -168,7 +174,7 @@ export async function newRekyc(
     app.agreementConsent = previousApp.agreementConsent;
   const state: State = {
     app,
-    pan: previous?.state.pan ?? null,
+    pan: previous?.state.pan ?? source.agent_pan ?? null,
     bankAccount: app.bankCheck ? (previous?.state.bankAccount ?? null) : null,
     otp: null,
     baselineCaptured: source.captured,
@@ -177,16 +183,35 @@ export async function newRekyc(
   return state;
 }
 
+const officialStateNames = new Set<string>(simulatorSubAgentStates.items.map((item) => item.name));
+const manualRegionPattern = /^[A-Za-z][A-Za-z .'\-()]{1,79}$/;
+
 export function updateSection(state: State, body: z.infer<typeof onboardingUpdateSectionSchema>) {
   const { app } = state;
   allowCorrection(state, "section", body.section);
   if (body.section === "personal" && body.data.dob > nowIso().slice(0, 10))
     throw invalid("Date of birth cannot be in the future");
   if (body.section === "address") {
+    const entryMode = body.data.entryMode ?? "lookup";
     const { pincode, district, state: region, tehsil } = body.data;
-    const postal = lookupPincode(pincode);
-    if (district !== postal.district || region !== postal.state || !postal.tehsils.includes(tehsil))
-      throw invalid("State, district and tehsil must match the pincode directory");
+    if (entryMode === "manual") {
+      if (!officialStateNames.has(region)) {
+        throw invalid("State must be a valid Indian state or union territory");
+      }
+      if (!manualRegionPattern.test(district) || !manualRegionPattern.test(tehsil)) {
+        throw invalid(
+          "District and tehsil must be 2 to 80 characters using letters, spaces, and . - ' ( )",
+        );
+      }
+    } else {
+      const postal = lookupPincode(pincode);
+      if (
+        district !== postal.district ||
+        region !== postal.state ||
+        !postal.tehsils.includes(tehsil)
+      )
+        throw invalid("State, district and tehsil must match the pincode directory");
+    }
   }
   invalidateSigning(state);
   switch (body.section) {
@@ -194,7 +219,7 @@ export function updateSection(state: State, body: z.infer<typeof onboardingUpdat
       app.sections.personal = body.data;
       break;
     case "address":
-      app.sections.address = body.data;
+      app.sections.address = { ...body.data, entryMode: body.data.entryMode ?? "lookup" };
       break;
     case "declarations":
       app.sections.declarations = body.data;
@@ -215,7 +240,15 @@ export async function registerDocument(
   const { app } = state;
   allowCorrection(state, "document", body.type);
   if (
-    ["shop_photo", "selfie_with_store", "aadhaar_front", "aadhaar_back"].includes(body.type) &&
+    [
+      "shop_photo",
+      "selfie_with_store",
+      "aadhaar_front",
+      "aadhaar_back",
+      "aadhaar_photo",
+      "business_goods_photo",
+      "employee_photo_with_owner",
+    ].includes(body.type) &&
     !body.contentType.startsWith("image/")
   )
     throw invalid("This document type requires an image");
@@ -237,6 +270,7 @@ export async function registerDocument(
     documentId: file.documentId,
     label: documentLabels[body.type],
     type: body.type,
+    ...(body.subtype ? { subtype: body.subtype } : {}),
     contentType,
     sizeBytes,
     uploadedAt: nowIso(),
@@ -362,6 +396,9 @@ export async function getAgreement(sql: Sql, applicationId: string, documentId: 
 
 const fieldLabels: Record<string, string> = {
   dob: "Date of birth",
+  city: "City / Village",
+  areaType: "Area type",
+  accountType: "Account type",
   politicallyExposed: "Politically exposed person",
   selfDeclared: "Self-declaration",
   gstin: "GSTIN",
@@ -397,7 +434,15 @@ function capture({ app, baselineCaptured }: State): Captured {
       "personal",
       section("personal", "Personal", { ...personal, mobile: mask(app.mobile) }, ["mobile"]),
     );
-  if (address) sections.set("address", section("address", "Address", address));
+  if (address) {
+    sections.set(
+      "address",
+      section("address", "Address", {
+        ...address,
+        entryMode: address.entryMode ?? "lookup",
+      }),
+    );
+  }
   if (business)
     sections.set(
       "business",
@@ -446,6 +491,7 @@ function capture({ app, baselineCaptured }: State): Captured {
         "bank",
         "Bank",
         {
+          ...(app.bankCheck.accountType ? { accountType: app.bankCheck.accountType } : {}),
           accountNumber: app.bankCheck.accountMasked,
           ifsc: app.bankCheck.ifsc,
           holderName: app.bankCheck.holderName,
@@ -461,7 +507,11 @@ function capture({ app, baselineCaptured }: State): Captured {
   return maskCapturedGstins([...sections.values()]);
 }
 
-export async function submit(tx: Tx, state: State) {
+export async function submit(
+  tx: Tx,
+  state: State,
+  { captureContext }: z.infer<typeof onboardingSubmitSchema>,
+) {
   const { app } = state;
   const required = readiness(state);
   if (!hasInheritedAgreement(app)) {
@@ -479,7 +529,7 @@ export async function submit(tx: Tx, state: State) {
   const [source] = app.sourceReviewId
     ? await tx<
         ReviewSnapshot[]
-      >`select documents, files from kyc_reviews where review_id=${app.sourceReviewId}`
+      >`select agent_pan, documents, files from kyc_reviews where review_id=${app.sourceReviewId}`
     : [];
   for (const doc of app.documents) {
     const [prior] =
@@ -512,10 +562,11 @@ export async function submit(tx: Tx, state: State) {
       ?.fields.find(({ key }) => key === "name")?.value ??
     fictionalName;
   await lockKycReviewCreation(tx, app.agentId);
+  const agentPan = (state.pan ?? source?.agent_pan)?.trim().toUpperCase() ?? null;
   const rows = await tx`insert into kyc_reviews
-    (review_id, agent_id, agent_mobile, agent_name, submitted_at, captured, documents, files)
-    values (${reviewId}, ${app.agentId}, ${app.mobile}, ${agentName}, now(),
-      ${tx.json(capture(state))}, ${tx.json(documents)}, ${tx.json(files)})
+    (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files, capture_context)
+    values (${reviewId}, ${app.agentId}, ${app.mobile}, ${agentPan}, ${agentName}, now(),
+      ${tx.json(capture(state))}, ${tx.json(documents)}, ${tx.json(files)}, ${captureContext ? tx.json(captureContext) : null})
     on conflict do nothing returning review_id`;
   if (!rows.length) throw conflict("The agent already has a pending KYC review");
   app.reviewId = reviewId;

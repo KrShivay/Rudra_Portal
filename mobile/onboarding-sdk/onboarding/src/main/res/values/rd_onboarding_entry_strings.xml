@@ -1,0 +1,21 @@
+<resources>
+    <string name="rd_onboarding_under_review">Under review</string>
+    <string name="rd_onboarding_already_registered">Already registered</string>
+    <string name="rd_onboarding_submitted_date">Submitted on %1$s</string>
+    <string name="rd_onboarding_pan_in_use">This PAN is already in use. Contact support.</string>
+    <string name="rd_onboarding_label">Agent onboarding</string>
+    <string name="rd_welcome_title">Become a payment agent</string>
+    <string name="rd_welcome_subtitle">Verify your details and apply to offer payment services at your shop.</string>
+    <string name="rd_welcome_checklist_title">What we’ll ask for</string>
+    <string name="rd_welcome_group_personal">Personal details</string>
+    <string name="rd_welcome_group_business">Business and shop</string>
+    <string name="rd_welcome_group_bank">Bank account</string>
+    <string name="rd_welcome_group_documents">Documents and photos</string>
+    <string name="rd_welcome_group_review">Review and eSign</string>
+    <string name="rd_welcome_time_estimate">About 10–15 minutes to apply</string>
+    <string name="rd_start_application">Start application</string>
+    <string name="rd_gps_off_title">Turn on device location</string>
+    <string name="rd_gps_off_body">Location services (GPS) are turned off on this device. Turn on Location in device settings to continue onboarding.</string>
+    <string name="rd_gps_off_open_settings">Open location settings</string>
+    <string name="rd_gps_off_exit">Exit</string>
+</resources>

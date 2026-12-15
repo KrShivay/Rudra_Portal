@@ -31,6 +31,8 @@ curl -X POST "$BASE/v1/transactions" -H 'Content-Type: application/json' \
 curl -H 'X-Request-ID: sandbox-status' "$BASE/v1/transactions/by-client-ref/$REF"
 ```
 
+For BBPS fee, payer and card fixtures see the [draft.30 handover note](../docs/core-handover/bbps-draft-30.md).
+
 To clear all simulator data and restore the example fixtures, run:
 
 ```sh

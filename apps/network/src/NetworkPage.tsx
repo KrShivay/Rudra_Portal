@@ -75,7 +75,12 @@ export function Component() {
             kind={tab}
             setLocked={setLocked}
             frame={(form, preview) => (
-              <ServicePageLayout recentLimit={0} payment={{ preview }} form={form} />
+              <ServicePageLayout
+                recentLimit={0}
+                showContext={Boolean(preview)}
+                payment={{ preview }}
+                form={form}
+              />
             )}
           />
         )}

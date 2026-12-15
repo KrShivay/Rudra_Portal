@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { configSchema, loadConfig } from "../src/platform/config.js";
+import { defaultHostedProviders } from "../src/platform/hosted-providers.js";
 import { loadSettlementLimits } from "../src/config.js";
 import { fakeEnv } from "./helpers.js";
 
@@ -17,21 +22,56 @@ const smtpEnv = {
   SMTP_HOST: "smtp.example.test",
   EMAIL_FROM: "no-reply@example.test",
 };
+const fcmTempDir = mkdtempSync(join(tmpdir(), "rudra-config-spec-"));
+const fcmSaFile = join(fcmTempDir, "fcm-sa.json");
+const { privateKey: fcmPrivateKey } = generateKeyPairSync("rsa", {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  publicKeyEncoding: { type: "spki", format: "pem" },
+});
+writeFileSync(
+  fcmSaFile,
+  JSON.stringify({ client_email: "fcm@test.invalid", private_key: fcmPrivateKey }),
+  "utf8",
+);
+afterAll(() => {
+  rmSync(fcmTempDir, { recursive: true, force: true });
+});
+
 const productionCoreEnv = {
   ...fakeEnv,
+  NODE_ENV: "production",
   DEPLOY_ENV: "production",
+  PORTAL_ORIGIN: "https://portal.invalid",
+  SMS_TRANSPORT: "gateway",
+  PUSH_TRANSPORT: "fcm",
+  FCM_PROJECT_ID: "rudra-prod",
+  FCM_SERVICE_ACCOUNT_FILE: fcmSaFile,
   CORE_BASE_URL: "https://core.invalid",
+  HOSTED_PROVIDERS: JSON.stringify({
+    aadhaarWallet: { allowedOrigins: ["https://wallet.invalid"] },
+    esign: { allowedOrigins: ["https://esign.invalid"] },
+    pg: { allowedOrigins: ["https://pg.invalid"] },
+  }),
   ...tlsFiles,
 };
 
 describe("configuration", () => {
+  it("defaults session cookies to Secure and rejects disabling Secure in production", () => {
+    expect(loadConfig(fakeEnv).SESSION_COOKIE_SECURE).toBe(true);
+    expect(() => loadConfig({ ...productionCoreEnv, SESSION_COOKIE_SECURE: "false" })).toThrow(
+      "Invalid configuration: SESSION_COOKIE_SECURE (must be true in production)",
+    );
+  });
   it("defaults settlement limits and validates optional overrides in paise", () => {
     expect(loadSettlementLimits({})).toEqual({
       minPaise: 10_000,
       impsMaxPaise: 50_000_000,
       neftMaxPaise: 100_000_000,
       dailyMaxPaise: 100_000_000,
+      payoutWaitHours: 24,
     });
+    expect(loadSettlementLimits({ SETTLEMENT_PAYOUT_WAIT_HOURS: "0" }).payoutWaitHours).toBe(0);
     expect(loadSettlementLimits({ SETTLEMENT_MIN_PAISE: "20000" }).minPaise).toBe(20_000);
     expect(() => loadSettlementLimits({ SETTLEMENT_DAILY_MAX_PAISE: "1.5" })).toThrow(
       "Invalid configuration: SETTLEMENT_DAILY_MAX_PAISE",
@@ -42,7 +82,13 @@ describe("configuration", () => {
   });
   it("accepts the documented keys and applies the P3a defaults", () => {
     expect(Object.keys(configSchema.shape).sort()).toEqual(
-      Object.keys({ ...fakeEnv, ...tlsFiles, LOG_FILE: undefined, ...logDefaults }).sort(),
+      Object.keys({
+        ...fakeEnv,
+        SESSION_COOKIE_SECURE: undefined,
+        ...tlsFiles,
+        LOG_FILE: undefined,
+        ...logDefaults,
+      }).sort(),
     );
     const config = loadConfig({
       ...fakeEnv,
@@ -73,9 +119,22 @@ describe("configuration", () => {
       ALERT_COALESCE_SECONDS: 900,
       IDENTITY_PEPPER_CURRENT_VERSION: "1",
       IDENTITY_PEPPER_V2: "",
-      ONBOARDING_REDIRECT_ORIGINS: [],
+      HOSTED_PROVIDERS: defaultHostedProviders("local"),
     });
     expect("CORE_ADAPTER" in config || "STEP_UP_SECONDS" in config).toBe(false);
+  });
+  it("defaults the onboarding mock location policy on and accepts an explicit opt-out", () => {
+    expect(loadConfig({ ...fakeEnv, ONBOARDING_BLOCK_MOCK_LOCATION: undefined })).toHaveProperty(
+      "ONBOARDING_BLOCK_MOCK_LOCATION",
+      true,
+    );
+    expect(loadConfig({ ...fakeEnv, ONBOARDING_BLOCK_MOCK_LOCATION: "false" })).toHaveProperty(
+      "ONBOARDING_BLOCK_MOCK_LOCATION",
+      false,
+    );
+    expect(() => loadConfig({ ...fakeEnv, ONBOARDING_BLOCK_MOCK_LOCATION: "maybe" })).toThrow(
+      "Invalid configuration: ONBOARDING_BLOCK_MOCK_LOCATION",
+    );
   });
   it("defaults to stdout and parses optional log file settings", () => {
     const config = loadConfig(fakeEnv);
@@ -94,15 +153,23 @@ describe("configuration", () => {
       LOG_FILE_KEEP: 2,
     });
   });
-  it("defaults to fake email, port 587 and optional STARTTLS", () => {
+  it("defaults to fake email, SMS and push locally, port 587 and optional STARTTLS", () => {
     expect(
       loadConfig({
         ...fakeEnv,
+        SMS_TRANSPORT: undefined,
+        PUSH_TRANSPORT: undefined,
         EMAIL_TRANSPORT: undefined,
         SMTP_PORT: undefined,
         SMTP_SECURE: undefined,
       }),
-    ).toMatchObject({ EMAIL_TRANSPORT: "fake", SMTP_PORT: 587, SMTP_SECURE: false });
+    ).toMatchObject({
+      SMS_TRANSPORT: "fake",
+      PUSH_TRANSPORT: "fake",
+      EMAIL_TRANSPORT: "fake",
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+    });
   });
   it("requires SMTP in production mode except under test auth", () => {
     const env = { ...fakeEnv, NODE_ENV: "production", EMAIL_TRANSPORT: "fake" };
@@ -139,15 +206,71 @@ describe("configuration", () => {
       SMTP_SECURE: true,
     });
   });
-  it("parses PG_REDIRECT_ORIGINS into origins and rejects paths", () => {
-    expect(loadConfig(fakeEnv).PG_REDIRECT_ORIGINS).toEqual([]);
+  it("parses HOSTED_PROVIDERS and supports deprecated origin env fallbacks with warnings", () => {
+    expect(loadConfig(fakeEnv).HOSTED_PROVIDERS.pg.allowedOrigins).toEqual([]);
+    const configured = loadConfig({
+      ...fakeEnv,
+      HOSTED_PROVIDERS: JSON.stringify({
+        pg: { allowedOrigins: ["https://a.test", "https://b.test:8443"], openInBrowser: true },
+      }),
+    });
+    expect(configured.HOSTED_PROVIDERS.pg).toEqual({
+      allowedOrigins: ["https://a.test", "https://b.test:8443"],
+      openInBrowser: true,
+      returnPath: "/pg/return",
+    });
+    expect(() =>
+      loadConfig({
+        ...fakeEnv,
+        HOSTED_PROVIDERS: JSON.stringify({ pg: { allowedOrigins: ["https://a.test/pay"] } }),
+      }),
+    ).toThrow("HOSTED_PROVIDERS");
+
+    const warn = vi.fn();
     expect(
-      loadConfig({ ...fakeEnv, PG_REDIRECT_ORIGINS: "https://a.test, https://b.test:8443" })
-        .PG_REDIRECT_ORIGINS,
+      loadConfig(
+        { ...fakeEnv, PG_REDIRECT_ORIGINS: "https://a.test, https://b.test:8443" },
+        { warn },
+      ).HOSTED_PROVIDERS.pg.allowedOrigins,
     ).toEqual(["https://a.test", "https://b.test:8443"]);
-    expect(() => loadConfig({ ...fakeEnv, PG_REDIRECT_ORIGINS: "https://a.test/pay" })).toThrow(
-      "PG_REDIRECT_ORIGINS",
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("PG_REDIRECT_ORIGINS"));
+    expect(() =>
+      loadConfig({ ...fakeEnv, PG_REDIRECT_ORIGINS: "https://a.test/pay" }, { warn }),
+    ).toThrow("PG_REDIRECT_ORIGINS");
+  });
+  it("requires NODE_ENV=production, HTTPS PORTAL_ORIGIN, non-fake transports, and non-empty HOSTED_PROVIDERS in DEPLOY_ENV=production", () => {
+    expect(() => loadConfig({ ...productionCoreEnv, NODE_ENV: "development" })).toThrow(
+      "Invalid configuration: NODE_ENV (must be production in production)",
     );
+    expect(() =>
+      loadConfig({ ...productionCoreEnv, PORTAL_ORIGIN: "http://portal.invalid" }),
+    ).toThrow("Invalid configuration: PORTAL_ORIGIN (HTTPS required in production)");
+    expect(() => loadConfig({ ...productionCoreEnv, SMS_TRANSPORT: "fake" })).toThrow(
+      "Invalid configuration: SMS_TRANSPORT (non-fake SMS_TRANSPORT required in production)",
+    );
+    expect(() => loadConfig({ ...productionCoreEnv, SMS_TRANSPORT: undefined })).toThrow(
+      "Invalid configuration: SMS_TRANSPORT (non-fake SMS_TRANSPORT required in production)",
+    );
+    expect(() => loadConfig({ ...productionCoreEnv, PUSH_TRANSPORT: "fake" })).toThrow(
+      "Invalid configuration: PUSH_TRANSPORT (non-fake PUSH_TRANSPORT required in production)",
+    );
+    expect(() => loadConfig({ ...productionCoreEnv, PUSH_TRANSPORT: undefined })).toThrow(
+      "Invalid configuration: PUSH_TRANSPORT (non-fake PUSH_TRANSPORT required in production)",
+    );
+    expect(() => loadConfig({ ...productionCoreEnv, HOSTED_PROVIDERS: "" })).toThrow(
+      "Invalid configuration: HOSTED_PROVIDERS",
+    );
+    for (const omitted of ["aadhaarWallet", "esign", "pg"] as const) {
+      const providers = {
+        aadhaarWallet: { allowedOrigins: ["https://wallet.invalid"] },
+        esign: { allowedOrigins: ["https://esign.invalid"] },
+        pg: { allowedOrigins: ["https://pg.invalid"] },
+      };
+      providers[omitted].allowedOrigins = [];
+      expect(() =>
+        loadConfig({ ...productionCoreEnv, HOSTED_PROVIDERS: JSON.stringify(providers) }),
+      ).toThrow("Invalid configuration: HOSTED_PROVIDERS");
+    }
   });
   it("requires an HTTPS Core URL in production", () => {
     expect(() =>
@@ -247,6 +370,9 @@ describe("configuration", () => {
     ["FACTOR_DAILY_LOCK_THRESHOLD", "0"],
     ["CAPTCHA_TTL_SECONDS", "601"],
     ["OTP_TTL_SECONDS", "301"],
+    ["SMS_TRANSPORT", "carrier"],
+    ["PUSH_TRANSPORT", "apns"],
+    ["FCM_PROJECT_ID", "has spaces"],
     ["EMAIL_TRANSPORT", "http"],
     ["SMTP_PORT", "65536"],
     ["SMTP_SECURE", "yes"],
@@ -254,5 +380,63 @@ describe("configuration", () => {
     expect(() => loadConfig({ ...fakeEnv, [key!]: value })).toThrow(
       `Invalid configuration: ${key}`,
     );
+  });
+  it("requires valid FCM_PROJECT_ID and readable service account JSON when PUSH_TRANSPORT=fcm", () => {
+    expect(() =>
+      loadConfig({
+        ...fakeEnv,
+        PUSH_TRANSPORT: "fcm",
+        FCM_PROJECT_ID: "",
+        FCM_SERVICE_ACCOUNT_FILE: "",
+      }),
+    ).toThrow("Invalid configuration: FCM_PROJECT_ID, FCM_SERVICE_ACCOUNT_FILE (required for FCM)");
+
+    expect(() =>
+      loadConfig({
+        ...fakeEnv,
+        PUSH_TRANSPORT: "fcm",
+        FCM_PROJECT_ID: "rudra-test",
+        FCM_SERVICE_ACCOUNT_FILE: join(fcmTempDir, "missing.json"),
+      }),
+    ).toThrow(
+      "Invalid configuration: FCM_SERVICE_ACCOUNT_FILE (service account file is not readable)",
+    );
+
+    const badJsonFile = join(fcmTempDir, "bad.json");
+    writeFileSync(badJsonFile, "{not-json", "utf8");
+    expect(() =>
+      loadConfig({
+        ...fakeEnv,
+        PUSH_TRANSPORT: "fcm",
+        FCM_PROJECT_ID: "rudra-test",
+        FCM_SERVICE_ACCOUNT_FILE: badJsonFile,
+      }),
+    ).toThrow("Invalid configuration: FCM_SERVICE_ACCOUNT_FILE (invalid service account JSON)");
+
+    const incompleteSaFile = join(fcmTempDir, "incomplete.json");
+    writeFileSync(incompleteSaFile, JSON.stringify({ client_email: "a@b.c" }), "utf8");
+    expect(() =>
+      loadConfig({
+        ...fakeEnv,
+        PUSH_TRANSPORT: "fcm",
+        FCM_PROJECT_ID: "rudra-test",
+        FCM_SERVICE_ACCOUNT_FILE: incompleteSaFile,
+      }),
+    ).toThrow(
+      "Invalid configuration: FCM_SERVICE_ACCOUNT_FILE (service account JSON must include client_email and private_key)",
+    );
+
+    expect(
+      loadConfig({
+        ...fakeEnv,
+        PUSH_TRANSPORT: "fcm",
+        FCM_PROJECT_ID: "rudra-test",
+        FCM_SERVICE_ACCOUNT_FILE: fcmSaFile,
+      }),
+    ).toMatchObject({
+      PUSH_TRANSPORT: "fcm",
+      FCM_PROJECT_ID: "rudra-test",
+      FCM_SERVICE_ACCOUNT_FILE: fcmSaFile,
+    });
   });
 });

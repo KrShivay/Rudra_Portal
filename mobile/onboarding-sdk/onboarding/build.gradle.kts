@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "dev.rd.onboarding"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         minSdk = 24
@@ -38,6 +38,7 @@ kotlin {
 dependencies {
     api(libs.activity.ktx)
     implementation(libs.activity.compose)
+    implementation(libs.core.splashscreen)
     implementation(libs.camera.camera2)
     implementation(libs.camera.view)
     implementation(libs.browser)
@@ -56,5 +57,6 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.compose.ui.test.manifest)
     debugImplementation(libs.compose.ui.test.manifest)
 }

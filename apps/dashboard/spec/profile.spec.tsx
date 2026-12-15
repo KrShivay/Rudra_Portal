@@ -22,6 +22,8 @@ const pdfBytes = () => new TextEncoder().encode("%PDF-1.4\n%%EOF\n");
 
 it("links from Profile to every profile section", async () => {
   await open(ProfilePage, { url: "/profile", requireActive: true });
+  expect(await screen.findByText("Agent code")).toBeVisible();
+  expect(screen.getByText("10000001")).toBeVisible();
   for (const [name, href] of [
     ["My details", "/profile/details"],
     ["IIBF certificate", "/profile/iibf"],
@@ -204,4 +206,38 @@ it("prints a one page profile sheet", async () => {
   expect(screen.getByText("K7M2Q9XD")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Print" }));
   expect(print).toHaveBeenCalledOnce();
+});
+
+it("shows all required profile field errors on empty submit, focuses first field, and maps server fieldErrors", async () => {
+  const details = {
+    ownerName: "Fictional Agent",
+    mobileLast4: "3210",
+    businessName: "",
+    email: null,
+    address: { line1: "", line2: null, pinCode: "", postOffice: "" },
+    updatedAt: null,
+  };
+  await open(DetailsPage, {
+    url: "/profile/details",
+    requireActive: true,
+    handlers: [
+      http.get(`${apiUrl}/v1/profile/details`, () => HttpResponse.json(details)),
+      http.put(`${apiUrl}/v1/profile/details`, () =>
+        HttpResponse.json(
+          {
+            code: "VALIDATION_ERROR",
+            detail: "Check the form fields.",
+            fieldErrors: { line1: "Address line 1 is incomplete" },
+          },
+          { status: 422 },
+        ),
+      ),
+    ],
+  });
+  const businessInput = await screen.findByLabelText(/Business or shop name/);
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+  expect(await screen.findByText("Enter at least 2 characters.")).toBeVisible();
+  expect(screen.getByText("Enter at least 3 characters.")).toBeVisible();
+  expect(screen.getByText("Enter a 6 digit PIN code.")).toBeVisible();
+  expect(document.activeElement).toBe(businessInput);
 });

@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -13,26 +12,33 @@ import {
   Alert,
   Box,
   Button,
-  KeyValueList,
+  DataTable,
+  DetailDrawer,
+  Dialog,
+  FilterBar,
   ImageThumbnailButton,
+  KeyValueList,
   MediaViewerDialog,
   PageHeader,
+  PagePagination,
   Paper,
   Stack,
   StatusBadge,
+  StatusFilters,
   Typography,
   createPdfPreviewBlob,
+  monoSx,
   pdfPreviewUrl,
 } from "@rd/ui";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   useGetV1IibfCertificatesByAgentIdQuery,
   useGetV1IibfCertificatesQuery,
   usePostV1IibfCertificatesByAgentIdDecisionMutation,
 } from "./api/generated-api";
-import { AdminTable, PagePagination, StatusFilters } from "./AdminTable";
-import { peopleFieldProps, peopleIdFont } from "./agents";
-import { decodeBase64Blob, field, formatIstDateTime, QueryError, useSubmission } from "./forms";
-import { messages as m } from "./messages";
+import { decodeBase64Blob, formatIstDateTime, QueryError, useSubmission } from "./forms";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
 
 type Status = "pending_review" | "approved" | "rejected";
 const badges = {
@@ -75,43 +81,61 @@ function useCertificateUrl(contentType?: keyof typeof extensions, data?: string)
   return preview;
 }
 
-function CertificateDialog({
+function CertificateDrawer({
   agentId,
   canReview,
   close,
   saved,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
 }: {
-  agentId: string;
+  agentId?: string;
   canReview: boolean;
   close: () => void;
   saved: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  hasPrev: boolean;
+  hasNext: boolean;
 }) {
-  const query = useGetV1IibfCertificatesByAgentIdQuery({ agentId });
+  const query = useGetV1IibfCertificatesByAgentIdQuery(
+    { agentId: agentId ?? "" },
+    { skip: !agentId },
+  );
   const [decide] = usePostV1IibfCertificatesByAgentIdDecisionMutation();
   const { busy, error, run } = useSubmission();
   const [viewerOpen, setViewerOpen] = useState(false);
+  const [reason, setReason] = useState("");
   const [missingReason, setMissingReason] = useState(false);
   const [confirmation, setConfirmation] = useState<{
     decision: "approve" | "reject";
     reason: string;
   }>();
   const submitting = useRef(false);
-  const certificate = query.data;
+  const certificate = agentId ? query.data : undefined;
   const { url, canPreview } = useCertificateUrl(certificate?.contentType, certificate?.data) ?? {};
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const decision = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-    const reason = field(form, "reason").trim();
-    if (decision === "reject" && reason.length < 3) return setMissingReason(true);
-    if (decision !== "approve" && decision !== "reject") return;
+  useEffect(() => {
+    setReason("");
     setMissingReason(false);
-    setConfirmation({ decision, reason });
+    setConfirmation(undefined);
+    setViewerOpen(false);
+  }, [agentId]);
+
+  function requestDecision(decision: "approve" | "reject") {
+    const trimmed = reason.trim();
+    if (decision === "reject" && trimmed.length < 3) {
+      setMissingReason(true);
+      return;
+    }
+    setMissingReason(false);
+    setConfirmation({ decision, reason: trimmed });
   }
 
   function confirm() {
-    if (!confirmation || submitting.current) return;
+    if (!confirmation || !agentId || submitting.current) return;
     submitting.current = true;
     void run(async () => {
       try {
@@ -122,6 +146,15 @@ function CertificateDialog({
               ? { decision: "reject", reason: confirmation.reason }
               : { decision: "approve" },
         }).unwrap();
+        showOutcome({
+          severity: "success",
+          title:
+            confirmation.decision === "approve" ? "Certificate approved" : "Certificate rejected",
+          message:
+            confirmation.decision === "approve"
+              ? "The IIBF certificate was approved."
+              : "The IIBF certificate was rejected.",
+        });
         saved();
       } finally {
         submitting.current = false;
@@ -129,142 +162,189 @@ function CertificateDialog({
     });
   }
 
+  const deepLink = agentId
+    ? `${window.location.origin}/iibf?agentId=${encodeURIComponent(agentId)}`
+    : undefined;
+
   return (
-    <Dialog
-      open
-      onClose={busy ? undefined : close}
-      fullWidth
-      maxWidth="md"
-      aria-labelledby="iibf-title"
-    >
-      <form autoComplete="off" onSubmit={submit} noValidate>
-        <DialogTitle id="iibf-title">IIBF certificate</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {query.isError && <QueryError error={query.error} retry={() => void query.refetch()} />}
-            {error && <Alert severity="error">{error.text}</Alert>}
-            {!certificate && !query.isError && (
-              <Stack role="status" aria-label={m.loading} spacing={2}>
-                <Skeleton variant="rounded" animation={false} height={112} />
-                <Skeleton variant="rounded" animation={false} height={240} />
+    <>
+      <DetailDrawer
+        open={Boolean(agentId)}
+        onClose={busy ? () => undefined : close}
+        title="IIBF certificate"
+        subtitle={
+          certificate ? `${certificate.agent.name} · ${certificate.agent.mobileMasked}` : undefined
+        }
+        status={certificate ? <StatusBadge {...badges[certificate.status]} /> : undefined}
+        loading={Boolean(agentId) && query.isFetching && !certificate}
+        width={680}
+        onPrev={onPrev}
+        onNext={onNext}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
+        prevLabel="Previous certificate"
+        nextLabel="Next certificate"
+        deepLinkHref={deepLink}
+        deepLinkLabel="Open certificate link"
+        copyLinkText={deepLink}
+        copyLinkLabel="Copy certificate link"
+        footer={
+          <Stack
+            direction="row"
+            flexWrap="wrap"
+            alignItems="center"
+            justifyContent="space-between"
+            gap={1}
+          >
+            <Stack direction="row" flexWrap="wrap" gap={1}>
+              <Button variant="outlined" onClick={close} disabled={busy}>
+                {m.close}
+              </Button>
+              {url && certificate && (
+                <Button
+                  component="a"
+                  href={url}
+                  download={`iibf-certificate.${extensions[certificate.contentType]}`}
+                >
+                  Download
+                </Button>
+              )}
+            </Stack>
+            {canReview && certificate?.status === "pending_review" && (
+              <Stack direction="row" flexWrap="wrap" gap={1}>
+                <Button
+                  color="error"
+                  variant="outlined"
+                  disabled={busy}
+                  onClick={() => requestDecision("reject")}
+                >
+                  Reject
+                </Button>
+                <Button
+                  variant="contained"
+                  disabled={busy}
+                  onClick={() => requestDecision("approve")}
+                >
+                  Approve
+                </Button>
               </Stack>
             )}
-            {certificate && (
-              <>
-                <Paper variant="outlined" sx={{ p: 2 }}>
-                  <KeyValueList
-                    rows={[
-                      {
-                        label: m.agent,
-                        value: `${certificate.agent.name} (${certificate.agent.mobileMasked})`,
-                      },
-                      {
-                        label: m.agentId,
-                        value: (
-                          <Box component="code" sx={{ fontFamily: peopleIdFont }}>
-                            {agentId}
-                          </Box>
-                        ),
-                        copyText: agentId,
-                      },
-                      { label: m.status, value: <StatusBadge {...badges[certificate.status]} /> },
-                      { label: "Uploaded", value: format(certificate.uploadedAt) },
-                      ...(certificate.reviewReason
-                        ? [{ label: "Reason", value: certificate.reviewReason }]
-                        : []),
-                    ]}
-                  />
-                </Paper>
-                {canPreview === undefined && (
-                  <Stack role="status" aria-label={m.certificatePreviewLoading}>
-                    <Skeleton variant="rounded" animation={false} height={240} />
-                  </Stack>
-                )}
-                {canPreview === false && (
-                  <Alert severity="warning">This certificate cannot be previewed.</Alert>
-                )}
-                {url &&
-                  canPreview &&
-                  (certificate.contentType === "application/pdf" ? (
-                    <Stack gap={1}>
-                      <Button onClick={() => setViewerOpen(true)}>{m.openFullView}</Button>
-                      <Box
-                        component="iframe"
-                        src={pdfPreviewUrl(url)}
-                        title="IIBF certificate file"
-                        sx={{
-                          display: "block",
-                          width: "100%",
-                          height: "55vh",
-                          border: "1px solid var(--rd-fx-border)",
-                          borderRadius: "var(--rd-fx-radius-input)",
-                        }}
-                      />
-                    </Stack>
-                  ) : (
-                    <ImageThumbnailButton
-                      title={m.certificateFile}
+          </Stack>
+        }
+      >
+        <Stack spacing={2}>
+          {query.isError && <QueryError error={query.error} retry={() => void query.refetch()} />}
+          {error && <Alert severity="error">{error.text}</Alert>}
+          {!certificate && !query.isError && (
+            <Stack role="status" aria-label={m.loading} spacing={2}>
+              <Skeleton variant="rounded" animation={false} height={112} />
+              <Skeleton variant="rounded" animation={false} height={240} />
+            </Stack>
+          )}
+          {certificate && (
+            <>
+              <Paper variant="outlined" sx={{ p: 2 }}>
+                <KeyValueList
+                  layout="grid"
+                  rows={[
+                    {
+                      label: m.agent,
+                      value: `${certificate.agent.name} (${certificate.agent.mobileMasked})`,
+                    },
+                    {
+                      label: m.agentId,
+                      value: (
+                        <Box component="span" sx={monoSx}>
+                          {agentId}
+                        </Box>
+                      ),
+                      copyText: agentId,
+                    },
+                    { label: m.status, value: <StatusBadge {...badges[certificate.status]} /> },
+                    { label: "Uploaded (IST)", value: format(certificate.uploadedAt) },
+                    ...(certificate.reviewReason
+                      ? [{ label: "Reason", value: certificate.reviewReason }]
+                      : []),
+                  ]}
+                />
+              </Paper>
+              {canPreview === undefined && (
+                <Stack role="status" aria-label={m.certificatePreviewLoading}>
+                  <Skeleton variant="rounded" animation={false} height={240} />
+                </Stack>
+              )}
+              {canPreview === false && (
+                <Alert severity="warning">This certificate cannot be previewed.</Alert>
+              )}
+              {url &&
+                canPreview &&
+                (certificate.contentType === "application/pdf" ? (
+                  <Stack gap={1}>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      sx={{ alignSelf: "flex-start" }}
                       onClick={() => setViewerOpen(true)}
                     >
-                      <Box
-                        component="img"
-                        src={url}
-                        alt="IIBF certificate file"
-                        sx={{
-                          display: "block",
-                          maxWidth: "100%",
-                          alignSelf: "start",
-                          border: "1px solid var(--rd-fx-border)",
-                          borderRadius: "var(--rd-fx-radius-input)",
-                        }}
-                      />
-                    </ImageThumbnailButton>
-                  ))}
-                {canReview && certificate.status === "pending_review" && (
-                  <TextField
-                    {...peopleFieldProps}
-                    name="reason"
-                    label="Rejection reason"
-                    multiline
-                    minRows={2}
-                    inputProps={{ maxLength: 300 }}
-                    error={missingReason}
-                    helperText={
-                      missingReason
-                        ? "Enter a reason of at least 3 characters to reject."
-                        : "Shown to the agent. Required to reject."
-                    }
-                  />
-                )}
-              </>
-            )}
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ flexWrap: "wrap", gap: 1 }} disableSpacing>
-          {url && certificate && (
-            <Button
-              component="a"
-              href={url}
-              download={`iibf-certificate.${extensions[certificate.contentType]}`}
-            >
-              Download
-            </Button>
-          )}
-          <Button variant="outlined" onClick={close} disabled={busy}>
-            {m.close}
-          </Button>
-          {canReview && certificate?.status === "pending_review" && (
-            <>
-              <Button type="submit" value="reject" color="error" variant="outlined" disabled={busy}>
-                Reject
-              </Button>
-              <Button type="submit" value="approve" variant="contained" disabled={busy}>
-                Approve
-              </Button>
+                      {m.openFullView}
+                    </Button>
+                    <Box
+                      component="iframe"
+                      src={pdfPreviewUrl(url)}
+                      title="IIBF certificate file"
+                      sx={{
+                        display: "block",
+                        width: "100%",
+                        height: "48vh",
+                        border: "1px solid var(--rd-fx-border)",
+                        borderRadius: "var(--rd-fx-radius-input)",
+                      }}
+                    />
+                  </Stack>
+                ) : (
+                  <ImageThumbnailButton
+                    title={m.certificateFile}
+                    onClick={() => setViewerOpen(true)}
+                  >
+                    <Box
+                      component="img"
+                      src={url}
+                      alt="IIBF certificate file"
+                      sx={{
+                        display: "block",
+                        maxWidth: "100%",
+                        alignSelf: "start",
+                        border: "1px solid var(--rd-fx-border)",
+                        borderRadius: "var(--rd-fx-radius-input)",
+                      }}
+                    />
+                  </ImageThumbnailButton>
+                ))}
+              {canReview && certificate.status === "pending_review" && (
+                <TextField
+                  name="reason"
+                  label="Rejection reason"
+                  multiline
+                  minRows={2}
+                  value={reason}
+                  onChange={(event) => {
+                    setReason(event.target.value);
+                    if (missingReason) setMissingReason(false);
+                  }}
+                  inputProps={{ maxLength: 300 }}
+                  error={missingReason}
+                  helperText={
+                    missingReason
+                      ? "Enter a reason of at least 3 characters to reject."
+                      : "Shown to the agent. Required to reject."
+                  }
+                />
+              )}
             </>
           )}
-        </DialogActions>
-      </form>
+        </Stack>
+      </DetailDrawer>
+
       {confirmation && certificate && (
         <Dialog
           open
@@ -296,6 +376,7 @@ function CertificateDialog({
           </DialogActions>
         </Dialog>
       )}
+
       {certificate && (
         <MediaViewerDialog
           open={viewerOpen}
@@ -305,75 +386,142 @@ function CertificateDialog({
           onClose={() => setViewerOpen(false)}
         />
       )}
-    </Dialog>
+    </>
   );
 }
 
 export function IibfCertificates({ role }: { role: string }) {
   const [status, setStatus] = useState<Status>("pending_review");
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<string>();
+  const [localSelected, setLocalSelected] = useState<string>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const queryAgentId = searchParams.get("agentId") ?? undefined;
+  const selected = localSelected ?? queryAgentId;
+
   const query = useGetV1IibfCertificatesQuery(
     { status, page },
     { refetchOnMountOrArgChange: true },
   );
   const data = query.currentData;
+  const items = data?.items ?? [];
+
+  function openDrawer(agentId: string) {
+    setLocalSelected(agentId);
+  }
+
+  function closeDrawer() {
+    setLocalSelected(undefined);
+    if (queryAgentId) {
+      navigate(location.pathname, { replace: true });
+    }
+  }
+
+  const selectedIndex = selected ? items.findIndex((item) => item.agent.id === selected) : -1;
+  const hasPrev = selectedIndex > 0;
+  const hasNext = selectedIndex >= 0 && selectedIndex < items.length - 1;
 
   return (
-    <Stack spacing={2}>
-      <PageHeader title="IIBF certificates" />
-      <AdminTable
+    <Stack spacing={2.5}>
+      <PageHeader
         title="IIBF certificates"
-        columns={[m.agent, m.status, "Uploaded", "Reason", m.actions]}
-        query={query}
+        subtitle="Verify uploaded IIBF certificates and record approval or rejection reasons."
+      />
+      <DataTable
+        title="IIBF certificates"
+        columns={[m.agent, m.status, "Uploaded (IST)", "Reason", m.actions]}
+        mobileCards
+        showCompactToggle
         loading={query.isFetching && !data}
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel={m.retry}
         empty={data?.items.length === 0 ? "No certificates found." : undefined}
+        emptyDescription="Try switching the status filter to see other certificates."
+        emptyAction={
+          status !== "pending_review" ? (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => {
+                setPage(1);
+                setStatus("pending_review");
+              }}
+            >
+              Show pending review
+            </Button>
+          ) : undefined
+        }
         toolbar={
-          <StatusFilters
-            options={statusOptions}
-            value={status}
-            all="Pending review"
-            onChange={(next) => {
-              setPage(1);
-              setStatus(next || "pending_review");
-            }}
-          />
+          <FilterBar label="Filter IIBF certificates">
+            <StatusFilters
+              options={statusOptions}
+              value={status}
+              all="Pending review"
+              onChange={(next) => {
+                setPage(1);
+                setStatus(next || "pending_review");
+              }}
+            />
+          </FilterBar>
         }
         pagination={<PagePagination page={page} hasMore={data?.hasMore} onPageChange={setPage} />}
       >
-        {data?.items.map((row) => (
-          <TableRow key={row.agent.id} hover>
+        {items.map((row) => (
+          <TableRow
+            key={row.agent.id}
+            hover
+            selected={row.agent.id === selected}
+            onClick={(event) => {
+              if (!(event.target instanceof Element && event.target.closest("button"))) {
+                openDrawer(row.agent.id);
+              }
+            }}
+            sx={{ cursor: "pointer" }}
+          >
             <TableCell component="th" scope="row">
-              {row.agent.name} ({row.agent.mobileMasked})
+              <Stack spacing={0.25}>
+                <Typography variant="body2" fontWeight={500} noWrap>
+                  {row.agent.name}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" noWrap>
+                  {row.agent.mobileMasked}
+                </Typography>
+              </Stack>
             </TableCell>
             <TableCell>
               <StatusBadge {...badges[row.status]} />
             </TableCell>
-            <TableCell>{format(row.uploadedAt)}</TableCell>
+            <TableCell sx={{ whiteSpace: "nowrap" }}>{format(row.uploadedAt)}</TableCell>
             <TableCell>{row.reviewReason ?? "—"}</TableCell>
             <TableCell>
               <Button
                 size="small"
                 aria-label={`Open certificate for ${row.agent.name}`}
-                onClick={() => setSelected(row.agent.id)}
+                onClick={() => openDrawer(row.agent.id)}
+                sx={{ whiteSpace: "nowrap" }}
               >
                 Open
               </Button>
             </TableCell>
           </TableRow>
         ))}
-      </AdminTable>
-      {selected && (
-        <CertificateDialog
-          agentId={selected}
-          canReview={role === "manager" || role === "officer"}
-          close={() => setSelected(undefined)}
-          saved={() => {
-            setSelected(undefined);
-            void query.refetch();
-          }}
-        />
-      )}
+      </DataTable>
+
+      <CertificateDrawer
+        agentId={selected}
+        canReview={role === "manager" || role === "officer"}
+        close={closeDrawer}
+        saved={() => {
+          closeDrawer();
+          void query.refetch();
+        }}
+        onPrev={hasPrev ? () => openDrawer(items[selectedIndex - 1].agent.id) : undefined}
+        onNext={hasNext ? () => openDrawer(items[selectedIndex + 1].agent.id) : undefined}
+        hasPrev={hasPrev}
+        hasNext={hasNext}
+      />
     </Stack>
   );
 }

@@ -77,6 +77,11 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
   const otherId = randomUUID();
   const config = testConfig();
   const tpin = "135790";
+  const senderFields = {
+    address: "1 Fictional Road",
+    dateOfBirth: "1990-01-01",
+    pincode: "110001",
+  };
   const senderA = "9000011111";
   const senderB = "9000022222";
   const account = "123456789012";
@@ -113,6 +118,11 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     await migrateSimulator(simulatorUrl.href);
     const simConfig = simulatorConfigSchema.parse({
       SIM_DATABASE_URL: simulatorUrl.href,
+      SIM_DMT_CONFIG: {
+        splitEnabled: true,
+        chunkAmount: 500_000,
+        requiredSenderFields: ["address", "dateOfBirth", "pincode"],
+      },
       SIM_OPENING_BALANCE: 1_000_000_000,
       NODE_ENV: "test",
       DEPLOY_ENV: "test",
@@ -212,7 +222,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     });
   }
   async function activeSender(mobile: string, name: string) {
-    const { otpRef } = (await post("/senders", { mobile, name })).json();
+    const { otpRef } = (await post("/senders", { mobile, name, ...senderFields })).json();
     expect((await post("/senders/verify", { mobile, otpRef, otp: "123456" })).statusCode).toBe(200);
   }
   const quote = (body: object, session = cookie) => post("/quote", body, session);
@@ -237,7 +247,28 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     expect(unknown.statusCode).toBe(404);
     expect(unknown.json().code).toBe("SENDER_NOT_FOUND");
     expect((await post("/senders", { mobile: "1234567890", name: "Asha" })).statusCode).toBe(422);
-    const registered = await post("/senders", { mobile: senderA, name: "Asha Rao" });
+    expect((await get("/config")).json()).toEqual({
+      splitEnabled: true,
+      chunkAmount: 500_000,
+      requiredSenderFields: ["address", "dateOfBirth", "pincode"],
+    });
+    const missing = await post("/senders", { mobile: senderA, name: "Asha Rao" });
+    expect(missing.statusCode).toBe(422);
+    expect(Object.keys(missing.json().fieldErrors).sort()).toEqual([
+      "address",
+      "dateOfBirth",
+      "pincode",
+    ]);
+    await redis.set(`rl:dmt:otp-send:${agentId}`, "1", "EX", 600);
+    expect((await get("/banks")).json().items).toContainEqual({
+      ifscPrefix: "FICT",
+      name: "Fictional Bank",
+    });
+    const registered = await post("/senders", {
+      mobile: senderA,
+      name: "Asha Rao",
+      ...senderFields,
+    });
     expect(registered.statusCode).toBe(201);
     const { otpRef } = registered.json();
     const pending = await post("/senders/lookup", { mobile: senderA });
@@ -248,9 +279,9 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     const verified = await post("/senders/verify", { mobile: senderA, otpRef, otp: "123456" });
     expect(verified.statusCode).toBe(200);
     expect(verified.json()).toMatchObject({ mobile: senderA, name: "Asha Rao", status: "active" });
-    expect((await post("/senders", { mobile: senderA, name: "Asha Rao" })).json().code).toBe(
-      "SENDER_EXISTS",
-    );
+    expect(
+      (await post("/senders", { mobile: senderA, name: "Asha Rao", ...senderFields })).json().code,
+    ).toBe("SENDER_EXISTS");
   });
 
   it("runs Aadhaar e-KYC by OTP and by biometric, with consent, never echoing the number", async () => {
@@ -510,6 +541,80 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     expect(reused.json()).toMatchObject({ state: "failed", reason: { code: "CORE_REJECTED" } });
   });
 
+  it.each([
+    ["123456789070", ["success", "success", "success"]],
+    ["123456789073", ["success", "pending", "failed"]],
+  ])("quotes and atomically submits three stable chunks for %s", async (accountNumber, states) => {
+    const mobile = accountNumber.endsWith("73") ? "9000026673" : "9000026670";
+    const context = { requestId: "money1-split" };
+    const { otpRef } = await core.registerDmtSender(
+      { mobile, name: "Split Fixture", agentId, ...senderFields },
+      context,
+    );
+    await core.verifyDmtSender(mobile, { otpRef, otp: "123456" }, context);
+    const added = await post("/senders/beneficiaries", {
+      mobile,
+      name: "Fictional Beneficiary",
+      accountNumber,
+      ifsc: "FICT0000001",
+    });
+    expect(added.statusCode, added.body).toBe(201);
+    const quoteResponse = await quote({
+      senderMobile: mobile,
+      amount: 1_200_000,
+      mode: "imps",
+      kind: "transfer",
+    });
+    expect(quoteResponse.statusCode, quoteResponse.body).toBe(200);
+    const { quoteRef, total, split } = quoteResponse.json();
+    expect(split).toEqual({
+      chunkCount: 3,
+      chunks: [
+        { amount: 500_000, fee: 5_000 },
+        { amount: 500_000, fee: 5_000 },
+        { amount: 200_000, fee: 3_000 },
+      ],
+    });
+    expect(total).toBe(1_213_000);
+    const key = randomUUID();
+    const input = {
+      kind: "transfer",
+      mode: "imps",
+      senderMobile: mobile,
+      beneficiaryId: added.json().id,
+      quoteRef,
+    };
+    const before = await core.getWallet(agentId, { requestId: key });
+    const result = await pay(input, total, { key });
+    expect(result.statusCode, result.body).toBe(201);
+    const { id, dmtChunks } = result.json();
+    expect(dmtChunks.map((chunk: { state: string }) => chunk.state)).toEqual(states);
+    const replay = await pay(input, total, { key });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().dmtChunks).toEqual(dmtChunks);
+    const partial = states.includes("pending");
+    expect(await core.getWallet(agentId, { requestId: key })).toMatchObject({
+      balance: before.balance - (partial ? 505_000 : total),
+      held: before.held + (partial ? 505_000 : 0),
+    });
+    if (partial) await simStore.resolveDue(new Date(Date.now() + 4000));
+    for (const [index, chunk] of dmtChunks.entries()) {
+      const detail = await get(`/transfers/${id}/chunks/${chunk.id}`);
+      expect(detail.statusCode, detail.body).toBe(200);
+      expect(detail.json()).toMatchObject({
+        id: chunk.id,
+        reference: chunk.reference,
+        state: index === 2 && partial ? "failed" : "success",
+      });
+      if (index !== 2 || !partial) expect(detail.json().receipt.accountNumber).toBe(accountNumber);
+      else expect(detail.json()).not.toHaveProperty("receipt");
+    }
+    expect(await core.getWallet(agentId, { requestId: key })).toMatchObject({
+      balance: before.balance - (partial ? 1_010_000 : total),
+      held: before.held,
+    });
+  });
+
   it("rejects unknown, foreign, expired and mismatched quotes before Core", async () => {
     coreCreate.mockClear();
     const fresh = await quote({
@@ -755,7 +860,11 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
       .insert(entitlements)
       .values({ agentId: otherId, serviceCode: "bc", enabled: true });
     const cases: [string, number, () => Promise<{ statusCode: number; headers: object }>][] = [
-      ["otp-send", 5, () => post("/senders", { mobile: "9000033333", name: "Chitra" })],
+      [
+        "otp-send",
+        5,
+        () => post("/senders", { mobile: "9000033333", name: "Chitra", ...senderFields }),
+      ],
       [
         "otp-verify",
         10,

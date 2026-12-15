@@ -1,17 +1,29 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "react-redux";
-import { createTransaction, useGetTransactionQuery, type createApiStore } from "@rd/api-client";
+import {
+  createTransaction,
+  reportApiError,
+  useGetTransactionQuery,
+  type createApiStore,
+} from "@rd/api-client";
 import { InvoiceDialog } from "@rd/history";
-import { useMoneyForm } from "@rd/platform";
-import { ResultDialog, TpinDialog, useToast, type ResultDialogProps } from "@rd/ui";
+import {
+  describeApiError,
+  isInlineApiError,
+  useMoneyForm,
+  useSupportBuild,
+  useSupportIdentity,
+} from "@rd/platform";
+import { ResultDialog, TpinDialog, type ResultDialogProps } from "@rd/ui";
 import { amountLabel, QUOTE_EXPIRED, reasonText, type Payment, type Quote } from "./dmt";
 
 type Store = ReturnType<typeof createApiStore>;
 type Failure = {
   status?: number | string;
   originalStatus?: number;
-  data?: { code?: string };
+  data?: { code?: string; detail?: string; title?: string };
 };
+const errorContext = { endpointName: "createTransaction" };
 
 function failureKind(failure: Failure | undefined) {
   const code = failure?.data?.code;
@@ -26,18 +38,32 @@ function failureKind(failure: Failure | undefined) {
 
 export function useDmtPayment(onSuccess: () => void) {
   const store = useStore() as Store;
-  const { notify } = useToast();
+  const identity = useSupportIdentity();
+  const build = useSupportBuild();
   const [attempt, setAttempt] = useState<Payment>();
   const [failure, setFailure] = useState<Failure>();
   const [dismissed, setDismissed] = useState(false);
   const [invoiceId, setInvoiceId] = useState<string>();
   const sent = useRef(false);
+  const [submissionSupport, setSubmissionSupport] = useState<{
+    occurredAt: number;
+    requestId?: string;
+  }>();
   const money = useMoneyForm<Payment>((args) => {
     sent.current = true;
-    return store.dispatch(createTransaction(args)).catch((error: unknown) => {
-      setFailure(error as Failure);
-      throw error;
-    });
+    return store
+      .dispatch(
+        createTransaction({
+          ...args,
+          onRequestId: (requestId) => setSubmissionSupport({ occurredAt: Date.now(), requestId }),
+        }),
+      )
+      .catch((error: unknown) => {
+        const { requestId } = describeApiError(error);
+        setSubmissionSupport({ occurredAt: Date.now(), requestId });
+        setFailure(error as Failure);
+        throw error;
+      });
   });
 
   const id = money.result?.id;
@@ -95,18 +121,23 @@ export function useDmtPayment(onSuccess: () => void) {
     kind === "retryable" &&
     failure?.data?.code !== "MONEY_COOLDOWN" &&
     (typeof failureStatus !== "number" || failureStatus >= 500);
+  const localRetryError =
+    kind === "retryable" && !unknownSubmission && isInlineApiError(failure, errorContext)
+      ? error
+      : undefined;
   const reported = useRef<Failure>();
   useEffect(() => {
     if (
       error &&
       failure &&
       (kind === "locked" || kind === "retryable") &&
+      !isInlineApiError(failure, errorContext) &&
       reported.current !== failure
     ) {
       reported.current = failure;
-      notify({ message: error });
+      reportApiError(failure, errorContext);
     }
-  }, [error, failure, kind, notify]);
+  }, [error, failure, kind]);
 
   const outcome: "success" | "pending" | "failed" | undefined =
     result?.state === "success"
@@ -120,10 +151,21 @@ export function useDmtPayment(onSuccess: () => void) {
             kind === "quote"
           ? "failed"
           : undefined;
+  const completedAt = result?.completedAt ? Date.parse(result.completedAt) : NaN;
+  const support =
+    outcome && outcome !== "success" && submissionSupport
+      ? {
+          ...build,
+          ...submissionSupport,
+          identity,
+          occurredAt: Number.isFinite(completedAt) ? completedAt : submissionSupport.occurredAt,
+        }
+      : undefined;
 
   function reset() {
     setAttempt(undefined);
     setFailure(undefined);
+    setSubmissionSupport(undefined);
     setDismissed(false);
     setInvoiceId(undefined);
     sent.current = false;
@@ -135,6 +177,9 @@ export function useDmtPayment(onSuccess: () => void) {
     attempt,
     result,
     outcome,
+    support,
+    failureMessage: !result ? failure?.data?.detail || failure?.data?.title : undefined,
+    localRetryError,
     error: kind === "quote" ? QUOTE_EXPIRED : error,
     quoteInvalid: kind === "quote",
     unknownSubmission,
@@ -167,6 +212,7 @@ export function PaymentStatus({
   payment,
   quote,
   verification,
+  title: titleOverride,
   children,
   onNew,
   onClose = payment.closeResult,
@@ -175,6 +221,7 @@ export function PaymentStatus({
   payment: ReturnType<typeof useDmtPayment>;
   quote: Quote | undefined;
   verification?: boolean;
+  title?: string;
   children?: ReactNode;
   onNew?: () => void;
   onClose?: () => void;
@@ -183,20 +230,21 @@ export function PaymentStatus({
   const { money, attempt, result, outcome, error, invoiceId, setInvoiceId } = payment;
   const noun = verification ? "Verification" : "Transfer";
   const title =
-    result?.state === "reversed"
+    titleOverride ??
+    (result?.state === "reversed"
       ? `${noun} reversed`
       : outcome === "success"
         ? `${noun} successful`
         : outcome === "pending"
           ? `${noun} pending`
-          : `${noun} failed`;
+          : `${noun} failed`);
   const reference = result?.dmtReceipt?.bankRef ?? result?.partnerRef;
   const amount = verification ? quote?.fee : quote?.amount;
   const message =
     outcome === "pending"
-      ? "Still processing — we will update this"
+      ? (payment.failureMessage ?? "Still processing — we will update this")
       : outcome === "failed"
-        ? (error ?? (result && reasonText(result)))
+        ? (payment.failureMessage ?? error ?? (result && reasonText(result)))
         : quote && !verification
           ? `Customer fee ${amountLabel(quote.fee)}`
           : undefined;
@@ -216,6 +264,7 @@ export function PaymentStatus({
           amount={amount === undefined ? undefined : amount / 100}
           reference={reference ? { label: "Bank ref / RRN", value: reference } : undefined}
           message={message}
+          support={payment.support}
           actions={
             actions ?? [
               ...(outcome === "success" && result

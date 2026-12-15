@@ -1,7 +1,11 @@
 import { useState } from "react";
-import { Dialog, DialogTitle, DialogContent, DialogActions, Tab, Tabs } from "@mui/material";
-import { useListRechargePlansQuery, type ListRechargePlansApiResponse } from "@rd/api-client";
-import { Button, EmptyState, Paper, SearchSelect, Stack, Typography } from "@rd/ui";
+import { DialogTitle, DialogContent, DialogActions, Tab, Tabs } from "@mui/material";
+import {
+  useListOttPlansQuery,
+  useListRechargePlansQuery,
+  type ListRechargePlansApiResponse,
+} from "@rd/api-client";
+import { Button, Dialog, EmptyState, Paper, SearchSelect, Stack, Typography } from "@rd/ui";
 import { amountLabel } from "./recharge";
 
 export type Plan = ListRechargePlansApiResponse["items"][number];
@@ -10,29 +14,50 @@ const categoryNames: Record<string, string> = {
   data: "Data",
   talktime: "Talktime",
   topup: "Top-up",
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+  annual: "Annual",
+  sports: "Sports",
 };
 const categoryLabel = (value: string) => categoryNames[value] ?? value.replaceAll("_", " ");
+const planSearchText = (plan: Plan) =>
+  `${amountLabel(plan.amount)} ${plan.amount / 100} ${plan.description} ${plan.validity} ${categoryLabel(plan.category)}`;
 
 export function PlansDialog({
+  kind = "prepaid",
   operatorCode,
-  circleCode,
+  circleCode = "",
   onSelect,
   onClose,
 }: {
+  kind?: "prepaid" | "ott";
   operatorCode: string;
-  circleCode: string;
+  circleCode?: string;
   onSelect: (plan: Plan) => void;
   onClose: () => void;
 }) {
   const [category, setCategory] = useState("");
-  const plans = useListRechargePlansQuery({ operatorCode, circleCode });
+  const [query, setQuery] = useState("");
+  const prepaidPlans = useListRechargePlansQuery(
+    { operatorCode, circleCode },
+    { skip: kind === "ott" },
+  );
+  const ottPlans = useListOttPlansQuery({ operatorCode }, { skip: kind !== "ott" });
+  const plans = kind === "ott" ? ottPlans : prepaidPlans;
   const items = plans.currentData?.items ?? [];
   const categories = [...new Set(items.map((plan) => plan.category))];
   const active = categories.includes(category) ? category : "";
-  const visible = items.filter((plan) => !active || plan.category === active);
+  const term = query.trim().toLowerCase();
+  const visible = items.filter(
+    (plan) =>
+      (!active || plan.category === active) &&
+      (!term || planSearchText(plan).toLowerCase().includes(term)),
+  );
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="recharge-plans-title">
-      <DialogTitle id="recharge-plans-title">Browse prepaid plans</DialogTitle>
+      <DialogTitle id="recharge-plans-title">
+        {kind === "ott" ? "Browse OTT plans" : "Browse prepaid plans"}
+      </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <SearchSelect
@@ -44,9 +69,8 @@ export function PlansDialog({
             options={visible}
             getOptionLabel={(plan) => amountLabel(plan.amount)}
             getOptionKey={(plan) => plan.id}
-            getOptionSearchText={(plan) =>
-              `${amountLabel(plan.amount)} ${plan.amount / 100} ${plan.description} ${plan.validity} ${categoryLabel(plan.category)}`
-            }
+            getOptionSearchText={planSearchText}
+            onInputChange={setQuery}
             renderOption={(plan) => ({
               primary: amountLabel(plan.amount),
               secondary: `${plan.validity} · ${plan.description}`,
@@ -71,20 +95,31 @@ export function PlansDialog({
             </Tabs>
           )}
           {plans.isError && !plans.currentData ? (
-            <Stack alignItems="center">
-              <EmptyState title="Plans unavailable">
-                You can enter an amount on the recharge form.
-              </EmptyState>
-              <Button variant="outlined" onClick={() => void plans.refetch()}>
-                Retry
-              </Button>
-            </Stack>
+            <EmptyState
+              title="Plans unavailable"
+              description="Try another operator or refresh."
+              action={
+                <Button variant="outlined" onClick={() => void plans.refetch()}>
+                  Retry
+                </Button>
+              }
+            />
           ) : plans.isLoading ? (
             <Typography role="status">Loading plans…</Typography>
           ) : visible.length === 0 ? (
-            <EmptyState title="No matching plans">
-              You can enter an amount on the recharge form.
-            </EmptyState>
+            <EmptyState
+              title="No matching plans"
+              description="Try clearing the search or choosing another plan category."
+              actionLabel={query || active ? "Clear search" : undefined}
+              onAction={
+                query || active
+                  ? () => {
+                      setQuery("");
+                      setCategory("");
+                    }
+                  : undefined
+              }
+            />
           ) : (
             visible.map((plan) => (
               <Paper key={plan.id} variant="outlined" sx={{ p: 2 }}>

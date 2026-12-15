@@ -99,7 +99,13 @@ test("officer sees the assigned queue and cannot approve with a rejected documen
   expect(count).toBeGreaterThan(0);
 
   await rejectDocs.first().click();
-  for (let index = 1; index < count; index++) await approveDocs.nth(index).click();
+  const viewDocs = main(page).getByRole("button", { name: /^View document: / });
+  for (let index = 1; index < count; index++) {
+    // Approve is enabled only after the officer has opened that document.
+    await viewDocs.nth(index).click();
+    await expect(approveDocs.nth(index)).toBeEnabled();
+    await approveDocs.nth(index).click();
+  }
   await main(page)
     .getByRole("textbox", { name: /^Final remark/ })
     .fill("Checked every document.");
@@ -115,6 +121,10 @@ test("officer sees the assigned queue and cannot approve with a rejected documen
     .getByRole("button", {
       name: "Confirm decision",
     })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Case rejected" })
+    .getByRole("button", { name: "Close" })
     .click();
   await expect(main(page).getByText("Checked every document.")).toBeVisible();
   await expect(reject).toHaveCount(0);
@@ -145,11 +155,16 @@ test("manager sees counts and reassigns an open review with a reason", async ({
     .first()
     .click();
   await page.getByRole("option").nth(1).click();
-  await dialog.getByRole("textbox", { name: /^Reason/ }).fill("Workload balancing");
+  const reason = `Workload balancing ${Date.now()}`;
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill(reason);
   await dialog.getByRole("button", { name: "Confirm reassignment" }).click();
   await expect(dialog).toBeHidden();
+  await page
+    .getByRole("alertdialog", { name: "Case reassigned" })
+    .getByRole("button", { name: "Close" })
+    .click();
   await expect(history).toBeVisible();
-  await expect(main(page).getByText("Workload balancing")).toBeVisible();
+  await expect(main(page).getByText(reason)).toBeVisible();
 });
 
 test("a staff shop address correction opens a new pending review visible to the manager", async ({
@@ -180,19 +195,28 @@ test("a staff shop address correction opens a new pending review visible to the 
   await targetRow.getByRole("link", { name: "Review case" }).click();
   await expect(main(page).getByRole("heading", { name: /^Case (review|details)$/ })).toBeVisible();
   const approvals = main(page).getByRole("button", { name: /^Approve (?!case$)/ });
-  for (const button of await approvals.all()) await button.click();
+  const views = main(page).getByRole("button", { name: /^View document: / });
+  for (const [index, button] of (await approvals.all()).entries()) {
+    await views.nth(index).click();
+    await expect(button).toBeEnabled();
+    await button.click();
+  }
   await main(page)
     .getByLabel(/^Final remark/)
     .fill("Verified the original KYC evidence.");
   await main(page).getByRole("button", { name: "Approve case" }).click();
   await page.getByRole("button", { name: "Confirm decision" }).click();
+  await page
+    .getByRole("alertdialog", { name: "Case approved" })
+    .getByRole("button", { name: "Close" })
+    .click();
   await expect(main(page).getByText("Verified the original KYC evidence.")).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
   await signIn(page, credentials, staff.manager, "Dashboard");
   await page.goto("/agent-profile");
-  await main(page).getByLabel("Agent mobile").fill(mobile);
+  await main(page).getByLabel("Mobile or PAN").fill(mobile);
   await main(page).getByRole("button", { name: "Search" }).click();
   await main(page).getByRole("button", { name: "Edit Shop address" }).click();
   await main(page)
@@ -202,13 +226,15 @@ test("a staff shop address correction opens a new pending review visible to the 
   await main(page).getByLabel("Correction reason").fill("Verified updated shop evidence.");
   await main(page).getByRole("button", { name: "Submit correction" }).click();
   await page.getByRole("button", { name: "Confirm correction" }).click();
-  const success = main(page).getByText(/^New pending review created\. Reference kr_/);
+  const createdDialog = page.getByRole("alertdialog", { name: "Pending review created" });
+  const success = createdDialog.getByText(/^New pending review created\. Reference kr_/);
   await expect(success).toBeVisible();
   const reference = (await success.innerText()).split(" ").at(-1)!;
+  await createdDialog.getByRole("button", { name: "Close" }).click();
 
   await page.goto("/manager/report");
   await settle(page);
-  await main(page).getByLabel("Agent mobile").fill(mobile);
+  await main(page).getByLabel("Mobile or PAN").fill(mobile);
   await main(page).getByRole("button", { name: "Apply filters" }).click();
   await settle(page);
   const link = page
@@ -237,14 +263,16 @@ test("manager exports a CSV without Aadhaar or PAN values", async ({ page, crede
     '"review_ref","agent_mobile","status","officer","submitted","decided","reason_codes"',
   );
   expect(rows.length).toBeGreaterThan(0);
-  expect(csv).not.toMatch(/\b\d{12}\b|\b[A-Z]{5}\d{4}[A-Z]\b|XXXX/);
+  expect(csv).not.toMatch(/(?<![-\w])\d{12}(?![-\w])|\b[A-Z]{5}\d{4}[A-Z]\b|XXXX/);
 });
 
 test("officer cannot open another officer's review", async ({ page, browser, credentials }) => {
   const foreign = await otherOfficerCase(browser, credentials);
   await signIn(page, credentials, staff.officer, "My queue");
   await page.goto(foreign);
-  await expect(main(page).getByText("This record could not be found.")).toBeVisible();
+  const missingDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(missingDialog.getByText("This record could not be found.")).toBeVisible();
+  await missingDialog.getByRole("button", { name: "Close" }).click();
   await expect(main(page).getByRole("heading", { name: "Case review" })).toHaveCount(0);
 });
 

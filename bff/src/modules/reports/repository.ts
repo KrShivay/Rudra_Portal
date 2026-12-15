@@ -1,3 +1,4 @@
+import { moneyParitySchema } from "../transactions/types.js";
 import { and, asc, count, desc, eq, gte, inArray, lt, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -41,7 +42,8 @@ export type ReportCoreClient = Pick<
   | "listLicPayments"
   | "listCmsPayments"
   | "listNetworkTransfers"
->;
+> &
+  Partial<Pick<CoreClient, "listDynamicQr">>;
 
 type Keyring = Pick<
   ReturnType<typeof createKeyring>,
@@ -59,7 +61,7 @@ const bbpsParamsSchema = z.record(z.string(), z.string());
 const corePageLimit = 100;
 const maxCorePages = 100;
 
-const emptyCounts = (): ReportCounts => ({ pending: 0, success: 0, failed: 0, reversed: 0 });
+const emptyCounts = (): ReportCounts => ({ success: 0 });
 
 function formatOptionLabel(value: string) {
   return value
@@ -94,7 +96,7 @@ function rangeWhere(
     eq(table.agentId, agentId),
     gte(table.createdAt, from),
     lt(table.createdAt, until),
-    query.state ? eq(table.state, query.state) : undefined,
+    eq(table.state, "success"),
   );
 }
 
@@ -172,8 +174,8 @@ function reportOrder(
 ) {
   const sort = query.sort ?? "date";
   const direction = query.direction ?? "desc";
-  const key = { date: table.createdAt, amount, status: table.state }[sort];
-  const cast = { date: sql`timestamptz`, amount: sql`bigint`, status: sql`text` }[sort];
+  const key = { date: table.createdAt, amount }[sort];
+  const cast = { date: sql`timestamptz`, amount: sql`bigint` }[sort];
   const order = direction === "asc" ? asc : desc;
   const compare = direction === "asc" ? sql`>` : sql`<`;
   const cursor =
@@ -213,21 +215,13 @@ async function countByState(
   table: typeof transactions | typeof creditRequests,
   where: SQL | undefined,
 ) {
-  const rows = await db
-    .select({ state: table.state, count: count() })
-    .from(table)
-    .where(where)
-    .groupBy(table.state);
-  const counts = emptyCounts();
-  for (const row of rows) {
-    if (Object.hasOwn(counts, row.state)) counts[row.state as keyof ReportCounts] = row.count;
-  }
-  return counts;
+  const [row] = await db.select({ count: count() }).from(table).where(where);
+  return { success: row?.count ?? 0 };
 }
 
 async function bbpsCategoryOptions(db: ReportReader, agentId: string, query: TransactionQuery) {
   if (query.exporting || typeof db.selectDistinct !== "function") return [];
-  const range = rangeWhere(transactions, agentId, { ...query, state: undefined });
+  const range = rangeWhere(transactions, agentId, query);
   const rows = await db
     .selectDistinct({ category: bbpsReceipts.category })
     .from(transactions)
@@ -241,15 +235,6 @@ async function listCreditReport(db: ReportReader, agentId: string, query: Query)
   const base = rangeWhere(creditRequests, agentId, query);
   const order = reportOrder(query, creditRequests);
   const filters = query.exporting ? undefined : staticFilters("credit");
-  if (query.state === "reversed") {
-    return {
-      service: query.service,
-      items: [],
-      nextCursor: null,
-      counts: emptyCounts(),
-      ...(filters && { filters }),
-    };
-  }
   const { id, amount, state, reasonCode, createdAt, decidedAt, mode, utr, depositDate, accountId } =
     creditRequests;
   const { bankName, accountLast4 } = creditAccounts;
@@ -314,8 +299,19 @@ async function listTransactionReport(
   agentId: string,
   query: TransactionQuery,
 ) {
-  const { id, service, amount, state, reasonCode, partnerRef, createdAt, completedAt } =
-    transactions;
+  const {
+    id,
+    service,
+    amount,
+    state,
+    reasonCode,
+    partnerRef,
+    createdAt,
+    completedAt,
+    moneyParity,
+  } = transactions;
+  const successfulPrincipal = sql`(select sum((chunk->>'amount')::bigint)
+    from jsonb_array_elements(${moneyParity}->'dmtChunks') chunk where chunk->>'state' = 'success')`;
   const where = and(
     rangeWhere(transactions, agentId, query),
     eq(service, query.service),
@@ -324,11 +320,13 @@ async function listTransactionReport(
   );
   const sortAmount =
     query.service === "bc"
-      ? sql`case when ${dmtReceipts.kind} = 'transfer' then ${amount} - ${dmtReceipts.fee}
-      when ${dmtReceipts.transactionId} is not null then 0 else ${amount} end`
+      ? sql`coalesce(${successfulPrincipal}, case when ${dmtReceipts.kind} = 'transfer'
+        then ${amount} - ${dmtReceipts.fee} when ${dmtReceipts.transactionId} is not null then 0 else ${amount} end)`
       : query.service === "settlement"
         ? sql`coalesce(${settlementReceipts.amount}, ${amount})`
-        : amount;
+        : query.service === "bbps"
+          ? sql`coalesce((${bbpsReceipts.paymentSummary}->>'billAmount')::bigint, ${amount})`
+          : amount;
   const order = reportOrder(query, transactions, sortAmount);
   const counts = query.exporting ? emptyCounts() : await countByState(db, transactions, where);
   const filters = query.exporting
@@ -345,6 +343,7 @@ async function listTransactionReport(
     createdAt,
     completedAt,
     cursorAt: order.value,
+    moneyParity,
   };
   const selectPage = <Receipt extends Record<string, AnyPgColumn>>(receipt: Receipt) =>
     db
@@ -408,6 +407,7 @@ async function listTransactionReport(
         paramsEnc,
         customerName,
         billNumber,
+        paymentSummary,
       } = bbpsReceipts;
       const rows = await selectPage({
         transactionId,
@@ -417,6 +417,7 @@ async function listTransactionReport(
         paramsEnc,
         customerName,
         billNumber,
+        paymentSummary,
       }).leftJoin(bbpsReceipts, eq(id, transactionId));
       return page(rows, ({ receipt, ...row }) => ({
         ...common(row),
@@ -425,6 +426,12 @@ async function listTransactionReport(
           category: receipt.category,
           customerName: receipt.customerName,
           billNumber: receipt.billNumber,
+          ...(receipt.paymentSummary && {
+            amount: receipt.paymentSummary.billAmount,
+            fee: receipt.paymentSummary.fee,
+            cardLast4: receipt.paymentSummary.card?.last4,
+            cardNetwork: receipt.paymentSummary.card?.network,
+          }),
           account:
             Object.values(
               receipt.paramsEnc === null
@@ -457,21 +464,28 @@ async function listTransactionReport(
         mode,
         fee,
       }).leftJoin(dmtReceipts, eq(id, transactionId));
-      return page(rows, ({ receipt, ...row }) => ({
-        ...common(row),
-        ...(receipt && {
-          kind: reportRowSchema.shape.kind.parse(receipt.kind),
-          amount: receipt.kind === "transfer" ? row.amount - receipt.fee : 0,
-          fee: receipt.fee,
-          senderMobile: unseal(keyring, receipt.senderMobileEnc),
-          senderName: null,
-          beneficiaryName: receipt.beneficiaryName,
-          bankName: receipt.bankName,
-          accountNumber: unseal(keyring, receipt.accountNumberEnc),
-          ifsc: receipt.ifsc,
-          mode: reportRowSchema.shape.mode.parse(receipt.mode),
-        }),
-      }));
+      return page(rows, ({ receipt, ...row }) => {
+        const chunks = moneyParitySchema.safeParse(row.moneyParity).data?.dmtChunks;
+        const paid = chunks?.filter((chunk) => chunk.state === "success");
+        const amount = paid?.reduce((total, chunk) => total + chunk.amount, 0);
+        const fee = paid?.reduce((total, chunk) => total + chunk.fee, 0);
+        return {
+          ...common(row),
+          ...(amount !== undefined && fee !== undefined && { total: amount + fee }),
+          ...(receipt && {
+            kind: reportRowSchema.shape.kind.parse(receipt.kind),
+            amount: amount ?? (receipt.kind === "transfer" ? row.amount - receipt.fee : 0),
+            fee: fee ?? receipt.fee,
+            senderMobile: unseal(keyring, receipt.senderMobileEnc),
+            senderName: null,
+            beneficiaryName: receipt.beneficiaryName,
+            bankName: receipt.bankName,
+            accountNumber: unseal(keyring, receipt.accountNumberEnc),
+            ifsc: receipt.ifsc,
+            mode: reportRowSchema.shape.mode.parse(receipt.mode),
+          }),
+        };
+      });
     }
     case "settlement": {
       const {
@@ -570,26 +584,23 @@ async function collectCorePages<T>(
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-function rowSortValue(row: ReportRow, sort: "date" | "amount" | "status"): string {
+function rowSortValue(row: ReportRow, sort: "date" | "amount"): string {
   if (sort === "amount") return String(row.amount);
-  if (sort === "status") return row.state;
   return new Date(row.createdAt).toISOString();
 }
 
 function compareCoreRows(
-  a: { createdAt: string; amount: number; state: string; id: string },
-  b: { createdAt: string; amount: number; state: string; id: string },
-  sort: "date" | "amount" | "status",
+  a: { createdAt: string; amount: number; id: string },
+  b: { createdAt: string; amount: number; id: string },
+  sort: "date" | "amount",
   direction: "asc" | "desc",
 ) {
   let primary = 0;
   if (sort === "date") {
     primary =
       Date.parse(a.createdAt) - Date.parse(b.createdAt) || compareText(a.createdAt, b.createdAt);
-  } else if (sort === "amount") {
-    primary = a.amount - b.amount;
   } else {
-    primary = compareText(a.state, b.state);
+    primary = a.amount - b.amount;
   }
   const cmp = primary || compareText(a.id, b.id);
   return direction === "asc" ? cmp : -cmp;
@@ -641,34 +652,19 @@ async function listCoreReport(
   const cursor =
     query.cursor === undefined ? undefined : decodeReportCursor(query.cursor, sort, direction);
 
-  if (query.service !== "upi" && query.state === "reversed") {
-    return {
-      service: query.service,
-      items: [],
-      nextCursor: null,
-      counts: emptyCounts(),
-      ...(!query.exporting && { filters: staticFilters(query.service) }),
-    };
-  }
-
   let mapped: ReportRow[];
   let dynamicFilters: Partial<Record<ReportFilter["key"], ReportFilter["options"]>> = {};
 
   switch (query.service) {
     case "upi": {
-      const status =
-        query.state === "pending"
-          ? "pending"
-          : query.state === "reversed"
-            ? "late_refunded"
-            : undefined;
-      const items = await collectCorePages((c) =>
-        core.listUpiCollections(
-          agentId,
-          { from: query.from, to: query.to, status, cursor: c, limit: corePageLimit },
-          context,
-        ),
-      );
+      const dates = { from: query.from, to: query.to, limit: corePageLimit };
+      const [cash, dynamic] = await Promise.all([
+        collectCorePages((c) => core.listUpiCollections(agentId, { ...dates, cursor: c }, context)),
+        core.listDynamicQr
+          ? collectCorePages((c) => core.listDynamicQr!(agentId, { ...dates, cursor: c }, context))
+          : [],
+      ]);
+      const items = [...cash, ...dynamic];
       mapped = items.map((item) => ({
         id: item.id,
         service: "upi",
@@ -683,17 +679,17 @@ async function listCoreReport(
         reasonCode: item.reason?.code ?? null,
         reference: item.utr,
         utr: item.utr,
-        customerMobile: item.customerMobile,
+        ...("customerMobile" in item && typeof item.customerMobile === "string"
+          ? { customerMobile: item.customerMobile }
+          : { kind: "dynamic_qr" }),
       }));
       break;
     }
     case "pg": {
-      const status =
-        query.state === "pending" || query.state === "success" ? query.state : undefined;
       const items = await collectCorePages((c) =>
         core.listPgPayments(
           agentId,
-          { from: query.from, to: query.to, status, cursor: c, limit: corePageLimit },
+          { from: query.from, to: query.to, cursor: c, limit: corePageLimit },
           context,
         ),
       );
@@ -718,19 +714,21 @@ async function listCoreReport(
         reference: item.providerRef,
         cardType: item.card?.type ?? null,
         cardNetwork: item.card?.network ?? null,
-        accountNumber: item.accountLast4 ? `••••${item.accountLast4}` : null,
+        accountNumber:
+          item.accountNumber ?? (item.accountLast4 ? `••••${item.accountLast4}` : null),
+        holderName: item.holderName ?? null,
+        bankName: item.bankName ?? null,
+        ifsc: item.ifsc ?? null,
+        accountType: item.accountType ?? null,
+        customerMobile: item.customerMobile ?? null,
       }));
       break;
     }
     case "insurance": {
-      const status =
-        query.state === "pending" || query.state === "success" || query.state === "failed"
-          ? query.state
-          : undefined;
       const items = await collectCorePages((c) =>
         core.listLicPayments(
           agentId,
-          { from: query.from, to: query.to, status, cursor: c, limit: corePageLimit },
+          { from: query.from, to: query.to, cursor: c, limit: corePageLimit },
           context,
         ),
       );
@@ -750,14 +748,10 @@ async function listCoreReport(
       break;
     }
     case "cms": {
-      const status =
-        query.state === "pending" || query.state === "success" || query.state === "failed"
-          ? query.state
-          : undefined;
       const items = await collectCorePages((c) =>
         core.listCmsPayments(
           agentId,
-          { from: query.from, to: query.to, status, cursor: c, limit: corePageLimit },
+          { from: query.from, to: query.to, cursor: c, limit: corePageLimit },
           context,
         ),
       );
@@ -815,7 +809,7 @@ async function listCoreReport(
 
   const matching = mapped.filter(
     (row) =>
-      (!query.state || row.state === query.state) &&
+      row.state === "success" &&
       (!query.cardType || row.cardType === query.cardType) &&
       (!query.cardNetwork || row.cardNetwork?.toLowerCase() === query.cardNetwork.toLowerCase()) &&
       matchesSearch(row, query.search),
@@ -823,7 +817,7 @@ async function listCoreReport(
 
   const counts = emptyCounts();
   if (!query.exporting) {
-    for (const row of matching) counts[row.state]++;
+    counts.success = matching.length;
   }
 
   const sorted = [...matching].sort((a, b) => compareCoreRows(a, b, sort, direction));
@@ -839,7 +833,6 @@ async function listCoreReport(
     ? {
         createdAt: cursor[0],
         amount: Number(cursor[0]),
-        state: cursor[0],
         id: cursor[1],
       }
     : undefined;

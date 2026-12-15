@@ -134,11 +134,12 @@ export function Component() {
             notify({
               severity: booking.status === "failed" ? "error" : "success",
               message:
-                booking.status === "failed"
+                booking.message ??
+                (booking.status === "failed"
                   ? `Booking failed${booking.payment.reason ? `: ${booking.payment.reason.code}` : ""}`
                   : booking.status === "pending"
                     ? "Booking is processing. Its status will update here."
-                    : `Booked ${booking.quantity} × ${booking.model.name}`,
+                    : `Booked ${booking.quantity} × ${booking.model.name}`),
             });
           }}
         />

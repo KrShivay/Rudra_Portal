@@ -2,7 +2,14 @@ import { useState, type FormEvent } from "react";
 import { useStore } from "react-redux";
 import { Checkbox, FormControlLabel, FormHelperText, Tab, Tabs } from "@mui/material";
 import { reportApiError, useVerifyDmtKycOtpMutation, type createApiStore } from "@rd/api-client";
-import { BiometricCapturePanel, isInlineApiError, useBiometricCapture } from "@rd/platform";
+import {
+  BiometricCapturePanel,
+  isInlineApiError,
+  kycCaptureOptions,
+  kycDeviceInfo,
+  rdServiceGuide,
+  useBiometricCapture,
+} from "@rd/platform";
 import {
   AadhaarField,
   aadhaarError,
@@ -24,9 +31,6 @@ const identityGrid = {
   alignItems: "start",
   gap: 2,
 };
-const rdServiceGuide =
-  "https://www.uidai.gov.in/en/ecosystem/authentication-devices-documents/biometric-devices.html";
-const captureOptions = { fType: 2, fCount: 1, env: "P", timeoutMs: 15_000 } as const;
 
 function Consent({
   checked,
@@ -126,8 +130,22 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
         <Typography variant="body2">Enter the Aadhaar number again to send a new OTP.</Typography>
       )}
       <Box sx={identityGrid}>
-        <AadhaarField value={aadhaar} onChange={setAadhaar} error={errors.aadhaar} />
-        <Consent checked={consent} onChange={setConsent} error={errors.consent} />
+        <AadhaarField
+          value={aadhaar}
+          onChange={(value) => {
+            setAadhaar(value);
+            setErrors((previous) => ({ ...previous, aadhaar: undefined }));
+          }}
+          error={errors.aadhaar}
+        />
+        <Consent
+          checked={consent}
+          onChange={(checked) => {
+            setConsent(checked);
+            setErrors((previous) => ({ ...previous, consent: undefined }));
+          }}
+          error={errors.consent}
+        />
       </Box>
       <Button
         type="submit"
@@ -139,13 +157,6 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
       </Button>
     </Stack>
   );
-}
-
-function deviceInfo(device: unknown) {
-  const source = (device ?? {}) as Record<string, unknown>;
-  const read = (key: string) => (typeof source[key] === "string" ? (source[key] as string) : "");
-  const info = { dpId: read("dpId"), rdsId: read("rdsId"), mi: read("mi"), dc: read("dc") };
-  return Object.values(info).every(Boolean) ? info : undefined;
 }
 
 function FingerprintTab({
@@ -170,7 +181,7 @@ function FingerprintTab({
     if (submitting) return;
     const { fieldError, consentError, valid } = validate(aadhaar, consent);
     setErrors({ aadhaar: fieldError, consent: consentError });
-    const info = deviceInfo(device);
+    const info = kycDeviceInfo(device);
     if (!valid || !pidData) return;
     if (!info) {
       notify({ message: "The biometric device details are missing. Capture again." });
@@ -196,12 +207,26 @@ function FingerprintTab({
   return (
     <Stack component="form" spacing={2} onSubmit={(event) => void submit(event)} noValidate>
       <Box sx={identityGrid}>
-        <AadhaarField value={aadhaar} onChange={setAadhaar} error={errors.aadhaar} />
-        <Consent checked={consent} onChange={setConsent} error={errors.consent} />
+        <AadhaarField
+          value={aadhaar}
+          onChange={(value) => {
+            setAadhaar(value);
+            setErrors((previous) => ({ ...previous, aadhaar: undefined }));
+          }}
+          error={errors.aadhaar}
+        />
+        <Consent
+          checked={consent}
+          onChange={(checked) => {
+            setConsent(checked);
+            setErrors((previous) => ({ ...previous, consent: undefined }));
+          }}
+          error={errors.consent}
+        />
       </Box>
       <BiometricCapturePanel
         biometric={biometric}
-        options={captureOptions}
+        options={kycCaptureOptions}
         installHref={rdServiceGuide}
       />
       <Button
@@ -225,7 +250,7 @@ export function KycPanel({
 }) {
   const [tab, setTab] = useState<"otp" | "fingerprint">("otp");
   return (
-    <Stack component="section" aria-label="Aadhaar KYC" spacing={2}>
+    <Stack component="section" aria-label="Aadhaar KYC" spacing={2} sx={{ width: "100%" }}>
       <Typography component="h2" variant="h5">
         Complete Aadhaar KYC
       </Typography>

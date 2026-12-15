@@ -391,7 +391,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 
 <a id="evidence-crypto"></a>
 
-- **Crypto and key custody** [bff/src/platform/keyring.ts](../bff/src/platform/keyring.ts), [bff/src/modules/auth/proofs.ts](../bff/src/modules/auth/proofs.ts), [bff/src/modules/auth/password.ts](../bff/src/modules/auth/password.ts), [deploy/RUNBOOK.md](../deploy/RUNBOOK.md)
+- **Crypto and key custody** [bff/src/platform/keyring.ts](../bff/src/platform/keyring.ts), [bff/src/modules/auth/proofs.ts](../bff/src/modules/auth/proofs.ts), [packages/server-kit/src/password.js](../packages/server-kit/src/password.js), [deploy/RUNBOOK.md](../deploy/RUNBOOK.md)
 
 <a id="evidence-frontend"></a>
 
@@ -400,7 +400,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 <a id="evidence-logs"></a>
 
 - **Loggers and edge logging** [bff/src/platform/logger.ts](../bff/src/platform/logger.ts), [admin/api/src/platform/logger.ts](../admin/api/src/platform/logger.ts), [deploy/nginx/api.conf](../deploy/nginx/api.conf), [deploy/nginx/admin-api.conf](../deploy/nginx/admin-api.conf), [bff/spec/integration.spec.ts](../bff/spec/integration.spec.ts)
-- **Rotating server log files** [bff/src/platform/log-file.ts](../bff/src/platform/log-file.ts), [bff/spec/log-file.spec.ts](../bff/spec/log-file.spec.ts), [admin/api/spec/log-file.spec.ts](../admin/api/spec/log-file.spec.ts), [deploy/RUNBOOK.md](../deploy/RUNBOOK.md#server-application-logs)
+- **Rotating server log files** [packages/server-kit/src/log-file.js](../packages/server-kit/src/log-file.js), [packages/server-kit/spec/log-file.spec.ts](../packages/server-kit/spec/log-file.spec.ts), [bff/spec/log-file.spec.ts](../bff/spec/log-file.spec.ts), [admin/api/spec/log-file.spec.ts](../admin/api/spec/log-file.spec.ts), [deploy/RUNBOOK.md](../deploy/RUNBOOK.md#server-application-logs)
 
 <a id="evidence-tls"></a>
 
@@ -421,7 +421,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 <a id="evidence-passwords"></a>
 
 - **Password routes and tests** [bff/src/modules/auth/factor-routes.ts](../bff/src/modules/auth/factor-routes.ts), [admin/api/src/modules/auth/routes.ts](../admin/api/src/modules/auth/routes.ts), [e2e/auth/flows.spec.ts](../e2e/auth/flows.spec.ts), [admin/api/spec/admin-integration.spec.ts](../admin/api/spec/admin-integration.spec.ts)
-- **Offline password policy** [BFF policy](../bff/src/modules/auth/password-policy.ts), [BFF policy tests](../bff/spec/password-policy.spec.ts), [admin API policy](../admin/api/src/platform/password-policy.ts), [admin API policy tests](../admin/api/spec/password-policy.spec.ts)
+- **Offline password policy** [shared policy (BFF and admin API)](../packages/server-kit/src/password-policy.js), [policy tests](../packages/server-kit/spec/password-policy.spec.ts)
 
 <a id="evidence-authui"></a>
 
@@ -437,11 +437,11 @@ This is a source review. Test references point to existing coverage. Deployed co
 
 <a id="evidence-temporary"></a>
 
-- **Temporary credentials** [admin/api/src/platform/password.ts](../admin/api/src/platform/password.ts), [admin/api/src/modules/users/service.ts](../admin/api/src/modules/users/service.ts), [admin/api/src/modules/agents/service.ts](../admin/api/src/modules/agents/service.ts), [admin/api/spec/admin-integration.spec.ts](../admin/api/spec/admin-integration.spec.ts), [bff/spec/auth-integration.spec.ts](../bff/spec/auth-integration.spec.ts)
+- **Temporary credentials** [packages/server-kit/src/password.js](../packages/server-kit/src/password.js), [admin/api/src/modules/users/service.ts](../admin/api/src/modules/users/service.ts), [admin/api/src/modules/agents/service.ts](../admin/api/src/modules/agents/service.ts), [admin/api/spec/admin-integration.spec.ts](../admin/api/spec/admin-integration.spec.ts), [bff/spec/auth-integration.spec.ts](../bff/spec/auth-integration.spec.ts)
 
 <a id="evidence-hash"></a>
 
-- **Password hashing** [bff/src/modules/auth/password.ts](../bff/src/modules/auth/password.ts), [admin/api/src/platform/password.ts](../admin/api/src/platform/password.ts), [bff/spec/auth.spec.ts](../bff/spec/auth.spec.ts)
+- **Password hashing** [packages/server-kit/src/password.js](../packages/server-kit/src/password.js), [bff/spec/auth.spec.ts](../bff/spec/auth.spec.ts)
 
 <a id="evidence-sessions"></a>
 

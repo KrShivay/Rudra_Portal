@@ -1,5 +1,6 @@
 import { useGetLicPaymentQuery } from "@rd/api-client";
 import { ServicePaymentResult } from "@rd/history";
+import { useOutcomeSupport } from "@rd/platform";
 import { money, type Payment } from "./payment";
 
 export function PaymentResult({
@@ -11,6 +12,7 @@ export function PaymentResult({
   invoice?: boolean;
   onClose: () => void;
 }) {
+  const support = useOutcomeSupport();
   return (
     <ServicePaymentResult
       initial={initial}
@@ -22,6 +24,7 @@ export function PaymentResult({
       receiptTitle="LIC premium receipt"
       referenceLabel="LIC reference"
       declinedMessage="LIC declined this payment."
+      support={support(initial.completedAt ?? initial.createdAt)}
       receiptRows={(payment) => [
         { label: "Policy number", value: payment.policyNumber },
         { label: "Premium", value: money(payment.amount) },

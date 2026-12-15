@@ -8,7 +8,7 @@ import {
   type createApiStore,
   type SubAgent,
 } from "@rd/api-client";
-import { Alert, Button, Dialog, Stack } from "@rd/ui";
+import { Alert, Button, Dialog, Stack, useFieldErrors } from "@rd/ui";
 import { SubagentTpin } from "./SubagentTpin";
 
 const fields = ["firstName", "lastName", "mobile", "address", "state", "pinCode"] as const;
@@ -49,7 +49,13 @@ export function SubagentCreate({
     state: "",
     pinCode: "",
   });
-  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const {
+    formRef,
+    errorFor,
+    helperFor,
+    validate: runValidate,
+    clearError,
+  } = useFieldErrors<Field>();
   const [step, setStep] = useState<"form" | "tpin">("form");
   const [problem, setProblem] = useState<string>();
 
@@ -63,9 +69,7 @@ export function SubagentCreate({
   });
 
   function review() {
-    const found = validate(values);
-    setErrors(found);
-    if (Object.keys(found).length) return;
+    if (!runValidate(() => validate(values))) return;
     setProblem(undefined);
     setStep("tpin");
   }
@@ -76,6 +80,7 @@ export function SubagentCreate({
         ? event.target.value.replace(/\D/g, "")
         : event.target.value;
     setValues((previous) => ({ ...previous, [field]: value }));
+    clearError(field);
   };
   const stateName = states.data?.items.find(({ code }) => code === values.state)?.name ?? "";
 
@@ -90,7 +95,7 @@ export function SubagentCreate({
       >
         <DialogTitle id="subagent-create-title">Add sub-agent</DialogTitle>
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
+          <Stack ref={formRef} spacing={2} sx={{ pt: 1 }}>
             {problem && <Alert severity="error">{problem}</Alert>}
             {states.isError && (
               <Alert
@@ -103,13 +108,14 @@ export function SubagentCreate({
             {fields.map((field) => (
               <TextField
                 key={field}
+                name={field}
                 select={field === "state"}
                 size="small"
                 label={labels[field]}
                 value={values[field]}
                 onChange={set(field)}
-                error={Boolean(errors[field])}
-                helperText={errors[field]}
+                error={errorFor(field)}
+                helperText={helperFor(field)}
                 autoComplete="off"
                 inputProps={{
                   maxLength: field === "mobile" ? 10 : field === "pinCode" ? 6 : 200,

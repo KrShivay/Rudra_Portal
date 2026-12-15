@@ -9,8 +9,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.webkit.WebView
+import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
@@ -26,6 +31,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -35,6 +41,8 @@ import dev.rd.onboarding.OnboardingLocale
 import dev.rd.onboarding.OnboardingMode
 import dev.rd.onboarding.OnboardingRequest
 import dev.rd.onboarding.ui.CameraTestFixture
+import dev.rd.onboarding.ui.DeviceContextTestFixture
+import dev.rd.onboarding.ui.HostedWebViewFixture
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertNotNull
@@ -50,6 +58,7 @@ import org.junit.runner.RunWith
 class SdkScreenshotTest {
     @get:Rule(order = 0)
     val permissions: GrantPermissionRule = GrantPermissionRule.grant(
+        Manifest.permission.ACCESS_FINE_LOCATION,
         Manifest.permission.ACCESS_COARSE_LOCATION,
         Manifest.permission.CAMERA,
     )
@@ -62,6 +71,7 @@ class SdkScreenshotTest {
     @After
     fun cleanUp() {
         CameraTestFixture.writePhoto = null
+        HostedWebViewFixture.simulatedPageHtml = null
     }
 
     @Test
@@ -70,10 +80,36 @@ class SdkScreenshotTest {
         dir.deleteRecursively()
         dir.mkdirs()
 
+        captureDisclosureAndMockBlock(OnboardingLocale.EN, "en", dir)
+        captureDisclosureAndMockBlock(OnboardingLocale.HI, "hi", dir)
         captureNewAgent(OnboardingLocale.EN, "en", dir)
         captureNewAgent(OnboardingLocale.HI, "hi", dir)
         captureReKyc(OnboardingLocale.EN, "en", dir)
         captureReKyc(OnboardingLocale.HI, "hi", dir)
+    }
+
+    private fun captureDisclosureAndMockBlock(locale: OnboardingLocale, lang: String, dir: File) {
+        ActivityScenario.launch(DemoActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent { DeviceContextTestFixture.LocationDisclosurePreview(locale) }
+            }
+            awaitNode("disclosure $lang", hasTestTag("location-disclosure-title"))
+            snap(dir, "${lang}_location_disclosure")
+
+            scenario.onActivity { activity ->
+                activity.setContent { DeviceContextTestFixture.MockLocationBlockedPreview(locale) }
+            }
+            awaitNode("mock block $lang", hasTestTag("mock-location-title"))
+            snap(dir, "${lang}_mock_location_blocked")
+
+            scenario.onActivity { activity ->
+                activity.setContent { DeviceContextTestFixture.OtpDeliveryFailurePreview(locale) }
+            }
+            compose.waitUntil(conditionDescription = "otp delivery failure $lang", timeoutMillis = 10_000) {
+                compose.onAllNodes(hasTestTag("step-error")).fetchSemanticsNodes().isNotEmpty()
+            }
+            snap(dir, "otp_delivery_failure-$lang")
+        }
     }
 
     private fun captureNewAgent(locale: OnboardingLocale, lang: String, dir: File) {
@@ -100,8 +136,18 @@ class SdkScreenshotTest {
             next()
 
             step("MOBILE_OTP")
+            fill("otp", "000000")
+            next()
+            awaitTag("outcome-dialog")
+            snap(dir, "outcome_dialog_error-$lang")
+            compose.onNode(hasTestTag("outcome-close")).performClick()
             fill("otp", "123456")
             snap(dir, "mobile_otp-$lang")
+            next()
+
+            step("AGENT_TYPE")
+            tap("choice-AGENT")
+            snap(dir, "agent_type-$lang")
             next()
 
             step("EMAIL")
@@ -112,11 +158,6 @@ class SdkScreenshotTest {
             step("EMAIL_OTP")
             fill("otp", "123456")
             snap(dir, "email_otp-$lang")
-            next()
-
-            step("AGENT_TYPE")
-            tap("choice-AGENT")
-            snap(dir, "agent_type-$lang")
             next()
 
             step("PAN_CHECK")
@@ -135,8 +176,35 @@ class SdkScreenshotTest {
             step("PERSONAL_DETAILS")
             fill("personal-name", "Ravi Fictional")
             pickDob(locale)
+            choose("education", if (locale == OnboardingLocale.HI) "स्नातक" else "Graduate")
             snap(dir, "personal_details-$lang")
             next()
+
+            HostedWebViewFixture.simulatedPageHtml = { kind, returnUrl ->
+                val title = if (kind == "wallet") "Identity Wallet Verification" else "Electronic Agreement Signing"
+                val subtitle = if (kind == "wallet") {
+                    "Review your consent and complete identity verification to return automatically."
+                } else {
+                    "Review the agreement summary and confirm your Aadhaar eSign to return automatically."
+                }
+                val buttonLabel = if (kind == "wallet") "Verify with Wallet" else "Sign Agreement"
+                """
+                <!doctype html>
+                <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+                <style>
+                body{font-family:sans-serif;margin:0;padding:24px 16px;background:#f6f8fa;color:#111827}
+                main{max-width:440px;margin:0 auto;background:#fff;border:1px solid #d0d7de;border-radius:12px;padding:20px}
+                h1{font-size:20px;margin:0 0 8px}p{font-size:14px;color:#4b5563;margin:0 0 16px;line-height:1.5}
+                .meta{font-size:12px;color:#6b7280;margin-bottom:16px}
+                a.btn{display:block;text-align:center;text-decoration:none;background:#1d4ed8;color:#fff;padding:12px 16px;border-radius:8px;font-weight:600;margin-bottom:10px}
+                button.sec{width:100%;padding:11px 16px;border-radius:8px;border:1px solid #d1d5db;background:#fff;color:#111827;font-weight:600}
+                </style></head>
+                <body><main><h1>$title</h1><p>$subtitle</p><div class="meta">In-app hosted session</div>
+                <a id="sim-complete" class="btn" href="$returnUrl?attemptId=sim-$kind&outcome=success">$buttonLabel</a>
+                <button type="button" class="sec">Cancel</button>
+                </main></body></html>
+                """.trimIndent()
+            }
 
             step("AADHAAR_METHOD")
             snap(dir, "aadhaar_method-$lang")
@@ -145,7 +213,18 @@ class SdkScreenshotTest {
 
             step("AADHAAR_WALLET")
             snap(dir, "aadhaar_wallet-$lang")
-            tapDirect("top-back")
+            tap("consent")
+            next()
+            awaitTag("hosted-webview")
+            awaitWebViewElement(it, "sim-complete")
+            snap(dir, "aadhaar_wallet_webview-$lang")
+            tapDirect("hosted-webview-close")
+            awaitTag("hosted-leave-confirm").performClick()
+            step("AADHAAR_WALLET", allowError = true)
+            tapDirect("top-back", allowError = true)
+            if (compose.onAllNodes(hasTestTag("back-confirm")).fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithTag("back-confirm").performClick()
+            }
 
             step("AADHAAR_METHOD")
             tap("choice-AADHAAR_OTP")
@@ -165,11 +244,17 @@ class SdkScreenshotTest {
             step("ADDRESS")
             fill("address-line1", "1 Fictional Lane")
             fill("pincode", "110001")
-            tap("lookup-pincode")
-            choose("postal-state", "Delhi")
-            choose("postal-district", "New Delhi")
             choose("postal-tehsil", "Chanakyapuri")
             snap(dir, "address-$lang")
+            tap("enter-address-manually")
+            tap("postal-state")
+            awaitTag("postal-state-search").performTextReplacement("Maharashtra")
+            awaitTag("postal-state-option-Maharashtra").performClick()
+            fill("manual-district", "Pune")
+            fill("manual-tehsil", "Haveli")
+            snap(dir, "address_manual-$lang")
+            tap("use-pincode-lookup")
+            choose("postal-tehsil", "Chanakyapuri")
             next()
 
             step("DECLARATIONS")
@@ -212,6 +297,9 @@ class SdkScreenshotTest {
             step("BANK_MANUAL")
             snap(dir, "bank_manual-$lang")
             tapDirect("top-back")
+            if (compose.onAllNodes(hasTestTag("back-confirm")).fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithTag("back-confirm").performClick()
+            }
 
             step("BANK_ACCOUNT")
             tap("choice-BANK_PROOF")
@@ -253,6 +341,19 @@ class SdkScreenshotTest {
             step("ESIGN")
             snap(dir, "esign-$lang")
             next()
+            awaitTag("hosted-webview")
+            awaitWebViewElement(it, "sim-complete")
+            snap(dir, "esign_webview-$lang")
+            clickWebViewElement(it, "sim-complete")
+            compose.waitUntil(conditionDescription = "hosted-webview closes after sim-complete", timeoutMillis = 10_000) {
+                compose.onAllNodes(hasTestTag("hosted-webview")).fetchSemanticsNodes().isEmpty()
+            }
+            val checkStatusLabel = if (locale == OnboardingLocale.HI) "स्थिति जाँचें" else "Check status"
+            if (compose.onAllNodes(hasTestTag("esign-signed")).fetchSemanticsNodes().isEmpty()) {
+                compose.onAllNodes(hasText(checkStatusLabel) and isEnabled()).fetchSemanticsNodes().firstOrNull()?.let {
+                    compose.onNode(hasText(checkStatusLabel) and isEnabled()).performClick()
+                }
+            }
             awaitTag("esign-signed")
             snap(dir, "esign_signed-$lang")
             next()
@@ -341,31 +442,51 @@ class SdkScreenshotTest {
     }
 
     private fun fill(tag: String, text: String) {
-        enabled(tag).performScrollTo().performTextReplacement(text)
+        repeat(3) {
+            val node = enabled(tag).performScrollTo()
+            node.performTextReplacement(text)
+            compose.waitForIdle()
+            val current = enabled(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+            if (current.equals(text, ignoreCase = true)) return
+            SystemClock.sleep(150)
+        }
     }
 
     private fun next() = tapDirect("step-continue")
 
-    private fun tapDirect(tag: String) {
-        enabled(tag).performClick()
+    private fun tapDirect(tag: String, allowError: Boolean = false) {
+        enabled(tag, allowError).performClick()
     }
 
     private fun tap(tag: String) {
         enabled(tag).performScrollTo().performClick()
     }
 
-    private fun enabled(tag: String) = awaitNode("enabled control $tag", hasTestTag(tag) and isEnabled())
+    private fun enabled(tag: String, allowError: Boolean = false) =
+        awaitNode("enabled control $tag", hasTestTag(tag) and isEnabled(), allowError)
 
-    private fun step(name: String) = awaitTag("step-$name")
+    private fun step(name: String, allowError: Boolean = false) = awaitTag("step-$name", allowError)
 
-    private fun awaitTag(tag: String) = awaitNode(tag, hasTestTag(tag))
+    private fun awaitTag(tag: String, allowError: Boolean = false) = awaitNode(tag, hasTestTag(tag), allowError)
 
-    private fun awaitNode(description: String, matcher: SemanticsMatcher): SemanticsNodeInteraction {
+    private fun awaitNode(
+        description: String,
+        matcher: SemanticsMatcher,
+        allowError: Boolean = false,
+    ): SemanticsNodeInteraction {
+        var lastAnrCheck = 0L
         compose.waitUntil(conditionDescription = description, timeoutMillis = 20_000) {
-            val failure = compose.onAllNodes(hasTestTag("step-error")).fetchSemanticsNodes().firstOrNull()
-            if (failure != null) {
-                val message = failure.config[SemanticsProperties.Text].joinToString(" ") { it.text }
-                error("Onboarding showed an error while waiting for $description. $message")
+            val now = SystemClock.uptimeMillis()
+            if (now - lastAnrCheck > 2_000L) {
+                lastAnrCheck = now
+                dismissSystemAnrIfPresent()
+            }
+            if (!allowError) {
+                val failure = compose.onAllNodes(hasTestTag("step-error")).fetchSemanticsNodes().firstOrNull()
+                if (failure != null) {
+                    val message = failure.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+                    error("Onboarding showed an error while waiting for $description. $message")
+                }
             }
             compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
         }
@@ -373,11 +494,19 @@ class SdkScreenshotTest {
     }
 
     private fun snap(dir: File, name: String) {
+        runCatching { Espresso.closeSoftKeyboard() }
         dismissSystemAnrIfPresent()
         compose.waitForIdle()
         SystemClock.sleep(300)
         dismissSystemAnrIfPresent()
-        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        val uiAutomation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        var bitmap: Bitmap? = null
+        for (attempt in 1..6) {
+            bitmap = uiAutomation.takeScreenshot()
+            if (bitmap != null) break
+            dismissSystemAnrIfPresent()
+            SystemClock.sleep(400)
+        }
         assertNotNull("Expected non-null screenshot for $name (FLAG_SECURE must be off in debug)", bitmap)
         val out = File(dir, "$name.png")
         out.outputStream().use { stream ->
@@ -415,6 +544,47 @@ class SdkScreenshotTest {
                 }
             }
         }
+    }
+
+    private fun awaitWebViewElement(scenario: ActivityScenario<Activity>, elementId: String) {
+        val deadline = SystemClock.uptimeMillis() + 15_000L
+        var ready = false
+        while (!ready && SystemClock.uptimeMillis() < deadline) {
+            scenario.onActivity { activity ->
+                val webView = findWebView(activity.window.decorView)
+                if (webView != null && webView.progress == 100) {
+                    webView.evaluateJavascript("Boolean(document.getElementById('$elementId'))") { value ->
+                        if (value == "true") ready = true
+                    }
+                }
+            }
+            if (!ready) SystemClock.sleep(200)
+        }
+        check(ready) { "Timed out waiting for WebView element #$elementId" }
+    }
+
+    private fun clickWebViewElement(scenario: ActivityScenario<Activity>, elementId: String) {
+        var clicked = false
+        scenario.onActivity { activity ->
+            val webView = findWebView(activity.window.decorView)
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "(function(){ var el = document.getElementById('$elementId'); if (!el) return false; if (el.href) { window.location.assign(el.href); } else { el.click(); } return true; })()",
+                ) { clicked = true }
+            }
+        }
+        val deadline = SystemClock.uptimeMillis() + 5_000L
+        while (!clicked && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
+    }
+
+    private fun findWebView(view: View): WebView? {
+        if (view is WebView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findWebView(view.getChildAt(i))?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun outputDir(): File {

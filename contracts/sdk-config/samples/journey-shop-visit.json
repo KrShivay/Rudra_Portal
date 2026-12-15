@@ -1,0 +1,2310 @@
+{
+  "kind": "journey",
+  "schemaVersion": 1,
+  "id": "shop-visit",
+  "version": 1,
+  "minSdkVersion": "1.0.0",
+  "title": {
+    "key": "journey.shopVisit.title",
+    "en": "Shop Visit"
+  },
+  "entry": {
+    "title": {
+      "key": "journey.shopVisit.entry.title",
+      "en": "Record Shop Visit"
+    },
+    "purpose": {
+      "key": "journey.shopVisit.entry.purpose",
+      "en": "Capture a shop photo, record customer details, and optionally schedule a follow-up visit."
+    },
+    "estimate": {
+      "key": "journey.shopVisit.entry.estimate",
+      "en": "Takes 2-3 minutes"
+    }
+  },
+  "allowedOrigins": ["https://field-backend.example.test"],
+  "offline": {
+    "drafts": true,
+    "queue": true,
+    "maxAgeHours": 48
+  },
+  "prefill": {
+    "isAppointment": "host.isAppointment",
+    "appointmentId": "host.appointmentId"
+  },
+  "submitTargets": {
+    "prospect": {
+      "endpoint": "https://field-backend.example.test/prospect",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "https://field-backend.example.test/uploadImage",
+        "fileField": "profile_pic",
+        "resultPath": "responseData.imagePath",
+        "fileNamePattern": "onboarding_prospect_<mobile>_<timestamp>.jpg"
+      },
+      "staticFields": {
+        "isSchedule": "Y"
+      },
+      "transforms": {
+        "serviceInterested": [
+          {
+            "type": "wrapArray"
+          }
+        ]
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "responseCode",
+        "equals": "200"
+      },
+      "messagePath": "responseMessage",
+      "referencePath": "responseData.referenceId",
+      "sessionExpired": {
+        "httpStatus": [302, 401, 403],
+        "htmlBody": true
+      }
+    },
+    "existing": {
+      "endpoint": "https://field-backend.example.test/SaveExistingAgent",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "https://field-backend.example.test/uploadImage",
+        "fileField": "profile_pic",
+        "resultPath": "responseData.imagePath",
+        "fileNamePattern": "onboarding_existing_<mobile>_<timestamp>.jpg"
+      },
+      "staticFields": {
+        "isSchedule": "Y"
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "responseCode",
+        "equals": "200"
+      },
+      "messagePath": "responseMessage",
+      "referencePath": "responseData.referenceId",
+      "sessionExpired": {
+        "httpStatus": [302, 401, 403],
+        "htmlBody": true
+      }
+    },
+    "onboarding": {
+      "endpoint": "https://field-backend.example.test/onboarding",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "https://field-backend.example.test/uploadImage",
+        "fileField": "profile_pic",
+        "resultPath": "responseData.imagePath",
+        "fileNamePattern": "onboarding_onboarding_<mobile>_<timestamp>.jpg"
+      },
+      "transforms": {
+        "serviceInterested": [
+          {
+            "type": "wrapArray"
+          }
+        ]
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "responseCode",
+        "equals": "200"
+      },
+      "messagePath": "responseMessage",
+      "referencePath": "responseData.referenceId",
+      "sessionExpired": {
+        "httpStatus": [302, 401, 403],
+        "htmlBody": true
+      }
+    },
+    "denied": {
+      "endpoint": "https://field-backend.example.test/denied",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "https://field-backend.example.test/uploadImage",
+        "fileField": "profile_pic",
+        "resultPath": "responseData.imagePath",
+        "fileNamePattern": "onboarding_denied_<mobile>_<timestamp>.jpg"
+      },
+      "staticFields": {
+        "isSchedule": "N"
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "responseCode",
+        "equals": "200"
+      },
+      "messagePath": "responseMessage",
+      "referencePath": "responseData.referenceId",
+      "sessionExpired": {
+        "httpStatus": [302, 401, 403],
+        "htmlBody": true
+      }
+    }
+  },
+  "startStep": "capture_shop",
+  "steps": [
+    {
+      "id": "capture_shop",
+      "kind": "capture",
+      "title": {
+        "key": "journey.shopVisit.step.captureShop.title",
+        "en": "Capture Shop Photo"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.shopPhoto",
+        "en": "Shop photo"
+      },
+      "outputKey": "shopPhoto",
+      "required": true,
+      "capture": {
+        "mode": "PHOTO",
+        "lens": "BACK",
+        "overlay": "RECT",
+        "instructions": {
+          "key": "journey.shopVisit.capture.shop.instructions",
+          "en": "Take a clear photo of the shop front."
+        },
+        "sampleImageUrl": "https://field-backend.example.test/assets/sample-shop.jpg",
+        "allowGallery": false,
+        "count": {
+          "min": 1,
+          "max": 1
+        },
+        "flash": "AUTO",
+        "compression": {
+          "maxDimension": 2048,
+          "quality": 70,
+          "maxBytes": 5242880
+        },
+        "stamp": {
+          "dateTime": true,
+          "latLong": true,
+          "address": false
+        }
+      },
+      "next": "choice_customer_type"
+    },
+    {
+      "id": "choice_customer_type",
+      "kind": "choice",
+      "title": {
+        "key": "journey.shopVisit.step.customerType.title",
+        "en": "Select Customer Type"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.customerType",
+        "en": "Customer type"
+      },
+      "outputKey": "customerType",
+      "options": [
+        {
+          "value": "LeadProspect",
+          "label": {
+            "key": "journey.shopVisit.choice.prospect.label",
+            "en": "Lead Prospect"
+          },
+          "icon": "person_add",
+          "goto": "form_prospect"
+        },
+        {
+          "value": "ExistingAgent",
+          "label": {
+            "key": "journey.shopVisit.choice.existing.label",
+            "en": "Existing Agent"
+          },
+          "icon": "store",
+          "goto": "form_existing"
+        },
+        {
+          "value": "OnBoarding",
+          "label": {
+            "key": "journey.shopVisit.choice.onboarding.label",
+            "en": "Onboarding"
+          },
+          "icon": "how_to_reg",
+          "goto": "form_onboarding"
+        },
+        {
+          "value": "NotInterested",
+          "label": {
+            "key": "journey.shopVisit.choice.denied.label",
+            "en": "Not Interested"
+          },
+          "icon": "cancel",
+          "goto": "form_denied"
+        },
+        {
+          "value": "ExistingLoan",
+          "label": {
+            "key": "journey.shopVisit.choice.loanRecovery.label",
+            "en": "Loan Recovery"
+          },
+          "icon": "payments",
+          "hostAction": "loanRecovery"
+        }
+      ]
+    },
+    {
+      "id": "form_prospect",
+      "kind": "form",
+      "title": {
+        "key": "journey.shopVisit.step.prospect.title",
+        "en": "Prospect Details"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.customerDetails",
+        "en": "Customer details"
+      },
+      "pages": [
+        {
+          "id": "prospect_main",
+          "fields": [
+            {
+              "key": "prospect.customerName",
+              "payloadKey": "customerName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.customerName.label",
+                "en": "Customer Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.required",
+                    "en": "Please provide Customer Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^(?![\\s.]+$)[a-zA-Z\\s.]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.pattern",
+                    "en": "Invalid Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 40,
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.maxLength",
+                    "en": "Please Enter a valid Customer Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.shopName",
+              "payloadKey": "shopName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.shopName.label",
+                "en": "Shop Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.required",
+                    "en": "Please provide a Shop Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.pattern",
+                    "en": "Invalid Shop Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 80,
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.maxLength",
+                    "en": "Please Enter a valid Shop Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.contactDetails",
+              "payloadKey": "contactDetails",
+              "type": "mobile",
+              "label": {
+                "key": "journey.shopVisit.field.contactDetails.label",
+                "en": "Mobile Number"
+              },
+              "required": true,
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.required",
+                    "en": "Please provide a Mobile Number"
+                  }
+                },
+                {
+                  "type": "mobileIN",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.invalid",
+                    "en": "Invalid Mobile Number"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.shopAddress",
+              "payloadKey": "shopAddress",
+              "type": "addressBlock",
+              "label": {
+                "key": "journey.shopVisit.field.shopAddress.label",
+                "en": "Shop Address"
+              },
+              "required": true,
+              "addressConfig": {
+                "allowNearbyPlaces": true,
+                "allowPincodeLookup": true,
+                "allowManual": true,
+                "nearbySource": "getNearByPlaces",
+                "parts": {
+                  "line": {
+                    "payloadKey": "shopAddress",
+                    "label": {
+                      "key": "journey.shopVisit.field.shopAddress.line.label",
+                      "en": "Shop Address"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.required",
+                          "en": "Please provide Shop Address"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.pattern",
+                          "en": "Please provide a valid Shop Address"
+                        }
+                      }
+                    ]
+                  },
+                  "pincode": {
+                    "payloadKey": "addressPincode",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressPincode.label",
+                      "en": "Pincode"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.required",
+                          "en": "Please provide Pincode"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^\\d{6}$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.pattern",
+                          "en": "Invalid Pincode"
+                        }
+                      }
+                    ]
+                  },
+                  "city": {
+                    "payloadKey": "addressCity",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressCity.label",
+                      "en": "City"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.required",
+                          "en": "Please provide City"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.pattern",
+                          "en": "Invalid City"
+                        }
+                      }
+                    ]
+                  },
+                  "subDistrict": {
+                    "payloadKey": "addressSubDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressSubDistrict.label",
+                      "en": "Sub-District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.required",
+                          "en": "Please provide Sub-District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.pattern",
+                          "en": "Invalid Sub-District"
+                        }
+                      }
+                    ]
+                  },
+                  "district": {
+                    "payloadKey": "addressDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressDistrict.label",
+                      "en": "District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.required",
+                          "en": "Please provide District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.pattern",
+                          "en": "Invalid District"
+                        }
+                      }
+                    ]
+                  },
+                  "state": {
+                    "payloadKey": "addressState",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressState.label",
+                      "en": "State"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.required",
+                          "en": "Please provide State"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.pattern",
+                          "en": "Invalid State"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "key": "prospect.businessType",
+              "payloadKey": "businessType",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.businessType.label",
+                "en": "Business Type"
+              },
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "options": {
+                "source": "businessTypeData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.businessType.required",
+                    "en": "Please provide Business Type"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.serviceInterested",
+              "payloadKey": "serviceInterested",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.serviceInterested.label",
+                "en": "Service Interested"
+              },
+              "default": "yes",
+              "disabled": true,
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "options": [
+                {
+                  "value": "yes",
+                  "label": {
+                    "key": "journey.shopVisit.option.yes",
+                    "en": "Yes"
+                  }
+                },
+                {
+                  "value": "no",
+                  "label": {
+                    "key": "journey.shopVisit.option.no",
+                    "en": "No"
+                  }
+                }
+              ],
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.serviceInterested.required",
+                    "en": "Please provide Value"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.competitorService",
+              "payloadKey": "competitorService",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.competitorService.label",
+                "en": "Competitor Service"
+              },
+              "required": true,
+              "layout": {
+                "row": 3,
+                "weight": 0.5
+              },
+              "options": [
+                {
+                  "value": "yes",
+                  "label": {
+                    "key": "journey.shopVisit.option.yes",
+                    "en": "Yes"
+                  }
+                },
+                {
+                  "value": "no",
+                  "label": {
+                    "key": "journey.shopVisit.option.no",
+                    "en": "No"
+                  }
+                }
+              ],
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.competitorService.required",
+                    "en": "Please provide Competitor Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.businessPotential",
+              "payloadKey": "businessPotential",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.businessPotential.label",
+                "en": "Business Potential"
+              },
+              "required": true,
+              "layout": {
+                "row": 3,
+                "weight": 0.5
+              },
+              "options": {
+                "source": "businessPotentialData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.businessPotential.required",
+                    "en": "Please provide Business Potential"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.businessUpselling",
+              "payloadKey": "businessUpselling",
+              "type": "multiselect",
+              "label": {
+                "key": "journey.shopVisit.field.businessUpselling.label",
+                "en": "Business Upselling"
+              },
+              "required": false,
+              "options": {
+                "source": "businessUpsellingData",
+                "searchable": false
+              }
+            },
+            {
+              "key": "prospect.competitorName",
+              "payloadKey": "competitorName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.competitorName.label",
+                "en": "Competitor Name"
+              },
+              "required": false,
+              "visibleIf": {
+                "field": "prospect.competitorService",
+                "op": "eq",
+                "value": "yes"
+              },
+              "rules": [
+                {
+                  "type": "pattern",
+                  "pattern": "^(?![\\s.]+$)[a-zA-Z\\s.]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.competitorName.pattern",
+                    "en": "Invalid Competitor Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "prospect.locationStamp",
+              "payloadKey": "locationStamp",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "blockMock": true,
+                "requirePrecise": true,
+                "maxAgeMs": 10000,
+                "timeoutMs": 15000,
+                "disclosure": {
+                  "key": "journey.shopVisit.location.disclosure",
+                  "en": "Precise location is used to geotag your shop visit."
+                }
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.location.required",
+                    "en": "Unable to fetch location, Please try again!"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": "schedule_prospect"
+    },
+    {
+      "id": "form_existing",
+      "kind": "form",
+      "title": {
+        "key": "journey.shopVisit.step.existing.title",
+        "en": "Existing Agent Details"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.customerDetails",
+        "en": "Customer details"
+      },
+      "pages": [
+        {
+          "id": "existing_main",
+          "fields": [
+            {
+              "key": "existing.customerName",
+              "payloadKey": "customerName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.customerName.label",
+                "en": "Customer Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.required",
+                    "en": "Please provide Customer Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^(?![\\s.]+$)[a-zA-Z\\s.]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.pattern",
+                    "en": "Invalid Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 40,
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.maxLength",
+                    "en": "Please Enter a valid Customer Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "existing.shopName",
+              "payloadKey": "shopName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.shopName.label",
+                "en": "Shop Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.required",
+                    "en": "Please provide a Shop Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.pattern",
+                    "en": "Invalid Shop Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 80,
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.maxLength",
+                    "en": "Please Enter a valid Shop Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "existing.contactDetails",
+              "payloadKey": "contactDetails",
+              "type": "mobile",
+              "label": {
+                "key": "journey.shopVisit.field.contactDetails.label",
+                "en": "Mobile Number"
+              },
+              "required": true,
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.required",
+                    "en": "Please provide a Mobile Number"
+                  }
+                },
+                {
+                  "type": "mobileIN",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.invalid",
+                    "en": "Invalid Mobile Number"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "existing.shopAddress",
+              "payloadKey": "shopAddress",
+              "type": "addressBlock",
+              "label": {
+                "key": "journey.shopVisit.field.shopAddress.label",
+                "en": "Shop Address"
+              },
+              "required": true,
+              "addressConfig": {
+                "allowNearbyPlaces": true,
+                "allowPincodeLookup": true,
+                "allowManual": true,
+                "nearbySource": "getNearByPlaces",
+                "parts": {
+                  "line": {
+                    "payloadKey": "shopAddress",
+                    "label": {
+                      "key": "journey.shopVisit.field.shopAddress.line.label",
+                      "en": "Shop Address"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.required",
+                          "en": "Please provide Shop Address"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.pattern",
+                          "en": "Please provide a valid Shop Address"
+                        }
+                      }
+                    ]
+                  },
+                  "pincode": {
+                    "payloadKey": "addressPincode",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressPincode.label",
+                      "en": "Pincode"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.required",
+                          "en": "Please provide Pincode"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^\\d{6}$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.pattern",
+                          "en": "Invalid Pincode"
+                        }
+                      }
+                    ]
+                  },
+                  "city": {
+                    "payloadKey": "addressCity",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressCity.label",
+                      "en": "City"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.required",
+                          "en": "Please provide City"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.pattern",
+                          "en": "Invalid City"
+                        }
+                      }
+                    ]
+                  },
+                  "subDistrict": {
+                    "payloadKey": "addressSubDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressSubDistrict.label",
+                      "en": "Sub-District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.required",
+                          "en": "Please provide Sub-District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.pattern",
+                          "en": "Invalid Sub-District"
+                        }
+                      }
+                    ]
+                  },
+                  "district": {
+                    "payloadKey": "addressDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressDistrict.label",
+                      "en": "District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.required",
+                          "en": "Please provide District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.pattern",
+                          "en": "Invalid District"
+                        }
+                      }
+                    ]
+                  },
+                  "state": {
+                    "payloadKey": "addressState",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressState.label",
+                      "en": "State"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.required",
+                          "en": "Please provide State"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.pattern",
+                          "en": "Invalid State"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "key": "existing.businessUpselling",
+              "payloadKey": "businessUpselling",
+              "type": "multiselect",
+              "label": {
+                "key": "journey.shopVisit.field.businessUpselling.label",
+                "en": "Business Upselling"
+              },
+              "required": true,
+              "options": {
+                "source": "businessUpsellingData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.businessUpselling.required",
+                    "en": "Please provide a Value"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "existing.grievance",
+              "payloadKey": "grievance",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.grievance.label",
+                "en": "Grievance"
+              },
+              "required": false
+            },
+            {
+              "key": "existing.trainingRequired",
+              "payloadKey": "trainingRequired",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.trainingRequired.label",
+                "en": "Training Required"
+              },
+              "required": false,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "options": [
+                {
+                  "value": "yes",
+                  "label": {
+                    "key": "journey.shopVisit.option.yes",
+                    "en": "Yes"
+                  }
+                },
+                {
+                  "value": "no",
+                  "label": {
+                    "key": "journey.shopVisit.option.no",
+                    "en": "No"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "existing.status",
+              "payloadKey": "status",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.status.label",
+                "en": "Status"
+              },
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "options": [
+                {
+                  "value": "active",
+                  "label": {
+                    "key": "journey.shopVisit.option.active",
+                    "en": "Active"
+                  }
+                },
+                {
+                  "value": "inactive",
+                  "label": {
+                    "key": "journey.shopVisit.option.inactive",
+                    "en": "Inactive"
+                  }
+                }
+              ],
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.status.required",
+                    "en": "Please provide a valid Status"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "existing.taskCategory",
+              "payloadKey": "taskCategory",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.taskCategory.label",
+                "en": "Task Category"
+              },
+              "required": false,
+              "options": {
+                "source": "taskCategoryData",
+                "searchable": false
+              }
+            },
+            {
+              "key": "existing.locationStamp",
+              "payloadKey": "locationStamp",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "blockMock": true,
+                "requirePrecise": true,
+                "maxAgeMs": 10000,
+                "timeoutMs": 15000
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.location.required",
+                    "en": "Unable to fetch location, Please try again!"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": "schedule_existing"
+    },
+    {
+      "id": "form_onboarding",
+      "kind": "form",
+      "title": {
+        "key": "journey.shopVisit.step.onboarding.title",
+        "en": "Onboarding Details"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.customerDetails",
+        "en": "Customer details"
+      },
+      "pages": [
+        {
+          "id": "onboarding_main",
+          "fields": [
+            {
+              "key": "onboarding.customerName",
+              "payloadKey": "customerName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.customerName.label",
+                "en": "Customer Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.required",
+                    "en": "Please provide Customer Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^(?![\\s.]+$)[a-zA-Z\\s.]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.pattern",
+                    "en": "Invalid Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 40,
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.maxLength",
+                    "en": "Please Enter a valid Customer Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.shopName",
+              "payloadKey": "shopName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.shopName.label",
+                "en": "Shop Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.required",
+                    "en": "Please provide a Shop Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.pattern",
+                    "en": "Invalid Shop Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 80,
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.maxLength",
+                    "en": "Please Enter a valid Shop Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.contactDetails",
+              "payloadKey": "contactDetails",
+              "type": "mobile",
+              "label": {
+                "key": "journey.shopVisit.field.contactDetails.label",
+                "en": "Mobile Number"
+              },
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.required",
+                    "en": "Please provide a Mobile Number"
+                  }
+                },
+                {
+                  "type": "mobileIN",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.invalid",
+                    "en": "Invalid Mobile Number"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.agentMobileNumber",
+              "payloadKey": "agentMobileNumber",
+              "type": "mobile",
+              "label": {
+                "key": "journey.shopVisit.field.agentMobileNumber.label",
+                "en": "Agent Mobile Number"
+              },
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.agentMobileNumber.required",
+                    "en": "Please provide Mobile Number"
+                  }
+                },
+                {
+                  "type": "mobileIN",
+                  "message": {
+                    "key": "journey.shopVisit.field.agentMobileNumber.invalid",
+                    "en": "Invalid Mobile Number"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.shopAddress",
+              "payloadKey": "shopAddress",
+              "type": "addressBlock",
+              "label": {
+                "key": "journey.shopVisit.field.shopAddress.label",
+                "en": "Shop Address"
+              },
+              "required": true,
+              "addressConfig": {
+                "allowNearbyPlaces": true,
+                "allowPincodeLookup": true,
+                "allowManual": true,
+                "nearbySource": "getNearByPlaces",
+                "parts": {
+                  "line": {
+                    "payloadKey": "shopAddress",
+                    "label": {
+                      "key": "journey.shopVisit.field.shopAddress.line.label",
+                      "en": "Shop Address"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.required",
+                          "en": "Please provide Shop Address"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.pattern",
+                          "en": "Please provide a valid Shop Address"
+                        }
+                      }
+                    ]
+                  },
+                  "pincode": {
+                    "payloadKey": "addressPincode",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressPincode.label",
+                      "en": "Pincode"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.required",
+                          "en": "Please provide Pincode"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^\\d{6}$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.pattern",
+                          "en": "Invalid Pincode"
+                        }
+                      }
+                    ]
+                  },
+                  "city": {
+                    "payloadKey": "addressCity",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressCity.label",
+                      "en": "City"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.required",
+                          "en": "Please provide City"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.pattern",
+                          "en": "Invalid City"
+                        }
+                      }
+                    ]
+                  },
+                  "subDistrict": {
+                    "payloadKey": "addressSubDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressSubDistrict.label",
+                      "en": "Sub-District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.required",
+                          "en": "Please provide Sub-District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.pattern",
+                          "en": "Invalid Sub-District"
+                        }
+                      }
+                    ]
+                  },
+                  "district": {
+                    "payloadKey": "addressDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressDistrict.label",
+                      "en": "District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.required",
+                          "en": "Please provide District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.pattern",
+                          "en": "Invalid District"
+                        }
+                      }
+                    ]
+                  },
+                  "state": {
+                    "payloadKey": "addressState",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressState.label",
+                      "en": "State"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.required",
+                          "en": "Please provide State"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.pattern",
+                          "en": "Invalid State"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "key": "onboarding.businessType",
+              "payloadKey": "businessType",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.businessType.label",
+                "en": "Business Type"
+              },
+              "required": true,
+              "layout": {
+                "row": 3,
+                "weight": 0.5
+              },
+              "options": {
+                "source": "businessTypeData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.businessType.required",
+                    "en": "Please provide valid Business Type"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.businessPotential",
+              "payloadKey": "businessPotential",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.businessPotential.label",
+                "en": "Business Potential"
+              },
+              "required": true,
+              "layout": {
+                "row": 3,
+                "weight": 0.5
+              },
+              "options": {
+                "source": "businessPotentialData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.businessPotential.required",
+                    "en": "Please provide valid Business Potential"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.serviceInterested",
+              "payloadKey": "serviceInterested",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.serviceInterested.label",
+                "en": "Service Interested"
+              },
+              "default": "yes",
+              "disabled": true,
+              "required": true,
+              "options": [
+                {
+                  "value": "yes",
+                  "label": {
+                    "key": "journey.shopVisit.option.yes",
+                    "en": "Yes"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.businessUpselling",
+              "payloadKey": "businessUpselling",
+              "type": "multiselect",
+              "label": {
+                "key": "journey.shopVisit.field.businessUpselling.label",
+                "en": "Business Upselling"
+              },
+              "required": true,
+              "options": {
+                "source": "businessUpsellingData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.businessUpselling.selectRequired",
+                    "en": "Please Select a Value"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.taskCategory",
+              "payloadKey": "taskCategory",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.taskCategory.label",
+                "en": "Task Category"
+              },
+              "required": false,
+              "options": {
+                "source": "taskCategoryData",
+                "searchable": false
+              }
+            },
+            {
+              "key": "onboarding.isSubmit",
+              "payloadKey": "isSubmit",
+              "type": "radio",
+              "label": {
+                "key": "journey.shopVisit.field.isSubmit.label",
+                "en": "Next Action"
+              },
+              "default": "schedule",
+              "required": true,
+              "options": [
+                {
+                  "value": "schedule",
+                  "label": {
+                    "key": "journey.shopVisit.option.scheduleNow",
+                    "en": "Schedule appointment"
+                  }
+                },
+                {
+                  "value": "submit",
+                  "label": {
+                    "key": "journey.shopVisit.option.submitNow",
+                    "en": "Submit directly"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "onboarding.locationStamp",
+              "payloadKey": "locationStamp",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "blockMock": true,
+                "requirePrecise": true,
+                "maxAgeMs": 10000,
+                "timeoutMs": 15000
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.location.required",
+                    "en": "Unable to fetch location, Please try again!"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": [
+        {
+          "when": {
+            "field": "onboarding.isSubmit",
+            "op": "eq",
+            "value": "submit"
+          },
+          "goto": "submit_onboarding"
+        },
+        {
+          "goto": "schedule_onboarding"
+        }
+      ]
+    },
+    {
+      "id": "form_denied",
+      "kind": "form",
+      "title": {
+        "key": "journey.shopVisit.step.denied.title",
+        "en": "Not Interested Details"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.customerDetails",
+        "en": "Customer details"
+      },
+      "pages": [
+        {
+          "id": "denied_main",
+          "fields": [
+            {
+              "key": "denied.customerName",
+              "payloadKey": "customerName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.customerName.label",
+                "en": "Customer Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.required",
+                    "en": "Please provide Customer Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^(?![\\s.]+$)[a-zA-Z\\s.]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.pattern",
+                    "en": "Invalid Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 40,
+                  "message": {
+                    "key": "journey.shopVisit.field.customerName.maxLength",
+                    "en": "Please Enter a valid Customer Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "denied.shopName",
+              "payloadKey": "shopName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.shopName.label",
+                "en": "Shop Name"
+              },
+              "required": true,
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.required",
+                    "en": "Please provide a Shop Name"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.pattern",
+                    "en": "Invalid Shop Name"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 80,
+                  "message": {
+                    "key": "journey.shopVisit.field.shopName.maxLength",
+                    "en": "Please Enter a valid Shop Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "denied.contactDetails",
+              "payloadKey": "contactDetails",
+              "type": "mobile",
+              "label": {
+                "key": "journey.shopVisit.field.contactDetails.label",
+                "en": "Mobile Number"
+              },
+              "required": true,
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.required",
+                    "en": "Please provide a Mobile Number"
+                  }
+                },
+                {
+                  "type": "mobileIN",
+                  "message": {
+                    "key": "journey.shopVisit.field.contactDetails.invalid",
+                    "en": "Invalid Mobile Number"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "denied.shopAddress",
+              "payloadKey": "shopAddress",
+              "type": "addressBlock",
+              "label": {
+                "key": "journey.shopVisit.field.shopAddress.label",
+                "en": "Shop Address"
+              },
+              "required": true,
+              "addressConfig": {
+                "allowNearbyPlaces": true,
+                "allowPincodeLookup": true,
+                "allowManual": true,
+                "nearbySource": "getNearByPlaces",
+                "parts": {
+                  "line": {
+                    "payloadKey": "shopAddress",
+                    "label": {
+                      "key": "journey.shopVisit.field.shopAddress.line.label",
+                      "en": "Shop Address"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.required",
+                          "en": "Please provide Shop Address"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.shopAddress.line.pattern",
+                          "en": "Please provide a valid Shop Address"
+                        }
+                      }
+                    ]
+                  },
+                  "pincode": {
+                    "payloadKey": "addressPincode",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressPincode.label",
+                      "en": "Pincode"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.required",
+                          "en": "Please provide Pincode"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^\\d{6}$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressPincode.pattern",
+                          "en": "Invalid Pincode"
+                        }
+                      }
+                    ]
+                  },
+                  "city": {
+                    "payloadKey": "addressCity",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressCity.label",
+                      "en": "City"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.required",
+                          "en": "Please provide City"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressCity.pattern",
+                          "en": "Invalid City"
+                        }
+                      }
+                    ]
+                  },
+                  "subDistrict": {
+                    "payloadKey": "addressSubDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressSubDistrict.label",
+                      "en": "Sub-District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.required",
+                          "en": "Please provide Sub-District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressSubDistrict.pattern",
+                          "en": "Invalid Sub-District"
+                        }
+                      }
+                    ]
+                  },
+                  "district": {
+                    "payloadKey": "addressDistrict",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressDistrict.label",
+                      "en": "District"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.required",
+                          "en": "Please provide District"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressDistrict.pattern",
+                          "en": "Invalid District"
+                        }
+                      }
+                    ]
+                  },
+                  "state": {
+                    "payloadKey": "addressState",
+                    "label": {
+                      "key": "journey.shopVisit.field.addressState.label",
+                      "en": "State"
+                    },
+                    "required": true,
+                    "rules": [
+                      {
+                        "type": "required",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.required",
+                          "en": "Please provide State"
+                        }
+                      },
+                      {
+                        "type": "pattern",
+                        "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                        "message": {
+                          "key": "journey.shopVisit.field.addressState.pattern",
+                          "en": "Invalid State"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "key": "denied.competitorService",
+              "payloadKey": "competitorService",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.competitorService.label",
+                "en": "Competitor Service"
+              },
+              "required": true,
+              "options": [
+                {
+                  "value": "yes",
+                  "label": {
+                    "key": "journey.shopVisit.option.yes",
+                    "en": "Yes"
+                  }
+                },
+                {
+                  "value": "no",
+                  "label": {
+                    "key": "journey.shopVisit.option.no",
+                    "en": "No"
+                  }
+                }
+              ],
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.competitorService.deniedRequired",
+                    "en": "Please provide valid Competitor Services"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "denied.competitorName",
+              "payloadKey": "competitorName",
+              "type": "text",
+              "label": {
+                "key": "journey.shopVisit.field.competitorName.label",
+                "en": "Competitor Name"
+              },
+              "required": false,
+              "visibleIf": {
+                "field": "denied.competitorService",
+                "op": "eq",
+                "value": "yes"
+              },
+              "rules": [
+                {
+                  "type": "pattern",
+                  "pattern": "^(?![\\s.]+$)[a-zA-Z\\s.]*$",
+                  "message": {
+                    "key": "journey.shopVisit.field.competitorName.pattern",
+                    "en": "Invalid Competitor Name"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "denied.businessType",
+              "payloadKey": "businessType",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.businessType.label",
+                "en": "Business Type"
+              },
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "options": {
+                "source": "businessTypeData",
+                "searchable": false
+              }
+            },
+            {
+              "key": "denied.businessPotential",
+              "payloadKey": "businessPotential",
+              "type": "select",
+              "label": {
+                "key": "journey.shopVisit.field.businessPotential.label",
+                "en": "Business Potential"
+              },
+              "required": true,
+              "layout": {
+                "row": 2,
+                "weight": 0.5
+              },
+              "options": {
+                "source": "businessPotentialData",
+                "searchable": false
+              }
+            },
+            {
+              "key": "denied.remarks",
+              "payloadKey": "remarks",
+              "type": "multiline",
+              "label": {
+                "key": "journey.shopVisit.field.remarks.label",
+                "en": "Remarks"
+              },
+              "required": true,
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.remarks.required",
+                    "en": "Remarks is a required field"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 100,
+                  "message": {
+                    "key": "journey.shopVisit.field.remarks.maxLength",
+                    "en": "Maximum 100 characters allowed!"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Zd]{1}[a-zA-Z0-9 \\n.@_+;:#(){},\"'%?\\[\\]/&-]{1,99}$",
+                  "message": {
+                    "key": "journey.shopVisit.field.remarks.pattern",
+                    "en": "Please provide valid remarks."
+                  }
+                }
+              ]
+            },
+            {
+              "key": "denied.locationStamp",
+              "payloadKey": "locationStamp",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "blockMock": true,
+                "requirePrecise": true,
+                "maxAgeMs": 10000,
+                "timeoutMs": 15000
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.shopVisit.field.location.required",
+                    "en": "Unable to fetch location, Please try again!"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": "submit_denied"
+    },
+    {
+      "id": "schedule_prospect",
+      "kind": "schedule",
+      "title": {
+        "key": "journey.shopVisit.step.schedule.title",
+        "en": "Schedule Appointment"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.visitSchedule",
+        "en": "Visit schedule"
+      },
+      "minDate": "today",
+      "notPastIfToday": true,
+      "durationMinutes": 10,
+      "remarksRequired": true,
+      "remarksRules": [
+        {
+          "type": "required",
+          "message": {
+            "key": "journey.shopVisit.field.remarks.required",
+            "en": "Remarks is a required field"
+          }
+        },
+        {
+          "type": "maxLength",
+          "max": 100,
+          "message": {
+            "key": "journey.shopVisit.field.remarks.maxLength",
+            "en": "Maximum 100 characters allowed!"
+          }
+        },
+        {
+          "type": "pattern",
+          "pattern": "^[a-zA-Zd]{1}[a-zA-Z0-9 \\n.@_+;:#(){},\"'%?\\[\\]/&-]{1,99}$",
+          "message": {
+            "key": "journey.shopVisit.field.remarks.pattern",
+            "en": "Please provide valid remarks."
+          }
+        }
+      ],
+      "next": "submit_prospect"
+    },
+    {
+      "id": "schedule_existing",
+      "kind": "schedule",
+      "title": {
+        "key": "journey.shopVisit.step.schedule.title",
+        "en": "Schedule Appointment"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.visitSchedule",
+        "en": "Visit schedule"
+      },
+      "minDate": "today",
+      "notPastIfToday": true,
+      "durationMinutes": 10,
+      "remarksRequired": false,
+      "next": "submit_existing"
+    },
+    {
+      "id": "schedule_onboarding",
+      "kind": "schedule",
+      "title": {
+        "key": "journey.shopVisit.step.schedule.title",
+        "en": "Schedule Appointment"
+      },
+      "group": {
+        "key": "journey.shopVisit.group.visitSchedule",
+        "en": "Visit schedule"
+      },
+      "minDate": "today",
+      "notPastIfToday": true,
+      "durationMinutes": 10,
+      "remarksRequired": true,
+      "remarksRules": [
+        {
+          "type": "required",
+          "message": {
+            "key": "journey.shopVisit.field.remarks.required",
+            "en": "Remarks is a required field"
+          }
+        },
+        {
+          "type": "maxLength",
+          "max": 100,
+          "message": {
+            "key": "journey.shopVisit.field.remarks.maxLength",
+            "en": "Maximum 100 characters allowed!"
+          }
+        },
+        {
+          "type": "pattern",
+          "pattern": "^[a-zA-Zd]{1}[a-zA-Z0-9 \\n.@_+;:#(){},\"'%?\\[\\]/&-]{1,99}$",
+          "message": {
+            "key": "journey.shopVisit.field.remarks.pattern",
+            "en": "Please provide valid remarks."
+          }
+        }
+      ],
+      "next": "submit_onboarding"
+    },
+    {
+      "id": "submit_prospect",
+      "kind": "submit",
+      "title": {
+        "key": "journey.shopVisit.step.submit.title",
+        "en": "Saving Details"
+      },
+      "targetId": "prospect",
+      "next": "result_default"
+    },
+    {
+      "id": "submit_existing",
+      "kind": "submit",
+      "title": {
+        "key": "journey.shopVisit.step.submit.title",
+        "en": "Saving Details"
+      },
+      "targetId": "existing",
+      "next": "result_default"
+    },
+    {
+      "id": "submit_onboarding",
+      "kind": "submit",
+      "title": {
+        "key": "journey.shopVisit.step.submit.title",
+        "en": "Saving Details"
+      },
+      "targetId": "onboarding",
+      "next": "result_onboarding"
+    },
+    {
+      "id": "submit_denied",
+      "kind": "submit",
+      "title": {
+        "key": "journey.shopVisit.step.submit.title",
+        "en": "Saving Details"
+      },
+      "targetId": "denied",
+      "next": "result_default"
+    },
+    {
+      "id": "result_default",
+      "kind": "result",
+      "title": {
+        "key": "journey.shopVisit.step.result.title",
+        "en": "Details Saved"
+      },
+      "messageSource": "serverOrDefault",
+      "defaultMessage": {
+        "key": "journey.shopVisit.result.default",
+        "en": "Your details have been saved successfully."
+      },
+      "actions": [
+        {
+          "label": {
+            "key": "journey.shopVisit.action.done",
+            "en": "Done"
+          },
+          "kind": "done"
+        }
+      ]
+    },
+    {
+      "id": "result_onboarding",
+      "kind": "result",
+      "title": {
+        "key": "journey.shopVisit.step.result.title",
+        "en": "Details Saved"
+      },
+      "messageSource": "serverOrDefault",
+      "defaultMessage": {
+        "key": "journey.shopVisit.result.default",
+        "en": "Your details have been saved successfully."
+      },
+      "actions": [
+        {
+          "label": {
+            "key": "journey.shopVisit.action.startKyc",
+            "en": "Start KYC"
+          },
+          "kind": "hostAction",
+          "hostAction": "startKyc"
+        },
+        {
+          "label": {
+            "key": "journey.shopVisit.action.done",
+            "en": "Done"
+          },
+          "kind": "done"
+        }
+      ]
+    }
+  ]
+}

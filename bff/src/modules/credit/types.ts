@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { paiseBound } from "@rd/server-kit/validation-fields";
 import { creditModes } from "../../core/contract/schemas.js";
 import { bffReasonCodes } from "../transactions/types.js";
 
@@ -28,46 +29,78 @@ export const accountsSchema = z.object({
       modes: z.array(mode).min(1),
     }),
   ),
-  limits: z.object({ minAmount: amount, maxAmount: amount }),
+  limits: z.object({
+    minAmount: amount,
+    maxAmount: amount,
+    depositDateWindowDays: z.number().int().nonnegative(),
+  }),
 });
 
-const createFields = {
-  accountId: z.uuid(),
-  amount: amount.max(100_000_000),
-  depositDate: date,
-  remarks: z.string().max(140).optional(),
-  slipId: z.uuid().optional(),
-};
+const creditRemarksSchema = z
+  .string({ error: "FIELD_CREDIT_REMARKS" })
+  .trim()
+  .max(140)
+  .regex(/^[A-Za-z0-9,. ]+$/, { error: "FIELD_CREDIT_REMARKS" });
+export const creditTpinSchema = z
+  .string({ error: "FIELD_ENTER_TPIN" })
+  .regex(/^\d{6}$/, { error: "FIELD_ENTER_TPIN" });
 const utr = z
-  .string()
-  .regex(/^[A-Za-z0-9]{6,22}$/)
+  .string({ error: "FIELD_CREDIT_UTR" })
+  .regex(/^[A-Za-z0-9]{6,22}$/, { error: "FIELD_CREDIT_UTR" })
   .toUpperCase();
-export const createCreditSchema = z.discriminatedUnion("mode", [
+const editableFields = {
+  depositDate: date,
+  branchName: z
+    .string({ error: "FIELD_BRANCH_NAME" })
+    .trim()
+    .max(55)
+    .regex(/^[A-Za-z ]+$/, { error: "FIELD_BRANCH_NAME" }),
+  branchCode: z
+    .string({ error: "FIELD_BRANCH_CODE" })
+    .trim()
+    .regex(/^[A-Za-z0-9]{1,15}$/, { error: "FIELD_BRANCH_CODE" }),
+  remarks: creditRemarksSchema,
+  slipId: z.uuid({ error: "FIELD_SLIP_REQUIRED" }),
+};
+const createFields = {
+  ...editableFields,
+  accountId: z.uuid({ error: "FIELD_CREDIT_ACCOUNT" }),
+  amount: z.number().int().positive({ error: paiseBound }).max(100_000_000, { error: paiseBound }),
+};
+const createCreditFields = z.discriminatedUnion("mode", [
   z.strictObject({ ...createFields, mode: mode.exclude(["cash"]), utr }),
-  z.strictObject({
-    ...createFields,
-    mode: z.literal("cash"),
-    utr: utr.optional(),
-    branch: z.string().max(60).optional(),
-  }),
+  z.strictObject({ ...createFields, mode: z.literal("cash"), utr: utr.optional() }),
 ]);
-export type CreateCredit = z.infer<typeof createCreditSchema>;
+export const createCreditSchema = z.discriminatedUnion("mode", [
+  createCreditFields.options[0].extend({ tpin: creditTpinSchema }),
+  createCreditFields.options[1].extend({ tpin: creditTpinSchema }),
+]);
+export type CreateCredit = z.infer<typeof createCreditFields>;
 
+export const editCreditSchema = z
+  .strictObject({ ...editableFields, utr: utr.nullable() })
+  .partial();
+export type EditCredit = z.infer<typeof editCreditSchema>;
 export const creditViewSchema = z.object({
   id: z.uuid(),
   account: accountSummary,
   mode,
   amount,
   utrLast4: z.string().length(4).nullable(),
+  utr: z.string().nullable(),
   depositDate: date,
   branch: z.string().max(60).nullable(),
+  branchName: z.string().max(60).nullable(),
+  branchCode: z.string().max(15).nullable(),
   remarks: z.string().max(140).nullable(),
   hasSlip: z.boolean(),
+  slipId: z.uuid().nullable(),
   state,
   reason: z.object({ code: z.enum(bffReasonCodes) }).nullable(),
   createdAt: timestamp,
   updatedAt: timestamp,
   decidedAt: timestamp.nullable(),
+  message: z.string().optional(),
 });
 export type CreditView = z.infer<typeof creditViewSchema>;
 

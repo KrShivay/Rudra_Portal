@@ -28,7 +28,6 @@ const services = [
   "credit",
 ] as const satisfies readonly Service[];
 type SeededService = Exclude<Service, "settlement">;
-const states = ["success", "pending", "failed", "reversed"] as const;
 const dayMs = 86_400_000;
 const istOffset = 330 * 60_000;
 
@@ -178,33 +177,29 @@ function reportFixtures(service: SeededService, now: number) {
   const today = Math.floor((now + istOffset) / dayMs) * dayMs - istOffset;
   const elapsedToday = now - today;
   const todayCount = service === "recharge" ? 32 : 3;
-  const hasReversed =
-    service === "upi" || paymentServices.includes(service as (typeof paymentServices)[number]);
-  const stateCount = hasReversed ? states.length : 3;
   return Array.from({ length: todayCount + 4 }, (_, index) => {
     const at =
       index < todayCount
         ? today + Math.floor((elapsedToday * (todayCount - index)) / todayCount)
         : today - (index - todayCount + 1) * dayMs;
     const createdAt = new Date(at).toISOString();
-    const state = states[index % stateCount]!;
-    const completedAt = state === "pending" ? null : createdAt;
+    const state: Row["state"] = "success";
+    const completedAt = createdAt;
     const amount = 20_000 + index * 1_000;
     const serviceIndex = services.indexOf(service) + 1;
     const extra = serviceSpecificRow(service, index, amount);
     const noRef = service === "credit" || service === "network";
-    const reference =
-      !noRef && (state === "success" || (service === "upi" && state === "reversed"))
-        ? service === "upi"
-          ? `UPI20261119000${index + 1}`
-          : service === "pg"
-            ? `PG-DEMO-${index + 1}`
-            : service === "insurance"
-              ? `LIC-DEMO-${index + 1}`
-              : service === "cms"
-                ? `CMS-DEMO-${index + 1}`
-                : `DEMO-${serviceIndex}-${index + 1}`
-        : null;
+    const reference = !noRef
+      ? service === "upi"
+        ? `UPI20261119000${index + 1}`
+        : service === "pg"
+          ? `PG-DEMO-${index + 1}`
+          : service === "insurance"
+            ? `LIC-DEMO-${index + 1}`
+            : service === "cms"
+              ? `CMS-DEMO-${index + 1}`
+              : `DEMO-${serviceIndex}-${index + 1}`
+      : null;
     return {
       ...extra,
       id: `00000000-0000-4000-800${serviceIndex.toString(16)}-${String(todayCount + 4 - index).padStart(12, "0")}`,
@@ -214,17 +209,17 @@ function reportFixtures(service: SeededService, now: number) {
       amount,
       total: extra.total ?? amount + (service === "bc" ? columns.bc.fee : 0),
       state,
-      reasonCode: state === "failed" ? ("PARTNER_DECLINED" as const) : null,
+      reasonCode: null,
       reference,
       ...(service === "upi" && {
         utr: reference,
-        walletCredit: state === "success" ? (extra.walletCredit ?? amount + 160) : null,
+        walletCredit: extra.walletCredit ?? amount + 160,
       }),
       ...(service === "credit" && {
         depositDate: new Date(at + istOffset).toISOString().slice(0, 10),
         decidedAt: completedAt,
       }),
-    } satisfies Row;
+    } as Row;
   });
 }
 
@@ -259,7 +254,7 @@ export function reportTransactionDetail(
       service,
       amount,
       state,
-      reason: reasonCode && { code: reasonCode },
+      reason: reasonCode ? ({ code: reasonCode } as GetTransactionApiResponse["reason"]) : null,
       partnerRef: reference,
       createdAt,
       updatedAt: completedAt ?? createdAt,
@@ -581,6 +576,7 @@ export function reportsHandlers(
   now: number,
   settlementRows: () => Row[],
   entitled: readonly string[] = services,
+  creditRows?: () => Row[],
 ) {
   return [
     ...(["/reports", "/reports/export"] as const).map((path) =>
@@ -598,7 +594,6 @@ export function reportsHandlers(
         const from = Date.parse(`${query.get("from")}T00:00:00+05:30`);
         const to = Date.parse(`${query.get("to")}T00:00:00+05:30`) + dayMs;
         const limit = Number(query.get("limit") ?? 25);
-        const state = query.get("state");
         const kind = query.get("kind");
         const category = query.get("category");
         const mode = query.get("mode");
@@ -613,8 +608,7 @@ export function reportsHandlers(
           !Number.isFinite(to) ||
           to <= from ||
           to - from > 31 * dayMs ||
-          ![10, 25, 50].includes(limit) ||
-          (state !== null && !states.some((value) => value === state))
+          ![10, 25, 50].includes(limit)
         )
           return problem(422, "VALIDATION_ERROR");
 
@@ -625,15 +619,16 @@ export function reportsHandlers(
               )
             : service === "aeps" && scenario === "empty-list"
               ? []
-              : reportFixtures(service, now);
+              : service === "credit" && creditRows
+                ? creditRows()
+                : reportFixtures(service, now);
         const rangeRows = fixtures.filter((row) => {
           const at = Date.parse(row.createdAt);
-          return from <= at && at < to;
+          return row.state === "success" && from <= at && at < to;
         });
         const matching = rangeRows
           .filter((row) => {
             return (
-              (state === null || row.state === state) &&
               (kind === null || row.kind === kind) &&
               (category === null || row.category === category) &&
               (mode === null || row.mode === mode) &&
@@ -656,25 +651,18 @@ export function reportsHandlers(
           })
           .sort((a, b) => {
             const difference =
-              sort === "amount"
-                ? a.amount - b.amount
-                : sort === "status"
-                  ? a.state.localeCompare(b.state)
-                  : a.createdAt.localeCompare(b.createdAt);
+              sort === "amount" ? a.amount - b.amount : a.createdAt.localeCompare(b.createdAt);
             return direction * (difference || a.id.localeCompare(b.id));
           });
         if (path === "/reports/export") {
           if (matching.length > 5000) return problem(422, "VALIDATION_ERROR");
           const csv = [
-            "id,state,amount",
-            ...matching.map(
-              ({ id, state, amount }) => `${id},${state},${(amount / 100).toFixed(2)}`,
-            ),
+            "id,amount",
+            ...matching.map(({ id, amount }) => `${id},${(amount / 100).toFixed(2)}`),
           ].join("\r\n");
           return new HttpResponse(csv, { headers: { "Content-Type": "text/csv; charset=utf-8" } });
         }
-        const counts = { success: 0, pending: 0, failed: 0, reversed: 0 };
-        for (const row of matching) counts[row.state]++;
+        const counts = { success: matching.length };
         const previousCursor = query.get("cursor");
         const previous =
           previousCursor === null

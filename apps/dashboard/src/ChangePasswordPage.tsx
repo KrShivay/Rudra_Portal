@@ -1,10 +1,7 @@
 import { useState, type FormEvent } from "react";
-import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
-import VisibilityOffOutlined from "@mui/icons-material/VisibilityOffOutlined";
-import { IconButton, InputAdornment, TextField } from "@mui/material";
 import { changeCredential } from "@rd/api-client";
 import { useSessionActions } from "@rd/platform";
-import { Button, Stack } from "@rd/ui";
+import { Button, SensitiveInput, Stack } from "@rd/ui";
 import {
   CredentialError,
   credentialFields,
@@ -19,7 +16,6 @@ export function Component() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirmation, setConfirmation] = useState("");
-  const [visible, setVisible] = useState(false);
   const [done, setDone] = useState(false);
   const mismatch = Boolean(confirmation) && next !== confirmation;
   const weakPassword = feedback?.code === "WEAK_PASSWORD";
@@ -39,7 +35,6 @@ export function Component() {
       setCurrent("");
       setNext("");
       setConfirmation("");
-      setVisible(false);
       await request;
       await refresh(undefined, { background: true });
       setDone(true);
@@ -62,19 +57,20 @@ export function Component() {
               "& > .MuiButton-root": { gridColumn: "1 / -1", justifySelf: { md: "start" } },
             }}
           >
-            <TextField
+            <SensitiveInput
               label="Current password"
-              type="password"
               autoComplete="new-password"
               value={current}
               onChange={(event) => setCurrent(event.target.value)}
               required
               autoFocus
+              disabled={busy}
               inputProps={{ maxLength: 1024, readOnly: busy }}
             />
-            <TextField
+            <SensitiveInput
               label="New password"
-              type={visible ? "text" : "password"}
+              showLabel="Show new password"
+              hideLabel="Hide new password"
               autoComplete="new-password"
               value={next}
               onChange={(event) => {
@@ -82,6 +78,7 @@ export function Component() {
                 if (weakPassword) clearFeedback();
               }}
               required
+              disabled={busy}
               error={weakPassword}
               helperText={
                 weakPassword
@@ -90,28 +87,14 @@ export function Component() {
               }
               FormHelperTextProps={{ "aria-live": "polite" }}
               inputProps={{ minLength: 12, maxLength: 128, readOnly: busy }}
-              InputProps={{
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton
-                      aria-label={visible ? "Hide new password" : "Show new password"}
-                      disabled={busy}
-                      onClick={() => setVisible(!visible)}
-                      edge="end"
-                    >
-                      {visible ? <VisibilityOffOutlined /> : <VisibilityOutlined />}
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              }}
             />
-            <TextField
+            <SensitiveInput
               label="Confirm password"
-              type="password"
               autoComplete="new-password"
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
               required
+              disabled={busy}
               error={mismatch}
               helperText={mismatch ? "Enter the same password in both fields." : undefined}
               inputProps={{ maxLength: 128, readOnly: busy }}

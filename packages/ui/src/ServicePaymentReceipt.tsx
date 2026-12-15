@@ -2,7 +2,6 @@ import { useId, type ReactNode } from "react";
 import {
   Box,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -11,10 +10,12 @@ import {
   Typography,
 } from "@mui/material";
 import { Amount, formatInr } from "./Amount";
+import { Dialog } from "./Dialog";
 import { KeyValueList } from "./KeyValueList";
-import { formatIst } from "./ReceiptCard";
+import { formatDateTime } from "./format";
 import { brandName, receiptShareText } from "./ReceiptDialog";
 import { StatusPill, type StatusPillProps } from "./StatusBadge";
+import { SupportStrip, type OutcomeSupport } from "./SupportStrip";
 import { monoSx } from "./theme";
 
 const printStyles = {
@@ -51,6 +52,7 @@ export function ServicePaymentReceipt({
   invoiceLabel = "View receipt",
   wide,
   message,
+  support,
   children,
   actions,
   statusAction,
@@ -75,6 +77,7 @@ export function ServicePaymentReceipt({
   invoiceLabel?: string;
   wide?: boolean;
   message?: string;
+  support?: OutcomeSupport;
   children?: ReactNode;
   actions?: ReactNode;
   statusAction?: ReactNode;
@@ -188,7 +191,7 @@ export function ServicePaymentReceipt({
                   variant="caption"
                   color="text.secondary"
                 >
-                  {formatIst(timestamp)}
+                  {formatDateTime(timestamp)}
                 </Typography>
               )}
             </Stack>
@@ -301,6 +304,7 @@ export function ServicePaymentReceipt({
         )}
         {resolvedStatusAction}
       </DialogActions>
+      {support && <SupportStrip {...support} />}
     </Dialog>
   );
 }

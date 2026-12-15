@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Skeleton, TextField } from "@mui/material";
-import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
 import InsertDriveFileOutlined from "@mui/icons-material/InsertDriveFileOutlined";
 import {
   downloadFile,
@@ -14,6 +13,8 @@ import {
   Alert,
   Box,
   Button,
+  downloadBlob,
+  DownloadOutlined,
   PageHeader,
   Panel,
   Paper,
@@ -48,15 +49,7 @@ function DownloadRow({ item }: { item: Item }) {
       if (controller.signal.aborted) return;
       const extension = downloadTypes[blob.type as ContentType].toLowerCase();
       const name = item.title.replace(/[^\p{L}\p{N} _-]+/gu, "-").trim();
-      const url = URL.createObjectURL(blob);
-      try {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${name || "download"}.${extension}`;
-        link.click();
-      } finally {
-        window.setTimeout(() => URL.revokeObjectURL(url), 0);
-      }
+      downloadBlob(blob, `${name || "download"}.${extension}`);
     } catch {
       if (!controller.signal.aborted) {
         setFailed(true);

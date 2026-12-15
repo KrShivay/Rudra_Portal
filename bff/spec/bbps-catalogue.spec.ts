@@ -20,6 +20,23 @@ const biller = {
   fetchRequired: true,
   amountRule: "exact",
 } satisfies BbpsBiller;
+const quote = {
+  quoteRef: "734350ca-c3dc-48f7-9ed9-c2d9b9e51857",
+  billAmount: bill.amount,
+  fee: 500,
+  total: 49_100,
+  payerRequired: true,
+  expiresAt: bill.expiresAt,
+};
+const payer = {
+  name: "Asha Rao",
+  mobile: "9876543210",
+  gender: "female",
+  dob: "1990-01-01",
+  address: { line1: "3 Park Road", pinCode: "110001", postOffice: "New Delhi GPO" },
+  documentType: "pan",
+  documentNumber: "AAAAA1234A",
+} as const;
 const input = { billerId: biller.id, params: { account: "12345678" } };
 
 describe("BBPS bill quotes", () => {
@@ -35,6 +52,7 @@ describe("BBPS bill quotes", () => {
     const core = {
       listBbpsBillers: vi.fn(async () => ({ items: [biller], nextCursor: null })),
       fetchBbpsBill: vi.fn(async () => bill),
+      quoteBbpsPayment: vi.fn(async () => quote),
     };
     const catalogue = createBbpsCatalogue(
       redis as unknown as Redis,
@@ -49,30 +67,44 @@ describe("BBPS bill quotes", () => {
       1234,
     );
     expect(store.get("bbps:fetch:agent-one:example-ref")).not.toContain(input.params.account);
-    const details = { ...input, fetchRef: bill.fetchRef };
+    const fetched = { ...input, fetchRef: bill.fetchRef };
     await expect(
-      catalogue.validatePayment("agent-one", details, bill.amount, context),
-    ).resolves.toEqual({ biller, bill });
-    await expect(
-      catalogue.validatePayment("agent-one", details, 100, context),
+      catalogue.quotePayment("agent-one", { ...fetched, billAmount: 100 }, context),
     ).rejects.toMatchObject({ code: "AMOUNT_NOT_ALLOWED" });
     await expect(
-      catalogue.validatePayment("agent-two", details, bill.amount, context),
+      catalogue.quotePayment("agent-one", { ...fetched, billAmount: bill.amount }, context),
+    ).resolves.toEqual(quote);
+    expect(core.quoteBbpsPayment).toHaveBeenCalledExactlyOnceWith(
+      { ...fetched, agentId: "agent-one", billAmount: bill.amount },
+      context,
+    );
+    const details = { ...fetched, quoteRef: quote.quoteRef };
+    await expect(
+      catalogue.validatePayment("agent-one", details, quote.total),
+    ).rejects.toMatchObject({
+      extras: { fieldErrors: { "details.payer": expect.any(String) } },
+    });
+    await expect(
+      catalogue.validatePayment("agent-one", { ...details, payer }, quote.total),
+    ).resolves.toMatchObject({ biller, bill, quote });
+    expect(store.get(`bbps:quote:agent-one:${quote.quoteRef}`)).not.toContain(payer.documentNumber);
+    expect(store.get(`bbps:quote:agent-one:${quote.quoteRef}`)).not.toContain(input.params.account);
+    await expect(
+      catalogue.validatePayment("agent-one", { ...details, payer }, bill.amount),
+    ).rejects.toMatchObject({ code: "AMOUNT_NOT_ALLOWED" });
+    await expect(
+      catalogue.validatePayment("agent-two", { ...details, payer }, quote.total),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await expect(
       catalogue.validatePayment(
         "agent-one",
-        {
-          ...details,
-          params: { account: "87654321" },
-        },
-        bill.amount,
-        context,
+        { ...details, payer, params: { account: "87654321" } },
+        quote.total,
       ),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     now += 1234;
     await expect(
-      catalogue.validatePayment("agent-one", details, bill.amount, context),
+      catalogue.validatePayment("agent-one", { ...details, payer }, quote.total),
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 

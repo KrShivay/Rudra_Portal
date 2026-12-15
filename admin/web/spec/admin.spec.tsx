@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
+import { formatDateTime } from "@rd/ui";
 import { App } from "../src/App";
 import { readBranchCsv } from "../src/branch-csv";
 import type {
@@ -25,6 +26,7 @@ const me = (role: GetV1MeApiResponse["role"], mustChange = false) => ({
 });
 const agent = {
   id: "58b0f132-2a16-4d1f-9a4c-cd8007cd2623",
+  agentCode: "10000003",
   name: "Fictional Agent",
   status: "approved",
   mobile: "9999000003",
@@ -43,6 +45,7 @@ const server = setupServer(
   http.get(origin + "/v1/users", () => HttpResponse.json([])),
   http.get(origin + "/v1/banners", () => HttpResponse.json([])),
   http.get(origin + "/v1/agents/:id", () => HttpResponse.json(agent)),
+  http.get(origin + "/v1/agents/:id/app-device", () => HttpResponse.json(null)),
 );
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
@@ -112,14 +115,14 @@ it("pages through bank accounts and starts a new list when searching by IFSC", a
   open("/credit/accounts");
   expect(await screen.findByRole("rowheader", { name: /Fictional Bank 20/ })).toBeVisible();
   expect(screen.queryByRole("rowheader", { name: /Fictional Bank 21/ })).not.toBeInTheDocument();
-  expect(button("Previous")).toBeDisabled();
-  fireEvent.click(button("Next"));
+  expect(button("Previous page")).toBeDisabled();
+  fireEvent.click(button("Next page"));
   expect(await screen.findByRole("rowheader", { name: /Fictional Bank 21/ })).toBeVisible();
   expect(list).toHaveBeenLastCalledWith({ pageSize: "20", cursor: "second-page" });
-  expect(button("Next")).toBeDisabled();
-  fireEvent.click(button("Previous"));
+  expect(button("Next page")).toBeDisabled();
+  fireEvent.click(button("Previous page"));
   expect(await screen.findByRole("rowheader", { name: /Fictional Bank 20/ })).toBeVisible();
-  fireEvent.click(button("Next"));
+  fireEvent.click(button("Next page"));
   expect(await screen.findByRole("rowheader", { name: /Fictional Bank 21/ })).toBeVisible();
 
   fill("Bank name, IFSC, reference or last four digits", " fict0004020 ");
@@ -128,8 +131,8 @@ it("pages through bank accounts and starts a new list when searching by IFSC", a
     expect(list).toHaveBeenLastCalledWith({ pageSize: "20", search: "fict0004020" }),
   );
   expect(await screen.findByRole("rowheader", { name: /Fictional Bank 21/ })).toBeVisible();
-  expect(button("Previous")).toBeDisabled();
-  expect(button("Next")).toBeDisabled();
+  expect(button("Previous page")).toBeDisabled();
+  expect(button("Next page")).toBeDisabled();
 });
 
 it("edits deposit instructions and imports a branch CSV with a quoted address", async () => {
@@ -196,6 +199,11 @@ it("edits deposit instructions and imports a branch CSV with a quoted address", 
       cashBranches: branches,
     }),
   );
+  const outcomeDialog = await screen.findByRole("alertdialog", { name: "Bank account updated" });
+  expect(outcomeDialog).toHaveTextContent(`Staff ${me("admin").email}`);
+  expect(outcomeDialog).toHaveTextContent(/IST/);
+  expect(outcomeDialog).toHaveTextContent(/Ref /);
+  fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   await waitFor(() => expect(button("Edit")).toBeEnabled());
   fireEvent.click(button("Edit"));
@@ -246,6 +254,13 @@ it("signs in with credentials and forces a password change before showing the wo
   }
   fill("Email", "admin@backoffice.example");
   fill("Password", password);
+  const input = screen.getByLabelText(/^Password/);
+  expect(input).toHaveAttribute("type", "password");
+  fireEvent.click(button("Show Password"));
+  expect(input).toHaveAttribute("type", "text");
+  expect(input).toHaveValue(password);
+  fireEvent.click(button("Hide Password"));
+  expect(input).toHaveAttribute("type", "password");
   fireEvent.click(button("Sign in"));
   await screen.findByRole("heading", { name: "Change password" });
   for (const label of ["Current password", "New password"]) {
@@ -269,38 +284,46 @@ it("signs in with credentials and forces a password change before showing the wo
 });
 
 const roleCases = [
-  ["admin", [], ["Bank accounts", "Downloads", "Users"], []],
+  ["admin", ["Users", "Bank accounts", "Downloads", "Onboarding config", "Languages"], []],
   [
     "manager",
-    ["Credit requests", "Agents", "Complaints", "IIBF certificates"],
-    ["Banners", "Notices", "Service incidents", "Downloads"],
+    [
+      "Credit requests",
+      "Agents",
+      "Complaints",
+      "IIBF certificates",
+      "Banners",
+      "Notices",
+      "Service incidents",
+      "Downloads",
+      "Onboarding config",
+      "Languages",
+    ],
     [
       "KYC record",
-      "Reset PIN",
-      "Reset TPIN",
-      "Reset password",
       "Clear money cooldown",
       "Edit proofs",
       "Edit entitlements",
       "Activate",
+      "Reset PIN",
+      "Reset TPIN",
+      "Reset password",
     ],
   ],
   [
     "officer",
     ["Credit requests", "Agents", "Complaints", "IIBF certificates"],
-    [],
     ["KYC record", "Edit proofs"],
   ],
   [
     "support",
-    ["Credit requests", "Agents", "Complaints"],
-    ["Service incidents"],
-    ["Reset PIN", "Reset TPIN", "Reset password", "Clear money cooldown"],
+    ["Credit requests", "Agents", "Complaints", "Service incidents"],
+    ["Clear money cooldown", "Reset PIN", "Reset TPIN", "Reset password"],
   ],
 ] as const;
 it.each(roleCases)(
   "shows only the %s navigation and permitted agent actions",
-  async (role, links, configuration, actions) => {
+  async (role, links, actions) => {
     server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me(role))));
     open(`/agents/${agent.id}`);
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
@@ -309,22 +332,12 @@ it.each(roleCases)(
         .queryAllByRole("link")
         .map((link) => link.textContent),
     ).toEqual(links);
-    const configButton = within(nav).queryByRole("button", { name: "Configuration" });
-    if (configButton) {
-      expect(configButton).toHaveAttribute("aria-expanded", "false");
-      configButton.focus();
-      fireEvent.click(configButton);
-      const dropdown = await screen.findByRole("dialog", { name: "Configuration" });
-      expect(
-        within(dropdown)
-          .getAllByRole("link")
-          .map((link) => link.textContent),
-      ).toEqual(configuration);
-      fireEvent.keyDown(dropdown, { key: "Escape" });
-      await waitFor(() => expect(dropdown).not.toBeInTheDocument());
-      expect(configButton).toHaveFocus();
-    } else {
-      expect(configuration).toHaveLength(0);
+    expect(within(nav).queryByRole("button", { name: "Configuration" })).toBeNull();
+    if (role !== "admin") {
+      expect(within(nav).getByRole("link", { name: "Agents" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
     }
     if (role === "admin") {
       expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible();
@@ -335,12 +348,69 @@ it.each(roleCases)(
       const visible = main.getAllByRole("button").filter((button) => button !== copyId);
       expect(visible.map((element) => element.textContent)).toEqual(actions);
       if (role === "manager") {
+        const reset = main.getByRole("button", { name: "Reset PIN" });
+        expect(reset).toHaveClass("MuiButton-outlinedError");
+        expect(screen.getByRole("heading", { name: "Reset credentials" })).toBeVisible();
         fireEvent.click(button("Edit entitlements"));
         expect(screen.getByLabelText("Entitlements")).toHaveValue(agent.entitlements.join("\n"));
       }
     }
   },
 );
+
+const appDevice = {
+  id: "58b0f132-2a16-4d1f-9a4c-cd8007cd2624",
+  model: "Fictional phone",
+  appVersion: "1.2.3",
+  boundAt: "2026-11-18T00:00:00.000Z",
+  lastSeenAt: "2026-11-19T00:00:00.000Z",
+  biometricEnabled: true,
+};
+const appDevicePath = origin + "/v1/agents/:id/app-device";
+
+it("shows no app device when the agent has no binding", async () => {
+  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))));
+  open(`/agents/${agent.id}`);
+  expect(await screen.findByRole("heading", { name: "App device" })).toBeVisible();
+  expect(await screen.findByText("No app device bound")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Revoke app device" })).not.toBeInTheDocument();
+});
+
+it("shows device details to an officer and hides the revoke action", async () => {
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("officer"))),
+    http.get(appDevicePath, () => HttpResponse.json(appDevice)),
+  );
+  open(`/agents/${agent.id}`);
+  expect(await screen.findByText(appDevice.model)).toBeVisible();
+  expect(screen.getByText(appDevice.id)).toBeVisible();
+  expect(screen.getByText(appDevice.appVersion)).toBeVisible();
+  expect(screen.getByText("On")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Revoke app device" })).not.toBeInTheDocument();
+});
+
+it("confirms device revocation, shows the outcome and refreshes the binding", async () => {
+  let revoked = false;
+  const revoke = vi.fn();
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(appDevicePath, () => HttpResponse.json(revoked ? null : appDevice)),
+    http.post(appDevicePath + "/revoke", ({ params }) => {
+      revoke(params.id);
+      revoked = true;
+      return HttpResponse.json({ revoked });
+    }),
+  );
+  open(`/agents/${agent.id}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke app device" }));
+  const confirmation = await screen.findByRole("dialog", { name: /revoke app device/i });
+  expect(revoke).not.toHaveBeenCalled();
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Confirm" }));
+  const outcome = await screen.findByRole("alertdialog", { name: "App device revoked" });
+  expect(within(outcome).getByText("The agent’s app device has been revoked.")).toBeVisible();
+  expect(revoke).toHaveBeenCalledExactlyOnceWith(agent.id);
+  expect(await screen.findByText("No app device bound")).toBeVisible();
+});
 
 it("shows the temporary password once and drops it when the dialog closes", async () => {
   const temporaryPassword = "Temporary!Fictional123";
@@ -397,13 +467,13 @@ it("shows the temporary password once and drops it when the dialog closes", asyn
     const dialog = await screen.findByRole("dialog", { name: "Temporary password" });
     expect(within(dialog).getByText(temporaryPassword)).toBeVisible();
     fireEvent.click(button("Copy password"));
-    await screen.findByText("Password copied.");
+    expect((await screen.findAllByText("Password copied.")).length).toBeGreaterThan(0);
     expect(writeText).toHaveBeenCalledWith(temporaryPassword);
     expect(JSON.stringify(store.getState())).not.toContain(temporaryPassword);
     fireEvent.click(button("Close"));
     await waitFor(() => expect(screen.queryByText(temporaryPassword)).toBeNull());
     expect(await screen.findByText("Expired")).toBeVisible();
-    expect(screen.getByText(new Date(user.temporaryExpiresAt).toLocaleString())).toHaveAttribute(
+    expect(screen.getByText(formatDateTime(user.temporaryExpiresAt))).toHaveAttribute(
       "dateTime",
       user.temporaryExpiresAt,
     );
@@ -414,7 +484,18 @@ it("shows the temporary password once and drops it when the dialog closes", asyn
   }
 });
 
-it("searches by mobile and opens the agent's factor and proof detail", async () => {
+it("gives Create agent primary emphasis and keeps search secondary for managers", async () => {
+  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))));
+  open("/agents");
+  expect(await screen.findByRole("button", { name: "Create agent" })).toHaveClass(
+    "MuiButton-contained",
+  );
+  expect(within(screen.getByRole("main")).getByRole("button", { name: "Search" })).toHaveClass(
+    "MuiButton-outlined",
+  );
+});
+
+it("searches by mobile, PAN, and agent code and opens the agent's factor and proof detail", async () => {
   const temporaryExpiresAt = "2020-01-01T00:00:00.000Z";
   server.use(
     http.get(origin + "/v1/agents/:id", () =>
@@ -425,27 +506,55 @@ it("searches by mobile and opens the agent's factor and proof detail", async () 
     ),
     http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
     http.get(origin + "/v1/agents", ({ request }) => {
-      expect(new URL(request.url).searchParams.get("mobile")).toBe(agent.mobile);
+      const search = new URL(request.url).searchParams.get("mobile");
+      expect([agent.mobile, "ABCDE1234F", agent.agentCode]).toContain(search);
       return HttpResponse.json([
-        { id: agent.id, name: agent.name, status: agent.status, mobileMasked: "******0003" },
+        {
+          id: agent.id,
+          agentCode: agent.agentCode,
+          name: agent.name,
+          status: agent.status,
+          mobileMasked: "******0003",
+        },
       ]);
     }),
   );
   open("/agents");
   await screen.findByRole("heading", { name: "Agents" });
-  fill("Mobile number", agent.mobile);
-  fireEvent.click(button("Search"));
+  const main = within(screen.getByRole("main"));
+  const lookup = screen.getByRole("searchbox", { name: /Mobile, PAN, or agent code/ });
+  fill("Mobile, PAN, or agent code", "1");
+  expect(lookup).toHaveAttribute("aria-invalid", "false");
+  fireEvent.blur(lookup);
+  expect(lookup).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText(/valid 10-character PAN/)).toBeVisible();
+  fill("Mobile, PAN, or agent code", "12");
+  expect(lookup).toHaveAttribute("aria-invalid", "false");
+  fireEvent.submit(lookup.closest("form")!);
+  expect(lookup).toHaveAttribute("aria-invalid", "true");
+  fill("Mobile, PAN, or agent code", agent.mobile);
+  fireEvent.click(main.getByRole("button", { name: "Search" }));
   expect(await screen.findByText("******0003")).toBeVisible();
-  expect(screen.getByLabelText(/^Mobile number/)).toHaveValue(agent.mobile);
-  expect(screen.getByLabelText(/^Mobile number/)).toHaveAttribute("autocomplete", "off");
-  fireEvent.click(screen.getByRole("link", { name: agent.name }));
+  expect(screen.getByLabelText(/^Mobile, PAN, or agent code/)).toHaveValue(agent.mobile);
+  expect(screen.getByLabelText(/^Mobile, PAN, or agent code/)).toHaveAttribute(
+    "autocomplete",
+    "off",
+  );
+  fill("Mobile, PAN, or agent code", "abcde1234f");
+  fireEvent.click(main.getByRole("button", { name: "Search" }));
+  expect(await screen.findByLabelText(/^Mobile, PAN, or agent code/)).toHaveValue("ABCDE1234F");
+  fill("Mobile, PAN, or agent code", agent.agentCode);
+  fireEvent.click(main.getByRole("button", { name: "Search" }));
+  expect(await screen.findByLabelText(/^Mobile, PAN, or agent code/)).toHaveValue(agent.agentCode);
+  fireEvent.click(await screen.findByRole("link", { name: agent.name }));
   await screen.findByRole("heading", { name: agent.name });
   expect(screen.getByText(agent.mobile)).toBeVisible();
+  expect(screen.getByText(agent.agentCode)).toBeVisible();
   expect(screen.getByText("PIN locked").nextElementSibling).toHaveTextContent("Yes");
   expect(screen.getByText("Temporary password expiry").nextElementSibling).toHaveTextContent(
     "Expired",
   );
-  expect(screen.getByText(new Date(temporaryExpiresAt).toLocaleString())).toHaveAttribute(
+  expect(screen.getByText("1 Jan 2020, 5:30 am IST")).toHaveAttribute(
     "dateTime",
     temporaryExpiresAt,
   );
@@ -463,6 +572,13 @@ it("validates banner fields locally and displays server validation on the affect
   );
   open("/banners");
   fireEvent.click(await screen.findByRole("button", { name: "Create banner" }));
+  const dialog = screen.getByRole("dialog", { name: "Create banner" });
+  const title = within(dialog).getByRole("textbox", { name: /^Title/ });
+  fireEvent.change(title, { target: { value: "Draft banner" } });
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.click(document.querySelector(".MuiBackdrop-root")!);
+  expect(title).toHaveValue("Draft banner");
+  fireEvent.change(title, { target: { value: "" } });
   for (const label of ["Title", "Body", "Starts at", "Ends at", "Link route", "Sort order"]) {
     const input = screen.getByLabelText(new RegExp(`^${label}`), { selector: "input, textarea" });
     expect(input).toHaveValue(label === "Sort order" ? null : "");
@@ -506,7 +622,12 @@ it("shows a plain-English login error with Retry-After", async () => {
   fill("Email", "admin@backoffice.example");
   fill("Password", "Fictional password");
   fireEvent.click(button("Sign in"));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Try again in 24 seconds.");
+  const dialog = await screen.findByRole("alertdialog", { name: "Request failed" });
+  expect(dialog).toHaveTextContent("Too many requests. Try again in 24 seconds.");
+  expect(dialog).toHaveTextContent(/IST/);
+  expect(dialog).toHaveTextContent(/Ref /);
+  expect(dialog).not.toHaveTextContent(/Agent code|Staff/);
+  expect(within(dialog).getByRole("button", { name: "Copy support details" })).toBeVisible();
 });
 
 it("lists service incidents, sets a service down with a message, and clears it to operational", async () => {
@@ -560,6 +681,9 @@ it("lists service incidents, sets a service down with a message, and clears it t
 
   await waitFor(() => expect(putIncident).toHaveBeenCalledTimes(1));
   expect(putIncident.mock.calls[0]).toBeDefined();
+  const updatedDialog = await screen.findByRole("alertdialog", { name: "Service status updated" });
+  fireEvent.click(within(updatedDialog).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
 
   const updatedEditButtons = await screen.findAllByRole("button", { name: "Edit" });
   fireEvent.click(updatedEditButtons[1]!);
@@ -623,12 +747,14 @@ it.each([
     open("/credit/requests");
     const request = await screen.findByRole("row", { name: /Fictional Agent/ });
     const cells = within(request).getAllByRole("cell");
-    expect(cells.at(-2)).toHaveTextContent(stateLabel);
-    if (reasonLabel) expect(cells.at(-2)).toHaveTextContent(reasonLabel);
-    expect(cells.at(-1)).toHaveTextContent(new RegExp(`^${decisionLabel}$`));
+    expect(cells[0]).toHaveTextContent("18 Nov 2026, 5:30 am IST");
+    expect(cells[1]).toHaveTextContent("1,250");
+    expect(cells[2]).toHaveTextContent(stateLabel);
+    if (reasonLabel) expect(cells[2]).toHaveTextContent(reasonLabel);
+    expect(cells[3]).toHaveTextContent(new RegExp(`^${decisionLabel}$`));
 
-    fireEvent.click(within(request).getByRole("button", { name: item.agent.name }));
-    const detail = within(await screen.findByRole("region", { name: "Credit request details" }));
+    fireEvent.click(within(request).getByRole("button", { name: /Fictional Agent/ }));
+    const detail = within(await screen.findByRole("dialog", { name: "Credit request details" }));
     expect(await detail.findByText(stateLabel)).toBeVisible();
     if (reasonLabel) expect(detail.getByText(reasonLabel)).toBeVisible();
     expect(detail.getByText(decisionLabel)).toBeVisible();
@@ -643,7 +769,7 @@ async function openCredit(role: GetV1MeApiResponse["role"], getDetail = () => cr
   );
   open("/credit/requests");
   fireEvent.click(await screen.findByRole("button", { name: credit.agent.name }));
-  const detail = await screen.findByRole("region", { name: "Credit request details" });
+  const detail = await screen.findByRole("dialog", { name: "Credit request details" });
   await within(detail).findByText(credit.utr!);
   return detail;
 }
@@ -752,10 +878,9 @@ it("keeps credit requests out of the admin workspace", async () => {
   server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))));
   open("/credit/requests");
   expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
-  fireEvent.click(button("Configuration"));
-  const dropdown = await screen.findByRole("dialog", { name: "Configuration" });
-  expect(within(dropdown).getByRole("link", { name: "Bank accounts" })).toBeVisible();
-  expect(within(dropdown).queryByRole("link", { name: "Credit requests" })).toBeNull();
+  const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+  expect(within(nav).getByRole("link", { name: "Bank accounts" })).toBeVisible();
+  expect(within(nav).queryByRole("link", { name: "Credit requests" })).toBeNull();
 });
 
 it("shows the agent, amount and UTR before approving, then polls for the outcome", async () => {
@@ -820,14 +945,20 @@ it("requires a rejection reason before sending the decision", async () => {
   await within(detail).findByText("Queued");
 });
 
-it("finds an agent by mobile from the command search", async () => {
+it("finds an agent by agent code from the command search", async () => {
   server.use(
     http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
     http.get(creditListUrl, () => HttpResponse.json({ items: [], nextCursor: null })),
     http.get(origin + "/v1/agents", ({ request }) => {
-      expect(new URL(request.url).searchParams.get("mobile")).toBe(agent.mobile);
+      expect(new URL(request.url).searchParams.get("mobile")).toBe(agent.agentCode);
       return HttpResponse.json([
-        { id: agent.id, name: agent.name, status: agent.status, mobileMasked: "******0003" },
+        {
+          id: agent.id,
+          agentCode: agent.agentCode,
+          name: agent.name,
+          status: agent.status,
+          mobileMasked: "******0003",
+        },
       ]);
     }),
   );
@@ -836,10 +967,12 @@ it("finds an agent by mobile from the command search", async () => {
   fireEvent.keyDown(window, { key: "k", metaKey: true });
   const palette = within(await screen.findByRole("dialog", { name: "Search commands" }));
   expect(palette.queryByText("Staff users")).toBeNull();
-  fireEvent.click(palette.getByText("Find agent by mobile"));
-  const lookup = await screen.findByRole("dialog", { name: "Find agent by mobile" });
-  fireEvent.change(within(lookup).getByLabelText(/^Mobile number/), {
-    target: { value: agent.mobile },
+  fireEvent.click(palette.getByText("Find agent by mobile, PAN, or agent code"));
+  const lookup = await screen.findByRole("dialog", {
+    name: "Find agent by mobile, PAN, or agent code",
+  });
+  fireEvent.change(within(lookup).getByLabelText(/^Mobile, PAN, or agent code/), {
+    target: { value: agent.agentCode },
   });
   fireEvent.click(within(lookup).getByRole("button", { name: "Search" }));
   expect(await screen.findByText("******0003")).toBeVisible();
@@ -1108,4 +1241,276 @@ it("sends X-Request-ID, X-Requested-With, and X-Client headers", async () => {
   expect(seen?.get("X-Request-ID")).toMatch(/^[a-f0-9-]{36}$/);
   expect(seen?.get("X-Requested-With")).toBe("admin");
   expect(seen?.get("X-Client")).toBe("admin-web@0.0.0");
+});
+
+it("collapses and expands the shell sidebar, highlights the active item, and shows env badge", async () => {
+  window.localStorage.removeItem("rd-backoffice-sidebar-collapsed");
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+    http.get(creditListUrl, () => HttpResponse.json({ items: [], nextCursor: null })),
+    http.get(origin + "/v1/support/tickets", () =>
+      HttpResponse.json({ items: [], hasMore: false }),
+    ),
+  );
+  open("/credit/requests");
+  const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+  expect(within(nav).getByRole("link", { name: "Credit requests" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.getAllByText("local")[0]).toBeVisible();
+
+  const aside = screen.getByRole("complementary", { name: "Sidebar" });
+  expect(aside).toHaveAttribute("data-collapsed", "false");
+  fireEvent.click(button("Collapse sidebar"));
+  expect(aside).toHaveAttribute("data-collapsed", "true");
+  fireEvent.click(button("Expand sidebar"));
+  expect(aside).toHaveAttribute("data-collapsed", "false");
+
+  fireEvent.click(within(nav).getByRole("link", { name: "Complaints" }));
+  expect(await screen.findByRole("heading", { name: "Complaints" })).toBeVisible();
+  expect(within(nav).getByRole("link", { name: "Complaints" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});
+
+it("filters credit requests via KPI StatCard and steps prev/next in DetailDrawer", async () => {
+  const second = {
+    ...credit,
+    id: "99999999-2222-4444-8888-111111111111",
+    agent: { id: agent.id, name: "Second Agent", mobileMasked: "******0009" },
+    utr: "UTR222222",
+    state: "success" as const,
+    decisionStatus: "applied" as const,
+  };
+  const requestedStates: (string | null)[] = [];
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+    http.get(creditListUrl, ({ request }) => {
+      requestedStates.push(new URL(request.url).searchParams.get("state"));
+      return HttpResponse.json({ items: [credit, second], nextCursor: null });
+    }),
+    http.get(origin + "/v1/credit/requests/:id", ({ params }) =>
+      HttpResponse.json(params.id === second.id ? second : credit),
+    ),
+  );
+  open("/credit/requests");
+  await screen.findByRole("button", { name: credit.agent.name });
+
+  const summary = within(screen.getByLabelText("Credit request summary"));
+  fireEvent.click(summary.getByRole("button", { name: /Click to filter pending/i }));
+  await waitFor(() => expect(requestedStates).toContain("pending"));
+
+  fireEvent.click(screen.getByRole("button", { name: credit.agent.name }));
+  const drawer = within(await screen.findByRole("dialog", { name: "Credit request details" }));
+  expect(await drawer.findByText(credit.utr!)).toBeVisible();
+
+  const nextBtn = drawer.getByRole("button", { name: "Next credit request" });
+  const prevBtn = drawer.getByRole("button", { name: "Previous credit request" });
+  expect(prevBtn).toBeDisabled();
+  expect(nextBtn).toBeEnabled();
+
+  fireEvent.click(nextBtn);
+  expect(await drawer.findByText(second.utr)).toBeVisible();
+  expect(drawer.getByRole("button", { name: "Previous credit request" })).toBeEnabled();
+
+  fireEvent.click(drawer.getByRole("button", { name: "Previous credit request" }));
+  expect(await drawer.findByText(credit.utr!)).toBeVisible();
+});
+
+it("opens a credit request directly via deep link query parameter", async () => {
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(creditListUrl, () => HttpResponse.json({ items: [credit], nextCursor: null })),
+    http.get(creditUrl, () => HttpResponse.json(credit)),
+  );
+  open(`/credit/requests?requestId=${credit.id}`);
+  const drawer = within(await screen.findByRole("dialog", { name: "Credit request details" }));
+  expect(await drawer.findByText(credit.utr!)).toBeVisible();
+});
+
+it("steps prev/next through complaints in DetailDrawer", async () => {
+  const first = {
+    id: "0c2b6f2e-1d0e-4f6a-9a58-0f0a1d7b2c11",
+    agent: { id: agent.id, name: agent.name, mobileMasked: "******0003" },
+    subject: "Settlement delayed",
+    status: "open" as const,
+    hasReply: false,
+    createdAt: "2026-11-20T05:00:00.000Z",
+  };
+  const second = {
+    ...first,
+    id: "0c2b6f2e-1d0e-4f6a-9a58-0f0a1d7b2c22",
+    subject: "Payout pending",
+  };
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/v1/support/tickets", () =>
+      HttpResponse.json({ items: [first, second], hasMore: false }),
+    ),
+    http.get(origin + "/v1/support/tickets/:id", ({ params }) =>
+      HttpResponse.json({
+        ...(params.id === second.id ? second : first),
+        description: params.id === second.id ? "Second description" : "First description",
+        reply: null,
+        repliedAt: null,
+      }),
+    ),
+  );
+  open("/support");
+  fireEvent.click(await screen.findByRole("button", { name: "Open complaint Settlement delayed" }));
+  const drawer = within(await screen.findByRole("dialog", { name: "Complaint" }));
+  expect(await drawer.findByText("First description")).toBeVisible();
+  fireEvent.click(drawer.getByRole("button", { name: "Next complaint" }));
+  expect(await drawer.findByText("Second description")).toBeVisible();
+});
+
+it("shows AgentDetail entitlements as chips and separates destructive resets with confirmation", async () => {
+  const pinReset = vi.fn();
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+    http.get(origin + "/v1/agents/" + agent.id, () =>
+      HttpResponse.json({ ...agent, entitlements: ["aeps", "bbps", "wallet"] }),
+    ),
+    http.get(origin + "/v1/agents/" + agent.id + "/app-device", () => HttpResponse.json(null)),
+    http.post(origin + "/v1/agents/" + agent.id + "/factors/pin/reset", () => {
+      pinReset();
+      return HttpResponse.json({ ok: true });
+    }),
+  );
+
+  open(`/agents/${agent.id}`);
+  expect(await screen.findByText("Quick actions")).toBeVisible();
+  expect(screen.getByText("Reset credentials")).toBeVisible();
+  expect(screen.getByText("aeps")).toBeVisible();
+  expect(screen.getByText("bbps")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Reset PIN" }));
+  const confirmDialog = within(await screen.findByRole("dialog", { name: "Reset PIN?" }));
+  fireEvent.click(confirmDialog.getByRole("button", { name: "Confirm" }));
+  await waitFor(() => expect(pinReset).toHaveBeenCalledOnce());
+});
+
+it("filters Users and opens user details in DetailDrawer with prev/next stepping", async () => {
+  const users: GetV1UsersApiResponse = [
+    {
+      id: "00000000-0000-4000-8000-000000000010",
+      email: "active@backoffice.example",
+      name: "Active Staff",
+      role: "support",
+      mustChange: true,
+      disabledAt: null,
+      temporaryExpiresAt: "2026-12-20T05:30:00.000Z",
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000011",
+      email: "disabled@backoffice.example",
+      name: "Disabled Staff",
+      role: "officer",
+      mustChange: false,
+      disabledAt: "2026-12-10T05:30:00.000Z",
+      temporaryExpiresAt: null,
+    },
+  ];
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/v1/users", () => HttpResponse.json(users)),
+  );
+
+  open("/users");
+  expect(await screen.findByText("Active Staff")).toBeVisible();
+  expect(screen.getByText("Disabled Staff")).toBeVisible();
+
+  const statusGroup = screen.getByRole("group", { name: "Filter by status" });
+  fireEvent.click(within(statusGroup).getByRole("button", { name: "Inactive" }));
+  expect(screen.getByText("Disabled Staff")).toBeVisible();
+  expect(screen.queryByText("Active Staff")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  fireEvent.click(screen.getByText("Active Staff"));
+  const drawer = within(await screen.findByRole("dialog", { name: "Active Staff" }));
+  expect(drawer.getAllByText("active@backoffice.example").length).toBeGreaterThan(0);
+  fireEvent.click(drawer.getByRole("button", { name: "Next item" }));
+  expect(await screen.findByRole("dialog", { name: "Disabled Staff" })).toBeVisible();
+});
+
+it("places Add bank account in PageHeader and opens bank account DetailDrawer", async () => {
+  const accounts: GetV1CreditAccountsApiResponse = {
+    items: [
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        bankName: "HDFC Bank",
+        accountLast4: "4321",
+        ifsc: "HDFC0000001",
+        accountRef: "REF-HDFC-1",
+        modes: ["neft", "rtgs"],
+        active: true,
+        depositDetails: {
+          accountHolder: "Rudra Ltd",
+          accountNumber: "123456784321",
+          accountBranch: "Mumbai Main",
+          acceptsCheque: true,
+          challanTemplate: null,
+          instructions: "Transfer via NEFT",
+        },
+        cashBranches: [],
+      },
+    ],
+    nextCursor: null,
+  };
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/v1/credit/accounts", () => HttpResponse.json(accounts)),
+  );
+
+  open("/credit/accounts");
+  expect(await screen.findByText(/HDFC Bank/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add bank account" })).toBeVisible();
+
+  fireEvent.click(screen.getByText(/HDFC Bank/));
+  const drawer = within(await screen.findByRole("dialog", { name: /HDFC Bank/ }));
+  expect(drawer.getByText("HDFC0000001")).toBeVisible();
+  expect(drawer.getByText("REF-HDFC-1")).toBeVisible();
+});
+
+it("filters Downloads and opens download details in DetailDrawer", async () => {
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/v1/downloads", () =>
+      HttpResponse.json([
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          title: "Agent Handbook",
+          category: "Guides",
+          service: null,
+          description: "Onboarding manual",
+          sortOrder: 1,
+          active: true,
+        },
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          title: "Archived Tariff",
+          category: "Pricing",
+          service: "aeps",
+          description: "Old rates",
+          sortOrder: 2,
+          active: false,
+        },
+      ]),
+    ),
+  );
+
+  open("/downloads");
+  expect(await screen.findByText("Agent Handbook")).toBeVisible();
+  expect(screen.getByText("Archived Tariff")).toBeVisible();
+
+  const statusGroup = screen.getByRole("group", { name: "Filter by status" });
+  fireEvent.click(within(statusGroup).getByRole("button", { name: "Inactive" }));
+  expect(screen.getByText("Archived Tariff")).toBeVisible();
+  expect(screen.queryByText("Agent Handbook")).toBeNull();
+
+  fireEvent.click(screen.getByText("Archived Tariff"));
+  const drawer = within(await screen.findByRole("dialog", { name: "Archived Tariff" }));
+  expect(drawer.getByText("Old rates")).toBeVisible();
 });

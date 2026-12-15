@@ -1,5 +1,6 @@
 import { useGetCmsPaymentQuery } from "@rd/api-client";
 import { ServicePaymentResult } from "@rd/history";
+import { useOutcomeSupport } from "@rd/platform";
 import { money, type Payment } from "./payment";
 
 export function PaymentResult({
@@ -11,6 +12,7 @@ export function PaymentResult({
   invoice?: boolean;
   onClose: () => void;
 }) {
+  const support = useOutcomeSupport();
   return (
     <ServicePaymentResult
       initial={initial}
@@ -22,6 +24,7 @@ export function PaymentResult({
       receiptTitle="Cash collection receipt"
       referenceLabel="Provider reference"
       declinedMessage="The biller declined this payment."
+      support={support(initial.completedAt ?? initial.createdAt)}
       receiptRows={(payment) => [
         { label: "Biller", value: payment.billerName },
         { label: "Customer reference", value: payment.reference },

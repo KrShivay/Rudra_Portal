@@ -3,11 +3,12 @@ import type { KycReviewDetail } from "../../core/contract/kyc.js";
 import {
   hasInheritedAgreement,
   onboardingDocumentTypeSchema,
-  onboardingHostedOrigin,
   type OnboardingApplication,
 } from "../../core/contract/onboarding.js";
 import type { Config } from "../../platform/config.js";
 import { ApplicationError } from "../../platform/errors.js";
+import type { OnboardingConfig } from "./config-schema.js";
+import { defaultOnboardingConfig } from "./default-config.js";
 import {
   correctionSchema,
   type sectionParams,
@@ -36,23 +37,22 @@ const bankVerified = (app: OnboardingApplication) =>
   app.bankCheck?.status === "success" &&
   (app.bankCheck.nameMatch === "match" || !!app.bankCheck.mismatchAcceptedAt);
 
+export type OnboardingHostedProviderId = "aadhaarWallet" | "esign";
+const onboardingReturnFallbackOrigin = "https://portal.example.test";
+
 export function hostedUrl(
-  config: Pick<Config, "DEPLOY_ENV" | "ONBOARDING_REDIRECT_ORIGINS">,
+  config: Pick<Config, "DEPLOY_ENV" | "HOSTED_PROVIDERS">,
   url: string,
+  providerId: OnboardingHostedProviderId = "aadhaarWallet",
 ) {
   const parsed = URL.parse(url);
-  // An empty list means HTTPS-only in production and the fixture origin elsewhere.
-  const origins = config.ONBOARDING_REDIRECT_ORIGINS?.length
-    ? config.ONBOARDING_REDIRECT_ORIGINS
-    : config.DEPLOY_ENV === "production"
-      ? undefined
-      : [onboardingHostedOrigin];
+  const origins = config.HOSTED_PROVIDERS[providerId].allowedOrigins;
   if (
     !parsed ||
     parsed.protocol !== "https:" ||
     parsed.username ||
     parsed.password ||
-    (origins && !origins.includes(parsed.origin))
+    !origins.includes(parsed.origin)
   )
     throw new ApplicationError(
       502,
@@ -60,6 +60,64 @@ export function hostedUrl(
       "Hosted session origin is unavailable",
     );
   return url;
+}
+
+function expectedReturnOrigin(config: Pick<Config, "DEPLOY_ENV" | "PORTAL_ORIGIN">): string {
+  if (config.PORTAL_ORIGIN.startsWith("https://")) return config.PORTAL_ORIGIN;
+  if (config.DEPLOY_ENV === "production") {
+    throw new ApplicationError(500, "CONFIG_INVALID", "HTTPS PORTAL_ORIGIN is required");
+  }
+  return onboardingReturnFallbackOrigin;
+}
+
+export function validateHostedReturnUrl(
+  config: Pick<Config, "DEPLOY_ENV" | "PORTAL_ORIGIN" | "HOSTED_PROVIDERS">,
+  providerId: OnboardingHostedProviderId,
+  candidateUrl: string,
+): string {
+  const expectedOrigin = expectedReturnOrigin(config);
+  const expectedPath = config.HOSTED_PROVIDERS[providerId].returnPath;
+  const parsed = URL.parse(candidateUrl);
+  if (
+    !parsed ||
+    parsed.protocol !== "https:" ||
+    parsed.username ||
+    parsed.password ||
+    parsed.hash ||
+    parsed.origin !== expectedOrigin ||
+    parsed.pathname !== expectedPath
+  ) {
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      "Hosted return URL does not match the configured BFF return origin",
+    );
+  }
+  return parsed.href;
+}
+
+export function hostedReturnUrl(
+  config: Pick<Config, "DEPLOY_ENV" | "PORTAL_ORIGIN" | "HOSTED_PROVIDERS">,
+  providerId: OnboardingHostedProviderId,
+): string {
+  const origin = expectedReturnOrigin(config);
+  const path = config.HOSTED_PROVIDERS[providerId].returnPath;
+  return validateHostedReturnUrl(config, providerId, new URL(path, origin).href);
+}
+
+export function hostedAttemptView<T extends { redirectUrl: string; openInBrowser?: boolean }>(
+  config: Pick<Config, "DEPLOY_ENV" | "PORTAL_ORIGIN" | "HOSTED_PROVIDERS">,
+  providerId: OnboardingHostedProviderId,
+  attempt: T,
+) {
+  const provider = config.HOSTED_PROVIDERS[providerId];
+  return {
+    ...attempt,
+    redirectUrl: hostedUrl(config, attempt.redirectUrl, providerId),
+    openInBrowser: Boolean(attempt.openInBrowser) || provider.openInBrowser,
+    allowedOrigins: [...provider.allowedOrigins],
+    returnUrl: hostedReturnUrl(config, providerId),
+  };
 }
 
 export const stepUnavailable = () =>
@@ -76,30 +134,58 @@ export const incomplete = (step: Step) =>
 const requires = (app: OnboardingApplication, kind: Correction["kind"], key: string) =>
   app.corrections.some((item) => item.kind === kind && item.key === key);
 
-export function flow(app: OnboardingApplication, email: string | null) {
+export function isOnboardingStepActive(
+  onboardingConfig: OnboardingConfig,
+  stepId: Step,
+  agentType: OnboardingApplication["agentType"],
+): boolean {
+  const entry = onboardingConfig.steps.find((item) => item.id === stepId);
+  if (!entry || !entry.enabled) return false;
+  if (entry.when?.agentType && !entry.when.agentType.includes(agentType)) return false;
+  return true;
+}
+
+export function flow(
+  app: OnboardingApplication,
+  email: string | null,
+  onboardingConfig: OnboardingConfig = defaultOnboardingConfig,
+) {
+  const stepActive = (stepId: Step) =>
+    isOnboardingStepActive(onboardingConfig, stepId, app.agentType);
+  const emailActive = stepActive("email");
   const hasDocument = (type: string) => app.documents.some((doc) => doc.type === type);
   const rekyc = !!app.sourceReviewId;
-  const verifiedPersonal = !!app.sections.personal && app.sections.personal.email === email;
+  const verifiedPersonal =
+    !!app.sections.personal && (!emailActive || app.sections.personal.email === email);
   const acceptedName = panName(app);
   const nameMatches =
     !acceptedName ||
     !app.sections.personal ||
     nameKey(app.sections.personal.name) === nameKey(acceptedName);
+  const configuredRequired: Upload[] =
+    onboardingConfig.documents?.requiredByAgentType?.[app.agentType] ??
+    (app.agentType === "distributor"
+      ? ["pan_card", "business_proof", "shop_photo", "selfie_with_store", "bank_proof"]
+      : ["pan_card", "shop_photo", "selfie_with_store", "bank_proof"]);
   const requiredDocumentTypes: Upload[] = rekyc
     ? app.corrections.flatMap((item) =>
         item.kind === "document" && item.key !== "signed_agreement" ? [item.key] : [],
       )
-    : ["pan_card", "shop_photo", "selfie_with_store", "bank_proof"];
-  if (!rekyc && app.agentType === "distributor") requiredDocumentTypes.push("business_proof");
-  if (!rekyc && (hasDocument("aadhaar_front") || hasDocument("aadhaar_back")))
-    requiredDocumentTypes.push("aadhaar_front", "aadhaar_back");
+    : [...configuredRequired];
+  if (!rekyc && (hasDocument("aadhaar_front") || hasDocument("aadhaar_back"))) {
+    for (const aadhaarDoc of ["aadhaar_front", "aadhaar_back"] as const) {
+      if (!requiredDocumentTypes.includes(aadhaarDoc)) requiredDocumentTypes.push(aadhaarDoc);
+    }
+  }
 
   const aadhaarDone = !!app.aadhaar;
   const personalDone = verifiedPersonal && nameMatches;
   const evidenceReady = requiredDocumentTypes
     .filter((type) => type !== "bank_proof")
     .every(hasDocument);
-  const bankDone = bankVerified(app) && hasDocument("bank_proof");
+  const bankDone =
+    bankVerified(app) &&
+    (!requiredDocumentTypes.includes("bank_proof") || hasDocument("bank_proof"));
   const correctionDone = app.corrections.every(({ kind, key }) => {
     if (kind === "document") return key === "signed_agreement" || hasDocument(key);
     if (!app.correctedSections.includes(key)) return false;
@@ -111,7 +197,7 @@ export function flow(app: OnboardingApplication, email: string | null) {
   });
   const readyForReview = rekyc
     ? correctionDone && nameMatches
-    : !!email &&
+    : (!emailActive || !!email) &&
       !!acceptedName &&
       personalDone &&
       aadhaarDone &&
@@ -126,7 +212,7 @@ export function flow(app: OnboardingApplication, email: string | null) {
     inheritedAgreement || (app.esign?.status === "success" && hasDocument("signed_agreement"));
   const readyToSubmit = readyForReview && consented && signed;
 
-  const canReachPersonal = !!email && !!acceptedName;
+  const canReachPersonal = (!emailActive || !!email) && !!acceptedName;
   const canReachAddress = canReachPersonal && personalDone && aadhaarDone;
   const canReachBusiness = canReachAddress && !!app.sections.address && !!app.sections.declarations;
   const canReachDocuments = canReachBusiness && !!app.sections.business;
@@ -134,7 +220,7 @@ export function flow(app: OnboardingApplication, email: string | null) {
   const mayEdit = (key: string, reached: boolean) =>
     rekyc ? requires(app, "section", key) : reached;
   const editableSections = sections.filter((key) => {
-    if (key === "personal") return !!email && mayEdit(key, canReachPersonal);
+    if (key === "personal") return (!emailActive || !!email) && mayEdit(key, canReachPersonal);
     if (key === "address") return mayEdit(key, canReachAddress);
     if (key === "declarations") return mayEdit(key, canReachAddress && !!app.sections.address);
     return mayEdit(key, canReachBusiness);
@@ -145,42 +231,89 @@ export function flow(app: OnboardingApplication, email: string | null) {
       ? [
           "pan_card",
           "business_proof",
+          "business_goods_photo",
           "shop_photo",
           "selfie_with_store",
+          "employee_photo_with_owner",
           "aadhaar_front",
           "aadhaar_back",
+          "aadhaar_photo",
         ]
       : [];
   if (!rekyc && canReachBank) allowedDocumentTypes.push("bank_proof");
   const completedSteps: Step[] = [];
   const available = app.status === "draft";
-  let currentStep: Step;
+  let currentStep: Step = "submit";
   if (!available) currentStep = "submitted";
   else if (rekyc && !readyForReview) currentStep = "corrections";
-  else if (!rekyc && !email) currentStep = "email";
-  else if (!rekyc && !acceptedName)
-    currentStep = app.panCheck?.nameMatch === "mismatch" ? "pan_declaration" : "pan";
-  else if (!rekyc && !personalDone) currentStep = "personal";
-  else if (!rekyc && !aadhaarDone) currentStep = "aadhaar";
-  else if (!rekyc && !app.sections.address) currentStep = "address";
-  else if (!rekyc && !app.sections.declarations) currentStep = "declarations";
-  else if (!rekyc && !app.sections.business) currentStep = "business";
-  else if (!rekyc && !evidenceReady) currentStep = "documents";
-  else if (!rekyc && !bankDone)
-    currentStep =
-      app.bankCheck?.nameMatch === "mismatch" && !app.bankCheck.mismatchAcceptedAt
-        ? "bank_mismatch"
-        : "bank";
-  else if (!consented) currentStep = "review";
-  else if (!readyToSubmit) currentStep = "esign";
-  else currentStep = "submit";
+  else if (rekyc) {
+    if (!consented) currentStep = "review";
+    else if (!readyToSubmit) currentStep = "esign";
+    else currentStep = "submit";
+  } else {
+    for (const stepCfg of onboardingConfig.steps) {
+      if (!stepCfg.enabled) continue;
+      if (stepCfg.when?.agentType && !stepCfg.when.agentType.includes(app.agentType)) continue;
+      if (stepCfg.id === "email" && !email) {
+        currentStep = "email";
+        break;
+      }
+      if (stepCfg.id === "pan" && !acceptedName) {
+        currentStep = app.panCheck?.nameMatch === "mismatch" ? "pan_declaration" : "pan";
+        break;
+      }
+      if (stepCfg.id === "personal" && !personalDone) {
+        currentStep = "personal";
+        break;
+      }
+      if (stepCfg.id === "aadhaar" && !aadhaarDone) {
+        currentStep = "aadhaar";
+        break;
+      }
+      if (stepCfg.id === "address" && !app.sections.address) {
+        currentStep = "address";
+        break;
+      }
+      if (stepCfg.id === "declarations" && !app.sections.declarations) {
+        currentStep = "declarations";
+        break;
+      }
+      if (stepCfg.id === "business" && !app.sections.business) {
+        currentStep = "business";
+        break;
+      }
+      if (stepCfg.id === "documents" && !evidenceReady) {
+        currentStep = "documents";
+        break;
+      }
+      if (stepCfg.id === "bank" && !bankDone) {
+        currentStep =
+          app.bankCheck?.nameMatch === "mismatch" && !app.bankCheck.mismatchAcceptedAt
+            ? "bank_mismatch"
+            : "bank";
+        break;
+      }
+      if (stepCfg.id === "review" && !consented) {
+        currentStep = "review";
+        break;
+      }
+      if (stepCfg.id === "esign" && !readyToSubmit) {
+        currentStep = "esign";
+        break;
+      }
+      if (stepCfg.id === "submit") {
+        currentStep = "submit";
+        break;
+      }
+    }
+  }
 
   const mark = (step: Step, done: unknown) => {
     if (done) completedSteps.push(step);
   };
   if (rekyc) mark("corrections", correctionDone);
   else {
-    mark("email", email);
+    if (emailActive) mark("email", email);
     mark("pan", app.panCheck?.status === "active");
     mark("pan_declaration", app.panCheck?.declaration);
     mark("personal", personalDone);
@@ -203,8 +336,8 @@ export function flow(app: OnboardingApplication, email: string | null) {
     allowedDocumentTypes: available ? allowedDocumentTypes : [],
     requiredDocumentTypes,
     emailVerified: !!email,
-    canVerifyEmail: !rekyc || requires(app, "section", "personal"),
-    canCheckPan: mayEdit("pan", !!email),
+    canVerifyEmail: emailActive && (!rekyc || requires(app, "section", "personal")),
+    canCheckPan: mayEdit("pan", !emailActive || !!email),
     canCheckAadhaar: mayEdit("aadhaar", canReachPersonal && personalDone),
     canCheckGstin: mayEdit("business", canReachBusiness) && !!app.sections.business?.gstin,
     canCheckBank: mayEdit("bank", canReachBank),
@@ -226,15 +359,20 @@ export function supportFromConfig(
   return { ...(phone ? { phone } : {}), ...(email ? { email } : {}) };
 }
 
-export function applicationView(app: OnboardingApplication, email: string | null, config: Config) {
+export function applicationView(
+  app: OnboardingApplication,
+  email: string | null,
+  config: Config,
+  onboardingConfig: OnboardingConfig = defaultOnboardingConfig,
+) {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- agentId must not reach the applicant
   const { agentId: _agentId, mobile, ...application } = app;
-  const state = flow(app, email);
+  const state = flow(app, email, onboardingConfig);
   const support = supportFromConfig(config);
   return {
     ...application,
-    wallet: app.wallet && { ...app.wallet, redirectUrl: hostedUrl(config, app.wallet.redirectUrl) },
-    esign: app.esign && { ...app.esign, redirectUrl: hostedUrl(config, app.esign.redirectUrl) },
+    wallet: app.wallet && hostedAttemptView(config, "aadhaarWallet", app.wallet),
+    esign: app.esign && hostedAttemptView(config, "esign", app.esign),
     mobileMasked: `XXXXXX${mobile.slice(-4)}`,
     sections: app.sections.personal
       ? {

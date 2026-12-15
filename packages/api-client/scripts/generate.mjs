@@ -6,26 +6,30 @@ import { format } from "prettier";
 const root = new URL("../", import.meta.url);
 const schemaUrl = new URL("../../contracts/bff-api/openapi.json", root);
 const source = JSON.parse(await readFile(schemaUrl, "utf8"));
-// The BFF contract shares schemas through "#/components/schemas/*" refs. The
-// client is generated from an inlined copy so its shape does not depend on them.
+// The client is generated from an inlined copy of the BFF contract.
 function resolveRefs(node, seen = []) {
   if (Array.isArray(node)) return node.map((item) => resolveRefs(item, seen));
   if (!node || typeof node !== "object") return node;
   if (typeof node.$ref === "string") {
-    const name = node.$ref.replace(/^#\/components\/schemas\//, "");
-    const target = source.components?.schemas?.[name];
-    if (name === node.$ref || !target) throw new Error("Unresolvable $ref " + node.$ref);
-    if (seen.includes(name)) throw new Error("Recursive $ref " + name);
+    const [, collection, name] = /^#\/components\/([^/]+)\/([^/]+)$/.exec(node.$ref) ?? [];
+    const target = source.components?.[collection]?.[name];
+    if (!target) throw new Error("Unresolvable $ref " + node.$ref);
+    if (seen.includes(node.$ref)) throw new Error("Recursive $ref " + node.$ref);
     const siblings = { ...node };
     delete siblings.$ref;
-    return { ...resolveRefs(target, [...seen, name]), ...resolveRefs(siblings, seen) };
+    return { ...resolveRefs(target, [...seen, node.$ref]), ...resolveRefs(siblings, seen) };
   }
   return Object.fromEntries(
     Object.entries(node).map(([key, value]) => [key, resolveRefs(value, seen)]),
   );
 }
 const { components, ...rest } = source;
+// The web client excludes the native SDK, agent app, and partner (S2S) routes.
+const isNativeOnlyPath = (path) =>
+  path.startsWith("/sdk/") || path.startsWith("/partner/") || path.startsWith("/app/");
 const schema = resolveRefs(rest);
+// Language is negotiated over HTTP. Keep existing web hook arguments until the web UI adopts it.
+const portalParameters = (name) => name !== "Accept-Language";
 const workDir = await mkdtemp(join(tmpdir(), "rd-openapi-"));
 const resolvedFile = join(workDir, "openapi.json");
 await writeFile(
@@ -40,6 +44,7 @@ const api = await generateEndpoints({
   hooks: true,
   // File responses are read by a thunk so binary data stays out of Redux.
   filterEndpoints: (_name, operation) =>
+    !isNativeOnlyPath(operation.path) &&
     !["/v1/downloads/{id}/file", "/v1/me/profile/iibf/file", "/v1/reports/export"].includes(
       operation.path,
     ),
@@ -53,7 +58,9 @@ const api = await generateEndpoints({
         "listNetworkMembers",
       ],
       type: "query",
+      parameterFilter: portalParameters,
     },
+    { pattern: () => true, parameterFilter: portalParameters },
   ],
 });
 function sample(schema) {
@@ -69,6 +76,7 @@ function sample(schema) {
 }
 const handlers = [];
 for (const [path, methods] of Object.entries(schema.paths)) {
+  if (isNativeOnlyPath(path)) continue;
   for (const [method, operation] of Object.entries(methods)) {
     const response = Object.entries(operation.responses).find(([status]) => /^2\d\d$/.test(status));
     if (!response || !["get", "post", "put", "patch", "delete"].includes(method)) continue;

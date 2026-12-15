@@ -1,25 +1,36 @@
 import { useState, type FormEvent } from "react";
-import { Skeleton, TableCell, TableRow, TextField } from "@mui/material";
+import { Divider, Skeleton, TableCell, TableRow, TextField } from "@mui/material";
+import VisibilityOffOutlined from "@mui/icons-material/VisibilityOffOutlined";
+import VisibilityOutlined from "@mui/icons-material/VisibilityOutlined";
 import {
+  statusLabel,
+  formatDateTime,
   Box,
   Button,
+  Chip,
+  CopyableId,
+  DataTable,
+  FilterBar,
   KeyValueList,
   PageHeader,
   Panel,
   Paper,
   Stack,
   StatusBadge,
+  StatusFilters,
   Typography,
+  monoSx,
 } from "@rd/ui";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { skipToken } from "@reduxjs/toolkit/query";
+import { appDeviceRevocationMessages } from "../../../bff/src/platform/messages/catalogue";
 import {
   api,
   useGetV1AgentsQuery,
   useGetV1AgentsByIdQuery,
+  useGetV1AgentsByIdAppDeviceQuery,
   type GetV1MeApiResponse,
 } from "./api/generated-api";
-import { CopyableId, LocalAdminTable } from "./AdminTable";
 import {
   ActionDialog,
   field,
@@ -28,8 +39,10 @@ import {
   TemporaryPasswordExpiry,
 } from "./forms";
 import { AgentKycRecord } from "./kyc-record";
-import { messages as m } from "./messages";
+import { describeError, messages as m } from "./messages";
+import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
+import { useLocalTable } from "./table-helpers";
 
 type AgentRole = Exclude<GetV1MeApiResponse["role"], "admin">;
 const canReset = (role: AgentRole) => role === "manager" || role === "support";
@@ -39,31 +52,18 @@ const services = (data: FormData) =>
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-const mobilePattern = "[0-9]{10}";
-
-export const peopleFieldProps = {
-  InputLabelProps: { shrink: true },
-  InputProps: { notched: false },
-  sx: {
-    "& .MuiInputLabel-root": {
-      position: "static",
-      transform: "none",
-      maxWidth: "100%",
-      mb: 0.75,
-      fontSize: "var(--rd-fx-type-small)",
-      fontWeight: 600,
-      lineHeight: 1.5,
-    },
-  },
+export const agentSearchHtmlPattern = "(?:[0-9]{8}|[0-9]{10}|[A-Za-z]{5}[0-9]{4}[A-Za-z])";
+const agentSearchPattern = new RegExp(`^${agentSearchHtmlPattern}$`);
+const normalizeSearch = (raw: string) => {
+  const trimmed = raw.trim();
+  return /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(trimmed) ? trimmed.toUpperCase() : trimmed;
 };
-
-export const peopleIdFont = '"JetBrains Mono Variable", monospace';
 
 function agentStatus(status: string) {
   return (
     <StatusBadge
       status={status === "active" ? "success" : status === "approved" ? "info" : "neutral"}
-      label={status}
+      label={status === "approved" ? "Approved" : statusLabel(status)}
     />
   );
 }
@@ -71,14 +71,39 @@ function agentStatus(status: string) {
 export function Agents({ role }: { role: AgentRole }) {
   const [params, setParams] = useSearchParams();
   const mobile = params.get("mobile") ?? "";
-  const query = useGetV1AgentsQuery(/^\d{10}$/.test(mobile) ? { mobile } : skipToken);
+  const [input, setInput] = useState(mobile);
+  const [syncedMobile, setSyncedMobile] = useState(mobile);
+  const [invalidSearch, setInvalidSearch] = useState(false);
+  if (mobile !== syncedMobile) {
+    setSyncedMobile(mobile);
+    setInput(mobile);
+    setInvalidSearch(false);
+  }
+  const query = useGetV1AgentsQuery(agentSearchPattern.test(mobile) ? { mobile } : skipToken);
   const [create, setCreate] = useState(false);
   const [password, setPassword] = useState<string>();
   const dispatch = useAdminDispatch();
 
+  const statusOptions = [...new Set(query.currentData?.map(({ status }) => status))].map(
+    (status) => ({
+      value: status,
+      label: status === "approved" ? "Approved" : statusLabel(status),
+    }),
+  );
+
+  const table = useLocalTable({
+    rows: query.currentData,
+    getStatus: (agent) => agent.status,
+  });
+
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setParams({ mobile: field(new FormData(event.currentTarget), "mobile") });
+    const normalized = normalizeSearch(field(new FormData(event.currentTarget), "mobile"));
+    const valid = agentSearchPattern.test(normalized);
+    setInvalidSearch(!valid);
+    if (!valid) return;
+    table.clearFilters();
+    setParams({ mobile: normalized });
   }
 
   async function createAgent(data: FormData) {
@@ -99,6 +124,17 @@ export function Agents({ role }: { role: AgentRole }) {
     if (!query.isUninitialized) void query.refetch();
   }
 
+  const emptyMessage =
+    table.matches.length === 0
+      ? query.currentData?.length
+        ? "No results match these filters."
+        : query.currentData
+          ? m.noAgents
+          : query.isUninitialized
+            ? "Find an agent"
+            : undefined
+      : undefined;
+
   return (
     <Stack spacing={2}>
       <PageHeader
@@ -111,55 +147,82 @@ export function Agents({ role }: { role: AgentRole }) {
           )
         }
       />
-      <LocalAdminTable
-        key={mobile}
+      <DataTable
         title={m.agents}
         columns={[m.name, m.mobile, m.agentId, m.status]}
-        rows={query.currentData}
-        query={query}
+        showCompactToggle
         loading={query.isFetching && !query.currentData}
-        empty={query.currentData && m.noAgents}
-        statuses={[...new Set(query.currentData?.map(({ status }) => status))].map((status) => ({
-          value: status,
-          label: status,
-        }))}
-        getStatus={(agent) => agent.status}
-        search={
-          <Stack
-            component="form"
-            autoComplete="off"
-            onSubmit={search}
-            direction={{ xs: "column", sm: "row" }}
-            alignItems={{ sm: "start" }}
-            gap={1}
-          >
-            <TextField
-              {...peopleFieldProps}
-              id="agent-mobile-search"
-              key={mobile}
-              name="mobile"
-              label={m.mobile}
-              defaultValue={mobile}
-              required
-              size="small"
-              type="tel"
-              helperText={m.searchHint}
-              inputProps={{ pattern: mobilePattern, maxLength: 10, inputMode: "numeric" }}
-            />
-            <Button
-              type="submit"
-              variant="contained"
-              sx={{
-                alignSelf: "start",
-                minHeight: 44,
-                mt: { sm: "calc(var(--rd-fx-type-small) * 1.5 + 6px)" },
-              }}
-            >
-              {m.search}
-            </Button>
-          </Stack>
+        error={query.isError ? describeError(query.error).text : undefined}
+        onRetry={() => void query.refetch()}
+        retryLabel={m.retry}
+        empty={emptyMessage}
+        emptyDescription={
+          query.currentData?.length
+            ? "Change or clear the status filter to see more results."
+            : "Search by agent code, mobile number or PAN."
         }
-        renderRow={(agent) => (
+        emptyAction={
+          table.status ? (
+            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+        toolbar={
+          <FilterBar
+            label="Filter agents"
+            hasActiveFilters={Boolean(table.status)}
+            onClear={table.clearFilters}
+          >
+            <Stack
+              component="form"
+              autoComplete="off"
+              onSubmit={search}
+              noValidate
+              direction={{ xs: "column", sm: "row" }}
+              alignItems={{ sm: "flex-start" }}
+              gap={1}
+            >
+              <TextField
+                id="agent-mobile-search"
+                name="mobile"
+                label={m.agentLookup}
+                value={input}
+                onChange={(event) => {
+                  setInput(event.target.value);
+                  setInvalidSearch(false);
+                }}
+                onBlur={() =>
+                  setInvalidSearch(!!input.trim() && !agentSearchPattern.test(input.trim()))
+                }
+                required
+                size="small"
+                type="search"
+                error={invalidSearch}
+                helperText={invalidSearch ? m.searchError : m.searchHint}
+                inputProps={{ pattern: agentSearchHtmlPattern, maxLength: 10 }}
+                sx={{ minWidth: { sm: 260 } }}
+              />
+              <Button
+                type="submit"
+                size="small"
+                variant={role === "manager" ? "outlined" : "contained"}
+              >
+                {m.search}
+              </Button>
+            </Stack>
+            {statusOptions.length > 1 && (
+              <StatusFilters
+                options={statusOptions}
+                value={table.status}
+                onChange={table.setStatus}
+              />
+            )}
+          </FilterBar>
+        }
+        pagination={table.pagination}
+      >
+        {table.pagedRows.map((agent) => (
           <TableRow key={agent.id} hover>
             <TableCell component="th" scope="row">
               <Button
@@ -171,13 +234,13 @@ export function Agents({ role }: { role: AgentRole }) {
               </Button>
             </TableCell>
             <TableCell>{agent.mobileMasked}</TableCell>
-            <TableCell sx={{ "& .MuiTypography-root": { fontFamily: peopleIdFont } }}>
+            <TableCell>
               <CopyableId value={agent.id} label="agent ID" />
             </TableCell>
             <TableCell>{agentStatus(agent.status)}</TableCell>
           </TableRow>
-        )}
-      />
+        ))}
+      </DataTable>
       {create && (
         <ActionDialog
           twoColumns
@@ -188,7 +251,6 @@ export function Agents({ role }: { role: AgentRole }) {
           {(fields) => (
             <>
               <TextField
-                {...peopleFieldProps}
                 name="name"
                 label={m.name}
                 required
@@ -197,7 +259,6 @@ export function Agents({ role }: { role: AgentRole }) {
                 error={fields.includes("name")}
               />
               <TextField
-                {...peopleFieldProps}
                 name="mobile"
                 label={m.mobile}
                 type="tel"
@@ -218,9 +279,8 @@ export function Agents({ role }: { role: AgentRole }) {
 function Entitlements({ initial = [], invalid }: { initial?: string[]; invalid: boolean }) {
   return (
     <TextField
-      {...peopleFieldProps}
       name="services"
-      sx={{ ...peopleFieldProps.sx, gridColumn: "1 / -1" }}
+      sx={{ gridColumn: "1 / -1" }}
       label={m.entitlements}
       multiline
       minRows={3}
@@ -239,6 +299,7 @@ const actionLabels = {
   proofs: m.editProofs,
   entitlements: m.editEntitlements,
   activate: m.activate,
+  revokeAppDevice: "Revoke app device",
 };
 
 export function AgentDetail({ role }: { role: AgentRole }) {
@@ -246,12 +307,16 @@ export function AgentDetail({ role }: { role: AgentRole }) {
   const [params] = useSearchParams();
   const query = useGetV1AgentsByIdQuery(id ? { id } : skipToken);
   const agent = query.currentData;
+  const deviceQuery = useGetV1AgentsByIdAppDeviceQuery(agent ? { id: agent.id } : skipToken, {
+    refetchOnMountOrArgChange: true,
+  });
+  const device = deviceQuery.currentData;
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<keyof typeof actionLabels>();
   const [password, setPassword] = useState<string>();
   const [showKyc, setShowKyc] = useState(false);
   const yesNo = (value: boolean) => (value ? m.yes : m.no);
-  const date = (value: string | null) => (value ? new Date(value).toLocaleString() : m.none);
+  const date = (value: string | null) => (value ? formatDateTime(value) : m.none);
 
   async function save(data: FormData) {
     if (!agent) return;
@@ -262,11 +327,21 @@ export function AgentDetail({ role }: { role: AgentRole }) {
         await dispatch(
           api.endpoints.postV1AgentsByIdFactorsPinReset.initiate({ id }, options),
         ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "PIN reset",
+          message: "The agent's PIN has been reset.",
+        });
         break;
       case "tpin":
         await dispatch(
           api.endpoints.postV1AgentsByIdFactorsTpinReset.initiate({ id }, options),
         ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "TPIN reset",
+          message: "The agent's TPIN has been reset.",
+        });
         break;
       case "password": {
         const result = await dispatch(
@@ -279,6 +354,11 @@ export function AgentDetail({ role }: { role: AgentRole }) {
         await dispatch(
           api.endpoints.postV1AgentsByIdMoneyCooldownClear.initiate({ id }, options),
         ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Cooldown cleared",
+          message: "The agent's money cooldown has been cleared.",
+        });
         break;
       case "proofs": {
         const pan = field(data, "pan").trim().toUpperCase();
@@ -293,6 +373,11 @@ export function AgentDetail({ role }: { role: AgentRole }) {
             options,
           ),
         ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Proofs updated",
+          message: "The agent's verification proofs have been updated.",
+        });
         break;
       }
       case "entitlements":
@@ -305,26 +390,55 @@ export function AgentDetail({ role }: { role: AgentRole }) {
             options,
           ),
         ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Entitlements updated",
+          message: "The agent's service entitlements have been updated.",
+        });
         break;
       case "activate":
         await dispatch(api.endpoints.postV1AgentsByIdActivate.initiate({ id }, options)).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Agent activated",
+          message: "The agent account has been activated.",
+        });
         break;
+      case "revokeAppDevice": {
+        const result = await dispatch(
+          api.endpoints.postV1AgentsByIdAppDeviceRevoke.initiate({ id }, options),
+        ).unwrap();
+        const language = /^hi(?:-|$)/i.test(navigator.language) ? "hi" : "en";
+        const message = result.revoked
+          ? appDeviceRevocationMessages.APP_DEVICE_REVOKED
+          : appDeviceRevocationMessages.APP_DEVICE_NOT_BOUND;
+        showOutcome({
+          severity: "success",
+          title: result.revoked ? "App device revoked" : "App device",
+          message: message[language],
+        });
+        void deviceQuery.refetch();
+        break;
+      }
     }
     setAction(undefined);
     void query.refetch();
   }
 
   const visible = [
-    ...(canReset(role) ? (["pin", "tpin", "password", "cooldown"] as const) : []),
+    ...(canReset(role) ? (["cooldown"] as const) : []),
     ...(canEditProofs(role) ? (["proofs"] as const) : []),
     ...(role === "manager" ? (["entitlements"] as const) : []),
     ...(role === "manager" && agent?.status === "approved" ? (["activate"] as const) : []),
   ];
+  const hasRail = visible.length > 0 || canReset(role);
 
   return (
     <Stack spacing={2}>
       <PageHeader
         title={agent?.name ?? m.agentDetails}
+        status={agent && agentStatus(agent.status)}
+        subtitle={agent ? `${agent.agentCode} · ${agent.mobile}` : undefined}
         breadcrumbs={
           <Button component={Link} to={`/agents?${params.toString()}`} sx={{ alignSelf: "start" }}>
             {m.backToAgents}
@@ -339,100 +453,204 @@ export function AgentDetail({ role }: { role: AgentRole }) {
         </Stack>
       )}
       {agent && (
-        <>
-          <Paper variant="outlined" sx={{ p: 2 }}>
-            <KeyValueList
-              rows={[
-                {
-                  label: m.agentId,
-                  value: (
-                    <Box component="code" sx={{ fontFamily: peopleIdFont }}>
-                      {agent.id}
-                    </Box>
-                  ),
-                  copyText: agent.id,
-                },
-                { label: m.mobile, value: agent.mobile },
-                { label: m.status, value: agentStatus(agent.status) },
-              ]}
-            />
-          </Paper>
-          <Panel title={m.agentAccess}>
-            <Box component="dl" sx={{ m: 0 }}>
-              {(
-                [
-                  [m.passwordLocked, yesNo(agent.password.locked)],
-                  [m.lockedUntil, date(agent.password.lockedUntil)],
-                  [m.mustChange, yesNo(agent.password.mustChange)],
-                  [
-                    m.temporaryPasswordExpiry,
-                    agent.password.temporaryExpiresAt ? (
-                      <TemporaryPasswordExpiry expiresAt={agent.password.temporaryExpiresAt} />
-                    ) : (
-                      m.none
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: {
+              xs: "minmax(0, 1fr)",
+              ...(hasRail && { lg: "minmax(0, 1fr) 340px" }),
+            },
+            gap: 2,
+            alignItems: "start",
+          }}
+        >
+          <Stack spacing={2} sx={{ minWidth: 0 }}>
+            <Paper variant="outlined" sx={{ p: 2 }}>
+              <KeyValueList
+                layout="grid"
+                columns={2}
+                rows={[
+                  {
+                    label: m.agentId,
+                    value: (
+                      <Box component="code" sx={monoSx}>
+                        {agent.id}
+                      </Box>
                     ),
-                  ],
-                  [m.pinSet, yesNo(agent.pin.set)],
-                  [m.pinLocked, yesNo(agent.pin.locked)],
-                  [m.tpinSet, yesNo(agent.tpin.set)],
-                  [m.tpinLocked, yesNo(agent.tpin.locked)],
-                  [m.tpinChanged, date(agent.tpin.changedAt)],
-                  [m.cooldown, date(agent.moneyBlockedUntil)],
-                  [m.panPresent, yesNo(agent.proofs.pan)],
-                  [m.dobPresent, yesNo(agent.proofs.dob)],
-                  [m.entitlements, agent.entitlements.join(", ") || m.none],
-                ] as const
-              ).map(([label, value]) => (
-                <Box
-                  key={label}
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
-                    gap: 2,
-                    alignItems: "baseline",
-                    py: 0.5,
-                    overflowWrap: "anywhere",
-                  }}
-                >
-                  <Typography component="dt" variant="body2" color="text.secondary">
-                    {label}
+                    copyText: agent.id,
+                  },
+                  { label: m.agentCode, value: agent.agentCode },
+                  { label: m.mobile, value: agent.mobile },
+                  { label: m.status, value: agentStatus(agent.status) },
+                ]}
+              />
+            </Paper>
+
+            <Panel title={m.agentAccess}>
+              <Stack spacing={2}>
+                <KeyValueList
+                  layout="grid"
+                  columns={2}
+                  rows={[
+                    { label: m.passwordLocked, value: yesNo(agent.password.locked) },
+                    { label: m.lockedUntil, value: date(agent.password.lockedUntil) },
+                    { label: m.mustChange, value: yesNo(agent.password.mustChange) },
+                    {
+                      label: m.temporaryPasswordExpiry,
+                      value: agent.password.temporaryExpiresAt ? (
+                        <TemporaryPasswordExpiry expiresAt={agent.password.temporaryExpiresAt} />
+                      ) : (
+                        m.none
+                      ),
+                    },
+                    { label: m.pinSet, value: yesNo(agent.pin.set) },
+                    { label: m.pinLocked, value: yesNo(agent.pin.locked) },
+                    { label: m.tpinSet, value: yesNo(agent.tpin.set) },
+                    { label: m.tpinLocked, value: yesNo(agent.tpin.locked) },
+                    { label: m.tpinChanged, value: date(agent.tpin.changedAt) },
+                    { label: m.cooldown, value: date(agent.moneyBlockedUntil) },
+                    { label: m.panPresent, value: yesNo(agent.proofs.pan) },
+                    { label: m.dobPresent, value: yesNo(agent.proofs.dob) },
+                  ]}
+                />
+                <Divider />
+                <Stack spacing={1}>
+                  <Typography variant="body2" color="text.secondary" fontWeight={600}>
+                    {m.entitlements}
                   </Typography>
-                  <Typography
-                    component="dd"
-                    variant="body2"
-                    sx={{ m: 0, textAlign: "end", "& > span": { justifyContent: "flex-end" } }}
+                  {agent.entitlements.length > 0 ? (
+                    <Stack direction="row" flexWrap="wrap" gap={0.75}>
+                      {agent.entitlements.map((service) => (
+                        <Chip key={service} size="small" label={service} variant="outlined" />
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Typography variant="body2" color="text.secondary">
+                      {m.none}
+                    </Typography>
+                  )}
+                </Stack>
+              </Stack>
+            </Panel>
+
+            <Panel
+              title="App device"
+              actions={
+                device && canReset(role) ? (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={deviceQuery.isFetching}
+                    onClick={() => setAction("revokeAppDevice")}
                   >
-                    {value}
-                  </Typography>
-                </Box>
-              ))}
-            </Box>
-          </Panel>
-          {canEditProofs(role) && (
-            <Stack spacing={1}>
-              <Button
-                variant="outlined"
-                aria-expanded={showKyc}
-                onClick={() => setShowKyc(!showKyc)}
-                sx={{ alignSelf: "start" }}
-              >
-                {showKyc ? "Hide KYC record" : "KYC record"}
-              </Button>
-              {showKyc && <AgentKycRecord agentId={agent.id} />}
+                    {actionLabels.revokeAppDevice}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {deviceQuery.isError ? (
+                <QueryError error={deviceQuery.error} retry={deviceQuery.refetch} />
+              ) : device ? (
+                <KeyValueList
+                  layout="grid"
+                  columns={2}
+                  rows={[
+                    { label: "Device ID", value: device.id },
+                    { label: "Model", value: device.model },
+                    { label: "App version", value: device.appVersion },
+                    { label: "Bound at", value: date(device.boundAt) },
+                    { label: "Last seen", value: date(device.lastSeenAt) },
+                    { label: "Biometric", value: device.biometricEnabled ? "On" : "Off" },
+                  ]}
+                />
+              ) : (
+                <Typography variant="body2" color="text.secondary">
+                  {device === null
+                    ? appDeviceRevocationMessages.APP_DEVICE_NOT_BOUND.en
+                    : m.loading}
+                </Typography>
+              )}
+            </Panel>
+
+            {canEditProofs(role) && (
+              <Stack spacing={1}>
+                <Button
+                  variant="outlined"
+                  aria-expanded={showKyc}
+                  startIcon={
+                    showKyc ? (
+                      <VisibilityOffOutlined fontSize="small" />
+                    ) : (
+                      <VisibilityOutlined fontSize="small" />
+                    )
+                  }
+                  onClick={() => setShowKyc(!showKyc)}
+                  sx={{ alignSelf: "start" }}
+                >
+                  {showKyc ? "Hide KYC record" : "KYC record"}
+                </Button>
+                {showKyc && <AgentKycRecord agentId={agent.id} />}
+              </Stack>
+            )}
+          </Stack>
+
+          {hasRail && (
+            <Stack
+              spacing={2}
+              sx={{
+                position: { lg: "sticky" },
+                top: { lg: 72 },
+                minWidth: 0,
+              }}
+            >
+              {visible.length > 0 && (
+                <Panel title="Quick actions">
+                  <Stack spacing={1}>
+                    {visible.map((key) => (
+                      <Button
+                        key={key}
+                        variant={key === "activate" ? "contained" : "outlined"}
+                        fullWidth
+                        onClick={() => setAction(key)}
+                      >
+                        {actionLabels[key]}
+                      </Button>
+                    ))}
+                  </Stack>
+                </Panel>
+              )}
+
+              {canReset(role) && (
+                <Panel title="Reset credentials">
+                  <Stack spacing={1.5}>
+                    <Typography variant="caption" color="text.secondary">
+                      Credential resets immediately invalidate the agent's current secret and
+                      require confirmation.
+                    </Typography>
+                    <Stack spacing={1}>
+                      {(["pin", "tpin", "password"] as const).map((key) => (
+                        <Button
+                          key={key}
+                          color="error"
+                          variant="outlined"
+                          fullWidth
+                          onClick={() => setAction(key)}
+                        >
+                          {actionLabels[key]}
+                        </Button>
+                      ))}
+                    </Stack>
+                  </Stack>
+                </Panel>
+              )}
             </Stack>
           )}
-          <Stack direction="row" flexWrap="wrap" gap={1}>
-            {visible.map((key) => (
-              <Button key={key} variant="outlined" onClick={() => setAction(key)}>
-                {actionLabels[key]}
-              </Button>
-            ))}
-          </Stack>
-        </>
+        </Box>
       )}
       {action && agent && (
         <ActionDialog
           twoColumns={action === "proofs"}
+          destructive={action === "pin" || action === "tpin" || action === "password"}
           title={m.confirmQuestion(actionLabels[action])}
           close={() => setAction(undefined)}
           submit={save}
@@ -443,7 +661,6 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               <>
                 <Typography sx={{ gridColumn: "1 / -1" }}>{m.proofHint}</Typography>
                 <TextField
-                  {...peopleFieldProps}
                   name="pan"
                   label={m.pan}
                   autoComplete="off"
@@ -451,15 +668,17 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   error={fields.includes("pan")}
                 />
                 <TextField
-                  {...peopleFieldProps}
                   name="dob"
                   label={m.dob}
                   type="date"
+                  InputLabelProps={{ shrink: true }}
                   error={fields.includes("dob")}
                 />
               </>
             ) : action === "entitlements" ? (
               <Entitlements initial={agent.entitlements} invalid={fields.includes("services")} />
+            ) : action === "revokeAppDevice" ? (
+              <Typography>The agent will be signed out of the app immediately.</Typography>
             ) : (
               <Typography>{agent.name}</Typography>
             )

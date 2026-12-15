@@ -2,7 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Alert, Box, TextField } from "@mui/material";
 import { useForm } from "react-hook-form";
-import { useGetDmtSenderQuery, useGetWalletQuery } from "@rd/api-client";
+import {
+  useGetDmtConfigQuery,
+  useGetDmtSenderQuery,
+  useGetWalletQuery,
+  useListDmtBanksQuery,
+} from "@rd/api-client";
+import { useLanguage, useLeaveGuard } from "@rd/platform";
 import { InvoiceDialog, TodayHistory } from "@rd/history";
 import {
   Button,
@@ -14,6 +20,8 @@ import {
   Stack,
   StepperForm,
   Typography,
+  fieldWidth,
+  focusFirstError,
   monoSx,
   useRemainingSeconds,
 } from "@rd/ui";
@@ -21,6 +29,7 @@ import { Beneficiaries } from "./Beneficiaries";
 import { DmtAccess } from "./DmtAccess";
 import { useDmtPayment } from "./DmtPayment";
 import { digitsOnly, isMobile, type Beneficiary, type Mode, type Quote, type Sender } from "./dmt";
+import { dmtMessages } from "./messages";
 import { KycPanel } from "./KycPanel";
 import { maskedNumber, SenderCard } from "./SenderCard";
 import { SenderRegistration } from "./SenderRegistration";
@@ -68,7 +77,8 @@ function TransferProgress({ step }: { step: number }) {
               borderColor: index === step ? "primary.main" : "divider",
               bgcolor: index < step ? "var(--rd-fx-brand-soft)" : "background.paper",
               color: index <= step ? "var(--rd-fx-brand-text)" : "text.secondary",
-              boxShadow: index === step ? "var(--rd-fx-ring)" : undefined,
+              outline: index === step ? "2px solid var(--rd-fx-brand-text)" : undefined,
+              outlineOffset: "2px",
             }}
           >
             {index < step ? "✓" : index + 1}
@@ -138,6 +148,10 @@ function MoneyTransfer({
   onPending: (id: string) => void;
 }) {
   const shortcutScope = useTransferShortcuts();
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
+  const config = useGetDmtConfigQuery(undefined, { refetchOnMountOrArgChange: true });
+  useListDmtBanksQuery(undefined, { refetchOnMountOrArgChange: true });
   const [step, setStep] = useState(0);
   const [mobile, setMobile] = useState<string>();
   const [updated, setUpdated] = useState<Sender>();
@@ -155,6 +169,7 @@ function MoneyTransfer({
     clearErrors,
     reset,
     setValue,
+    setError,
     trigger,
     watch,
   } = form;
@@ -173,12 +188,36 @@ function MoneyTransfer({
   const notFound = (lookup.error as { status?: unknown } | undefined)?.status === 404;
   const wallet = useGetWalletQuery(undefined);
   const balance = wallet.currentData?.available;
+  const [revealed, setRevealed] = useState(false);
+  useEffect(() => {
+    if (!revealed) return;
+    const timer = setTimeout(() => setRevealed(false), 30_000);
+    return () => clearTimeout(timer);
+  }, [revealed]);
+  const balanceProps = {
+    revealed,
+    onToggle: () => setRevealed((value) => !value),
+    onRefresh: () => void wallet.refetch(),
+    refreshing: wallet.isFetching,
+  };
   const available = Math.min(sender?.limits.available ?? 0, balance ?? Infinity);
   const pricing = useTransferQuote(step === 2, sender, amount, mode, balance);
   const payment = useDmtPayment(refetchSender);
   const quote = pricing.quote;
   const expired = Boolean(quote && expiredRef === quote.quoteRef);
   const blocked = payment.money.pending || payment.money.dialogProps.open;
+  const isFinalResult = Boolean(payment.outcome && payment.outcome !== "pending");
+  const leaveGuard = useLeaveGuard(
+    !isFinalResult && (blocked || step > 0 || input.length > 0 || kyc || Boolean(payment.outcome)),
+    {
+      title: "Leave this transfer?",
+      message:
+        payment.outcome === "pending"
+          ? "This transfer is still pending. You can check its status in Transfer history."
+          : "Your entered transfer details will be lost if you leave now.",
+      blockSearch: true,
+    },
+  );
   const coolingDown = useRemainingSeconds(cooldowns[beneficiary?.id ?? ""] ?? 0) > 0;
   const cooldownRecorded = useRef<ReturnType<typeof useDmtPayment>["attempt"]>();
   const { attempt, outcome } = payment;
@@ -236,6 +275,7 @@ function MoneyTransfer({
   async function findSender(event: FormEvent) {
     event.preventDefault();
     if (await trigger(["mobile"])) setMobile(input);
+    else focusFirstError();
   }
 
   function onSelect(item: Beneficiary | undefined) {
@@ -245,7 +285,17 @@ function MoneyTransfer({
   }
 
   async function validateAmount() {
-    if (coolingDown || !(await trigger(["amount", "mode"])) || !quote) return false;
+    if (coolingDown) return false;
+    if (!(await trigger(["amount", "mode"]))) {
+      focusFirstError();
+      return false;
+    }
+    if (!quote) return false;
+    if (balance !== undefined && quote.total > balance) {
+      setError("amount", { message: msg.insufficientWallet });
+      focusFirstError(document, ["amount"]);
+      return false;
+    }
     if (Date.parse(quote.expiresAt) <= Date.now()) {
       setExpiredRef(quote.quoteRef);
       return false;
@@ -302,6 +352,7 @@ function MoneyTransfer({
       direction="column"
       spacing={2}
       alignItems={{ sm: "flex-start" }}
+      sx={{ width: "100%" }}
     >
       <TextField
         label="Customer mobile number"
@@ -311,7 +362,8 @@ function MoneyTransfer({
           clearErrors("mobile");
         }}
         error={Boolean(errors.mobile)}
-        helperText={errors.mobile?.message ?? "The customer sending the money"}
+        helperText={errors.mobile?.message ?? "10-digit mobile starting with 6–9"}
+        sx={{ maxWidth: fieldWidth.mobile }}
         inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 10 }}
         fullWidth
       />
@@ -344,7 +396,22 @@ function MoneyTransfer({
     )
   ) : notFound || sender?.status === "otp_pending" ? (
     <>
-      <SenderRegistration key={mobile} mobile={mobile} onActive={afterRegistration} />
+      {config.currentData ? (
+        <SenderRegistration
+          key={mobile}
+          mobile={mobile}
+          requiredFields={config.currentData.requiredSenderFields}
+          onActive={afterRegistration}
+        />
+      ) : config.isError ? (
+        <EmptyState
+          title={msg.configUnavailable}
+          actionLabel={msg.retry}
+          onAction={() => void config.refetch()}
+        />
+      ) : (
+        <Typography role="status">{msg.configLoading}</Typography>
+      )}
       {changeMobile}
     </>
   ) : lookup.isFetching ? (
@@ -394,7 +461,16 @@ function MoneyTransfer({
           onSubmit={confirm}
           submitLabel="Continue to TPIN"
           nextLabel={step === 2 ? "Review and confirm →" : "Next"}
-          busy={blocked}
+          busy={blocked || (step === 0 && lookup.isFetching) || (step === 2 && pricing.waiting)}
+          busyLabel={
+            step === 0 && lookup.isFetching
+              ? "Looking up…"
+              : step === 2 && pricing.waiting
+                ? "Getting fee…"
+                : blocked
+                  ? "Submitting…"
+                  : undefined
+          }
           hideActions={(step === 0 && (!active || kyc)) || lockedReview}
           progress={<TransferProgress step={step} />}
           keyboardShortcuts
@@ -443,7 +519,7 @@ function MoneyTransfer({
                     detail={
                       <Box component="span" sx={monoSx}>
                         {beneficiary.bankName} · {maskedNumber(beneficiary.accountMasked)} ·{" "}
-                        {beneficiary.ifsc} · {beneficiary.verified ? "Verified" : "Not verified"}
+                        {beneficiary.ifsc}
                       </Box>
                     }
                     verified={beneficiary.verified}
@@ -488,7 +564,9 @@ function MoneyTransfer({
                     mode={mode}
                     error={errors.amount?.message}
                     available={available}
+                    senderLimit={sender?.limits.available}
                     balance={balance}
+                    balanceProps={balanceProps}
                     pricing={pricing}
                     expired={expired}
                     onAmount={(value) => {
@@ -531,18 +609,27 @@ function MoneyTransfer({
                 Get new fee
               </Button>
             )}
-            <Button
-              variant="contained"
-              aria-keyshortcuts="Enter"
-              disabled={blocked}
-              onClick={confirm}
-            >
-              {payment.outcome === "pending" && payment.result
-                ? "Check status"
-                : payment.outcome
-                  ? "View result"
+            {isFinalResult ? (
+              <>
+                <Button variant="outlined" disabled={blocked} onClick={confirm}>
+                  View result
+                </Button>
+                <Button variant="contained" onClick={newTransaction}>
+                  New transfer
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="contained"
+                aria-keyshortcuts="Enter"
+                disabled={blocked}
+                onClick={confirm}
+              >
+                {payment.outcome === "pending" && payment.result
+                  ? "Check status"
                   : "Retry transfer"}
-            </Button>
+              </Button>
+            )}
           </Stack>
         )}
         {sender && beneficiary && reviewQuote && (
@@ -559,11 +646,13 @@ function MoneyTransfer({
       </Paper>
       <TransferContext
         balance={balance}
+        balanceProps={balanceProps}
         sender={active ? sender : undefined}
         beneficiary={beneficiary}
         account={fullAccount}
         quote={contextQuote}
       />
+      {leaveGuard}
     </Box>
   );
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, ne, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import {
@@ -8,6 +8,7 @@ import {
   entitlements,
 } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { appDevices, appRefreshTokens } from "./app-device-schema.js";
 
 type Db = Database["db"];
 export type AgentTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -27,12 +28,77 @@ export async function replaceEntitlements(
       .values(services.map((serviceCode) => ({ agentId, serviceCode, enabled: true })));
 }
 
-const summary = { id: agents.id, mobile: agents.mobile, name: agents.name, status: agents.status };
+const summary = {
+  id: agents.id,
+  agentCode: agents.agentCode,
+  mobile: agents.mobile,
+  name: agents.name,
+  status: agents.status,
+};
 
 export function createAgentRepository(db: Db) {
   return {
     findByMobile: (mobile: string) =>
       db.select(summary).from(agents).where(eq(agents.mobile, mobile)),
+    findByAgentCode: (agentCode: bigint) =>
+      db.select(summary).from(agents).where(eq(agents.agentCode, agentCode)),
+    findByIdOrMobile: (id: string, mobile: string) =>
+      db
+        .select(summary)
+        .from(agents)
+        .where(or(eq(agents.id, id), eq(agents.mobile, mobile)))
+        .limit(1),
+    async appDevice(id: string) {
+      const [row] = await db
+        .select({
+          device: {
+            id: appDevices.id,
+            model: appDevices.model,
+            appVersion: appDevices.appVersion,
+            boundAt: appDevices.boundAt,
+            lastSeenAt: appDevices.lastSeenAt,
+            biometricEnabled: sql<boolean>`${appDevices.biometricPublicKey} is not null`,
+          },
+        })
+        .from(agents)
+        .leftJoin(
+          appDevices,
+          and(eq(appDevices.agentId, agents.id), eq(appDevices.status, "active")),
+        )
+        .where(eq(agents.id, id));
+      if (!row) throw notFound();
+      return row.device;
+    },
+    async revokeAppDevice(context: AuditContext, id: string) {
+      return db.transaction(async (tx) => {
+        // BFF bind, unlock and refresh take this same lock before changing devices or tokens.
+        const [agent] = await tx
+          .select({ id: agents.id })
+          .from(agents)
+          .where(eq(agents.id, id))
+          .for("update");
+        if (!agent) throw notFound();
+        const revocation = {
+          status: "revoked",
+          revokedReason: "admin",
+          revokedAt: new Date(),
+        };
+        const [device] = await tx
+          .update(appDevices)
+          .set(revocation)
+          .where(and(eq(appDevices.agentId, id), eq(appDevices.status, "active")))
+          .returning({ id: appDevices.id });
+        if (!device) return false;
+        await tx
+          .update(appRefreshTokens)
+          .set(revocation)
+          .where(
+            and(eq(appRefreshTokens.deviceId, device.id), ne(appRefreshTokens.status, "revoked")),
+          );
+        await appendAudit(tx, context, "agent.app_device_revoke", id, revocation.revokedReason);
+        return true;
+      });
+    },
     async detail(id: string) {
       const rows = await db
         .select({

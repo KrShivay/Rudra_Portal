@@ -5,6 +5,9 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -50,6 +54,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -60,6 +65,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -68,17 +76,27 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.rd.onboarding.OnboardingLocale
 import dev.rd.onboarding.R
+import dev.rd.onboarding.config.ConfigStepId
+import dev.rd.onboarding.config.OnboardingConfigDto
 import dev.rd.onboarding.flow.AgentType
+import dev.rd.onboarding.theme.OnboardingBrandColors
 import dev.rd.onboarding.flow.DocumentKind
 import dev.rd.onboarding.flow.DraftField
 import dev.rd.onboarding.flow.OnboardingStep
 import dev.rd.onboarding.flow.OnboardingStep.*
 import dev.rd.onboarding.flow.OnboardingUiState
 import dev.rd.onboarding.flow.OnboardingViewModel
+import dev.rd.onboarding.flow.OutcomeDialogState
+import dev.rd.onboarding.flow.OutcomeSeverity
 import dev.rd.onboarding.flow.StepInput
 import dev.rd.onboarding.flow.StepState
+import dev.rd.onboarding.flow.effectiveOriginPolicy
 import java.io.File
+import dev.rd.onboarding.bff.Iso
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.launch
 
 @Composable
@@ -88,12 +106,28 @@ internal fun OnboardingNavigation(
 ) {
     val current = state.step
     if (current == null) {
-        Column(
-            Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            CircularProgressIndicator()
+        val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        LocalizedScreen(state.locale) {
+            Column(
+                Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.rd_ic_onboarding_mark),
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                )
+                if (lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
+                }
+                Text(
+                    text = stringResource(R.string.rd_wait_preparing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("startup-loading-label"),
+                )
+            }
         }
         return
     }
@@ -103,6 +137,20 @@ internal fun OnboardingNavigation(
     val pendingCaptures = remember { mutableStateMapOf<DocumentKind, File>() }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val isWebViewOpen = currentRoute?.startsWith("hosted/") == true
+    var pendingBackConfirmation by remember(current.currentStep) {
+        mutableStateOf(BackConfirmationKind.NONE)
+    }
+    val requestBack: () -> Unit = {
+        if (!state.busy) {
+            when (val kind = backConfirmationKind(current)) {
+                BackConfirmationKind.NONE -> viewModel.back()
+                BackConfirmationKind.BACK_PAGE,
+                BackConfirmationKind.LEAVE_ONBOARDING,
+                -> pendingBackConfirmation = kind
+            }
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -112,7 +160,7 @@ internal fun OnboardingNavigation(
     }
 
     // The repository owns Back, including branch changes and resumed applications.
-    BackHandler(enabled = currentRoute == null || currentRoute == current.currentStep.name, onBack = viewModel::back)
+    BackHandler(enabled = currentRoute == null || currentRoute == current.currentStep.name, onBack = requestBack)
 
     NavHost(navController = navController, startDestination = firstStep) {
         OnboardingStep.entries.forEach { step ->
@@ -125,7 +173,12 @@ internal fun OnboardingNavigation(
                             state = uiState,
                             step = destination,
                             viewModel = viewModel,
+                            onRequestBack = requestBack,
                             onOpenCamera = { kind -> navController.navigate("camera/${kind.name}") },
+                            isWebViewOpen = isWebViewOpen,
+                            onOpenWebView = { target ->
+                                navController.navigate("hosted/${target.name}") { launchSingleTop = true }
+                            },
                         )
                     }
                 }
@@ -185,6 +238,43 @@ internal fun OnboardingNavigation(
                 )
             }
         }
+        composable(
+            route = "hosted/{step}",
+            arguments = listOf(navArgument("step") { type = NavType.StringType }),
+        ) { entry ->
+            val uiState = latestState.value
+            val step = uiState.step ?: return@composable
+            val targetStep = entry.arguments?.getString("step")?.let {
+                runCatching { OnboardingStep.valueOf(it) }.getOrNull()
+            } ?: return@composable
+            val rawAttempt = step.hosted ?: return@composable
+            LaunchedEffect(rawAttempt.status) {
+                if (rawAttempt.status != dev.rd.onboarding.flow.CheckStatus.PENDING) {
+                    navController.popBackStack(targetStep.name, inclusive = false)
+                }
+            }
+            if (rawAttempt.status != dev.rd.onboarding.flow.CheckStatus.PENDING) return@composable
+            val attempt = resolveHostedAttemptForUi(rawAttempt, targetStep)
+            val initialUrl = attempt.redirectUrl ?: return@composable
+            val policy = effectiveOriginPolicy(attempt.allowedOrigins, step.hostedOrigins)
+            val titleRes = if (targetStep == ESIGN) R.string.rd_esign else R.string.rd_aadhaar_wallet
+            LocalizedScreen(uiState.locale) {
+                HostedWebViewScreen(
+                    titleRes = titleRes,
+                    initialUrl = initialUrl,
+                    returnUrl = attempt.returnUrl,
+                    policy = policy,
+                    onReturnDetected = {
+                        navController.popBackStack(targetStep.name, inclusive = false)
+                        viewModel.poll(targetStep)
+                    },
+                    onAbandon = {
+                        navController.popBackStack(targetStep.name, inclusive = false)
+                        viewModel.abandonHosted(targetStep)
+                    },
+                )
+            }
+        }
     }
 
     LaunchedEffect(current.currentStep) {
@@ -198,13 +288,98 @@ internal fun OnboardingNavigation(
             }
         }
     }
+
+    val outcome = state.outcome ?: state.error?.let {
+        OutcomeDialogState(
+            severity = OutcomeSeverity.ERROR,
+            error = it,
+            message = null,
+            supportRef = current.reviewId ?: current.applicationRef,
+            requestId = state.errorRequestId,
+            occurredAtMillis = remember(it, state.errorRequestId) { System.currentTimeMillis() },
+        )
+    }
+    if (outcome != null) {
+        LocalizedScreen(state.locale) {
+            OutcomeDialog(outcome = outcome, onDismiss = viewModel::dismissOutcome)
+        }
+    }
+    if (pendingBackConfirmation != BackConfirmationKind.NONE) {
+        val leaving = pendingBackConfirmation == BackConfirmationKind.LEAVE_ONBOARDING
+        LocalizedScreen(state.locale) {
+            AlertDialog(
+                onDismissRequest = { pendingBackConfirmation = BackConfirmationKind.NONE },
+                modifier = Modifier.testTag("back-confirm-dialog"),
+                title = {
+                    Text(stringResource(if (leaving) R.string.rd_leave_confirm_title else R.string.rd_back_confirm_title))
+                },
+                text = {
+                    Text(stringResource(if (leaving) R.string.rd_leave_confirm_body else R.string.rd_back_confirm_body))
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            pendingBackConfirmation = BackConfirmationKind.NONE
+                            viewModel.back()
+                        },
+                        modifier = Modifier.testTag("back-confirm"),
+                    ) {
+                        Text(stringResource(if (leaving) R.string.rd_leave_confirm_action else R.string.rd_back_confirm_action))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { pendingBackConfirmation = BackConfirmationKind.NONE },
+                        modifier = Modifier.testTag("back-cancel"),
+                    ) {
+                        Text(stringResource(R.string.rd_back_stay_action))
+                    }
+                },
+            )
+        }
+    }
 }
 
+internal enum class BackConfirmationKind { NONE, BACK_PAGE, LEAVE_ONBOARDING }
+
+internal fun backConfirmationKind(step: StepState): BackConfirmationKind {
+    val current = step.currentStep
+    if (current in TERMINAL_BACK_STEPS || current in NO_INPUT_BACK_STEPS) {
+        return BackConfirmationKind.NONE
+    }
+    return if (current == GET_STARTED || current == MOBILE_PAN || !step.canGoBack) {
+        BackConfirmationKind.LEAVE_ONBOARDING
+    } else {
+        BackConfirmationKind.BACK_PAGE
+    }
+}
+
+private val TERMINAL_BACK_STEPS = setOf(
+    UNDER_REVIEW,
+    ALREADY_REGISTERED,
+    APPLICATION_RECEIVED,
+    REKYC_RECEIVED,
+)
+
+private val NO_INPUT_BACK_STEPS = setOf(
+    AADHAAR_METHOD,
+    BANK_ACCOUNT,
+    BANK_NAME_MISMATCH,
+    DOCUMENTS,
+    PENNY_DROP,
+    REVIEW,
+    REKYC_REQUIREMENTS,
+    REKYC_CORRECTIONS,
+    REKYC_REVIEW,
+    REKYC_SUBMIT,
+)
+
 @Composable
-private fun LocalizedScreen(locale: OnboardingLocale, content: @Composable () -> Unit) {
+internal fun LocalizedScreen(locale: OnboardingLocale, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val localized = remember(context, locale) {
-        val resources = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+    val configuration = LocalConfiguration.current
+    val localized = remember(context, configuration, locale) {
+        val resources = context.createConfigurationContext(Configuration(configuration).apply {
             setLocale(Locale.forLanguageTag(if (locale == OnboardingLocale.HI) "hi" else "en"))
         }).resources
         // Wrap the Activity-backed context so startActivity and owner lookups still resolve; only resources change.
@@ -212,7 +387,11 @@ private fun LocalizedScreen(locale: OnboardingLocale, content: @Composable () ->
             override fun getResources(): Resources = resources
         }
     }
-    CompositionLocalProvider(LocalContext provides localized, content = content)
+    CompositionLocalProvider(
+        LocalContext provides localized,
+        LocalConfiguration provides localized.resources.configuration,
+        content = content,
+    )
 }
 
 @Composable
@@ -220,9 +399,12 @@ private fun StepPage(
     state: OnboardingUiState,
     step: StepState,
     viewModel: OnboardingViewModel,
+    onRequestBack: () -> Unit,
     onOpenCamera: (DocumentKind) -> Unit,
+    isWebViewOpen: Boolean = false,
+    onOpenWebView: (OnboardingStep) -> Unit = {},
 ) {
-    val onBack = viewModel::back
+    val onBack = onRequestBack
     val submit: (StepInput) -> Unit = { viewModel.continueStep(step.currentStep, it) }
     val bar = remember(step.currentStep) { PrimaryBarState() }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -236,7 +418,9 @@ private fun StepPage(
         }
     }
     val (stepIndex, stepTotal) = stepProgress(step)
-    val showBackInBar = step.currentStep !in setOf(APPLICATION_RECEIVED, REKYC_RECEIVED)
+    val entryStatus = step.currentStep in setOf(UNDER_REVIEW, ALREADY_REGISTERED)
+    val showProgress = !entryStatus && step.currentStep != GET_STARTED
+    val showBackInBar = !entryStatus && step.currentStep !in setOf(APPLICATION_RECEIVED, REKYC_RECEIVED)
 
     CompositionLocalProvider(
         LocalPrimaryBar provides bar,
@@ -279,7 +463,7 @@ private fun StepPage(
                                     style = MaterialTheme.typography.titleLarge,
                                     modifier = Modifier.testTag("step-${step.currentStep.name}").semantics { heading() },
                                 )
-                                Row(
+                                if (showProgress) Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -289,19 +473,18 @@ private fun StepPage(
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.testTag("step-count"),
                                     )
-                                    if (step.currentStep != GET_STARTED && step.allowedNextSteps.isNotEmpty()) {
-                                        val nextLabels = step.allowedNextSteps.map { stringResource(it.title) }
+                                    val singleNext = step.allowedNextSteps.singleOrNull()
+                                    if (singleNext != null) {
                                         Text(
-                                            text = "· ${stringResource(R.string.rd_progress_next, nextLabels.joinToString(" / "))}",
+                                            text = "· ${stringResource(R.string.rd_progress_next, stringResource(singleNext.title))}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
                                         )
                                     }
                                 }
                             }
                         }
-                        LinearProgressIndicator(
+                        if (showProgress) LinearProgressIndicator(
                             progress = { stepIndex.toFloat() / stepTotal.toFloat() },
                             modifier = Modifier.fillMaxWidth().height(4.dp).testTag("step-progress"),
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -323,7 +506,7 @@ private fun StepPage(
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
                         ) {
                             Button(
-                                onClick = bar.onClick,
+                                onClick = { bar.onClick() },
                                 enabled = bar.enabled,
                                 shape = FieldShape,
                                 modifier = Modifier.fillMaxWidth().height(48.dp).testTag("step-continue"),
@@ -336,7 +519,7 @@ private fun StepPage(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                Text(stringResource(bar.labelRes))
+                                Text(stringResource(if (bar.busy) (state.busyLabelRes ?: bar.labelRes) else bar.labelRes))
                             }
                         }
                     }
@@ -350,17 +533,27 @@ private fun StepPage(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Reference(step.applicationRef)
-                state.error?.let { StepErrorBanner(stringResource(it.label), state.errorRequestId) }
+                Reference(step.applicationRef, step.mobileMasked, step.panMasked)
+                if (step.currentStep == MOBILE_PAN) {
+                    otpDeliveryError(state.smsDelivery)?.let { StepErrorText(it) }
+                }
                 when (step.currentStep) {
-                    GET_STARTED -> LanguageScreen(state.locale, state.busy, submit, onBack)
+                    GET_STARTED -> WelcomeScreen(
+                        locale = state.locale,
+                        config = step.config,
+                        agentType = step.agentType,
+                        busy = state.busy,
+                        onSelect = viewModel::selectLocale,
+                        onContinue = { submit(StepInput.Language(state.locale)) },
+                    )
+                    UNDER_REVIEW, ALREADY_REGISTERED -> EntryStatusScreen(step, state.busy, onBack)
                     MOBILE_PAN -> MobilePanScreen(
                         viewModel.mobile, viewModel.pan, state.busy,
                         onContinue = { mobile, pan -> submit(StepInput.Identity(mobile, pan)) },
                         onBack = onBack,
                     )
                     MOBILE_OTP, EMAIL_OTP -> {
-                        step.otp?.let { ApplicationOtp(it, state.busy, step.currentStep, viewModel) }
+                        step.otp?.let { ApplicationOtp(it, state.busy, step.currentStep, viewModel, state.smsDelivery) }
                     }
                     EMAIL -> EmailScreen(
                         viewModel.draft(EMAIL, DraftField.EMAIL, step.details.personal.email.ifBlank { viewModel.email }),
@@ -368,7 +561,14 @@ private fun StepPage(
                         onEdit = { viewModel.saveDraft(EMAIL, DraftField.EMAIL, it) },
                     )
                     AGENT_TYPE -> AgentTypeScreen(step.agentType, state.busy, submit, onBack)
-                    else -> ApplicationStep(step, state.busy, viewModel, onOpenCamera)
+                    else -> ApplicationStep(
+                        step = step,
+                        busy = state.busy,
+                        model = viewModel,
+                        onOpenCamera = onOpenCamera,
+                        isWebViewOpen = isWebViewOpen,
+                        onOpenWebView = { onOpenWebView(step.currentStep) },
+                    )
                 }
             }
         }
@@ -376,27 +576,173 @@ private fun StepPage(
 }
 
 @Composable
-private fun LanguageScreen(
-    initial: OnboardingLocale,
+private fun WelcomeScreen(
+    locale: OnboardingLocale,
+    config: OnboardingConfigDto?,
+    agentType: AgentType?,
     busy: Boolean,
-    submit: (StepInput) -> Unit,
-    onBack: () -> Unit,
+    onSelect: (OnboardingLocale) -> Unit,
+    onContinue: () -> Unit,
 ) {
-    var language by remember(initial) { mutableStateOf(initial) }
-    RdSectionCard {
-        Choices(
-            options = listOf(OnboardingLocale.EN to "English", OnboardingLocale.HI to "हिन्दी"),
-            selected = language,
-            busy = busy,
-            onSelect = { language = it },
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(OnboardingLocale.EN to "English", OnboardingLocale.HI to "हिन्दी").forEach { (option, label) ->
+            val selected = option == locale
+            Surface(
+                shape = FieldShape,
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("choice-$option")
+                    .selectable(selected, enabled = !busy, role = Role.RadioButton) { onSelect(option) },
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+
+    val dark = isSystemInDarkTheme()
+    val bandColor = if (dark) OnboardingBrandColors.bandDark else OnboardingBrandColors.bandLight
+    Surface(
+        shape = CardShape,
+        color = bandColor,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.rd_ic_onboarding_mark),
+                contentDescription = null,
+                modifier = Modifier.size(44.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.rd_onboarding_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = androidx.compose.ui.graphics.Color(0xFFB3BBC7),
+                )
+                Text(
+                    text = stringResource(R.string.rd_welcome_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = androidx.compose.ui.graphics.Color.White,
+                )
+            }
+        }
+    }
+
+    val groups = remember(config, agentType) { welcomeGroupLabels(config, agentType) }
+    RdSectionCard(title = R.string.rd_welcome_checklist_title) {
+        groups.forEach { groupRes ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.rd_ic_check_circle),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(groupRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.rd_ic_clock),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.rd_welcome_time_estimate),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
     StepButtons(
-        busy,
-        onContinue = { submit(StepInput.Language(language)) },
-        onBack = onBack,
-        backLabel = R.string.rd_cancel,
+        busy = busy,
+        continueLabel = R.string.rd_start_application,
+        onContinue = onContinue,
+        onBack = null,
     )
+}
+
+internal fun welcomeGroupLabels(config: OnboardingConfigDto?, agentType: AgentType?): List<Int> {
+    if (config == null) {
+        return listOf(
+            R.string.rd_welcome_group_personal,
+            R.string.rd_welcome_group_business,
+            R.string.rd_welcome_group_bank,
+            R.string.rd_welcome_group_documents,
+            R.string.rd_welcome_group_review,
+        )
+    }
+    return config.activeMainSteps(agentType).mapNotNull { stepId ->
+        when (stepId) {
+            ConfigStepId.PERSONAL,
+            ConfigStepId.PAN,
+            ConfigStepId.AADHAAR,
+            ConfigStepId.ADDRESS,
+            ConfigStepId.DECLARATIONS,
+            -> R.string.rd_welcome_group_personal
+            ConfigStepId.BUSINESS -> R.string.rd_welcome_group_business
+            ConfigStepId.BANK -> R.string.rd_welcome_group_bank
+            ConfigStepId.DOCUMENTS -> R.string.rd_welcome_group_documents
+            ConfigStepId.REVIEW,
+            ConfigStepId.ESIGN,
+            -> R.string.rd_welcome_group_review
+            else -> null
+        }
+    }.distinct().ifEmpty {
+        listOf(
+            R.string.rd_welcome_group_personal,
+            R.string.rd_welcome_group_business,
+            R.string.rd_welcome_group_bank,
+            R.string.rd_welcome_group_documents,
+        )
+    }
+}
+
+@Composable
+private fun EntryStatusScreen(step: StepState, busy: Boolean, onClose: () -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    step.submittedAt?.let { timestamp ->
+        val date = remember(timestamp, locale) {
+            Iso.parse(timestamp)?.let { millis ->
+                DateFormat.getDateInstance(DateFormat.MEDIUM, locale).apply {
+                    timeZone = TimeZone.getTimeZone("Asia/Kolkata")
+                }.format(Date(millis))
+            } ?: timestamp
+        }
+        Text(stringResource(R.string.rd_onboarding_submitted_date, date))
+    }
+    StepButtons(busy, onContinue = onClose, onBack = null, continueLabel = R.string.rd_close)
 }
 
 @Composable
@@ -407,17 +753,15 @@ private fun AgentTypeScreen(
     onBack: () -> Unit,
 ) {
     var type by remember(initial) { mutableStateOf(initial) }
-    RdSectionCard {
-        Choices(
-            options = listOf(
-                AgentType.AGENT to stringResource(R.string.rd_agent),
-                AgentType.DISTRIBUTOR to stringResource(R.string.rd_distributor),
-            ),
-            selected = type,
-            busy = busy,
-            onSelect = { type = it },
-        )
-    }
+    Choices(
+        options = listOf(
+            AgentType.AGENT to stringResource(R.string.rd_agent),
+            AgentType.DISTRIBUTOR to stringResource(R.string.rd_distributor),
+        ),
+        selected = type,
+        busy = busy,
+        onSelect = { type = it },
+    )
     StepButtons(busy, ready = type != null, onContinue = { type?.let { submit(StepInput.Type(it)) } }, onBack = onBack)
 }
 

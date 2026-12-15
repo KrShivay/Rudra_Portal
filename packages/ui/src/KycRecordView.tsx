@@ -5,6 +5,7 @@ import { KeyValueList } from "./KeyValueList";
 import { Panel } from "./Panel";
 import { formatIst } from "./ReceiptCard";
 import { StatusBadge } from "./StatusBadge";
+import { downloadBlob } from "./download-blob";
 import { createPdfPreviewBlob, pdfPreviewUrl } from "./pdf-preview";
 
 // Everything shown here comes from Core: section titles, field labels, document types and
@@ -139,12 +140,7 @@ function DocumentCard({
   async function download() {
     const downloaded = await fetchFile();
     if (!downloaded) return;
-    const href = URL.createObjectURL(downloaded.blob);
-    const link = window.document.createElement("a");
-    link.href = href;
-    link.download = `${document.label}.${extensions[document.contentType] ?? "bin"}`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(href), 0);
+    downloadBlob(downloaded.blob, `${document.label}.${extensions[document.contentType] ?? "bin"}`);
   }
 
   return (

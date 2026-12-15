@@ -1,3 +1,5 @@
+import { statusLabel } from "@rd/ui";
+
 export const messages = {
   app: "KYC",
   loading: "Loading…",
@@ -19,10 +21,12 @@ export const messages = {
   invalidCorrection: "Check the fields, reason and replacement documents and try again.",
   syncPending: "More reviews are syncing. Refresh to check for updates.",
   noCases: "No cases match these filters.",
+  termsRequired: "Accept the terms and conditions to submit a decision.",
+  quickUploadSuccess: "Replacement image submitted for KYC review.",
 };
 
 export const statuses = {
-  PENDING: "Pending",
+  PENDING: statusLabel("pending"),
   ASSIGNED: "Assigned",
   APPROVED: "Approved",
   REJECTED: "Rejected",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Autocomplete,
   Box,
@@ -33,6 +33,8 @@ export type SearchSelectProps<T> = {
   placeholder?: string;
   error?: boolean;
   helperText?: ReactNode;
+  name?: string;
+  inputRef?: Ref<HTMLInputElement>;
   disablePortal?: boolean;
   maxLength?: number;
   onInputChange?: (text: string) => void;
@@ -56,6 +58,8 @@ export function SearchSelect<T>({
   placeholder,
   error,
   helperText,
+  name,
+  inputRef,
   disablePortal,
   maxLength,
   onInputChange,
@@ -158,6 +162,8 @@ export function SearchSelect<T>({
       renderInput={(params) => (
         <TextField
           {...params}
+          name={name}
+          inputRef={inputRef}
           label={label}
           placeholder={placeholder}
           error={error}

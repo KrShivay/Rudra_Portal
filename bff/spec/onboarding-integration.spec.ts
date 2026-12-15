@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { eq, like, sql } from "drizzle-orm";
+import { eq, inArray, like, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { Redis } from "ioredis";
 import {
@@ -11,8 +12,9 @@ import {
   getContainerRuntimeClient,
   type StartedTestContainer,
 } from "testcontainers";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KycReviewDecided } from "../src/core/contract/kyc.js";
+import { CoreUnavailableError } from "../src/core/contract/client.js";
 import { buildApp } from "../src/app.js";
 import { simulatorControlPaths } from "../src/core/contract/simulator-control.js";
 import { createHttpCoreClient } from "../src/core/http-client.js";
@@ -22,10 +24,14 @@ import { kycTestAadhaar } from "../src/core/simulator/kyc.js";
 import { samplePdf, samplePng } from "../src/core/simulator/kyc-record.js";
 import { migrateSimulator } from "../src/core/simulator/migrate.js";
 import { createSimulatorStore, type SimulatorStore } from "../src/core/simulator/store.js";
+import { createSmsDeliveryStore } from "../src/modules/notifications/sms-delivery.js";
+import { createSmsWorker } from "../src/modules/notifications/sms.js";
 import {
   createOnboardingProvisioning,
   createOnboardingProvisioningWorker,
 } from "../src/modules/onboarding/provisioning.js";
+import { createOnboardingRepository } from "../src/modules/onboarding/repository.js";
+import { retainOnboardingRequestContext } from "../src/modules/onboarding/retention.js";
 import {
   createTestInbox,
   testInboxSender,
@@ -39,12 +45,20 @@ import {
   auditLog,
   coreFeedCursors,
   onboardingBindings,
+  onboardingConfigs,
   onboardingDocuments,
+  onboardingRequestContext,
 } from "../src/platform/db-schema.js";
+import {
+  defaultOnboardingConfig,
+  onboardingConfigChannel,
+  onboardingConfigChecksum,
+} from "@rd/server-kit/onboarding-config-server";
 import { createKeyring } from "../src/platform/keyring.js";
 import { createRedis } from "../src/platform/redis.js";
 import { createSessionStore } from "../src/platform/session.js";
 import { testConfig } from "./helpers.js";
+import { contextHeaders, deviceContext } from "./onboarding-context-fixture.js";
 
 let available = true;
 try {
@@ -54,7 +68,12 @@ try {
   console.warn("SKIP onboarding integration: container runtime unavailable.");
 }
 
-const person = { name: "Ravi Fictional", dob: "1990-01-01", email: "ravi@example.test" };
+const person = {
+  name: "Ravi Fictional",
+  dob: "1990-01-01",
+  email: "ravi@example.test",
+  education: "Graduate",
+};
 const address = {
   line1: "1 Fictional Lane",
   pincode: "560001",
@@ -215,11 +234,247 @@ describe.skipIf(!available)(
       });
     const codeFor = (mobile: string) => sms.filter((item) => item.mobile === mobile).at(-1)!.code;
 
+    it("reports queued and terminal SMS delivery for the current session challenge", async () => {
+      const smsConfig = { ...config, TEST_AUTH_ENABLED: true };
+      const queuedApp = await buildApp(smsConfig, { database, redis, core: makeCore() });
+      extra.push(queuedApp);
+      const response = await call(queuedApp, "POST", "/v1/onboarding/sessions", {
+        payload: { mobile: "9876543210", pan: "ABCDE1234F", locale: "en" },
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      const { sessionId, challengeId } = response.json();
+      const path = `/v1/onboarding/sessions/${sessionId}/otp/delivery`;
+      const poll = async () => {
+        const result = await call(queuedApp, "GET", path);
+        expect(result.statusCode, result.body).toBe(200);
+        expect(result.headers["cache-control"]).toBe("no-store");
+        return result.json();
+      };
+      expect(await poll()).toEqual({ status: "queued" });
+      const unknown = await call(
+        queuedApp,
+        "GET",
+        `/v1/onboarding/sessions/${randomUUID()}/otp/delivery`,
+      );
+      expect([unknown.statusCode, unknown.json().code]).toEqual([422, "OTP_EXPIRED"]);
+      const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+      const delivery = createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS);
+      const inbox = createTestInbox(redis, config.OTP_TTL_SECONDS);
+      const worker = createSmsWorker(
+        connection,
+        smsConfig,
+        createKeyring(config),
+        testInboxSender(
+          inbox,
+          withApplicantMobiles(async () => false),
+        ),
+        delivery,
+      );
+      try {
+        await expect.poll(poll).toEqual({
+          status: "failed",
+          reason: "TEST_MODE_NUMBER",
+          message: "Local test mode: only 99991xxxxx numbers receive SMS codes.",
+        });
+        expect(await inbox.take(challengeId)).toBeNull();
+      } finally {
+        await worker.close();
+        connection.disconnect();
+      }
+      await expect
+        .poll(
+          async () => {
+            const result = await call(
+              queuedApp,
+              "POST",
+              `/v1/onboarding/sessions/${sessionId}/otp/resend`,
+            );
+            return result.statusCode;
+          },
+          { timeout: 3_000 },
+        )
+        .toBe(200);
+      expect(await poll()).toEqual({ status: "queued" });
+      await redis.set(`rl:onboarding:delivery-session:${sessionId}`, 30, "EX", 60);
+      expect((await call(queuedApp, "GET", path)).statusCode).toBe(429);
+    });
+
+    it("marks context older than a calendar month without removing rows", async () => {
+      const now = new Date("2025-06-15T12:00:00Z");
+      const [old, recent, atCutoff, afterCutoff] = [
+        { requestId: randomUUID(), createdAt: new Date("2025-04-15T12:00:00Z") },
+        { requestId: randomUUID(), createdAt: new Date("2025-05-26T12:00:00Z") },
+        { requestId: randomUUID(), createdAt: new Date("2025-05-15T12:00:00Z") },
+        { requestId: randomUUID(), createdAt: new Date("2025-05-15T12:01:00Z") },
+      ] as const;
+      const fixtures = [old, recent, atCutoff, afterCutoff];
+      await database.db.insert(onboardingRequestContext).values(
+        fixtures.map((fixture) => ({
+          ...fixture,
+          route: "/v1/onboarding/application",
+          method: "GET",
+          serverIp: "127.0.0.1",
+        })),
+      );
+      const count = await database.db.$count(onboardingRequestContext);
+      const repository = createOnboardingRepository(database.db);
+
+      expect(await retainOnboardingRequestContext(repository, now)).toBe(1);
+      expect(await database.db.$count(onboardingRequestContext)).toBe(count);
+      const rows = await database.db
+        .select()
+        .from(onboardingRequestContext)
+        .where(
+          inArray(
+            onboardingRequestContext.requestId,
+            fixtures.map(({ requestId }) => requestId),
+          ),
+        );
+      expect(rows).toHaveLength(fixtures.length);
+      const byId = new Map(rows.map((row) => [row.requestId, row]));
+      expect(byId.get(old.requestId)).toMatchObject({
+        status: "retention_expired",
+        statusChangedAt: expect.any(Date),
+      });
+      for (const { requestId } of [recent, atCutoff, afterCutoff]) {
+        expect(byId.get(requestId)).toMatchObject({ status: "active", statusChangedAt: null });
+      }
+      expect(await retainOnboardingRequestContext(repository, now)).toBe(0);
+    });
+
+    it("stores one context row per call across OTP and when context is absent", async () => {
+      const mobile = "9999100048";
+      const ids = Array.from({ length: 4 }, () => randomUUID());
+      const start = await call(app, "POST", "/v1/onboarding/sessions", {
+        headers: { ...contextHeaders, "x-request-id": ids[0]! },
+        payload: { mobile, pan, agentType: "agent", locale: "en", context: deviceContext },
+      });
+      expect(start.statusCode, start.body).toBe(200);
+      const { sessionId, challengeId, policy } = start.json();
+      expect(policy).toEqual({ blockMockLocation: true });
+      const verify = await call(app, "POST", `/v1/onboarding/sessions/${sessionId}/otp/verify`, {
+        headers: { "x-request-id": ids[1]! },
+        payload: { otp: codeFor(mobile) },
+      });
+      expect(verify.statusCode, verify.body).toBe(200);
+      const verified = verify.json();
+      expect(verified).toMatchObject({ state: "new", policy: { blockMockLocation: true } });
+      const created = await call(app, "POST", "/v1/onboarding/application", {
+        headers: { "x-request-id": ids[3]! },
+        token: verified.accessToken,
+        payload: { agentType: "agent" },
+      });
+      expect(created.statusCode, created.body).toBe(200);
+      const { application, accessToken } = created.json();
+      const get = await call(app, "GET", "/v1/onboarding/application", {
+        headers: { "x-request-id": ids[2]! },
+        token: accessToken,
+      });
+      expect(get.statusCode).toBe(200);
+      await vi.waitFor(async () => {
+        const rows = await database.db
+          .select()
+          .from(onboardingRequestContext)
+          .where(inArray(onboardingRequestContext.requestId, ids));
+        expect(rows).toHaveLength(4);
+        const byId = new Map(rows.map((row) => [row.requestId, row]));
+        expect(byId.get(ids[0]!)).toMatchObject({
+          applicationId: null,
+          sessionId,
+          challengeId,
+          route: "/v1/onboarding/sessions",
+          method: "POST",
+          androidId: deviceContext.device.androidId,
+          installId: deviceContext.device.installId,
+          latitude: deviceContext.geo.latitude,
+          longitude: deviceContext.geo.longitude,
+          precise: true,
+          mock: false,
+          geocode: deviceContext.geocode,
+          serverIp: "127.0.0.1",
+        });
+        expect(byId.get(ids[1]!)).toMatchObject({
+          applicationId: null,
+          sessionId,
+          route: "/v1/onboarding/sessions/:id/otp/verify",
+        });
+        expect(byId.get(ids[3]!)).toMatchObject({ applicationId: application.applicationId });
+        expect(byId.get(ids[2]!)).toMatchObject({
+          applicationId: application.applicationId,
+          androidId: null,
+          installId: null,
+          latitude: null,
+          mock: null,
+          geocode: null,
+        });
+      });
+      const audits = await database.db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.requestId, ids[0]!));
+      expect(audits).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            action: "onboarding.session.started",
+            meta: expect.objectContaining({
+              deviceInstallId: deviceContext.device.installId,
+              geoMock: false,
+            }),
+          }),
+        ]),
+      );
+      expect(JSON.stringify(audits)).not.toContain(String(deviceContext.geo.latitude));
+    });
+
+    it("applies mock-location policy to SDK JSON and header-only calls", async () => {
+      const mobile = "9999100049";
+      const mockHeaders = { "x-geo": contextHeaders["x-geo"].replace(";0;precise", ";1;precise") };
+      const payload = { mobile, pan, agentType: "agent", locale: "en" };
+      const denied = await call(app, "POST", "/v1/onboarding/sessions", {
+        payload: { ...payload, context: { geo: { ...deviceContext.geo, mock: true } } },
+      });
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json().code).toBe("MOCK_LOCATION_BLOCKED");
+      const blockedAudits = await database.db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.requestId, denied.json().requestId));
+      expect(blockedAudits).toEqual([
+        expect.objectContaining({
+          action: "onboarding.location.mock_blocked",
+          meta: expect.objectContaining({ geoMock: true }),
+        }),
+      ]);
+      expect(sms).toHaveLength(0);
+      const deniedGet = await call(app, "GET", "/v1/onboarding/application", {
+        headers: mockHeaders,
+      });
+      expect(deniedGet.statusCode).toBe(403);
+      expect(deniedGet.json().code).toBe("MOCK_LOCATION_BLOCKED");
+      const allowedApp = await makeApp({ ONBOARDING_BLOCK_MOCK_LOCATION: false });
+      const allowed = await call(allowedApp, "POST", "/v1/onboarding/sessions", {
+        payload,
+        headers: mockHeaders,
+      });
+      expect(allowed.statusCode, allowed.body).toBe(200);
+      expect(allowed.json().policy).toEqual({ blockMockLocation: false });
+      const verified = await call(
+        allowedApp,
+        "POST",
+        `/v1/onboarding/sessions/${allowed.json().sessionId}/otp/verify`,
+        {
+          payload: { otp: codeFor(mobile), context: { geo: { ...deviceContext.geo, mock: true } } },
+        },
+      );
+      expect(verified.statusCode, verified.body).toBe(200);
+      expect(verified.json().policy).toEqual({ blockMockLocation: false });
+    });
+
     // Drives a session to a bearer token. OTP delivery is captured, never read from logs.
-    async function signIn(server: Server, mobile: string, overrides: object = {}) {
+    async function verifyEntry(server: Server, mobile: string, overrides: object = {}) {
       const start = () =>
         call(server, "POST", "/v1/onboarding/sessions", {
-          payload: { mobile, pan, agentType: "agent", locale: "en", ...overrides },
+          payload: { mobile, pan, locale: "en", ...overrides },
         });
       let started = await start();
       if (started.json().code === "OTP_RESEND_COOLDOWN") {
@@ -237,8 +492,33 @@ describe.skipIf(!available)(
         },
       );
       expect(verified.statusCode, verified.body).toBe(200);
-      const body = verified.json();
-      return { token: body.accessToken as string, application: body.application, sessionId };
+      return { started: started.json(), verified: verified.json(), sessionId };
+    }
+
+    async function signIn(
+      server: Server,
+      mobile: string,
+      {
+        agentType = "agent",
+        ...overrides
+      }: { agentType?: "agent" | "distributor"; pan?: string } = {},
+    ) {
+      const { verified, sessionId } = await verifyEntry(server, mobile, overrides);
+      if (verified.state === "new") {
+        const body = await act(server, verified.accessToken, "POST", "/application", { agentType });
+        return {
+          token: body.accessToken as string,
+          application: body.application,
+          sessionId,
+          state: verified.state,
+        };
+      }
+      return {
+        token: verified.accessToken as string,
+        application: verified.application,
+        sessionId,
+        state: verified.state,
+      };
     }
 
     async function act(
@@ -295,11 +575,17 @@ describe.skipIf(!available)(
     // Walks a new application up to a chosen point of the approved flow.
     async function journey(
       mobile: string,
-      options: { agentType?: "agent" | "distributor"; until?: string; server?: Server } = {},
+      options: {
+        agentType?: "agent" | "distributor";
+        until?: string;
+        server?: Server;
+        pan?: string;
+      } = {},
     ) {
       const server = options.server ?? app;
       const { token, application } = await signIn(server, mobile, {
         agentType: options.agentType ?? "agent",
+        ...(options.pan ? { pan: options.pan } : {}),
       });
       let state = application;
       const stop = (step: string) => options.until === step;
@@ -330,7 +616,14 @@ describe.skipIf(!available)(
       );
       await write(
         "/application/sections/business",
-        { data: { name: "Fictional Retail", category: "Retail", gstin: "29ABCDE0123A1Z5" } },
+        {
+          data: {
+            name: "Fictional Retail",
+            category: "Retail",
+            areaType: "urban",
+            gstin: "29ABCDE0123A1Z5",
+          },
+        },
         "PUT",
       );
       if (stop("sections")) return { token, state };
@@ -342,6 +635,7 @@ describe.skipIf(!available)(
       state = await uploadOk(token, state.version, "bank_proof", pdf);
       if (stop("documents")) return { token, state };
       await write("/application/bank-checks", {
+        accountType: "savings",
         accountNumber: "120000004561",
         ifsc: "FICT0000001",
         holderName: person.name,
@@ -484,6 +778,7 @@ describe.skipIf(!available)(
         const mobile = "9990000006";
         const first = await journey(mobile, { until: "pan" });
         const second = await signIn(app, mobile);
+        expect(second.state).toBe("draft");
         expect(second.token).not.toBe(first.token);
         expect(second.application).toMatchObject({
           applicationId: first.state.applicationId,
@@ -505,23 +800,180 @@ describe.skipIf(!available)(
         expect([stolen.statusCode, stolen.json().code]).toEqual([403, "ONBOARDING_NOT_ELIGIBLE"]);
       });
 
-      it("does not onboard a registered agent as a new applicant", async () => {
+      it("only creates an application after OTP and account type; concurrent retries keep the first type", async () => {
+        const mobile = "9990000016";
+        const { started, verified } = await verifyEntry(app, mobile, { agentType: "ignored" });
+        expect(verified).toMatchObject({ state: "new", accessToken: expect.any(String) });
+        expect(verified).not.toHaveProperty("application");
+        expect(await database.db.$count(onboardingBindings)).toBe(0);
+        const bearer = verified.accessToken;
+        await act(app, bearer, "GET", "/application", undefined, 401);
+        const results = await Promise.all([
+          act(app, bearer, "POST", "/application", { agentType: "distributor" }),
+          act(app, bearer, "POST", "/application", { agentType: "distributor" }),
+        ]);
+        const application = results[0].application;
+        expect(application).toMatchObject({ agentType: "distributor", currentStep: "email" });
+        expect(results[1].application.applicationId).toBe(application.applicationId);
+        await act(app, bearer, "POST", "/application", { agentType: "agent" }, 401);
+        const fetched = await act(app, results[0].accessToken, "GET", "/application");
+        expect(fetched).toEqual(application);
+        expect(await database.db.$count(onboardingBindings)).toBe(1);
+
+        const resumed = await verifyEntry(app, mobile);
+        expect(resumed.verified.state).toBe("draft");
+        expect(Object.keys(resumed.started).sort()).toEqual(Object.keys(started).sort());
+        expect(Object.keys(started).sort()).toEqual(
+          ["sessionId", "challengeId", "expiresIn", "resendIn", "sendsLeft", "policy"].sort(),
+        );
+      });
+
+      it("returns registered after verifying a mobile with an existing agent and no review", async () => {
         const mobile = "9990000007";
         await agentCookie(mobile);
-        const started = await call(app, "POST", "/v1/onboarding/sessions", {
-          payload: { mobile, pan, agentType: "agent", locale: "en" },
+        const { verified } = await verifyEntry(app, mobile);
+        expect(verified).toEqual({ state: "registered", policy: { blockMockLocation: true } });
+        expect(await raw.keys("*onboarding:token:*")).toHaveLength(0);
+        expect(await database.db.$count(onboardingBindings)).toBe(0);
+      });
+
+      it("resumes by mobile or normalised PAN with anti-enumeration and stores only keyed PAN hashes", async () => {
+        const mobile = "9990000008";
+        const first = await journey(mobile, { until: "pan", pan: "ABCDE0108R" });
+        const [binding] = await database.db
+          .select()
+          .from(onboardingBindings)
+          .where(eq(onboardingBindings.scope, `mobile:${mobile}`));
+        expect(binding?.panHash).toMatch(/^[0-9a-f]{64}$/);
+        expect(binding?.pendingEnc).toBeNull();
+        expect(JSON.stringify(binding)).not.toContain("ABCDE0108R");
+
+        // Resuming by mobile delivers OTP to the mobile and reveals masked mobile only after verify.
+        const byMobile = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: mobile },
         });
-        const verified = await call(
+        expect(byMobile.statusCode, byMobile.body).toBe(200);
+        expect(byMobile.json().policy).toEqual({ blockMockLocation: true });
+        expect(byMobile.json()).toMatchObject({
+          sessionId: expect.any(String),
+          challengeId: expect.any(String),
+          sendsLeft: 2,
+          message: "If an application exists, we sent a code to the linked mobile",
+        });
+        expect(byMobile.body).not.toContain("0008");
+        const mobileVerified = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${started.json().sessionId}/otp/verify`,
+          `/v1/onboarding/sessions/${byMobile.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
-        expect([verified.statusCode, verified.json().code]).toEqual([
+        expect(mobileVerified.statusCode, mobileVerified.body).toBe(200);
+        expect(mobileVerified.json().application).toMatchObject({
+          applicationId: first.state.applicationId,
+          mobileMasked: "XXXXXX0008",
+          panMasked: "XXXXXX108R",
+          currentStep: "personal",
+        });
+
+        // Resuming by lowercase/padded PAN sends OTP to the linked mobile and opens the same application.
+        const byPan = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: " abcde0108r " },
+        });
+        expect(byPan.statusCode, byPan.body).toBe(200);
+        expect(byPan.json().message).toBe(
+          "If an application exists, we sent a code to the linked mobile",
+        );
+        expect(byPan.body).not.toContain("0008");
+        const resumeDelivery = await call(
+          app,
+          "GET",
+          `/v1/onboarding/sessions/${byPan.json().sessionId}/otp/delivery`,
+        );
+        expect(resumeDelivery.statusCode).toBe(200);
+        expect(resumeDelivery.json()).toEqual({ status: "queued" });
+
+        const wrongOtp = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${byPan.json().sessionId}/otp/verify`,
+          { payload: { otp: "000000" } },
+        );
+        expect([wrongOtp.statusCode, wrongOtp.json().code]).toEqual([422, "OTP_INVALID"]);
+
+        const panVerified = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${byPan.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(mobile) } },
+        );
+        expect(panVerified.statusCode, panVerified.body).toBe(200);
+        expect(panVerified.json().application.applicationId).toBe(first.state.applicationId);
+
+        // Unknown mobile, unknown PAN, and registered agent with no open application get the same response without sending SMS.
+        await agentCookie("9990000009");
+        const smsBefore = sms.length;
+        for (const unknownId of ["9990000099", "ZZZZZ9999Z", "9990000009"]) {
+          const res = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+            payload: { identifier: unknownId },
+          });
+          expect(res.statusCode, res.body).toBe(200);
+          expect(Object.keys(res.json()).sort()).toEqual(Object.keys(byPan.json()).sort());
+          expect(res.json().message).toBe(
+            "If an application exists, we sent a code to the linked mobile",
+          );
+          const delivery = await call(
+            app,
+            "GET",
+            `/v1/onboarding/sessions/${res.json().sessionId}/otp/delivery`,
+          );
+          expect(delivery.statusCode).toBe(200);
+          expect(delivery.json()).toEqual(resumeDelivery.json());
+          const badVerify = await call(
+            app,
+            "POST",
+            `/v1/onboarding/sessions/${res.json().sessionId}/otp/verify`,
+            { payload: { otp: "123456" } },
+          );
+          expect([badVerify.statusCode, badVerify.json().code]).toEqual([422, "OTP_INVALID"]);
+        }
+        expect(sms.length).toBe(smsBefore);
+
+        // Duplicate PAN cannot be claimed by another mobile.
+        const dupStart = await call(app, "POST", "/v1/onboarding/sessions", {
+          payload: { mobile: "9990000018", pan: "ABCDE0108R", agentType: "agent", locale: "en" },
+        });
+        const dupVerify = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${dupStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor("9990000018") } },
+        );
+        expect([dupVerify.statusCode, dupVerify.json().code]).toEqual([
           403,
-          "ONBOARDING_NOT_ELIGIBLE",
+          "ONBOARDING_PAN_IN_USE",
         ]);
-        expect(await raw.keys("*onboarding:token:*")).toHaveLength(0);
+        expect(dupVerify.body).not.toContain(mobile);
+        expect(dupVerify.body).not.toContain(first.state.applicationId);
+      });
+
+      it("enforces per-identifier and wrong-OTP limits on resume challenges", async () => {
+        const limited = await makeApp({ AUTH_MOBILE_LIMIT: 2, AUTH_IP_LIMIT: 20 });
+        const id = "ABCDE0199K";
+        expect(
+          (
+            await call(limited, "POST", "/v1/onboarding/resume-sessions", {
+              payload: { identifier: id },
+            })
+          ).statusCode,
+        ).toBe(200);
+        const cooldown = await call(limited, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: id },
+        });
+        expect([cooldown.statusCode, cooldown.json().code]).toEqual([429, "OTP_RESEND_COOLDOWN"]);
+        const rateLimited = await call(limited, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: id },
+        });
+        expect([rateLimited.statusCode, rateLimited.json().code]).toEqual([429, "RATE_LIMITED"]);
       });
     });
 
@@ -565,6 +1017,54 @@ describe.skipIf(!available)(
     });
 
     describe("application orchestration", () => {
+      it("rejects invalid bank fields against the pinned config before starting a bank check", async () => {
+        const stricter = structuredClone(defaultOnboardingConfig);
+        stricter.fields["bank.accountNumber"].pattern = "^[0-9]{9,18}$";
+        const checksum = onboardingConfigChecksum(stricter);
+        const channel = onboardingConfigChannel(config.DEPLOY_ENV);
+        await database.db
+          .update(onboardingConfigs)
+          .set({ status: "retired" })
+          .where(eq(onboardingConfigs.version, 1));
+        await database.db.insert(onboardingConfigs).values({
+          version: 2,
+          status: "published",
+          body: stricter,
+          checksum,
+          createdBy: "test",
+          publishedAt: new Date(),
+        });
+        await raw.publish(channel, "2");
+        try {
+          const { token, state } = await journey("9990000991", { until: "documents" });
+          const response = await call(app, "POST", "/v1/onboarding/application/bank-checks", {
+            token,
+            payload: {
+              expectedVersion: state.version,
+              accountNumber: "123456",
+              ifsc: "FICT0000001",
+              holderName: person.name,
+            },
+          });
+
+          expect(response.statusCode).toBe(422);
+          expect(response.json()).toMatchObject({
+            code: "VALIDATION_ERROR",
+            fieldErrors: { accountNumber: expect.any(String) },
+          });
+        } finally {
+          await database.db
+            .update(onboardingConfigs)
+            .set({ status: "retired" })
+            .where(eq(onboardingConfigs.version, 2));
+          await database.db
+            .update(onboardingConfigs)
+            .set({ status: "published" })
+            .where(eq(onboardingConfigs.version, 1));
+          await raw.publish(channel, "1");
+        }
+      });
+
       it("gates steps per the approved flow and agent type, and checks versions", async () => {
         const { token, state } = await journey("9990000020", { until: "email" });
         expect(state).toMatchObject({ currentStep: "pan", completedSteps: ["email"] });
@@ -579,7 +1079,12 @@ describe.skipIf(!available)(
           [
             "POST",
             "/application/bank-checks",
-            { accountNumber: "120000004561", ifsc: "FICT0000001", holderName: person.name },
+            {
+              accountType: "savings",
+              accountNumber: "120000004561",
+              ifsc: "FICT0000001",
+              holderName: person.name,
+            },
             409,
           ],
           [
@@ -643,6 +1148,35 @@ describe.skipIf(!available)(
           },
         );
         expect(wrongSection.statusCode).toBe(422);
+
+        const under18 = await call(app, "PUT", "/v1/onboarding/application/sections/personal", {
+          token,
+          payload: {
+            expectedVersion: first.json().version,
+            data: { ...person, dob: "2020-01-01" },
+          },
+        });
+        expect([under18.statusCode, under18.json().code]).toEqual([422, "VALIDATION_ERROR"]);
+
+        const withoutEducation = Object.fromEntries(
+          Object.entries(person).filter(([key]) => key !== "education"),
+        );
+        const missingEducation = await call(
+          app,
+          "PUT",
+          "/v1/onboarding/application/sections/personal",
+          {
+            token,
+            payload: {
+              expectedVersion: first.json().version,
+              data: withoutEducation,
+            },
+          },
+        );
+        expect([missingEducation.statusCode, missingEducation.json().code]).toEqual([
+          422,
+          "VALIDATION_ERROR",
+        ]);
       });
 
       it("masks identity data and lists distributor documents", async () => {
@@ -663,7 +1197,7 @@ describe.skipIf(!available)(
         expect(state.currentStep).toBe("documents");
         expect(JSON.stringify(state)).not.toContain(goodAadhaar);
         expect(JSON.stringify(state)).not.toContain(pan);
-        const agent = await journey("9990000022", { until: "sections" });
+        const agent = await journey("9990000022", { until: "sections", pan: "ABCDE0124B" });
         expect(agent.state.requiredDocumentTypes).not.toContain("business_proof");
         const premature = await submit(token, state.version);
         expect([premature.statusCode, premature.json().code]).toEqual([
@@ -763,7 +1297,7 @@ describe.skipIf(!available)(
         expect(await database.db.select().from(onboardingDocuments)).toHaveLength(1);
 
         // Another applicant can neither list nor read it.
-        const other = await signIn(app, "9990000031");
+        const other = await signIn(app, "9990000031", { pan: "ABCDE0131C" });
         const stolen = await call(
           app,
           "GET",
@@ -862,9 +1396,15 @@ describe.skipIf(!available)(
 
         // A different allowlist rejects the Core URL: no redirect reaches the applicant.
         const other = await makeApp({
-          ONBOARDING_REDIRECT_ORIGINS: ["https://wallet.partner.example"],
+          HOSTED_PROVIDERS: {
+            ...config.HOSTED_PROVIDERS,
+            aadhaarWallet: {
+              ...config.HOSTED_PROVIDERS.aadhaarWallet,
+              allowedOrigins: ["https://wallet.partner.example"],
+            },
+          },
         });
-        const second = await signIn(other, "9990000042");
+        const second = await signIn(other, "9990000042", { pan: "ABCDE0142D" });
         await emailVerified(other, second.token, "9990000042");
         let next = await current(second.token, other);
         next = await act(other, second.token, "POST", "/application/pan-check", {
@@ -881,6 +1421,125 @@ describe.skipIf(!available)(
         });
         expect(blocked.statusCode).toBe(503);
         expect(blocked.body).not.toContain("onboarding.example");
+
+        // Foreign returnUrl supplied by a client is rejected; BFF sends its own returnUrl and computes flag precedence.
+        const foreignReturn = await call(app, "POST", "/v1/onboarding/application/wallet", {
+          token,
+          payload: {
+            expectedVersion: (await current(token)).version,
+            consent: true,
+            returnUrl: "https://evil.example/steal",
+          },
+        });
+        expect(foreignReturn.statusCode).toBe(422);
+
+        const registryBrowser = await makeApp({
+          HOSTED_PROVIDERS: {
+            ...config.HOSTED_PROVIDERS,
+            aadhaarWallet: {
+              ...config.HOSTED_PROVIDERS.aadhaarWallet,
+              openInBrowser: true,
+            },
+          },
+        });
+        const third = await signIn(registryBrowser, "9990000044", { pan: "ABCDE0144D" });
+        await emailVerified(registryBrowser, third.token, "9990000044");
+        let t3 = await current(third.token, registryBrowser);
+        t3 = await act(registryBrowser, third.token, "POST", "/application/pan-check", {
+          expectedVersion: t3.version,
+          name: person.name,
+        });
+        t3 = await act(registryBrowser, third.token, "PUT", "/application/sections/personal", {
+          expectedVersion: t3.version,
+          data: person,
+        });
+        const withRegistryFlag = await act(
+          registryBrowser,
+          third.token,
+          "POST",
+          "/application/wallet",
+          { expectedVersion: t3.version, consent: true },
+        );
+        expect(withRegistryFlag.wallet).toMatchObject({
+          openInBrowser: true,
+          allowedOrigins: ["https://onboarding.example"],
+          returnUrl: "https://portal.example.test/onboarding/return/wallet",
+        });
+
+        await simulator.inject({
+          method: "POST",
+          url: "/_sim/onboarding/hosted-mode",
+          payload: { kind: "wallet", openInBrowser: true, remaining: 1 },
+        });
+        const fourth = await signIn(app, "9990000045", { pan: "ABCDE0145D" });
+        await emailVerified(app, fourth.token, "9990000045");
+        let t4 = await current(fourth.token);
+        t4 = await act(app, fourth.token, "POST", "/application/pan-check", {
+          expectedVersion: t4.version,
+          name: person.name,
+        });
+        t4 = await act(app, fourth.token, "PUT", "/application/sections/personal", {
+          expectedVersion: t4.version,
+          data: person,
+        });
+        const withCoreFlag = await act(app, fourth.token, "POST", "/application/wallet", {
+          expectedVersion: t4.version,
+          consent: true,
+        });
+        expect(withCoreFlag.wallet).toMatchObject({
+          openInBrowser: true,
+          allowedOrigins: ["https://onboarding.example"],
+          returnUrl: "https://portal.example.test/onboarding/return/wallet",
+        });
+
+        const simProxyServer = createServer(async (req, res) => {
+          const upstream = await simulator.inject({
+            method: (req.method ?? "GET") as "GET" | "POST",
+            url: req.url ?? "/",
+          });
+          res.writeHead(upstream.statusCode, upstream.headers);
+          res.end(upstream.body);
+        });
+        await new Promise<void>((resolve) => simProxyServer.listen(0, "127.0.0.1", resolve));
+        try {
+          const address = simProxyServer.address();
+          const port = typeof address === "object" && address ? address.port : 0;
+          const proxyApp = await makeApp({ CORE_BASE_URL: `http://127.0.0.1:${port}` });
+          const sameHostHostedPost = await proxyApp.inject({
+            method: "POST",
+            url: `/_sim/onboarding/hosted/wallet/${withCoreFlag.wallet!.attemptId}?outcome=success`,
+            headers: {
+              host: "api.v2.localhost",
+              origin: "https://api.v2.localhost:8443",
+            },
+          });
+          expect(sameHostHostedPost.statusCode, sameHostHostedPost.body).toBe(303);
+          expect(sameHostHostedPost.headers.location).toBe(
+            `https://portal.example.test/onboarding/return/wallet?attemptId=${withCoreFlag.wallet!.attemptId}&outcome=success`,
+          );
+
+          const nullOriginHostedPost = await proxyApp.inject({
+            method: "POST",
+            url: `/_sim/onboarding/hosted/wallet/${withCoreFlag.wallet!.attemptId}?outcome=success`,
+            headers: {
+              host: "api.v2.localhost",
+              origin: "null",
+            },
+          });
+          expect(nullOriginHostedPost.statusCode, nullOriginHostedPost.body).toBe(303);
+
+          const evilHostedPost = await proxyApp.inject({
+            method: "POST",
+            url: `/_sim/onboarding/hosted/wallet/${withCoreFlag.wallet!.attemptId}?outcome=success`,
+            headers: {
+              host: "api.v2.localhost:8443",
+              origin: "https://evil.example",
+            },
+          });
+          expect(evilHostedPost.statusCode).toBe(403);
+        } finally {
+          await new Promise<void>((resolve) => simProxyServer.close(() => resolve()));
+        }
       });
 
       it("runs PAN declaration, bank mismatch consent, OCR and a premature eSign check", async () => {
@@ -910,6 +1569,48 @@ describe.skipIf(!available)(
     });
 
     describe("submit and status", () => {
+      it("replays Core submit with updated capture context and rejects changed business fields", async () => {
+        const { state } = await journey("9999100051");
+        const clientRef = randomUUID();
+        const captureContext = {
+          device: {
+            manufacturer: deviceContext.device.manufacturer,
+            model: deviceContext.device.model,
+            os: contextHeaders["x-os"],
+            appVersion: deviceContext.app.version,
+            installId: deviceContext.device.installId,
+          },
+          geo: deviceContext.geo,
+          geocode: deviceContext.geocode,
+          serverIp: "192.0.2.1",
+        };
+        const payload = { clientRef, expectedVersion: state.version, captureContext };
+        const submitToCore = (body: typeof payload) =>
+          simulator.inject({
+            method: "POST",
+            url: `/v1/onboarding/applications/${state.applicationId}/submit`,
+            headers: { "idempotency-key": clientRef, "x-request-id": randomUUID() },
+            payload: body,
+          });
+
+        const first = await submitToCore(payload);
+        expect(first.statusCode, first.body).toBe(200);
+        const replay = await submitToCore({
+          ...payload,
+          captureContext: { ...captureContext, serverIp: "192.0.2.2" },
+        });
+        expect(replay.statusCode, replay.body).toBe(200);
+        expect(replay.json()).toEqual(first.json());
+
+        const review = await simulator.inject(`/v1/kyc/reviews/${first.json().reviewId}`);
+        expect(review.statusCode, review.body).toBe(200);
+        expect(review.json().captureContext).toEqual(captureContext);
+
+        const conflict = await submitToCore({ ...payload, expectedVersion: state.version + 1 });
+        expect(conflict.statusCode, conflict.body).toBe(409);
+        expect(conflict.json().code).toBe("IDEMPOTENCY_CONFLICT");
+      });
+
       it("submits only a complete, signed application and maps the review outcome", async () => {
         const mobile = "9999100050";
         const { token, state } = await journey(mobile);
@@ -932,7 +1633,11 @@ describe.skipIf(!available)(
         expect(future.json().code).toBe("CONSENT_TIMESTAMP_INVALID");
         const key = randomUUID();
         const consentTimestamp = new Date().toISOString();
-        const payload = { expectedVersion: state.version, consentTimestamp };
+        const payload = {
+          expectedVersion: state.version,
+          consentTimestamp,
+          context: deviceContext,
+        };
         const first = await call(app, "POST", "/v1/onboarding/application/submit", {
           token,
           payload,
@@ -954,17 +1659,40 @@ describe.skipIf(!available)(
         const status = await act(app, token, "GET", "/application/status");
         expect(status).toMatchObject({ status: "submitted", reviewId: first.json().reviewId });
 
-        // Submitted applications are frozen.
+        const reopened = (await verifyEntry(app, mobile)).verified;
+        expect(reopened).toMatchObject({
+          state: "submitted",
+          reference: state.applicationId,
+          submittedAt: expect.any(String),
+        });
+        expect(reopened).not.toHaveProperty("application");
+
+        // The token obtained by reopening a submission cannot write a section.
         const frozen = await call(app, "PUT", "/v1/onboarding/application/sections/address", {
-          token,
+          token: reopened.accessToken,
           payload: { expectedVersion: first.json().version, data: address },
         });
-        expect(frozen.statusCode).toBe(409);
+        expect([frozen.statusCode, frozen.json().code]).toEqual([
+          409,
+          "ONBOARDING_STEP_UNAVAILABLE",
+        ]);
         expect((await upload(app, token, first.json().version, "pan_card", pdf)).statusCode).toBe(
           409,
         );
 
         const detail = (await simulator.inject(`/v1/kyc/reviews/${first.json().reviewId}`)).json();
+        expect(detail.captureContext).toEqual({
+          device: {
+            manufacturer: deviceContext.device.manufacturer,
+            model: deviceContext.device.model,
+            os: contextHeaders["x-os"],
+            appVersion: deviceContext.app.version,
+            installId: deviceContext.device.installId,
+          },
+          geo: deviceContext.geo,
+          geocode: deviceContext.geocode,
+          serverIp: "127.0.0.1",
+        });
         const decision = async (outcome: "approved" | "rejected") => {
           const clientRef = randomUUID();
           const response = await simulator.inject({
@@ -1231,6 +1959,12 @@ describe.skipIf(!available)(
           rejectionReasons: [{ code: "DOCUMENT_UNREADABLE", documentId: expect.any(String) }],
         });
 
+        const unified = (await verifyEntry(app, mobile)).verified;
+        expect(unified).toMatchObject({
+          state: "rejected",
+          application: { sourceReviewId: submitted.reviewId, currentStep: "corrections" },
+        });
+
         // The agent exists in the BFF now (same id as Core's application agent).
         const agentId = (
           await store.sql`select state->'app'->>'agentId' as id from onboarding_applications
@@ -1278,7 +2012,9 @@ describe.skipIf(!available)(
           { payload: { otp: codeFor(mobile) } },
         );
         expect(verified.statusCode, verified.body).toBe(200);
+        expect(started.json().policy).toEqual({ blockMockLocation: true });
         const rekyc = verified.json();
+        expect(rekyc.policy).toEqual({ blockMockLocation: true });
         expect(rekyc.application).toMatchObject({
           status: "draft",
           sourceReviewId: detail.reviewId,
@@ -1326,10 +2062,26 @@ describe.skipIf(!available)(
         );
         expect(fixed.statusCode, fixed.body).toBe(200);
         expect(fixed.json()).toMatchObject({ currentStep: "submit", readyToSubmit: true });
-        const done = await submit(rekycToken, fixed.json().version);
+        const done = await call(app, "POST", "/v1/onboarding/application/submit", {
+          token: rekycToken,
+          headers: contextHeaders,
+          payload: {
+            expectedVersion: fixed.json().version,
+            consentTimestamp: new Date().toISOString(),
+          },
+        });
         expect(done.statusCode, done.body).toBe(200);
         expect(done.json()).toMatchObject({ status: "submitted", reviewStatus: "pending" });
         expect(done.json().reviewId).not.toBe(detail.reviewId);
+        const correctedDetail = (
+          await simulator.inject(`/v1/kyc/reviews/${done.json().reviewId}`)
+        ).json();
+        expect(correctedDetail.captureContext).toMatchObject({
+          device: { installId: deviceContext.device.installId },
+          geo: deviceContext.geo,
+          geocode: { line: deviceContext.geocode.line },
+          serverIp: "127.0.0.1",
+        });
         // The first token still sees its own, separate application only.
         expect((await current(token)).applicationId).toBe(state.applicationId);
         expect(rekyc.application.applicationId).not.toBe(state.applicationId);
@@ -1427,12 +2179,311 @@ describe.skipIf(!available)(
         expect(done.statusCode, done.body).toBe(200);
         expect(done.json()).toMatchObject({ status: "submitted", reviewStatus: "pending" });
       });
+
+      it("opens re-KYC without a review id and enforces ownership and open-review checks", async () => {
+        // 1. Registered agent with no reviews -> 409 ONBOARDING_STEP_UNAVAILABLE.
+        const noReviewMobile = "9999000001";
+        await agentCookie(noReviewMobile);
+        const noReviewStart = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+          payload: { mobile: noReviewMobile },
+        });
+        expect(noReviewStart.statusCode, noReviewStart.body).toBe(200);
+        const noReviewVerify = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${noReviewStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(noReviewMobile) } },
+        );
+        expect([noReviewVerify.statusCode, noReviewVerify.json().code]).toEqual([
+          409,
+          "ONBOARDING_STEP_UNAVAILABLE",
+        ]);
+
+        // 2. Registered agent with a rejected latest review -> finds it and opens re-KYC.
+        const mobile = "9999000002";
+        const { id: agentId } = await agentCookie(mobile);
+        await simulator.inject({
+          method: "POST",
+          url: simulatorControlPaths.kycReviewSeed,
+          payload: { agents: [{ agentId, mobile }] },
+        });
+        const list = await simulator.inject({
+          url: "/v1/kyc/reviews",
+          query: { agentMobile: mobile },
+        });
+        const { reviewId, version } = list.json().items[0];
+        const detail = (await simulator.inject(`/v1/kyc/reviews/${reviewId}`)).json();
+        const clientRef = randomUUID();
+        await simulator.inject({
+          method: "POST",
+          url: `/v1/kyc/reviews/${reviewId}/decision`,
+          headers: { "idempotency-key": clientRef },
+          payload: {
+            clientRef,
+            expectedVersion: version,
+            actorRef: "officer_1",
+            outcome: "rejected",
+            remark: "Needs fresh bank proof",
+            documents: detail.documents.map(
+              ({ documentId, type }: { documentId: string; type: string }) =>
+                type === "bank_proof"
+                  ? { documentId, outcome: "rejected", reasonCode: "DOCUMENT_UNREADABLE" }
+                  : { documentId, outcome: "approved" },
+            ),
+          },
+        });
+
+        const foundStart = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+          payload: { mobile },
+        });
+        expect(foundStart.statusCode, foundStart.body).toBe(200);
+        const foundVerify = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${foundStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(mobile) } },
+        );
+        expect(foundVerify.statusCode, foundVerify.body).toBe(200);
+        expect(foundVerify.json().application).toMatchObject({
+          sourceReviewId: reviewId,
+          currentStep: "corrections",
+          allowedDocumentTypes: ["bank_proof"],
+        });
+
+        // 3. Review belonging to a different agentId for the same mobile -> 403 ONBOARDING_NOT_ELIGIBLE.
+        const otherMobile = "9999000003";
+        await agentCookie(otherMobile);
+        const coreBase = makeCore();
+        const spoofedApp = await makeApp(
+          {},
+          {
+            ...coreBase,
+            listKycReviews: async () => ({
+              items: [
+                {
+                  reviewId: "kr_other_agent_1234",
+                  agentId: randomUUID(),
+                  agentMobile: otherMobile,
+                  agentName: "Other",
+                  submittedAt: new Date().toISOString(),
+                  status: "rejected",
+                  decidedAt: new Date().toISOString(),
+                  version: 2,
+                  documentCount: 1,
+                },
+              ],
+              nextCursor: null,
+            }),
+          },
+        );
+        const spoofStart = await call(spoofedApp, "POST", "/v1/onboarding/rekyc-sessions", {
+          payload: { mobile: otherMobile },
+        });
+        const spoofVerify = await call(
+          spoofedApp,
+          "POST",
+          `/v1/onboarding/sessions/${spoofStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(otherMobile) } },
+        );
+        expect([spoofVerify.statusCode, spoofVerify.json().code]).toEqual([
+          403,
+          "ONBOARDING_NOT_ELIGIBLE",
+        ]);
+      });
+
+      it("resumes re-KYC by PAN for registered agents with anti-enumeration, ownership checks and Core 503 handling", async () => {
+        // 1. Registered agent with a rejected review -> PAN resume opens re-KYC corrections.
+        const mobile = "9999000004";
+        const pan = "ABCDE1234F";
+        const { id: agentId } = await agentCookie(mobile);
+        await simulator.inject({
+          method: "POST",
+          url: simulatorControlPaths.kycReviewSeed,
+          payload: { agents: [{ agentId, mobile, pan }] },
+        });
+        const list = await simulator.inject({
+          url: "/v1/kyc/reviews",
+          query: { agentPan: pan },
+        });
+        const { reviewId, version } = list.json().items[0];
+        const detail = (await simulator.inject(`/v1/kyc/reviews/${reviewId}`)).json();
+        const clientRef = randomUUID();
+        await simulator.inject({
+          method: "POST",
+          url: `/v1/kyc/reviews/${reviewId}/decision`,
+          headers: { "idempotency-key": clientRef },
+          payload: {
+            clientRef,
+            expectedVersion: version,
+            actorRef: "officer_1",
+            outcome: "rejected",
+            remark: "Needs fresh bank proof",
+            documents: detail.documents.map(
+              ({ documentId, type }: { documentId: string; type: string }) =>
+                type === "bank_proof"
+                  ? { documentId, outcome: "rejected", reasonCode: "DOCUMENT_UNREADABLE" }
+                  : { documentId, outcome: "approved" },
+            ),
+          },
+        });
+
+        const panStart = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: " abcde1234f " },
+        });
+        expect(panStart.statusCode, panStart.body).toBe(200);
+        expect(panStart.json()).toMatchObject({
+          sessionId: expect.any(String),
+          challengeId: expect.any(String),
+          sendsLeft: 2,
+          message: "If an application exists, we sent a code to the linked mobile",
+        });
+        expect(panStart.body).not.toContain("0004");
+
+        const panVerify = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${panStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(mobile) } },
+        );
+        expect(panVerify.statusCode, panVerify.body).toBe(200);
+        expect(panVerify.json().application).toMatchObject({
+          sourceReviewId: reviewId,
+          currentStep: "corrections",
+          allowedDocumentTypes: ["bank_proof"],
+          mobileMasked: "XXXXXX0004",
+          panMasked: "XXXXXX234F",
+        });
+
+        // 2. Unknown PAN (Core 404) and Core-only PAN (no BFF agent) return the same generic response without SMS.
+        const coreOnlyMobile = "9999000005";
+        const coreOnlyPan = "ABCDE1235F";
+        await simulator.inject({
+          method: "POST",
+          url: simulatorControlPaths.kycReviewSeed,
+          payload: {
+            agents: [{ agentId: randomUUID(), mobile: coreOnlyMobile, pan: coreOnlyPan }],
+          },
+        });
+        const smsBefore = sms.length;
+        for (const id of ["ZZZZZ9998Z", coreOnlyPan]) {
+          const res = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+            payload: { identifier: id },
+          });
+          expect(res.statusCode, res.body).toBe(200);
+          expect(Object.keys(res.json()).sort()).toEqual(Object.keys(panStart.json()).sort());
+          expect(res.json().message).toBe(
+            "If an application exists, we sent a code to the linked mobile",
+          );
+        }
+        expect(sms.length).toBe(smsBefore);
+
+        // 3. Registered agent with no open correction (pending review) -> same generic start response, 409 on verify.
+        const pendingMobile = "9999000001";
+        const pendingPan = "ABCDE1231F";
+        const [pendingAgent] = await database.db
+          .select({ id: agents.id })
+          .from(agents)
+          .where(eq(agents.mobile, pendingMobile));
+        await simulator.inject({
+          method: "POST",
+          url: simulatorControlPaths.kycReviewSeed,
+          payload: {
+            agents: [{ agentId: pendingAgent!.id, mobile: pendingMobile, pan: pendingPan }],
+          },
+        });
+        const pendingStart = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: pendingPan },
+        });
+        expect(pendingStart.statusCode, pendingStart.body).toBe(200);
+        expect(Object.keys(pendingStart.json()).sort()).toEqual(
+          Object.keys(panStart.json()).sort(),
+        );
+        const pendingVerify = await call(
+          app,
+          "POST",
+          `/v1/onboarding/sessions/${pendingStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(pendingMobile) } },
+        );
+        expect([pendingVerify.statusCode, pendingVerify.json().code]).toEqual([
+          409,
+          "ONBOARDING_STEP_UNAVAILABLE",
+        ]);
+
+        // 4. Review belonging to another agentId -> 403 ONBOARDING_NOT_ELIGIBLE.
+        const coreBase = makeCore();
+        const spoofPan = "ABCDE1239F";
+        const spoofedApp = await makeApp(
+          {},
+          {
+            ...coreBase,
+            lookupAgent: async () => ({
+              agentId,
+              mobile,
+              mobileMasked: "XXXXXX0004",
+              panMasked: "XXXXXX239F",
+              name: "Agent Four",
+              status: "active",
+            }),
+            listKycReviews: async () => ({
+              items: [
+                {
+                  reviewId: "kr_other_agent_pan",
+                  agentId: randomUUID(),
+                  agentMobile: mobile,
+                  agentPanMasked: "XXXXXX239F",
+                  agentName: "Other",
+                  submittedAt: new Date().toISOString(),
+                  status: "rejected",
+                  decidedAt: new Date().toISOString(),
+                  version: 2,
+                  documentCount: 1,
+                },
+              ],
+              nextCursor: null,
+            }),
+          },
+        );
+        const spoofPanStart = await call(spoofedApp, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: spoofPan },
+        });
+        expect(spoofPanStart.statusCode, spoofPanStart.body).toBe(200);
+        const spoofPanVerify = await call(
+          spoofedApp,
+          "POST",
+          `/v1/onboarding/sessions/${spoofPanStart.json().sessionId}/otp/verify`,
+          { payload: { otp: codeFor(mobile) } },
+        );
+        expect([spoofPanVerify.statusCode, spoofPanVerify.json().code]).toEqual([
+          403,
+          "ONBOARDING_NOT_ELIGIBLE",
+        ]);
+
+        // 5. Core 503 on lookupAgent -> 503 SERVICE_UNAVAILABLE with Retry-After.
+        const unavailableApp = await makeApp(
+          {},
+          {
+            ...coreBase,
+            lookupAgent: async () => {
+              throw new CoreUnavailableError("upstream_503", 12);
+            },
+          },
+        );
+        const downRes = await call(unavailableApp, "POST", "/v1/onboarding/resume-sessions", {
+          payload: { identifier: "ABCDE1230F" },
+        });
+        expect([downRes.statusCode, downRes.json().code]).toEqual([503, "SERVICE_UNAVAILABLE"]);
+      });
     });
 
     describe("audit and metrics", () => {
       it("records onboarding events without PII and counts them", async () => {
         const mobile = "9990000070";
         const { token, state } = await journey(mobile, { until: "sections" });
+        const beforeMetrics = await app.inject("/metrics");
+        const beforeMatch = beforeMetrics.body.match(
+          /bff_onboarding_events_total\{event="document\.uploaded"\}\s+(\d+)/,
+        );
+        const beforeUploads = beforeMatch ? Number(beforeMatch[1]) : 0;
         await uploadOk(token, state.version, "pan_card", pdf);
         const rows = await database.db
           .select()
@@ -1463,13 +2514,192 @@ describe.skipIf(!available)(
           expect(text.toLowerCase()).not.toContain(secret.toLowerCase());
         expect(rows.every((row) => row.actorId === null)).toBe(true);
         const metrics = await app.inject("/metrics");
-        expect(metrics.body).toContain('bff_onboarding_events_total{event="document.uploaded"} 1');
+        expect(metrics.body).toContain(
+          `bff_onboarding_events_total{event="document.uploaded"} ${beforeUploads + 1}`,
+        );
         expect(
           await database.db
             .select()
             .from(onboardingBindings)
             .where(eq(onboardingBindings.scope, `mobile:${mobile}`)),
         ).toHaveLength(1);
+      });
+    });
+
+    describe("batch 0 and legacy parity fields", () => {
+      it("exposes requiredByAgentType and businessProofSubtypes in startup config", async () => {
+        const res = await app.inject({ method: "GET", url: "/v1/onboarding/config" });
+        expect(res.statusCode).toBe(200);
+        const body = res.json();
+        expect(body.config.documents.requiredByAgentType.agent).toEqual([
+          "pan_card",
+          "shop_photo",
+          "selfie_with_store",
+          "bank_proof",
+        ]);
+        expect(body.config.documents.requiredByAgentType.distributor).toContain("business_proof");
+        expect(body.config.documents.businessProofSubtypes.length).toBeGreaterThan(0);
+      });
+
+      it("validates bank.accountType with EN/HI fieldErrors and carries parity fields + 3 doc types to Core review", async () => {
+        const { token, state: initial } = await journey("9990000071", {
+          agentType: "distributor",
+          until: "sections",
+        });
+        let state = initial;
+
+        // Save address with optional city and business with areaType.
+        const addrRes = await call(app, "PUT", "/v1/onboarding/application/sections/address", {
+          token,
+          payload: {
+            expectedVersion: state.version,
+            data: { ...address, city: "Bengaluru" },
+          },
+        });
+        expect(addrRes.statusCode).toBe(200);
+        state = addrRes.json();
+        expect(state.sections.address.city).toBe("Bengaluru");
+
+        const bizRes = await call(app, "PUT", "/v1/onboarding/application/sections/business", {
+          token,
+          payload: {
+            expectedVersion: state.version,
+            data: { name: "Fictional Retail", category: "Retail", areaType: "urban" },
+          },
+        });
+        expect(bizRes.statusCode).toBe(200);
+        state = bizRes.json();
+        expect(state.sections.business.areaType).toBe("urban");
+
+        // Upload required docs + business_proof with subtype + 3 legacy doc types.
+        state = await uploadOk(token, state.version, "pan_card", pdf);
+        state = await uploadOk(token, state.version, "shop_photo", png, "image/png");
+        state = await uploadOk(token, state.version, "selfie_with_store", png, "image/png");
+        state = await uploadOk(token, state.version, "aadhaar_photo", png, "image/png");
+        state = await uploadOk(token, state.version, "business_goods_photo", png, "image/png");
+        state = await uploadOk(token, state.version, "employee_photo_with_owner", png, "image/png");
+
+        const subtypeUpload = await app.inject({
+          method: "POST",
+          url: `/v1/onboarding/application/documents?type=business_proof&subtype=gst_certificate&expectedVersion=${state.version}`,
+          payload: pdf,
+          headers: {
+            authorization: `Bearer ${token}`,
+            "idempotency-key": randomUUID(),
+            "content-type": "application/pdf",
+          },
+        });
+        expect(subtypeUpload.statusCode, subtypeUpload.body).toBe(200);
+        state = subtypeUpload.json();
+        state = await uploadOk(token, state.version, "bank_proof", pdf);
+
+        // Missing accountType returns EN/HI fieldErrors.
+        const missingAcctTypeEn = await call(
+          app,
+          "POST",
+          "/v1/onboarding/application/bank-checks",
+          {
+            token,
+            payload: {
+              expectedVersion: state.version,
+              accountNumber: "120000004561",
+              ifsc: "FICT0000001",
+              holderName: person.name,
+            },
+          },
+        );
+        expect(missingAcctTypeEn.statusCode).toBe(422);
+        expect(missingAcctTypeEn.json().fieldErrors.accountType).toBeTruthy();
+
+        const missingAcctTypeHi = await app.inject({
+          method: "POST",
+          url: "/v1/onboarding/application/bank-checks",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "idempotency-key": randomUUID(),
+            "accept-language": "hi",
+          },
+          payload: {
+            expectedVersion: state.version,
+            accountNumber: "120000004561",
+            ifsc: "FICT0000001",
+            holderName: person.name,
+          },
+        });
+        expect(missingAcctTypeHi.statusCode).toBe(422);
+        expect(missingAcctTypeHi.json().fieldErrors.accountType).not.toBe(
+          missingAcctTypeEn.json().fieldErrors.accountType,
+        );
+
+        const bankRes = await call(app, "POST", "/v1/onboarding/application/bank-checks", {
+          token,
+          payload: {
+            expectedVersion: state.version,
+            accountType: "current",
+            accountNumber: "120000004561",
+            ifsc: "FICT0000001",
+            holderName: person.name,
+          },
+        });
+        expect(bankRes.statusCode).toBe(200);
+        state = bankRes.json();
+        expect(state.bankCheck.accountType).toBe("current");
+
+        // Consent, agreement, esign, submit -> verify Core review payload has fields + 3 doc types.
+        const consentRes = await call(app, "POST", "/v1/onboarding/application/agreement-consent", {
+          token,
+          payload: { expectedVersion: state.version, termsVersion: "2026-11", consent: true },
+        });
+        state = consentRes.json();
+        const agrRes = await call(app, "POST", "/v1/onboarding/application/agreement", {
+          token,
+          payload: { expectedVersion: state.version },
+        });
+        state = agrRes.json();
+        const esignRes = await call(app, "POST", "/v1/onboarding/application/esign", {
+          token,
+          payload: { expectedVersion: state.version },
+        });
+        state = esignRes.json();
+        const attemptId = state.esign.attemptId as string;
+        await store.sql`update onboarding_attempts set ready_at=now() - interval '1 second' where attempt_id=${attemptId}`;
+        await act(app, token, "GET", `/application/esign/${attemptId}`);
+        state = await current(token, app);
+        const submitRes = await call(app, "POST", "/v1/onboarding/application/submit", {
+          token,
+          payload: { expectedVersion: state.version, consentTimestamp: new Date().toISOString() },
+        });
+        expect(submitRes.statusCode, submitRes.body).toBe(200);
+        const submitted = submitRes.json();
+
+        const [review] = await store.sql`
+          select documents, captured from kyc_reviews where review_id=${submitted.reviewId}
+        `;
+        const docTypes = (review!.documents as Array<{ type: string }>).map((d) => d.type);
+        expect(docTypes).toEqual(
+          expect.arrayContaining([
+            "aadhaar_photo",
+            "business_goods_photo",
+            "employee_photo_with_owner",
+            "business_proof",
+          ]),
+        );
+        const captured = review!.captured as Array<{
+          key: string;
+          fields: Array<{ key: string; value: string }>;
+        }>;
+        const addrFields = captured.find((s) => s.key === "address")?.fields ?? [];
+        expect(addrFields).toContainEqual(
+          expect.objectContaining({ key: "city", value: "Bengaluru" }),
+        );
+        const bizFields = captured.find((s) => s.key === "business")?.fields ?? [];
+        expect(bizFields).toContainEqual(
+          expect.objectContaining({ key: "area_type", value: "urban" }),
+        );
+        const bankFields = captured.find((s) => s.key === "bank")?.fields ?? [];
+        expect(bankFields).toContainEqual(
+          expect.objectContaining({ key: "account_type", value: "current" }),
+        );
       });
     });
   },

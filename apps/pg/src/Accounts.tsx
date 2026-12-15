@@ -1,228 +1,310 @@
-import { useState, type FormEvent } from "react";
-import { TextField } from "@mui/material";
+import { useRef, useState } from "react";
+import { MenuItem } from "@mui/material";
 import {
   useAddPgAccountMutation,
-  useListPgAccountsQuery,
-  useSetPgAccountStatusMutation,
-  useVerifyPgAccountMutation,
+  useAddPgCustomerAccountMutation,
+  useLookupPgIfscMutation,
+  useVerifyPgBankAccountMutation,
+  useVerifyPgCustomerBankAccountMutation,
+  type LookupPgIfscApiResponse,
+  type VerifyPgBankAccountApiResponse,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
 import {
-  formColumnSx,
-  Alert,
-  Button,
-  EmptyState,
-  formatIst,
-  Panel,
-  Stack,
-  StatusBadge,
-  Typography,
-} from "@rd/ui";
-import { accountLabel, type Account } from "./pg";
+  describeApiError,
+  extractFieldErrors,
+  isUnresolvedMoneyError,
+  useLeaveGuard,
+} from "@rd/platform";
+import { Button, KeyValueList, Panel, Stack, TpinDialog, Typography, useToast } from "@rd/ui";
+import { PgField, PgProblem, usePgForm, usePgMessages } from "./PgForm";
+import type { Account } from "./pg";
 
-const emptyForm = { holderName: "", accountNumber: "", ifsc: "" };
-type Action = { kind: "otp" | "status"; account: Account };
+const validIfsc = (value: string) => /^[A-Z]{4}[A-Z0-9]{7}$/.test(value);
+const bankFields = {
+  ifsc: "ifsc",
+  accountNumber: "accountNumber",
+  accountType: "accountType",
+  verificationId: "accountNumber",
+} as const;
 
-export function Accounts() {
-  const accounts = useListPgAccountsQuery(undefined, { refetchOnMountOrArgChange: true });
+export function Accounts({
+  customerId,
+  onAdded,
+  onBack,
+  onUnresolved,
+}: {
+  customerId?: string;
+  onAdded?: (account: Account) => void;
+  onBack?: () => void;
+  onUnresolved?: (unresolved: boolean) => void;
+}) {
+  const msg = usePgMessages();
+  const { notify } = useToast();
+  const form = usePgForm<"ifsc" | "accountNumber" | "accountType">();
+  const [ifsc, setIfsc] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [accountType, setAccountType] = useState<"" | "savings" | "current">("");
+  const [bank, setBank] = useState<LookupPgIfscApiResponse>();
+  const [preview, setPreview] = useState<VerifyPgBankAccountApiResponse>();
+  const [confirming, setConfirming] = useState(false);
+  const [pinError, setPinError] = useState<string>();
+  const [unresolved, setUnresolved] = useState(false);
+  const key = useRef<string>();
+  const submitting = useRef(false);
+  const [lookup, looking] = useLookupPgIfscMutation();
+  const [verify, verifying] = useVerifyPgBankAccountMutation();
+  const [verifyCustomer, verifyingCustomer] = useVerifyPgCustomerBankAccountMutation();
   const [add, adding] = useAddPgAccountMutation();
-  const [verify, verifying] = useVerifyPgAccountMutation();
-  const [changeStatus, changing] = useSetPgAccountStatusMutation();
-  const [form, setForm] = useState(emptyForm);
-  const [action, setAction] = useState<Action>();
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const busy = adding.isLoading || verifying.isLoading || changing.isLoading;
+  const [addCustomer, addingCustomer] = useAddPgCustomerAccountMutation();
+  const busy =
+    looking.isLoading ||
+    verifying.isLoading ||
+    verifyingCustomer.isLoading ||
+    adding.isLoading ||
+    addingCustomer.isLoading;
+  const guard = useLeaveGuard(
+    !customerId && Boolean(ifsc || accountNumber || accountType || busy),
+    {
+      title: msg.leaveTitle,
+      message: unresolved ? msg.unresolved : msg.leaveMessage,
+      stayLabel: msg.stay,
+      leaveLabel: msg.leave,
+      blockSearch: true,
+    },
+  );
 
-  function open(next: Action | undefined) {
-    setAction(next);
-    setError("");
-    setNotice("");
-    setCode("");
+  async function findBank() {
+    if (!validIfsc(ifsc)) {
+      form.setFieldError("ifsc", msg.ifscInvalid);
+      return;
+    }
+    try {
+      setBank(await lookup({ body: { ifsc } }).unwrap());
+    } catch (error) {
+      form.fail(error, bankFields);
+    } finally {
+      looking.reset();
+    }
   }
 
-  async function register(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    setNotice("");
-    const holderName = form.holderName.trim();
-    const ifsc = form.ifsc.toUpperCase();
+  async function checkAccount() {
     if (
-      holderName.length < 2 ||
-      !/^\d{6,18}$/.test(form.accountNumber) ||
-      !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)
-    ) {
-      setError("Enter the account holder name, a valid account number and IFSC.");
+      !form.validate(() => ({
+        ifsc: validIfsc(ifsc) ? undefined : msg.ifscInvalid,
+        accountNumber: /^[A-Za-z0-9]{6,40}$/.test(accountNumber)
+          ? undefined
+          : msg.accountNumberInvalid,
+        accountType: accountType ? undefined : msg.accountTypeRequired,
+      })) ||
+      !accountType
+    )
       return;
-    }
+
+    const body = { ifsc, accountNumber, accountType };
     try {
-      const account = await add({ body: { ...form, holderName, ifsc } }).unwrap();
-      setForm(emptyForm);
-      if (account.status === "pending") open({ kind: "otp", account });
-      else setNotice("This beneficiary is already registered.");
-    } catch (failure) {
-      setError(describeApiError(failure).message);
+      if (bank?.ifsc !== ifsc) setBank(await lookup({ body: { ifsc } }).unwrap());
+      const result = await (
+        customerId ? verifyCustomer({ customerId, body }) : verify({ body })
+      ).unwrap();
+      setPreview(result);
+      key.current = crypto.randomUUID();
+      notify({ message: result.message });
+    } catch (error) {
+      form.fail(error, bankFields);
     } finally {
-      adding.reset();
+      looking.reset();
+      verifying.reset();
+      verifyingCustomer.reset();
     }
   }
 
-  async function confirm(event: FormEvent) {
-    event.preventDefault();
-    if (!action) return;
-    setError("");
-    if (!/^\d{6}$/.test(code)) {
-      setError(`Enter the six-digit ${action.kind === "otp" ? "OTP" : "TPIN"}.`);
+  async function confirm(tpin: string) {
+    if (!preview || !key.current || submitting.current) return;
+    if (!unresolved && Date.parse(preview.expiresAt) <= Date.now()) {
+      setConfirming(false);
+      setPreview(undefined);
+      form.setFieldError("accountNumber", msg.verificationExpired);
       return;
     }
-    setCode("");
+    submitting.current = true;
+    setPinError(undefined);
     try {
-      if (action.kind === "otp") {
-        await verify({ id: action.account.id, body: { otp: code } }).unwrap();
-        open(undefined);
-        setNotice("Beneficiary verified.");
-      } else {
-        const status = action.account.status === "active" ? "inactive" : "active";
-        await changeStatus({
-          id: action.account.id,
-          "idempotency-key": crypto.randomUUID(),
-          body: { status, tpin: code },
-        }).unwrap();
-        open(undefined);
-        setNotice(status === "active" ? "Beneficiary activated." : "Beneficiary deactivated.");
+      const input = {
+        "idempotency-key": key.current,
+        body: { tpin, verificationId: preview.verificationId },
+      };
+      const result = await (
+        customerId ? addCustomer({ ...input, customerId }) : add(input)
+      ).unwrap();
+      setConfirming(false);
+      setPreview(undefined);
+      setIfsc("");
+      setBank(undefined);
+      setAccountNumber("");
+      setAccountType("");
+      setUnresolved(false);
+      onUnresolved?.(false);
+      notify({ message: result.message });
+      onAdded?.(result);
+    } catch (error) {
+      const fields = extractFieldErrors(error);
+      const code = (error as { data?: { code?: string } }).data?.code;
+      if (fields?.tpin || code === "TPIN_INVALID") {
+        setPinError(fields?.tpin ?? describeApiError(error).message);
+        return;
       }
-    } catch (failure) {
-      setError(describeApiError(failure).message);
+      setConfirming(false);
+      if (isUnresolvedMoneyError(error) || code === "REQUEST_IN_PROGRESS") {
+        setUnresolved(true);
+        onUnresolved?.(true);
+        form.setProblem({ message: msg.unresolved, pending: true });
+      } else {
+        setUnresolved(false);
+        onUnresolved?.(false);
+        if (code === "PG_VERIFICATION_EXPIRED" || fields?.verificationId) {
+          setPreview(undefined);
+          form.setFieldError("accountNumber", fields?.verificationId ?? msg.verificationExpired);
+        } else {
+          if (fields) setPreview(undefined);
+          form.fail(error, bankFields);
+        }
+      }
     } finally {
-      verifying.reset();
-      changing.reset();
+      submitting.current = false;
+      adding.reset();
+      addingCustomer.reset();
     }
   }
 
   return (
-    <Stack spacing={2}>
-      <Panel title="Settlement accounts">
-        <Stack spacing={2}>
-          {notice && <Alert severity="success">{notice}</Alert>}
-          {accounts.isError && (
-            <EmptyState title="Settlement accounts unavailable">
-              <Button onClick={() => void accounts.refetch()}>Retry</Button>
-            </EmptyState>
-          )}
-          {accounts.isLoading && (
-            <Typography role="status">Loading settlement accounts…</Typography>
-          )}
-          {accounts.currentData?.items.length === 0 && (
-            <EmptyState title="No settlement accounts" />
-          )}
-          {accounts.currentData?.items.map((account) => (
-            <Stack key={account.id} direction="row" alignItems="center" flexWrap="wrap" gap={1}>
-              <Typography sx={{ mr: "auto" }}>
-                {accountLabel(account)} · {account.ifsc}
-              </Typography>
-              <StatusBadge
-                status={account.status === "active" ? "success" : "neutral"}
-                label={account.status}
-              />
-              <Button
-                size="small"
-                disabled={busy}
-                onClick={() =>
-                  open({ kind: account.status === "pending" ? "otp" : "status", account })
-                }
-              >
-                {account.status === "pending"
-                  ? "Verify OTP"
-                  : account.status === "active"
-                    ? "Deactivate"
-                    : "Activate"}
-              </Button>
-            </Stack>
-          ))}
-        </Stack>
-      </Panel>
-      <Panel
-        title={
-          action
-            ? action.kind === "otp"
-              ? "Verify beneficiary"
-              : "Confirm status change"
-            : "Add beneficiary"
-        }
-      >
-        {action ? (
-          <Stack
-            sx={{ ...formColumnSx, display: "flex" }}
-            component="form"
-            autoComplete="off"
-            spacing={2}
-            onSubmit={(event) => void confirm(event)}
-          >
-            <Typography>{accountLabel(action.account)}</Typography>
-            <TextField
-              label={action.kind === "otp" ? "Beneficiary OTP" : "TPIN"}
-              type="password"
-              autoComplete="off"
-              value={code}
-              disabled={busy}
-              inputProps={{ inputMode: "numeric", maxLength: 6 }}
-              onChange={(event) => setCode(event.target.value)}
-              helperText={
-                action.kind === "otp" && action.account.otpExpiresAt
-                  ? `Code expires at ${formatIst(action.account.otpExpiresAt)}`
-                  : undefined
-              }
+    <Panel title={msg.addAccount}>
+      <Stack spacing={2}>
+        {preview ? (
+          <>
+            <KeyValueList
+              rows={[
+                { label: msg.holder, value: preview.holderName },
+                { label: msg.bank, value: preview.bankName },
+                { label: msg.accountNumber, value: preview.accountNumber },
+                { label: msg.ifsc, value: preview.ifsc },
+                { label: msg.accountType, value: msg[preview.accountType] },
+              ]}
             />
-            {error && <Alert severity="error">{error}</Alert>}
             <Stack direction="row" gap={1}>
-              <Button disabled={busy} onClick={() => open(undefined)}>
-                {action.kind === "otp" ? "Back to add beneficiary" : "Cancel"}
-              </Button>
-              <Button type="submit" variant="contained" disabled={busy}>
-                Confirm
+              {!unresolved && (
+                <Button disabled={busy} onClick={() => setPreview(undefined)}>
+                  {msg.edit}
+                </Button>
+              )}
+              <Button
+                variant="contained"
+                disabled={busy}
+                onClick={() => {
+                  setPinError(undefined);
+                  setConfirming(true);
+                }}
+              >
+                {unresolved ? msg.retry : msg.confirmAccount}
               </Button>
             </Stack>
-          </Stack>
+          </>
         ) : (
           <Stack
-            sx={{ ...formColumnSx, display: "flex" }}
             component="form"
+            noValidate
             autoComplete="off"
+            ref={form.formRef}
             spacing={2}
-            onSubmit={(event) => void register(event)}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) void checkAccount();
+            }}
           >
-            <TextField
-              label="Account holder name"
-              autoComplete="off"
-              value={form.holderName}
-              inputProps={{ maxLength: 100 }}
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              gap={1}
+              alignItems={{ sm: "flex-start" }}
+            >
+              <PgField
+                name="ifsc"
+                label={msg.ifsc}
+                value={ifsc}
+                disabled={busy}
+                inputProps={{ maxLength: 11 }}
+                feedback={form.helperFor("ifsc")}
+                onChange={(event) => {
+                  setIfsc(event.target.value.toUpperCase());
+                  setBank(undefined);
+                  form.clearError("ifsc");
+                }}
+              />
+              <Button
+                variant="outlined"
+                sx={{ flexShrink: 0 }}
+                disabled={busy}
+                onClick={() => void findBank()}
+              >
+                {msg.lookupIfsc}
+              </Button>
+            </Stack>
+            {bank && (
+              <Typography role="status">
+                {msg.bank} · {bank.bankName}
+              </Typography>
+            )}
+            <PgField
+              name="accountNumber"
+              label={msg.accountNumber}
+              value={accountNumber}
               disabled={busy}
-              onChange={(event) => setForm({ ...form, holderName: event.target.value })}
+              inputProps={{ maxLength: 40 }}
+              feedback={form.helperFor("accountNumber")}
+              onChange={(event) => {
+                setAccountNumber(event.target.value);
+                form.clearError("accountNumber");
+              }}
             />
-            <TextField
-              label="Account number"
-              autoComplete="off"
-              value={form.accountNumber}
-              inputProps={{ inputMode: "numeric", maxLength: 18 }}
+            <PgField
+              select
+              name="accountType"
+              label={msg.accountType}
+              value={accountType}
               disabled={busy}
-              onChange={(event) => setForm({ ...form, accountNumber: event.target.value })}
-            />
-            <TextField
-              label="IFSC"
-              autoComplete="off"
-              value={form.ifsc}
-              inputProps={{ maxLength: 11 }}
-              disabled={busy}
-              onChange={(event) => setForm({ ...form, ifsc: event.target.value.toUpperCase() })}
-            />
-            {error && <Alert severity="error">{error}</Alert>}
-            <Button type="submit" variant="contained" disabled={busy}>
-              Request verification OTP
-            </Button>
+              feedback={form.helperFor("accountType")}
+              onChange={(event) => {
+                const value = event.target.value;
+                setAccountType(value === "savings" || value === "current" ? value : "");
+                form.clearError("accountType");
+              }}
+            >
+              <MenuItem value="savings">{msg.savings}</MenuItem>
+              <MenuItem value="current">{msg.current}</MenuItem>
+            </PgField>
+            <Stack direction="row" gap={1}>
+              {onBack && (
+                <Button onClick={onBack} disabled={busy}>
+                  {msg.back}
+                </Button>
+              )}
+              <Button variant="contained" type="submit" disabled={busy}>
+                {msg.verifyAccount}
+              </Button>
+            </Stack>
           </Stack>
         )}
-      </Panel>
-    </Stack>
+        {confirming && (
+          <TpinDialog
+            open
+            title={msg.tpin}
+            busy={adding.isLoading || addingCustomer.isLoading}
+            error={pinError}
+            onCancel={() => setConfirming(false)}
+            onSubmit={(tpin) => void confirm(tpin)}
+          />
+        )}
+        <PgProblem problem={form.problem} onClose={() => form.setProblem(undefined)} />
+        {!customerId && guard}
+      </Stack>
+    </Panel>
   );
 }

@@ -1,20 +1,25 @@
-const authMessages: Partial<Record<string, string>> = {
-  PROOF_INVALID: "Check your recovery details and try again.",
-  PIN_TOO_WEAK: "Choose a PIN without repeated or consecutive digits.",
-  TPIN_SAME_AS_PIN: "Your PIN and TPIN must be different.",
-  OTP_LIMIT_REACHED:
-    "You have reached the limit for this verification. Start again when available.",
-  PIN_LOCKED: "Your PIN is locked. Contact support to unlock it.",
-};
+const NETWORK_ERROR_MESSAGE = "Can't reach the server. Check your connection and try again.";
+const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+const jsErrorPattern =
+  /^(?:(?:Type|Syntax|Reference|Range|URI|Eval|Internal|Abort|Network)?Error|DOMException)(?::|\b)|^(?:Failed to fetch|Load failed|NetworkError|Network request failed|The operation was aborted|fetch failed)\b/i;
+
+function userSafeMessage(
+  candidate: unknown,
+  isNonGenericErrorInstance: boolean,
+): string | undefined {
+  if (typeof candidate !== "string" || candidate.length === 0) return undefined;
+  if (isNonGenericErrorInstance || jsErrorPattern.test(candidate.trim())) return undefined;
+  return candidate;
+}
 
 export function describeApiError(error: unknown): {
   message: string;
   retryAfter?: number;
   requestId?: string;
 } {
-  if (!error || typeof error !== "object")
-    return { message: "Something went wrong. Please try again." };
+  if (!error || typeof error !== "object") return { message: GENERIC_ERROR_MESSAGE };
   const value = error as {
+    status?: unknown;
     data?: unknown;
     error?: unknown;
     message?: unknown;
@@ -23,22 +28,29 @@ export function describeApiError(error: unknown): {
   };
   const problem =
     value.data && typeof value.data === "object"
-      ? (value.data as { detail?: unknown; title?: unknown; code?: unknown })
+      ? (value.data as { detail?: unknown; title?: unknown; requestId?: unknown })
       : {};
+  const isNonGenericErrorInstance = error instanceof Error && error.name !== "Error";
+  const statusMessage =
+    value.status === "FETCH_ERROR" || value.status === "TIMEOUT_ERROR"
+      ? NETWORK_ERROR_MESSAGE
+      : value.status === "PARSING_ERROR"
+        ? GENERIC_ERROR_MESSAGE
+        : undefined;
   const message =
+    statusMessage ??
     [
-      typeof problem.code === "string" && Object.hasOwn(authMessages, problem.code)
-        ? authMessages[problem.code]
-        : undefined,
       problem.detail,
       problem.title,
-      value.error,
-      value.message,
+      userSafeMessage(value.error, isNonGenericErrorInstance),
+      userSafeMessage(value.message, isNonGenericErrorInstance),
     ].find((item): item is string => typeof item === "string" && item.length > 0) ??
-    "Something went wrong. Please try again.";
+    GENERIC_ERROR_MESSAGE;
   const retry = value.headers?.retryAfter ?? value.meta?.response?.headers.get("Retry-After");
   const requestId =
-    value.headers?.requestId ?? value.meta?.response?.headers.get("X-Request-ID") ?? undefined;
+    value.headers?.requestId ??
+    value.meta?.response?.headers.get("X-Request-ID") ??
+    (typeof problem.requestId === "string" ? problem.requestId : undefined);
   const seconds = retry ? Number(retry) : NaN;
   const retryAfter = Number.isFinite(seconds)
     ? Math.max(0, seconds)
@@ -74,6 +86,7 @@ export const INLINE_API_ERROR_CODES = [
   "BILL_NOT_FOUND",
   "KYC_FAILED",
   "AGENT_AUTH_FAILED",
+  "SENDER_NOT_FOUND",
 ] as const;
 
 const creditFieldValidationDetails = [
@@ -82,7 +95,25 @@ const creditFieldValidationDetails = [
   "Account or payment mode unavailable",
 ];
 
-export function isInlineApiError(error: unknown): boolean {
+export const INLINE_UNRESOLVED_ENDPOINTS = [
+  "createTransaction",
+  "getTransaction",
+  "createCreditRequest",
+  "payLicPremium",
+  "createPgSession",
+  "createUpiCollection",
+] as const;
+
+export function isInlineApiError(error: unknown, context?: { endpointName?: string }): boolean {
+  if (
+    context?.endpointName &&
+    INLINE_UNRESOLVED_ENDPOINTS.some((endpoint) => endpoint === context.endpointName) &&
+    isUnresolvedMoneyError(error)
+  ) {
+    return true;
+  }
+  // Optional hints; the page ignores their failures.
+  if (context?.endpointName === "getRechargeSuggestions") return true;
   if (!error || typeof error !== "object") return false;
   const { status, data } = error as {
     status?: unknown;
@@ -90,6 +121,8 @@ export function isInlineApiError(error: unknown): boolean {
   };
   if (typeof status !== "number" || !(status >= 400 && status < 500)) return false;
   if (status === 401) return true;
+  if (context?.endpointName === "lookupPostalCode" && status === 404) return true;
+  if (context?.endpointName === "listPartnerKyc" && status === 403) return true;
   const { code, detail, fieldErrors, attemptsLeft } = data ?? {};
   if ((fieldErrors && typeof fieldErrors === "object") || typeof attemptsLeft === "number")
     return true;
@@ -121,4 +154,25 @@ export function isUnresolvedMoneyError(error: unknown): boolean {
     return false;
   }
   return typeof status !== "number" || status >= 500;
+}
+
+/** Maps BFF `fieldErrors` (path -> message) onto form field names. */
+export function extractFieldErrors<K extends string = string>(
+  error: unknown,
+  fieldMap?: Record<string, K>,
+): Partial<Record<K, string>> | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const data = (error as { data?: unknown }).data;
+  if (!data || typeof data !== "object") return undefined;
+  const raw = (data as { fieldErrors?: unknown }).fieldErrors;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const mapped: Partial<Record<K, string>> = {};
+  let count = 0;
+  for (const [path, message] of Object.entries(raw)) {
+    if (typeof message !== "string" || !message) continue;
+    const key = (fieldMap?.[path] ?? path) as K;
+    mapped[key] = message;
+    count += 1;
+  }
+  return count > 0 ? mapped : undefined;
 }

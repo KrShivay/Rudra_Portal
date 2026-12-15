@@ -57,11 +57,17 @@ it("wraps service descriptions and keeps wallet impact at entry and review", () 
   expect(screen.getByText("A description long enough to wrap on a narrow phone")).not.toHaveStyle({
     whiteSpace: "nowrap",
   });
-  expect(screen.getByText(/Available to spend/)).toHaveTextContent("₹1,250.00");
+  expect(screen.getByText(/Available to spend/)).toHaveTextContent("Available to spend ₹ ••••");
   expect(screen.getByText("Wallet debit").parentElement).toHaveTextContent("₹102.00");
-  expect(screen.getByText(/After this payment/)).toHaveTextContent("₹1,148.00");
+  expect(screen.queryByText(/After this payment/)).toBeNull();
+  expect(screen.queryByText("₹1,250.00")).toBeNull();
   expect(screen.queryByText("Wallet balance")).toBeNull();
   expect(screen.queryByText(/Held/)).toBeNull();
+  expect(screen.getByRole("link", { name: "View reports" })).toHaveAttribute("href", "/reports");
+  const amountInput = screen.getByLabelText("Amount (₹)");
+  const outlinedRoot = amountInput.closest(".MuiOutlinedInput-root");
+  expect(outlinedRoot).not.toHaveStyle({ fontSize: "2rem" });
+  expect(amountInput).toHaveStyle({ fontWeight: 700 });
 });
 
 it("caps the ordinary form column and puts wrapping labels above their inputs", () => {

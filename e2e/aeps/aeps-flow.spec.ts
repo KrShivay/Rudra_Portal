@@ -196,7 +196,7 @@ test.beforeAll(async ({ browser, credentials: secrets }) => {
 test.afterAll(async () => page?.close());
 
 test("opens AePS behind the daily agent authentication gate", async () => {
-  await mainButton(page, /^aeps$/i).click();
+  await mainButton(page, /^aeps/i).click();
   await expect(page).toHaveURL(/\/aeps$/);
   await expect(main(page).getByRole("heading", { name: "Authenticate for today" })).toBeVisible();
   await expect(main(page).getByRole("tab")).toHaveCount(0);

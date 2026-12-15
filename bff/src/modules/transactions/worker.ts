@@ -5,22 +5,32 @@ import type { CoreClient } from "../../core/contract/client.js";
 import type { Transaction } from "../../core/contract/schemas.js";
 import type { Config } from "../../platform/config.js";
 import { redisPrefix } from "../../platform/redis.js";
+import type { StandaloneReconcileService } from "../bill-collect/reconcile.js";
 import type { TransactionService } from "./types.js";
 import { txnStatusQueue } from "./types.js";
 
-const jobSchema = z.object({ id: z.uuid() });
+const jobSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(["transaction", "standalone"]).default("transaction"),
+});
 export function createTxnStatusWorker(
   connection: Redis,
   config: Config,
   service: TransactionService,
   poll?: (outcome: "missing" | "pending" | "final" | "error") => void,
+  standalone?: StandaloneReconcileService,
 ) {
   return new Worker(
     txnStatusQueue,
     async (job) => {
       try {
-        const { id } = jobSchema.parse(job.data);
-        const result = await service.refresh(id, { requestId: String(job.id) });
+        const { id, kind } = jobSchema.parse(job.data);
+        const result =
+          kind === "standalone"
+            ? standalone
+              ? await standalone.refresh(id, { requestId: String(job.id) })
+              : null
+            : await service.refresh(id, { requestId: String(job.id) });
         poll?.(result === null ? "missing" : result.final ? "final" : "pending");
       } catch (error) {
         poll?.("error");
@@ -71,9 +81,13 @@ export async function createTxnMaintenance(
   config: Config,
   service: TransactionService,
   core: CoreClient,
-  events: { scheduleSweep(id: string): Promise<void> },
+  events: {
+    scheduleSweep(id: string): Promise<void>;
+    scheduleStandaloneSweep?(id: string): Promise<void>;
+  },
   credit: CreditMaintenance,
   warn: () => void = () => {},
+  standalone?: StandaloneReconcileService,
 ) {
   const options = { connection, prefix: `${redisPrefix(config)}queue` };
   const queue = new Queue("txn-maintenance", {
@@ -88,6 +102,10 @@ export async function createTxnMaintenance(
       else if (job.name === "credit") await credit.processDecisions(String(job.id));
       else if (job.name === "sweep") {
         for (const id of await service.duePending(new Date(), 100)) await events.scheduleSweep(id);
+        if (standalone && events.scheduleStandaloneSweep) {
+          for (const id of await standalone.duePending(new Date(), 100))
+            await events.scheduleStandaloneSweep(id);
+        }
         await credit.reconcileUnconfirmed(String(job.id));
       } else if (job.name === "purge") {
         await service.purgeExpiredIdempotency(new Date());

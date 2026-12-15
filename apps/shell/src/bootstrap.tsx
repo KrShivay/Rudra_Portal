@@ -30,8 +30,8 @@ function Start({ config }: { config: AppConfig }) {
   return ready ? (
     <ApiStoreProvider>
       <ToastProvider>
-        <ApiErrorToasts />
         <SessionProvider>
+          <ApiErrorToasts />
           <Shell />
         </SessionProvider>
       </ToastProvider>

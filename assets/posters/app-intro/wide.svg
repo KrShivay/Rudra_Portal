@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 400" width="1600" height="400" fill="none">
+      
+    <defs>
+      <linearGradient id="bg-grad" x1="0" y1="0" x2="1600" y2="400" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#F4F5F4"/>
+        <stop offset="55%" stop-color="#FFFFFF"/>
+        <stop offset="100%" stop-color="#ECFDF5"/>
+      </linearGradient>
+      <linearGradient id="em-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#047857"/>
+        <stop offset="100%" stop-color="#10B981"/>
+      </linearGradient>
+    </defs>
+  
+      
+    <rect width="1600" height="400" fill="url(#bg-grad)"/>
+    <circle cx="1472" cy="56" r="144" fill="#10B981" opacity="0.08"/>
+    <circle cx="1248" cy="352" r="96" fill="#047857" opacity="0.06"/>
+  
+      <!-- Left typography inside 8% safe zone (x=128, y=72..328) -->
+      <rect x="128" y="68" width="180" height="30" rx="15" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+      <text x="218" y="88" text-anchor="middle" fill="#047857" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="0.08em">AGENT BANKING</text>
+
+      <text x="128" y="162" fill="#18181B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="46" font-weight="800" letter-spacing="-0.005em">Your shop, a full banking point</text>
+      <text x="128" y="214" fill="#52525B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="24" font-weight="500">Transfers, cash withdrawal, bills, recharge, and QR in one.</text>
+
+      <!-- CTA Chip -->
+      <rect x="128" y="254" width="164" height="48" rx="24" fill="#047857"/>
+      <text x="210" y="284" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="18" font-weight="700">Get started</text>
+
+      <!-- Right illustration (scaled cleanly to fit 400px height) -->
+      <g transform="translate(1030, 34) scale(1.04)">
+        
+        <!-- Shop counter & canopy -->
+        <rect x="30" y="34" width="360" height="252" rx="22" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2.5"/>
+        <path d="M52 72 L66 46 H354 L368 72 C368 82 360 88 350 88 H70 C60 88 52 82 52 72 Z" fill="url(#em-grad)"/>
+        <rect x="66" y="96" width="288" height="10" rx="5" fill="#10B981" opacity="0.25"/>
+        <!-- Counter terminal & 5 service tiles -->
+        <rect x="70" y="122" width="112" height="136" rx="14" fill="#18181B"/>
+        <rect x="82" y="136" width="88" height="58" rx="8" fill="#064E3B"/>
+        <text x="126" y="172" text-anchor="middle" fill="#10B981" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="24" font-weight="700">₹</text>
+        <rect x="82" y="206" width="54" height="10" rx="5" fill="#52525B"/>
+        <rect x="82" y="224" width="88" height="18" rx="9" fill="#10B981"/>
+        <!-- Service tiles grid -->
+        <g transform="translate(200, 122)">
+          <rect x="0" y="0" width="72" height="62" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+          <path d="M22 25 H50 M42 18 L50 25 L42 32 M50 40 H22 M30 33 L22 40 L30 47" stroke="#047857" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="84" y="0" width="72" height="62" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+          <path d="M120 18 C111 18 106 24 106 32 M120 24 C115 24 112 27 112 32 C112 38 115 43 120 46 M120 18 C129 18 134 24 134 32 C134 38 130 43 126 45 M120 30 V40" stroke="#047857" stroke-width="2.5" stroke-linecap="round"/>
+          <rect x="0" y="74" width="72" height="62" rx="12" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+          <path d="M38 89 L26 106 H36 L34 121 L46 104 H36 Z" fill="#047857"/>
+          <rect x="84" y="74" width="72" height="62" rx="12" fill="#18181B"/>
+          <rect x="98" y="88" width="16" height="16" rx="3" stroke="#10B981" stroke-width="2.5"/>
+          <rect x="124" y="88" width="16" height="16" rx="3" stroke="#10B981" stroke-width="2.5"/>
+          <rect x="98" y="112" width="16" height="16" rx="3" stroke="#10B981" stroke-width="2.5"/>
+          <rect x="124" y="112" width="16" height="16" rx="3" fill="#10B981"/>
+        </g>
+      
+      </g>
+    </svg>

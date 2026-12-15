@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Box, Button, OtpInput, ResendTimer, Stack } from "@rd/ui";
+import { useState } from "react";
+import { OtpForm } from "@rd/ui";
 
 export function OtpStep({
   label,
@@ -21,36 +21,25 @@ export function OtpStep({
   onResend: () => void;
 }) {
   const [otp, setOtp] = useState("");
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (otp.length === 6 && !busy) onVerify(otp);
-  }
   return (
-    <Stack component="form" spacing={2} onSubmit={submit} noValidate>
-      <Box sx={{ width: "100%", maxWidth: 420 }}>
-        <OtpInput label={label} value={otp} onChange={setOtp} error={error} autoFocus />
-      </Box>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={2}
-        alignItems={{ xs: "stretch", sm: "center" }}
-        flexWrap="wrap"
-        useFlexGap
-      >
-        <Button type="submit" variant="contained" disabled={otp.length !== 6 || busy}>
-          {busy ? "Verifying…" : submitLabel}
-        </Button>
-        <ResendTimer
-          resendIn={30}
-          sendsLeft={sendsLeft}
-          issuedAt={issuedAt}
-          disabled={busy}
-          onResend={() => {
-            setOtp("");
-            onResend();
-          }}
-        />
-      </Stack>
-    </Stack>
+    <OtpForm
+      label={label}
+      submitLabel={submitLabel}
+      otp={otp}
+      onChange={setOtp}
+      onVerify={() => onVerify(otp)}
+      busy={busy}
+      error={error}
+      resend={{
+        resendIn: 30,
+        sendsLeft,
+        issuedAt,
+        disabled: busy,
+        onResend: () => {
+          setOtp("");
+          onResend();
+        },
+      }}
+    />
   );
 }

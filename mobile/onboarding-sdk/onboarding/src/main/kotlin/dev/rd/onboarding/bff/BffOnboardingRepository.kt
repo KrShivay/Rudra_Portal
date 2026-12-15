@@ -4,6 +4,11 @@ import dev.rd.onboarding.OnboardingLocale
 import dev.rd.onboarding.OnboardingMode
 import dev.rd.onboarding.OnboardingRequest
 import dev.rd.onboarding.OnboardingResult
+import dev.rd.onboarding.config.ConfigRepository
+import dev.rd.onboarding.config.ConfigStepId
+import dev.rd.onboarding.config.OnboardingConfigDto
+import dev.rd.onboarding.config.configStepId
+import dev.rd.onboarding.config.primaryStep
 import dev.rd.onboarding.flow.Address
 import dev.rd.onboarding.flow.AgentType
 import dev.rd.onboarding.flow.ApplicationDetails
@@ -30,6 +35,8 @@ import dev.rd.onboarding.flow.OtpChallenge
 import dev.rd.onboarding.flow.PanStatus
 import dev.rd.onboarding.flow.PersonalDetails
 import dev.rd.onboarding.flow.PincodeLookup
+import dev.rd.onboarding.flow.SmsDelivery
+import dev.rd.onboarding.flow.SmsDeliveryStatus
 import dev.rd.onboarding.flow.SupportContact
 import dev.rd.onboarding.flow.StepError
 import dev.rd.onboarding.flow.StepInput
@@ -41,21 +48,21 @@ import dev.rd.onboarding.flow.Validators
  * Repository backed by the BFF /v1/onboarding API. Server state is the source of truth: after every write
  * the returned application replaces the local copy. Only navigation (history, edit scope, OTP timers,
  * hosted attempt) is kept here. Nothing is persisted, so a process death ends the session.
- *
- * Order differs from the fake in one place: the BFF needs the agent type to open the session, so the
- * agent type is asked after Mobile + PAN and before the mobile OTP.
  */
 internal class BffOnboardingRepository(
     private val nowMillis: () -> Long,
     private val wallClockMillis: () -> Long = System::currentTimeMillis,
+    private val configRepository: ConfigRepository? = null,
     private val clientFactory: (OnboardingRequest) -> BffClient,
 ) : OnboardingRepository {
     private var client: BffClient? = null
+    private var isRekyc = false
     private var rekycReference: String? = null
+    private var explicitRekyc = false
+    private var submission: VerifiedApplicantDto.Submitted? = null
     private var mobile = ""
     private var pan = ""
     private var locale = OnboardingLocale.EN
-    private var agentType: AgentType? = null
     private var hostedOrigins = emptySet<String>()
     private var sessionId: String? = null
     private var app: ApplicationDto? = null
@@ -74,28 +81,50 @@ internal class BffOnboardingRepository(
     private var editReturn: OnboardingStep? = null
     private var editRoot: OnboardingStep? = null
     private var editHistorySize = 0
+    private var pendingDeepLink: String? = null
 
-    private val rekyc get() = rekycReference != null
+    private val rekyc get() = isRekyc
     private val http get() = checkNotNull(client) { "start() was not called" }
+    private fun activeConfig(): OnboardingConfigDto? = configRepository?.currentConfig
+
+    override fun setLocale(locale: OnboardingLocale) {
+        this.locale = locale
+        client?.acceptLanguage = if (locale == OnboardingLocale.HI) "hi" else "en"
+    }
 
     override suspend fun start(request: OnboardingRequest): StepUpdate {
         close()
         client = clientFactory(request)
-        locale = request.locale
+        setLocale(request.locale)
         hostedOrigins = request.hostedOrigins.toSet()
+        pendingDeepLink = request.deepLink
+        configRepository?.clearSessionPin()
+        configRepository?.refreshPublished(http)
         return when (val mode = request.mode) {
-            OnboardingMode.NewAgent -> moveTo(GET_STARTED)
+            OnboardingMode.NewAgent, is OnboardingMode.Resume -> moveTo(GET_STARTED)
             is OnboardingMode.ReKyc -> {
+                explicitRekyc = true
+                isRekyc = true
                 rekycReference = mode.reference
                 val prefill = request.prefillMobile?.takeIf(Validators::isMobile)
                 if (prefill == null) {
                     moveTo(MOBILE_PAN)
                 } else {
                     mobile = prefill
-                    moveTo(MOBILE_OTP, rememberPrevious = false, challenge = beginVerification())
+                    try {
+                        moveTo(MOBILE_OTP, rememberPrevious = false, challenge = beginVerification())
+                    } catch (error: BffException) {
+                        val delivery = error.smsDelivery ?: throw error
+                        moveTo(MOBILE_PAN, smsDelivery = delivery)
+                    }
                 }
             }
         }
+    }
+
+    override suspend fun refreshConfig() {
+        val currentClient = client ?: return
+        configRepository?.refreshPublished(currentClient)
     }
 
     // Credentials and identifiers are never written down, so there is nothing to restore.
@@ -104,13 +133,17 @@ internal class BffOnboardingRepository(
     override suspend fun restore(checkpoint: String): StepUpdate =
         StepUpdate.Finished(OnboardingResult.Failed("SESSION_EXPIRED"))
 
+    override fun shouldBlockMockLocation(): Boolean = client?.blockMockLocation ?: true
+
     override fun close() {
         client?.revokeInBackground()
         client = null
+        isRekyc = false
         rekycReference = null
+        explicitRekyc = false
+        submission = null
         mobile = ""
         pan = ""
-        agentType = null
         sessionId = null
         app = null
         reviewId = null
@@ -127,6 +160,8 @@ internal class BffOnboardingRepository(
         editReturn = null
         editRoot = null
         editHistorySize = 0
+        pendingDeepLink = null
+        configRepository?.clearSessionPin()
     }
 
     // ---- Operations. Each one maps BFF failures to a typed update.
@@ -136,6 +171,10 @@ internal class BffOnboardingRepository(
 
     override suspend fun goBack(step: OnboardingStep): StepUpdate {
         if (step != current) return invalid()
+        if (step == MOBILE_OTP) {
+            sessionId = null
+            if (history.isEmpty()) return moveTo(MOBILE_PAN, rememberPrevious = false)
+        }
         if (step == BANK_MANUAL || step == BANK_PROOF) branch = null
         if (step == ADDRESS) postal = null
         hosted = null
@@ -165,7 +204,7 @@ internal class BffOnboardingRepository(
             MOBILE_OTP -> {
                 val id = sessionId ?: return@guarded invalid(StepError.OTP_EXPIRED)
                 val reply = http.postEmpty("v1/onboarding/sessions/$id/otp/resend", MobileChallengeDto.serializer())
-                otp = challengeOf(reply.expiresIn, reply.resendIn, reply.sendsLeft, reply.sessionId)
+                otp = mobileChallenge(reply)
             }
             EMAIL_OTP -> {
                 val address = pendingEmail ?: return@guarded invalid()
@@ -184,6 +223,19 @@ internal class BffOnboardingRepository(
             else -> return@guarded invalid()
         }
         active(step)
+    }
+
+    override suspend fun otpDelivery(challenge: OtpChallenge): SmsDelivery? {
+        val id = challenge.sessionRef ?: return null
+        if (current != MOBILE_OTP || otp != challenge || sessionId != id) return null
+        return try {
+            http.get("v1/onboarding/sessions/$id/otp/delivery", SmsDelivery.serializer(), authorized = false)
+        } catch (error: BffException) {
+            when (error.failure) {
+                BffFailure.NETWORK, BffFailure.UNAVAILABLE -> SmsDelivery(SmsDeliveryStatus.QUEUED)
+                else -> null
+            }
+        }
     }
 
     override suspend fun lookup(step: OnboardingStep, kind: LookupKind, query: String): StepUpdate = guarded(step) {
@@ -210,16 +262,26 @@ internal class BffOnboardingRepository(
         active(step)
     }
 
-    override suspend fun upload(step: OnboardingStep, type: DocumentKind, bytes: ByteArray): StepUpdate = guarded(step) {
+    override suspend fun upload(
+        step: OnboardingStep,
+        type: DocumentKind,
+        bytes: ByteArray,
+        subtype: String?,
+    ): StepUpdate = guarded(step) {
         val contentType = contentTypeOf(bytes)
         if (step != current || type == DocumentKind.SIGNED_AGREEMENT || type !in requiredDocuments(step) ||
             bytes.size !in 1..DOCUMENT_MAX_BYTES || contentType == null
         ) {
             return@guarded invalid(StepError.UPLOAD_FAILED)
         }
+        val query = buildMap {
+            put("type", serial(type))
+            put("expectedVersion", version().toString())
+            if (!subtype.isNullOrBlank()) put("subtype", subtype)
+        }
         app = http.upload(
             "v1/onboarding/application/documents",
-            mapOf("type" to serial(type), "expectedVersion" to version().toString()),
+            query,
             contentType, bytes, ApplicationDto.serializer(),
         )
         if (step == BANK_PROOF) readBankProof(type)
@@ -228,6 +290,10 @@ internal class BffOnboardingRepository(
 
     override suspend fun downloadDocument(documentId: String): ByteArray? = runCatching {
         http.getBytes("v1/onboarding/application/documents/$documentId")
+    }.getOrNull()
+
+    override suspend fun downloadAgreement(documentId: String): ByteArray? = runCatching {
+        http.getBytes("v1/onboarding/application/agreement/$documentId")
     }.getOrNull()
 
     override suspend fun poll(step: OnboardingStep): StepUpdate = guarded(step) {
@@ -294,10 +360,10 @@ internal class BffOnboardingRepository(
             }
             if (step == ESIGN) {
                 write("esign", VersionBody.serializer(), VersionBody(version()))
-                hosted = application().esign?.let { HostedAttempt(it.attemptId, it.status, it.redirectUrl, it.failureCode) }
+                hosted = application().esign?.toHostedAttempt()
             } else {
                 write("wallet", WalletBody.serializer(), WalletBody(version(), true))
-                hosted = application().wallet?.let { HostedAttempt(it.attemptId, it.status, it.redirectUrl, it.failureCode) }
+                hosted = application().wallet?.toHostedAttempt()
             }
             return active(step)
         }
@@ -315,12 +381,20 @@ internal class BffOnboardingRepository(
                 mobile = input.mobile
                 pan = input.pan
                 // Re-KYC needs only the mobile; the PAN field is accepted and not sent.
-                if (rekyc) return moveTo(MOBILE_OTP, challenge = beginVerification())
+                return moveTo(MOBILE_OTP, challenge = beginVerification())
             }
             AGENT_TYPE -> {
                 if (input !is StepInput.Type) return invalid()
-                agentType = input.agentType
-                return moveTo(MOBILE_OTP, challenge = beginVerification())
+                val reply = http.post(
+                    "v1/onboarding/application", CreateApplicationBody.serializer(),
+                    CreateApplicationBody(input.agentType), TokenDto.serializer(),
+                )
+                // Revoke the creation token before replacing it with the application token.
+                http.revokeInBackground()
+                http.setToken(reply.accessToken, reply.expiresIn)
+                app = reply.application
+                configRepository?.fetchAndPinForApplication(http)
+                return navigateAfterSignIn(reply.application)
             }
             MOBILE_OTP -> {
                 if (input !is StepInput.Otp || !Validators.isOtp(input.otp)) return invalid(StepError.INVALID_OTP)
@@ -360,12 +434,12 @@ internal class BffOnboardingRepository(
                 write("pan-declaration", PanDeclarationBody.serializer(), PanDeclarationBody(version(), input.name, true))
             }
             PERSONAL_DETAILS -> {
-                if (input !is PersonalDetails || !Validators.isPersonal(input)) return invalid()
+                if (input !is PersonalDetails || !Validators.isPersonal(input, activeConfig(), wallClockMillis())) return invalid()
                 val body = input.copy(email = (verifiedEmail ?: input.email).lowercase())
                 section("personal", PersonalDetails.serializer(), body)
             }
             ADDRESS -> {
-                if (input !is Address || !Validators.isAddress(input)) return invalid()
+                if (input !is Address || !Validators.isAddress(input, activeConfig())) return invalid()
                 section("address", Address.serializer(), input)
             }
             DECLARATIONS -> {
@@ -373,19 +447,25 @@ internal class BffOnboardingRepository(
                 section("declarations", Declarations.serializer(), input)
             }
             BUSINESS_DETAILS -> {
-                if (input !is BusinessDetails || !Validators.isBusiness(input) || input.category !in categories()) {
+                val cfg = activeConfig()
+                val categoryValid = if (cfg != null) {
+                    Validators.isBusiness(input as? BusinessDetails ?: return invalid(), cfg)
+                } else {
+                    input is BusinessDetails && Validators.isBusiness(input) && input.category in categories()
+                }
+                if (input !is BusinessDetails || !categoryValid) {
                     return invalid()
                 }
                 section("business", BusinessDetails.serializer(), input)
                 checkGstin()
             }
             BANK_MANUAL, BANK_PROOF -> {
-                if (input !is BankAccount || !Validators.isBank(input) ||
+                if (input !is BankAccount || !Validators.isBank(input, activeConfig()) ||
                     (step == BANK_PROOF && DocumentKind.BANK_PROOF !in details().documents)
                 ) return invalid()
                 write(
                     "bank-checks", BankStartBody.serializer(),
-                    BankStartBody(version(), input.accountNumber, input.ifsc, input.holderName),
+                    BankStartBody(version(), input.accountType, input.accountNumber, input.ifsc, input.holderName),
                 )
             }
             BANK_MISMATCH_CONSENT -> {
@@ -422,35 +502,97 @@ internal class BffOnboardingRepository(
     }
 
     private suspend fun beginVerification(): OtpChallenge {
-        val reference = rekycReference
-        val reply = if (reference == null) {
-            val type = agentType ?: throw BffException(BffFailure.VALIDATION)
+        val reply = if (!explicitRekyc) {
             http.post(
                 "v1/onboarding/sessions", StartBody.serializer(),
-                StartBody(mobile, pan, type, if (locale == OnboardingLocale.HI) ApiLocale.HI else ApiLocale.EN),
+                StartBody(mobile, pan, if (locale == OnboardingLocale.HI) ApiLocale.HI else ApiLocale.EN),
                 MobileChallengeDto.serializer(), authorized = false,
             )
         } else {
             http.post(
-                "v1/onboarding/rekyc-sessions", RekycBody.serializer(), RekycBody(reference, mobile),
+                "v1/onboarding/rekyc-sessions", RekycBody.serializer(), RekycBody(rekycReference, mobile),
                 MobileChallengeDto.serializer(), authorized = false,
             )
         }
         sessionId = reply.sessionId
-        return challengeOf(reply.expiresIn, reply.resendIn, reply.sendsLeft, reply.sessionId)
+        return mobileChallenge(reply)
     }
 
     private suspend fun verifyMobile(code: String): StepUpdate {
         val id = sessionId ?: return invalid(StepError.OTP_EXPIRED)
         val reply = http.post(
             "v1/onboarding/sessions/$id/otp/verify", OtpBody.serializer(), OtpBody(code),
-            TokenDto.serializer(), authorized = false,
+            VerifiedApplicantDto.serializer(), authorized = false,
         )
-        http.setToken(reply.accessToken, reply.expiresIn)
         sessionId = null
-        app = reply.application
         history.clear()
-        return moveTo(resumeStep(reply.application), rememberPrevious = false)
+        return when (reply) {
+            is VerifiedApplicantDto.New -> {
+                http.setToken(reply.accessToken, reply.expiresIn)
+                moveTo(AGENT_TYPE, rememberPrevious = false)
+            }
+            is VerifiedApplicantDto.Draft -> resumeApplication(reply.application, reply.accessToken, reply.expiresIn)
+            is VerifiedApplicantDto.Rejected -> resumeApplication(reply.application, reply.accessToken, reply.expiresIn)
+            is VerifiedApplicantDto.Submitted -> {
+                if (reply.accessToken != null && reply.expiresIn != null) {
+                    http.setToken(reply.accessToken, reply.expiresIn)
+                }
+                submission = reply
+                moveTo(UNDER_REVIEW, rememberPrevious = false)
+            }
+            VerifiedApplicantDto.Registered -> moveTo(ALREADY_REGISTERED, rememberPrevious = false)
+        }
+    }
+
+    private suspend fun resumeApplication(application: ApplicationDto, token: String, expiresIn: Int): StepUpdate {
+        http.setToken(token, expiresIn)
+        app = application
+        isRekyc = application.sourceReviewId != null
+        configRepository?.fetchAndPinForApplication(http)
+        return navigateAfterSignIn(application)
+    }
+
+    private fun navigateAfterSignIn(application: ApplicationDto): StepUpdate {
+        val normalStep = resumeStep(application)
+        val deepLink = pendingDeepLink
+        pendingDeepLink = null
+        val target = activeConfig()?.resolveDeepLink(deepLink)
+        if (target == null || target == normalStep || rekyc || application.status != ApplicationStatus.DRAFT) {
+            return moveTo(normalStep, rememberPrevious = false)
+        }
+        val targetServerStep = target.toServerStep()
+        val allowedByNext = targetServerStep != null && targetServerStep in application.allowedNextSteps
+        val editableSection = application.editableSections.firstOrNull { it.step == target }
+        val allowedByEditable = editableSection != null || (normalStep == REVIEW && target in editableSteps(REVIEW))
+        return when {
+            allowedByNext -> moveTo(target, rememberPrevious = false)
+            allowedByEditable -> {
+                editReturn = normalStep
+                editRoot = target
+                editHistorySize = history.size
+                moveTo(target, rememberPrevious = false)
+            }
+            else -> moveTo(normalStep, rememberPrevious = false)
+        }
+    }
+
+    private fun OnboardingStep.toServerStep(): ServerStep? = when (this) {
+        EMAIL, EMAIL_OTP -> ServerStep.EMAIL
+        PAN_CHECK -> ServerStep.PAN
+        NAME_DECLARATION -> ServerStep.PAN_DECLARATION
+        PERSONAL_DETAILS -> ServerStep.PERSONAL
+        AADHAAR_METHOD, AADHAAR_OTP, AADHAAR_WALLET -> ServerStep.AADHAAR
+        ADDRESS -> ServerStep.ADDRESS
+        DECLARATIONS -> ServerStep.DECLARATIONS
+        BUSINESS_DETAILS -> ServerStep.BUSINESS
+        DOCUMENTS -> ServerStep.DOCUMENTS
+        BANK_ACCOUNT, BANK_MANUAL, BANK_PROOF, PENNY_DROP -> ServerStep.BANK
+        BANK_NAME_MISMATCH, BANK_MISMATCH_CONSENT -> ServerStep.BANK_MISMATCH
+        REKYC_REQUIREMENTS, REKYC_CORRECTIONS -> ServerStep.CORRECTIONS
+        REVIEW, TERMS -> ServerStep.REVIEW
+        ESIGN -> ServerStep.ESIGN
+        APPLICATION_RECEIVED -> ServerStep.SUBMITTED
+        else -> null
     }
 
     private suspend fun acceptTerms() {
@@ -496,19 +638,17 @@ internal class BffOnboardingRepository(
     private suspend fun pollHosted(step: OnboardingStep): StepUpdate {
         val attempt = hosted ?: return invalid()
         if (attempt.status != CheckStatus.PENDING) return active(step)
-        val (status, redirect, failure) = if (step == ESIGN) {
-            http.get("v1/onboarding/application/esign/${attempt.attemptId}", EsignDto.serializer())
-                .let { Triple(it.status, it.redirectUrl, it.failureCode) }
+        val refreshed = if (step == ESIGN) {
+            http.get("v1/onboarding/application/esign/${attempt.attemptId}", EsignDto.serializer()).toHostedAttempt()
         } else {
-            http.get("v1/onboarding/application/wallet/${attempt.attemptId}", WalletDto.serializer())
-                .let { Triple(it.status, it.redirectUrl, it.failureCode) }
+            http.get("v1/onboarding/application/wallet/${attempt.attemptId}", WalletDto.serializer()).toHostedAttempt()
         }
-        if (status == CheckStatus.PENDING) {
-            hosted = attempt.copy(redirectUrl = redirect)
+        if (refreshed.status == CheckStatus.PENDING) {
+            hosted = refreshed
             return active(step)
         }
-        if (status == CheckStatus.SUCCESS) reload()
-        return finishHosted(step, status, failure)
+        if (refreshed.status == CheckStatus.SUCCESS) reload()
+        return finishHosted(step, refreshed.status, refreshed.failureCode)
     }
 
     private fun finishHosted(step: OnboardingStep, status: CheckStatus, failure: String?): StepUpdate {
@@ -569,34 +709,42 @@ internal class BffOnboardingRepository(
     }
 
     private suspend fun failure(error: BffException, step: OnboardingStep): StepUpdate = when (error.failure) {
-        BffFailure.SESSION_EXPIRED -> backToOtp(error.requestId)
-        BffFailure.VERSION_CONFLICT -> reloadThen(step, stay = true, requestId = error.requestId)
-        BffFailure.STEP_UNAVAILABLE, BffFailure.INCOMPLETE -> reloadThen(step, stay = false, requestId = error.requestId)
-        BffFailure.RATE_LIMITED -> invalid(StepError.RATE_LIMITED, error.requestId)
-        BffFailure.OTP_INVALID -> invalid(StepError.INVALID_OTP, error.requestId)
-        BffFailure.OTP_EXPIRED -> invalid(StepError.OTP_EXPIRED, error.requestId)
-        BffFailure.OTP_LOCKED -> invalid(StepError.OTP_LOCKED, error.requestId)
+        BffFailure.SESSION_EXPIRED -> backToOtp(error.requestId, error.detail)
+        BffFailure.VERSION_CONFLICT -> reloadThen(step, stay = true, requestId = error.requestId, noticeMessage = error.detail)
+        BffFailure.STEP_UNAVAILABLE, BffFailure.INCOMPLETE -> reloadThen(step, stay = false, requestId = error.requestId, noticeMessage = error.detail)
+        BffFailure.RATE_LIMITED -> invalid(StepError.RATE_LIMITED, error.requestId, error.detail)
+        BffFailure.OTP_INVALID -> invalid(StepError.INVALID_OTP, error.requestId, error.detail)
+        BffFailure.OTP_EXPIRED -> invalid(StepError.OTP_EXPIRED, error.requestId, error.detail)
+        BffFailure.OTP_LOCKED -> invalid(StepError.OTP_LOCKED, error.requestId, error.detail)
         BffFailure.OTP_COOLDOWN -> {
             otp = otp?.copy(resendAtMillis = nowMillis() + (error.retryAfterSeconds ?: 30) * 1_000L)
-            invalid(StepError.WAIT_TO_RESEND, error.requestId)
+            invalid(StepError.WAIT_TO_RESEND, error.requestId, error.detail)
         }
         BffFailure.EMAIL_NOT_VERIFIED -> moveTo(
             EMAIL, rememberPrevious = false, notice = StepError.STEP_CHANGED, noticeRequestId = error.requestId,
+            noticeMessage = error.detail,
         )
-        BffFailure.FILE_REJECTED -> invalid(StepError.UPLOAD_FAILED, error.requestId)
-        BffFailure.VALIDATION -> invalid(StepError.INVALID_INPUT, error.requestId)
-        else -> invalid(StepError.REQUEST_FAILED, error.requestId)
+        BffFailure.FILE_REJECTED -> invalid(StepError.UPLOAD_FAILED, error.requestId, error.detail)
+        BffFailure.PAN_IN_USE -> invalid(StepError.PAN_IN_USE, error.requestId, error.detail)
+        BffFailure.VALIDATION -> StepUpdate.Invalid(StepError.INVALID_INPUT, error.requestId, error.fieldErrorMessages, message = error.detail)
+        BffFailure.MOCK_LOCATION_BLOCKED -> invalid(StepError.MOCK_LOCATION_BLOCKED, error.requestId, error.detail)
+        else -> StepUpdate.Invalid(StepError.REQUEST_FAILED, error.requestId, smsDelivery = error.smsDelivery, message = error.detail)
     }
 
     // A conflicting version means another device or a retry changed the application: reload and show it.
-    private suspend fun reloadThen(step: OnboardingStep, stay: Boolean, requestId: String? = null): StepUpdate {
+    private suspend fun reloadThen(
+        step: OnboardingStep,
+        stay: Boolean,
+        requestId: String? = null,
+        noticeMessage: String? = null,
+    ): StepUpdate {
         try {
             reload()
         } catch (error: BffException) {
-            return if (error.failure == BffFailure.SESSION_EXPIRED) backToOtp(error.requestId)
-            else invalid(StepError.REQUEST_FAILED, error.requestId)
+            return if (error.failure == BffFailure.SESSION_EXPIRED) backToOtp(error.requestId, error.detail)
+            else invalid(StepError.REQUEST_FAILED, error.requestId, error.detail)
         }
-        if (stay) return active(step, StepError.STEP_CHANGED, requestId)
+        if (stay) return active(step, StepError.STEP_CHANGED, requestId, noticeMessage)
         history.clear()
         endEdit()
         return moveTo(
@@ -604,19 +752,25 @@ internal class BffOnboardingRepository(
             rememberPrevious = false,
             notice = StepError.STEP_CHANGED,
             noticeRequestId = requestId,
+            noticeMessage = noticeMessage,
         )
     }
 
     // The token is gone (idle, absolute limit or revoked). Verify the mobile again; the application resumes.
-    private suspend fun backToOtp(requestId: String? = null): StepUpdate {
+    private suspend fun backToOtp(requestId: String? = null, noticeMessage: String? = null): StepUpdate {
         client?.clearToken()
         app = null
         history.clear()
         endEdit()
-        if (mobile.isBlank()) return StepUpdate.Finished(OnboardingResult.Failed("SESSION_EXPIRED"))
+        if (mobile.isBlank()) {
+            return StepUpdate.Finished(OnboardingResult.Failed("SESSION_EXPIRED"))
+        }
         return try {
-            moveTo(MOBILE_OTP, false, StepError.SESSION_EXPIRED, beginVerification(), noticeRequestId = requestId)
-        } catch (_: BffException) {
+            val challenge = beginVerification()
+            moveTo(MOBILE_OTP, false, StepError.SESSION_EXPIRED, challenge, noticeRequestId = requestId, noticeMessage = noticeMessage)
+        } catch (error: BffException) {
+            val delivery = error.smsDelivery
+            if (delivery != null) return moveTo(MOBILE_PAN, smsDelivery = delivery)
             StepUpdate.Finished(OnboardingResult.Failed("SESSION_EXPIRED"))
         }
     }
@@ -652,6 +806,8 @@ internal class BffOnboardingRepository(
         notice: StepError? = null,
         challenge: OtpChallenge? = null,
         noticeRequestId: String? = null,
+        smsDelivery: SmsDelivery? = null,
+        noticeMessage: String? = null,
     ): StepUpdate {
         if (rememberPrevious) current?.let(history::add)
         if (current != step) hosted = null
@@ -659,26 +815,51 @@ internal class BffOnboardingRepository(
         otp = challenge
         if (step == BANK_ACCOUNT) branch = null
         if (hosted == null) hosted = resumedAttempt(step)
-        return active(step, notice, noticeRequestId)
+        return active(step, notice, noticeRequestId, noticeMessage).copy(smsDelivery = smsDelivery)
     }
 
     // Reopening a pending or finished attempt resumes it. Failed and cancelled attempts start clean.
     private fun resumedAttempt(step: OnboardingStep): HostedAttempt? {
         val a = app ?: return null
         val attempt = when (step) {
-            ESIGN -> a.esign?.let { HostedAttempt(it.attemptId, it.status, it.redirectUrl, it.failureCode) }
-            AADHAAR_WALLET -> a.wallet?.let { HostedAttempt(it.attemptId, it.status, it.redirectUrl, it.failureCode) }
+            ESIGN -> a.esign?.toHostedAttempt()
+            AADHAAR_WALLET -> a.wallet?.toHostedAttempt()
             else -> null
         }
         return attempt?.takeIf { it.status == CheckStatus.PENDING || it.status == CheckStatus.SUCCESS }
     }
 
-    private fun active(step: OnboardingStep, notice: StepError? = null, noticeRequestId: String? = null) = StepUpdate.Active(
+    private fun WalletDto.toHostedAttempt() = HostedAttempt(
+        attemptId = attemptId,
+        status = status,
+        redirectUrl = redirectUrl,
+        failureCode = failureCode,
+        openInBrowser = openInBrowser,
+        allowedOrigins = allowedOrigins.toSet(),
+        returnUrl = returnUrl,
+    )
+
+    private fun EsignDto.toHostedAttempt() = HostedAttempt(
+        attemptId = attemptId,
+        status = status,
+        redirectUrl = redirectUrl,
+        failureCode = failureCode,
+        openInBrowser = openInBrowser,
+        allowedOrigins = allowedOrigins.toSet(),
+        returnUrl = returnUrl,
+    )
+
+    private fun active(
+        step: OnboardingStep,
+        notice: StepError? = null,
+        noticeRequestId: String? = null,
+        noticeMessage: String? = null,
+    ) = StepUpdate.Active(
         StepState(
             currentStep = step,
             allowedNextSteps = allowedNext(step),
             canGoBack = history.isNotEmpty() || editReturn != null,
-            agentType = app?.agentType ?: agentType,
+            agentType = app?.agentType,
             otp = otp,
             details = details(),
             hosted = hosted,
@@ -692,12 +873,17 @@ internal class BffOnboardingRepository(
             termsVersion = TERMS_VERSION,
             hostedOrigins = hostedOrigins,
             pollsStatus = step == APPLICATION_RECEIVED || step == REKYC_RECEIVED,
-            applicationRef = app?.applicationId,
+            applicationRef = app?.applicationId ?: submission?.reference,
+            submittedAt = submission?.submittedAt,
+            mobileMasked = app?.mobileMasked,
+            panMasked = app?.panMasked,
             reviewId = app?.reviewId ?: reviewId,
             support = app?.support?.let { SupportContact(it.phone, it.email) },
+            config = activeConfig(),
         ),
         notice,
         noticeRequestId,
+        noticeMessage = noticeMessage,
     )
 
     private fun details(): ApplicationDetails {
@@ -712,7 +898,11 @@ internal class BffOnboardingRepository(
             business = a.sections.business ?: BusinessDetails(),
             bankCheck = a.bankCheck,
             bankOcr = ocr?.let {
-                BankOcr(it.documentId, it.status, it.fields?.let { f -> BankAccount(f.accountNumber, f.ifsc, f.holderName) })
+                BankOcr(
+                    it.documentId,
+                    it.status,
+                    it.fields?.let { f -> BankAccount(f.accountNumber, f.ifsc, f.holderName, f.accountType) },
+                )
             },
             documents = a.documents.associate { it.type to it.documentId },
             documentStatuses = a.documents.associate {
@@ -725,12 +915,19 @@ internal class BffOnboardingRepository(
             },
             aadhaarVerified = a.aadhaar != null,
             agreementConsent = a.agreementConsent != null && !termsReset,
+            agreementDocumentId = a.agreement?.documentId,
         )
     }
 
-    private fun categories() = if ((app?.agentType ?: agentType) == AgentType.DISTRIBUTOR) {
-        listOf("wholesale", "distribution")
-    } else listOf("retail", "services")
+    private fun categories(): List<String> {
+        val fromConfig = activeConfig()?.field("business.category")?.options?.map { it.code }
+        if (!fromConfig.isNullOrEmpty()) return fromConfig
+        return if ((app?.agentType) == AgentType.DISTRIBUTOR) {
+            listOf("wholesale", "distribution")
+        } else {
+            listOf("retail", "services")
+        }
+    }
 
     private fun requiredDocuments(step: OnboardingStep): Set<DocumentKind> {
         val a = app ?: return emptySet()
@@ -768,32 +965,37 @@ internal class BffOnboardingRepository(
         }
 
     private fun allowedNext(step: OnboardingStep): Set<OnboardingStep> {
+        val cfg = activeConfig()
+        val agent = app?.agentType
+        fun configNext(id: ConfigStepId, fallback: OnboardingStep): OnboardingStep =
+            cfg?.nextMainStepAfter(id, agent) ?: fallback
         fun after(normal: OnboardingStep) = setOf(editReturn ?: normal)
         val a = app
         val details = details()
         return when (step) {
             GET_STARTED -> setOf(MOBILE_PAN)
-            MOBILE_PAN -> if (rekyc) setOf(MOBILE_OTP) else setOf(AGENT_TYPE)
-            AGENT_TYPE -> setOf(MOBILE_OTP)
-            // The real next step comes from the server application once the code is verified.
-            MOBILE_OTP -> if (rekyc) setOf(REKYC_REQUIREMENTS) else setOf(EMAIL)
+            MOBILE_PAN -> setOf(MOBILE_OTP)
+            // OTP verification and creation both route from the server response.
+            MOBILE_OTP -> setOf(AGENT_TYPE)
+            AGENT_TYPE -> setOf(configNext(ConfigStepId.AGENT_TYPE, EMAIL))
+            UNDER_REVIEW, ALREADY_REGISTERED -> emptySet()
             EMAIL -> setOf(EMAIL_OTP)
-            EMAIL_OTP -> setOf(PAN_CHECK)
+            EMAIL_OTP -> setOf(configNext(ConfigStepId.EMAIL, PAN_CHECK))
             PAN_CHECK -> when {
                 details.panCheck?.status != PanStatus.ACTIVE -> emptySet()
                 details.panCheck?.nameMatch == NameMatch.MISMATCH && details.panCheck?.declaration == null ->
                     setOf(NAME_DECLARATION)
-                else -> after(PERSONAL_DETAILS)
+                else -> after(configNext(ConfigStepId.PAN, PERSONAL_DETAILS))
             }
-            NAME_DECLARATION -> after(PERSONAL_DETAILS)
-            PERSONAL_DETAILS -> after(AADHAAR_METHOD)
+            NAME_DECLARATION -> after(configNext(ConfigStepId.PAN, PERSONAL_DETAILS))
+            PERSONAL_DETAILS -> after(configNext(ConfigStepId.PERSONAL, AADHAAR_METHOD))
             AADHAAR_METHOD -> setOf(AADHAAR_OTP, AADHAAR_WALLET)
-            AADHAAR_OTP -> if (otp != null) after(ADDRESS) else emptySet()
-            AADHAAR_WALLET -> if (hosted?.status == CheckStatus.SUCCESS) after(ADDRESS) else emptySet()
-            ADDRESS -> after(DECLARATIONS)
-            DECLARATIONS -> after(BUSINESS_DETAILS)
-            BUSINESS_DETAILS -> after(DOCUMENTS)
-            DOCUMENTS -> if (details.documents.keys.containsAll(requiredDocuments(step))) after(BANK_ACCOUNT) else emptySet()
+            AADHAAR_OTP -> if (otp != null) after(configNext(ConfigStepId.AADHAAR, ADDRESS)) else emptySet()
+            AADHAAR_WALLET -> if (hosted?.status == CheckStatus.SUCCESS) after(configNext(ConfigStepId.AADHAAR, ADDRESS)) else emptySet()
+            ADDRESS -> after(configNext(ConfigStepId.ADDRESS, DECLARATIONS))
+            DECLARATIONS -> after(configNext(ConfigStepId.DECLARATIONS, BUSINESS_DETAILS))
+            BUSINESS_DETAILS -> after(configNext(ConfigStepId.BUSINESS, DOCUMENTS))
+            DOCUMENTS -> if (details.documents.keys.containsAll(requiredDocuments(step))) after(configNext(ConfigStepId.DOCUMENTS, BANK_ACCOUNT)) else emptySet()
             BANK_ACCOUNT ->
                 if (requiredDocuments(BANK_PROOF).isEmpty()) setOf(BANK_MANUAL) else setOf(BANK_MANUAL, BANK_PROOF)
             BANK_MANUAL, BANK_PROOF -> setOf(PENNY_DROP)
@@ -802,15 +1004,15 @@ internal class BffOnboardingRepository(
                 details.bankCheck?.status != CheckStatus.SUCCESS -> emptySet()
                 details.bankCheck?.nameMatch == NameMatch.MISMATCH && details.bankCheck?.mismatchAcceptedAt == null ->
                     setOf(BANK_NAME_MISMATCH)
-                else -> after(REVIEW)
+                else -> after(configNext(ConfigStepId.BANK, REVIEW))
             }
             BANK_NAME_MISMATCH -> setOf(BANK_MISMATCH_CONSENT, BANK_ACCOUNT)
-            BANK_MISMATCH_CONSENT -> after(REVIEW)
+            BANK_MISMATCH_CONSENT -> after(configNext(ConfigStepId.BANK, REVIEW))
             REVIEW -> setOf(TERMS)
-            TERMS -> setOf(ESIGN)
+            TERMS -> setOf(configNext(ConfigStepId.REVIEW, ESIGN))
             ESIGN -> when {
                 hosted?.status != CheckStatus.SUCCESS -> emptySet()
-                !rekyc -> setOf(APPLICATION_RECEIVED)
+                !rekyc -> setOf(configNext(ConfigStepId.ESIGN, APPLICATION_RECEIVED))
                 a?.readyToSubmit == true -> setOf(REKYC_RECEIVED)
                 else -> emptySet()
             }
@@ -827,9 +1029,17 @@ internal class BffOnboardingRepository(
         editReturn = null
         editRoot = null
         editHistorySize = 0
+        pendingDeepLink = null
+        configRepository?.clearSessionPin()
     }
 
     // ---- OTP timers use the monotonic clock; server timestamps are converted once.
+
+    private fun mobileChallenge(reply: MobileChallengeDto): OtpChallenge =
+        challengeOf(reply.expiresIn, reply.resendIn, reply.sendsLeft, reply.sessionId).copy(
+            challengeId = reply.challengeId,
+            deliveryPollUntilMillis = nowMillis() + 20_000,
+        )
 
     private fun challengeOf(expiresIn: Int, resendIn: Int?, sendsLeft: Int, sessionRef: String?): OtpChallenge {
         val now = nowMillis()
@@ -847,8 +1057,8 @@ internal class BffOnboardingRepository(
         return OtpChallenge(resend, expires, session.sessionRef, session.sendsLeft)
     }
 
-    private fun invalid(error: StepError = StepError.INVALID_INPUT, requestId: String? = null) =
-        StepUpdate.Invalid(error, requestId)
+    private fun invalid(error: StepError = StepError.INVALID_INPUT, requestId: String? = null, message: String? = null) =
+        StepUpdate.Invalid(error, requestId, message = message)
 
     private companion object {
         const val TERMS_VERSION = "draft.20"

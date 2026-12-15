@@ -1,18 +1,32 @@
 import { useListReportQuery } from "@rd/api-client";
 import { istToday } from "@rd/history";
-import { Amount, Box, Paper, Stack, StatusPill, TickMeter, Typography, formatIst } from "@rd/ui";
+import {
+  Amount,
+  Box,
+  KeyValueList,
+  MaskedBalance,
+  type MaskedBalanceProps,
+  Paper,
+  Stack,
+  StatusPill,
+  TickMeter,
+  Typography,
+  formatDateTime,
+} from "@rd/ui";
 import { amountLabel, modeLabel, type Beneficiary, type Quote, type Sender } from "./dmt";
 
 const panelSx = { p: "18px 20px", borderRadius: "var(--rd-fx-radius-card)" };
 
 export function TransferContext({
   balance,
+  balanceProps,
   sender,
   beneficiary,
   account,
   quote,
 }: {
   balance?: number;
+  balanceProps: MaskedBalanceProps;
   sender?: Sender;
   beneficiary?: Beneficiary;
   account?: string;
@@ -40,9 +54,40 @@ export function TransferContext({
 
   return (
     <Stack component="aside" aria-label="Transfer context" spacing={2} sx={{ minWidth: 0 }}>
+      {!sender && (
+        <Paper
+          component="section"
+          aria-label="Money transfer guide"
+          variant="outlined"
+          sx={panelSx}
+        >
+          <Stack spacing={1.25}>
+            <Typography component="h2" variant="subtitle2">
+              Before you start
+            </Typography>
+            <KeyValueList
+              rows={[
+                {
+                  label: "Sender lookup",
+                  value: "Enter the customer's 10-digit mobile number to check limits or register.",
+                },
+                {
+                  label: "Monthly limit",
+                  value: "Complete Aadhaar e-KYC for a higher monthly transfer limit.",
+                },
+                {
+                  label: "Transfer modes",
+                  value: "IMPS reaches in seconds; NEFT settles in about 30 minutes.",
+                },
+              ]}
+            />
+          </Stack>
+        </Paper>
+      )}
       {balance !== undefined && quote && (
         <Typography variant="body2" color="text.secondary">
-          After this transfer <Amount value={(balance - quote.total) / 100} />
+          After this transfer{" "}
+          <MaskedBalance {...balanceProps} amount={balance - quote.total} compact />
         </Typography>
       )}
       {sender && (
@@ -113,7 +158,7 @@ export function TransferContext({
                     <Amount value={row.amount / 100} />
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    <time dateTime={row.createdAt}>{formatIst(row.createdAt)}</time> ·{" "}
+                    <time dateTime={row.createdAt}>{formatDateTime(row.createdAt)}</time> ·{" "}
                     {row.mode === "imps" ? modeLabel.imps : modeLabel.neft}
                   </Typography>
                 </Box>

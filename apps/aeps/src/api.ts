@@ -6,6 +6,7 @@ import {
   type ClientOptions,
   type GetTransactionApiResponse,
   type ListAepsBanksApiResponse,
+  type ProveAepsIntentApiArg,
 } from "@rd/api-client";
 
 export type AepsBank = ListAepsBanksApiResponse["items"][number];
@@ -52,3 +53,28 @@ export const authenticateAgent =
 export function getAepsReceipt(view: GetTransactionApiResponse | undefined) {
   return view?.service === "aeps" && view.state === "success" ? view.aepsReceipt : undefined;
 }
+
+// The biometric proof and customer OTP stay out of Redux mutation actions.
+export const proveIntent =
+  ({ intentId, body }: ProveAepsIntentApiArg) =>
+  async (
+    dispatch: QueryContext["dispatch"],
+    getState: QueryContext["getState"],
+    extra: ClientOptions,
+  ) => {
+    const controller = new AbortController();
+    const result = await portalBaseQuery(
+      { url: `/v1/aeps/intents/${encodeURIComponent(intentId)}/proofs`, method: "POST", body },
+      {
+        dispatch,
+        getState,
+        extra,
+        signal: controller.signal,
+        abort: (reason) => controller.abort(reason),
+        endpoint: "proveAepsIntent",
+        type: "mutation",
+      },
+      {},
+    );
+    if (result.error) throw { ...result.error, meta: { response: result.meta?.response } };
+  };

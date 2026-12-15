@@ -2,4 +2,10 @@
     <style name="RdOnboardingWindow" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/rd_onboarding_window_background</item>
     </style>
+
+    <style name="RdOnboardingWindow.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/rd_onboarding_window_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/rd_ic_onboarding_mark</item>
+        <item name="postSplashScreenTheme">@style/RdOnboardingWindow</item>
+    </style>
 </resources>

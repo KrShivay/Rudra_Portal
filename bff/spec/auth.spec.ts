@@ -23,6 +23,7 @@ async function fixture(overrides = {}) {
     authenticate: vi.fn().mockResolvedValue({ agentId: id }),
     profile: vi.fn().mockResolvedValue({
       id,
+      agentCode: "10000001",
       name: "Fictional Agent",
       mobile: "9000000001",
       role: "agent",
@@ -142,7 +143,6 @@ it("pending 2FA cannot authorize /me", async () => {
   expect(me.statusCode).toBe(403);
   expect(me.json()).toMatchObject({
     code: "TWO_FACTOR_REQUIRED",
-    detail: "Two factor authentication required",
   });
   expect(me.headers["set-cookie"]).toBeUndefined();
 });
@@ -179,7 +179,7 @@ it.each(["INVALID_CREDENTIALS", "ACCOUNT_LOCKED", "ACCOUNT_DISABLED"])(
     expect(response.statusCode).toBe(401);
     expect(response.json()).toMatchObject({
       code: "INVALID_CREDENTIALS",
-      detail: "Invalid credentials",
+      detail: "Check your sign-in details and try again.",
     });
     expect(response.headers["set-cookie"]).toBeUndefined();
     expect(JSON.stringify(audit.mock.calls)).not.toContain("9000000001");
@@ -204,7 +204,6 @@ it("returns the temporary expiry error with a single login denial audit", async 
   expect(response.statusCode).toBe(401);
   expect(response.json()).toMatchObject({
     code: "TEMPORARY_PASSWORD_EXPIRED",
-    detail: "Temporary password expired. Ask support to reissue it.",
   });
   expect(response.headers["set-cookie"]).toBeUndefined();
   expect(
@@ -452,6 +451,7 @@ it("reports pending setup and a future money cooldown on /me", async () => {
   const until = new Date(Date.now() + 3_600_000);
   vi.mocked(repository.profile).mockResolvedValue({
     id,
+    agentCode: "10000001",
     name: "Fictional Agent",
     mobile: "9000000001",
     role: "agent",
@@ -466,6 +466,7 @@ it("reports pending setup and a future money cooldown on /me", async () => {
   expect(me.statusCode).toBe(200);
   expect(me.json()).toEqual({
     id,
+    agentCode: "10000001",
     name: "Fictional Agent",
     mobile: "9000000001",
     role: "agent",

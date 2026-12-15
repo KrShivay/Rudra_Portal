@@ -9,6 +9,6 @@ export async function openServicesMenu(page: Page) {
 }
 
 export async function openAccountMenu(page: Page) {
-  await page.getByRole("button", { name: /^Account menu for / }).click();
+  await page.getByRole("button", { name: /Account menu for / }).click();
   return page.getByRole("menu", { name: "Account", exact: true });
 }

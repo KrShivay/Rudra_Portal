@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Stack, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
 import { formColumnSx } from "./FormColumn";
 import { FlowStepper } from "./FlowStepper";
 
@@ -12,6 +12,7 @@ export type StepperFormProps = {
   submitDisabled?: boolean;
   nextLabel?: string;
   busy: boolean;
+  busyLabel?: string;
   hideActions?: boolean;
   progress?: ReactNode;
   completedSteps?: ReactNode;
@@ -28,6 +29,7 @@ export function StepperForm({
   submitDisabled,
   nextLabel = "Next",
   busy,
+  busyLabel,
   hideActions,
   progress,
   completedSteps,
@@ -41,6 +43,10 @@ export function StepperForm({
   const [validating, setValidating] = useState(false);
   const step = steps[activeStep];
   const last = activeStep === steps.length - 1;
+  const isBusy = busy || validating;
+  const showBusy = validating || (busy && busyLabel !== undefined);
+  const effectiveBusyLabel = busyLabel ?? "Checking…";
+  const idleLabel = last ? submitLabel : nextLabel;
 
   useLayoutEffect(() => {
     if (previous.current !== activeStep) {
@@ -109,11 +115,34 @@ export function StepperForm({
           )}
           <Button
             aria-keyshortcuts={keyboardShortcuts ? "Enter" : undefined}
+            aria-busy={showBusy || undefined}
             variant="contained"
-            disabled={busy || validating || (last && submitDisabled)}
+            disabled={isBusy || (last && submitDisabled)}
             onClick={() => void advance()}
           >
-            {last ? submitLabel : nextLabel}
+            <Box component="span" sx={{ display: "inline-grid", placeItems: "center" }}>
+              <Box
+                component="span"
+                aria-hidden={showBusy || undefined}
+                sx={{ gridArea: "1 / 1", visibility: showBusy ? "hidden" : "visible" }}
+              >
+                {idleLabel}
+              </Box>
+              {showBusy && (
+                <Box
+                  component="span"
+                  sx={{
+                    gridArea: "1 / 1",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 0.75,
+                  }}
+                >
+                  <CircularProgress size={16} color="inherit" aria-hidden="true" />
+                  {effectiveBusyLabel}
+                </Box>
+              )}
+            </Box>
           </Button>
         </Stack>
       )}

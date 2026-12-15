@@ -7,11 +7,30 @@ import {
 } from "testcontainers";
 import { testConfig } from "./helpers.js";
 import { memoryRedis } from "./auth-fixture.js";
-import { createSessionStore } from "../src/platform/session.js";
+import {
+  createSessionStore,
+  sessionCookieName,
+  sessionCookieSettings,
+} from "../src/platform/session.js";
 import { createKeyring } from "../src/platform/keyring.js";
 import { loadConfig } from "../src/platform/config.js";
 import { createRedis, redisPrefix } from "../src/platform/redis.js";
 import { fakeEnv } from "./helpers.js";
+
+it("uses the configured session cookie name and Secure attribute", () => {
+  const secureConfig = testConfig();
+  expect(sessionCookieName(secureConfig)).toBe("__Host-sid");
+  expect(sessionCookieSettings(secureConfig)).toMatchObject({
+    name: "__Host-sid",
+    options: { secure: true, httpOnly: true, sameSite: "lax", path: "/" },
+  });
+  const insecureConfig = { ...secureConfig, SESSION_COOKIE_SECURE: false };
+  expect(sessionCookieName(insecureConfig)).toBe("sid");
+  expect(sessionCookieSettings(insecureConfig)).toMatchObject({
+    name: "sid",
+    options: { secure: false, httpOnly: true, sameSite: "lax", path: "/" },
+  });
+});
 
 it("creates hashed sessions, rotates on privilege change and revokes", async () => {
   const config = testConfig(),

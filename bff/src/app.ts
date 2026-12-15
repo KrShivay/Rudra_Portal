@@ -4,10 +4,11 @@ import { createPushQueue, pushAlertChannel } from "./modules/notifications/push.
 import { createSecurityAlerts, silentAlerts } from "./modules/notifications/alerts.js";
 import { createProofRepository } from "./modules/auth/proofs.js";
 import { OtpRetryError } from "./modules/auth/otp.js";
-import Fastify, { type FastifyBaseLogger } from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import { Counter } from "prom-client";
 import swagger from "@fastify/swagger";
 import { z } from "zod";
+import { withMissingFields } from "@rd/server-kit/validation-fields";
 import {
   validatorCompiler,
   serializerCompiler,
@@ -23,14 +24,15 @@ import {
   runWithRequestActor,
 } from "./platform/logger.js";
 import { requestId } from "./platform/request-id.js";
-import { ApplicationError, mapError, problemSchema } from "./platform/errors.js";
+import { ApplicationError, mapError, mapRequestError, problemSchema } from "./platform/errors.js";
+import { selectMessageLanguage } from "./platform/messages/index.js";
 import { registerResponseSecurityHeaders, registerSecurity } from "./platform/security.js";
 import { registerMetrics } from "./platform/metrics.js";
 import { createRedisMetrics } from "./platform/redis-metrics.js";
 import { annotateHttpSpan } from "./platform/tracing.js";
 import { appendAudit } from "./platform/audit.js";
 import { SealedIntegrityError } from "./platform/sealed.js";
-import { createSessionStore, sessionCookie } from "./platform/session.js";
+import { configureSessionCookie, createSessionStore, sessionCookie } from "./platform/session.js";
 import { createAuthRepository, type AuthRepository } from "./modules/auth/repository.js";
 import { createCaptchaProvider } from "./modules/auth/captcha.js";
 import { createAuthService, type AuditWriter } from "./modules/auth/service.js";
@@ -39,7 +41,7 @@ import { createFactorRepository } from "./modules/auth/factor-repository.js";
 import { createFactorService } from "./modules/auth/factors.js";
 import { registerFactorRoutes } from "./modules/auth/factor-routes.js";
 import { registerLoginHistoryRoutes } from "./modules/auth/login-history.js";
-import { fakeSmsSender, type SmsSender } from "./modules/auth/otp.js";
+import { type SmsSender } from "./modules/auth/otp.js";
 import {
   createFixtureLookup,
   createTestInbox,
@@ -53,7 +55,8 @@ import {
 } from "./modules/agents/push-tokens.js";
 import { createKeyring } from "./platform/keyring.js";
 import { createEmailQueue } from "./modules/notifications/email.js";
-import { createSmsQueue } from "./modules/notifications/sms.js";
+import { createSmsDeliveryStore } from "./modules/notifications/sms-delivery.js";
+import { createSmsQueue, createSmsSender, trackInProcessSms } from "./modules/notifications/sms.js";
 import type { CoreClient } from "./core/contract/client.js";
 import { createBbpsCatalogue } from "./modules/bbps/catalogue.js";
 import { createAepsCatalogue } from "./modules/aeps/catalogue.js";
@@ -109,24 +112,54 @@ import {
   fakeEmailSender,
   type EmailOtpSender,
 } from "./modules/onboarding/auth.js";
+import {
+  mockLocationBlocked,
+  onboardingContextHeaderParameters,
+} from "./modules/onboarding/device-context.js";
+import { createOnboardingConfigStore } from "./modules/onboarding/config-store.js";
 import { createOnboardingRepository } from "./modules/onboarding/repository.js";
 import {
   registerOnboardingRoutes,
   rejectApplicantTokensOutsideOnboarding,
 } from "./modules/onboarding/routes.js";
+import {
+  createSdkAuth,
+  createSdkClientRepository,
+  rejectSdkTokensOutsideSdk,
+  type SdkClientRepository,
+} from "./modules/sdk/auth.js";
+import { createSdkConfigStore, type SdkConfigStore } from "./modules/sdk/config-store.js";
+import { createDbOptionSource, type SdkOptionSource } from "./modules/sdk/options.js";
+import { createSdkRepository, type SdkRepository } from "./modules/sdk/repository.js";
+import { createAppAuthGuard, rejectAppTokensOutsideApp } from "./modules/app-auth/auth.js";
+import { createAppRepository, type AppRepository } from "./modules/app-auth/repository.js";
+import {
+  registerAppAuthRoutes,
+  registerAppSmsInbound,
+  registerAppSmsSimulation,
+} from "./modules/app-auth/routes.js";
+import { createAppAuthService } from "./modules/app-auth/service.js";
+import { registerPartnerSdkRoutes, registerSdkRoutes } from "./modules/sdk/routes.js";
 
 export interface Dependencies {
   database: Pick<Database, "ping"> & Partial<Pick<Database, "db" | "poolStats">>;
   redis: Redis;
   authRepository?: AuthRepository;
+  factorRepository?: ReturnType<typeof createFactorRepository>;
   authAudit?: AuditWriter;
   smsSender?: SmsSender;
   emailSender?: EmailOtpSender;
   core?: CoreClient;
   logDestination?: Parameters<typeof createLogger>[1];
+  sdkClients?: SdkClientRepository;
+  sdkConfigStore?: SdkConfigStore;
+  sdkOptionSource?: SdkOptionSource;
+  appAuthRepository?: AppRepository;
+  sdkRepository?: SdkRepository;
 }
 
 export async function buildApp(config: Config, dependencies: Dependencies) {
+  configureSessionCookie(config);
   const settlementLimits = loadSettlementLimits();
   const trustProxy = config.TRUST_PROXY;
   const logger = createLogger(config, dependencies.logDestination);
@@ -145,8 +178,9 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     requestTimeout: 30_000,
     bodyLimit: 1_048_576,
   });
+  app.decorateRequest("appSession", null);
   app.addHook("onClose", logger.closeLogFile);
-  app.setValidatorCompiler(validatorCompiler);
+  app.setValidatorCompiler(withMissingFields(validatorCompiler));
   app.setSerializerCompiler(serializerCompiler);
   const unavailable = async (): Promise<never> => {
     throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
@@ -160,6 +194,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   app.addHook("onError", async (request, _reply, error) => {
     const route = request.routeOptions.url;
     const problem = mapError(error, request.id);
+    if (problem.code === mockLocationBlocked) return; // Onboarding records this denial itself.
     const write = !["GET", "HEAD", "OPTIONS"].includes(request.method);
     const context = { requestId: request.id, ip: request.ip };
     if (error instanceof SealedIntegrityError) {
@@ -211,13 +246,37 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     annotateHttpSpan(request.routeOptions.url);
     reply.header("X-Request-ID", request.id);
   });
+  app.addHook("onSend", async (request, reply) => {
+    if (!String(reply.getHeader("content-type")).startsWith("application/problem+json")) return;
+    reply.header("Content-Language", selectMessageLanguage(request.headers["accept-language"]));
+    const vary = String(reply.getHeader("vary") ?? "");
+    const fields = vary
+      .toLowerCase()
+      .split(",")
+      .map((field) => field.trim());
+    if (!fields.includes("*") && !fields.includes("accept-language")) {
+      reply.header("Vary", vary ? `${vary}, Accept-Language` : "Accept-Language");
+    }
+  });
   app.setErrorHandler((error, request, reply) => {
-    const problem = mapError(error, request.id);
-    if (problem.status === 503) reply.header("Retry-After", "1");
+    const problem = mapRequestError(error, request);
+    if (problem.status === 503 && !reply.hasHeader("Retry-After")) reply.header("Retry-After", "1");
     if (error instanceof OtpRetryError) reply.header("Retry-After", String(error.retryAfter));
     if (problem.status === 429 && !reply.hasHeader("Retry-After"))
       reply.header("Retry-After", String(config.AUTH_WINDOW_SECONDS));
-    if (problem.status === 500 && !(error instanceof ApplicationError)) {
+    const route = request.routeOptions.url ?? "";
+    const appRoute = route.startsWith("/app/") || route.startsWith("/partner/sms/");
+    if (problem.status === 500 && appRoute && !(error instanceof ApplicationError)) {
+      // App sign-in errors may carry PINs, tokens or signatures: log the type, never the text.
+      request.log.error(
+        {
+          code: problem.code,
+          errorType: error instanceof Error ? error.name : typeof error,
+          route,
+        },
+        "Request failed",
+      );
+    } else if (problem.status === 500 && !(error instanceof ApplicationError)) {
       // Error messages and stacks may still contain values.
       request.log.error(
         { code: problem.code, err: error, route: request.routeOptions.url },
@@ -243,11 +302,42 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       openapi: "3.0.3",
       info: { title: "Portal BFF", version: "0.1.0" },
       components: {
+        parameters: {
+          AcceptLanguage: {
+            name: "Accept-Language",
+            in: "header",
+            required: false,
+            description:
+              "Language for problem details. The first English or Hindi language tag wins. Defaults to en.",
+            schema: { type: "string" },
+          },
+        },
+        headers: {
+          ContentLanguage: {
+            description: "Language of the problem detail and field errors.",
+            schema: { type: "string", enum: ["en", "hi"] },
+          },
+        },
         securitySchemes: {
           applicantBearer: {
             type: "http",
             scheme: "bearer",
             description: "Applicant token from POST /v1/onboarding/sessions/{id}/otp/verify",
+          },
+          partnerBasic: {
+            type: "http",
+            scheme: "basic",
+            description: "Partner client_id and secret for S2S SDK session issuance",
+          },
+          appBearer: {
+            type: "http",
+            scheme: "bearer",
+            description: "Agent app access token from PIN setup, unlock, or refresh",
+          },
+          sdkBearer: {
+            type: "http",
+            scheme: "bearer",
+            description: "Short-lived SDK token from POST /partner/sdk/v1/sessions",
           },
         },
       },
@@ -256,17 +346,32 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     transformObject: (input) => {
       if (!("openapiObject" in input)) return input.swaggerObject;
       const openapiObject = openapiTransformObject(input) as typeof input.openapiObject;
-      const upload = openapiObject.paths?.["/v1/credit/slips"]?.post;
-      if (upload) {
+      for (const path of [
+        "/v1/credit/slips",
+        "/app/credit/v1/slips",
+        "/v1/pg/credit/slips",
+        "/app/pg/v1/credit/slips",
+        "/v1/settlement/slips",
+        "/app/settlement/v1/slips",
+      ]) {
+        const upload = openapiObject.paths?.[path]?.post;
+        if (!upload) continue;
         upload.requestBody = {
           required: true,
           content: Object.fromEntries(
-            slipContentTypes.map((type) => [
-              type,
-              { schema: { type: "string", format: "binary" } },
-            ]),
+            slipContentTypes
+              .filter((type) => !path.includes("/pg/") || type !== "application/pdf")
+              .map((type) => [type, { schema: { type: "string", format: "binary" } }]),
           ),
         };
+      }
+      for (const [path, routes] of Object.entries(openapiObject.paths ?? {})) {
+        if (!path.startsWith("/v1/onboarding/")) continue;
+        for (const method of ["get", "head", "post", "put"] as const) {
+          const route = routes?.[method];
+          if (route)
+            route.parameters = [...(route.parameters ?? []), ...onboardingContextHeaderParameters];
+        }
       }
       const onboardingUpload = openapiObject.paths?.["/v1/onboarding/application/documents"]?.post;
       if (onboardingUpload) {
@@ -280,8 +385,25 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           ),
         };
       }
-      const iibfUpload = openapiObject.paths?.["/v1/me/profile/iibf"]?.post;
-      if (iibfUpload) {
+      const sdkUpload = openapiObject.paths?.["/sdk/files/v1"]?.post;
+      if (sdkUpload) {
+        sdkUpload.requestBody = {
+          required: true,
+          content: Object.fromEntries(
+            slipContentTypes.map((type) => [
+              type,
+              { schema: { type: "string", format: "binary" } },
+            ]),
+          ),
+        };
+      }
+      for (const path of ["/v1/onboarding/logout", "/v1/onboarding/sessions/{id}/otp/resend"]) {
+        const requestBody = openapiObject.paths?.[path]?.post?.requestBody;
+        if (requestBody && !("$ref" in requestBody)) requestBody.required = false;
+      }
+      for (const path of ["/v1/me/profile/iibf", "/app/profile/v1/me/profile/iibf"]) {
+        const iibfUpload = openapiObject.paths?.[path]?.post;
+        if (!iibfUpload) continue;
         iibfUpload.requestBody = {
           required: true,
           content: Object.fromEntries(
@@ -306,7 +428,10 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           "options",
           "head",
         ] as const) {
-          for (const [status, response] of Object.entries(path?.[method]?.responses ?? {})) {
+          const operation = path?.[method];
+          if (!operation) continue;
+          let hasProblem = false;
+          for (const [status, response] of Object.entries(operation.responses ?? {})) {
             if (
               Number(status) >= 400 &&
               "content" in response &&
@@ -314,7 +439,18 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
             ) {
               response.content["application/problem+json"] = response.content["application/json"];
               delete response.content["application/json"];
+              response.headers = {
+                ...response.headers,
+                "Content-Language": { $ref: "#/components/headers/ContentLanguage" },
+              };
+              hasProblem = true;
             }
+          }
+          if (hasProblem) {
+            operation.parameters = [
+              ...(operation.parameters ?? []),
+              { $ref: "#/components/parameters/AcceptLanguage" },
+            ];
           }
         }
       }
@@ -328,6 +464,8 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     dependencies.database.poolStats ? { poolStats: dependencies.database.poolStats } : undefined,
   );
   rejectApplicantTokensOutsideOnboarding(app);
+  rejectAppTokensOutsideApp(app);
+  rejectSdkTokensOutsideSdk(app);
   const observeRedis = createRedisMetrics(registry);
   if (dependencies.redis instanceof Redis) observeRedis(dependencies.redis, "app");
   const status = z.object({ status: z.literal("ok") });
@@ -386,34 +524,75 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   );
   let smsQueue: ReturnType<typeof createSmsQueue> | undefined;
   let emailQueue: ReturnType<typeof createEmailQueue> | undefined;
-  const factorRepository = dependencies.database.db
-    ? createFactorRepository(dependencies.database as Database, config)
-    : {
-        identity: unavailable,
-        findMobile: unavailable,
-        verifyFactor: unavailable,
-        checkFactor: unavailable,
-        pinMatchesTpin: unavailable,
-        changePassword: unavailable,
-        changeFactor: unavailable,
-        recordLoginDevice: unavailable,
-        setFactor: unavailable,
-        reset: unavailable,
-      };
+  const factorRepository =
+    dependencies.factorRepository ??
+    (dependencies.database.db
+      ? createFactorRepository(dependencies.database as Database, config)
+      : {
+          identity: unavailable,
+          findMobile: unavailable,
+          verifyFactor: unavailable,
+          checkFactor: unavailable,
+          pinMatchesTpin: unavailable,
+          changePassword: unavailable,
+          changeFactor: unavailable,
+          recordLoginDevice: unavailable,
+          setFactor: unavailable,
+          reset: unavailable,
+        });
+  const smsDelivery = createSmsDeliveryStore(dependencies.redis, config.OTP_TTL_SECONDS);
   const smsSender: SmsSender =
-    dependencies.smsSender ??
-    // With real infrastructure the worker delivers from the `sms` queue (fake sender or
-    // test inbox there); without it (contract generation, inject tests) send in-process.
-    (queueConnection
-      ? (smsQueue = createSmsQueue(queueConnection, config, createKeyring(config)))
-      : config.TEST_AUTH_ENABLED && dependencies.database.db
-        ? testInboxSender(
-            createTestInbox(dependencies.redis, config.OTP_TTL_SECONDS),
-            withApplicantMobiles(createFixtureLookup(dependencies.database as Database)),
-          )
-        : fakeSmsSender(config, (maskedMobile) =>
-            app.log.info({ maskedMobile }, "Fake SMS requested"),
-          ));
+    queueConnection && !dependencies.smsSender
+      ? (smsQueue = createSmsQueue(queueConnection, config, createKeyring(config), smsDelivery))
+      : trackInProcessSms(
+          dependencies.smsSender ??
+            createSmsSender(config, {
+              log: (maskedMobile) => app.log.info({ maskedMobile }, "Fake SMS requested"),
+              testSender: dependencies.database.db
+                ? testInboxSender(
+                    createTestInbox(dependencies.redis, config.OTP_TTL_SECONDS),
+                    withApplicantMobiles(createFixtureLookup(dependencies.database as Database)),
+                  )
+                : undefined,
+            }),
+          smsDelivery,
+          config.TEST_AUTH_ENABLED,
+        );
+  const appAuthRepository =
+    dependencies.appAuthRepository ??
+    (dependencies.database.db ? createAppRepository(dependencies.database.db, config) : undefined);
+  const appAuth = createAppAuthService({
+    config,
+    redis: dependencies.redis,
+    ...(appAuthRepository && { repository: appAuthRepository }),
+    auth: repository,
+    captcha: createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS),
+    sms: smsSender,
+    alerts,
+    audit,
+  });
+  const appGuard = createAppAuthGuard(dependencies.redis, appAuthRepository);
+  const appServices: Array<{
+    prefix: string;
+    register: (api: FastifyInstance) => Promise<void>;
+  }> = [];
+  async function mountService(
+    domain: string,
+    routes: (api: FastifyInstance, appSurface: boolean) => Promise<void>,
+    portalPrefix = "/v1",
+  ) {
+    await app.register(async (api) => routes(api, false), { prefix: portalPrefix });
+    appServices.push({ prefix: `/app/${domain}/v1`, register: (api) => routes(api, true) });
+  }
+  await app.register(async (api) => registerAppAuthRoutes(api, appAuth, appGuard), {
+    prefix: "/app/auth/v1",
+  });
+  await app.register(async (api) => registerAppSmsInbound(api, config, appAuth), {
+    prefix: "/partner/sms/v1",
+  });
+  await app.register(async (api) => registerAppSmsSimulation(api, config, appAuth), {
+    prefix: "/_sim/app/sms",
+  });
   const factors = createFactorService(
     config,
     dependencies.redis,
@@ -443,9 +622,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       }),
     { prefix: "/v1" },
   );
-  await app.register(async (api) => registerPushTokenRoutes(api, factors, pushRepository, audit), {
-    prefix: "/v1",
-  });
+  await mountService("push", (api) => registerPushTokenRoutes(api, factors, pushRepository, audit));
   const core =
     dependencies.core ??
     createHttpCoreClient(config, {
@@ -523,9 +700,10 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       ),
     sse,
   );
-  await app.register(
-    async (api) =>
-      registerTransactionRoutes(api, {
+  await mountService("transactions", (api, appSurface) =>
+    registerTransactionRoutes(
+      api,
+      {
         config,
         redis: dependencies.redis,
         database: dependencies.database as Database,
@@ -544,13 +722,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         ),
         hub,
         core,
-      }),
-    { prefix: "/v1" },
+      },
+      appSurface,
+    ),
   );
-  await app.register(
-    async (api) =>
-      registerReportRoutes(api, { db: dependencies.database.db, core, factors, keyring }),
-    { prefix: "/v1" },
+  await mountService("reports", (api) =>
+    registerReportRoutes(api, { db: dependencies.database.db, core, factors, keyring }),
   );
   await app.register(async (api) => registerRefundRoutes(api, { factors, core }), {
     prefix: "/v1",
@@ -558,39 +735,39 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await app.register(async (api) => registerCommissionRoutes(api, { factors, core }), {
     prefix: "/v1",
   });
-  await app.register(
-    async (api) =>
-      registerWalletRoutes(api, {
-        factors,
-        core,
-        database: dependencies.database as Database,
-      }),
-    {
-      prefix: "/v1",
-    },
+  await mountService("wallet", (api) =>
+    registerWalletRoutes(api, {
+      factors,
+      core,
+      database: dependencies.database as Database,
+    }),
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "recharge",
+    (api) =>
       registerRechargeRoutes(api, {
         catalogue: recharge,
         database: dependencies.database as Database,
         redis: dependencies.redis,
         factors,
+        keyring,
       }),
-    { prefix: "/v1/recharge" },
+    "/v1/recharge",
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "bbps",
+    (api) =>
       registerBbpsRoutes(api, {
         catalogue: bbps,
         database: dependencies.database as Database,
         redis: dependencies.redis,
         factors,
       }),
-    { prefix: "/v1/bbps" },
+    "/v1/bbps",
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "dmt",
+    (api) =>
       registerDmtRoutes(api, {
         core,
         quotes: dmtQuotes,
@@ -599,10 +776,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         keyring,
         factors,
       }),
-    { prefix: "/v1/dmt" },
+    "/v1/dmt",
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "settlement",
+    (api) =>
       registerSettlementRoutes(api, {
         core,
         quotes: settlementQuotes,
@@ -612,11 +790,13 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         factors,
         config,
         limits: settlementLimits,
+        smsSender,
       }),
-    { prefix: "/v1/settlement" },
+    "/v1/settlement",
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "aeps",
+    (api) =>
       registerAepsRoutes(api, {
         core,
         catalogue: aeps,
@@ -624,7 +804,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         redis: dependencies.redis,
         factors,
       }),
-    { prefix: "/v1/aeps" },
+    "/v1/aeps",
   );
   await app.register(
     async (api) =>
@@ -659,49 +839,78 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       }),
     { prefix: "/v1/subagents" },
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "upi",
+    (api) =>
       registerUpiRoutes(api, {
         core,
         database: dependencies.database as Database,
         redis: dependencies.redis,
         config,
         factors,
+        events,
       }),
-    { prefix: "/v1/upi" },
+    "/v1/upi",
   );
-  await app.register(
-    async (api) =>
+  const credit = dependencies.database.db
+    ? createCreditService({
+        database: dependencies.database as Database,
+        redis: dependencies.redis,
+        config,
+        core,
+        logger: app.log,
+      })
+    : {
+        accounts: unavailable,
+        depositBanks: unavailable,
+        depositBranches: unavailable,
+        isPasswordLocked: unavailable,
+        uploadSlip: unavailable,
+        create: unavailable,
+        edit: unavailable,
+        get: unavailable,
+        list: unavailable,
+        cancel: unavailable,
+      };
+  await mountService(
+    "pg",
+    (api) =>
       registerPgRoutes(api, {
         core,
+        credit,
         database: dependencies.database as Database,
         redis: dependencies.redis,
         config,
         factors,
+        events,
       }),
-    { prefix: "/v1/pg" },
+    "/v1/pg",
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "cms",
+    (api) =>
       registerCmsRoutes(api, {
         core,
         database: dependencies.database as Database,
         redis: dependencies.redis,
         config,
         factors,
+        events,
       }),
-    { prefix: "/v1/cms" },
+    "/v1/cms",
   );
-  await app.register(
-    async (api) =>
+  await mountService(
+    "network",
+    (api) =>
       registerNetworkRoutes(api, {
         core,
         database: dependencies.database as Database,
         redis: dependencies.redis,
         config,
         factors,
+        events,
       }),
-    { prefix: "/v1/network" },
+    "/v1/network",
   );
   await app.register(
     async (api) =>
@@ -711,15 +920,73 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         redis: dependencies.redis,
         config,
         factors,
+        events,
       }),
     { prefix: "/v1/insurance" },
   );
+  if (config.DEPLOY_ENV !== "production") {
+    const hostedSimParams = z.object({
+      kind: z.enum(["wallet", "esign"]),
+      attemptId: z.uuid(),
+    });
+    const hostedSimQuery = z.object({
+      outcome: z.enum(["success", "cancelled", "failed"]).optional(),
+    });
+    app.route({
+      method: ["GET", "POST"],
+      url: "/_sim/onboarding/hosted/:kind/:attemptId",
+      schema: { hide: true, params: hostedSimParams, querystring: hostedSimQuery },
+      async handler(request, reply) {
+        const { kind, attemptId } = hostedSimParams.parse(request.params);
+        const { outcome } = hostedSimQuery.parse(request.query);
+        const target = new URL(
+          `/_sim/onboarding/hosted/${kind}/${attemptId}`,
+          config.CORE_BASE_URL,
+        );
+        if (outcome) target.searchParams.set("outcome", outcome);
+        const upstream = await fetch(target, {
+          method: request.method,
+          redirect: "manual",
+          signal: AbortSignal.timeout(config.CORE_TIMEOUT_MS),
+        });
+        for (const header of [
+          "cache-control",
+          "content-security-policy",
+          "referrer-policy",
+          "x-content-type-options",
+          "x-frame-options",
+        ]) {
+          const value = upstream.headers.get(header);
+          if (value) reply.header(header, value);
+        }
+        const location = upstream.headers.get("location");
+        if (location && upstream.status >= 300 && upstream.status < 400) {
+          return reply.redirect(location, upstream.status as 301 | 302 | 303 | 307 | 308);
+        }
+        const contentType = upstream.headers.get("content-type");
+        if (contentType) reply.type(contentType);
+        return reply.code(upstream.status).send(await upstream.text());
+      },
+    });
+  }
   const onboardingEvents = new Counter({
     name: "bff_onboarding_events_total",
     help: "Onboarding applicant events by name",
     labelNames: ["event"] as const,
     registers: [registry],
   });
+  const onboardingConfigStore = createOnboardingConfigStore({
+    db: dependencies.database.db,
+    redis: dependencies.redis,
+    deployEnv: config.DEPLOY_ENV,
+  });
+  if (dependencies.database.db) {
+    await onboardingConfigStore.ensureSeeded();
+    await onboardingConfigStore.startSubscriber();
+    app.addHook("onClose", async () => {
+      await onboardingConfigStore.stopSubscriber();
+    });
+  }
   await app.register(
     async (api) =>
       registerOnboardingRoutes(api, {
@@ -730,6 +997,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         audit,
         count: (event) => onboardingEvents.inc({ event }),
         repository: createOnboardingRepository(dependencies.database.db),
+        configStore: onboardingConfigStore,
         auth: createOnboardingAuth(
           config,
           dependencies.redis,
@@ -746,40 +1014,22 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
                   )
                 : fakeEmailSender(config, () => app.log.info("Fake email OTP requested"))),
           (mobile) => factorRepository.findMobile(mobile),
+          undefined,
+          () => onboardingConfigStore.getPublished().then((snapshot) => snapshot.version),
         ),
       }),
     { prefix: "/v1/onboarding" },
   );
-  const credit = dependencies.database.db
-    ? createCreditService({
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        config,
-        core,
-        warn: () => app.log.warn("Credit event unavailable"),
-      })
-    : {
-        accounts: unavailable,
-        depositBanks: unavailable,
-        depositBranches: unavailable,
-        isPasswordLocked: unavailable,
-        uploadSlip: unavailable,
-        create: unavailable,
-        get: unavailable,
-        list: unavailable,
-        cancel: unavailable,
-      };
-  await app.register(
-    async (api) =>
+  await mountService(
+    "credit",
+    (api) =>
       registerCreditRoutes(api, { config, redis: dependencies.redis, factors, service: credit }),
-    { prefix: "/v1/credit" },
+    "/v1/credit",
   );
   const dashboard = dependencies.database.db
     ? createDashboardService(createDashboardRepository(dependencies.database.db))
     : { home: unavailable };
-  await app.register(async (api) => registerDashboardRoutes(api, factors, dashboard), {
-    prefix: "/v1",
-  });
+  await mountService("dashboard", (api) => registerDashboardRoutes(api, factors, dashboard));
   const downloads = dependencies.database.db
     ? createDownloadRepository(dependencies.database.db)
     : { list: unavailable, file: unavailable };
@@ -791,28 +1041,77 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       }),
     { prefix: "/v1" },
   );
+  await mountService("profile", (api) =>
+    registerProfileRoutes(api, {
+      current: (id) => factors.current(id, true),
+      currentFor: (request) => factors.currentFor(request, true),
+      redis: dependencies.redis,
+      repository: dependencies.database.db
+        ? createProfileRepository(dependencies.database.db, keyring)
+        : {
+            details: unavailable,
+            postalOffices: unavailable,
+            saveDetails: unavailable,
+            iibf: unavailable,
+            saveIibf: unavailable,
+            iibfFile: unavailable,
+            referralCode: unavailable,
+            referrals: unavailable,
+            terms: unavailable,
+            acceptTerms: unavailable,
+          },
+    }),
+  );
+  const sdkAuth = createSdkAuth({
+    redis: dependencies.redis,
+    clients: dependencies.sdkClients ?? createSdkClientRepository(dependencies.database.db),
+    audit,
+  });
+  const sdkConfigStore =
+    dependencies.sdkConfigStore ??
+    createSdkConfigStore({
+      db: dependencies.database.db,
+      redis: dependencies.redis,
+      logger: app.log,
+    });
+  const sdkOptionSource =
+    dependencies.sdkOptionSource ?? createDbOptionSource(dependencies.database.db);
+  const sdkRepository = dependencies.sdkRepository ?? createSdkRepository(dependencies.database.db);
+  await app.register(async (api) => registerPartnerSdkRoutes(api, { auth: sdkAuth }), {
+    prefix: "/partner/sdk/v1",
+  });
   await app.register(
     async (api) =>
-      registerProfileRoutes(api, {
-        current: (id) => factors.current(id, true),
+      registerSdkRoutes(api, {
+        config,
+        db: dependencies.database.db,
         redis: dependencies.redis,
-        repository: dependencies.database.db
-          ? createProfileRepository(dependencies.database.db, keyring)
-          : {
-              details: unavailable,
-              postalOffices: unavailable,
-              saveDetails: unavailable,
-              iibf: unavailable,
-              saveIibf: unavailable,
-              iibfFile: unavailable,
-              referralCode: unavailable,
-              referrals: unavailable,
-              terms: unavailable,
-              acceptTerms: unavailable,
-            },
+        core,
+        keyring,
+        audit,
+        logger: app.log,
+        auth: sdkAuth,
+        configStore: sdkConfigStore,
+        optionSource: sdkOptionSource,
+        repository: sdkRepository,
       }),
-    { prefix: "/v1" },
+    { prefix: "/sdk" },
   );
+  await app.register(async (api) => {
+    api.addHook("onRequest", appGuard);
+    api.addHook("onRoute", (route) => {
+      const operationId = route.schema?.operationId;
+      if (!operationId) return;
+      route.schema = {
+        ...route.schema,
+        operationId: `app${operationId[0]!.toUpperCase()}${operationId.slice(1)}`,
+        security: [{ appBearer: [] }],
+      };
+    });
+    for (const { prefix, register } of appServices) {
+      await api.register(register, { prefix });
+    }
+  });
   app.addHook("onClose", async () => {
     await Promise.allSettled([
       events?.close(),

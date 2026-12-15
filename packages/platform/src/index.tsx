@@ -15,6 +15,10 @@ export const appConfigSchema = z.strictObject({
   apiUrl: httpUrl,
   remotes: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), httpUrl),
   flags: z.record(z.string(), z.boolean()),
+  releaseId: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
+    .optional(),
   brand: z
     .strictObject({
       name: z.string().trim().min(1).optional(),
@@ -75,6 +79,7 @@ export * from "./money-form";
 export * from "./transaction-events";
 export * from "./notice-read";
 export * from "./service-favourites";
+export { serviceIcons, serviceLabel, serviceLabels } from "./service-catalogue";
 export const useLanguage = () => ({ language: "en" as const });
 export async function loadAppConfig(fetcher: typeof fetch = fetch): Promise<AppConfig> {
   const response = await fetcher("/config.json", { cache: "no-store", credentials: "same-origin" });
@@ -123,3 +128,15 @@ export function ConfigGate({
 }
 export * from "./biometric";
 export { ApiErrorToasts } from "./ApiErrorToasts";
+export { WalletBalance, useMaskedWalletBalance, type WalletBalanceProps } from "./WalletBalance";
+export { useSupportIdentity, useSupportBuild, useOutcomeSupport } from "./support";
+export {
+  LeaveGuardDialog,
+  getActiveLeaveGuards,
+  releaseLeaveGuards,
+  useActiveLeaveGuards,
+  useLeaveGuard,
+  type ActiveLeaveGuard,
+  type LeaveGuardDialogProps,
+  type LeaveGuardOptions,
+} from "./useLeaveGuard";

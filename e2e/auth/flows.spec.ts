@@ -173,7 +173,7 @@ test("OTP resend waits for cooldown and issues a new challenge", async ({ page }
   } else {
     await input.fill(oldCode);
     await verify.click();
-    await expect(input).toHaveAccessibleDescription(/Invalid or expired OTP/);
+    await expect(input).toHaveAccessibleDescription(/The OTP is incorrect or has expired/);
   }
   await expect(main.getByRole("heading", { name: "Verify OTP" })).toBeVisible();
   await input.fill(nextCode);
@@ -231,7 +231,7 @@ test("server OTP expiry keeps verification open and the replacement works", asyn
   await verify.click();
   expect(await (await rejection).json()).toMatchObject({ code: "OTP_EXPIRED" });
   await expect(input).toHaveAccessibleDescription(
-    "This code has expired. Tap Resend OTP to get a new one.",
+    "This verification has expired. Request a new OTP.",
   );
   await expect(main.getByRole("heading", { name: "Verify OTP" })).toBeVisible();
   const replacement = captureOtpChallenge(page, "/v1/2fa/otp");
@@ -271,8 +271,8 @@ test("exhausting the OTP flow explains why sign-in must start again", async ({ p
     }
   }
   await expect(page).toHaveURL(/\/login$/);
-  await expect(main.getByRole("status")).toHaveText(
-    "You have reached the OTP limit for this sign-in. Please sign in again.",
+  await expect(page.getByRole("alertdialog", { name: "Request failed" })).toContainText(
+    "You've reached the OTP limit. Start again later.",
   );
 });
 
@@ -410,7 +410,7 @@ test("disabled agent is denied without revealing account status", async ({ page 
   expect(denied.status()).toBe(401);
   expect((await denied.json()).code).toBe("INVALID_CREDENTIALS");
   await expect(
-    page.getByRole("main").getByText("Invalid credentials", { exact: true }),
+    page.getByRole("main").getByText("Check your sign-in details and try again.", { exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);
 });
@@ -431,16 +431,17 @@ test("repeated failed logins are rate limited with Retry-After", async ({ page }
     if (result.status() === 429) {
       const delay = Number(result.headers()["retry-after"]);
       expect(delay).toBeGreaterThan(0);
-      const snackbar = page.locator(".MuiSnackbar-root");
-      await expect(
-        snackbar.getByRole("alert").or(snackbar.locator(".MuiAlert-root")),
-      ).toContainText(`Try again in ${delay} s`);
-      await expect(page.getByRole("button", { name: /Try again in \d+ s/ })).toBeDisabled();
+      const dialog = page.getByRole("alertdialog", { name: "Request failed" });
+      await expect(dialog).toContainText(`Try again in ${delay} s`);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(page.getByRole("button", { name: `Try again in ${delay} s` })).toBeDisabled();
       return;
     }
     expect(result.status()).toBe(401);
     await expect(
-      page.getByRole("main").getByText("Invalid credentials", { exact: true }),
+      page
+        .getByRole("main")
+        .getByText("Check your sign-in details and try again.", { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
   }

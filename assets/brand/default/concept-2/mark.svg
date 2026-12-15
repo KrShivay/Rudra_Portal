@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" fill="none">
+  <defs>
+    <linearGradient id="c2-grad-a" x1="24" y1="25" x2="72" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="c2-grad-b" x1="28" y1="54" x2="84" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <!-- Upper rupee horizontal bar -->
+  <rect x="24" y="25" width="48" height="9" rx="4.5" fill="url(#c2-grad-a)"/>
+  <!-- Lower rupee horizontal bar -->
+  <rect x="24" y="40" width="40" height="9" rx="4.5" fill="url(#c2-grad-a)"/>
+  <!-- Rupee curve + diagonal sweeping into a verified check wing -->
+  <path d="M40 25H44.5C54.7 25 61 31.2 61 40.5C61 49.8 54.7 56 44.5 56H28.5C26 56 24.8 59 26.5 60.8L46.8 81.8C48.6 83.7 51.6 83.7 53.4 81.8L83.6 49.6C85.3 47.8 85.2 45 83.4 43.3C81.6 41.6 78.8 41.7 77.1 43.5L50.1 72.3L36.5 58.2C47.8 58.2 51 50.6 51 40.5C51 31.5 46.8 25 40 25Z" fill="url(#c2-grad-b)"/>
+</svg>

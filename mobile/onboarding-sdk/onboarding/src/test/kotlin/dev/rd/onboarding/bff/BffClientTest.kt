@@ -4,7 +4,6 @@ import dev.rd.onboarding.BuildConfig
 import dev.rd.onboarding.OnboardingLogEvent
 import dev.rd.onboarding.OnboardingLogger
 import dev.rd.onboarding.flow.Address
-import dev.rd.onboarding.flow.AgentType
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -251,7 +250,7 @@ class BffClientTest {
             loggedClient.post(
                 "v1/onboarding/sessions",
                 StartBody.serializer(),
-                StartBody("9876543210", "ABCDE1234F", AgentType.AGENT, ApiLocale.EN),
+                StartBody("9876543210", "ABCDE1234F", ApiLocale.EN),
                 MobileChallengeDto.serializer(),
                 authorized = false,
             )
@@ -259,7 +258,7 @@ class BffClientTest {
                 "v1/onboarding/sessions/$SESSION_ID/otp/verify",
                 OtpBody.serializer(),
                 OtpBody("654321"),
-                TokenDto.serializer(),
+                VerifiedApplicantDto.serializer(),
                 authorized = false,
             )
             loggedClient.setToken(TOKEN, 900)

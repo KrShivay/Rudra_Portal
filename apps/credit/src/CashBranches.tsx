@@ -82,7 +82,19 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
               ))}
             </Stack>
           ) : (
-            <EmptyState title="No cash branches found" />
+            <EmptyState
+              title="No cash branches found"
+              description="Try a different branch name, city, state or PIN code."
+              actionLabel={filters.search ? "Clear search" : undefined}
+              onAction={
+                filters.search
+                  ? () => {
+                      setInput("");
+                      setFilters(firstPage);
+                    }
+                  : undefined
+              }
+            />
           )}
           {page && (filters.offset > 0 || page.nextOffset !== null) && (
             <Stack direction="row" justifyContent="space-between">

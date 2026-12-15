@@ -7,6 +7,7 @@ const [
   configFile,
   deployedApps = "shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network",
 ] = process.argv.slice(2);
+if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(release ?? "")) throw new Error("Invalid release ID");
 const portalPlaceholder = "__PORTAL_ORIGIN__";
 const sourceHtml = readFileSync(`${directory}/index.html`, "utf8");
 const portalOrigin = process.env.PORTAL_ORIGIN;
@@ -15,7 +16,6 @@ if (portalOrigin !== undefined || sourceHtml.includes(portalPlaceholder)) {
   if (url?.protocol !== "https:" || url.origin !== portalOrigin)
     throw new Error("PORTAL_ORIGIN must be an HTTPS origin");
 }
-assertNoSecrets(directory);
 const config = JSON.parse(readFileSync(configFile, "utf8"));
 const origin = new URL(config.apiUrl);
 if (origin.protocol !== "https:" || origin.origin !== config.apiUrl)
@@ -67,4 +67,8 @@ const html = sourceHtml.replace(/\b(src|href)="([^" ]+)"/g, (_, attr, path) => {
   return `${attr}="/releases/${app}/${release}/${path.replace(/^\.?\//, "")}"`;
 });
 writeFileSync(`${directory}/index.html`, html);
-writeFileSync(`${directory}/config.json`, JSON.stringify(config, null, 2) + "\n");
+writeFileSync(
+  `${directory}/config.json`,
+  JSON.stringify({ ...config, releaseId: release }, null, 2) + "\n",
+);
+assertNoSecrets(directory);

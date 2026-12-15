@@ -1,0 +1,217 @@
+package com.application.rdagent.cms
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
+import com.application.rdagent.common.AgentHost
+import com.application.rdagent.common.AgentModule
+import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.rememberLocationSubmitGate
+import java.util.WeakHashMap
+import kotlinx.coroutines.launch
+
+object CmsModule : AgentModule {
+    override val id = "cms"
+    override val titleKey = "service.cms.title"
+    override val defaultTitle = "Cash collection"
+    override val icon = Icons.Filled.ShoppingCart
+    override val startRoute: String = CmsRoutes.HOME
+
+    private val viewModels = WeakHashMap<AgentHost, CmsViewModel>()
+
+    private fun viewModelFor(host: AgentHost): CmsViewModel = synchronized(viewModels) {
+        viewModels.getOrPut(host) { CmsViewModel(host) }
+    }
+
+    override fun onSessionEnded() {
+        synchronized(viewModels) { viewModels.clear() }
+    }
+
+    override fun register(graph: NavGraphBuilder, host: AgentHost) {
+        graph.composable(CmsRoutes.HOME) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val wallet by host.wallet.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val scope = rememberCoroutineScope()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            LaunchedEffect(vm) {
+                vm.checkStoredPendingRecords()
+                if (state.billers.isEmpty() && !state.billersLoading) {
+                    vm.loadBillers()
+                }
+            }
+
+            LaunchedEffect(navEvent) {
+                when (navEvent) {
+                    CmsNavEvent.OpenAmount -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, CmsRoutes.AMOUNT)
+                    }
+                    CmsNavEvent.OpenPending -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, CmsRoutes.PENDING)
+                    }
+                    CmsNavEvent.OpenReceipt -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, CmsRoutes.RECEIPT)
+                    }
+                    else -> vm.consumeNavEvent()
+                }
+            }
+
+            CmsHomeScreen(
+                state = state,
+                wallet = wallet,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onRetryBillers = { scope.launch { vm.loadBillers() } },
+                onSelectBiller = vm::selectBiller,
+                onFieldChange = vm::updateField,
+                onFetchReference = { scope.launch { vm.fetchReference() } },
+                onOpenReports = { host.navigator.openService(id, CmsRoutes.REPORTS) },
+                onResumePending = { host.scope.launch { vm.resumePending() } },
+                onDismissPendingBanner = vm::dismissPendingBanner,
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+
+        graph.composable(CmsRoutes.AMOUNT) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val wallet by host.wallet.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val scope = rememberCoroutineScope()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            LaunchedEffect(navEvent) {
+                if (navEvent == CmsNavEvent.OpenConfirm) {
+                    vm.consumeNavEvent()
+                    host.navigator.openService(id, CmsRoutes.CONFIRM)
+                } else if (navEvent != null) {
+                    vm.consumeNavEvent()
+                }
+            }
+
+            CmsAmountScreen(
+                state = state,
+                wallet = wallet,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onAmountChange = vm::updateAmountInput,
+                onContinue = { scope.launch { vm.requestQuote() } },
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+
+        graph.composable(CmsRoutes.CONFIRM) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            LaunchedEffect(navEvent) {
+                when (navEvent) {
+                    CmsNavEvent.OpenReceipt -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, CmsRoutes.RECEIPT)
+                    }
+                    CmsNavEvent.OpenPending -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, CmsRoutes.PENDING)
+                    }
+                    else -> vm.consumeNavEvent()
+                }
+            }
+
+            val gatedPay = rememberLocationSubmitGate {
+                host.scope.launch { vm.submitPayment() }
+            }
+
+            CmsConfirmScreen(
+                state = state,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onConfirmPay = gatedPay,
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+
+        graph.composable(CmsRoutes.PENDING) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val scope = rememberCoroutineScope()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            LaunchedEffect(navEvent) {
+                if (navEvent == CmsNavEvent.OpenReceipt) {
+                    vm.consumeNavEvent()
+                    host.navigator.openService(id, CmsRoutes.RECEIPT)
+                } else if (navEvent != null) {
+                    vm.consumeNavEvent()
+                }
+            }
+
+            CmsPendingScreen(
+                state = state,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onCheckStatus = { scope.launch { vm.checkPendingStatus() } },
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+
+        graph.composable(CmsRoutes.RECEIPT) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+
+            CmsReceiptScreen(
+                state = state,
+                onDone = host.navigator::back,
+            )
+        }
+
+        graph.composable(CmsRoutes.REPORTS) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val scope = rememberCoroutineScope()
+
+            LaunchedEffect(vm) {
+                if (state.reports.isEmpty() && !state.reportsLoading) {
+                    vm.loadReports()
+                }
+            }
+
+            LaunchedEffect(navEvent) {
+                if (navEvent == CmsNavEvent.OpenReceipt) {
+                    vm.consumeNavEvent()
+                    host.navigator.openService(id, CmsRoutes.RECEIPT)
+                } else if (navEvent != null) {
+                    vm.consumeNavEvent()
+                }
+            }
+
+            CmsReportsScreen(
+                state = state,
+                onBack = host.navigator::back,
+                onFilterChange = { filter -> scope.launch { vm.loadReports(statusFilter = filter) } },
+                onRetry = { scope.launch { vm.loadReports() } },
+                onLoadMore = { scope.launch { vm.loadReports(loadMore = true) } },
+                onSelectPayment = { paymentId -> scope.launch { vm.openReportPayment(paymentId) } },
+            )
+        }
+    }
+}

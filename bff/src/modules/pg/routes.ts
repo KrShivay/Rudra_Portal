@@ -1,6 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { CoreProblemError } from "../../core/contract/client.js";
+import { coreOperations } from "../../core/contract/paths.js";
+import { pgSettleSchema } from "../../core/contract/pg.js";
+import { configurePgParityRoutes, type PgParityCore } from "./parity-routes.js";
+import { registerPgCreditRoutes, type PgCreditService } from "./credit-routes.js";
+import { registerPgTransferRoutes } from "./transfer-routes.js";
 import type { CoreClient } from "../../core/contract/client.js";
 import {
   pgAccountSchema,
@@ -21,38 +27,102 @@ import {
   pgVerifyAccountSchema,
 } from "../../core/contract/pg.js";
 import { auditLog } from "../../platform/db-schema.js";
-import { ApplicationError } from "../../platform/errors.js";
+import { ApplicationError, moneyProblemSchema, outcomeUnknown } from "../../platform/errors.js";
+import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import {
+  outcomeMessage,
+  userMessage,
+  selectMessageLanguage,
+  type FieldMessage,
+} from "../../platform/messages/index.js";
 import {
   createCoreCaller,
   createServiceContext,
   idempotencyHeadersSchema,
   requestContext,
   routeErrors,
-  tpinSchema,
   type RouteLimitConfig,
   type ServiceRouteDeps,
 } from "../bill-collect/routes.js";
 
-const coreMessages = new Map([
-  ["PG_BIN_UNSUPPORTED", "This card is not supported"],
-  ["PG_PAYMENT_NOT_FOUND", "Payment not found"],
-  ["PG_ACCOUNT_NOT_FOUND", "Beneficiary not found"],
-  ["PG_ACCOUNT_NOT_ACTIVE", "Choose a verified, active beneficiary"],
-  ["PG_ACCOUNT_LIMIT", "The beneficiary limit was reached"],
-  ["PG_OTP_EXPIRED", "The OTP expired. Add the same beneficiary again to request a new code"],
-  ["PG_OTP_LIMIT", "The OTP attempt limit was reached"],
-  ["OTP_INVALID", "Incorrect beneficiary OTP"],
-  ["AMOUNT_OUT_OF_RANGE", "The amount is outside the allowed limits"],
-  ["QUOTE_INVALID", "The fee changed. Review a new quote before continuing"],
-  ["IDEMPOTENCY_CONFLICT", "Payment details changed"],
+import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
+
+const pgErrorFields: Record<string, Record<string, FieldMessage>> = {
+  PG_BIN_UNSUPPORTED: { bin: "FIELD_PG_BIN" },
+  PG_CATEGORY_UNAVAILABLE: { category: "FIELD_PG_CATEGORY" },
+  PG_METHOD_UNAVAILABLE: { method: "FIELD_PG_METHOD_UNAVAILABLE" },
+  PG_IFSC_NOT_FOUND: { ifsc: "FIELD_PG_BANK_NOT_FOUND" },
+  PG_PENNY_DROP_FAILED: { accountNumber: "FIELD_PG_BANK_REJECTED" },
+  OTP_INVALID: { otp: "FIELD_PG_OTP_INVALID" },
+  AMOUNT_OUT_OF_RANGE: { amount: "FIELD_PG_AMOUNT_RANGE" },
+  INSUFFICIENT_BALANCE: { amount: "FIELD_PG_BALANCE" },
+  PG_REPORT_SEARCH_INVALID: { searchField: "FIELD_PG_SEARCH_FIELD" },
+  PG_REPORT_CURSOR_INVALID: { cursor: "FIELD_PG_CURSOR_INVALID" },
+  PG_REPORT_EXPORT_LIMIT: { to: "FIELD_PG_EXPORT_RANGE" },
+};
+
+const coreMessages = new Map(Object.keys(pgErrorFields).map((code) => [code, code]));
+for (const code of [
+  "PG_PAYMENT_NOT_FOUND",
+  "PG_ACCOUNT_NOT_FOUND",
+  "PG_ACCOUNT_NOT_ACTIVE",
+  "PG_ACCOUNT_LIMIT",
+  "PG_OTP_EXPIRED",
+  "PG_OTP_LIMIT",
+  "PG_OTP_REQUIRED",
+  "PG_OTP_COOLDOWN",
+  "PG_VERIFICATION_EXPIRED",
+  "PG_CUSTOMER_NOT_FOUND",
+  "PG_CUSTOMER_STATE",
+  "PG_EMAIL_REQUIRED",
+  "PG_REPORT_NOT_FOUND",
+  "QUOTE_INVALID",
+  "IDEMPOTENCY_CONFLICT",
+])
+  coreMessages.set(code, code);
+
+const pgTpin = z.string({ error: "FIELD_ENTER_TPIN" }).regex(/^\d{6}$/, "FIELD_ENTER_TPIN");
+const sessionBody = z.discriminatedUnion("mode", [
+  pgPaymentRequestSchema.options[0].extend({ tpin: pgTpin }),
+  z.discriminatedUnion("method", [
+    pgPaymentRequestSchema.options[1].options[0].extend({ tpin: pgTpin }),
+    pgPaymentRequestSchema.options[1].options[1].extend({ tpin: pgTpin }),
+  ]),
 ]);
 
-const sessionBody = z.discriminatedUnion("method", [
-  pgPaymentRequestSchema.options[0].extend({ tpin: tpinSchema }),
-  pgPaymentRequestSchema.options[1].extend({ tpin: tpinSchema }),
-]);
+const pgPaymentResponseSchema = pgPaymentSchema.extend({ message: z.string().optional() });
+const pgSessionResponseSchema = pgSessionSchema.extend({ message: z.string().optional() });
 
-const corePgCall = createCoreCaller(coreMessages);
+const callCore = createCoreCaller(coreMessages);
+async function corePgCall<T>(
+  operation: () => Promise<T>,
+  options?: {
+    retryAfter?: (seconds: number) => void;
+    feeField?: "expectedFee" | "expectedCharges";
+  },
+) {
+  return callCore(async () => {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error instanceof CoreProblemError) {
+        if (error.retryAfterSeconds !== undefined) options?.retryAfter?.(error.retryAfterSeconds);
+        const fieldErrors =
+          error.code === "QUOTE_INVALID" && options?.feeField
+            ? { [options.feeField]: "FIELD_PG_FEE_CHANGED" as const }
+            : pgErrorFields[error.code];
+        if (fieldErrors && error.status === 422)
+          throw new ApplicationError(error.status, error.code, error.code, { fieldErrors });
+      }
+      throw error;
+    }
+  });
+}
+
+const accountConfirmedSchema = pgAccountSchema.extend({ message: z.string() });
+const settlementResponseSchema = coreOperations.createPgSettlement.responses[200].extend({
+  message: z.string(),
+});
 
 export function isAllowedRedirect(
   redirectUrl: string | null | undefined,
@@ -69,8 +139,10 @@ export function isAllowedRedirect(
 export async function registerPgRoutes(
   app: FastifyInstance,
   deps: ServiceRouteDeps & {
+    credit?: PgCreditService;
     core: Pick<
       CoreClient,
+      | "pgTransfer"
       | "getPgConfig"
       | "lookupPgBin"
       | "quotePg"
@@ -81,13 +153,35 @@ export async function registerPgRoutes(
       | "addPgAccount"
       | "verifyPgAccount"
       | "setPgAccountStatus"
-    >;
+      | "createPgSettlement"
+    > &
+      PgParityCore;
   },
 ) {
   const { core, database, config, factors } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const { session, agentId, audit, executeIdempotent } = createServiceContext(api, "pg", deps);
-  const returnUrl = new URL("/pg/return", config.PORTAL_ORIGIN).href;
+  const verifyTpin: ServiceRouteDeps["factors"]["verifyTpin"] = async (...args) => {
+    try {
+      await factors.verifyTpin(...args);
+    } catch (error) {
+      if (error instanceof ApplicationError && error.code === "TPIN_INVALID")
+        throw new ApplicationError(422, error.code, error.message, {
+          ...error.extras,
+          fieldErrors: { tpin: "FIELD_PG_TPIN_INVALID" },
+        });
+      throw error;
+    }
+  };
+  const { session, agentId, audit, executeIdempotent } = createServiceContext(api, "pg", {
+    ...deps,
+    factors: { ...factors, verifyTpin },
+  });
+  const submitMoney = createMoneySubmitter(database, deps.redis, config, app.log);
+  api.addHook("onSend", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+  });
+  const pgProvider = config.HOSTED_PROVIDERS.pg;
+  const returnUrl = new URL(pgProvider.returnPath, config.PORTAL_ORIGIN).href;
 
   api.get(
     "/config",
@@ -141,10 +235,18 @@ export async function registerPgRoutes(
       schema: {
         operationId: "getPgPayment",
         params: pgIdSchema,
-        response: { 200: pgPaymentSchema, ...routeErrors },
+        response: { 200: pgPaymentResponseSchema, ...routeErrors },
       },
     },
-    (r) => corePgCall(() => core.getPgPayment(agentId(r), r.params.id, requestContext(r))),
+    async (r) => {
+      const payment = await corePgCall(() =>
+        core.getPgPayment(agentId(r), r.params.id, requestContext(r)),
+      );
+      return {
+        ...payment,
+        message: outcomeMessage("pg", payment.status, r.headers["accept-language"], payment.reason),
+      };
+    },
   );
 
   api.get(
@@ -165,16 +267,30 @@ export async function registerPgRoutes(
       bodyLimit: 4096,
       schema: {
         operationId: "addPgAccount",
-        body: pgAddAccountSchema,
-        response: { 200: pgAccountSchema, ...routeErrors },
+        headers: idempotencyHeadersSchema,
+        body: pgAddAccountSchema.extend({ tpin: pgTpin }),
+        response: { 200: accountConfirmedSchema, ...routeErrors },
       },
     },
     async (r) => {
+      const { tpin, verificationId } = r.body;
+      await verifyTpin(
+        session(r),
+        tpin,
+        { requestId: r.id, ip: r.ip },
+        normalizeIdempotencyKey(r.headers["idempotency-key"]),
+      );
       const account = await corePgCall(() =>
-        core.addPgAccount(agentId(r), r.body, requestContext(r)),
+        core.addPgAccount(agentId(r), { verificationId }, requestContext(r)),
       );
       await database.db.insert(auditLog).values(audit(r, "pg.account.registered", account.id));
-      return account;
+      return {
+        ...account,
+        message: userMessage(
+          "PG_ACCOUNT_ADDED",
+          selectMessageLanguage(r.headers["accept-language"]),
+        ),
+      };
     },
   );
 
@@ -208,17 +324,17 @@ export async function registerPgRoutes(
         operationId: "setPgAccountStatus",
         params: pgIdSchema,
         headers: idempotencyHeadersSchema,
-        body: pgAccountStatusSchema.extend({ tpin: tpinSchema }),
+        body: pgAccountStatusSchema.extend({ tpin: pgTpin }),
         response: { 200: pgAccountSchema, ...routeErrors },
       },
     },
     async (r) => {
       const { status, tpin } = r.body;
-      await factors.verifyTpin(
+      await verifyTpin(
         session(r),
         tpin,
         { requestId: r.id, ip: r.ip },
-        r.headers["idempotency-key"],
+        normalizeIdempotencyKey(r.headers["idempotency-key"]),
       );
       const account = await corePgCall(() =>
         core.setPgAccountStatus(agentId(r), r.params.id, { status }, requestContext(r)),
@@ -237,7 +353,12 @@ export async function registerPgRoutes(
         operationId: "createPgSession",
         headers: idempotencyHeadersSchema,
         body: sessionBody,
-        response: { 200: pgSessionSchema, 201: pgSessionSchema, ...routeErrors },
+        response: {
+          200: pgSessionResponseSchema,
+          201: pgSessionResponseSchema,
+          ...routeErrors,
+          500: moneyProblemSchema,
+        },
       },
     },
     (request, reply) =>
@@ -245,25 +366,150 @@ export async function registerPgRoutes(
         request,
         reply,
         operation: "pg.session.requested",
+        schema: pgSessionResponseSchema,
         auditMeta: (payment) => ({
           amount: payment.amount,
           fee: payment.expectedFee,
           method: payment.method,
         }),
-        submit: async ({ agentId: id, payload, clientRef }) => {
-          const result = await corePgCall(() =>
-            core.createPgSession(id, { ...payload, clientRef, returnUrl }, requestContext(request)),
-          );
+        present: (payment, replayed) => {
           if (
             !isAllowedRedirect(
-              result.session.redirectUrl,
+              payment.redirectUrl,
               config.DEPLOY_ENV === "production",
-              config.PG_REDIRECT_ORIGINS,
+              pgProvider.allowedOrigins,
             )
           )
-            throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Hosted payment unavailable");
+            throw outcomeUnknown();
+          const presented =
+            replayed && Date.parse(payment.expiresAt) <= Date.now()
+              ? { ...payment, redirectUrl: null }
+              : payment;
+          return {
+            ...presented,
+            message: outcomeMessage(
+              "pg",
+              presented.status,
+              request.headers["accept-language"],
+              presented.reason,
+            ),
+          };
+        },
+        submit: async ({ agentId: id, payload, clientRef }) => {
+          const result = await corePgCall(
+            () =>
+              callMoneySubmit(() =>
+                core.createPgSession(
+                  id,
+                  { ...payload, clientRef, returnUrl },
+                  requestContext(request),
+                ),
+              ),
+            { feeField: "expectedFee" },
+          );
           return { resource: result.session, replayed: result.replayed };
         },
       }),
   );
+
+  configurePgParityRoutes(api, {
+    core,
+    agentId,
+    session,
+    verifyTpin,
+    audit,
+    database,
+    returnUrl,
+    corePgCall,
+    pgTpin,
+    verifyRedirect(url) {
+      if (!isAllowedRedirect(url, config.DEPLOY_ENV === "production", pgProvider.allowedOrigins))
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Invalid DigiLocker redirect");
+    },
+  });
+
+  api.post(
+    "/settlements",
+    {
+      config: { bucket: "settle", limit: config.MONEY_AGENT_LIMIT } satisfies RouteLimitConfig,
+      bodyLimit: 4096,
+      schema: {
+        operationId: "createPgSettlement",
+        headers: idempotencyHeadersSchema,
+        body: pgSettleSchema.extend({ tpin: pgTpin }),
+        response: {
+          200: settlementResponseSchema,
+          201: settlementResponseSchema,
+          ...routeErrors,
+          500: moneyProblemSchema,
+        },
+      },
+    },
+    async (r, reply) => {
+      const { tpin, ...input } = r.body;
+      const id = agentId(r);
+      const key = normalizeIdempotencyKey(r.headers["idempotency-key"]);
+      await verifyTpin(session(r), tpin, { requestId: r.id, ip: r.ip }, key);
+      return submitMoney({
+        agentId: id,
+        key,
+        operation: "pg.settlement.requested",
+        input,
+        reply,
+        audit: (clientRef) => ({
+          ...audit(r, "pg.settlement.requested", clientRef),
+          meta: { amount: input.amount, fee: input.expectedCharges },
+        }),
+        schema: settlementResponseSchema,
+        conflictMessage: "Settlement details changed",
+        present: (resource) => ({
+          ...resource,
+          message: userMessage(
+            "PG_SETTLEMENT_SUCCESS",
+            selectMessageLanguage(r.headers["accept-language"]),
+          ),
+        }),
+        submit: async (clientRef) => {
+          const result = await corePgCall(
+            () =>
+              callMoneySubmit(() =>
+                core.createPgSettlement(id, { ...input, clientRef }, requestContext(r)),
+              ),
+            { feeField: "expectedCharges" },
+          );
+          return {
+            resource: { ...result.settlement, message: "" },
+            replayed: result.replayed,
+          };
+        },
+      });
+    },
+  );
+  registerPgTransferRoutes(api, {
+    core,
+    agentId,
+    session,
+    verifyTpin,
+    audit,
+    submitMoney,
+    returnUrl,
+    tpin: pgTpin,
+    moneyLimit: config.MONEY_AGENT_LIMIT,
+    redirectAllowed: (url) =>
+      isAllowedRedirect(url, config.DEPLOY_ENV === "production", pgProvider.allowedOrigins),
+  });
+
+  if (deps.credit) {
+    const credit = deps.credit;
+    await api.register(
+      (creditApi) =>
+        registerPgCreditRoutes(creditApi, {
+          credit,
+          context: { agentId, session },
+          verifyTpin,
+          moneyLimit: config.MONEY_AGENT_LIMIT,
+        }),
+      { prefix: "/credit" },
+    );
+  }
 }

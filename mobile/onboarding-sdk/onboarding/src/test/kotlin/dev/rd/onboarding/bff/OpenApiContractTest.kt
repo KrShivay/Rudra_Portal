@@ -1,11 +1,15 @@
 package dev.rd.onboarding.bff
 
+import dev.rd.onboarding.config.OnboardingConfigResponseDto
+import dev.rd.onboarding.context.DeviceContextDto
+import dev.rd.onboarding.context.DeviceContextHeaders
 import dev.rd.onboarding.flow.Address
 import dev.rd.onboarding.flow.BankCheck
 import dev.rd.onboarding.flow.BusinessDetails
 import dev.rd.onboarding.flow.Declarations
 import dev.rd.onboarding.flow.DocumentKind
 import dev.rd.onboarding.flow.PersonalDetails
+import dev.rd.onboarding.flow.SmsDelivery
 import java.io.File
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -146,6 +150,7 @@ class OpenApiContractTest {
         val base = "/v1/onboarding"
         assertRequestMatches(StartBody.serializer(), request("$base/sessions", "post"), "StartBody")
         assertRequestMatches(RekycBody.serializer(), request("$base/rekyc-sessions", "post"), "RekycBody")
+        assertRequestMatches(CreateApplicationBody.serializer(), request("$base/application", "post"), "CreateApplicationBody")
         assertRequestMatches(OtpBody.serializer(), request("$base/sessions/{id}/otp/verify", "post"), "OtpBody")
         assertRequestMatches(EmailBody.serializer(), request("$base/application/email-otp", "post"), "EmailBody")
         assertRequestMatches(EmailVerifyBody.serializer(), request("$base/application/email-otp/verify", "post"), "EmailVerifyBody")
@@ -204,14 +209,26 @@ class OpenApiContractTest {
             "$base/application/documents" to "post",
             "$base/application/sections/{section}" to "put",
         ).forEach { (path, method) -> assertMatches(ApplicationDto.serializer(), response(path, method), "$method $path") }
-        assertMatches(TokenDto.serializer(), response("$base/sessions/{id}/otp/verify", "post"), "TokenDto")
+        assertMatches(TokenDto.serializer(), response("$base/application", "post"), "TokenDto")
+        val states = response("$base/sessions/{id}/otp/verify", "post").flatMap(::variants)
+            .mapNotNull { variant ->
+                enumValues(properties(listOf(variant))["state"].orEmpty()).singleOrNull()?.let { it to variant }
+            }.toMap()
+        assertEquals(setOf("new", "draft", "submitted", "rejected", "registered"), states.keys)
+        assertMatches(VerifiedApplicantDto.New.serializer(), listOf(states.getValue("new")), "new entry")
+        assertMatches(VerifiedApplicantDto.Draft.serializer(), listOf(states.getValue("draft")), "draft entry")
+        assertMatches(VerifiedApplicantDto.Submitted.serializer(), listOf(states.getValue("submitted")), "submitted entry")
+        assertMatches(VerifiedApplicantDto.Rejected.serializer(), listOf(states.getValue("rejected")), "rejected entry")
+
     }
 
     @Test fun challengeStatusAndAttemptResponsesMatch() {
         val base = "/v1/onboarding"
         assertMatches(MobileChallengeDto.serializer(), response("$base/sessions", "post"), "sessions")
         assertMatches(MobileChallengeDto.serializer(), response("$base/rekyc-sessions", "post"), "rekyc-sessions")
+        assertMatches(MobileChallengeDto.serializer(), response("$base/resume-sessions", "post"), "resume-sessions")
         assertMatches(MobileChallengeDto.serializer(), response("$base/sessions/{id}/otp/resend", "post"), "resend")
+        assertMatches(SmsDelivery.serializer(), response("$base/sessions/{id}/otp/delivery", "get"), "SMS delivery")
         assertMatches(ChallengeDto.serializer(), response("$base/application/email-otp", "post"), "email-otp")
         assertMatches(StatusDto.serializer(), response("$base/application/status", "get"), "status")
         assertMatches(WalletDto.serializer(), response("$base/application/wallet/{attemptId}", "get"), "wallet attempt")
@@ -248,7 +265,8 @@ class OpenApiContractTest {
 
     @Test fun everyPathTheRepositoryCallsExists() {
         val used = listOf(
-            "/v1/onboarding/sessions", "/v1/onboarding/rekyc-sessions", "/v1/onboarding/sessions/{id}/otp/resend",
+            "/v1/onboarding/sessions", "/v1/onboarding/rekyc-sessions",
+            "/v1/onboarding/sessions/{id}/otp/resend",
             "/v1/onboarding/sessions/{id}/otp/verify", "/v1/onboarding/logout", "/v1/onboarding/application",
             "/v1/onboarding/application/status", "/v1/onboarding/application/sections/{section}",
             "/v1/onboarding/application/email-otp", "/v1/onboarding/application/email-otp/verify",
@@ -264,5 +282,67 @@ class OpenApiContractTest {
             "/v1/onboarding/application/documents", "/v1/onboarding/application/submit",
         )
         used.forEach { assertTrue("OpenAPI lacks $it", paths.containsKey(it)) }
+    }
+
+    @Test fun deviceContextHeadersBodyAndPolicyMatch() {
+        val expectedHeaders = DeviceContextHeaders.ALL.map { it.lowercase() }.toSet()
+        val onboardingOps = listOf(
+            "/v1/onboarding/sessions" to "post",
+            "/v1/onboarding/rekyc-sessions" to "post",
+            "/v1/onboarding/application" to "post",
+            "/v1/onboarding/sessions/{id}/otp/verify" to "post",
+            "/v1/onboarding/sessions/{id}/otp/resend" to "post",
+            "/v1/onboarding/application" to "get",
+            "/v1/onboarding/application/status" to "get",
+            "/v1/onboarding/application/email-otp" to "post",
+            "/v1/onboarding/application/email-otp/verify" to "post",
+            "/v1/onboarding/application/documents" to "post",
+            "/v1/onboarding/application/submit" to "post",
+        )
+        onboardingOps.forEach { (path, method) ->
+            val headers = operation(path, method)["parameters"].let { it as? JsonArray }.orEmpty()
+                .map { it.jsonObject["name"].toString().trim('"').lowercase() }.toSet()
+            assertTrue("$method $path missing headers ${expectedHeaders - headers}", headers.containsAll(expectedHeaders))
+        }
+
+        val jsonRequests = listOf(
+            "/v1/onboarding/sessions" to "post",
+            "/v1/onboarding/rekyc-sessions" to "post",
+            "/v1/onboarding/application" to "post",
+            "/v1/onboarding/sessions/{id}/otp/verify" to "post",
+            "/v1/onboarding/application/email-otp" to "post",
+            "/v1/onboarding/application/email-otp/verify" to "post",
+            "/v1/onboarding/application/pan-check" to "post",
+            "/v1/onboarding/application/submit" to "post",
+        )
+        jsonRequests.forEach { (path, method) ->
+            val contextNodes = properties(request(path, method))["context"]
+                ?: error("$method $path request lacks 'context' property")
+            assertMatches(DeviceContextDto.serializer(), contextNodes, "$method $path context", request = true)
+        }
+
+        val sectionContext = properties(sectionRequest("dob"))["context"]
+            ?: error("PUT sections/{section} lacks 'context' property")
+        assertMatches(DeviceContextDto.serializer(), sectionContext, "PUT sections context", request = true)
+
+        listOf(
+            "/v1/onboarding/sessions",
+            "/v1/onboarding/rekyc-sessions",
+            "/v1/onboarding/resume-sessions",
+            "/v1/onboarding/sessions/{id}/otp/verify",
+        ).forEach { path ->
+            val policyNodes = properties(response(path, "post"))["policy"]
+                ?: error("POST $path response lacks 'policy' property")
+            val policyProps = properties(policyNodes)
+            assertTrue("POST $path policy lacks blockMockLocation", "blockMockLocation" in policyProps)
+        }
+    }
+
+    @Test fun onboardingConfigResponseMatches() {
+        assertMatches(
+            OnboardingConfigResponseDto.serializer(),
+            response("/v1/onboarding/config", "get"),
+            "OnboardingConfigResponseDto",
+        )
     }
 }

@@ -1,0 +1,1612 @@
+package com.application.rdagent.settlement
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import dev.rd.kit.ui.components.KitImagePreview
+import dev.rd.kit.ui.components.KitModalDialog
+import java.io.ByteArrayOutputStream
+import com.application.rdagent.common.WalletBalance
+import com.application.rdagent.common.api.generated.AppGetTransactionResponse
+import com.application.rdagent.common.api.generated.AppGetTransactionResponseSettlementReceiptMode
+import com.application.rdagent.common.api.generated.AppGetTransactionResponseState
+import com.application.rdagent.common.api.generated.AppListSettlementAccountsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListSettlementAccountsResponseLimits
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
+import com.application.rdagent.common.ui.AgentOutcomeDialog
+import com.application.rdagent.common.ui.MaskedBalance
+import com.application.rdagent.common.ui.ReceiptModel
+import com.application.rdagent.common.ui.ReceiptRow
+import com.application.rdagent.common.ui.ReceiptScreen
+import com.application.rdagent.common.ui.ReceiptStatus
+import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.createReceiptImageUri
+import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.shareReceipt
+import dev.rd.kit.ui.components.KitAlertBanner
+import dev.rd.kit.ui.components.KitAlertSeverity
+import dev.rd.kit.ui.components.KitButton
+import dev.rd.kit.ui.components.KitButtonSize
+import dev.rd.kit.ui.components.KitButtonVariant
+import dev.rd.kit.ui.components.KitCard
+import dev.rd.kit.ui.components.KitDivider
+import dev.rd.kit.ui.components.KitEmptyState
+import dev.rd.kit.ui.components.KitErrorState
+import dev.rd.kit.ui.components.KitKeyValueList
+import dev.rd.kit.ui.components.KitKeyValueRow
+import dev.rd.kit.ui.components.KitListItem
+import dev.rd.kit.ui.components.KitRadioGroup
+import dev.rd.kit.ui.components.KitSearchSelect
+import dev.rd.kit.ui.components.KitSegmentedTabs
+import dev.rd.kit.ui.components.KitSkeletonCard
+import dev.rd.kit.ui.components.KitStatus
+import dev.rd.kit.ui.components.KitStatusPill
+import dev.rd.kit.ui.components.KitStepperHeader
+import dev.rd.kit.ui.components.KitStickyBottomBar
+import dev.rd.kit.ui.components.KitTextField
+import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.formatIstDateTime
+import dev.rd.kit.ui.theme.KitTheme
+
+@Composable
+fun SettlementHomeScreen(
+    state: SettlementUiState,
+    wallet: WalletBalance?,
+    agentCode: String?,
+    onBack: () -> Unit,
+    onSelectTab: (SettlementTab) -> Unit,
+    onRetryAccounts: () -> Unit,
+    onRefreshToday: () -> Unit,
+    onSelectAccount: (AppListSettlementAccountsResponseItemsItem) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onApplyAvailable: () -> Unit,
+    onSelectMode: (SettlementMode) -> Unit,
+    onReviewPayout: () -> Unit,
+    onOpenAddAccount: () -> Unit,
+    onDeleteAccount: (String) -> Unit = {},
+    onConfirmDeleteAccount: (String) -> Unit = {},
+    onCancelDeleteAccount: () -> Unit = {},
+    onOpenTransaction: (String) -> Unit,
+    onResumePending: () -> Unit,
+    onDismissOutcome: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    var showDeleted by remember { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = colors.background,
+        topBar = {
+            KitTopAppBar(
+                title = "Settlement",
+                onBack = onBack,
+            )
+        },
+        bottomBar = {
+            if (state.tab == SettlementTab.PAYOUT &&
+                state.accountsData != null &&
+                state.activeAccounts.isNotEmpty()
+            ) {
+                KitStickyBottomBar {
+                    KitButton(
+                        label = "Review payout",
+                        onClick = onReviewPayout,
+                        loading = state.quotingPayout,
+                        busyLabel = "Getting quote…",
+                        enabled = !state.submitting,
+                        size = KitButtonSize.Lg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settlement-review-payout"),
+                    )
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .testTag("settlement-home-list"),
+            contentPadding = PaddingValues(KitTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
+        ) {
+            if (state.availablePendingRecord != null) {
+                item {
+                    KitAlertBanner(
+                        severity = KitAlertSeverity.Warning,
+                        title = "Pending settlement found",
+                        message = "A previous settlement may still be processing. Check status before starting a new payout.",
+                        actionLabel = "Check status",
+                        onAction = onResumePending,
+                    )
+                }
+            }
+
+            if (wallet != null) {
+                item {
+                    MaskedBalance(
+                        amountPaise = wallet.availablePaise,
+                        onRefresh = {},
+                        label = "Available balance:",
+                        textStyle = KitTheme.type.small,
+                    )
+                }
+            }
+
+            item {
+                KitSegmentedTabs(
+                    tabs = SettlementTab.entries,
+                    selected = state.tab,
+                    onSelect = onSelectTab,
+                    tabLabel = { it.label },
+                    modifier = Modifier.testTag("settlement-tabs"),
+                )
+            }
+
+            when (state.tab) {
+                SettlementTab.PAYOUT -> {
+                    if (state.loadingAccounts && state.accountsData == null) {
+                        item { KitSkeletonCard() }
+                        item { KitSkeletonCard() }
+                    } else if (state.accountsError != null && state.accountsData == null) {
+                        item {
+                            KitErrorState(
+                                title = "Settlement accounts unavailable",
+                                message = state.accountsError,
+                                retryLabel = "Retry",
+                                onRetry = onRetryAccounts,
+                            )
+                        }
+                    } else if (state.accountsData != null) {
+                        val limits = state.accountsData.limits
+                        item {
+                            LimitsSummaryCard(limits = limits)
+                        }
+                        if (state.activeAccounts.isEmpty()) {
+                            item {
+                                KitEmptyState(
+                                    title = "No bank accounts",
+                                    description = "Add a bank account to receive payouts.",
+                                    actionLabel = "Add account",
+                                    onAction = onOpenAddAccount,
+                                )
+                            }
+                        } else {
+                            item {
+                                PayoutFormCard(
+                                    state = state,
+                                    wallet = wallet,
+                                    limits = limits,
+                                    onSelectAccount = onSelectAccount,
+                                    onAmountChange = onAmountChange,
+                                    onApplyAvailable = onApplyAvailable,
+                                    onSelectMode = onSelectMode,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettlementTab.ACCOUNTS -> {
+                    if (state.loadingAccounts && state.accountsData == null) {
+                        item { KitSkeletonCard() }
+                        item { KitSkeletonCard() }
+                    } else if (state.accountsError != null && state.accountsData == null) {
+                        item {
+                            KitErrorState(
+                                title = "Settlement accounts unavailable",
+                                message = state.accountsError,
+                                retryLabel = "Retry",
+                                onRetry = onRetryAccounts,
+                            )
+                        }
+                    } else if (state.accountsData != null) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Active accounts (${state.activeAccounts.size})",
+                                    style = KitTheme.type.sectionTitle,
+                                    color = colors.textPrimary,
+                                )
+                                KitButton(
+                                    label = "Add account",
+                                    onClick = onOpenAddAccount,
+                                    enabled = !state.atAccountLimit,
+                                    leadingIcon = Icons.Filled.Add,
+                                    size = KitButtonSize.Sm,
+                                    modifier = Modifier.testTag("settlement-add-account-btn"),
+                                )
+                            }
+                        }
+
+                        if (state.atAccountLimit) {
+                            item {
+                                Text(
+                                    text = SettlementStrings.accountLimitMessage(
+                                        SettlementValidation.maxAccounts(state.accountsData.limits),
+                                    ),
+                                    style = KitTheme.type.small,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+
+                        if (state.pendingAccounts.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "${SettlementStrings.pendingAccountsHeader} (${state.pendingAccounts.size})",
+                                    style = KitTheme.type.sectionTitle,
+                                    color = colors.textPrimary,
+                                )
+                            }
+                            items(state.pendingAccounts, key = { it.id }) { account ->
+                                StatusAccountRowCard(
+                                    account = account,
+                                    status = KitStatus.Pending,
+                                    statusLabel = SettlementStrings.pendingStatus,
+                                )
+                            }
+                        }
+
+                        if (state.activeAccounts.isEmpty() && state.pendingAccounts.isEmpty()) {
+                            item {
+                                KitEmptyState(
+                                    title = "No active accounts",
+                                    description = "Add a bank account to receive settlement payouts.",
+                                    actionLabel = "Add account",
+                                    onAction = onOpenAddAccount,
+                                )
+                            }
+                        } else {
+                            items(state.activeAccounts, key = { it.id }) { account ->
+                                AccountRowCard(account = account, onDelete = { onDeleteAccount(account.id) })
+                            }
+                        }
+
+                        if (state.deniedAccounts.isNotEmpty()) {
+                            item {
+                                Text(
+                                    text = "${SettlementStrings.deniedAccountsHeader} (${state.deniedAccounts.size})",
+                                    style = KitTheme.type.sectionTitle,
+                                    color = colors.textPrimary,
+                                )
+                            }
+                            items(state.deniedAccounts, key = { it.id }) { account ->
+                                StatusAccountRowCard(
+                                    account = account,
+                                    status = KitStatus.Failed,
+                                    statusLabel = SettlementStrings.deniedStatus,
+                                )
+                            }
+                        }
+
+                        item {
+                            KitCard {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Deleted accounts (${state.deletedAccounts.size})",
+                                        style = KitTheme.type.bodyMedium,
+                                        color = colors.textPrimary,
+                                    )
+                                    KitButton(
+                                        label = if (showDeleted) "Hide" else "Show",
+                                        onClick = { showDeleted = !showDeleted },
+                                        variant = KitButtonVariant.Text,
+                                        leadingIcon = if (showDeleted) {
+                                            Icons.Filled.KeyboardArrowUp
+                                        } else {
+                                            Icons.Filled.KeyboardArrowDown
+                                        },
+                                        size = KitButtonSize.Sm,
+                                    )
+                                }
+                                if (showDeleted) {
+                                    KitDivider()
+                                    if (state.deletedAccounts.isEmpty()) {
+                                        Text(
+                                            text = "No deleted accounts.",
+                                            style = KitTheme.type.small,
+                                            color = colors.textSecondary,
+                                        )
+                                    } else {
+                                        Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
+                                            state.deletedAccounts.forEach { acc ->
+                                                Text(
+                                                    text = "${acc.holderName} · ${acc.bankName} · ${acc.ifsc} · ${acc.accountNumber}",
+                                                    style = KitTheme.type.small,
+                                                    color = colors.textSecondary,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                    }
+                }
+
+                SettlementTab.TODAY -> {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Today's payouts",
+                                style = KitTheme.type.sectionTitle,
+                                color = colors.textPrimary,
+                            )
+                            KitButton(
+                                label = "Refresh",
+                                onClick = onRefreshToday,
+                                variant = KitButtonVariant.Outline,
+                                leadingIcon = Icons.Filled.Refresh,
+                                size = KitButtonSize.Sm,
+                            )
+                        }
+                    }
+
+                    if (state.loadingToday && state.todayItems.isEmpty()) {
+                        item { KitSkeletonCard() }
+                        item { KitSkeletonCard() }
+                    } else if (state.todayError != null) {
+                        item {
+                            KitErrorState(
+                                title = "Today's payouts unavailable",
+                                message = state.todayError,
+                                retryLabel = "Retry",
+                                onRetry = onRefreshToday,
+                            )
+                        }
+                    } else if (state.todayItems.isEmpty()) {
+                        item {
+                            KitEmptyState(
+                                title = "No payouts today",
+                                description = "Completed or pending settlement payouts from today appear here.",
+                            )
+                        }
+                    } else {
+                        items(state.todayItems, key = { it.id }) { txn ->
+                            val status = when (txn.state) {
+                                AppListTransactionsResponseItemsItemState.SUCCESS -> KitStatus.Success
+                                AppListTransactionsResponseItemsItemState.PENDING -> KitStatus.Pending
+                                AppListTransactionsResponseItemsItemState.FAILED -> KitStatus.Failed
+                                AppListTransactionsResponseItemsItemState.REVERSED -> KitStatus.Reversed
+                            }
+                            val ms = SettlementValidation.parseIsoMillis(txn.createdAt)
+                            KitListItem(
+                                title = formatRupees(txn.amount),
+                                subtitle = buildString {
+                                    append(ms?.let { formatIstDateTime(it) } ?: txn.createdAt)
+                                    txn.partnerRef?.let { append(" · Ref: $it") }
+                                },
+                                trailing = {
+                                    KitStatusPill(
+                                        status = status,
+                                        label = txn.state.name.lowercase().replaceFirstChar { it.uppercase() },
+                                    )
+                                },
+                                onClick = { onOpenTransaction(txn.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val deleteAccount = state.activeAccounts.firstOrNull { it.id == state.deleteConfirmationAccountId }
+    if (deleteAccount != null) {
+        AlertDialog(
+            onDismissRequest = onCancelDeleteAccount,
+            title = { Text("Delete account?") },
+            text = { Text("${deleteAccount.holderName} · ${deleteAccount.bankName} · ${deleteAccount.accountNumber}") },
+            confirmButton = {
+                TextButton(onClick = { onConfirmDeleteAccount(deleteAccount.id) }) {
+                    Text("Continue to TPIN")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelDeleteAccount) { Text("Cancel") }
+            },
+        )
+    }
+
+    state.outcomeDialog?.let { dialog ->
+        AgentOutcomeDialog(
+            status = dialog.status,
+            title = dialog.title,
+            message = dialog.message,
+            onClose = onDismissOutcome,
+            support = SupportDetails(
+                agentCode = agentCode,
+                requestId = dialog.requestId,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun LimitsSummaryCard(limits: AppListSettlementAccountsResponseLimits) {
+    val dailyRemaining = (limits.dailyMaxPaise - limits.dailyUsedPaise).coerceAtLeast(0L)
+    KitCard {
+        Text(
+            text = "Settlement limits",
+            style = KitTheme.type.sectionTitle,
+            color = KitTheme.colors.textPrimary,
+        )
+        KitKeyValueList(
+            rows = listOf(
+                KitKeyValueRow("Minimum payout", formatRupees(limits.minPaise)),
+                KitKeyValueRow("IMPS maximum", formatRupees(limits.impsMaxPaise)),
+                KitKeyValueRow("NEFT maximum", formatRupees(limits.neftMaxPaise)),
+                KitKeyValueRow("Daily remaining", formatRupees(dailyRemaining)),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun PayoutFormCard(
+    state: SettlementUiState,
+    wallet: WalletBalance?,
+    limits: AppListSettlementAccountsResponseLimits,
+    onSelectAccount: (AppListSettlementAccountsResponseItemsItem) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onApplyAvailable: () -> Unit,
+    onSelectMode: (SettlementMode) -> Unit,
+) {
+    val colors = KitTheme.colors
+    val modeMax = if (state.mode == SettlementMode.IMPS) limits.impsMaxPaise else limits.neftMaxPaise
+    val available = state.availableToSettlePaise(wallet?.availablePaise)
+
+    KitCard {
+        KitSearchSelect(
+            label = "Settlement account",
+            options = state.activeAccounts,
+            selected = state.selectedAccount,
+            onSelect = onSelectAccount,
+            optionLabel = { acc ->
+                val cooldown = if (SettlementValidation.isCoolingDown(acc)) {
+                    " (${SettlementValidation.availableFromLabel(acc.payoutAllowedAt)})"
+                } else {
+                    ""
+                }
+                "${acc.holderName} · ${acc.bankName} · ${acc.accountNumber}$cooldown"
+            },
+            placeholder = "Select bank account",
+            searchPlaceholder = "Search account or bank…",
+            modifier = Modifier.testTag("settlement-account-picker"),
+        )
+
+        if (state.activeAccounts.any { SettlementValidation.isCoolingDown(it) } && limits.payoutWaitHours > 0L) {
+            Text(
+                text = SettlementStrings.coolingDownHint(limits.payoutWaitHours),
+                style = KitTheme.type.caption,
+                color = colors.textSecondary,
+            )
+        }
+
+        state.selectedAccount?.let { acc ->
+            Text(
+                text = "${acc.bankName} · ${acc.ifsc} · ${acc.accountNumber}",
+                style = KitTheme.type.caption,
+                color = colors.textSecondary,
+            )
+        }
+
+        KitTextField(
+            value = state.amountInput,
+            onValueChange = onAmountChange,
+            label = "Payout amount (₹)",
+            placeholder = "Enter amount",
+            helperText = state.payoutError ?: "Min ${formatRupees(limits.minPaise)} · ${state.mode.label} max ${formatRupees(modeMax)}",
+            error = state.payoutError,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.testTag("settlement-amount-input"),
+        )
+
+        if (available >= limits.minPaise) {
+            FilterChip(
+                selected = false,
+                onClick = onApplyAvailable,
+                label = { Text("Available to settle ${formatRupees(available)}") },
+                modifier = Modifier.testTag("settlement-available-chip"),
+            )
+        }
+
+        Text(
+            text = "Transfer mode",
+            style = KitTheme.type.small,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+        )
+
+        KitRadioGroup(
+            options = SettlementMode.entries,
+            selected = state.mode,
+            onSelect = onSelectMode,
+            optionLabel = { it.label },
+            modifier = Modifier.testTag("settlement-mode-group"),
+        )
+    }
+}
+
+@Composable
+private fun StatusAccountRowCard(
+    account: AppListSettlementAccountsResponseItemsItem,
+    status: KitStatus,
+    statusLabel: String,
+) {
+    KitCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xxs),
+            ) {
+                Text(
+                    text = account.holderName,
+                    style = KitTheme.type.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = KitTheme.colors.textPrimary,
+                )
+                Text(
+                    text = "${account.bankName} · ${account.ifsc}",
+                    style = KitTheme.type.small,
+                    color = KitTheme.colors.textSecondary,
+                )
+                Text(
+                    text = account.accountNumber,
+                    style = KitTheme.type.small,
+                    color = KitTheme.colors.textPrimary,
+                )
+                account.remarks?.takeIf { it.isNotBlank() }?.let { remarks ->
+                    Text(
+                        text = remarks,
+                        style = KitTheme.type.caption,
+                        color = if (status == KitStatus.Failed) KitTheme.colors.error else KitTheme.colors.textSecondary,
+                    )
+                }
+            }
+            KitStatusPill(
+                status = status,
+                label = statusLabel,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountRowCard(account: AppListSettlementAccountsResponseItemsItem, onDelete: () -> Unit) {
+    val cooling = SettlementValidation.isCoolingDown(account)
+    KitCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xxs),
+            ) {
+                Text(
+                    text = account.holderName,
+                    style = KitTheme.type.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = KitTheme.colors.textPrimary,
+                )
+                Text(
+                    text = "${account.bankName} · ${account.ifsc}",
+                    style = KitTheme.type.small,
+                    color = KitTheme.colors.textSecondary,
+                )
+                Text(
+                    text = account.accountNumber,
+                    style = KitTheme.type.small,
+                    color = KitTheme.colors.textPrimary,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs)) {
+                KitStatusPill(
+                    status = if (cooling) KitStatus.Pending else KitStatus.Success,
+                    label = if (cooling) SettlementValidation.availableFromLabel(account.payoutAllowedAt) else "Active",
+                )
+                KitButton(
+                    label = "Delete",
+                    onClick = onDelete,
+                    variant = KitButtonVariant.Text,
+                    size = KitButtonSize.Sm,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SettlementPayoutConfirmScreen(
+    state: SettlementUiState,
+    agentCode: String?,
+    onBack: () -> Unit,
+    onRefreshQuote: () -> Unit,
+    onAuthorizePayout: () -> Unit,
+    onDismissOutcome: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val quote = state.payoutQuote
+    val account = state.selectedAccount
+
+    Scaffold(
+        containerColor = colors.background,
+        topBar = {
+            KitTopAppBar(
+                title = "Review payout",
+                onBack = onBack,
+            )
+        },
+        bottomBar = {
+            if (quote != null) {
+                KitStickyBottomBar {
+                    if (state.quoteExpired) {
+                        KitButton(
+                            label = "Get new quote",
+                            onClick = onRefreshQuote,
+                            loading = state.quotingPayout,
+                            busyLabel = "Refreshing quote…",
+                            leadingIcon = Icons.Filled.Refresh,
+                            size = KitButtonSize.Lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settlement-refresh-quote"),
+                        )
+                    } else {
+                        KitButton(
+                            label = "Continue to TPIN",
+                            onClick = onAuthorizePayout,
+                            loading = state.submitting,
+                            busyLabel = "Submitting…",
+                            leadingIcon = Icons.Filled.Send,
+                            size = KitButtonSize.Lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settlement-authorize-payout"),
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(KitTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
+        ) {
+            if (quote == null || account == null) {
+                KitEmptyState(
+                    title = "Quote unavailable",
+                    description = "Go back and select an account and amount.",
+                    actionLabel = "Back",
+                    onAction = onBack,
+                )
+            } else {
+                KitCard {
+                    Text(
+                        text = formatRupees(quote.total),
+                        style = KitTheme.type.pageTitle,
+                        color = colors.textPrimary,
+                        modifier = Modifier.testTag("settlement-quote-total"),
+                    )
+                    Text(
+                        text = amountInWords(quote.total),
+                        style = KitTheme.type.small,
+                        color = colors.textSecondary,
+                    )
+                }
+
+                KitCard {
+                    KitKeyValueList(
+                        rows = listOf(
+                            KitKeyValueRow("Account holder", account.holderName),
+                            KitKeyValueRow("Bank", "${account.bankName} · ${account.ifsc}"),
+                            KitKeyValueRow("Account number", account.accountNumber),
+                            KitKeyValueRow("Mode", state.mode.label),
+                            KitKeyValueRow("Bank receives", formatRupees(quote.amount)),
+                            KitKeyValueRow("Fee", formatRupees(quote.fee)),
+                            KitKeyValueRow("GST", formatRupees(quote.gst)),
+                            KitKeyValueRow("Total wallet debit", formatRupees(quote.total)),
+                        ),
+                    )
+                }
+
+                Text(
+                    text = SettlementValidation.formatCountdown(state.quoteRemainingSeconds),
+                    style = KitTheme.type.small,
+                    color = if (state.quoteExpired) colors.error else colors.textSecondary,
+                    modifier = Modifier.testTag("settlement-quote-countdown"),
+                )
+
+                Text(
+                    text = "You will be asked to enter your 6-digit TPIN to authorize this payout.",
+                    style = KitTheme.type.caption,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+
+    state.outcomeDialog?.let { dialog ->
+        AgentOutcomeDialog(
+            status = dialog.status,
+            title = dialog.title,
+            message = dialog.message,
+            onClose = onDismissOutcome,
+            support = SupportDetails(
+                agentCode = agentCode,
+                requestId = dialog.requestId,
+            ),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddAccountScreen(
+    state: SettlementUiState,
+    agentCode: String?,
+    onBack: () -> Unit,
+    onSelectAddMode: (AddAccountMode) -> Unit = {},
+    onBankNameChange: (String) -> Unit = {},
+    onIfscChange: (String) -> Unit,
+    onRetryIfsc: () -> Unit,
+    onOpenDirectory: () -> Unit = {},
+    onCloseDirectory: () -> Unit = {},
+    onSelectDirectoryBank: (com.application.rdagent.common.api.generated.AppListSettlementBanksResponseItemsItem) -> Unit = {},
+    onSelectDirectoryState: (com.application.rdagent.common.api.generated.AppListSettlementBankStatesResponseItemsItem) -> Unit = {},
+    onSelectDirectoryDistrict: (com.application.rdagent.common.api.generated.AppListSettlementBankDistrictsResponseItemsItem) -> Unit = {},
+    onSelectDirectoryBranch: (com.application.rdagent.common.api.generated.AppListSettlementBankBranchesResponseItemsItem) -> Unit = {},
+    onAccountNumberChange: (String) -> Unit,
+    onConfirmAccountNumberChange: (String) -> Unit,
+    onHolderNameChange: (String) -> Unit = {},
+    onManualSlipPicked: (ByteArray, String, String) -> Unit = { _, _, _ -> },
+    onClearManualSlip: () -> Unit = {},
+    onNextToVerifyQuote: () -> Unit,
+    onBackToDetails: () -> Unit,
+    onVerifyAccount: () -> Unit,
+    onConfirmAdd: () -> Unit,
+    onSendOtp: () -> Unit = {},
+    onOtpCodeChange: (String) -> Unit = {},
+    onVerifyOtp: () -> Unit = {},
+    onSubmitManual: () -> Unit = {},
+    onDismissOutcome: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val context = LocalContext.current
+    val scrollState = rememberScrollState()
+    val steps = listOf("Account details", "Review verification", "Confirm account")
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) {
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            onManualSlipPicked(out.toByteArray(), "image/jpeg", "cancelled-cheque.jpg")
+        }
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            readSettlementSlipUri(context, uri)?.let { (bytes, type, name) ->
+                onManualSlipPicked(bytes, type, name)
+            }
+        }
+    }
+    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            readSettlementSlipUri(context, uri)?.let { (bytes, type, name) ->
+                onManualSlipPicked(bytes, type, name)
+            }
+        }
+    }
+
+    LaunchedEffect(state.addFieldErrors) {
+        if (state.addFieldErrors.hasAny) {
+            scrollState.animateScrollTo(0)
+        }
+    }
+
+    Scaffold(
+        containerColor = colors.background,
+        topBar = {
+            KitTopAppBar(
+                title = SettlementStrings.addAccountTitle,
+                onBack = onBack,
+            )
+        },
+        bottomBar = {
+            KitStickyBottomBar {
+                if (state.addMode == AddAccountMode.MANUAL) {
+                    KitButton(
+                        label = SettlementStrings.submitManualButton,
+                        onClick = onSubmitManual,
+                        loading = state.addingAccount || state.submitting,
+                        busyLabel = SettlementStrings.submitManualBusy,
+                        size = KitButtonSize.Lg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("add-account-submit-manual"),
+                    )
+                } else {
+                    when (state.addStep) {
+                        0 -> KitButton(
+                            label = "Next",
+                            onClick = onNextToVerifyQuote,
+                            loading = state.quotingVerify,
+                            busyLabel = "Getting quote…",
+                            size = KitButtonSize.Lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("add-account-next"),
+                        )
+                        1 -> Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                        ) {
+                            KitButton(
+                                label = "Back",
+                                onClick = onBackToDetails,
+                                variant = KitButtonVariant.Outline,
+                                enabled = !state.submitting,
+                                modifier = Modifier.weight(1f),
+                            )
+                            KitButton(
+                                label = "Continue to TPIN",
+                                onClick = onVerifyAccount,
+                                loading = state.submitting || state.quotingVerify,
+                                busyLabel = "Verifying…",
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("add-account-verify"),
+                            )
+                        }
+                        else -> when {
+                            state.verificationInvalid -> KitButton(
+                                label = "Verify again",
+                                onClick = onBackToDetails,
+                                variant = KitButtonVariant.Outline,
+                                size = KitButtonSize.Lg,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            state.otpPrompt != null && !state.otpPrompt.otpSent -> KitButton(
+                                label = SettlementStrings.sendOtpButton,
+                                onClick = onSendOtp,
+                                loading = state.addingAccount,
+                                busyLabel = "Sending OTP…",
+                                size = KitButtonSize.Lg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("add-account-send-otp"),
+                            )
+                            state.otpPrompt != null && state.otpPrompt.otpSent -> KitButton(
+                                label = SettlementStrings.verifyOtpButton,
+                                onClick = onVerifyOtp,
+                                loading = state.addingAccount,
+                                busyLabel = "Verifying…",
+                                size = KitButtonSize.Lg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("add-account-verify-otp"),
+                            )
+                            else -> KitButton(
+                                label = "Confirm & add",
+                                onClick = onConfirmAdd,
+                                loading = state.addingAccount,
+                                busyLabel = "Adding account…",
+                                size = KitButtonSize.Lg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("add-account-confirm"),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(scrollState)
+                .padding(KitTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
+        ) {
+            if (state.addStep == 0 && state.otpPrompt == null) {
+                KitSegmentedTabs(
+                    tabs = AddAccountMode.entries,
+                    selected = state.addMode,
+                    onSelect = onSelectAddMode,
+                    tabLabel = { it.label },
+                    modifier = Modifier.testTag("add-account-mode-tabs"),
+                )
+            }
+
+            if (state.addMode == AddAccountMode.MANUAL) {
+                KitCard {
+                    KitTextField(
+                        value = state.bankNameInput,
+                        onValueChange = onBankNameChange,
+                        label = SettlementStrings.bankNameLabel,
+                        placeholder = SettlementStrings.bankNamePlaceholder,
+                        error = state.addFieldErrors.bankName,
+                        maxLength = 80,
+                        modifier = Modifier.testTag("add-account-bank-name"),
+                    )
+
+                    IfscWithDirectoryField(
+                        state = state,
+                        onIfscChange = onIfscChange,
+                        onRetryIfsc = onRetryIfsc,
+                        onOpenDirectory = onOpenDirectory,
+                    )
+
+                    KitTextField(
+                        value = state.accountNumberInput,
+                        onValueChange = onAccountNumberChange,
+                        label = SettlementStrings.accountNumberLabel,
+                        placeholder = SettlementStrings.accountNumberPlaceholder,
+                        error = state.addFieldErrors.accountNumber,
+                        maxLength = 25,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            keyboardType = KeyboardType.Ascii,
+                        ),
+                        modifier = Modifier.testTag("add-account-number"),
+                    )
+
+                    KitTextField(
+                        value = state.confirmAccountNumberInput,
+                        onValueChange = onConfirmAccountNumberChange,
+                        label = SettlementStrings.confirmAccountNumberLabel,
+                        placeholder = SettlementStrings.confirmAccountNumberPlaceholder,
+                        error = state.addFieldErrors.confirmAccountNumber,
+                        maxLength = 25,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Characters,
+                            keyboardType = KeyboardType.Ascii,
+                        ),
+                        modifier = Modifier.testTag("add-account-confirm-number"),
+                    )
+
+                    KitTextField(
+                        value = state.holderNameInput,
+                        onValueChange = onHolderNameChange,
+                        label = SettlementStrings.holderNameLabel,
+                        placeholder = SettlementStrings.holderNamePlaceholder,
+                        error = state.addFieldErrors.holderName,
+                        maxLength = 80,
+                        modifier = Modifier.testTag("add-account-holder-name"),
+                    )
+                }
+
+                KitCard {
+                    Text(
+                        text = SettlementStrings.chequeSectionTitle,
+                        style = KitTheme.type.sectionTitle,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = SettlementStrings.chequeHelper,
+                        style = KitTheme.type.caption,
+                        color = colors.textSecondary,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                    ) {
+                        KitButton(
+                            label = SettlementStrings.pickCamera,
+                            onClick = { cameraLauncher.launch(null) },
+                            variant = KitButtonVariant.Outline,
+                            size = KitButtonSize.Sm,
+                        )
+                        KitButton(
+                            label = SettlementStrings.pickGallery,
+                            onClick = { galleryLauncher.launch("image/*") },
+                            variant = KitButtonVariant.Outline,
+                            size = KitButtonSize.Sm,
+                        )
+                        KitButton(
+                            label = SettlementStrings.pickFile,
+                            onClick = { fileLauncher.launch(arrayOf("image/png", "image/jpeg", "application/pdf")) },
+                            variant = KitButtonVariant.Outline,
+                            size = KitButtonSize.Sm,
+                        )
+                    }
+                    state.manualSlip?.let { slip ->
+                        val bitmap = remember(slip.bytes, slip.contentType) {
+                            if (slip.contentType.startsWith("image/")) {
+                                BitmapFactory.decodeByteArray(slip.bytes, 0, slip.bytes.size)?.asImageBitmap()
+                            } else {
+                                null
+                            }
+                        }
+                        if (bitmap != null) {
+                            KitImagePreview(
+                                painter = BitmapPainter(bitmap),
+                                contentDescription = slip.fileName,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(160.dp),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${slip.fileName} (${slip.bytes.size / 1024} KB)",
+                                style = KitTheme.type.small,
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            KitButton(
+                                label = SettlementStrings.clearSlip,
+                                onClick = onClearManualSlip,
+                                variant = KitButtonVariant.Text,
+                                size = KitButtonSize.Sm,
+                            )
+                        }
+                    }
+                    state.addFieldErrors.slip?.let { err ->
+                        Text(
+                            text = err,
+                            style = KitTheme.type.caption,
+                            color = colors.error,
+                        )
+                    }
+                }
+            } else {
+                KitStepperHeader(
+                    stageLabel = steps[state.addStep.coerceIn(0, 2)],
+                    currentStep = state.addStep.coerceIn(0, 2) + 1,
+                    totalSteps = steps.size,
+                )
+
+                when (state.addStep) {
+                    0 -> {
+                        KitCard {
+                            IfscWithDirectoryField(
+                                state = state,
+                                onIfscChange = onIfscChange,
+                                onRetryIfsc = onRetryIfsc,
+                                onOpenDirectory = onOpenDirectory,
+                            )
+
+                            KitTextField(
+                                value = state.accountNumberInput,
+                                onValueChange = onAccountNumberChange,
+                                label = SettlementStrings.accountNumberLabel,
+                                placeholder = SettlementStrings.accountNumberPlaceholder,
+                                error = state.addFieldErrors.accountNumber,
+                                maxLength = 25,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Characters,
+                                    keyboardType = KeyboardType.Ascii,
+                                ),
+                                modifier = Modifier.testTag("add-account-number"),
+                            )
+
+                            KitTextField(
+                                value = state.confirmAccountNumberInput,
+                                onValueChange = onConfirmAccountNumberChange,
+                                label = SettlementStrings.confirmAccountNumberLabel,
+                                placeholder = SettlementStrings.confirmAccountNumberPlaceholder,
+                                error = state.addFieldErrors.confirmAccountNumber,
+                                maxLength = 25,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Characters,
+                                    keyboardType = KeyboardType.Ascii,
+                                ),
+                                modifier = Modifier.testTag("add-account-confirm-number"),
+                            )
+                        }
+                    }
+
+                    1 -> {
+                        val quote = state.verifyQuote
+                        if (state.verifyFeeUpdated) {
+                            KitAlertBanner(
+                                severity = KitAlertSeverity.Info,
+                                message = "Verification fee was updated. Please review before continuing.",
+                            )
+                        }
+                        if (quote != null) {
+                            KitCard {
+                                KitKeyValueList(
+                                    rows = listOf(
+                                        KitKeyValueRow("Bank", state.ifscBank?.bank ?: "—"),
+                                        KitKeyValueRow("IFSC", state.ifscInput),
+                                        KitKeyValueRow("Account number", state.accountNumberInput),
+                                        KitKeyValueRow("Verification amount", formatRupees(quote.amount)),
+                                        KitKeyValueRow("Fee", formatRupees(quote.fee)),
+                                        KitKeyValueRow("GST", formatRupees(quote.gst)),
+                                        KitKeyValueRow("Total", formatRupees(quote.total)),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        if (state.verificationInvalid) {
+                            KitAlertBanner(
+                                severity = KitAlertSeverity.Error,
+                                message = "Account verification is invalid or has expired. Verify again, then confirm and add the account within 30 minutes.",
+                            )
+                        }
+                        KitCard {
+                            KitStatusPill(status = KitStatus.Success, label = "Verified")
+                            Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
+                            KitKeyValueList(
+                                rows = listOf(
+                                    KitKeyValueRow("Name at bank", state.verifiedName ?: "—"),
+                                    KitKeyValueRow("Bank", state.ifscBank?.bank ?: "—"),
+                                    KitKeyValueRow("IFSC", state.ifscInput),
+                                    KitKeyValueRow("Account number", state.accountNumberInput),
+                                ),
+                            )
+                        }
+
+                        KitCard {
+                            KitTextField(
+                                value = state.holderNameInput,
+                                onValueChange = onHolderNameChange,
+                                label = SettlementStrings.holderNameLabel,
+                                placeholder = SettlementStrings.holderNamePlaceholder,
+                                error = state.addFieldErrors.holderName,
+                                maxLength = 80,
+                                modifier = Modifier.testTag("add-account-holder-name"),
+                            )
+                        }
+
+                        state.otpPrompt?.let { otp ->
+                            KitCard {
+                                KitStatusPill(
+                                    status = KitStatus.Pending,
+                                    label = SettlementStrings.otpMismatchTitle,
+                                )
+                                Text(
+                                    text = otp.message,
+                                    style = KitTheme.type.body,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = "Registered mobile: ${otp.mobileMasked}",
+                                    style = KitTheme.type.small,
+                                    color = colors.textSecondary,
+                                )
+                                if (otp.otpSent) {
+                                    KitTextField(
+                                        value = otp.codeInput,
+                                        onValueChange = onOtpCodeChange,
+                                        label = SettlementStrings.otpCodeLabel,
+                                        placeholder = SettlementStrings.otpCodePlaceholder,
+                                        error = state.addFieldErrors.otpCode,
+                                        maxLength = 6,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier.testTag("add-account-otp-code"),
+                                    )
+                                    val timerText = buildList {
+                                        add("Expires in ${SettlementValidation.formatTimerMmSs(otp.expiresRemainingSeconds)}")
+                                        otp.attemptsLeft?.let { add("$it attempts left") }
+                                    }.joinToString(" · ")
+                                    Text(
+                                        text = timerText,
+                                        style = KitTheme.type.caption,
+                                        color = colors.textSecondary,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val canResend = otp.resendRemainingSeconds <= 0L && otp.sendsLeft > 0 && !state.addingAccount
+                                        Text(
+                                            text = if (otp.resendRemainingSeconds > 0L) {
+                                                "Resend in ${otp.resendRemainingSeconds}s (${otp.sendsLeft} left)"
+                                            } else {
+                                                "${otp.sendsLeft} resends left"
+                                            },
+                                            style = KitTheme.type.caption,
+                                            color = colors.textSecondary,
+                                        )
+                                        KitButton(
+                                            label = SettlementStrings.resendOtpButton,
+                                            onClick = onSendOtp,
+                                            enabled = canResend,
+                                            variant = KitButtonVariant.Text,
+                                            size = KitButtonSize.Sm,
+                                            modifier = Modifier.testTag("add-account-resend-otp"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.directoryOpen) {
+        KitModalDialog(
+            title = SettlementStrings.bankDirectoryTitle,
+            onDismissRequest = onCloseDirectory,
+            confirmLabel = "Close",
+            onConfirm = onCloseDirectory,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
+                state.directoryError?.let { err ->
+                    KitAlertBanner(severity = KitAlertSeverity.Error, message = err)
+                }
+                KitSearchSelect(
+                    label = SettlementStrings.selectBankLabel,
+                    options = state.directoryBanks,
+                    selected = state.selectedDirectoryBank,
+                    onSelect = onSelectDirectoryBank,
+                    optionLabel = { it.name },
+                    placeholder = if (state.loadingDirectoryBanks) "Loading banks…" else "Choose bank",
+                    modifier = Modifier.testTag("directory-bank-select"),
+                )
+                if (state.selectedDirectoryBank != null) {
+                    KitSearchSelect(
+                        label = SettlementStrings.selectStateLabel,
+                        options = state.directoryStates,
+                        selected = state.selectedDirectoryState,
+                        onSelect = onSelectDirectoryState,
+                        optionLabel = { it.name },
+                        placeholder = if (state.loadingDirectoryStates) "Loading states…" else "Choose state",
+                        modifier = Modifier.testTag("directory-state-select"),
+                    )
+                }
+                if (state.selectedDirectoryState != null) {
+                    KitSearchSelect(
+                        label = SettlementStrings.selectDistrictLabel,
+                        options = state.directoryDistricts,
+                        selected = state.selectedDirectoryDistrict,
+                        onSelect = onSelectDirectoryDistrict,
+                        optionLabel = { it.name },
+                        placeholder = if (state.loadingDirectoryDistricts) "Loading districts…" else "Choose district",
+                        modifier = Modifier.testTag("directory-district-select"),
+                    )
+                }
+                if (state.selectedDirectoryDistrict != null) {
+                    KitSearchSelect(
+                        label = SettlementStrings.selectBranchLabel,
+                        options = state.directoryBranches,
+                        selected = null,
+                        onSelect = onSelectDirectoryBranch,
+                        optionLabel = { "${it.name} (${it.ifsc})" },
+                        placeholder = if (state.loadingDirectoryBranches) "Loading branches…" else "Choose branch",
+                        modifier = Modifier.testTag("directory-branch-select"),
+                    )
+                }
+            }
+        }
+    }
+
+    state.outcomeDialog?.let { dialog ->
+        AgentOutcomeDialog(
+            status = dialog.status,
+            title = dialog.title,
+            message = dialog.message,
+            onClose = onDismissOutcome,
+            support = SupportDetails(
+                agentCode = agentCode,
+                requestId = dialog.requestId,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun IfscWithDirectoryField(
+    state: SettlementUiState,
+    onIfscChange: (String) -> Unit,
+    onRetryIfsc: () -> Unit,
+    onOpenDirectory: () -> Unit,
+) {
+    KitTextField(
+        value = state.ifscInput,
+        onValueChange = onIfscChange,
+        label = SettlementStrings.ifscLabel,
+        placeholder = SettlementStrings.ifscPlaceholder,
+        helperText = when {
+            state.lookingUpIfsc -> "Looking up IFSC…"
+            state.ifscBank != null -> "${state.ifscBank.bank} · ${state.ifscBank.branch}"
+            else -> null
+        },
+        error = state.addFieldErrors.ifsc ?: state.ifscLookupError,
+        maxLength = 11,
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Characters,
+            keyboardType = KeyboardType.Ascii,
+        ),
+        modifier = Modifier.testTag("add-account-ifsc"),
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+    ) {
+        KitButton(
+            label = SettlementStrings.searchBankDirectory,
+            onClick = onOpenDirectory,
+            variant = KitButtonVariant.Text,
+            leadingIcon = Icons.Filled.Search,
+            size = KitButtonSize.Sm,
+            modifier = Modifier.testTag("add-account-directory-btn"),
+        )
+        if (state.ifscLookupError != null && SettlementValidation.IFSC_REGEX.matches(state.ifscInput)) {
+            KitButton(
+                label = "Retry IFSC lookup",
+                onClick = onRetryIfsc,
+                variant = KitButtonVariant.Outline,
+                size = KitButtonSize.Sm,
+            )
+        }
+    }
+}
+
+private fun readSettlementSlipUri(context: Context, uri: Uri): Triple<ByteArray, String, String>? {
+    val resolver = context.contentResolver
+    val type = resolver.getType(uri) ?: "application/octet-stream"
+    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0) else null
+    } ?: "cancelled-cheque"
+    return Triple(bytes, type, name)
+}
+
+@Composable
+fun SettlementPendingScreen(
+    state: SettlementUiState,
+    agentCode: String?,
+    onBack: () -> Unit,
+    onCheckStatus: () -> Unit,
+    onDismissOutcome: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val pending = state.pending
+
+    Scaffold(
+        containerColor = colors.background,
+        topBar = {
+            KitTopAppBar(
+                title = "Settlement pending",
+                onBack = onBack,
+            )
+        },
+        bottomBar = {
+            KitStickyBottomBar {
+                KitButton(
+                    label = "Check status",
+                    onClick = onCheckStatus,
+                    loading = pending?.checking == true,
+                    busyLabel = "Checking…",
+                    leadingIcon = Icons.Filled.Refresh,
+                    size = KitButtonSize.Lg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settlement-check-status"),
+                )
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(KitTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
+        ) {
+            KitCard {
+                KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
+                Text(
+                    text = pending?.message ?: "The settlement status is still pending.",
+                    style = KitTheme.type.body,
+                    color = colors.textPrimary,
+                )
+                pending?.transactionId?.let { txnId ->
+                    KitKeyValueList(rows = listOf(KitKeyValueRow("Transaction ID", txnId)))
+                }
+            }
+            KitAlertBanner(
+                severity = KitAlertSeverity.Warning,
+                message = "Do not retry this payout until you check the final status.",
+            )
+        }
+    }
+
+    state.outcomeDialog?.let { dialog ->
+        AgentOutcomeDialog(
+            status = dialog.status,
+            title = dialog.title,
+            message = dialog.message,
+            onClose = onDismissOutcome,
+            support = SupportDetails(
+                agentCode = agentCode,
+                requestId = dialog.requestId,
+            ),
+        )
+    }
+}
+
+@Composable
+fun SettlementReceiptScreen(
+    state: SettlementUiState,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val context = LocalContext.current
+    val txn = state.receiptTxn
+
+    Scaffold(
+        containerColor = KitTheme.colors.background,
+        topBar = {
+            KitTopAppBar(
+                title = "Settlement receipt",
+                onBack = onBack,
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            when {
+                state.loadingReceipt && txn == null -> {
+                    Column(
+                        modifier = Modifier.padding(KitTheme.spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
+                    ) {
+                        KitSkeletonCard()
+                        KitSkeletonCard()
+                    }
+                }
+                state.receiptError != null && txn == null -> {
+                    Column(modifier = Modifier.padding(KitTheme.spacing.lg)) {
+                        KitErrorState(
+                            title = "Receipt unavailable",
+                            message = state.receiptError,
+                            retryLabel = "Retry",
+                            onRetry = onRetry,
+                        )
+                    }
+                }
+                txn != null -> {
+                    val receiptModel = remember(txn) { buildSettlementReceiptModel(txn) }
+                    ReceiptScreen(
+                        receipt = receiptModel,
+                        onShare = {
+                            val uri = createReceiptImageUri(context, receiptModel)
+                            shareReceipt(context, uri)
+                        },
+                        onDone = onDone,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun buildSettlementReceiptModel(txn: AppGetTransactionResponse): ReceiptModel {
+    val sr = txn.settlementReceipt
+    val status = when (txn.state) {
+        AppGetTransactionResponseState.SUCCESS -> ReceiptStatus.SUCCESS
+        AppGetTransactionResponseState.PENDING -> ReceiptStatus.PENDING
+        AppGetTransactionResponseState.FAILED,
+        AppGetTransactionResponseState.REVERSED,
+        -> ReceiptStatus.FAILED
+    }
+    val rows = buildList {
+        if (sr != null) {
+            add(ReceiptRow("holderName", "Account holder", sr.holderName))
+            add(ReceiptRow("bankName", "Bank", "${sr.bankName} · ${sr.ifsc}"))
+            add(ReceiptRow("accountNumber", "Account number", sr.accountNumber))
+            sr.mode?.let { mode ->
+                add(
+                    ReceiptRow(
+                        "mode",
+                        "Mode",
+                        if (mode == AppGetTransactionResponseSettlementReceiptMode.NEFT) "NEFT" else "IMPS",
+                    ),
+                )
+            }
+            add(ReceiptRow("payoutAmount", "Bank receives", formatRupees(sr.amount)))
+            add(ReceiptRow("fee", "Fee", formatRupees(sr.fee)))
+            add(ReceiptRow("gst", "GST", formatRupees(sr.gst)))
+            sr.utr?.let { add(ReceiptRow("utr", "UTR", it)) }
+            add(ReceiptRow("bankRef", "Bank reference", sr.bankRef))
+        } else {
+            txn.partnerRef?.let { add(ReceiptRow("partnerRef", "Reference", it)) }
+        }
+    }
+    val occurredMs = SettlementValidation.parseIsoMillis(txn.completedAt ?: txn.createdAt)
+        ?: System.currentTimeMillis()
+    return ReceiptModel(
+        title = "Settlement payout",
+        status = status,
+        amountPaise = sr?.total ?: txn.amount,
+        rows = rows,
+        reference = txn.id,
+        occurredAtMillis = occurredMs,
+        message = txn.message,
+    )
+}

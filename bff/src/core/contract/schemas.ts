@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.25";
+export const coreContractVersion = "1.0.0-draft.39";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -60,15 +60,21 @@ export const coreErrorCodes = [
   "ACCOUNT_NOT_READY",
   "ACCOUNT_LIMIT",
   "ACCOUNT_EXISTS",
+  "BANK_IFSC_MISMATCH",
   "AMOUNT_OUT_OF_RANGE",
   "VERIFICATION_INVALID",
   "OTP_INVALID",
   "KYC_FAILED",
   "AGENT_AUTH_REQUIRED",
+  "AEPS_INTENT_REQUIRED",
+  "AEPS_OTP_REQUIRED",
+  "AEPS_AGENT_CAPTURE_REQUIRED",
+  "AEPS_EKYC_REQUIRED",
   "AGENT_AUTH_FAILED",
   "QUOTE_INVALID",
   "IDEMPOTENCY_CONFLICT",
   "ALREADY_DECIDED",
+  "DUPLICATE_UTR",
   "DEVICE_NOT_FOUND",
   "DEVICE_UNAVAILABLE",
   "DEVICE_PRICE_CHANGED",
@@ -120,6 +126,12 @@ export const coreErrorCodes = [
   "LIC_ALREADY_PAID",
   "LIC_PAYMENT_IN_PROGRESS",
   "LIC_PAYMENT_NOT_FOUND",
+  "PG_IMPS_AGE",
+  "PG_PINCODE_NOT_FOUND",
+  "PG_RECIPIENT_INVALID",
+  "PG_SELF_TRANSFER",
+  "PG_CUSTOM_CHARGE_INVALID",
+  "PG_ORIGINAL_TRANSFER_INVALID",
   "PG_BIN_UNSUPPORTED",
   "PG_PAYMENT_NOT_FOUND",
   "PG_ACCOUNT_NOT_FOUND",
@@ -127,6 +139,22 @@ export const coreErrorCodes = [
   "PG_ACCOUNT_LIMIT",
   "PG_OTP_EXPIRED",
   "PG_OTP_LIMIT",
+  "PG_CUSTOMER_NOT_FOUND",
+  "PG_CUSTOMER_STATE",
+  "PG_EMAIL_REQUIRED",
+  "PG_OTP_REQUIRED",
+  "PG_OTP_COOLDOWN",
+  "PG_IFSC_NOT_FOUND",
+  "PG_PENNY_DROP_FAILED",
+  "PG_CATEGORY_UNAVAILABLE",
+  "PG_METHOD_UNAVAILABLE",
+  "PG_VERIFICATION_EXPIRED",
+  "PG_REPORT_NOT_FOUND",
+  "PG_REPORT_EXPORT_LIMIT",
+  "PG_REPORT_CURSOR_INVALID",
+  "PG_REPORT_SEARCH_INVALID",
+  // PG wallet payout above the available PG balance (synchronous problem, not a transaction outcome).
+  "INSUFFICIENT_BALANCE",
   "UPI_LIMIT_EXCEEDED",
   "UPI_MOBILE_INVALID",
   "UPI_SERVICE_DISABLED",
@@ -134,10 +162,18 @@ export const coreErrorCodes = [
   "UPI_DUPLICATE_COLLECTION",
   "UPI_COLLECTION_NOT_FOUND",
   "UPI_STATE_INVALID",
+  "BBPS_CONSENT_REQUIRED",
+  "COMPLAINT_ALREADY_EXISTS",
+  "COMPLAINT_NOT_ALLOWED",
+  "CUSTOMER_NOT_FOUND",
+  "RENEWAL_NOT_FOUND",
   "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR",
 ] as const;
 export type CoreErrorCode = (typeof coreErrorCodes)[number];
+const paise = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const timestamp = z.iso.datetime({ offset: false });
+
 export const coreProblemSchema = z.object({
   type: z.string(),
   title: z.string(),
@@ -146,10 +182,8 @@ export const coreProblemSchema = z.object({
   detail: z.string(),
   requestId: z.string(),
   required: z.array(z.string()).optional(),
+  availableAt: timestamp.optional(),
 });
-
-const paise = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const timestamp = z.iso.datetime({ offset: false });
 
 export const walletSchema = z.object({
   agentId: z.uuid(),
@@ -194,6 +228,7 @@ const bankCreditModes = ["neft", "rtgs", "imps"] as const;
 export const creditModes = [...bankCreditModes, "cash"] as const;
 const utrSchema = z.string().regex(/^[A-Za-z0-9]{6,22}$/);
 const creditDetailsFields = {
+  wallet: z.literal("pg").optional(),
   accountRef: z
     .string()
     .min(1)
@@ -210,10 +245,18 @@ export const creditDetailsSchema = z.discriminatedUnion("mode", [
   z.strictObject({ ...creditDetailsFields, mode: z.literal("cash"), utr: utrSchema.nullish() }),
 ]);
 
-export const rechargeKindSchema = z.enum(["prepaid", "postpaid", "dth"]);
+export const updateCreditRequestSchema = z.strictObject({
+  agentId: z.uuid(),
+  clientRef: z.uuid(),
+  depositDate: z.iso.date(),
+  utr: utrSchema.nullable(),
+});
+
+export const rechargeKindSchema = z.enum(["prepaid", "postpaid", "dth", "ott"]);
 const operatorCodeSchema = z.string().regex(/^[A-Z0-9_]{2,16}$/);
 const circleCodeSchema = z.string().regex(/^[A-Z0-9_]{2,8}$/);
 const mobileNumberSchema = z.string().regex(/^[6-9][0-9]{9}$/);
+const dthNumberSchema = z.string().regex(/^[A-Za-z0-9]{6,16}$/);
 const operatorFields = {
   operatorCode: operatorCodeSchema,
   circleCode: circleCodeSchema.optional(),
@@ -230,7 +273,14 @@ export const rechargeDetailsSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("dth"),
     ...operatorFields,
-    number: z.string().regex(/^[A-Za-z0-9]{6,16}$/),
+    number: dthNumberSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("ott"),
+    ...operatorFields,
+    number: mobileNumberSchema,
+    email: z.email().max(100),
+    planId: z.string().min(1).max(32),
   }),
 ]);
 export type RechargeDetails = z.infer<typeof rechargeDetailsSchema>;
@@ -243,6 +293,8 @@ export const rechargeOperatorsSchema = z.object({
       code: operatorCodeSchema,
       name: z.string().min(1).max(80),
       kind: rechargeKindSchema,
+      minAmountPaise: paise.positive().optional(),
+      maxAmountPaise: paise.positive().optional(),
     }),
   ),
 });
@@ -267,6 +319,20 @@ export const rechargePlansSchema = z.object({
   ),
   version: z.string().min(1).max(64),
 });
+export const ottPlansQuerySchema = z.object({ operatorCode: operatorCodeSchema });
+export const dthCustomerInfoRequestSchema = z.strictObject({
+  operatorCode: operatorCodeSchema,
+  number: dthNumberSchema,
+});
+export const dthCustomerInfoSchema = z.object({
+  operatorCode: operatorCodeSchema,
+  number: dthNumberSchema,
+  customerName: z.string().min(1).max(120),
+  balance: paise.nullable(),
+  nextDueDate: z.iso.date().nullable(),
+  planName: z.string().max(120).nullable(),
+  status: z.string().max(40).nullable(),
+});
 
 const bbpsCategorySchema = z.object({
   code: z.string().min(1).max(32),
@@ -287,6 +353,10 @@ export const bbpsBillerSchema = z.object({
         regex: z.string().max(256),
         required: z.boolean(),
         maxLength: z.number().int().min(1).max(128),
+        options: z
+          .array(z.object({ key: z.string().min(1).max(64), value: z.string().min(1).max(120) }))
+          .max(100)
+          .optional(),
       }),
     )
     .max(16),
@@ -304,6 +374,10 @@ export const bbpsFetchRequestSchema = z.strictObject({
   billerId: bbpsBillerSchema.shape.id,
   params: z.record(z.string().min(1).max(64), z.string().min(1).max(128)),
 });
+export const bbpsCardSchema = z.object({
+  last4: z.string().regex(/^[0-9]{4}$/),
+  network: z.enum(["visa", "mastercard", "rupay", "amex", "other"]),
+});
 export const bbpsFetchSchema = z.object({
   fetchRef: z.string().min(1).max(64),
   customerName: z.string().max(120).optional(),
@@ -313,16 +387,116 @@ export const bbpsFetchSchema = z.object({
   amount: paise.positive(),
   minAmount: paise.positive().optional(),
   maxAmount: paise.positive().optional(),
+  card: bbpsCardSchema.optional(),
   expiresAt: timestamp,
 });
+export const bbpsQuoteRequestSchema = bbpsFetchRequestSchema.extend({
+  fetchRef: bbpsFetchSchema.shape.fetchRef.optional(),
+  billAmount: paise.positive().max(100_000_000),
+});
+export const bbpsCoreQuoteRequestSchema = bbpsQuoteRequestSchema.extend({ agentId: z.uuid() });
+export const bbpsQuoteSchema = z.object({
+  quoteRef: z.uuid(),
+  billAmount: bbpsQuoteRequestSchema.shape.billAmount,
+  fee: paise,
+  total: paise.positive().max(100_000_000).describe("Quoted bill amount plus fee, in paise"),
+  payerRequired: z.boolean(),
+  expiresAt: timestamp,
+});
+const bbpsPayerDocumentType = z.enum(["pan", "passport", "voter_id", "driving_licence"]);
+const bbpsPayerSchema = z
+  .strictObject({
+    mobile: z.string().regex(/^[6-9][0-9]{9}$/),
+    name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[A-Za-z][A-Za-z .'-]*$/),
+    dob: z.iso.date().refine((date) => date < new Date().toISOString().slice(0, 10)),
+    gender: z.enum(["female", "male", "other"]),
+    address: z.strictObject({
+      line1: z
+        .string()
+        .trim()
+        .min(3)
+        .max(100)
+        .regex(/^[A-Za-z0-9 .,'()/#&-]+$/),
+      pinCode: z.string().regex(/^[1-9][0-9]{5}$/),
+      postOffice: z
+        .string()
+        .min(1)
+        .max(100)
+        .regex(/^[A-Za-z0-9 .,'()&/-]+$/),
+    }),
+    documentType: bbpsPayerDocumentType,
+    documentNumber: z.string().regex(/^[A-Z0-9][A-Z0-9-]{4,19}$/),
+  })
+  .refine(
+    ({ documentType, documentNumber }) =>
+      documentType !== "pan" || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(documentNumber),
+    { path: ["documentNumber"], message: "Invalid PAN" },
+  );
 export const bbpsDetailsSchema = bbpsFetchRequestSchema.extend({
   fetchRef: bbpsFetchSchema.shape.fetchRef.optional(),
+  quoteRef: bbpsQuoteSchema.shape.quoteRef.optional().describe("Required for new payments"),
+  payer: bbpsPayerSchema
+    .optional()
+    .describe("Required only when the Core quote requests payer details"),
   customerName: bbpsFetchSchema.shape.customerName,
 });
 export const bbpsResultSchema = z.object({
   bbpsRef: z.string().min(1).max(64),
   approvalRef: z.string().min(1).max(64).optional(),
+  billAmount: bbpsQuoteSchema.shape.billAmount.optional(),
+  fee: bbpsQuoteSchema.shape.fee.optional(),
 });
+export const bbpsConsentStatusSchema = z.object({
+  status: z.enum(["accepted", "pending"]),
+  message: z.string().min(1).max(500),
+  acceptedAt: timestamp.nullable(),
+});
+export const bbpsConsentSubmitSchema = z.strictObject({
+  accepted: z.literal(true),
+});
+export const bbpsComplaintReasonSchema = z.object({
+  code: z.string().min(1).max(64),
+  label: z.string().min(1).max(200),
+});
+export const bbpsComplaintReasonsSchema = z.object({
+  items: z.array(bbpsComplaintReasonSchema),
+});
+export const bbpsComplaintStatusSchema = z.enum(["open", "in_progress", "resolved", "rejected"]);
+export const bbpsRaiseComplaintRequestSchema = z.strictObject({
+  transactionId: z.uuid(),
+  disposition: z.string().min(1).max(64),
+  description: z.string().trim().min(5).max(500),
+});
+export const bbpsComplaintSchema = z.object({
+  id: z.uuid(),
+  complaintRef: z.string().min(1).max(64),
+  transactionId: z.uuid(),
+  disposition: z.string().min(1).max(64),
+  dispositionLabel: z.string().min(1).max(200),
+  description: z.string().min(1).max(500),
+  status: bbpsComplaintStatusSchema,
+  resolution: z.string().max(500).nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+export const bbpsComplaintsQuerySchema = z.object({
+  status: bbpsComplaintStatusSchema.optional(),
+  search: z.string().trim().min(1).max(100).optional(),
+  cursor: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const bbpsComplaintsSchema = z.object({
+  items: z.array(bbpsComplaintSchema),
+  nextCursor: z.uuid().nullable(),
+});
+export type BbpsQuote = z.infer<typeof bbpsQuoteSchema>;
+export type BbpsQuoteRequest = z.infer<typeof bbpsQuoteRequestSchema>;
+export type BbpsCoreQuoteRequest = z.infer<typeof bbpsCoreQuoteRequestSchema>;
 export type BbpsBiller = z.infer<typeof bbpsBillerSchema>;
 export type BbpsFetchRequest = z.infer<typeof bbpsFetchRequestSchema>;
 export type BbpsFetch = z.infer<typeof bbpsFetchSchema>;
@@ -357,10 +531,45 @@ export const dmtSenderSchema = z.object({
     .nullable(),
   limits: z.object({ monthly: paise, used: paise, available: paise }),
 });
+export const dmtSenderFields = {
+  address: "FIELD_PG_ADDRESS",
+  dateOfBirth: "FIELD_PG_DOB",
+  pincode: "FIELD_PG_PINCODE",
+} as const;
+export const dmtConfigSchema = z.object({
+  splitEnabled: z.boolean(),
+  chunkAmount: paise.positive(),
+  requiredSenderFields: z.array(z.enum(["address", "dateOfBirth", "pincode"])),
+});
+export const dmtBanksSchema = z.object({
+  items: z.array(z.object({ name: z.string(), ifscPrefix: z.string().length(4) })),
+});
+export const dmtChunkPlanSchema = z.object({ amount: paise.positive(), fee: paise });
+export const dmtChunkSchema = dmtChunkPlanSchema.extend({
+  id: z.uuid(),
+  reference: z.string().min(1).max(64),
+  state: z.enum(["pending", "success", "failed", "reversed"]),
+  reasonCode: z.string().nullable(),
+  completedAt: timestamp.nullable(),
+});
+export const dmtChunkParamsSchema = z.object({ clientRef: z.uuid(), chunkId: z.uuid() });
+
 export const dmtRegisterSenderSchema = z.strictObject({
   agentId: z.uuid(),
   mobile: mobileNumberSchema,
   name: z.string().trim().min(1).max(80),
+  address: z
+    .string({ error: dmtSenderFields.address })
+    .trim()
+    .min(3, dmtSenderFields.address)
+    .max(200, dmtSenderFields.address)
+    .regex(/^[A-Za-z0-9 .,'/#()&-]+$/, dmtSenderFields.address)
+    .optional(),
+  dateOfBirth: z.iso.date({ error: dmtSenderFields.dateOfBirth }).optional(),
+  pincode: z
+    .string()
+    .regex(/^[1-9][0-9]{5}$/, dmtSenderFields.pincode)
+    .optional(),
 });
 export const dmtOtpRefSchema = z.object({ otpRef: dmtRefSchema });
 export const dmtVerifySenderSchema = z.strictObject({ otpRef: dmtRefSchema, otp: dmtOtpSchema });
@@ -377,6 +586,7 @@ const biometricCaptureFields = {
     rdsId: z.string().min(1).max(128),
     mi: z.string().min(1).max(128),
     dc: z.string().min(1).max(128),
+    profile: z.enum(["mantra-l1", "startek-l1"]).optional(),
   }),
 };
 export const dmtKycBiometricSchema = z.strictObject({
@@ -419,6 +629,9 @@ export const dmtQuoteSchema = z.object({
   fee: paise,
   total: paise.positive(),
   expiresAt: timestamp,
+  split: z
+    .object({ chunkCount: z.number().int().positive(), chunks: z.array(dmtChunkPlanSchema) })
+    .optional(),
 });
 export const bcDetailsSchema = z.union([
   z.strictObject({
@@ -440,6 +653,7 @@ export const bcDetailsSchema = z.union([
   }),
 ]);
 export const bcResultSchema = z.object({
+  chunks: z.array(dmtChunkSchema).optional(),
   bankRef: z.string().min(1).max(64),
   // Verification only.
   verifiedName: z.string().min(1).max(80).optional(),
@@ -455,24 +669,66 @@ export type BcDetails = z.infer<typeof bcDetailsSchema>;
 
 const settlementRefSchema = z.string().min(1).max(64);
 const settlementAccountInputSchema = z.strictObject({
-  accountNumber: bankAccountNumberSchema,
-  ifsc: dmtIfscSchema,
+  accountNumber: z
+    .string({ error: "FIELD_SETTLEMENT_ACCOUNT_NUMBER" })
+    .regex(/^[A-Za-z0-9]{6,25}$/, { error: "FIELD_SETTLEMENT_ACCOUNT_NUMBER" })
+    .toUpperCase(),
+  ifsc: z
+    .string({ error: "FIELD_SETTLEMENT_IFSC" })
+    .regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, { error: "FIELD_SETTLEMENT_IFSC" }),
 });
 export const settlementAccountsQuerySchema = z.object({ agentId: z.uuid() });
 export const settlementAccountParamsSchema = z.object({ id: z.uuid() });
-export const settlementAddAccountSchema = settlementAccountInputSchema.extend({
+const settlementHolderName = z
+  .string({ error: "FIELD_SETTLEMENT_HOLDER_NAME" })
+  .trim()
+  .max(80)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9 ./]*$/, { error: "FIELD_SETTLEMENT_HOLDER_NAME" });
+export const settlementCheckAccountSchema = settlementAccountInputSchema.extend({
   agentId: z.uuid(),
   verificationRef: settlementRefSchema,
+  holderName: settlementHolderName,
+});
+export const settlementAddAccountSchema = settlementCheckAccountSchema.extend({
+  otpVerified: z.boolean(),
+});
+export const settlementManualAccountSchema = settlementAccountInputSchema.extend({
+  agentId: z.uuid(),
+  holderName: settlementHolderName,
+  bankName: z
+    .string({ error: "FIELD_SETTLEMENT_BANK" })
+    .trim()
+    .max(80)
+    .regex(/^[A-Za-z0-9][A-Za-z0-9 .&'()-]*$/, { error: "FIELD_SETTLEMENT_BANK" }),
+  slipId: z.uuid({ error: "FIELD_SLIP_REQUIRED" }),
+});
+export const settlementAccountCheckSchema = z.object({
+  otpFlag: z.union([z.literal(0), z.literal(1)]),
+  verifiedName: z.string(),
+});
+const settlementDirectoryId = z.string().regex(/^[A-Z0-9_]{1,40}$/);
+export const settlementBankParamsSchema = z.object({ bankId: settlementDirectoryId });
+export const settlementStateParamsSchema = settlementBankParamsSchema.extend({
+  stateId: settlementDirectoryId,
+});
+export const settlementDistrictParamsSchema = settlementStateParamsSchema.extend({
+  districtId: settlementDirectoryId,
+});
+const settlementDirectoryEntry = z.object({ id: settlementDirectoryId, name: z.string() });
+export const settlementDirectorySchema = z.object({ items: z.array(settlementDirectoryEntry) });
+export const settlementBranchesSchema = z.object({
+  items: z.array(settlementDirectoryEntry.extend({ ifsc: dmtIfscSchema })),
 });
 export const settlementAccountSchema = z.object({
   id: z.uuid(),
   bankName: z.string().min(1).max(80),
   ifsc: dmtIfscSchema,
-  accountMasked: z.string().regex(/^X{6}[0-9]{4}$/),
+  accountMasked: z.string().regex(/^X{6}[A-Z0-9]{4}$/),
   holderName: z.string().min(1).max(80),
-  status: z.enum(["active", "deleted"]),
+  status: z.enum(["active", "pending", "denied", "deleted"]),
+  remarks: z.string().max(140).optional(),
   addedAt: timestamp,
-  payoutAllowedAt: timestamp,
+  payoutAllowedAt: timestamp.nullable(),
   deletedAt: timestamp.nullable(),
 });
 export const settlementAccountsSchema = z.object({ items: z.array(settlementAccountSchema) });
@@ -534,7 +790,7 @@ export const aepsAuthenticationSchema = z.discriminatedUnion("authenticated", [
   aepsAuthenticatedSchema.extend({ authenticated: z.literal(true) }),
   z.object({ authenticated: z.literal(false), validUntil: z.null() }),
 ]);
-const aepsMoneyKinds = ["withdrawal", "aadhaar_pay"] as const;
+const aepsMoneyKinds = ["withdrawal", "aadhaar_pay", "cash_deposit"] as const;
 export const aepsEnquiryKinds = ["balance", "mini_statement"] as const;
 export const aepsKindSchema = z.enum([...aepsMoneyKinds, ...aepsEnquiryKinds]);
 const aepsDetailsFields = aepsAuthenticateSchema.extend({
@@ -543,12 +799,48 @@ const aepsDetailsFields = aepsAuthenticateSchema.extend({
   customerMobile: z.string().regex(/^[0-9]{10}$/),
   consent: z.literal(true),
 });
-const aepsMoneyDetailsSchema = aepsDetailsFields.extend({ kind: z.enum(aepsMoneyKinds) });
+export const aepsLimitsSchema = z.object({
+  minAmount: paise.positive(),
+  maxAmount: paise.positive(),
+  step: paise.positive(),
+  bankSteps: z.record(z.string(), paise.positive()),
+});
+export const aepsIntentInputSchema = z.strictObject({
+  kind: z.enum(aepsMoneyKinds),
+  iin: aepsBankSchema.shape.iin,
+  customerMobile: mobileNumberSchema,
+  amount: paise.positive(),
+});
+export const aepsIntentParamsSchema = z.object({ intentId: z.uuid() });
+export const aepsIntentSchema = aepsIntentParamsSchema.extend({
+  customerOtpRequired: z.boolean(),
+  perTxn2faRequired: z.boolean(),
+  ekycRequired: z.boolean(),
+  expiresAt: timestamp,
+});
+export const aepsOtpSchema = z.strictObject({
+  otp: z.string({ error: "FIELD_SMS_OTP" }).regex(/^\d{6}$/, "FIELD_SMS_OTP"),
+});
+export const aepsProofInputSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("send_otp") }),
+  aepsOtpSchema.extend({ action: z.literal("verify_otp") }),
+  aepsAuthenticateSchema.extend({ action: z.literal("ekyc") }),
+]);
+export const aepsProofSchema = z.object({ accepted: z.literal(true) });
+const aepsMoneyDetailsSchema = aepsDetailsFields.extend({
+  kind: z.enum(aepsMoneyKinds),
+  intentId: z.uuid().optional(),
+  agentCapture: aepsAuthenticateSchema.optional(),
+});
 const aepsEnquiryDetailsSchema = aepsDetailsFields.extend({ kind: z.enum(aepsEnquiryKinds) });
 export const aepsDetailsSchema = z.discriminatedUnion("kind", [
   aepsMoneyDetailsSchema,
   aepsEnquiryDetailsSchema,
 ]);
+export const aepsHandoffSchema = z.object({
+  service: z.literal("upi_cash_withdrawal"),
+  amount: paise.positive(),
+});
 export const aepsResultSchema = z.object({
   rrn: z.string().min(1).max(64),
   bankName: aepsBankSchema.shape.name,
@@ -572,7 +864,12 @@ export type AepsResult = z.infer<typeof aepsResultSchema>;
 
 // Keep only the payment intent in idempotency fingerprints.
 export function aepsIdempotencyDetails(details: Record<string, unknown>) {
-  return { kind: details.kind, iin: details.iin, customerMobile: details.customerMobile };
+  return {
+    kind: details.kind,
+    iin: details.iin,
+    customerMobile: details.customerMobile,
+    ...(typeof details.intentId === "string" && { intentId: details.intentId }),
+  };
 }
 
 const createTransactionBaseSchema = z.object({
@@ -600,6 +897,9 @@ const positiveCreateTransactionSchema = z.discriminatedUnion("service", [
   }),
   createTransactionBaseSchema.extend({
     service: z.literal("bbps"),
+    amount: createTransactionBaseSchema.shape.amount.describe(
+      "Total wallet debit from the BBPS quote, in paise",
+    ),
     details: bbpsDetailsSchema,
   }),
   createTransactionBaseSchema.extend({
@@ -633,6 +933,7 @@ const transactionBaseSchema = z.object({
   amount: paise,
   state: transactionStateSchema,
   reason: reasonSchema.nullable(),
+  handoff: aepsHandoffSchema.optional(),
   // Partner reference (operator ref, RRN, UTR) once known.
   partnerRef: z.string().max(64).nullable(),
   // Service-specific outcome fields, defined per service in P4.

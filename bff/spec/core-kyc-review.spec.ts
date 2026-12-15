@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
+  agentLookupRequestSchema,
+  agentLookupSchema,
   classifyKycReviewDocumentSchema,
   decideKycReviewSchema,
   correctKycProfileSchema,
@@ -56,15 +58,63 @@ describe("Core KYC review contract", () => {
       }).limit,
     ).toBe(1);
     expect(kycReviewsQuerySchema.parse({ status: "pending" }).limit).toBe(25);
+    expect(kycReviewsQuerySchema.parse({ agentPan: "ABCDE1234F" }).agentPan).toBe("ABCDE1234F");
     for (const query of [
       { submittedFrom: "2026-01-01", submittedTo: "2026-02-01" },
       { submittedFrom: "2026-01-02", submittedTo: "2026-01-01" },
       { submittedFrom: "2026-01-01" },
       { status: "assigned" },
       { agentMobile: "999900" },
+      { agentPan: "abcde1234f" },
+      { agentPan: "NOTAPAN123" },
+      { agentMobile: "9999000001", agentPan: "ABCDE1234F" },
       { limit: 101 },
     ])
       expect(kycReviewsQuerySchema.safeParse(query).success).toBe(false);
+  });
+
+  it("validates lookupAgent request and response shapes and sends POST body", async () => {
+    expect(coreOperations.lookupAgent).toMatchObject({
+      method: "POST",
+      path: "/v1/agents/lookup",
+    });
+    expect(agentLookupRequestSchema.parse({ pan: "ABCDE1234F" })).toEqual({ pan: "ABCDE1234F" });
+    expect(agentLookupRequestSchema.parse({ mobile: "9999000001" })).toEqual({
+      mobile: "9999000001",
+    });
+    for (const bad of [
+      {},
+      { mobile: "9999000001", pan: "ABCDE1234F" },
+      { pan: "abcde1234f" },
+      { mobile: "12345" },
+    ])
+      expect(agentLookupRequestSchema.safeParse(bad).success).toBe(false);
+
+    const agentId = randomUUID();
+    const payload = {
+      agentId,
+      mobile: "9999000001",
+      mobileMasked: "XXXXXX0001",
+      panMasked: "XXXXXX234F",
+      name: "Ravi Fictional",
+      status: "active",
+    };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(payload));
+    const core = createHttpCoreClient(testConfig(), { fetch: fetcher });
+    try {
+      expect(await core.lookupAgent({ pan: "ABCDE1234F" }, { requestId: "lookup-1" })).toEqual(
+        agentLookupSchema.parse(payload),
+      );
+      const [url, init] = fetcher.mock.calls[0]!;
+      expect(new URL(String(url)).pathname).toBe("/v1/agents/lookup");
+      expect(new URL(String(url)).search).toBe("");
+      expect(init).toMatchObject({
+        method: "POST",
+        body: JSON.stringify({ pan: "ABCDE1234F" }),
+      });
+    } finally {
+      await core.close();
+    }
   });
 
   it("validates the outcome, unique document decisions, reason, actor and final remark", () => {

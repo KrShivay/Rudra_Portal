@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -52,6 +53,7 @@ import dev.rd.onboarding.R
 
 internal val FieldShape = RoundedCornerShape(10.dp)
 internal val CardShape = RoundedCornerShape(14.dp)
+internal val EnglishKeyboardLocales = LocaleList("en-IN")
 
 internal class PrimaryBarState {
     var visible by mutableStateOf(false)

@@ -1,7 +1,7 @@
 import { Link as RouterLink } from "react-router-dom";
 import { TransactionDetails } from "./TransactionDetails";
 import { transactionHref } from "./transaction-links";
-import { useId, useState } from "react";
+import { useState } from "react";
 import {
   ButtonBase,
   Table,
@@ -19,7 +19,6 @@ import {
   Button,
   CopyButton,
   EmptyState,
-  SegmentedTabs,
   ServiceIcon,
   Skeleton,
   Stack,
@@ -33,7 +32,6 @@ import { services } from "./service-labels";
 
 type Item = GetHomeApiResponse["recentTransactions"][number];
 type Invoice = { item: Item; reportRow?: ReportRow };
-type Filter = "all" | "pending" | "failed";
 const time = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
@@ -46,12 +44,6 @@ function maskedNumber(value?: string | null) {
   if (!value) return undefined;
   if (/^[•*xX]+[ -]*[0-9]{0,4}$/.test(value)) return value;
   return value.length > 4 ? `•••• ${value.slice(-4)}` : "••••";
-}
-
-function matches(item: Item, filter: Filter) {
-  if (filter === "all") return true;
-  if (filter === "failed") return item.state === "failed";
-  return !["success", "failed", "reversed"].includes(item.state);
 }
 
 function RecentRow({
@@ -207,12 +199,20 @@ function RecentRow({
           </Box>
         </Stack>
       </TableCell>
-      <TableCell role="cell" sx={{ minWidth: 0 }}>
+      {/* One line per row: the ID truncates (full value in title and Copy), actions never wrap. */}
+      <TableCell role="cell" sx={{ maxWidth: 200 }}>
         <Stack direction="row" alignItems="center" gap={0.25}>
           <Box
             component="span"
             title={item.id}
-            sx={{ ...monoSx, minWidth: 0, fontSize: "0.75rem", overflowWrap: "anywhere" }}
+            sx={{
+              ...monoSx,
+              minWidth: 0,
+              fontSize: "0.75rem",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
           >
             {item.id}
           </Box>
@@ -225,7 +225,7 @@ function RecentRow({
       <TableCell role="cell">
         <StatusPill status={item.state} />
       </TableCell>
-      <TableCell role="cell" align="right">
+      <TableCell role="cell" align="right" sx={{ whiteSpace: "nowrap" }}>
         <Button size="small" onClick={() => onDetails(item.id)}>
           Details
         </Button>
@@ -245,21 +245,7 @@ function RecentRow({
 export function RecentTransactions({ items, compact }: { items: Item[]; compact: boolean }) {
   const [invoice, setInvoice] = useState<Invoice>();
   const [details, setDetails] = useState<string>();
-  const [filter, setFilter] = useState<Filter>("all");
-  const id = useId();
   const recent = items.slice(0, 5);
-  const filtered = recent.filter((item) => matches(item, filter));
-  const filters = [
-    { value: "all", label: "All recent" },
-    {
-      value: "pending",
-      label: `Pending recent (${recent.filter((item) => matches(item, "pending")).length})`,
-    },
-    {
-      value: "failed",
-      label: `Failed recent (${recent.filter((item) => matches(item, "failed")).length})`,
-    },
-  ] as const;
   if (!recent.length) {
     return (
       <EmptyState title="No recent transactions">
@@ -271,7 +257,7 @@ export function RecentTransactions({ items, compact }: { items: Item[]; compact:
     );
   }
 
-  const rows = filtered.map((item) => (
+  const rows = recent.map((item) => (
     <RecentRow
       key={item.id}
       item={item}
@@ -283,22 +269,8 @@ export function RecentTransactions({ items, compact }: { items: Item[]; compact:
 
   return (
     <>
-      <SegmentedTabs
-        label="Filter by status"
-        value={filter}
-        onChange={setFilter}
-        tabs={filters.map((item) => ({ ...item, id: `${id}-${item.value}`, panelId: id }))}
-      />
-      <Box id={id} role="tabpanel" aria-labelledby={`${id}-${filter}`} sx={{ mt: 1 }}>
-        {!filtered.length ? (
-          <EmptyState
-            title={
-              filter === "pending"
-                ? "No pending recent transactions"
-                : "No failed recent transactions"
-            }
-          />
-        ) : compact ? (
+      <Box sx={{ mt: 1 }}>
+        {compact ? (
           <Box
             component="ul"
             aria-label="Recent transactions"
@@ -325,7 +297,7 @@ export function RecentTransactions({ items, compact }: { items: Item[]; compact:
                   <TableCell>Transaction ID</TableCell>
                   <TableCell align="right">Amount</TableCell>
                   <TableCell>Status</TableCell>
-                  <TableCell align="right">Invoice</TableCell>
+                  <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody role="rowgroup">{rows}</TableBody>

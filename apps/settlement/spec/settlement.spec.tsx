@@ -1,3 +1,4 @@
+import { File } from "node:buffer";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -123,9 +124,9 @@ it("quotes a payout, preserves the draft on Back, and shows the full UTR and acc
   await reviewPayout();
   const review = await screen.findByRole("region", { name: "Review payout" });
   expect(review).toHaveTextContent(existing);
-  expect(review).toHaveTextContent("Bank receives: ₹200.00");
-  expect(review).toHaveTextContent("Fees and GST: ₹7.08");
-  expect(review).toHaveTextContent("Total debited from wallet: ₹207.08");
+  expect(review).toHaveTextContent("Bank receives₹200.00");
+  expect(review).toHaveTextContent("Fees and GST₹7.08");
+  expect(review).toHaveTextContent("Total debited from wallet₹207.08");
   expect(screen.getByText("After this payout")).toBeVisible();
   expect(screen.queryByText("Available balance")).toBeNull();
   fireEvent.click(button("Back"));
@@ -221,6 +222,7 @@ function accountsOverride(items = [readyAccount], dailyUsedPaise = 0) {
         dailyMaxPaise: 100_000_000,
         dailyUsedPaise,
         maxAccounts: 3,
+        payoutWaitHours: 24,
       },
     }),
   );
@@ -254,7 +256,7 @@ it.each([
     await pickAccount();
     expect(screen.getByLabelText("Amount (₹)")).toHaveValue("");
     expect(screen.getByLabelText("Amount (₹)")).toHaveAttribute("autocomplete", "off");
-    fireEvent.click(screen.getByRole("radio", { name: mode }));
+    fireEvent.click(screen.getByRole("tab", { name: mode }));
     fill("Amount (₹)", amount);
     fireEvent.click(button("Next"));
     expect(await screen.findByText(error)).toBeVisible();
@@ -262,14 +264,34 @@ it.each([
   },
 );
 
-it("opens Accounts from the empty payout state", async () => {
+it("shows the add-account form in place when no settlement accounts exist", async () => {
   await open("payout", [accountsOverride([])]);
-  fireEvent.click(await screen.findByRole("button", { name: "Go to Accounts" }));
-  expect(await screen.findByRole("tab", { name: "Accounts" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  expect(await screen.findByRole("button", { name: "Add account" })).toBeEnabled();
+  expect(await screen.findByText("Add a bank account to receive payouts.")).toBeVisible();
+  expect(screen.getByLabelText("IFSC")).toBeVisible();
+  expect(screen.getByLabelText("Account number")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Go to Accounts" })).toBeNull();
+});
+
+it("directs agents to Accounts when pending accounts already fill the account limit", async () => {
+  const pending = Array.from({ length: 3 }, (_, index) => ({
+    ...readyAccount,
+    id: crypto.randomUUID(),
+    accountNumber: `70001234000${index}`,
+    status: "pending" as const,
+    payoutAllowedAt: null,
+  }));
+  await open("payout", [accountsOverride(pending)]);
+  fireEvent.click(await screen.findByRole("button", { name: "Manage accounts" }));
+  expect(await screen.findAllByText("Pending approval")).toHaveLength(3);
+  expect(button("Add account")).toBeDisabled();
+});
+
+it("pre-selects the account when only one active account exists", async () => {
+  await open("payout", [accountsOverride([readyAccount])]);
+  const picker = (await screen.findByRole("combobox", {
+    name: "Settlement account",
+  })) as HTMLInputElement;
+  expect(picker.value).toContain(existing);
 });
 
 it("shows Quote expired at zero and replaces an expired quote before enabling TPIN", async () => {
@@ -303,7 +325,7 @@ it("shows Quote expired at zero and replaces an expired quote before enabling TP
     expect(await screen.findByRole("button", { name: "Continue to TPIN" })).toBeEnabled();
     expect(screen.getByRole("timer")).toHaveTextContent("Quote expires in 5:00");
     expect(screen.getByRole("region", { name: "Review payout" })).toHaveTextContent(
-      "Total debited from wallet: ₹203.54",
+      "Total debited from wallet₹203.54",
     );
   } finally {
     vi.useRealTimers();
@@ -401,9 +423,9 @@ it("shows a failed payout and its reason", async () => {
   await reviewPayout("200.13");
   fireEvent.click(await screen.findByRole("button", { name: "Continue to TPIN" }));
   await enterTpin();
-  expect(await screen.findByRole("dialog", { name: "Payout failed" })).toHaveTextContent(
-    "The bank declined the transaction.",
-  );
+  const failedDialog = await screen.findByRole("dialog", { name: "Payout failed" });
+  expect(failedDialog).toHaveTextContent("The partner bank or operator declined this request.");
+  expect(failedDialog).toHaveTextContent("Agent code 10000001");
 });
 
 it("starts new account fields empty, verifies with TPIN, and requires explicit confirmation to add", async () => {
@@ -434,6 +456,8 @@ it("starts new account fields empty, verifies with TPIN, and requires explicit c
   expect(review).toHaveTextContent("Fee₹3.00");
   expect(review).toHaveTextContent("GST₹0.54");
   expect(review).toHaveTextContent("Total₹3.54");
+  expect(within(review).queryByRole("timer")).toBeNull();
+  expect(within(review).queryByText(/Quote expires in/i)).toBeNull();
   fireEvent.click(button("Continue to TPIN"));
   await enterTpin();
   const result = within(await screen.findByRole("dialog", { name: "Verification successful" }));
@@ -450,12 +474,15 @@ it("starts new account fields empty, verifies with TPIN, and requires explicit c
       ([event]) => event.request.method === "POST" && event.request.url === accountsPath,
     );
   expect(adds()).toHaveLength(0);
+  fireEvent.change(result.getByLabelText("Account holder name"), {
+    target: { value: "Fictional Agent" },
+  });
   fireEvent.click(result.getByRole("button", { name: "Confirm & add" }));
   expect(await screen.findByText(new RegExp(newAccount))).toBeVisible();
   expect(adds()).toHaveLength(1);
   server.events.removeListener("request:start", added);
   expect(await screen.findByRole("button", { name: "Add account" })).toBeDisabled();
-  expect(button("Add account")).toHaveAccessibleDescription(/up to 3 active accounts/);
+  expect(button("Add account")).toHaveAccessibleDescription(/up to 3 active or pending accounts/);
   fireEvent.click(await screen.findByRole("tab", { name: "Today" }));
   expect(await screen.findByRole("row", { name: /Account verification/ })).toHaveTextContent(
     newAccount,
@@ -469,6 +496,8 @@ it("cancels adding an account when the verification dialog is dismissed", async 
   await enterTpin();
   const dialog = await screen.findByRole("dialog", { name: "Verification successful" });
   fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(dialog).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(await screen.findByRole("button", { name: "Add account" })).toBeVisible();
 });
 
@@ -478,10 +507,49 @@ it("returns to the original entries after verification fails", async () => {
   fireEvent.click(button("Continue to TPIN"));
   await enterTpin();
   const result = within(await screen.findByRole("dialog", { name: "Verification failed" }));
-  expect(result.getByText("The bank declined the transaction.")).toBeVisible();
+  expect(
+    result.getByText("The partner bank or operator declined this request.", { exact: false }),
+  ).toBeVisible();
+  expect(result.getByText("Agent code 10000001")).toBeVisible();
   fireEvent.click(result.getByRole("button", { name: "Back" }));
   expect(await screen.findByLabelText("Account number")).toHaveValue("123456780000");
   expect(screen.getByLabelText("Confirm account number")).toHaveValue("123456780000");
+});
+
+it("hides the quote countdown when adding an account and shows Fee updated on silent re-quote", async () => {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout"],
+    shouldAdvanceTime: true,
+  });
+  try {
+    let quotes = 0;
+    await open("accounts", [
+      http.post(`${apiUrl}/v1/settlement/quote`, () =>
+        HttpResponse.json({
+          quoteRef: crypto.randomUUID(),
+          amount: 0,
+          fee: ++quotes === 1 ? 300 : 400,
+          gst: quotes === 1 ? 54 : 72,
+          total: quotes === 1 ? 354 : 472,
+          expiresAt: new Date(Date.now() + (quotes === 1 ? 1000 : 300_000)).toISOString(),
+        }),
+      ),
+    ]);
+    await reviewAccount();
+    expect(screen.queryByRole("timer")).toBeNull();
+    expect(screen.queryByText(/Quote expires in/i)).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(screen.queryByText("Quote expired")).toBeNull();
+    fireEvent.click(button("Continue to TPIN"));
+    expect(await screen.findByText("Fee updated")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Review verification" })).toHaveTextContent(
+      "Total₹4.72",
+    );
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("explains an invalid verification reference and lets the agent verify again", async () => {
@@ -494,6 +562,9 @@ it("explains an invalid verification reference and lets the agent verify again",
   fireEvent.click(button("Continue to TPIN"));
   await enterTpin();
   const result = within(await screen.findByRole("dialog", { name: "Verification successful" }));
+  fireEvent.change(result.getByLabelText("Account holder name"), {
+    target: { value: "Fictional Agent" },
+  });
   fireEvent.click(result.getByRole("button", { name: "Confirm & add" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
     /verification is invalid or has expired/,
@@ -580,3 +651,124 @@ it("surfaces a polling failure notice in Payout pending and recovers via Check s
   expect(await screen.findByRole("dialog", { name: "Payout successful" })).toBe(dialog);
   expect(within(dialog).getByText("UTR-SET-202")).toBeVisible();
 });
+
+it("shows Available to settle with a Use max button that fills the amount", async () => {
+  await open();
+  await pickAccount();
+  expect(screen.getByText(/Available to settle/)).toBeVisible();
+  fireEvent.click(button("Use max"));
+  expect(screen.getByLabelText("Amount (₹)")).not.toHaveValue("");
+});
+
+it("masks bank account entry by default with a visibility toggle", async () => {
+  await open("accounts");
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  const accountInput = await screen.findByLabelText("Account number");
+  expect(accountInput).toHaveAttribute("type", "password");
+  fireEvent.click(screen.getByRole("button", { name: "Show Account number" }));
+  expect(accountInput).toHaveAttribute("type", "text");
+});
+
+it("shows all Add account field errors on empty submit and focuses first field", async () => {
+  await open("accounts");
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  await screen.findByLabelText("IFSC");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("IFSC is 11 characters, like SBIN0001234.")).toBeVisible();
+  expect(screen.getByText("Enter 6 to 25 letters or digits.")).toBeVisible();
+  expect(document.activeElement).toBe(screen.getByLabelText("IFSC"));
+});
+
+it("maps server fieldErrors onto Payout amount and focuses it", async () => {
+  await open("payout", [
+    http.post(`${apiUrl}/v1/settlement/quote`, () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          detail: "Check the form fields.",
+          fieldErrors: { amount: "Amount exceeds bank IMPS limit" },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  await pickAccount();
+  const amountInput = await screen.findByLabelText("Amount (₹)");
+  fill("Amount (₹)", "200");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Amount exceeds bank IMPS limit")).toBeVisible();
+  expect(document.activeElement).toBe(amountInput);
+});
+
+it("asks before sending a name mismatch OTP, shows attempts and verifies the account", async () => {
+  await open("accounts");
+  await reviewAccount();
+  fireEvent.click(button("Continue to TPIN"));
+  await enterTpin();
+  const result = within(await screen.findByRole("dialog", { name: "Verification successful" }));
+  fireEvent.change(result.getByLabelText("Account holder name"), {
+    target: { value: "Another Name" },
+  });
+  fireEvent.click(result.getByRole("button", { name: "Confirm & add" }));
+
+  const prompt = within(await screen.findByRole("dialog", { name: "Verify account holder name" }));
+  expect(prompt.getByText(/names differ/)).toHaveTextContent("******0001");
+  expect(prompt.queryByLabelText("SMS OTP")).toBeNull();
+  fireEvent.click(prompt.getByRole("button", { name: "Send SMS OTP" }));
+  const input = await prompt.findByLabelText("SMS OTP");
+  expect(prompt.getByRole("button", { name: /Resend in/ })).toBeDisabled();
+  fireEvent.change(input, { target: { value: "111111" } });
+  fireEvent.click(prompt.getByRole("button", { name: "Verify OTP" }));
+  expect(await prompt.findByText(/Attempts left: 2/)).toBeVisible();
+  expect(input).toHaveFocus();
+  fireEvent.change(input, { target: { value: "123456" } });
+  fireEvent.click(prompt.getByRole("button", { name: "Verify OTP" }));
+  expect(await screen.findByText(new RegExp(newAccount))).toBeVisible();
+});
+
+it.each([
+  ["AB1234567890", "Pending approval", "Your cancelled cheque is awaiting review."],
+  ["AB123450000", "Denied", "Please upload a legible cancelled cheque."],
+])(
+  "uses the bank directory, authorizes manual add, and displays %s review status",
+  async (number, status, remarks) => {
+    await open("accounts");
+    fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Manual add" }));
+    fireEvent.click(button("Continue to TPIN"));
+    expect(await screen.findByText("Upload a cancelled cheque.")).toBeVisible();
+    expect(screen.getByText("Enter the account holder name.")).toBeVisible();
+    fireEvent.click(button("Find IFSC by bank"));
+    const directory = within(await screen.findByRole("dialog", { name: "Find IFSC by bank" }));
+    for (const [label, option] of [
+      ["Bank", "Fictional Bank"],
+      ["State", "Maharashtra"],
+      ["District", "Pune"],
+      ["Branch", "Main Branch"],
+    ]) {
+      const select = directory.getByRole("combobox", { name: label });
+      const item = await within(select).findByRole("option", { name: option });
+      expect(select).toBeEnabled();
+      fireEvent.change(select, { target: { value: (item as HTMLOptionElement).value } });
+    }
+    fireEvent.click(directory.getByRole("button", { name: "Use IFSC" }));
+    await screen.findByText("Fictional Bank · Main Branch");
+    expect(screen.getByLabelText("IFSC")).toHaveValue("FICT0000001");
+    fill("Account number", number);
+    fill("Confirm account number", number);
+    fill("Account holder name", "Fictional Agent");
+    fireEvent.change(screen.getByLabelText("Cancelled cheque"), {
+      target: { files: [new File(["%PDF-"], "cheque.pdf", { type: "application/pdf" })] },
+    });
+    fireEvent.click(button("Continue to TPIN"));
+    await enterTpin("654321");
+    expect(await screen.findByText(/Incorrect TPIN/)).toBeVisible();
+    await enterTpin();
+    expect(await screen.findByText(status)).toBeVisible();
+    expect(screen.getByText(remarks)).toBeVisible();
+    expect(screen.getByText(/24 hours after approval/)).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "Payout" }));
+    fireEvent.focus(await screen.findByRole("combobox", { name: "Settlement account" }));
+    expect(screen.queryByRole("option", { name: new RegExp(number) })).toBeNull();
+  },
+);

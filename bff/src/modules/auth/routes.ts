@@ -84,6 +84,7 @@ export async function registerAuthRoutes(
         response: {
           200: z.object({
             id: z.uuid(),
+            agentCode: z.string().regex(/^\d{8,}$/),
             mobile: z.string(),
             name: z.string(),
             role: z.string(),

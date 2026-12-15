@@ -241,7 +241,7 @@ describe.skipIf(!docker)("KYC review simulator", () => {
     expect((await list(mobile)).items).toHaveLength(1);
   });
 
-  it("filters summaries by status, exact mobile and inclusive submission date, with opaque pagination", async () => {
+  it("filters summaries by status, exact mobile, exact PAN and inclusive submission date, with opaque pagination", async () => {
     const query = { status: "pending", limit: "2" };
     const first = await list(query);
     const second = await list({ ...query, cursor: first.nextCursor! });
@@ -250,21 +250,70 @@ describe.skipIf(!docker)("KYC review simulator", () => {
     const summaries = [...first.items, ...second.items];
     expect(summaries.map((item) => item.agentMobile)).toEqual(agents.map((agent) => agent.mobile));
     const latest = summaries[0]!;
+    expect(latest.agentPanMasked).toBe("XXXXXX231F");
     const day = latest.submittedAt.slice(0, 10);
     expect((await list({ submittedFrom: day, submittedTo: day })).items).toEqual([latest]);
     expect((await list({ agentMobile: latest.agentMobile })).items).toEqual([latest]);
+    expect((await list({ agentPan: "ABCDE1231F" })).items).toEqual([latest]);
+    expect((await list({ agentPan: "ZZZZZ9999Z" })).items).toEqual([]);
     expect((await list({ agentMobile: "9999000006" })).items).toEqual([]);
     expect((await list({ status: "approved" })).items).toEqual([]);
     const raw = (await app.inject({ url: base, query })).json();
     expect(Object.keys(raw.items[0]).sort()).toEqual(Object.keys(latest).sort());
-    expect(JSON.stringify(raw)).not.toMatch(/aadhaar|pan_card|captured/);
+    expect(JSON.stringify(raw)).not.toMatch(/aadhaar|pan_card|captured|ABCDE1231F/);
     const invalidQueries: Record<string, string>[] = [
       { cursor: "not-a-cursor" },
       { submittedFrom: "2026-01-01", submittedTo: "2026-02-01" },
       { agentMobile: "999900" },
+      { agentPan: "abcde1231f" },
+      { agentMobile: latest.agentMobile, agentPan: "ABCDE1231F" },
     ];
     for (const invalidQuery of invalidQueries)
       expect((await app.inject({ url: base, query: invalidQuery })).statusCode).toBe(422);
+
+    const lookupByPan = await app.inject({
+      method: "POST",
+      url: "/v1/agents/lookup",
+      payload: { pan: "ABCDE1231F" },
+    });
+    expect(lookupByPan.statusCode).toBe(200);
+    expect(lookupByPan.headers["cache-control"]).toBe("no-store");
+    expect(lookupByPan.json()).toEqual({
+      agentId: latest.agentId,
+      mobile: latest.agentMobile,
+      mobileMasked: "XXXXXX0001",
+      panMasked: "XXXXXX231F",
+      name: latest.agentName,
+      status: "pending",
+    });
+    expect(lookupByPan.body).not.toContain("ABCDE1231F");
+
+    const lookupByMobile = await app.inject({
+      method: "POST",
+      url: "/v1/agents/lookup",
+      payload: { mobile: latest.agentMobile },
+    });
+    expect(lookupByMobile.statusCode).toBe(200);
+    expect(lookupByMobile.json()).toEqual(lookupByPan.json());
+
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/v1/agents/lookup",
+          payload: { pan: "ZZZZZ9999Z" },
+        })
+      ).statusCode,
+    ).toBe(404);
+    for (const badBody of [
+      {},
+      { mobile: latest.agentMobile, pan: "ABCDE1231F" },
+      { pan: "abcde1231f" },
+    ])
+      expect(
+        (await app.inject({ method: "POST", url: "/v1/agents/lookup", payload: badBody }))
+          .statusCode,
+      ).toBe(422);
   });
 
   it("shows masked captured identifiers and returns only the requested review's verified files", async () => {

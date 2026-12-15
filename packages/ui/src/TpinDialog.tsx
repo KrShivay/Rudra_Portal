@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Box, Button, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Dialog } from "./Dialog";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import { cssVar } from "@rd/tokens";
 import { PinInput } from "./DigitInput";

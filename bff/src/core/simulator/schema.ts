@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  date,
   primaryKey,
   text,
   timestamp,
@@ -57,10 +58,15 @@ export const transactions = pgTable(
     scenario: text("scenario").notNull(),
     resolveAt: time("resolve_at"),
     reverseAt: time("reverse_at"),
+    creditWallet: text("credit_wallet").notNull().default("main"),
     creditAccountRef: text("credit_account_ref"),
     creditUtr: text("credit_utr"),
+    creditDepositDate: date("credit_deposit_date"),
     decidedBy: uuid("decided_by"),
     decisionNote: text("decision_note"),
+    aepsKind: text("aeps_kind"),
+    dmtParentId: text("dmt_parent_id"),
+    dmtChunkIndex: integer("dmt_chunk_index"),
     settlementTransferAmount: money("settlement_transfer_amount"),
     createdAt: time("created_at").notNull().defaultNow(),
     updatedAt: time("updated_at").notNull().defaultNow(),
@@ -76,6 +82,7 @@ export const transactions = pgTable(
       "transaction_amount_check",
       sql`${t.amount} > 0 or (${t.service} = 'aeps' and ${t.amount} = 0)`,
     ),
+    index("transactions_dmt_parent_idx").on(t.dmtParentId, t.dmtChunkIndex),
     index("transactions_resolve_idx").on(t.resolveAt),
     index("transactions_reverse_idx").on(t.reverseAt),
     index("transactions_credit_utr_idx")
@@ -145,8 +152,47 @@ export const bbpsFetches = pgTable(
   (t) => [index("bbps_fetches_expiry_idx").on(t.expiresAt)],
 );
 
+export const bbpsQuotes = pgTable(
+  "bbps_quotes",
+  {
+    ref: uuid().primaryKey(),
+    requestHash: text("request_hash").notNull(),
+    quote: jsonb().notNull(),
+    expiresAt: time("expires_at").notNull(),
+  },
+  (t) => [index("bbps_quotes_expiry_idx").on(t.expiresAt)],
+);
+
+export const bbpsConsents = pgTable("bbps_consents", {
+  agentId: uuid("agent_id").primaryKey(),
+  acceptedAt: time("accepted_at").notNull(),
+});
+
+export const bbpsComplaints = pgTable(
+  "bbps_complaints",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    complaintRef: text("complaint_ref").notNull(),
+    transactionId: uuid("transaction_id").notNull(),
+    disposition: text().notNull(),
+    description: text().notNull(),
+    status: text().notNull().default("open"),
+    resolution: text(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    index("bbps_complaints_agent_created_idx").on(t.agentId, t.createdAt, t.id),
+    uniqueIndex("bbps_complaints_txn_idx").on(t.agentId, t.transactionId),
+  ],
+);
+
 // BC (money transfer) simulator data. Aadhaar is stored only masked; OTPs are fixed.
 export const dmtSenders = pgTable("dmt_senders", {
+  address: text(),
+  dateOfBirth: date("date_of_birth"),
+  pincode: text(),
   mobile: text().primaryKey(),
   agentId: uuid("agent_id").notNull(),
   name: text().notNull(),
@@ -191,6 +237,7 @@ export const dmtBeneficiaries = pgTable(
 export const dmtQuotes = pgTable(
   "dmt_quotes",
   {
+    chunks: jsonb(),
     ref: text().primaryKey(),
     senderMobile: text("sender_mobile").notNull(),
     kind: text().notNull(),
@@ -239,14 +286,19 @@ export const settlementAccounts = pgTable(
     ifsc: text().notNull(),
     holderName: text("holder_name").notNull(),
     addedAt: time("added_at").notNull(),
-    payoutAllowedAt: time("payout_allowed_at").notNull(),
+    payoutAllowedAt: time("payout_allowed_at"),
+    status: text().notNull().default("active"),
+    remarks: text(),
+    slipId: uuid("slip_id").unique(),
+    manualRequestHash: text("manual_request_hash"),
     deletedAt: time("deleted_at"),
   },
   (t) => [
     index("settlement_accounts_agent_idx").on(t.agentId, t.addedAt),
     uniqueIndex("settlement_accounts_active_idx")
       .on(t.agentId, t.ifsc, t.accountHash)
-      .where(sql`${t.deletedAt} is null`),
+      .where(sql`${t.deletedAt} is null and ${t.status} in ('active', 'pending')`),
+    check("settlement_accounts_status_check", sql`${t.status} in ('active', 'pending', 'denied')`),
   ],
 );
 
@@ -261,6 +313,7 @@ export const settlementVerifications = pgTable(
     ifsc: text().notNull(),
     verifiedName: text("verified_name").notNull(),
     usedAt: time("used_at"),
+    accountId: uuid("account_id"),
   },
   (t) => [index("settlement_verifications_agent_idx").on(t.agentId)],
 );
@@ -377,6 +430,7 @@ export const upiCollections = pgTable(
     agentId: uuid("agent_id").notNull(),
     requestHash: text("request_hash").notNull(),
     customerMobile: text("customer_mobile").notNull(),
+    kind: text().notNull().default("cash_withdrawal"),
     amount: money("amount").notNull(),
     fee: money("fee").notNull(),
     commission: money("commission").notNull(),
@@ -413,12 +467,62 @@ export const upiScenarios = pgTable("upi_scenarios", {
   validitySeconds: integer("validity_seconds"),
 });
 
+export const pgCustomers = pgTable(
+  "pg_customers",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    mobile: text().notNull(),
+    name: text(),
+    email: text(),
+    mobileVerifiedAt: time("mobile_verified_at"),
+    kycVerifiedAt: time("kyc_verified_at"),
+  },
+  (t) => [uniqueIndex("pg_customers_agent_mobile_idx").on(t.agentId, t.mobile)],
+);
+
+export const pgCustomerOtps = pgTable(
+  "pg_customer_otps",
+  {
+    id: uuid().primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => pgCustomers.id),
+    purpose: text().notNull(),
+    intentHash: text("intent_hash"),
+    attempts: integer().notNull().default(0),
+    createdAt: time("created_at").notNull(),
+    expiresAt: time("expires_at").notNull(),
+    verifiedAt: time("verified_at"),
+    closedAt: time("closed_at"),
+  },
+  (t) => [index("pg_customer_otps_recent_idx").on(t.customerId, t.purpose, t.createdAt)],
+);
+
+export const pgKycSessions = pgTable(
+  "pg_kyc_sessions",
+  {
+    id: uuid().primaryKey(),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => pgCustomers.id),
+    returnUrl: text("return_url").notNull(),
+    expiresAt: time("expires_at").notNull(),
+    completedAt: time("completed_at"),
+  },
+  (t) => [index("pg_kyc_sessions_customer_idx").on(t.customerId)],
+);
+
 export const pgAccounts = pgTable(
   "pg_accounts",
   {
     id: uuid().primaryKey(),
     agentId: uuid("agent_id").notNull(),
     fingerprint: text().notNull(),
+    customerId: uuid("customer_id").references(() => pgCustomers.id),
+    accountNumber: text("account_number"),
+    bankName: text("bank_name"),
+    accountType: text("account_type"),
     holderName: text("holder_name").notNull(),
     last4: text().notNull(),
     ifsc: text().notNull(),
@@ -429,6 +533,40 @@ export const pgAccounts = pgTable(
   (t) => [
     uniqueIndex("pg_accounts_agent_fingerprint_idx").on(t.agentId, t.fingerprint),
     check("pg_accounts_status_check", sql`${t.status} in ('pending','active','inactive')`),
+  ],
+);
+
+export const pgBankVerifications = pgTable("pg_bank_verifications", {
+  id: uuid().primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  customerId: uuid("customer_id").references(() => pgCustomers.id),
+  accountId: uuid("account_id").references(() => pgAccounts.id),
+  details: jsonb().notNull(),
+  expiresAt: time("expires_at").notNull(),
+});
+
+export const pgWallets = pgTable(
+  "pg_wallets",
+  {
+    agentId: uuid("agent_id").primaryKey(),
+    balance: money("balance").notNull(),
+  },
+  (t) => [check("pg_wallet_balance_check", sql`${t.balance} >= 0`)],
+);
+
+export const pgSettlements = pgTable(
+  "pg_settlements",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    clientRef: uuid("client_ref").notNull(),
+    requestHash: text("request_hash").notNull(),
+    receipt: jsonb().notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("pg_settlements_agent_ref_idx").on(t.agentId, t.clientRef),
+    index("pg_settlements_agent_created_idx").on(t.agentId, t.createdAt, t.id),
   ],
 );
 
@@ -527,6 +665,9 @@ export const pgPayments = pgTable(
     checkoutToken: uuid("checkout_token").notNull(),
     accountId: uuid("account_id").references(() => pgAccounts.id),
     accountLast4: text("account_last4"),
+    destination: jsonb(),
+    mode: text(),
+    customerMobile: text("customer_mobile"),
     quote: jsonb().notNull(),
     status: text().notNull(),
     reason: text(),
@@ -617,12 +758,14 @@ export const kycReviews = pgTable(
     reviewId: text("review_id").primaryKey(),
     agentId: uuid("agent_id").notNull(),
     agentMobile: text("agent_mobile").notNull(),
+    agentPan: text("agent_pan"),
     agentName: text("agent_name").notNull(),
     submittedAt: time("submitted_at").notNull(),
     status: text().notNull().default("pending"),
     decidedAt: time("decided_at"),
     version: integer().notNull().default(1),
     captured: jsonb().notNull(),
+    captureContext: jsonb("capture_context"),
     documents: jsonb().notNull(),
     files: jsonb().notNull(),
     decision: jsonb(),
@@ -640,6 +783,7 @@ export const kycReviews = pgTable(
       t.reviewId.desc().nullsLast(),
     ),
     index("kyc_reviews_mobile_submitted_idx").on(t.agentMobile, t.submittedAt, t.reviewId),
+    index("kyc_reviews_pan_submitted_idx").on(t.agentPan, t.submittedAt, t.reviewId),
   ],
 );
 
@@ -716,3 +860,173 @@ export const onboardingAttempts = pgTable(
   },
   (table) => [index("onboarding_attempts_application_idx").on(table.applicationId)],
 );
+
+export const creditRequestEdits = pgTable(
+  "credit_request_edits",
+  {
+    clientRef: uuid("client_ref").notNull(),
+    transactionId: text("transaction_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    requestHash: text("request_hash").notNull(),
+    previousUtr: text("previous_utr"),
+    previousDepositDate: date("previous_deposit_date"),
+    utr: text(),
+    depositDate: date("deposit_date").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.agentId, t.clientRef] })],
+);
+
+export const pgTransferWrites = pgTable(
+  "pg_transfer_writes",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    clientRef: uuid("client_ref").notNull(),
+    operation: text().notNull(),
+    requestHash: text("request_hash").notNull(),
+    receipt: jsonb().notNull(),
+    counterpartyId: uuid("counterparty_id"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("pg_transfer_writes_ref_idx").on(t.agentId, t.clientRef),
+    index("pg_transfer_writes_history_idx").on(
+      t.agentId,
+      t.operation,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    index("pg_transfer_writes_counterparty_idx").on(
+      t.counterpartyId,
+      t.operation,
+      t.createdAt.desc(),
+    ),
+    index("pg_transfer_writes_imps_limit_idx")
+      .on(sql`(${t.receipt}->>'service')`, sql`(${t.receipt}->>'mobile')`, t.createdAt)
+      .where(sql`${t.operation}='createPgImpsTransfer' and ${t.receipt}->>'status'='success'`),
+  ],
+);
+
+export const pgImpsSenders = pgTable(
+  "pg_imps_senders",
+  {
+    service: text().notNull(),
+    mobile: text().notNull(),
+    name: text().notNull(),
+    profile: jsonb().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.service, t.mobile] }),
+    check(
+      "pg_imps_senders_service_check",
+      sql`${t.service} in ('SENDER_TRANSFER','VENDOR_TRANSFER')`,
+    ),
+  ],
+);
+
+export const pgImpsAccess = pgTable(
+  "pg_imps_access",
+  {
+    agentId: uuid("agent_id").notNull(),
+    service: text().notNull(),
+    mobile: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.agentId, t.service, t.mobile] })],
+);
+
+export const pgImpsOtps = pgTable(
+  "pg_imps_otps",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    service: text().notNull(),
+    mobile: text().notNull(),
+    purpose: text().notNull(),
+    merchant: boolean().notNull(),
+    intentHash: text("intent_hash"),
+    attempts: integer().notNull().default(0),
+    expiresAt: time("expires_at").notNull(),
+    verifiedAt: time("verified_at"),
+    closedAt: time("closed_at"),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("pg_imps_otps_sender_idx").on(
+      t.agentId,
+      t.service,
+      t.mobile,
+      t.purpose,
+      t.createdAt.desc(),
+    ),
+  ],
+);
+
+export const pgImpsBeneficiaries = pgTable(
+  "pg_imps_beneficiaries",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    service: text().notNull(),
+    mobile: text().notNull(),
+    details: jsonb().notNull(),
+    active: boolean().notNull().default(true),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("pg_imps_beneficiaries_sender_idx")
+      .on(t.agentId, t.service, t.mobile)
+      .where(sql`${t.active}`),
+  ],
+);
+
+export const pgImpsVerifications = pgTable("pg_imps_verifications", {
+  id: uuid().primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  service: text().notNull(),
+  mobile: text().notNull(),
+  details: jsonb().notNull(),
+  expiresAt: time("expires_at").notNull(),
+  beneficiaryId: uuid("beneficiary_id").references(() => pgImpsBeneficiaries.id),
+});
+
+export const pgTopUps = pgTable(
+  "pg_top_ups",
+  {
+    id: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    checkoutToken: uuid("checkout_token").notNull().unique(),
+    returnUrl: text("return_url").notNull(),
+    amount: money("amount").notNull(),
+    status: text().notNull().default("pending"),
+    expiresAt: time("expires_at").notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+    completedAt: time("completed_at"),
+  },
+  (t) => [
+    check("pg_top_ups_status_check", sql`${t.status} in ('pending','success','failed','expired')`),
+    check("pg_top_ups_amount_check", sql`${t.amount} > 0`),
+    index("pg_top_ups_history_idx")
+      .on(t.agentId, t.completedAt.desc(), t.id.desc())
+      .where(sql`${t.status}='success'`),
+  ],
+);
+
+export const aepsIntents = pgTable("aeps_intents", {
+  id: uuid().primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  kind: text().notNull(),
+  iin: text().notNull(),
+  customerMobile: text("customer_mobile").notNull(),
+  amount: money("amount").notNull(),
+  expiresAt: time("expires_at").notNull(),
+  otpSentAt: time("otp_sent_at"),
+  otpVerifiedAt: time("otp_verified_at"),
+  otpAttempts: integer("otp_attempts").notNull().default(0),
+  usedBy: uuid("used_by"),
+});
+
+export const aepsAgentEkyc = pgTable("aeps_agent_ekyc", {
+  agentId: uuid("agent_id").primaryKey(),
+  verifiedAt: time("verified_at").notNull(),
+});

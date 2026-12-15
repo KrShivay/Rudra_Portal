@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Box, TextField } from "@mui/material";
 import {
-  useGetWalletQuery,
   useListNetworkMembersQuery,
   useLookupNetworkRecipientMutation,
   useQuoteNetworkTransferMutation,
@@ -10,21 +9,31 @@ import {
   type QuoteNetworkTransferApiResponse as Quote,
   type GetNetworkTransferApiResponse as Transfer,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import {
+  describeApiError,
+  extractFieldErrors,
+  useLanguage,
+  useLeaveGuard,
+  WalletBalance,
+} from "@rd/platform";
 import {
   Alert,
   Button,
+  fieldWidth,
   KeyValueList,
   monoSx,
   Paper,
   PaymentAmountField,
   SearchSelect,
+  SensitiveInput,
   ServiceIcon,
   Stack,
   StepperForm,
   SummaryCard,
   Typography,
+  useFieldErrors,
 } from "@rd/ui";
+import { networkMessages } from "./messages";
 import { TransferResult, money } from "./TransferResult";
 
 const identifierPattern =
@@ -40,6 +49,14 @@ function amountInPaise(value: string) {
   return /^\d{1,7}(\.\d{1,2})?$/.test(value) ? Math.round(Number(value) * 100) : 0;
 }
 
+const serverFieldMap = {
+  identifier: "identifier",
+  recipientId: "recipient",
+  amount: "amount",
+  remarks: "remarks",
+  tpin: "tpin",
+} as const;
+
 export function SendTransfer({
   kind,
   frame,
@@ -49,7 +66,18 @@ export function SendTransfer({
   frame: (form: ReactNode, preview?: { label: string; delta: number }) => ReactNode;
   setLocked: (locked: boolean) => void;
 }) {
-  const wallet = useGetWalletQuery(undefined);
+  const { language } = useLanguage();
+  const msg = networkMessages[language];
+  const {
+    formRef,
+    errorFor,
+    helperFor,
+    validate,
+    showErrors,
+    setFieldError,
+    clearError,
+    clearAll,
+  } = useFieldErrors<"recipient" | "identifier" | "amount" | "remarks" | "tpin">();
   const credit = kind === "credit";
   const [search, setSearch] = useState("");
   const [memberCursor, setMemberCursor] = useState<string>();
@@ -73,31 +101,59 @@ export function SendTransfer({
   const [getQuote, quoteState] = useQuoteNetworkTransferMutation();
   const [send, sendState] = useCreateNetworkTransferMutation();
   const busy = lookupState.isLoading || quoteState.isLoading || sendState.isLoading;
+  const leaveGuard = useLeaveGuard(
+    !transfer &&
+      (busy ||
+        uncertain ||
+        step > 0 ||
+        Boolean(selected) ||
+        identifier.length > 0 ||
+        amount.length > 0 ||
+        remarks.length > 0),
+    {
+      title: "Leave this network transfer?",
+      message: uncertain
+        ? "This transfer's status is unknown. Check Transfer history before trying again."
+        : "Your entered transfer details will be lost if you leave now.",
+      blockSearch: true,
+    },
+  );
 
   async function confirmRecipient() {
     setError("");
+    if (credit) {
+      const ok = validate(() => ({
+        recipient: !selected
+          ? msg.recipientRequired
+          : selected.status !== "active" || !selected.consented
+            ? memberStatus(selected)
+            : undefined,
+      }));
+      if (!ok || !selected) return false;
+      setRecipient(selected);
+      return true;
+    }
+    const trimmed = identifier.trim();
+    const ok = validate(() => ({
+      identifier: !trimmed
+        ? msg.identifierRequired
+        : identifierPattern.test(trimmed)
+          ? undefined
+          : msg.identifierInvalid,
+    }));
+    if (!ok) return false;
     try {
-      if (!credit && !identifierPattern.test(identifier.trim())) {
-        setError("Enter a valid agent ID or 10-digit mobile number.");
-        return false;
-      }
-      const found = credit
-        ? selected
-        : await lookup({ body: { identifier: identifier.trim() } }).unwrap();
-      if (!found || found.status !== "active" || (credit && !found.consented)) {
-        setError(
-          !found
-            ? "Select a network agent."
-            : credit
-              ? memberStatus(found)
-              : "This agent is inactive.",
-        );
+      const found = await lookup({ body: { identifier: trimmed } }).unwrap();
+      if (!found || found.status !== "active") {
+        setFieldError("identifier", msg.agentInactive);
         return false;
       }
       setRecipient(found);
       return true;
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const mapped = extractFieldErrors(failure, serverFieldMap);
+      if (mapped) showErrors(mapped);
+      else setFieldError("identifier", describeApiError(failure).message);
       return false;
     } finally {
       lookupState.reset();
@@ -107,10 +163,10 @@ export function SendTransfer({
   async function review() {
     setError("");
     const value = amountInPaise(amount);
-    if (value < 100) {
-      setError("Enter at least ₹1, with up to two decimal places.");
-      return false;
-    }
+    const ok = validate(() => ({
+      amount: !amount.trim() ? msg.amountRequired : value < 100 ? msg.amountMin : undefined,
+    }));
+    if (!ok) return false;
     try {
       const result = await getQuote({
         body: { kind, recipientId: recipient!.id, amount: value },
@@ -119,7 +175,9 @@ export function SendTransfer({
       attempt.current = undefined;
       return true;
     } catch (failure) {
-      setError(describeApiError(failure).message);
+      const mapped = extractFieldErrors(failure, serverFieldMap);
+      if (mapped) showErrors(mapped);
+      else setError(describeApiError(failure).message);
       return false;
     } finally {
       quoteState.reset();
@@ -128,10 +186,7 @@ export function SendTransfer({
 
   async function submit() {
     if (!quote || sendState.isLoading) return;
-    if (!/^\d{6}$/.test(tpin)) {
-      setError("Enter your six-digit TPIN.");
-      return;
-    }
+    if (!validate(() => ({ tpin: /^\d{6}$/.test(tpin) ? undefined : msg.tpinInvalid }))) return;
     setLocked(true);
     setError("");
     attempt.current ??= crypto.randomUUID();
@@ -148,6 +203,7 @@ export function SendTransfer({
       setIdentifier("");
       setAmount("");
       setRemarks("");
+      clearAll();
       setQuote(undefined);
       setUncertain(false);
       attempt.current = undefined;
@@ -161,7 +217,14 @@ export function SendTransfer({
       const stillUncertain = unknown || (uncertain && response?.data?.code !== "QUOTE_INVALID");
       setUncertain(stillUncertain);
       setLocked(stillUncertain);
-      setError(describeApiError(failure).message);
+      const mapped = extractFieldErrors(failure, serverFieldMap);
+      if (mapped) {
+        if (mapped.recipient || mapped.identifier) setStep(0);
+        else if (mapped.amount || mapped.remarks) setStep(1);
+        showErrors(mapped);
+      } else {
+        setError(describeApiError(failure).message);
+      }
     } finally {
       sendState.reset();
     }
@@ -192,6 +255,7 @@ export function SendTransfer({
                 if (uncertain) return;
                 setStep(0);
                 setError("");
+                clearAll();
                 setTpin("");
               }}
               changeDisabled={busy || uncertain}
@@ -199,11 +263,15 @@ export function SendTransfer({
           )
         }
         busy={busy}
+        busyLabel={
+          sendState.isLoading ? "Sending…" : quoteState.isLoading ? "Quoting…" : "Checking…"
+        }
         hideActions={uncertain}
         onStepChange={(next) => {
           if (uncertain) return;
           setStep(next);
           setError("");
+          clearAll();
           setTpin("");
         }}
         submitLabel="Confirm transfer"
@@ -213,28 +281,37 @@ export function SendTransfer({
             label: "Recipient",
             validate: confirmRecipient,
             content: credit ? (
-              <Stack spacing={1}>
-                <SearchSelect
-                  label="Network agent"
-                  value={selected}
-                  onChange={setSelected}
-                  options={members.currentData?.items ?? []}
-                  getOptionKey={(item) => item.id}
-                  getOptionLabel={(item) => `${item.name} (${item.mobile})`}
-                  renderOption={(item) => ({
-                    primary: item.name,
-                    secondary: `${item.mobile} · ${memberStatus(item)}`,
-                  })}
-                  loading={members.isFetching}
-                  minChars={0}
-                  maxLength={100}
-                  onSearch={(value) => {
-                    if (value !== search) {
-                      setSearch(value);
-                      setMemberCursor(undefined);
-                    }
-                  }}
-                />
+              <Stack ref={formRef} spacing={1}>
+                <Box sx={{ width: "100%", maxWidth: fieldWidth.name }}>
+                  <SearchSelect
+                    name="recipient"
+                    label="Network agent"
+                    value={selected}
+                    onChange={(value) => {
+                      setSelected(value);
+                      clearError("recipient");
+                      setError("");
+                    }}
+                    options={members.currentData?.items ?? []}
+                    getOptionKey={(item) => item.id}
+                    getOptionLabel={(item) => `${item.name} (${item.mobile})`}
+                    renderOption={(item) => ({
+                      primary: item.name,
+                      secondary: `${item.mobile} · ${memberStatus(item)}`,
+                    })}
+                    loading={members.isFetching}
+                    minChars={0}
+                    maxLength={100}
+                    error={errorFor("recipient")}
+                    helperText={helperFor("recipient", "Choose a consented network agent")}
+                    onSearch={(value) => {
+                      if (value !== search) {
+                        setSearch(value);
+                        setMemberCursor(undefined);
+                      }
+                    }}
+                  />
+                </Box>
                 {selected && <Typography>{memberStatus(selected)}</Typography>}
                 {members.isError && (
                   <Button onClick={() => void members.refetch()}>Retry agent search</Button>
@@ -257,36 +334,61 @@ export function SendTransfer({
                 )}
               </Stack>
             ) : (
-              <TextField
-                label="Agent ID or mobile number"
-                value={identifier}
-                autoComplete="off"
-                fullWidth
-                onChange={(event) => setIdentifier(event.target.value)}
-                inputProps={{ maxLength: 36 }}
-                disabled={busy}
-              />
+              <Stack ref={formRef}>
+                <TextField
+                  name="identifier"
+                  label="Agent ID or mobile number"
+                  value={identifier}
+                  autoComplete="off"
+                  fullWidth
+                  sx={{ maxWidth: fieldWidth.name }}
+                  onChange={(event) => {
+                    setIdentifier(event.target.value);
+                    clearError("identifier");
+                    setError("");
+                  }}
+                  inputProps={{ maxLength: 36 }}
+                  disabled={busy}
+                  error={errorFor("identifier")}
+                  helperText={helperFor("identifier", "10-digit mobile number or agent UUID")}
+                />
+              </Stack>
             ),
           },
           {
             label: "Amount and remarks",
             validate: review,
             content: (
-              <Stack spacing={2}>
+              <Stack ref={formRef} spacing={2}>
                 <PaymentAmountField
-                  available={wallet.currentData?.available}
+                  name="amount"
+                  balanceSlot={<WalletBalance />}
                   value={amount}
+                  sx={{ maxWidth: fieldWidth.amount }}
                   inputProps={{ maxLength: 10 }}
                   disabled={busy}
-                  onChange={(event) => setAmount(event.target.value)}
+                  error={errorFor("amount")}
+                  helperText={helperFor("amount", "Minimum ₹1, up to two decimal places")}
+                  onChange={(event) => {
+                    setAmount(event.target.value);
+                    clearError("amount");
+                    setError("");
+                  }}
                 />
                 <TextField
+                  name="remarks"
                   label="Remarks (optional)"
                   autoComplete="off"
                   value={remarks}
+                  sx={{ maxWidth: fieldWidth.name }}
                   inputProps={{ maxLength: 140 }}
                   disabled={busy}
-                  onChange={(event) => setRemarks(event.target.value)}
+                  error={errorFor("remarks")}
+                  helperText={helperFor("remarks")}
+                  onChange={(event) => {
+                    setRemarks(event.target.value);
+                    clearError("remarks");
+                  }}
                 />
               </Stack>
             ),
@@ -294,7 +396,7 @@ export function SendTransfer({
           {
             label: "Review and confirm",
             content: quote && (
-              <Stack spacing={2}>
+              <Stack ref={formRef} spacing={2}>
                 <KeyValueList
                   rows={[
                     { label: "Recipient", value: quote.recipient.name },
@@ -309,15 +411,23 @@ export function SendTransfer({
                     ...(remarks.trim() ? [{ label: "Remarks", value: remarks.trim() }] : []),
                   ]}
                 />
-                <TextField
+                <SensitiveInput
+                  name="tpin"
                   label="TPIN"
-                  type="password"
                   autoComplete="new-password"
                   value={tpin}
                   disabled={busy}
+                  sx={{ maxWidth: fieldWidth.otp }}
                   inputProps={{ inputMode: "numeric", maxLength: 6 }}
-                  onChange={(event) => setTpin(event.target.value.replace(/\D/g, ""))}
+                  error={errorFor("tpin")}
+                  helperText={helperFor("tpin", "6-digit numeric TPIN")}
+                  onChange={(event) => {
+                    setTpin(event.target.value.replace(/\D/g, ""));
+                    clearError("tpin");
+                    setError("");
+                  }}
                 />
+                {error && <Alert severity="error">{error}</Alert>}
                 {uncertain && (
                   <Alert severity="warning">
                     The transfer outcome is unknown. Details are locked to avoid a duplicate
@@ -335,12 +445,8 @@ export function SendTransfer({
           },
         ]}
       />
-      {error && (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          {error}
-        </Alert>
-      )}
       {transfer && <TransferResult initial={transfer} onClose={() => setTransfer(undefined)} />}
+      {leaveGuard}
     </Paper>,
     preview,
   );

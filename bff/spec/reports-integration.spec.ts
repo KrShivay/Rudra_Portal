@@ -305,8 +305,8 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
         depositDate: "2026-11-18",
         createdAt: at,
         decidedAt: at,
-        state: "failed",
-        reasonCode: "PARTNER_DECLINED",
+        state: "success",
+        reasonCode: null,
       },
       {
         id: otherCredit,
@@ -316,6 +316,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
         amount: 40_000,
         depositDate: "2026-11-19",
         createdAt: at,
+        state: "success",
       },
     ]);
 
@@ -425,40 +426,25 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
       limit: "10",
       cursor: first.page.nextCursor!,
     });
-    expect(second.items.map(({ id }) => id)).toEqual(rechargeIds.slice(10));
+    expect(second.items.map(({ id }) => id)).toEqual(rechargeIds.slice(10, -1));
     expect(second.items[0]).toMatchObject({ number: "••••5678" });
     expect(second.nextCursor).toBeNull();
-    expect(second.items.at(-1)).toEqual({
-      id: rechargeIds.at(-1),
-      service: "recharge",
-      createdAt: start.toISOString(),
-      completedAt: null,
-      amount: 25_000,
-      total: 25_000,
-      state: "pending",
-      reasonCode: null,
-      reference: null,
-    });
-    const pending = await report("recharge", { state: "pending" });
-    expect(pending.page.items).toEqual([second.items.at(-1)]);
+    expect(second.items.map(({ id }) => id)).not.toContain(rechargeIds.at(-1));
     const other = await report("recharge", {}, otherCookie);
     expect(other.page.items.map(({ id }) => id)).toEqual([otherRecharge]);
   });
 
-  it.each(["date", "amount", "status"])(
-    "sorts by %s before paging and counts all matches",
-    async (sort) => {
-      const filter = { limit: "10", search: "report-ref", sort, direction: "asc" };
-      const expected = [...rechargeIds.slice(0, -1)].reverse();
-      const { page: first } = await report("recharge", filter);
-      const { page: second } = await report("recharge", { ...filter, cursor: first.nextCursor! });
-      expect(first.items.map(({ id }) => id)).toEqual(expected.slice(0, 10));
-      expect(second.items.map(({ id }) => id)).toEqual(expected.slice(10));
-      expect(first.counts).toEqual({ pending: 0, success: 12, failed: 0, reversed: 0 });
-      expect(second.counts).toEqual(first.counts);
-      expect(second.nextCursor).toBeNull();
-    },
-  );
+  it.each(["date", "amount"])("sorts by %s before paging and counts all matches", async (sort) => {
+    const filter = { limit: "10", search: "report-ref", sort, direction: "asc" };
+    const expected = [...rechargeIds.slice(0, -1)].reverse();
+    const { page: first } = await report("recharge", filter);
+    const { page: second } = await report("recharge", { ...filter, cursor: first.nextCursor! });
+    expect(first.items.map(({ id }) => id)).toEqual(expected.slice(0, 10));
+    expect(second.items.map(({ id }) => id)).toEqual(expected.slice(10));
+    expect(first.counts).toEqual({ success: 12 });
+    expect(second.counts).toEqual(first.counts);
+    expect(second.nextCursor).toBeNull();
+  });
 
   it("finds later-page references and matches sealed references only by exact hash", async () => {
     const later = rechargeIds[11]!;
@@ -485,7 +471,6 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
         service: "recharge",
         from: "2026-11-19",
         to: "2026-11-19",
-        state: "success",
         search: "report-ref",
         sort: "amount",
         direction: "asc",
@@ -495,8 +480,10 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers["content-type"]).toContain("text/csv");
     const [header, ...lines] = response.body.split("\r\n");
-    expect(header).toContain('"createdAt (IST)"');
-    expect(lines.map((line) => line.split(",")[0])).toEqual(
+    expect(header).toBe(
+      '\uFEFF"Date & time (IST)","Number","Amount","Operator","Type","Transaction ID","Operator ref."',
+    );
+    expect(lines.map((line) => line.split(",").at(-2))).toEqual(
       [...rechargeIds.slice(0, -1)].reverse().map((id) => `"${id}"`),
     );
     expect(response.body).not.toContain(otherRecharge);
@@ -564,7 +551,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
   });
 
   it("joins credit accounts, shows full UTRs and isolates credit requests by agent", async () => {
-    const { page } = await report("credit", { state: "failed" });
+    const { page } = await report("credit");
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
       id: creditId,
@@ -576,8 +563,8 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
       completedAt: at.toISOString(),
       amount: 50_000,
       total: 50_000,
-      state: "failed",
-      reasonCode: "PARTNER_DECLINED",
+      state: "success",
+      reasonCode: null,
       reference: null,
     });
     const other = await report("credit", {}, otherCookie);
@@ -632,7 +619,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     expect((await report("credit", { mode: "imps" })).page.items).toEqual([]);
   });
 
-  it("supports upi collections with IST range, state mapping, search, sort, pagination and CSV export", async () => {
+  it("supports upi collections with IST range, search, sort, pagination and CSV export", async () => {
     const first = await report("upi", { limit: "10" });
     expect(first.page.items.map(({ id }) => id)).toEqual(upiIds.slice(0, 10));
     expect(first.page.items[0]).toMatchObject({
@@ -641,35 +628,29 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
       utr: "UPI000000000001",
       state: "success",
     });
-    expect(first.page.counts).toEqual({ pending: 1, success: 10, failed: 0, reversed: 1 });
-    const second = await report("upi", { limit: "10", cursor: first.page.nextCursor! });
-    expect(second.page.items.map(({ id }) => id)).toEqual(upiIds.slice(10));
-    expect(second.page.items[0]).toMatchObject({ id: upiIds[10], state: "reversed" });
-    expect(second.page.nextCursor).toBeNull();
+    expect(first.page.counts).toEqual({ success: 10 });
+    expect(first.page.nextCursor).toBeNull();
 
-    expect((await report("upi", { state: "reversed" })).page.items.map(({ id }) => id)).toEqual([
-      upiIds[10],
-    ]);
     expect(
-      (await report("upi", { search: "UPI000000000011" })).page.items.map(({ id }) => id),
-    ).toEqual([upiIds[10]]);
+      (await report("upi", { search: "UPI000000000001" })).page.items.map(({ id }) => id),
+    ).toEqual([upiIds[0]]);
     expect((await report("upi", { sort: "amount", direction: "desc" })).page.items[0]?.id).toBe(
-      upiIds[11],
+      upiIds[9],
     );
 
     const exported = await app.inject({
       url: "/v1/reports/export",
-      query: { service: "upi", from: "2026-11-19", to: "2026-11-19", state: "reversed" },
+      query: { service: "upi", from: "2026-11-19", to: "2026-11-19" },
       headers: { cookie },
     });
     expect(exported.statusCode).toBe(200);
     expect(exported.body).toContain("9876543210");
-    expect(exported.body).toContain("UPI000000000011");
+    expect(exported.body).toContain("UPI000000000001");
   });
 
   it("supports pg, insurance, cms and network reports with filters, search and masking rules", async () => {
     const pgAll = await report("pg");
-    expect(pgAll.page.counts).toEqual({ pending: 1, success: 1, failed: 1, reversed: 0 });
+    expect(pgAll.page.counts).toEqual({ success: 1 });
     expect(pgAll.page.filters).toEqual([
       {
         key: "cardType",
@@ -682,19 +663,32 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
       {
         key: "cardNetwork",
         label: "Card network",
-        options: [
-          { value: "Mastercard", label: "Mastercard" },
-          { value: "Visa", label: "Visa" },
-        ],
+        options: [{ value: "Visa", label: "Visa" }],
       },
     ]);
     const pgFiltered = await report("pg", { cardType: "credit", cardNetwork: "Mastercard" });
-    expect(pgFiltered.page.items.map(({ id }) => id)).toEqual([pgCardExpiredId]);
-    expect(pgFiltered.page.items[0]).toMatchObject({ state: "failed", settlementAmount: 19_600 });
+    expect(pgFiltered.page.items).toEqual([]);
     expect((await report("pg", { search: "PG-REF-1" })).page.items[0]).toMatchObject({
       id: pgCardSuccessId,
       accountNumber: "••••4321",
     });
+    const destination = {
+      accountNumber: "012345674321",
+      holderName: "RAVI FICTIONAL",
+      bankName: "Fictional Bank",
+      ifsc: "FICT0000001",
+      accountType: "savings",
+    };
+    const sim = store.sql;
+    await sim`update pg_payments set destination=${sim.json(destination)} where id=${pgCardSuccessId}`;
+    expect((await report("pg", { search: "PG-REF-1" })).page.items[0]).toMatchObject(destination);
+    const pgCsv = await app.inject({
+      url: "/v1/reports/export",
+      query: { service: "pg", from: "2026-11-19", to: "2026-11-19" },
+      headers: { cookie },
+    });
+    expect(pgCsv.statusCode).toBe(200);
+    expect(pgCsv.body).toContain(destination.accountNumber);
 
     const lic = await report("insurance", { search: "910000123" });
     expect(lic.page.items).toHaveLength(1);

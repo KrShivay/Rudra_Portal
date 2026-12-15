@@ -114,7 +114,9 @@ test("collects a UPI QR cash withdrawal and credits the wallet", async ({ page }
   await expect(
     main(page).getByText("Payment received. Give ₹500.00 cash to the customer.", { exact: false }),
   ).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByText("₹504.00 is credited to your wallet.")).toBeVisible();
+  await expect(
+    main(page).getByText("UPI collection completed. Your wallet has been credited."),
+  ).toBeVisible();
   await expect(main(page).getByText(/UPI[0-9]{12}/)).toBeVisible();
   await expect(balanceChip(page)).toHaveAttribute(
     "aria-label",
@@ -170,7 +172,7 @@ test("expired, declined, cancelled and late-paid QR", async ({ page }) => {
   await expect(main(page).getByText("Payment failed. Do not give cash.")).toBeVisible(
     outcomeTimeout,
   );
-  await expect(main(page).getByText("The customer's bank declined the payment")).toBeVisible();
+  await expect(main(page).getByText("UPI collection failed.")).toBeVisible();
   await main(page).getByRole("button", { name: "Start again" }).click();
 
   // Late payment (as for mobile ending 02, with a short validity): refunded, wallet untouched.
@@ -183,7 +185,9 @@ test("expired, declined, cancelled and late-paid QR", async ({ page }) => {
   await expect(main(page).getByText("Paid after the QR expired. Do not give cash.")).toBeVisible({
     timeout: 45_000,
   });
-  await expect(main(page).getByText("The payment is refunded to the customer.")).toBeVisible();
+  await expect(
+    main(page).getByText("Payment arrived after the QR expired and was refunded to the customer."),
+  ).toBeVisible();
   await main(page).getByRole("button", { name: "Start again" }).click();
 
   // Late payment credited to the wallet.
@@ -192,7 +196,9 @@ test("expired, declined, cancelled and late-paid QR", async ({ page }) => {
   await expect(main(page).getByText("Paid after the QR expired.", { exact: true })).toBeVisible({
     timeout: 45_000,
   });
-  await expect(main(page).getByText(/^₹100\.50 is credited to your wallet\./)).toBeVisible();
+  await expect(
+    main(page).getByText("Payment arrived after the QR expired and was credited to your wallet."),
+  ).toBeVisible();
   await expect(balanceChip(page)).toHaveAttribute(
     "aria-label",
     `Balance: ${money(before + 10_050)}`,
@@ -214,17 +220,32 @@ test("expired, declined, cancelled and late-paid QR", async ({ page }) => {
   await openUpi(second);
   await review(second, pendingMobile, "100");
   await generate(second);
+  const duplicateDialog = second.getByRole("alertdialog", { name: "Request failed" });
   await expect(
-    main(second).getByText("A QR for this customer and amount is already waiting for payment"),
+    duplicateDialog.getByText(
+      "A QR for this customer and amount is already waiting for payment. Use the existing QR.",
+    ),
   ).toBeVisible();
+  await duplicateDialog.getByRole("button", { name: "Close" }).click();
   await second.close();
   await main(page).getByRole("button", { name: "Cancel QR" }).click();
   await expect(main(page).getByText("The QR was cancelled.")).toBeVisible();
 
   // Service switched off: the page is unavailable and the BFF refuses with 403.
   await simPost("/_sim/upi/scenario", { agentId: id, scenario: "disabled" });
-  await openUpi(page);
-  await expect(main(page).getByText("UPI cash withdrawal unavailable")).toBeVisible(outcomeTimeout);
+  await page.goto("/upi");
+  const disabledDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(
+    disabledDialog.getByText("UPI cash withdrawal isn't enabled for your account."),
+  ).toBeVisible(outcomeTimeout);
+  await expect(async () => {
+    if (await disabledDialog.isVisible()) {
+      await disabledDialog.getByRole("button", { name: "Close" }).click();
+    }
+    await expect(main(page).getByText("UPI cash withdrawal unavailable")).toBeVisible({
+      timeout: 1000,
+    });
+  }).toPass(outcomeTimeout);
   const refused = await page.request.get(`${apiUrl()}/v1/upi/limits`);
   expect(refused.status()).toBe(403);
   expect((await refused.json()).code ?? JSON.stringify(await refused.json())).toContain(

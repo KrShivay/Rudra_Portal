@@ -2,28 +2,43 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { useStore } from "react-redux";
 import { useSearchParams } from "react-router-dom";
-import { Box, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Box, TextField } from "@mui/material";
 import {
   createTransaction,
+  useGetDthCustomerInfoMutation,
+  useGetRechargeSuggestionsQuery,
   useGetTransactionQuery,
   useGetWalletQuery,
   useListRechargeCirclesQuery,
   useListRechargeOperatorsQuery,
+  useListRechargePlansQuery,
   useLookupRechargeNumberQuery,
   type createApiStore,
 } from "@rd/api-client";
 import { InvoiceDialog, TodayHistory } from "@rd/history";
-import { isInlineApiError, useMoneyForm } from "@rd/platform";
+import {
+  describeApiError,
+  isInlineApiError,
+  isUnresolvedMoneyError,
+  useLanguage,
+  useLeaveGuard,
+  useMoneyForm,
+  useOutcomeSupport,
+  WalletBalance,
+} from "@rd/platform";
 import {
   Alert,
   formColumnSx,
   Button,
+  Chip,
   EmptyState,
+  fieldWidth,
+  focusFirstError,
+  formatDate,
   maskPaymentAccount,
   monoSx,
   PaymentAmountField,
   PaymentBreakdown,
-  PaymentDetails,
   PaymentOverview,
   Paper,
   SegmentedTabs,
@@ -51,12 +66,19 @@ import {
   type Payment,
 } from "./recharge";
 
-const defaultValues: Draft = { number: "", operatorCode: "", circleCode: "", amount: "" };
+const defaultValues: Draft = {
+  number: "",
+  operatorCode: "",
+  circleCode: "",
+  email: "",
+  amount: "",
+};
 const numberFields = ["number", "operatorCode", "circleCode"] as const;
 const paymentFields = {
   "details.number": "number",
   "details.operatorCode": "operatorCode",
   "details.circleCode": "circleCode",
+  "details.email": "email",
   amount: "amount",
 } as const;
 const actionLayout = {
@@ -74,9 +96,12 @@ function RechargeForm({
   onKindChange: (kind: Kind) => void;
 }) {
   const store = useStore() as ReturnType<typeof createApiStore>;
+  const { language } = useLanguage();
   const { notify } = useToast();
   const wallet = useGetWalletQuery(undefined, { skip: !active });
   const [step, setStep] = useState(0);
+  const [focusTick, setFocusTick] = useState(0);
+  const formRef = useRef<HTMLDivElement>(null);
   const [lookupNumber, setLookupNumber] = useState("");
   const [showPlans, setShowPlans] = useState(false);
   const [plan, setPlan] = useState<Plan>();
@@ -85,8 +110,12 @@ function RechargeForm({
   const [resultClosed, setResultClosed] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
   const rejection = useRef<"processing" | "toast" | "inline" | "business">();
+  const preselectedKey = useRef<string>();
   const prepaid = kind === "prepaid";
+  const ott = kind === "ott";
+  const planOnly = prepaid || ott;
   const mobile = kind !== "dth";
+  const [fetchDthInfo, dthInfo] = useGetDthCustomerInfoMutation();
 
   const {
     watch,
@@ -99,9 +128,11 @@ function RechargeForm({
   } = useForm<Draft>({
     defaultValues,
     resolver(values) {
-      const { errors } = prepareRecharge(kind, withDetection(values));
+      const detected = withDetection(values);
+      const op = operators.currentData?.items.find(({ code }) => code === detected.operatorCode);
+      const { errors } = prepareRecharge(kind, { ...detected, planId: plan?.id }, language, op);
       const fieldErrors: FieldErrors<Draft> = {};
-      for (const field of [...numberFields, "amount"] as const) {
+      for (const field of [...numberFields, "email", "amount"] as const) {
         if (errors[field]) fieldErrors[field] = { type: "validate", message: errors[field] };
       }
       return { values: Object.keys(fieldErrors).length ? {} : values, errors: fieldErrors };
@@ -110,18 +141,30 @@ function RechargeForm({
   const draft = watch();
   const { errors } = formState;
 
+  async function validateStep(fields: (keyof Draft)[]) {
+    const ok = await trigger(fields);
+    if (!ok) setFocusTick((t) => t + 1);
+    return ok;
+  }
+
   useEffect(() => {
-    if (!mobile || !mobileNumber.test(draft.number)) return;
+    if ((!prepaid && kind !== "postpaid") || !mobileNumber.test(draft.number)) return;
     const debounce = setTimeout(() => setLookupNumber(draft.number), 350);
     return () => clearTimeout(debounce);
-  }, [draft.number, mobile]);
+  }, [draft.number, prepaid, kind]);
 
   const skipCatalogue = !active && step === 0;
   const operators = useListRechargeOperatorsQuery({ kind }, { skip: skipCatalogue });
   const circles = useListRechargeCirclesQuery(undefined, { skip: !prepaid || skipCatalogue });
   const lookup = useLookupRechargeNumberQuery(
     { body: { number: lookupNumber } },
-    { skip: skipCatalogue || !mobile || !lookupNumber || lookupNumber !== draft.number },
+    {
+      skip:
+        skipCatalogue ||
+        (!prepaid && kind !== "postpaid") ||
+        !lookupNumber ||
+        lookupNumber !== draft.number,
+    },
   );
   const detectedOperator = operators.currentData?.items.find(
     ({ code }) => code === lookup.currentData?.operatorCode,
@@ -141,21 +184,85 @@ function RechargeForm({
   }
 
   const { operatorCode, circleCode } = withDetection(draft);
-  const operatorName = operators.currentData?.items.find(({ code }) => code === operatorCode)?.name;
+  const selectedOperator = operators.currentData?.items.find(({ code }) => code === operatorCode);
+  const operatorName = selectedOperator?.name;
   const circleName = circles.currentData?.items.find(({ code }) => code === circleCode)?.name;
-  const payment = prepareRecharge(kind, {
-    ...withDetection(draft),
-    planId: plan?.id,
-  }).body;
+  const suggestionsQuery = useGetRechargeSuggestionsQuery(
+    {
+      number: draft.number,
+      ...(operatorCode ? { operatorCode } : {}),
+      ...(prepaid && circleCode ? { circleCode } : {}),
+    },
+    {
+      skip:
+        skipCatalogue ||
+        ott ||
+        !draft.number ||
+        (mobile
+          ? !mobileNumber.test(draft.number) || lookupNumber !== draft.number
+          : draft.number.length < 6),
+    },
+  );
+  const suggestions = suggestionsQuery.isError ? undefined : suggestionsQuery.currentData;
+  const plansQuery = useListRechargePlansQuery(
+    { operatorCode, circleCode },
+    { skip: skipCatalogue || !prepaid || !operatorCode || !circleCode || step !== 1 },
+  );
+  const lastSuggestion = suggestions?.last;
+  const popularSuggestions = suggestions?.popular ?? [];
+  const suggestionKey = lastSuggestion
+    ? `${draft.number}:${operatorCode}:${circleCode}:${lastSuggestion.amount}`
+    : undefined;
 
+  useEffect(() => {
+    if (
+      !prepaid ||
+      step !== 1 ||
+      !lastSuggestion ||
+      !suggestionKey ||
+      preselectedKey.current === suggestionKey ||
+      plan ||
+      draft.amount
+    )
+      return;
+    const match = plansQuery.currentData?.items.find(
+      (item) => item.amount === lastSuggestion.amount,
+    );
+    if (!match) return;
+    preselectedKey.current = suggestionKey;
+    setPlan(match);
+  }, [prepaid, step, lastSuggestion, suggestionKey, plan, draft.amount, plansQuery.currentData]);
+
+  const payment = prepareRecharge(
+    kind,
+    {
+      ...withDetection(draft),
+      planId: plan?.id,
+    },
+    language,
+    selectedOperator,
+  ).body;
+
+  const support = useOutcomeSupport();
+  const [submissionSupport, setSubmissionSupport] = useState<{
+    occurredAt: number;
+    requestId?: string;
+  }>();
   const money = useMoneyForm<Payment>(async (args) => {
     setSent(true);
     rejection.current = undefined;
     try {
-      const view = await store.dispatch(createTransaction(args));
+      const view = await store.dispatch(
+        createTransaction({
+          ...args,
+          onRequestId: (requestId) => setSubmissionSupport({ occurredAt: Date.now(), requestId }),
+        }),
+      );
       setUnknownSubmission(false);
       return view;
     } catch (error) {
+      const { requestId } = describeApiError(error);
+      setSubmissionSupport({ occurredAt: Date.now(), requestId });
       const problem = error as {
         status?: number | string;
         originalStatus?: number;
@@ -170,19 +277,12 @@ function RechargeForm({
       if (code === "REQUEST_IN_PROGRESS" || status === 503) {
         rejection.current = "processing";
         setUnknownSubmission(false);
-      } else if (
-        code === "TPIN_LOCKED" ||
-        code === "MONEY_COOLDOWN" ||
-        typeof status !== "number" ||
-        status >= 500 ||
-        status === 429
-      ) {
+      } else if (isUnresolvedMoneyError(error)) {
+        rejection.current = undefined;
+        setUnknownSubmission(true);
+      } else if (code === "TPIN_LOCKED" || code === "MONEY_COOLDOWN" || status === 429) {
         rejection.current = "toast";
-        setUnknownSubmission(
-          code !== "TPIN_LOCKED" &&
-            code !== "MONEY_COOLDOWN" &&
-            (typeof status !== "number" || status >= 500),
-        );
+        setUnknownSubmission(false);
       } else if (isInlineApiError(error) && (fields.length || code === "AMOUNT_NOT_ALLOWED")) {
         rejection.current = "inline";
         setUnknownSubmission(false);
@@ -193,6 +293,7 @@ function RechargeForm({
           });
         for (const { field, message } of fields) setError(field, { type: "server", message });
         setStep(fields.some(({ field }) => field !== "amount") ? 0 : 1);
+        setFocusTick((t) => t + 1);
         setSent(false);
       } else if (code !== "TPIN_INVALID") {
         rejection.current = "business";
@@ -201,6 +302,13 @@ function RechargeForm({
       throw error;
     }
   });
+
+  useEffect(() => {
+    if (focusTick === 0 || money.dialogProps.open) return;
+    focusFirstError(formRef.current);
+    const timer = setTimeout(() => focusFirstError(formRef.current), 220);
+    return () => clearTimeout(timer);
+  }, [focusTick, money.dialogProps.open]);
 
   const id = money.result?.id;
   const [observedState, setObservedState] = useState<{ id: string; state: string }>();
@@ -219,6 +327,23 @@ function RechargeForm({
   const result = current.currentData ?? money.result;
   const resultId = result?.id;
   const resultState = result?.state;
+  const hasFinalResult = Boolean(resultState && resultState !== "pending");
+  const leaveGuard = useLeaveGuard(
+    !hasFinalResult &&
+      (money.pending ||
+        money.dialogProps.open ||
+        unknownSubmission ||
+        step > 0 ||
+        Boolean(draft.number) ||
+        Boolean(draft.amount) ||
+        Boolean(plan)),
+    {
+      title: "Leave this recharge?",
+      message: unknownSubmission
+        ? "This recharge's status is unknown. Check Today before trying again."
+        : "Your entered recharge details will be lost if you leave now.",
+    },
+  );
   useEffect(() => {
     if (resultId && resultState) setObservedState({ id: resultId, state: resultState });
   }, [resultId, resultState]);
@@ -241,11 +366,12 @@ function RechargeForm({
                 ? "Recharge reversed"
                 : "Recharge failed",
         message:
-          result.state === "pending"
+          result.message ??
+          (result.state === "pending"
             ? "The status will update here."
             : result.state === "success"
               ? undefined
-              : reasonText(result),
+              : reasonText(result)),
       }
     : error && rejection.current === "processing"
       ? {
@@ -277,6 +403,7 @@ function RechargeForm({
   function startNew() {
     money.reset();
     rejection.current = undefined;
+    preselectedKey.current = undefined;
     setSent(false);
     setUnknownSubmission(false);
     setStep(0);
@@ -302,10 +429,6 @@ function RechargeForm({
       </Box>
     </>
   );
-  const contextRows = [
-    ...(operatorName ? [{ label: "Operator", value: operatorName }] : []),
-    ...(prepaid && circleName ? [{ label: "Circle", value: circleName }] : []),
-  ];
 
   return (
     <ServicePaymentLayout
@@ -316,11 +439,7 @@ function RechargeForm({
             balance={wallet.currentData}
             reportHref="/reports?service=recharge"
             loading={wallet.isLoading}
-          >
-            {contextRows.length > 0 && (
-              <PaymentDetails title="Recharge details" rows={contextRows} />
-            )}
-          </PaymentOverview>
+          />
         )
       }
       form={
@@ -381,6 +500,7 @@ function RechargeForm({
                   )
                 }
                 submitLabel={payLabel}
+                busyLabel="Checking…"
                 busy={
                   money.pending ||
                   money.dialogProps.open ||
@@ -391,42 +511,40 @@ function RechargeForm({
                   {
                     label: "Number",
                     validate: () =>
-                      trigger(prepaid ? [...numberFields] : ["number", "operatorCode"]),
+                      validateStep(
+                        prepaid
+                          ? [...numberFields]
+                          : ott
+                            ? ["number", "operatorCode", "email"]
+                            : ["number", "operatorCode"],
+                      ),
                     content: (
-                      <>
-                        <ToggleButtonGroup
-                          aria-label="Recharge type"
-                          exclusive
-                          size="small"
+                      <Box ref={formRef}>
+                        <SegmentedTabs
+                          label="Recharge type"
                           value={kind}
-                          onChange={(_, value: Kind | null) => {
-                            if (value) onKindChange(value);
-                          }}
-                          sx={{ alignSelf: { sm: "flex-start" } }}
-                        >
-                          {(Object.keys(kinds) as Kind[]).map((value) => (
-                            <ToggleButton
-                              key={value}
-                              value={value}
-                              sx={{ flex: { xs: 1, sm: "initial" } }}
-                            >
-                              {kinds[value]}
-                            </ToggleButton>
-                          ))}
-                        </ToggleButtonGroup>
+                          onChange={onKindChange}
+                          tabs={(Object.keys(kinds) as Kind[]).map((value) => ({
+                            value,
+                            label: kinds[value],
+                          }))}
+                        />
                         {catalogueMissing ? (
-                          <Stack alignItems="center">
-                            <EmptyState title="Recharge options unavailable" />
-                            <Button
-                              variant="outlined"
-                              onClick={() => {
-                                if (operators.isError) void operators.refetch();
-                                if (circles.isError) void circles.refetch();
-                              }}
-                            >
-                              Retry
-                            </Button>
-                          </Stack>
+                          <EmptyState
+                            title="Recharge options unavailable"
+                            description="Could not load operators or circles. Try again."
+                            action={
+                              <Button
+                                variant="outlined"
+                                onClick={() => {
+                                  if (operators.isError) void operators.refetch();
+                                  if (circles.isError) void circles.refetch();
+                                }}
+                              >
+                                Retry
+                              </Button>
+                            }
+                          />
                         ) : (
                           <Box
                             sx={{
@@ -444,6 +562,7 @@ function RechargeForm({
                                 inputMode: mobile ? "numeric" : "text",
                                 maxLength: mobile ? 10 : 16,
                               }}
+                              sx={{ maxWidth: mobile ? fieldWidth.mobile : fieldWidth.name }}
                               value={draft.number}
                               error={Boolean(errors.number)}
                               helperText={
@@ -505,54 +624,176 @@ function RechargeForm({
                                 ))}
                               </TextField>
                             )}
+                            {ott && (
+                              <TextField
+                                id="recharge-email"
+                                label="Email"
+                                type="email"
+                                fullWidth
+                                required
+                                autoComplete="off"
+                                inputProps={{ maxLength: 100 }}
+                                sx={{ maxWidth: fieldWidth.name }}
+                                value={draft.email}
+                                error={Boolean(errors.email)}
+                                helperText={errors.email?.message}
+                                onChange={(event) => update("email", event.target.value)}
+                              />
+                            )}
+                            {kind === "dth" && (
+                              <Stack spacing={1} alignItems="flex-start">
+                                <Button
+                                  variant="outlined"
+                                  disabled={
+                                    dthInfo.isLoading ||
+                                    !operatorCode ||
+                                    !/^[A-Za-z0-9]{6,16}$/.test(draft.number)
+                                  }
+                                  onClick={() =>
+                                    void fetchDthInfo({
+                                      body: { operatorCode, number: draft.number },
+                                    })
+                                  }
+                                >
+                                  {dthInfo.isLoading ? "Checking…" : "Check subscriber info"}
+                                </Button>
+                                {dthInfo.isError && (
+                                  <Alert severity="warning">
+                                    Could not fetch subscriber info for this VC number.
+                                  </Alert>
+                                )}
+                                {dthInfo.data && (
+                                  <Paper variant="outlined" sx={{ p: 1.5, width: "100%" }}>
+                                    <Stack spacing={0.5}>
+                                      <Typography variant="subtitle2">
+                                        {dthInfo.data.customerName}
+                                      </Typography>
+                                      <Typography variant="body2" color="text.secondary">
+                                        {dthInfo.data.planName ?? "Active plan"}
+                                        {dthInfo.data.balance !== null &&
+                                          ` · Balance ${amountLabel(dthInfo.data.balance)}`}
+                                        {dthInfo.data.nextDueDate &&
+                                          ` · Due ${formatDate(dthInfo.data.nextDueDate)}`}
+                                      </Typography>
+                                    </Stack>
+                                  </Paper>
+                                )}
+                              </Stack>
+                            )}
                           </Box>
                         )}
-                      </>
+                      </Box>
                     ),
                   },
                   {
                     label: "Amount",
-                    validate: () => trigger(["amount"]),
+                    validate: () => validateStep(["amount"]),
                     content: (
-                      <>
+                      <Stack ref={formRef} spacing={{ xs: 1.5, sm: 1 }}>
                         <Box
                           sx={{
                             ...formColumnSx,
-                            gap: 2,
+                            gap: { xs: 1.5, sm: 1 },
                             alignItems: "start",
                           }}
                         >
                           <PaymentAmountField
-                            available={wallet.currentData?.available}
+                            balanceSlot={<WalletBalance skip={!active} />}
                             id="recharge-amount"
                             required={!plan}
-                            value={plan ? (plan.amount / 100).toFixed(2) : draft.amount}
+                            disabled={planOnly}
+                            value={
+                              planOnly ? (plan ? (plan.amount / 100).toFixed(2) : "") : draft.amount
+                            }
+                            sx={{ maxWidth: fieldWidth.amount }}
                             error={Boolean(errors.amount)}
-                            helperText={errors.amount?.message}
-                            onChange={(event) => update("amount", event.target.value)}
+                            helperText={
+                              errors.amount?.message ||
+                              (planOnly
+                                ? "Amount is set by the selected plan."
+                                : selectedOperator?.minAmountPaise &&
+                                    selectedOperator?.maxAmountPaise
+                                  ? `Allowed: ${amountLabel(selectedOperator.minAmountPaise)}–${amountLabel(selectedOperator.maxAmountPaise)}`
+                                  : undefined)
+                            }
+                            onChange={(event) => {
+                              if (!planOnly) update("amount", event.target.value);
+                            }}
                           />
-                          {prepaid && (
+                          {planOnly && (
                             <Button
                               variant="outlined"
                               onClick={() => setShowPlans(true)}
                               sx={{ justifySelf: { md: "start" } }}
                             >
-                              Browse plans
+                              {plan ? "Change plan" : "Browse plans"}
                             </Button>
                           )}
                         </Box>
+                        {(lastSuggestion || popularSuggestions.length > 0) && (
+                          <Stack
+                            direction="row"
+                            flexWrap="wrap"
+                            alignItems="center"
+                            gap={0.75}
+                            aria-label="Suggested amounts"
+                          >
+                            {lastSuggestion && (
+                              <Typography variant="body2" color="text.secondary">
+                                Last recharge {amountLabel(lastSuggestion.amount)} on{" "}
+                                {formatDate(lastSuggestion.at)}
+                              </Typography>
+                            )}
+                            {popularSuggestions.map(({ amount: suggested }) => {
+                              const matchingPlan = prepaid
+                                ? plansQuery.currentData?.items.find(
+                                    (item) => item.amount === suggested,
+                                  )
+                                : undefined;
+                              const selected =
+                                plan?.amount === suggested ||
+                                (!plan && payment?.amount === suggested);
+                              return (
+                                <Chip
+                                  key={suggested}
+                                  label={amountLabel(suggested)}
+                                  variant="outlined"
+                                  color={selected ? "primary" : "default"}
+                                  aria-pressed={selected}
+                                  sx={{ minHeight: { xs: 44, sm: 32 } }}
+                                  onClick={() => {
+                                    if (matchingPlan) {
+                                      update("amount", "");
+                                      setPlan(matchingPlan);
+                                      clearErrors("amount");
+                                    } else if (!planOnly) {
+                                      update("amount", (suggested / 100).toFixed(2));
+                                    }
+                                  }}
+                                />
+                              );
+                            })}
+                          </Stack>
+                        )}
                         {plan && (
-                          <Paper variant="outlined" sx={{ p: 2 }}>
-                            <Typography fontWeight={600}>
-                              {amountLabel(plan.amount)} · {plan.description}
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                              {plan.validity}
-                            </Typography>
+                          <Paper variant="outlined" sx={{ px: 1.5, py: { xs: 1, sm: 0.75 } }}>
+                            <Stack
+                              direction="row"
+                              alignItems="baseline"
+                              justifyContent="space-between"
+                              flexWrap="wrap"
+                              gap={1}
+                            >
+                              <Typography fontWeight={600} variant="body2">
+                                {amountLabel(plan.amount)} · {plan.description}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {plan.validity}
+                              </Typography>
+                            </Stack>
                           </Paper>
                         )}
-                        {payment && <PaymentBreakdown amount={payment.amount} />}
-                      </>
+                      </Stack>
                     ),
                   },
                   {
@@ -573,12 +814,18 @@ function RechargeForm({
                   <Stack justifyContent="flex-end" gap={1} sx={actionLayout}>
                     {outcome ? (
                       <>
-                        <Button aria-keyshortcuts="Enter" onClick={() => setResultClosed(false)}>
+                        <Button
+                          variant={outcome.status === "pending" ? "contained" : "outlined"}
+                          aria-keyshortcuts="Enter"
+                          onClick={() => setResultClosed(false)}
+                        >
                           View result
                         </Button>
-                        <Button variant="contained" onClick={startNew}>
-                          New transaction
-                        </Button>
+                        {outcome.status !== "pending" && (
+                          <Button variant="contained" onClick={startNew}>
+                            New transaction
+                          </Button>
+                        )}
                       </>
                     ) : (
                       <Button
@@ -595,12 +842,14 @@ function RechargeForm({
               )}
               {active && showPlans && (
                 <PlansDialog
+                  kind={ott ? "ott" : "prepaid"}
                   operatorCode={operatorCode}
                   circleCode={circleCode}
                   onClose={() => setShowPlans(false)}
                   onSelect={(selected) => {
                     update("amount", "");
                     setPlan(selected);
+                    clearErrors("amount");
                     setShowPlans(false);
                   }}
                 />
@@ -624,6 +873,14 @@ function RechargeForm({
                 <ServicePaymentReceipt
                   open={active && !resultClosed}
                   {...outcome}
+                  support={
+                    outcome.status !== "success"
+                      ? support(
+                          result?.completedAt ?? result?.createdAt ?? submissionSupport?.occurredAt,
+                          submissionSupport?.requestId,
+                        )
+                      : undefined
+                  }
                   amount={result?.amount ?? payment.amount}
                   recipient={recipient}
                   shareRecipient={`${recipientName} · ${masked}`}
@@ -671,6 +928,7 @@ function RechargeForm({
                   onClose={() => setReceiptId(undefined)}
                 />
               )}
+              {leaveGuard}
             </Box>
           </Paper>
         </>
@@ -689,7 +947,7 @@ function Recharge() {
       <ServicePaymentHeader
         icon={<ServiceIcon name="smartphone" />}
         title="Recharge"
-        description="Recharge prepaid and postpaid mobiles and DTH."
+        description="Recharge prepaid and postpaid mobiles, DTH and OTT subscriptions."
         navigation={
           <SegmentedTabs
             revealOptions

@@ -1,0 +1,105 @@
+import {
+  agentParamsSchema,
+  coreProblemSchema,
+  dmtConfigSchema,
+  dmtBanksSchema,
+  dmtChunkParamsSchema,
+  dmtChunkSchema,
+  aepsLimitsSchema,
+  aepsIntentParamsSchema,
+  aepsIntentInputSchema,
+  aepsIntentSchema,
+  aepsProofInputSchema,
+  aepsProofSchema,
+} from "./schemas.js";
+import {
+  coreUpiCollectionParamsSchema,
+  createDynamicQrSchema,
+  dynamicQrLimitsSchema,
+  dynamicQrPageSchema,
+  dynamicQrSchema,
+  upiCollectionQuerySchema,
+} from "./upi.js";
+import type { CoreOperation } from "./paths.js";
+
+const errors = {
+  403: coreProblemSchema,
+  404: coreProblemSchema,
+  409: coreProblemSchema,
+  422: coreProblemSchema,
+  503: coreProblemSchema,
+};
+export const moneyParityOperations = {
+  getDmtConfig: {
+    method: "GET",
+    path: "/v1/dmt/config",
+    summary: "Read DMT split and sender configuration",
+    responses: { 200: dmtConfigSchema, ...errors },
+  },
+  listDmtBanks: {
+    method: "GET",
+    path: "/v1/dmt/banks",
+    summary: "List banks and their IFSC prefixes",
+    responses: { 200: dmtBanksSchema, ...errors },
+  },
+  getDmtChunk: {
+    method: "GET",
+    path: "/v1/agents/:agentId/dmt/transfers/:clientRef/chunks/:chunkId",
+    summary: "Read one owned DMT transfer chunk",
+    params: agentParamsSchema.extend(dmtChunkParamsSchema.shape),
+    responses: { 200: dmtChunkSchema, ...errors },
+  },
+  getAepsLimits: {
+    method: "GET",
+    path: "/v1/aeps/limits",
+    summary: "Read AePS money limits and bank steps",
+    responses: { 200: aepsLimitsSchema, ...errors },
+  },
+  startAepsIntent: {
+    method: "POST",
+    path: "/v1/aeps/agents/:agentId/intents",
+    summary: "Start an AePS customer transaction intent",
+    params: agentParamsSchema,
+    body: aepsIntentInputSchema,
+    responses: { 200: aepsIntentSchema, ...errors },
+  },
+  proveAepsIntent: {
+    method: "POST",
+    path: "/v1/aeps/agents/:agentId/intents/:intentId/proofs",
+    summary: "Send or verify customer OTP or verify agent eKYC",
+    params: agentParamsSchema.extend(aepsIntentParamsSchema.shape),
+    body: aepsProofInputSchema,
+    responses: { 200: aepsProofSchema, ...errors },
+  },
+  getDynamicQrLimits: {
+    method: "GET",
+    path: "/v1/agents/:agentId/upi/dynamic-qr/limits",
+    summary: "Read merchant QR limits and fee",
+    params: agentParamsSchema,
+    responses: { 200: dynamicQrLimitsSchema, ...errors },
+  },
+  createDynamicQr: {
+    method: "POST",
+    path: "/v1/agents/:agentId/upi/dynamic-qr",
+    summary: "Create a merchant QR",
+    params: agentParamsSchema,
+    body: createDynamicQrSchema,
+    requiresIdempotencyKey: true,
+    responses: { 200: dynamicQrSchema, 201: dynamicQrSchema, ...errors },
+  },
+  getDynamicQr: {
+    method: "GET",
+    path: "/v1/agents/:agentId/upi/dynamic-qr/:id",
+    summary: "Read the status of an owned merchant QR",
+    params: coreUpiCollectionParamsSchema,
+    responses: { 200: dynamicQrSchema, ...errors },
+  },
+  listDynamicQr: {
+    method: "GET",
+    path: "/v1/agents/:agentId/upi/dynamic-qr",
+    summary: "List successful merchant QR payments",
+    params: agentParamsSchema,
+    query: upiCollectionQuerySchema,
+    responses: { 200: dynamicQrPageSchema, ...errors },
+  },
+} satisfies Record<string, CoreOperation>;

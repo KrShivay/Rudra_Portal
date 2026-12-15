@@ -71,7 +71,7 @@
     "band-border": "#0E1430",
     "track": "#F1F3F7",
     "track-2": "#E3E6EC",
-    "scrim": "#4B5160",
+    "scrim": "rgba(15,23,42,.45)",
     "control-border": "#7c8799"
   },
   "dark": {
@@ -87,9 +87,9 @@
     "ring": "0 0 0 4px rgba(92,115,245,.30)",
     "chart-1": "#93A3FF",
     "chart-2": "#6479F0",
-    "chart-3": "#3F52C2",
-    "chart-4": "#2A3570",
-    "chart-5": "#3A4150",
+    "chart-3": "#5468E0",
+    "chart-4": "#5A6AB8",
+    "chart-5": "#6B7587",
     "elevation-xs": "none",
     "elevation-sm": "0 2px 6px rgb(0 0 0 / 22%)",
     "status-success-fg": "#47CD89",
@@ -118,7 +118,7 @@
     "band-border": "#242B47",
     "track": "#181D26",
     "track-2": "#262C38",
-    "scrim": "#05070A",
+    "scrim": "rgba(5,7,10,.68)",
     "control-border": "#78869c"
   }
 }

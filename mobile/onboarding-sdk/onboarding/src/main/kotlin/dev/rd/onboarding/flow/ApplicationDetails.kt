@@ -27,6 +27,12 @@ internal data class PersonalDetails(
 }
 
 @Serializable
+internal enum class AddressEntryMode {
+    @SerialName("lookup") LOOKUP,
+    @SerialName("manual") MANUAL,
+}
+
+@Serializable
 internal data class Address(
     val line1: String = "",
     val line2: String? = null,
@@ -34,6 +40,8 @@ internal data class Address(
     val state: String = "",
     val district: String = "",
     val tehsil: String = "",
+    val city: String? = null,
+    val entryMode: AddressEntryMode? = null,
 ) : StepInput {
     override fun toString() = "Address"
 }
@@ -42,13 +50,21 @@ internal data class Address(
 internal data class Declarations(val politicallyExposed: Boolean, val selfDeclared: Boolean) : StepInput
 
 @Serializable
-internal data class BusinessDetails(val name: String = "", val category: String = "", val gstin: String? = null) :
-    StepInput {
+internal data class BusinessDetails(
+    val name: String = "",
+    val category: String = "",
+    val areaType: String? = null,
+    val gstin: String? = null,
+) : StepInput {
     override fun toString() = "BusinessDetails"
 }
 
-internal data class BankAccount(val accountNumber: String = "", val ifsc: String = "", val holderName: String = "") :
-    StepInput {
+internal data class BankAccount(
+    val accountNumber: String = "",
+    val ifsc: String = "",
+    val holderName: String = "",
+    val accountType: String? = null,
+) : StepInput {
     override fun toString() = "BankAccount"
 }
 
@@ -101,6 +117,7 @@ internal data class BankCheck(
     val score: Int? = null,
     val mismatchAcceptedAt: String? = null,
     val failureCode: String? = null,
+    val accountType: String? = null,
 ) {
     override fun toString() = "BankCheck(status=$status)"
 }
@@ -110,6 +127,9 @@ internal data class HostedAttempt(
     val status: CheckStatus,
     val redirectUrl: String?,
     val failureCode: String? = null,
+    val openInBrowser: Boolean = false,
+    val allowedOrigins: Set<String> = emptySet(),
+    val returnUrl: String? = null,
 ) {
     override fun toString() = "HostedAttempt(status=$status)"
 }
@@ -119,9 +139,12 @@ internal enum class DocumentKind {
     @SerialName("pan_card") PAN_CARD,
     @SerialName("aadhaar_front") AADHAAR_FRONT,
     @SerialName("aadhaar_back") AADHAAR_BACK,
+    @SerialName("aadhaar_photo") AADHAAR_PHOTO,
     @SerialName("business_proof") BUSINESS_PROOF,
+    @SerialName("business_goods_photo") BUSINESS_GOODS_PHOTO,
     @SerialName("shop_photo") SHOP_PHOTO,
     @SerialName("selfie_with_store") SELFIE_WITH_STORE,
+    @SerialName("employee_photo_with_owner") EMPLOYEE_PHOTO_WITH_OWNER,
     @SerialName("bank_proof") BANK_PROOF,
     @SerialName("signed_agreement") SIGNED_AGREEMENT,
 }
@@ -191,6 +214,7 @@ internal data class ApplicationDetails(
     val documentStatuses: Map<DocumentKind, DocumentReviewInfo> = emptyMap(),
     val aadhaarVerified: Boolean = false,
     val agreementConsent: Boolean = false,
+    val agreementDocumentId: String? = null,
 )
 
 internal const val DOCUMENT_MAX_BYTES = 5 * 1024 * 1024

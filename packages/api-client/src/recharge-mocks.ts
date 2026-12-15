@@ -15,9 +15,14 @@ const mobile = [
   { code: "EXAMPLE", name: "Example Wireless" },
 ];
 const dth = [
-  { code: "DEMO_DTH", name: "Demo DTH" },
-  { code: "SAMPLE_TV", name: "Sample Satellite" },
-  { code: "EXAMPLE_TV", name: "Example TV" },
+  { code: "DEMO_DTH", name: "Demo DTH", minAmountPaise: 5_000, maxAmountPaise: 999_900 },
+  { code: "SAMPLE_TV", name: "Sample Satellite", minAmountPaise: 15_000, maxAmountPaise: 999_900 },
+  { code: "EXAMPLE_TV", name: "Example TV", minAmountPaise: 15_000, maxAmountPaise: 999_900 },
+];
+const ott = [
+  { code: "STREAM_PLUS", name: "StreamPlus", minAmountPaise: 14_900, maxAmountPaise: 149_900 },
+  { code: "CINE_BOX", name: "CineBox", minAmountPaise: 9_900, maxAmountPaise: 99_900 },
+  { code: "PLAY_MAX", name: "PlayMax", minAmountPaise: 19_900, maxAmountPaise: 199_900 },
 ];
 const circles: ListRechargeCirclesApiResponse = {
   items: [
@@ -30,37 +35,72 @@ const circles: ListRechargeCirclesApiResponse = {
 const mobileNumber = /^[6-9][0-9]{9}$/;
 const subscriberId = /^[A-Za-z0-9]{6,16}$/;
 const isKind = (kind: unknown): kind is Kind =>
-  kind === "prepaid" || kind === "postpaid" || kind === "dth";
-const operators = (kind: Kind) => (kind === "dth" ? dth : mobile);
+  kind === "prepaid" || kind === "postpaid" || kind === "dth" || kind === "ott";
+const operators = (kind: Kind) => {
+  if (kind === "dth") return dth;
+  if (kind === "ott") return ott;
+  const limits =
+    kind === "postpaid"
+      ? { minAmountPaise: 10_000, maxAmountPaise: 1_000_000 }
+      : { minAmountPaise: 1_000, maxAmountPaise: 500_000 };
+  return mobile.map((op) => ({ ...op, ...limits }));
+};
 
 export function rechargeMockDetails(details: Record<string, unknown>, amount: number) {
-  const { kind, circleCode, operatorCode, number, planId } = details;
+  const { kind, circleCode, operatorCode, number, email, planId } = details;
   if (!isKind(kind) || typeof number !== "string") return;
   if (!(kind === "dth" ? subscriberId : mobileNumber).test(number)) return;
   if (
     Object.keys(details).some(
-      (key) => !["kind", "circleCode", "operatorCode", "number", "planId"].includes(key),
+      (key) => !["kind", "circleCode", "operatorCode", "number", "email", "planId"].includes(key),
     )
   )
     return;
   const operator = operators(kind).find(({ code }) => code === operatorCode);
   const circle = circles.items.find(({ code }) => code === circleCode);
   if (!operator || (kind === "prepaid" && !circle) || (circleCode !== undefined && !circle)) return;
+  if (kind === "ott" && (typeof email !== "string" || !email.includes("@"))) return;
   if (
     planId !== undefined &&
-    (kind !== "prepaid" || typeof planId !== "string" || planId.length > 32)
+    ((kind !== "prepaid" && kind !== "ott") || typeof planId !== "string" || planId.length > 32)
   )
     return;
   const plan =
-    planId === undefined || !circle
+    planId === undefined
       ? undefined
-      : plans(operator.code, circle.code).items.find(({ id }) => id === planId);
+      : kind === "ott"
+        ? ottPlans(operator.code).items.find(({ id }) => id === planId)
+        : circle
+          ? plans(operator.code, circle.code).items.find(({ id }) => id === planId)
+          : undefined;
   return {
     kind,
     operatorName: operator.name,
     ...(circle && { circleName: circle.name }),
     number,
     mismatch: planId !== undefined && plan?.amount !== amount,
+  };
+}
+
+function ottPlans(operatorCode: string): ListRechargePlansApiResponse {
+  const index = ott.findIndex(({ code }) => code === operatorCode);
+  return {
+    version: "mock-1",
+    items:
+      index < 0
+        ? []
+        : [
+            ["monthly", 149, "30 days", "Ad-free HD streaming on 1 screen"],
+            ["quarterly", 399, "90 days", "Full HD streaming on 2 screens"],
+            ["annual", 999, "365 days", "4K UHD streaming on 4 screens"],
+            ["sports", 299, "30 days", "Live sports and entertainment pack"],
+          ].map(([category, rupees, validity, description], position) => ({
+            id: `${operatorCode}_OTT_${position + 1}`,
+            category: String(category),
+            amount: (Number(rupees) + index * 10) * 100,
+            validity: String(validity),
+            description: String(description),
+          })),
   };
 }
 
@@ -127,6 +167,33 @@ export function rechargeHandlers(
       return HttpResponse.json(
         plans(query.get("operatorCode") ?? "", query.get("circleCode") ?? ""),
       );
+    }),
+    http.get(url("/recharge/ott/plans"), ({ request }) => {
+      const denied = authorize();
+      if (denied) return denied;
+      const query = new URL(request.url).searchParams;
+      return HttpResponse.json(ottPlans(query.get("operatorCode") ?? ""));
+    }),
+    http.post(url("/recharge/dth/customer-info"), async ({ request }) => {
+      const denied = authorize();
+      if (denied) return denied;
+      const { operatorCode, number } = (await request.json()) as {
+        operatorCode: string;
+        number: string;
+      };
+      if (!dth.some((op) => op.code === operatorCode) || !subscriberId.test(number)) {
+        return problem(422, "VALIDATION_ERROR");
+      }
+      if (number.endsWith("0000")) return problem(404, "CUSTOMER_NOT_FOUND");
+      return HttpResponse.json({
+        operatorCode,
+        number,
+        customerName: "Asha Rao",
+        balance: 24_500,
+        nextDueDate: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10),
+        planName: "Family HD Pack",
+        status: "Active",
+      });
     }),
   ];
 }

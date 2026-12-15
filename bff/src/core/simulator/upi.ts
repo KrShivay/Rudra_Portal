@@ -5,6 +5,10 @@ import { ApplicationError } from "../../platform/errors.js";
 import type { CoreErrorCode } from "../contract/schemas.js";
 import type { upiScenarios } from "../contract/simulator-control.js";
 import {
+  dynamicQrLimitsSchema,
+  dynamicQrPageSchema,
+  dynamicQrSchema,
+  type CreateDynamicQr,
   upiCollectionPageSchema,
   upiCollectionSchema,
   upiLimitsSchema,
@@ -27,6 +31,14 @@ const step = 10_000;
 const dailyMax = 5_000_000;
 const quickAmounts = [10_000, 50_000, 100_000, 200_000, 500_000];
 const defaultValiditySeconds = 120;
+const defaultDynamicQrConfig = {
+  minAmount: 10_000,
+  maxAmount: 1_000_000,
+  step: 100,
+  fee: 500,
+  qrValiditySeconds: defaultValiditySeconds,
+};
+type CollectionKind = "cash_withdrawal" | "dynamic_qr";
 const lateGraceMs = 3_000;
 // Customer fee 0.5% and agent commission 0.3% of the amount.
 const feeOf = (amount: number) => Math.round((amount * 5) / 1000);
@@ -50,14 +62,19 @@ const hashOf = (agentId: string, input: CreateUpiCollection) =>
     )
     .digest("hex");
 
-async function scenarioFor(tx: Tx | Sql, agentId: string, mobile: string) {
+async function scenarioFor(
+  tx: Tx | Sql,
+  agentId: string,
+  mobile: string,
+  validity = defaultValiditySeconds,
+) {
   const [rule] =
     await tx`select scenario,pay_seconds,validity_seconds from upi_scenarios where agent_id=${agentId}`;
   if (rule && rule.scenario !== "default")
     return {
       scenario: rule.scenario as Scenario,
       paySeconds: Number(rule.pay_seconds),
-      validitySeconds: (rule.validity_seconds as number | null) ?? defaultValiditySeconds,
+      validitySeconds: (rule.validity_seconds as number | null) ?? validity,
     };
   const suffix = mobile.slice(-2);
   const scenario: Scenario =
@@ -68,7 +85,7 @@ async function scenarioFor(tx: Tx | Sql, agentId: string, mobile: string) {
         : suffix === "02"
           ? "late_payment"
           : "success";
-  return { scenario, paySeconds: 8, validitySeconds: defaultValiditySeconds };
+  return { scenario, paySeconds: 8, validitySeconds: validity };
 }
 
 // An agent can only start collections while its UPI service is on.
@@ -88,7 +105,7 @@ function checkRequest(amount: number, mobile: string) {
 
 const dailyUsed = async (tx: Tx | Sql, agentId: string) => {
   const [row] = await tx`select coalesce(sum(amount+fee),0) as used from upi_collections
-    where agent_id=${agentId} and status in ('pending','success')
+    where agent_id=${agentId} and kind='cash_withdrawal' and status in ('pending','success')
     and created_at >= date_trunc('day', ${new Date()}::timestamptz at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'`;
   return Number(row?.used ?? 0);
 };
@@ -124,8 +141,8 @@ export async function quoteUpi(sql: Sql, agentId: string, body: UpiQuoteRequest)
   });
 }
 
-function view(row: Row) {
-  return upiCollectionSchema.parse({
+function collectionView(row: Row) {
+  return {
     id: row.id,
     clientRef: row.client_ref,
     customerMobile: row.customer_mobile,
@@ -143,16 +160,17 @@ function view(row: Row) {
     updatedAt: iso(row.updated_at),
     paidAt: isoOrNull(row.paid_at),
     completedAt: isoOrNull(row.completed_at),
-  });
+  };
 }
 
 async function credit(tx: Tx, row: Row, amount: number, commission: number, at: Date) {
   await tx`insert into wallets (agent_id,balance) values (${row.agent_id},0) on conflict do nothing`;
   const [wallet] = await tx`select balance from wallets where agent_id=${row.agent_id} for update`;
   let balance = Number(wallet!.balance) + amount;
+  const narration = row.kind === "dynamic_qr" ? "Merchant QR payment" : "UPI cash withdrawal";
   await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
-    values (${"wallet:" + row.agent_id},'credit',${amount},${balance},'UPI cash withdrawal',${at}),
-    (${"partner:upi"},'debit',${amount},null,'UPI cash withdrawal',${at})`;
+    values (${"wallet:" + row.agent_id},'credit',${amount},${balance},${narration},${at}),
+    (${"partner:upi"},'debit',${amount},null,${narration},${at})`;
   if (commission > 0) {
     balance += commission;
     await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
@@ -200,7 +218,7 @@ function lateOutcome(row: Row, paidAt: Date): Next {
         reason: ["LATE_PAYMENT", "Paid after the QR expired; credited to the wallet"],
         utr: true,
         paidAt,
-        walletCredit: Number(row.amount) + Number(row.fee),
+        walletCredit: Number(row.amount) + (row.kind === "dynamic_qr" ? 0 : Number(row.fee)),
       }
     : {
         status: "late_refunded",
@@ -217,10 +235,11 @@ async function advance(tx: Tx, row: Row, now: Date) {
   if (!step) return row;
   const walletCredit =
     step.status === "success"
-      ? Number(row.amount) + Number(row.fee) + Number(row.commission)
+      ? Number(row.amount) +
+        (row.kind === "dynamic_qr" ? 0 : Number(row.fee) + Number(row.commission))
       : (step.walletCredit ?? null);
   if (step.status === "success")
-    await credit(tx, row, Number(row.amount) + Number(row.fee), Number(row.commission), now);
+    await credit(tx, row, walletCredit! - Number(row.commission), Number(row.commission), now);
   else if (step.walletCredit) await credit(tx, row, step.walletCredit, 0, now);
   const [updated] = await tx`update upi_collections set status=${step.status},
     reason_code=${step.reason?.[0] ?? null},reason_message=${step.reason?.[1] ?? null},
@@ -243,39 +262,71 @@ async function settle(sql: Sql, agentId: string, id?: string) {
   });
 }
 
-export async function createUpiCollection(sql: Sql, agentId: string, input: CreateUpiCollection) {
-  const hash = hashOf(agentId, input);
+export async function getDynamicQrLimits(
+  sql: Sql,
+  agentId: string,
+  config = defaultDynamicQrConfig,
+) {
+  await requireEnabled(sql, agentId);
+  const { validitySeconds } = await scenarioFor(sql, agentId, "", config.qrValiditySeconds);
+  return dynamicQrLimitsSchema.parse({ ...config, qrValiditySeconds: validitySeconds });
+}
+
+async function createCollection(
+  sql: Sql,
+  agentId: string,
+  input: CreateUpiCollection | CreateDynamicQr,
+  dynamicQrConfig = defaultDynamicQrConfig,
+) {
+  const cash = "customerMobile" in input ? input : undefined;
+  const kind: CollectionKind = cash ? "cash_withdrawal" : "dynamic_qr";
+  const hash = cash
+    ? hashOf(agentId, cash)
+    : createHash("sha256")
+        .update(JSON.stringify([agentId, kind, input.amount, input.payable]))
+        .digest("hex");
   const outcome = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`upi:${input.clientRef}`}, 0))`;
     const [existing] = await tx`select * from upi_collections where client_ref=${input.clientRef}`;
     if (existing) {
-      if (existing.request_hash !== hash || existing.agent_id !== agentId)
+      if (existing.kind !== kind || existing.request_hash !== hash || existing.agent_id !== agentId)
         return fail(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
       return { id: existing.id as string, replayed: true };
     }
     await tx`select pg_advisory_xact_lock(hashtextextended(${`upi:agent:${agentId.toLowerCase()}`}, 0))`;
     await requireEnabled(tx, agentId);
-    checkRequest(input.amount, input.customerMobile);
-    const fee = feeOf(input.amount);
+    if (cash) checkRequest(cash.amount, cash.customerMobile);
+    else if (
+      input.amount < dynamicQrConfig.minAmount ||
+      input.amount > dynamicQrConfig.maxAmount ||
+      input.amount % dynamicQrConfig.step !== 0
+    ) {
+      return fail(422, "AMOUNT_OUT_OF_RANGE", "Amount is outside the allowed limits");
+    }
+    const fee = cash ? feeOf(input.amount) : dynamicQrConfig.fee;
     if (input.payable !== input.amount + fee)
       return fail(422, "QUOTE_INVALID", "The fee changed; request a new quote");
-    const [duplicate] = await tx`select 1 from upi_collections where agent_id=${agentId}
-      and customer_mobile=${input.customerMobile} and amount=${input.amount}
-      and status='pending' and expires_at > ${new Date()} limit 1`;
-    if (duplicate)
-      return fail(
-        409,
-        "UPI_DUPLICATE_COLLECTION",
-        "A QR for this customer and amount is already waiting for payment",
-      );
-    if ((await dailyUsed(tx, agentId)) + input.payable > dailyMax)
-      return fail(409, "UPI_LIMIT_EXCEEDED", "Daily UPI cash withdrawal limit reached");
+    if (cash) {
+      const [duplicate] = await tx`select 1 from upi_collections where agent_id=${agentId}
+        and kind='cash_withdrawal' and customer_mobile=${cash.customerMobile} and amount=${input.amount}
+        and status='pending' and expires_at > ${new Date()} limit 1`;
+      if (duplicate)
+        return fail(
+          409,
+          "UPI_DUPLICATE_COLLECTION",
+          "A QR for this customer and amount is already waiting for payment",
+        );
+      if ((await dailyUsed(tx, agentId)) + input.payable > dailyMax)
+        return fail(409, "UPI_LIMIT_EXCEEDED", "Daily UPI cash withdrawal limit reached");
+    }
     const { scenario, paySeconds, validitySeconds } = await scenarioFor(
       tx,
       agentId,
-      input.customerMobile,
+      cash?.customerMobile ?? "",
+      cash ? undefined : dynamicQrConfig.qrValiditySeconds,
     );
-    const id = randomUUID();
+    // Merchant QR uses its client reference as ID so an unknown outcome can be looked up directly.
+    const id = cash ? randomUUID() : input.clientRef;
     const now = new Date();
     const expiresAt = new Date(now.getTime() + validitySeconds * 1000);
     const payAt =
@@ -285,32 +336,70 @@ export async function createUpiCollection(sql: Sql, agentId: string, input: Crea
           ? new Date(expiresAt.getTime() + lateGraceMs)
           : new Date(now.getTime() + paySeconds * 1000);
     const rupees = (input.payable / 100).toFixed(2);
-    const qrPayload = `upi://pay?pa=${id.slice(0, 8)}@simbank&pn=Fictional%20Cash&tr=${id}&am=${rupees}&cu=INR&tn=Cash%20withdrawal`;
-    await tx`insert into upi_collections (id,client_ref,agent_id,request_hash,customer_mobile,amount,fee,
+    const label = cash ? "Cash%20withdrawal" : "Merchant%20payment";
+    const payee = cash ? "Fictional%20Cash" : "Fictional%20Merchant";
+    const qrPayload = `upi://pay?pa=${id.slice(0, 8)}@simbank&pn=${payee}&tr=${id}&am=${rupees}&cu=INR&tn=${label}`;
+    await tx`insert into upi_collections (id,client_ref,agent_id,request_hash,customer_mobile,kind,amount,fee,
       commission,status,scenario,pay_at,expires_at,qr_payload,created_at,updated_at)
-      values (${id},${input.clientRef},${agentId},${hash},${input.customerMobile},${input.amount},${fee},
-      ${commissionOf(input.amount)},'pending',${scenario},${payAt},${expiresAt},${qrPayload},${now},${now})`;
+      values (${id},${input.clientRef},${agentId},${hash},${cash?.customerMobile ?? ""},${kind},${input.amount},${fee},
+      ${cash ? commissionOf(input.amount) : 0},'pending',${scenario},${payAt},${expiresAt},${qrPayload},${now},${now})`;
     return { id, replayed: false };
   });
-  await settle(sql, agentId, outcome.id);
+  return { ...outcome, row: await readCollection(sql, agentId, outcome.id, kind) };
+}
+
+async function readCollection(
+  sql: Sql,
+  agentId: string,
+  id: string,
+  kind: CollectionKind,
+  refresh = true,
+) {
+  if (refresh) await settle(sql, agentId, id);
+  const [row] =
+    await sql`select * from upi_collections where id=${id} and agent_id=${agentId} and kind=${kind}`;
+  if (!row) return fail(404, "UPI_COLLECTION_NOT_FOUND", "Collection not found");
+  return row;
+}
+
+export async function createUpiCollection(sql: Sql, agentId: string, input: CreateUpiCollection) {
+  const outcome = await createCollection(sql, agentId, input);
   return {
-    collection: await getUpiCollection(sql, agentId, outcome.id, false),
+    collection: upiCollectionSchema.parse(collectionView(outcome.row)),
+    replayed: outcome.replayed,
+  };
+}
+
+export async function createDynamicQr(
+  sql: Sql,
+  agentId: string,
+  input: CreateDynamicQr,
+  config = defaultDynamicQrConfig,
+) {
+  const outcome = await createCollection(sql, agentId, input, config);
+  return {
+    collection: dynamicQrSchema.parse(collectionView(outcome.row)),
     replayed: outcome.replayed,
   };
 }
 
 export async function getUpiCollection(sql: Sql, agentId: string, id: string, refresh = true) {
-  if (refresh) await settle(sql, agentId, id);
-  const [row] = await sql`select * from upi_collections where id=${id} and agent_id=${agentId}`;
-  if (!row) return fail(404, "UPI_COLLECTION_NOT_FOUND", "Collection not found");
-  return view(row);
+  return upiCollectionSchema.parse(
+    collectionView(await readCollection(sql, agentId, id, "cash_withdrawal", refresh)),
+  );
+}
+
+export async function getDynamicQr(sql: Sql, agentId: string, id: string) {
+  return dynamicQrSchema.parse(
+    collectionView(await readCollection(sql, agentId, id, "dynamic_qr")),
+  );
 }
 
 export async function cancelUpiCollection(sql: Sql, agentId: string, id: string) {
   await settle(sql, agentId, id);
   await sql.begin(async (tx) => {
     const [row] =
-      await tx`select * from upi_collections where id=${id} and agent_id=${agentId} for update`;
+      await tx`select * from upi_collections where id=${id} and agent_id=${agentId} and kind='cash_withdrawal' for update`;
     if (!row) return fail(404, "UPI_COLLECTION_NOT_FOUND", "Collection not found");
     if (row.status === "cancelled") return;
     if (
@@ -330,8 +419,13 @@ export async function cancelUpiCollection(sql: Sql, agentId: string, id: string)
 }
 
 const cursorSchema = z.tuple([z.iso.datetime(), z.uuid()]);
-export async function listUpiCollections(sql: Sql, agentId: string, query: UpiCollectionListQuery) {
-  const { from, to, status, cursor, limit } = query;
+async function listCollections(
+  sql: Sql,
+  agentId: string,
+  query: UpiCollectionListQuery,
+  kind: CollectionKind,
+) {
+  const { from, to, cursor, limit } = query;
   await requireEnabled(sql, agentId);
   let after: z.infer<typeof cursorSchema> | undefined;
   if (cursor) {
@@ -343,18 +437,28 @@ export async function listUpiCollections(sql: Sql, agentId: string, query: UpiCo
   }
   await settle(sql, agentId);
   const rows = await sql`select * from upi_collections where agent_id=${agentId}
-    and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
+    and kind=${kind} and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
     and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
-    ${status ? sql`and status=${status}` : sql``}
+    and status in ('success', 'late_credited')
     ${after ? sql`and (created_at,id) < (${after[0]}::timestamptz,${after[1]}::uuid)` : sql``}
     order by created_at desc,id desc limit ${limit + 1}`;
   const page = rows.slice(0, limit);
   const last = page.at(-1);
-  return upiCollectionPageSchema.parse({
-    items: page.map(view),
+  return {
+    items: page.map(collectionView),
     nextCursor:
       last && rows.length > limit ? encodeCursor(last.created_at.toISOString(), last.id) : null,
-  });
+  };
+}
+
+export async function listUpiCollections(sql: Sql, agentId: string, query: UpiCollectionListQuery) {
+  return upiCollectionPageSchema.parse(
+    await listCollections(sql, agentId, query, "cash_withdrawal"),
+  );
+}
+
+export async function listDynamicQr(sql: Sql, agentId: string, query: UpiCollectionListQuery) {
+  return dynamicQrPageSchema.parse(await listCollections(sql, agentId, query, "dynamic_qr"));
 }
 
 export async function setUpiScenario(

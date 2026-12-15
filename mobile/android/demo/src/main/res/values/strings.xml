@@ -1,0 +1,10 @@
+<resources>
+    <string name="demo_app_name">Field kit demo</string>
+    <string name="demo_title">Field kit</string>
+    <string name="demo_subtitle">P9 SDK design system &amp; modules</string>
+    <string name="demo_gallery_title">Component gallery</string>
+    <string name="demo_gallery_subtitle">Buttons, inputs, feedback, structure, brand &amp; theme</string>
+    <string name="demo_modules_heading">Modules</string>
+    <string name="demo_dev_settings_heading">Developer settings</string>
+    <string name="demo_back">Back</string>
+</resources>

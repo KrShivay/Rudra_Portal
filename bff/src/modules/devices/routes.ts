@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -19,9 +18,9 @@ import {
 } from "../../core/contract/devices.js";
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
-import { auditLog } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
+import { ApplicationError, moneyProblemSchema, problemSchema } from "../../platform/errors.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
+import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
 import { sessionCookie } from "../../platform/session.js";
 import type { createFactorService } from "../auth/factors.js";
 
@@ -34,6 +33,9 @@ const errors = {
   429: problemSchema,
   503: problemSchema,
 };
+const deviceBookingResponseSchema = deviceBookingDetailSchema.extend({
+  message: z.string().optional(),
+});
 const coreMessages = new Map([
   ["DEVICE_NOT_FOUND", "Device model not found"],
   ["DEVICE_UNAVAILABLE", "This device is not available right now"],
@@ -76,7 +78,7 @@ export async function registerDeviceRoutes(
   },
 ) {
   const { core, redis, config } = deps;
-  const idem = createIdempotencyStore(deps.database, redis, config.IDEMPOTENCY_LOCK_MS);
+  const submitMoney = createMoneySubmitter(deps.database, redis, config, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
   const access = new WeakMap<
     FastifyRequest,
@@ -147,11 +149,18 @@ export async function registerDeviceRoutes(
       schema: {
         operationId: "getDeviceBooking",
         params: deviceBookingParamsSchema,
-        response: { 200: deviceBookingDetailSchema, ...errors },
+        response: { 200: deviceBookingResponseSchema, ...errors },
       },
     },
-    (r) =>
-      coreDeviceCall(() => core.getDeviceBooking(access.get(r)!.agentId, r.params.id, context(r))),
+    async (r) => {
+      const booking = await coreDeviceCall(() =>
+        core.getDeviceBooking(access.get(r)!.agentId, r.params.id, context(r)),
+      );
+      return {
+        ...booking,
+        message: outcomeMessage("device_booking", booking.status, r.headers["accept-language"]),
+      };
+    },
   );
 
   api.post(
@@ -170,7 +179,12 @@ export async function registerDeviceRoutes(
             .regex(/^\d{6}$/)
             .optional(),
         }),
-        response: { 200: deviceBookingDetailSchema, 201: deviceBookingDetailSchema, ...errors },
+        response: {
+          200: deviceBookingResponseSchema,
+          201: deviceBookingResponseSchema,
+          ...errors,
+          500: moneyProblemSchema,
+        },
       },
     },
     async (r, reply) => {
@@ -179,84 +193,49 @@ export async function registerDeviceRoutes(
       const { tpin, ...input } = r.body;
       // Verified on every request, including idempotent retries; never hashed, stored or logged.
       await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, key);
-      const hash = requestHash(input);
-      const token = await idem.acquire(agentId, key);
-      if (!token) {
-        reply.header("Retry-After", "1");
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
-      }
-      try {
-        let clientRef: string;
-        let replayed = false;
-        const existing = await idem.find(agentId, key);
-        if (existing) {
-          if (
-            existing.operation !== operation ||
-            existing.requestHash !== hash ||
-            !existing.resourceId
-          )
-            throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
-          clientRef = existing.resourceId;
-          replayed = true;
-        } else {
-          clientRef = randomUUID();
-          const at = new Date();
-          await deps.database.db.transaction(async (tx) => {
-            await idem.insert(tx, {
-              agentId,
-              key,
-              operation,
-              requestHash: hash,
-              resourceId: clientRef,
-              responseStatus: 201,
-              createdAt: at,
-              expiresAt: new Date(at.getTime() + config.IDEMPOTENCY_TTL_SECONDS * 1000),
-            });
-            await tx.insert(auditLog).values({
-              actorId: agentId,
-              action: operation,
-              ip: r.ip,
-              requestId: r.id,
-              meta: {
-                bookingId: clientRef,
-                modelId: input.modelId,
-                quantity: input.quantity,
-                total: input.total,
-              },
-            });
-          });
-        }
-        try {
+      return submitMoney({
+        agentId,
+        key,
+        operation,
+        input,
+        audit: (clientRef) => ({
+          actorId: agentId,
+          action: operation,
+          ip: r.ip,
+          requestId: r.id,
+          meta: {
+            bookingId: clientRef,
+            modelId: input.modelId,
+            quantity: input.quantity,
+            total: input.total,
+          },
+        }),
+        reply,
+        schema: deviceBookingResponseSchema,
+        present: (booking) => ({
+          ...booking,
+          message: outcomeMessage("device_booking", booking.status, r.headers["accept-language"]),
+        }),
+        conflictMessage: "Idempotency conflict",
+        submit: async (clientRef) => {
           const result = await coreDeviceCall(() =>
-            core.createDeviceBooking(
-              {
-                ...input,
-                agentId,
-                clientRef,
-                deadline: new Date(
-                  Date.now() + config.CORE_CREATE_DEADLINE_SECONDS * 1000,
-                ).toISOString(),
-              },
-              context(r),
+            callMoneySubmit(() =>
+              core.createDeviceBooking(
+                {
+                  ...input,
+                  agentId,
+                  clientRef,
+                  deadline: new Date(
+                    Date.now() + config.CORE_CREATE_DEADLINE_SECONDS * 1000,
+                  ).toISOString(),
+                },
+                context(r),
+              ),
             ),
           );
-          return await reply.code(replayed || result.replayed ? 200 : 201).send(result.booking);
-        } catch (error) {
-          // A Core rejection means nothing was booked: free the key. A 503 keeps it, so a retry
-          // re-sends the same clientRef and Core replays instead of booking twice.
-          if (!replayed && error instanceof ApplicationError && error.status !== 503)
-            await idem.delete(agentId, key);
-          if (error instanceof ApplicationError && error.status === 503)
-            return await reply
-              .header("Retry-After", "1")
-              .code(503)
-              .type("application/problem+json")
-              .send(mapError(error, r.id));
-          throw error;
-        }
-      } finally {
-        await idem.release(agentId, key, token);
-      }
+          return { resource: result.booking, replayed: result.replayed };
+        },
+      });
     },
   );
 }

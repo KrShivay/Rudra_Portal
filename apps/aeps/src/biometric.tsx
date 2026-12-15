@@ -18,7 +18,12 @@ export function biometricProof(
     return undefined;
   const { dpId, rdsId, mi, dc } = biometric.device as Partial<BiometricProof["deviceInfo"]>;
   if (!dpId || !rdsId || !mi || !dc) return undefined;
-  return { pidData: biometric.pidData, deviceInfo: { dpId, rdsId, mi, dc } };
+  const deviceId: string = biometric.device.id;
+  const profile = deviceId === "mantra-l1" || deviceId === "startek-l1" ? deviceId : undefined;
+  return {
+    pidData: biometric.pidData,
+    deviceInfo: { dpId, rdsId, mi, dc, ...(profile && { profile }) },
+  };
 }
 
 export function FingerprintCapture({

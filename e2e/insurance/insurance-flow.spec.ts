@@ -197,9 +197,11 @@ test("pays a LIC premium and shows the invoice and wallet debit", async ({ page,
   // Paying the same policy again is refused at the lookup.
   await openInsurance(page);
   await fetchPolicy(page, number);
-  await expect(main(page).getByText("This LIC premium has already been paid")).toBeVisible(
+  const duplicateDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(duplicateDialog.getByText("This LIC premium has already been paid.")).toBeVisible(
     outcomeTimeout,
   );
+  await duplicateDialog.getByRole("button", { name: "Close" }).click();
 });
 
 test("a pending LIC payment resolves to success and debits once", async ({ page, credentials }) => {
@@ -222,9 +224,11 @@ test("a pending LIC payment resolves to success and debits once", async ({ page,
 
   // The same policy cannot be paid again.
   await fetchPolicy(page, number);
-  await expect(main(page).getByText("This LIC premium has already been paid")).toBeVisible(
+  const duplicateDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(duplicateDialog.getByText("This LIC premium has already been paid.")).toBeVisible(
     outcomeTimeout,
   );
+  await duplicateDialog.getByRole("button", { name: "Close" }).click();
 });
 
 test("shows LIC declines, missing policies and already-paid premiums", async ({
@@ -236,16 +240,20 @@ test("shows LIC declines, missing policies and already-paid premiums", async ({
 
   // 03: no such policy.
   await fetchPolicy(page, policyNumber("03"));
-  await expect(main(page).getByText("No LIC policy matches these details")).toBeVisible(
-    outcomeTimeout,
-  );
+  const missingDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(
+    missingDialog.getByText("No LIC policy matches these details. Check them and try again."),
+  ).toBeVisible(outcomeTimeout);
+  await missingDialog.getByRole("button", { name: "Close" }).click();
 
   // 04: already paid, refused at the lookup.
   await main(page).getByLabel("Policy number").fill(policyNumber("04"));
   await next(page).click();
-  await expect(main(page).getByText("This LIC premium has already been paid")).toBeVisible(
+  const paidDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(paidDialog.getByText("This LIC premium has already been paid.")).toBeVisible(
     outcomeTimeout,
   );
+  await paidDialog.getByRole("button", { name: "Close" }).click();
 
   // 01: LIC declines after the TPIN.
   await main(page).getByLabel("Policy number").fill(policyNumber("01"));
@@ -256,7 +264,11 @@ test("shows LIC declines, missing policies and already-paid premiums", async ({
   await payWithTpin(page, credentials);
   const result = page.getByRole("dialog", { name: "LIC premium payment" });
   await expect(result.getByRole("status")).toContainText("Failed", outcomeTimeout);
-  await expect(result.getByText("LIC declined this payment.")).toBeVisible();
+  await expect(
+    result.getByText(
+      /LIC declined this payment\.|The partner bank or operator declined this request\./,
+    ),
+  ).toBeVisible();
   await result.getByRole("button", { name: "Done" }).click();
 
   // No wallet debit posts, and the failed payment is listed.

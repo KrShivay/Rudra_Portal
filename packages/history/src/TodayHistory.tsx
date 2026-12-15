@@ -1,17 +1,14 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Button, Chip, Stack, Typography, useMediaQuery } from "@mui/material";
+import { Button, CircularProgress, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import FilterList from "@mui/icons-material/FilterList";
-import { Panel } from "@rd/ui";
+import { formatDate, Panel } from "@rd/ui";
 import { useIstToday } from "./dates";
 import { InvoiceDialog } from "./InvoiceDialog";
-import { statuses } from "./labels";
 import { ReportTable } from "./ReportTable";
-import type { ReportLimit, ReportRow, ReportService, ReportState } from "./reportColumns";
+import type { ReportLimit, ReportRow, ReportService } from "./reportColumns";
 import { useReport } from "./useReport";
 
-const filters = [undefined, "success", "pending", "failed"] as const;
 const defaultTransactionHref = (row: ReportRow) =>
   `/reports?${new URLSearchParams({
     service: row.service,
@@ -35,12 +32,9 @@ export function TodayHistory({
 }: TodayHistoryProps) {
   const today = useIstToday();
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
-  const filterId = useId();
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [state, setState] = useState<ReportState>();
-  const [limit, setLimit] = useState<ReportLimit>(25);
+  const [limit, setLimit] = useState<ReportLimit>(mobile ? 10 : 25);
   const [selected, setSelected] = useState<ReportRow>();
-  const report = useReport({ service, from: today, to: today, state, limit });
+  const report = useReport({ service, from: today, to: today, limit });
 
   const invoice =
     selected?.service === service
@@ -48,44 +42,25 @@ export function TodayHistory({
       : undefined;
 
   return (
-    <Panel title={title ?? "Today's transactions"} dense>
-      {mobile && (
-        <Stack alignItems="start" gap={1}>
-          <Button
-            variant="outlined"
-            startIcon={<FilterList />}
-            aria-expanded={filtersOpen}
-            aria-controls={filtersOpen ? filterId : undefined}
-            onClick={() => setFiltersOpen(!filtersOpen)}
-          >
-            Filter
-          </Button>
-          <Typography variant="body2" color="var(--rd-fx-muted)">
-            {state ? statuses[state].label : "All statuses"} · {today} (created date, IST)
-          </Typography>
-        </Stack>
-      )}
-      {(!mobile || filtersOpen) && (
-        <Stack
-          id={filterId}
-          direction="row"
-          flexWrap="wrap"
-          gap={1}
-          role="group"
-          aria-label="Filter by status"
+    <Panel
+      title={title ?? "Today's transactions"}
+      dense
+      actions={
+        <Button
+          size="small"
+          onClick={report.retry}
+          disabled={report.loading || report.refreshing}
+          aria-busy={report.refreshing || undefined}
+          startIcon={report.refreshing ? <CircularProgress size={14} color="inherit" /> : undefined}
         >
-          {filters.map((filter) => (
-            <Chip
-              key={filter ?? "all"}
-              label={filter ? statuses[filter].label : "All"}
-              color={filter === state ? "primary" : "default"}
-              variant={filter === state ? "filled" : "outlined"}
-              size="small"
-              aria-pressed={filter === state}
-              onClick={() => setState(filter)}
-            />
-          ))}
-        </Stack>
+          {report.refreshing ? "Refreshing…" : "Refresh"}
+        </Button>
+      }
+    >
+      {mobile && (
+        <Typography variant="body2" color="var(--rd-fx-muted)">
+          {formatDate(today)} (created date, IST)
+        </Typography>
       )}
       <ReportTable
         variant="today"
@@ -101,6 +76,8 @@ export function TodayHistory({
               size="small"
               component={RouterLink}
               to={(transactionHref ?? defaultTransactionHref)(row)}
+              // In-page invoice links open a modal; don't leave a history entry.
+              replace={Boolean(transactionHref)}
               preventScrollReset
               sx={{ overflowWrap: "anywhere" }}
             >

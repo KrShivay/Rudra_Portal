@@ -4,23 +4,25 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 import type { Config } from "../../platform/config.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
+import type { Session } from "../../platform/session.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import {
   cashBranchPageSchema,
   cashBranchQuerySchema,
   depositBanksSchema,
 } from "./deposit-schemas.js";
 import type { createCreditService } from "./service.js";
-import { inspectSlip } from "./slip-inspect.js";
+import { registerSlipUpload } from "./slip-upload.js";
+import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
 import {
   accountsSchema,
   createCreditSchema,
   creditListQuerySchema,
   creditPageSchema,
-  CREDIT_SLIP_MAX_BYTES,
   creditViewSchema,
-  slipContentTypes,
+  creditTpinSchema,
+  editCreditSchema,
 } from "./types.js";
 
 const errors = {
@@ -34,8 +36,9 @@ const errors = {
   503: problemSchema,
 };
 const idParams = z.object({ id: z.uuid() });
-const unsupportedFile = (status: 415 | 422) =>
-  new ApplicationError(status, "UNSUPPORTED_FILE", "Upload a PNG, JPEG or PDF file");
+const idempotentHeaders = z
+  .object({ "idempotency-key": z.uuid(), traceparent: z.string().optional() })
+  .passthrough();
 
 type CreditApi = Pick<
   ReturnType<typeof createCreditService>,
@@ -45,6 +48,7 @@ type CreditApi = Pick<
   | "depositBranches"
   | "uploadSlip"
   | "create"
+  | "edit"
   | "get"
   | "list"
   | "cancel"
@@ -60,31 +64,29 @@ export async function registerCreditRoutes(
   }: {
     config: Config;
     redis: Redis;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     service: CreditApi;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const authorized = new WeakMap<FastifyRequest, string>();
+  const currentFor = resolveCurrentFor(factors.current, factors.currentFor);
+  const authorized = new WeakMap<FastifyRequest, Session>();
 
   async function authorize(r: FastifyRequest) {
-    const { session, profile, identity } = await factors.current(
-      r.cookies[sessionCookie],
-      true,
-      true,
-    );
+    const { session, profile, identity } = await currentFor(r, true, true);
     if (identity.pinLocked || (await service.isPasswordLocked(session.agentId)))
       throw new ApplicationError(403, "ACCOUNT_LOCKED", "Account locked");
-    const required = profile.required.filter((item) => item !== "tpin_setup");
+    const { required } = profile;
     if (required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", { required });
-    authorized.set(r, session.agentId);
+    authorized.set(r, session);
   }
 
   function writeGuard(quota: string, max: number, window: number) {
     return async (r: FastifyRequest, reply: FastifyReply) => {
       await authorize(r);
-      const key = `rl:${quota}:${authorized.get(r)!}`;
+      const key = `rl:${quota}:${authorized.get(r)!.agentId}`;
       const count = Number(
         await redis.eval(
           "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n",
@@ -100,6 +102,10 @@ export async function registerCreditRoutes(
     };
   }
   const moneyWrite = writeGuard("money", config.MONEY_AGENT_LIMIT, config.MONEY_WINDOW_SECONDS);
+  const requestWrite = async (r: FastifyRequest, reply: FastifyReply) => {
+    r.body ??= {};
+    await moneyWrite(r, reply);
+  };
 
   api.get(
     "/accounts",
@@ -136,62 +142,43 @@ export async function registerCreditRoutes(
     async (r) => service.depositBranches(r.params.id, r.query),
   );
 
-  await api.register(async (upload) => {
-    // Keep raw file parsers out of the JSON endpoints.
-    upload.removeAllContentTypeParsers();
-    upload.addContentTypeParser(slipContentTypes, { parseAs: "buffer" }, (_r, body, done) =>
-      done(null, body),
-    );
-    upload.withTypeProvider<ZodTypeProvider>().post(
-      "/slips",
-      {
-        bodyLimit: CREDIT_SLIP_MAX_BYTES,
-        preValidation: writeGuard("credit-slip", 10, 600),
-        errorHandler(error) {
-          if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE")
-            throw new ApplicationError(413, "FILE_TOO_LARGE", "Slip is larger than 1 MiB");
-          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE") throw unsupportedFile(415);
-          throw error;
-        },
-        schema: {
-          operationId: "uploadCreditSlip",
-          response: { 201: z.object({ slipId: z.uuid() }), 415: problemSchema, ...errors },
-        },
-      },
-      async (r, reply) => {
-        const contentType = r.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
-        const type = slipContentTypes.find((value) => value === contentType);
-        if (!type) throw unsupportedFile(415);
-        if (!Buffer.isBuffer(r.body) || !inspectSlip(type, r.body)) throw unsupportedFile(422);
-        return reply.code(201).send(await service.uploadSlip(authorized.get(r)!, type, r.body));
-      },
-    );
+  await registerSlipUpload(api, {
+    operationId: "uploadCreditSlip",
+    preValidation: writeGuard("credit-slip", 10, 600),
+    errors,
+    save: (r, type, data) => service.uploadSlip(authorized.get(r)!.agentId, type, data),
   });
 
   api.post(
     "/requests",
     {
       bodyLimit: 16 * 1024,
-      preValidation: moneyWrite,
+      preValidation: requestWrite,
       schema: {
         operationId: "createCreditRequest",
-        headers: z
-          .object({ "idempotency-key": z.uuid(), traceparent: z.string().optional() })
-          .passthrough(),
+        headers: idempotentHeaders,
         body: createCreditSchema,
         response: { 200: creditViewSchema, 201: creditViewSchema, ...errors },
       },
     },
     async (r, reply) => {
       try {
-        const result = await service.create(r.body, {
-          agentId: authorized.get(r)!,
-          idempotencyKey: r.headers["idempotency-key"],
+        const session = authorized.get(r)!;
+        const { tpin, ...input } = r.body;
+        const idempotencyKey = normalizeIdempotencyKey(r.headers["idempotency-key"]);
+        await factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, idempotencyKey);
+        const result = await service.create(input, {
+          agentId: session.agentId,
+          idempotencyKey,
           traceparent: r.headers.traceparent,
           requestId: r.id,
           ip: r.ip,
         });
-        return await reply.code(result.replayed ? 200 : 201).send(result.view);
+        const view = {
+          ...result.view,
+          message: outcomeMessage("credit", result.view.state, r.headers["accept-language"]),
+        };
+        return await reply.code(result.replayed ? 200 : 201).send(view);
       } catch (error) {
         if (error instanceof ApplicationError && error.code === "REQUEST_IN_PROGRESS")
           reply.header("Retry-After", "1");
@@ -210,7 +197,7 @@ export async function registerCreditRoutes(
         response: { 200: creditPageSchema, ...errors },
       },
     },
-    async (r) => service.list(authorized.get(r)!, r.query),
+    async (r) => service.list(authorized.get(r)!.agentId, r.query),
   );
 
   api.get(
@@ -223,20 +210,82 @@ export async function registerCreditRoutes(
         response: { 200: creditViewSchema, ...errors },
       },
     },
-    async (r) => service.get(authorized.get(r)!, r.params.id),
+    async (r) => {
+      const view = await service.get(authorized.get(r)!.agentId, r.params.id);
+      return {
+        ...view,
+        message: outcomeMessage("credit", view.state, r.headers["accept-language"]),
+      };
+    },
+  );
+
+  api.patch(
+    "/requests/:id",
+    {
+      bodyLimit: 16 * 1024,
+      preValidation: requestWrite,
+      schema: {
+        operationId: "editCreditRequest",
+        params: idParams,
+        headers: idempotentHeaders,
+        body: editCreditSchema.extend({ tpin: creditTpinSchema }),
+        response: { 200: creditViewSchema, ...errors },
+      },
+    },
+    async (r, reply) => {
+      const session = authorized.get(r)!;
+      const { tpin, ...input } = r.body;
+      if (Object.keys(input).length === 0)
+        throw new ApplicationError(422, "CREDIT_EDIT_EMPTY", "Enter a credit request change");
+      const idempotencyKey = normalizeIdempotencyKey(r.headers["idempotency-key"]);
+      await factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, idempotencyKey);
+      try {
+        const view = await service.edit(r.params.id, input, {
+          agentId: session.agentId,
+          idempotencyKey,
+          traceparent: r.headers.traceparent,
+          requestId: r.id,
+          ip: r.ip,
+        });
+        return {
+          ...view,
+          message: outcomeMessage("credit", view.state, r.headers["accept-language"]),
+        };
+      } catch (error) {
+        if (error instanceof ApplicationError && error.code === "CREDIT_EDIT_PENDING")
+          reply.header("Retry-After", "1");
+        throw error;
+      }
+    },
   );
 
   api.post(
     "/requests/:id/cancel",
     {
       bodyLimit: 16 * 1024,
-      preValidation: moneyWrite,
+      preValidation: requestWrite,
       schema: {
         operationId: "cancelCreditRequest",
         params: idParams,
+        body: z.strictObject({
+          remarks: z
+            .string({ error: "FIELD_CANCEL_REMARKS" })
+            .trim()
+            .max(140)
+            .regex(/^[A-Za-z0-9, ]+$/, { error: "FIELD_CANCEL_REMARKS" }),
+        }),
         response: { 200: creditViewSchema, ...errors },
       },
     },
-    async (r) => service.cancel(authorized.get(r)!, r.params.id, { requestId: r.id, ip: r.ip }),
+    async (r) => {
+      const view = await service.cancel(authorized.get(r)!.agentId, r.params.id, r.body.remarks, {
+        requestId: r.id,
+        ip: r.ip,
+      });
+      return {
+        ...view,
+        message: outcomeMessage("credit", view.state, r.headers["accept-language"]),
+      };
+    },
   );
 }

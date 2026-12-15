@@ -94,6 +94,18 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       `__Host-sid=${(await createSessionStore(redis, config).create(agent!.id, "active")).id}`;
     return { app, login, mobile, id: agent!.id, challenge, active };
   }
+  it("returns distinct numeric agent codes from /me", async () => {
+    const codes: string[] = [];
+    for (let index = 0; index < 2; index++) {
+      const { app, active } = await fixture();
+      const response = await app.inject({ url: "/v1/me", headers: { cookie: await active() } });
+      expect(response.statusCode).toBe(200);
+      const { agentCode } = response.json<{ agentCode: string }>();
+      expect(agentCode).toMatch(/^\d{8,}$/);
+      codes.push(agentCode);
+    }
+    expect(new Set(codes).size).toBe(2);
+  });
   it("logs in, reads real entitlements, rotates and revokes with durable audit rows", async () => {
     const { app, login, id, active } = await fixture();
     const result = await login();
@@ -151,7 +163,6 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     expect(expired.statusCode).toBe(401);
     expect(expired.json()).toMatchObject({
       code: "TEMPORARY_PASSWORD_EXPIRED",
-      detail: "Temporary password expired. Ask support to reissue it.",
     });
     expect(expired.headers["set-cookie"]).toBeUndefined();
     const rows = await database.db

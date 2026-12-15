@@ -153,7 +153,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     await failedEvent;
     await expect(tpinDialog).toBeHidden();
-    await expect(page.getByText(/Failed to fetch/i).last()).toBeVisible();
+    // Unresolved money request: the page alert replaces the shell toast (8dd263fd).
+    await expect(main(page).getByText(/recharge status is unknown/i)).toBeVisible();
 
     await context.setOffline(false);
     const retryDialog = await openRechargeTpin(page, amount, tpin);
@@ -213,7 +214,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const tpinDialog = await openRechargeTpin(page, amount, tpin);
     await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(tpinDialog).toBeHidden();
-    await expect(page.getByText(/Failed to fetch/i).last()).toBeVisible();
+    // Unresolved money request: the page alert replaces the shell toast (8dd263fd).
+    await expect(main(page).getByText(/recharge status is unknown/i)).toBeVisible();
     expect(serverCreatedId).toBeTruthy();
 
     const retryDialog = await openRechargeTpin(page, amount, tpin);
@@ -263,7 +265,6 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const tpinDialog = await openRechargeTpin(page, 10_300, tpin);
     await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(tpinDialog).toBeHidden();
-    await expect(page.getByText(/Failed to fetch/i).last()).toBeVisible();
 
     await saveFindingScreenshot(page, "recharge-unresolved-after-submit");
     // Expected by audit: explicit unknown-status guidance distinguishing an unresolved request
@@ -309,10 +310,15 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await context.setOffline(true);
     await page.waitForTimeout(3500);
     await context.setOffline(false);
-
-    await expect(page.getByRole("dialog", { name: "Recharge successful" })).toBeVisible(
-      outcomeTimeout,
-    );
+    await expect(async () => {
+      const failedAlert = page.getByRole("alertdialog", { name: "Request failed" });
+      if (await failedAlert.isVisible()) {
+        await failedAlert.getByRole("button", { name: "Close" }).click();
+      }
+      await expect(page.getByRole("dialog", { name: "Recharge successful" })).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass({ timeout: 30_000 });
     await expectBalance(page, opening - amount);
   });
 

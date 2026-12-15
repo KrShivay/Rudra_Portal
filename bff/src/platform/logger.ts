@@ -5,6 +5,7 @@ import { parseClientHeader } from "@rd/server-kit/client-header";
 import type { Config } from "./config.js";
 import { ConfigurationError } from "./config.js";
 import { LogFile } from "@rd/server-kit/log-file";
+import { onboardingContextHeaders } from "../modules/onboarding/device-context.js";
 import { traceLogFields } from "./tracing.js";
 
 export function startupDiagnostic(error: unknown): string {
@@ -20,6 +21,18 @@ export function startupDiagnostic(error: unknown): string {
 }
 
 const redactionPaths = [
+  ...onboardingContextHeaders.flatMap((name) => [
+    `['${name}']`,
+    `headers['${name}']`,
+    `*.headers['${name}']`,
+    `*['${name}']`,
+  ]),
+  "context",
+  "*.context",
+  "*.body.context",
+  "captureContext",
+  "*.captureContext",
+  "*.body.captureContext",
   "authorization",
   "cookie",
   "password",
@@ -35,6 +48,8 @@ const redactionPaths = [
   "proof",
   "pan",
   "*.pan",
+  "agentPan",
+  "*.agentPan",
   "dob",
   "panHmac",
   "dobHmac",
@@ -52,10 +67,12 @@ const redactionPaths = [
   "REDIS_URL",
   "mobile",
   "mobileNumber",
+  "agentMobile",
   "account",
   "accountNumber",
   "*.mobile",
   "*.mobileNumber",
+  "*.agentMobile",
   "*.account",
   "*.accountNumber",
   "aadhaar",

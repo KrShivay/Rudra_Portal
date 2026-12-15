@@ -1,0 +1,532 @@
+{
+  "version": 1,
+  "locales": [
+    {
+      "tag": "en",
+      "englishName": "English",
+      "nativeName": "English",
+      "script": "Latn",
+      "direction": "ltr",
+      "fallbackChain": [],
+      "status": "enabled"
+    },
+    {
+      "tag": "hi",
+      "englishName": "Hindi",
+      "nativeName": "हिन्दी",
+      "script": "Deva",
+      "direction": "ltr",
+      "fallbackChain": ["en"],
+      "status": "enabled"
+    },
+    {
+      "tag": "mr",
+      "englishName": "Marathi",
+      "nativeName": "मराठी",
+      "script": "Deva",
+      "direction": "ltr",
+      "fallbackChain": ["hi", "en"],
+      "status": "enabled"
+    },
+    {
+      "tag": "ur",
+      "englishName": "Urdu",
+      "nativeName": "اردو",
+      "script": "Arab",
+      "direction": "rtl",
+      "fallbackChain": ["hi", "en"],
+      "status": "enabled"
+    }
+  ],
+  "packs": {
+    "en": {
+      "sdk.chrome.continue": "Continue",
+      "sdk.chrome.back": "Back",
+      "sdk.chrome.typeInEnglish": "Type in English",
+      "sdk.validation.required": "This field is required",
+      "sdk.validation.minLength": "Enter at least {min} characters",
+      "sdk.validation.range": "Enter between {min} and {max}",
+      "sdk.messages.greeting": "Hello {name}, welcome to {app}",
+      "sdk.messages.visits": "{count, plural, =0 {No visits} one {# visit} other {# visits}}",
+      "sdk.messages.photos": "{count, plural, one {# photo uploaded} other {# photos uploaded}}",
+      "sdk.messages.cityVisits": "{count, plural, one {# visit in {city}} other {# visits in {city}}}",
+      "sdk.messages.offsetList": "{count, plural, offset:1 =0 {Nobody} =1 {Only {lead}} one {{lead} and # other} other {{lead} and # others}}",
+      "sdk.messages.pronoun": "{gender, select, male {He completed the visit} female {She completed the visit} other {They completed the visit}}",
+      "sdk.messages.apostrophe": "Don't close; '{tag}' stays literal, it''s fine",
+      "sdk.messages.enOnly": "English only notice for {tenant}"
+    },
+    "hi": {
+      "sdk.chrome.continue": "आगे बढ़ें",
+      "sdk.chrome.back": "वापस",
+      "sdk.validation.required": "यह फ़ील्ड आवश्यक है",
+      "sdk.validation.minLength": "कम से कम {min} अक्षर दर्ज करें",
+      "sdk.messages.greeting": "नमस्ते {name}, {app} में स्वागत है",
+      "sdk.messages.visits": "{count, plural, =0 {कोई विज़िट नहीं} one {# विज़िट} other {# विज़िट}}",
+      "sdk.messages.hiAndEn": "केवल हिन्दी और अंग्रेज़ी: {code}",
+      "sdk.messages.cityVisits": "{count, plural, one {{city} में # विज़िट} other {{city} में # विज़िट}}"
+    },
+    "mr": {
+      "sdk.chrome.continue": "पुढे जा",
+      "sdk.validation.required": "हे फील्ड आवश्यक आहे",
+      "sdk.messages.mrOnly": "फक्त मराठी संदेश: {item}"
+    },
+    "ur": {
+      "sdk.chrome.continue": "جاری رکھیں",
+      "sdk.chrome.back": "واپس",
+      "sdk.validation.required": "یہ خانہ ضروری ہے",
+      "sdk.messages.visits": "{count, plural, =0 {کوئی وزٹ نہیں} one {# وزٹ} other {# وزٹس}}",
+      "sdk.messages.greeting": "خوش آمدید {name}"
+    }
+  },
+  "cases": [
+    {
+      "id": "01-en-plain",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.chrome.continue",
+      "englishDefault": "Continue",
+      "values": {},
+      "expected": "Continue",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "02-hi-plain",
+      "locale": "hi",
+      "fallbackChain": ["en"],
+      "key": "sdk.chrome.continue",
+      "englishDefault": "Continue",
+      "values": {},
+      "expected": "आगे बढ़ें",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "03-mr-direct-hit",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.chrome.continue",
+      "englishDefault": "Continue",
+      "values": {},
+      "expected": "पुढे जा",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "04-mr-fallback-to-hi",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.chrome.back",
+      "englishDefault": "Back",
+      "values": {},
+      "expected": "वापस",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "05-mr-fallback-to-en",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.chrome.typeInEnglish",
+      "englishDefault": "Type in English",
+      "values": {},
+      "expected": "Type in English",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "06-mr-fallback-to-english-default",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.unknown.key",
+      "englishDefault": "Fallback English Default",
+      "values": {},
+      "expected": "Fallback English Default",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "07-mr-fallback-to-key-when-no-default",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.unknown.bare",
+      "values": {},
+      "expected": "sdk.unknown.bare",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "08-mr-only-key-with-placeholder",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.mrOnly",
+      "englishDefault": "Marathi only: {item}",
+      "values": { "item": "Shop" },
+      "expected": "फक्त मराठी संदेश: Shop",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "09-mr-fallback-hi-with-placeholder",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.validation.minLength",
+      "englishDefault": "Enter at least {min} characters",
+      "values": { "min": 6 },
+      "expected": "कम से कम 6 अक्षर दर्ज करें",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "10-mr-fallback-en-with-placeholder",
+      "locale": "mr",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.validation.range",
+      "englishDefault": "Enter between {min} and {max}",
+      "values": { "min": 2, "max": 10 },
+      "expected": "Enter between 2 and 10",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "11-ur-rtl-direct",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.chrome.continue",
+      "englishDefault": "Continue",
+      "values": {},
+      "expected": "جاری رکھیں",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "12-ur-rtl-placeholder",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.greeting",
+      "englishDefault": "Hello {name}",
+      "values": { "name": "Asha" },
+      "expected": "خوش آمدید Asha",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "13-ur-rtl-fallback-hi",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.hiAndEn",
+      "englishDefault": "Hindi fallback {code}",
+      "values": { "code": "X1" },
+      "expected": "केवल हिन्दी और अंग्रेज़ी: X1",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "14-ur-rtl-fallback-en",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.enOnly",
+      "englishDefault": "English only notice for {tenant}",
+      "values": { "tenant": "demo" },
+      "expected": "English only notice for demo",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "15-en-multi-placeholder",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.greeting",
+      "englishDefault": "Hello {name}, welcome to {app}",
+      "values": { "name": "Ravi", "app": "FieldKit" },
+      "expected": "Hello Ravi, welcome to FieldKit",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "16-hi-multi-placeholder",
+      "locale": "hi",
+      "fallbackChain": ["en"],
+      "key": "sdk.messages.greeting",
+      "englishDefault": "Hello {name}, welcome to {app}",
+      "values": { "name": "Ravi", "app": "FieldKit" },
+      "expected": "नमस्ते Ravi, FieldKit में स्वागत है",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "17-missing-single-placeholder",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.validation.minLength",
+      "englishDefault": "Enter at least {min} characters",
+      "values": {},
+      "expected": "Enter at least {min} characters",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "18-missing-one-of-two-placeholders",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.validation.range",
+      "englishDefault": "Enter between {min} and {max}",
+      "values": { "min": 5 },
+      "expected": "Enter between 5 and {max}",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "19-missing-placeholder-in-default",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.unknown.withArg",
+      "englishDefault": "Code {code} expired",
+      "values": { "other": 1 },
+      "expected": "Code {code} expired",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "20-zero-value-placeholder",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.validation.minLength",
+      "englishDefault": "Enter at least {min} characters",
+      "values": { "min": 0 },
+      "expected": "Enter at least 0 characters",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "21-empty-string-placeholder",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.enOnly",
+      "englishDefault": "English only notice for {tenant}",
+      "values": { "tenant": "" },
+      "expected": "English only notice for ",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "22-en-plural-zero-exact",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 0 },
+      "expected": "No visits",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "23-en-plural-one",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 1 },
+      "expected": "1 visit",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "24-en-plural-other",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 5 },
+      "expected": "5 visits",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "25-en-plural-photos-zero-uses-other",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.photos",
+      "englishDefault": "Photos",
+      "values": { "count": 0 },
+      "expected": "0 photos uploaded",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "26-en-plural-photos-one",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.photos",
+      "englishDefault": "Photos",
+      "values": { "count": 1 },
+      "expected": "1 photo uploaded",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "27-en-plural-photos-two",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.photos",
+      "englishDefault": "Photos",
+      "values": { "count": 2 },
+      "expected": "2 photos uploaded",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "28-hi-plural-zero-exact",
+      "locale": "hi",
+      "fallbackChain": ["en"],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 0 },
+      "expected": "कोई विज़िट नहीं",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "29-hi-plural-one",
+      "locale": "hi",
+      "fallbackChain": ["en"],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 1 },
+      "expected": "1 विज़िट",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "30-hi-plural-other",
+      "locale": "hi",
+      "fallbackChain": ["en"],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 4 },
+      "expected": "4 विज़िट",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "31-ur-rtl-plural-zero",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 0 },
+      "expected": "کوئی وزٹ نہیں",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "32-ur-rtl-plural-one",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 1 },
+      "expected": "1 وزٹ",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "33-ur-rtl-plural-other",
+      "locale": "ur",
+      "fallbackChain": ["hi", "en"],
+      "key": "sdk.messages.visits",
+      "englishDefault": "Visits",
+      "values": { "count": 3 },
+      "expected": "3 وزٹس",
+      "expectedDirection": "rtl"
+    },
+    {
+      "id": "34-en-plural-nested-placeholder-one",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.cityVisits",
+      "englishDefault": "Visits",
+      "values": { "count": 1, "city": "Pune" },
+      "expected": "1 visit in Pune",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "35-en-plural-nested-placeholder-other",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.cityVisits",
+      "englishDefault": "Visits",
+      "values": { "count": 7, "city": "Pune" },
+      "expected": "7 visits in Pune",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "36-hi-plural-nested-placeholder",
+      "locale": "hi",
+      "fallbackChain": ["en"],
+      "key": "sdk.messages.cityVisits",
+      "englishDefault": "Visits",
+      "values": { "count": 2, "city": "जयपुर" },
+      "expected": "जयपुर में 2 विज़िट",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "37-en-plural-offset-0",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.offsetList",
+      "englishDefault": "List",
+      "values": { "count": 0, "lead": "Asha" },
+      "expected": "Nobody",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "38-en-plural-offset-1",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.offsetList",
+      "englishDefault": "List",
+      "values": { "count": 1, "lead": "Asha" },
+      "expected": "Only Asha",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "39-en-plural-offset-2",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.offsetList",
+      "englishDefault": "List",
+      "values": { "count": 2, "lead": "Asha" },
+      "expected": "Asha and 1 other",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "40-en-plural-offset-5",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.offsetList",
+      "englishDefault": "List",
+      "values": { "count": 5, "lead": "Asha" },
+      "expected": "Asha and 4 others",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "41-en-select-male",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.pronoun",
+      "englishDefault": "Completed",
+      "values": { "gender": "male" },
+      "expected": "He completed the visit",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "42-en-select-female",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.pronoun",
+      "englishDefault": "Completed",
+      "values": { "gender": "female" },
+      "expected": "She completed the visit",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "43-en-select-other",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.pronoun",
+      "englishDefault": "Completed",
+      "values": { "gender": "unknown" },
+      "expected": "They completed the visit",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "44-en-apostrophe-escaping",
+      "locale": "en",
+      "fallbackChain": [],
+      "key": "sdk.messages.apostrophe",
+      "englishDefault": "Apostrophe",
+      "values": { "tag": "ignored" },
+      "expected": "Don't close; {tag} stays literal, it's fine",
+      "expectedDirection": "ltr"
+    },
+    {
+      "id": "45-unknown-locale-falls-back-to-en",
+      "locale": "ta",
+      "fallbackChain": [],
+      "key": "sdk.chrome.continue",
+      "englishDefault": "Continue",
+      "values": {},
+      "expected": "Continue",
+      "expectedDirection": "ltr"
+    }
+  ]
+}

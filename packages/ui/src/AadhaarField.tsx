@@ -1,4 +1,5 @@
-import { TextField } from "@mui/material";
+import { type TextFieldProps } from "@mui/material";
+import { SensitiveInput } from "./SensitiveInput";
 
 export const digitsOnly = (value: string, max?: number) => {
   const digits = value.replace(/\D/g, "");
@@ -49,20 +50,33 @@ export type AadhaarFieldProps = {
   value: string;
   onChange: (digits: string) => void;
   error?: string;
+  concealed?: boolean;
+  inputRef?: TextFieldProps["inputRef"];
+  sx?: TextFieldProps["sx"];
 };
 
 // Controlled by plain digits; the grouped text is display only.
-export function AadhaarField({ value, onChange, error }: AadhaarFieldProps) {
+export function AadhaarField({
+  value,
+  onChange,
+  error,
+  concealed: _concealed,
+  inputRef,
+  sx,
+}: AadhaarFieldProps) {
   return (
-    <TextField
+    <SensitiveInput
       label="Aadhaar number"
+      showLabel="Show Aadhaar number"
+      hideLabel="Hide Aadhaar number"
+      inputRef={inputRef}
       value={groupAadhaar(value)}
       onChange={(event) => onChange(digitsOnly(event.target.value, 12))}
       error={Boolean(error)}
       helperText={error ?? "12 digits"}
       placeholder="XXXX XXXX XXXX"
+      sx={sx}
       inputProps={{
-        type: "text",
         inputMode: "numeric",
         autoComplete: "off",
         maxLength: 14,

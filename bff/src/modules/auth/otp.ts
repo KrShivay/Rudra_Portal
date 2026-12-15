@@ -2,6 +2,7 @@ import { createHash, createHmac, hkdfSync, randomInt, randomUUID } from "node:cr
 import type { Redis } from "ioredis";
 import type { Config } from "../../platform/config.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { SmsDeliveryError } from "../notifications/sms-delivery.js";
 
 export interface SmsSender {
   available(): boolean;
@@ -9,11 +10,14 @@ export interface SmsSender {
   send(mobile: string, code: string, challengeId: string): Promise<void>;
 }
 export function fakeSmsSender(config: Config, log: (masked: string) => void): SmsSender {
+  const available = () =>
+    config.SMS_TRANSPORT === "fake" &&
+    config.DEPLOY_ENV !== "production" &&
+    config.NODE_ENV !== "production";
   return {
-    available: () => config.NODE_ENV !== "production",
+    available,
     async send(mobile) {
-      if (config.NODE_ENV === "production")
-        throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable");
+      if (!available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
       log(`******${mobile.slice(-4)}`);
     },
   };
@@ -49,7 +53,7 @@ export class OtpRetryError extends ApplicationError {
     code: string,
     public readonly retryAfter: number,
   ) {
-    super(429, code, "OTP resend cooldown");
+    super(429, code, "OTP resend cooldown", { messageParams: { seconds: retryAfter } });
   }
 }
 

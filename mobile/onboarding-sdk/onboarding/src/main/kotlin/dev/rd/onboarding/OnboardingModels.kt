@@ -43,9 +43,18 @@ sealed interface OnboardingMode {
     data object NewAgent : OnboardingMode
 
     @Serializable
-    data class ReKyc(val reference: String) : OnboardingMode {
+    data class Resume(val identifier: String? = null) : OnboardingMode {
         init {
-            require(reference.isNotBlank()) { "A re-KYC reference is required." }
+            require(identifier == null || identifier.isNotBlank()) { "An identifier cannot be blank." }
+        }
+
+        override fun toString(): String = "Resume"
+    }
+
+    @Serializable
+    data class ReKyc(val reference: String? = null) : OnboardingMode {
+        init {
+            require(reference == null || reference.isNotBlank()) { "A re-KYC reference cannot be blank." }
         }
 
         override fun toString(): String = "ReKyc"
@@ -67,7 +76,11 @@ data class OnboardingRequest(
     val prefillPan: String? = null,
     val locale: OnboardingLocale = OnboardingLocale.EN,
     val backend: OnboardingBackend = OnboardingBackend.LIVE,
-    /** https origins allowed for hosted wallet and eSign pages, for example the BFF ONBOARDING_REDIRECT_ORIGINS. Empty means any https URL the BFF returns. */
+    /**
+     * Optional extra https origin restriction imposed by the host app on top of the BFF's allowed
+     * origins for hosted wallet and eSign pages. Empty means the SDK enforces only the origins
+     * returned by the BFF.
+     */
     val hostedOrigins: List<String> = emptyList(),
     /** Debug only: resolve the base URL host to this IPv4 address. Ignored unless the host app is debuggable. */
     val debugHostAddress: String? = null,
@@ -75,12 +88,20 @@ data class OnboardingRequest(
     val secureWindow: Boolean = true,
     /** Optional HTTP call logger. Defaults to Logcat when the host is debuggable, or none in release. */
     @Transient val logger: OnboardingLogger? = null,
+    /** Optional prefill (10-digit mobile or PAN) for the "Continue an application" path. */
+    val prefillIdentifier: String? = null,
+    /** Optional deep-link slug mapped by server config to a post-OTP step. */
+    val deepLink: String? = null,
 ) {
     override fun toString(): String = "OnboardingRequest(mode=$mode, locale=$locale)"
 }
 
 @Serializable
 sealed interface OnboardingResult {
+    /**
+     * Submitted and awaiting KYC review. [applicationRef] is an opaque support/status reference;
+     * hosts do not need to retain it to reopen onboarding (reopen by launching with mobile or PAN).
+     */
     @Serializable
     data class Pending(val applicationRef: String) : OnboardingResult {
         init {

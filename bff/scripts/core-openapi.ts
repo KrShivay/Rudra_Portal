@@ -1,3 +1,5 @@
+import { moneyParityOperations } from "../src/core/contract/money-parity-operations.js";
+import { pgTransferOperations } from "../src/core/contract/pg-transfers.js";
 import { onboardingSchemas } from "../src/core/contract/onboarding-operations.js";
 import {
   networkMembersQuerySchema,
@@ -27,7 +29,9 @@ import {
   coreCmsPaymentIdSchema,
 } from "../src/core/contract/cms.js";
 import {
+  insurancePartnersSchema,
   insuranceRenewalQuerySchema,
+  insuranceRenewalRedirectSchema,
   insuranceRenewalsSchema,
   licFetchRequestSchema,
   licPolicySchema,
@@ -54,6 +58,31 @@ import {
   pgAccountsSchema,
   pgAddAccountSchema,
   pgAccountSchema,
+  pgBankVerificationSchema,
+  pgCreateSettlementSchema,
+  pgCustomerLookupSchema,
+  pgCustomerSchema,
+  pgIfscRequestSchema,
+  pgIfscSchemaResponse,
+  pgKycSessionSchema,
+  pgKycStartSchema,
+  pgOtpChallengeSchema,
+  pgOtpResultSchema,
+  pgOtpSendSchema,
+  pgOtpVerifySchema,
+  pgPennyDropSchema,
+  pgProfileSchema,
+  pgReportCatalogueSchema,
+  pgReportDataSchema,
+  pgReportExportQuerySchema,
+  pgReportExportSchema,
+  pgReportQuerySchema,
+  pgSettlementQuoteSchema,
+  pgSettlementRequestSchema,
+  pgSettlementSchema,
+  pgStatsQuerySchema,
+  pgStatsSchema,
+  pgWalletSchema,
   pgVerifyAccountSchema,
   pgAccountStatusSchema,
 } from "../src/core/contract/pg.js";
@@ -78,6 +107,8 @@ import {
 import {
   agentKycRecordSchema,
   agentKycSchema,
+  agentLookupRequestSchema,
+  agentLookupSchema,
   kycCapturedFieldSchema,
   kycCapturedSectionSchema,
   kycDocumentFileSchema,
@@ -177,6 +208,16 @@ import {
   bbpsBillersSchema,
   bbpsFetchRequestSchema,
   bbpsFetchSchema,
+  bbpsCoreQuoteRequestSchema,
+  bbpsQuoteSchema,
+  bbpsConsentStatusSchema,
+  bbpsConsentSubmitSchema,
+  bbpsComplaintReasonsSchema,
+  bbpsRaiseComplaintRequestSchema,
+  bbpsComplaintSchema,
+  bbpsComplaintsSchema,
+  dthCustomerInfoRequestSchema,
+  dthCustomerInfoSchema,
   rechargeDetailsSchema,
   rechargeResultSchema,
   rechargeOperatorsSchema,
@@ -188,6 +229,12 @@ import {
   refundPageSchema,
   serviceCodeSchema,
   settlementAccountSchema,
+  settlementAccountCheckSchema,
+  settlementBranchesSchema,
+  settlementCheckAccountSchema,
+  settlementDirectorySchema,
+  settlementManualAccountSchema,
+  updateCreditRequestSchema,
   settlementAccountsSchema,
   settlementAddAccountSchema,
   settlementDetailsSchema,
@@ -220,6 +267,14 @@ const namedSchemas = {
   BbpsBillers: bbpsBillersSchema,
   BbpsFetchRequest: bbpsFetchRequestSchema,
   BbpsFetch: bbpsFetchSchema,
+  BbpsQuoteRequest: bbpsCoreQuoteRequestSchema,
+  BbpsQuote: bbpsQuoteSchema,
+  BbpsConsentStatus: bbpsConsentStatusSchema,
+  BbpsConsentSubmit: bbpsConsentSubmitSchema,
+  BbpsComplaintReasons: bbpsComplaintReasonsSchema,
+  BbpsRaiseComplaintRequest: bbpsRaiseComplaintRequestSchema,
+  BbpsComplaint: bbpsComplaintSchema,
+  BbpsComplaints: bbpsComplaintsSchema,
   AepsAuthenticate: aepsAuthenticateSchema,
   AepsAuthenticated: aepsAuthenticatedSchema,
   AepsAuthentication: aepsAuthenticationSchema,
@@ -244,6 +299,8 @@ const namedSchemas = {
   DmtQuote: dmtQuoteSchema,
   AgentKyc: agentKycSchema,
   AgentKycRecord: agentKycRecordSchema,
+  AgentLookupRequest: agentLookupRequestSchema,
+  AgentLookup: agentLookupSchema,
   KycCapturedField: kycCapturedFieldSchema,
   KycCapturedSection: kycCapturedSectionSchema,
   KycDocument: kycDocumentSchema,
@@ -311,6 +368,8 @@ const namedSchemas = {
   CoreCmsPaymentId: coreCmsPaymentIdSchema,
   InsuranceRenewalQuery: insuranceRenewalQuerySchema,
   InsuranceRenewals: insuranceRenewalsSchema,
+  InsurancePartners: insurancePartnersSchema,
+  InsuranceRenewalRedirect: insuranceRenewalRedirectSchema,
   LicFetchRequest: licFetchRequestSchema,
   LicPolicy: licPolicySchema,
   LicQuoteRequest: licQuoteRequestSchema,
@@ -334,6 +393,31 @@ const namedSchemas = {
   PgAccounts: pgAccountsSchema,
   PgAddAccount: pgAddAccountSchema,
   PgAccount: pgAccountSchema,
+  PgBankVerification: pgBankVerificationSchema,
+  PgCreateSettlement: pgCreateSettlementSchema,
+  PgCustomerLookup: pgCustomerLookupSchema,
+  PgCustomer: pgCustomerSchema,
+  PgIfscRequest: pgIfscRequestSchema,
+  PgIfscInfo: pgIfscSchemaResponse,
+  PgKycSession: pgKycSessionSchema,
+  PgKycStart: pgKycStartSchema,
+  PgOtpChallenge: pgOtpChallengeSchema,
+  PgOtpResult: pgOtpResultSchema,
+  PgOtpSend: pgOtpSendSchema,
+  PgOtpVerify: pgOtpVerifySchema,
+  PgPennyDropRequest: pgPennyDropSchema,
+  PgProfileUpdate: pgProfileSchema,
+  PgReportCatalogue: pgReportCatalogueSchema,
+  PgReportData: pgReportDataSchema,
+  PgReportExportQuery: pgReportExportQuerySchema,
+  PgReportExport: pgReportExportSchema,
+  PgReportQuery: pgReportQuerySchema,
+  PgSettlementQuote: pgSettlementQuoteSchema,
+  PgSettlementRequest: pgSettlementRequestSchema,
+  PgSettlement: pgSettlementSchema,
+  PgStatsQuery: pgStatsQuerySchema,
+  PgStats: pgStatsSchema,
+  PgWallet: pgWalletSchema,
   PgVerifyAccount: pgVerifyAccountSchema,
   PgAccountStatus: pgAccountStatusSchema,
   CoreUpiCollectionParams: coreUpiCollectionParamsSchema,
@@ -363,6 +447,12 @@ const namedSchemas = {
   DeviceQuantity: deviceQuantitySchema,
   DeviceSubscription: deviceSubscriptionSchema,
   SettlementAccount: settlementAccountSchema,
+  SettlementAccountCheck: settlementAccountCheckSchema,
+  SettlementBranches: settlementBranchesSchema,
+  SettlementCheckAccount: settlementCheckAccountSchema,
+  SettlementDirectory: settlementDirectorySchema,
+  SettlementManualAccount: settlementManualAccountSchema,
+  UpdateCreditRequest: updateCreditRequestSchema,
   SettlementAccounts: settlementAccountsSchema,
   SettlementAddAccount: settlementAddAccountSchema,
   SettlementDetails: settlementDetailsSchema,
@@ -375,6 +465,8 @@ const namedSchemas = {
   RechargeCircles: rechargeCirclesSchema,
   RechargeLookup: rechargeLookupSchema,
   RechargePlans: rechargePlansSchema,
+  DthCustomerInfoRequest: dthCustomerInfoRequestSchema,
+  DthCustomerInfo: dthCustomerInfoSchema,
   DecideTransaction: decideTransactionSchema,
   Transaction: transactionSchema,
   TransactionListPage: transactionListPageSchema,
@@ -403,12 +495,24 @@ function parameters(schema: z.ZodObject | undefined, location: "path" | "query")
 }
 
 export function buildCoreOpenApi() {
+  const schemaEntries: [string, z.ZodType][] = Object.entries(namedSchemas);
+  const registered = new Set(schemaEntries.map(([, schema]) => schema));
+  for (const [operation, entry] of Object.entries({
+    ...pgTransferOperations,
+    ...moneyParityOperations,
+  })) {
+    const route: CoreOperation = entry;
+    const schemas = { Body: route.body, Result: route.responses[200] };
+    for (const [kind, schema] of Object.entries(schemas)) {
+      if (!schema || registered.has(schema)) continue;
+      registered.add(schema);
+      schemaEntries.push([operation[0]!.toUpperCase() + operation.slice(1) + kind, schema]);
+    }
+  }
   const registry = z.registry<{ id: string }>();
-  for (const [id, schema] of Object.entries(namedSchemas)) registry.add(schema, { id });
+  for (const [id, schema] of schemaEntries) registry.add(schema, { id });
   const schemas = z.toJSONSchema(registry, { uri: (id) => `#/components/schemas/${id}` }).schemas;
-  const names = new Map<z.ZodType, string>(
-    Object.entries(namedSchemas).map(([name, schema]) => [schema, name]),
-  );
+  const names = new Map<z.ZodType, string>(schemaEntries.map(([name, schema]) => [schema, name]));
   const ref = (schema: z.ZodType) => {
     const name = names.get(schema);
     if (!name) throw new Error("Operation uses an unregistered schema");
@@ -491,10 +595,9 @@ export function buildCoreOpenApi() {
       schemas,
       securitySchemes: {
         serviceAuth: {
-          type: "http",
-          scheme: "bearer",
+          type: "mutualTLS",
           description:
-            "to be agreed (mTLS or service token, open item: Core service authentication)",
+            "Mutual TLS client certificate on the private network (open item: Core service authentication).",
         },
       },
     },

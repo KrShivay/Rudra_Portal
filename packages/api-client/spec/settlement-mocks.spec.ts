@@ -42,6 +42,7 @@ it("verifies, adds and deletes an account with the same guards as the BFF", asyn
   const added = await write("/settlement/accounts", {
     ...account,
     verificationRef: settlementReceipt.verificationRef,
+    holderName: "Fictional Agent",
   });
   expect(added.status).toBe(201);
   const { id: accountId, payoutAllowedAt } = await added.json();

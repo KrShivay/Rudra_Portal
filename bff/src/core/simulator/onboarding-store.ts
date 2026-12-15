@@ -19,6 +19,7 @@ export type State = {
   bankAccount: string | null;
   otp: { sends: number; attempts: number; rejected: boolean } | null;
   agreementSourceReviewId?: string | null; // Absent on drafts created before agreement reuse.
+  hostedReturnUrls?: Record<string, string>;
   baselineCaptured: Captured;
 };
 
@@ -210,8 +211,11 @@ async function write(
   if (typeof requestId !== "string" || !requestId.trim()) throw invalid("X-Request-ID is required");
   if (key !== body.clientRef) throw invalid("Idempotency key must match clientRef");
   const ref = body.clientRef.toLowerCase();
+  const fingerprintBody = Object.fromEntries(
+    Object.entries(body).filter(([field]) => field !== "captureContext"),
+  );
   // The receipt holds the response only. Aadhaar and OTP are never persisted in plaintext.
-  const hash = sha(JSON.stringify([action, id, body]));
+  const hash = sha(JSON.stringify([action, id, fingerprintBody]));
   const { receipt, replayed } = await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`onboarding:${ref}`}, 0))`;
     const [saved] = await tx<{ request_hash: string; receipt: Receipt }[]>`

@@ -1,179 +1,173 @@
-import { cssVar } from "@rd/tokens";
-import { useId, useState, type PropsWithChildren } from "react";
-import MenuIcon from "@mui/icons-material/Menu";
+import { type PropsWithChildren, type ComponentType } from "react";
+import AssessmentOutlined from "@mui/icons-material/AssessmentOutlined";
+import BadgeOutlined from "@mui/icons-material/BadgeOutlined";
+import DashboardOutlined from "@mui/icons-material/DashboardOutlined";
+import EditNoteOutlined from "@mui/icons-material/EditNoteOutlined";
+import FactCheckOutlined from "@mui/icons-material/FactCheckOutlined";
+import FolderOpenOutlined from "@mui/icons-material/FolderOpenOutlined";
+import InboxOutlined from "@mui/icons-material/InboxOutlined";
+import PersonSearchOutlined from "@mui/icons-material/PersonSearchOutlined";
 import ShieldOutlined from "@mui/icons-material/ShieldOutlined";
-import { Drawer, IconButton, Popover, useMediaQuery } from "@mui/material";
-import { AppBar, Box, Button, Stack, ThemeModeSwitch, Toolbar, Typography } from "@rd/ui";
-import { NavLink } from "react-router-dom";
+import {
+  BackofficeShell,
+  Box,
+  Button,
+  Stack,
+  ThemeModeSwitch,
+  Typography,
+  type BackofficeNavGroup,
+} from "@rd/ui";
+import type { Staff } from "./api";
 import { messages as m } from "./messages";
 
 export type PageLink = { path: string; label: string; tools?: boolean };
 
-const navPill = {
-  color: "inherit",
-  whiteSpace: "nowrap",
-  minHeight: 44,
-  borderRadius: "var(--rd-fx-radius-pill)",
-  "&:hover, &[aria-current=page], &[aria-expanded=true]": {
-    bgcolor: "color-mix(in srgb, var(--rd-text-inverse) 12%, transparent)",
-  },
-} as const;
+const navMeta: Record<
+  string,
+  { group: "Worklists" | "Reports" | "Tools"; icon: ComponentType<{ fontSize?: "small" }> }
+> = {
+  "/manager/dashboard": { group: "Worklists", icon: DashboardOutlined },
+  "/officer/queue": { group: "Worklists", icon: InboxOutlined },
+  "/manager/open": { group: "Worklists", icon: FolderOpenOutlined },
+  "/officer/report": { group: "Reports", icon: AssessmentOutlined },
+  "/manager/report": { group: "Reports", icon: AssessmentOutlined },
+  "/manager/officers": { group: "Reports", icon: BadgeOutlined },
+  "/agent-crm": { group: "Tools", icon: PersonSearchOutlined },
+  "/agent-profile": { group: "Tools", icon: EditNoteOutlined },
+  "/document-verification": { group: "Tools", icon: FactCheckOutlined },
+};
 
-const panelLink = {
-  color: "text.primary",
-  justifyContent: "start",
-  minHeight: 44,
-  "&[aria-current=page]": {
-    bgcolor: "var(--rd-fx-brand-soft)",
-    color: "var(--rd-fx-brand-text)",
-  },
-} as const;
+const roleLabels: Partial<Record<Staff["role"], string>> = {
+  kyc_officer: "KYC officer",
+  kyc_manager: "KYC manager",
+};
+
+const groupOrder = ["Worklists", "Reports", "Tools"] as const;
+
+const isCaseRoute = (path?: string) =>
+  !!path && /^\/(?:officer|officer\/report|manager)\/cases\/[^/]+\/?$/.test(path);
 
 export function Frame({
   pages = [],
+  pathname,
+  staff,
   signOut,
   signingOut,
+  onNavigate,
   children,
-}: PropsWithChildren<{ pages?: PageLink[]; signOut?: () => void; signingOut?: boolean }>) {
-  const desktop = useMediaQuery("(min-width: 1024px)", { defaultMatches: true });
-  const [drawer, setDrawer] = useState(false);
-  const [tools, setTools] = useState<HTMLElement | null>(null);
-  const navId = useId();
-  const toolPages = pages.filter((page) => page.tools);
-  const brand = (
-    <Stack direction="row" alignItems="center" gap={0.75}>
-      <ShieldOutlined aria-hidden="true" />
-      <Typography component="span" fontWeight={700}>
-        {m.app}
-      </Typography>
-    </Stack>
-  );
-
-  return (
-    <Box sx={{ minHeight: "100dvh", pt: 1 }}>
-      <AppBar
-        position="sticky"
-        sx={{
-          top: 8,
-          width: { xs: "calc(100% - 16px)", md: "calc(100% - 48px)" },
-          maxWidth: 1392,
-          mx: "auto",
-          borderRadius: "22px",
-          border: "1px solid var(--rd-fx-band-border)",
-          bgcolor: cssVar("fx-band"),
-          color: "var(--rd-text-inverse)",
-          "& :focus-visible, & .Mui-focusVisible": { outlineColor: "var(--rd-text-inverse)" },
-        }}
-      >
-        <Toolbar
-          disableGutters
-          sx={{ px: { xs: 1, md: 2 }, gap: 1, minHeight: { xs: 54, md: 64 } }}
+}: PropsWithChildren<{
+  pages?: PageLink[];
+  pathname?: string;
+  staff?: Staff | null;
+  signOut?: () => void;
+  signingOut?: boolean;
+  onNavigate?: (path: string) => void;
+}>) {
+  if (!pages.length) {
+    return (
+      <Stack sx={{ bgcolor: "var(--rd-fx-background)", minHeight: "100dvh", pb: 7 }}>
+        <Stack
+          direction="row"
+          justifyContent="flex-end"
+          alignItems="center"
+          gap={1}
+          sx={{
+            width: "100%",
+            maxWidth: 1440,
+            mx: "auto",
+            px: { xs: 2, sm: 3, lg: 4 },
+            height: 56,
+          }}
         >
-          {!desktop && !!pages.length && (
-            <IconButton
-              aria-label="Open navigation"
-              aria-expanded={drawer}
-              aria-controls={drawer ? navId : undefined}
-              color="inherit"
-              onClick={() => setDrawer(true)}
-              sx={{ width: 44, height: 44 }}
-            >
-              <MenuIcon />
-            </IconButton>
-          )}
-          <Box sx={{ mr: "auto" }}>{brand}</Box>
-          {desktop && !!pages.length && (
-            <Stack component="nav" aria-label="KYC navigation" direction="row" gap={0.5}>
-              {pages
-                .filter((page) => !page.tools)
-                .map(({ path, label }) => (
-                  <Button key={path} component={NavLink} to={path} sx={navPill}>
-                    {label}
-                  </Button>
-                ))}
-              {!!toolPages.length && (
-                <Button
-                  aria-expanded={Boolean(tools)}
-                  aria-haspopup="dialog"
-                  sx={navPill}
-                  onClick={(event) => setTools(event.currentTarget)}
-                >
-                  Tools
-                </Button>
-              )}
-            </Stack>
-          )}
           <ThemeModeSwitch />
           {signOut && (
-            <Button onClick={signOut} disabled={signingOut} sx={navPill}>
+            <Button size="small" onClick={signOut} disabled={signingOut}>
               {m.signOut}
             </Button>
           )}
-        </Toolbar>
-      </AppBar>
-      <Popover
-        open={desktop && Boolean(tools)}
-        anchorEl={tools}
-        onClose={() => setTools(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        PaperProps={{ role: "dialog", "aria-label": "KYC tools", sx: { p: 1, mt: 1 } }}
-        TransitionProps={{ onEntering: (paper) => paper.querySelector("a")?.focus() }}
-      >
-        <Stack gap={0.5}>
-          {toolPages.map(({ path, label }) => (
-            <Button
-              key={path}
-              component={NavLink}
-              to={path}
-              sx={panelLink}
-              onClick={() => setTools(null)}
-            >
-              {label}
-            </Button>
-          ))}
         </Stack>
-      </Popover>
-      <Drawer
-        open={!desktop && drawer && !!pages.length}
-        onClose={() => setDrawer(false)}
-        PaperProps={{
-          id: navId,
-          role: "dialog",
-          "aria-label": "KYC navigation",
-          sx: { width: "min(280px, 85vw)" },
-        }}
-      >
-        <Stack component="nav" aria-label="KYC navigation" gap={0.5} sx={{ p: 2 }}>
-          <Button autoFocus onClick={() => setDrawer(false)} sx={{ alignSelf: "start" }}>
-            Close navigation
-          </Button>
-          {pages.map(({ path, label }) => (
-            <Button
-              key={path}
-              component={NavLink}
-              to={path}
-              sx={panelLink}
-              onClick={() => setDrawer(false)}
-            >
-              {label}
-            </Button>
-          ))}
-        </Stack>
-      </Drawer>
-      <Box
-        component="main"
-        sx={{
-          width: "100%",
-          maxWidth: 1440,
-          mx: "auto",
-          px: { xs: 2, sm: 3, lg: 4 },
-          pt: { xs: 2, sm: 3 },
-          pb: 3,
-          minWidth: 0,
-        }}
-      >
-        {children}
-      </Box>
-    </Box>
+        <Box
+          component="main"
+          sx={{
+            width: "100%",
+            maxWidth: 1440,
+            mx: "auto",
+            px: { xs: 2, sm: 3, lg: 4 },
+            pt: { xs: 2, sm: 3 },
+            pb: 3,
+            minWidth: 0,
+          }}
+        >
+          {children}
+        </Box>
+      </Stack>
+    );
+  }
+
+  const isActive = (path: string) =>
+    pathname === path || (pathname ? pathname.startsWith(path + "/") : false);
+  const active = pages.find(({ path }) => isActive(path));
+  const caseRoute = isCaseRoute(pathname);
+  const topLabel = active?.label ?? (caseRoute ? "Case review" : undefined);
+
+  const navGroups: BackofficeNavGroup[] = groupOrder
+    .map((group) => ({
+      id: group.toLowerCase(),
+      label: group,
+      items: pages
+        .filter(
+          (page) => (navMeta[page.path]?.group ?? (page.tools ? "Tools" : "Worklists")) === group,
+        )
+        .map(({ path, label }) => {
+          const Icon = navMeta[path]?.icon ?? ShieldOutlined;
+          return {
+            id: path,
+            label,
+            icon: <Icon fontSize="small" />,
+            href: path,
+            active: isActive(path),
+          };
+        }),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const environment = process.env.NODE_ENV !== "production" ? "local" : undefined;
+
+  return (
+    <BackofficeShell
+      productName={m.app}
+      environment={environment}
+      navGroups={navGroups}
+      navLabel="KYC navigation"
+      autoCollapse={caseRoute}
+      themeSwitchSlot={<ThemeModeSwitch />}
+      topBarStart={
+        topLabel && (
+          <Typography component="span" variant="body2" color="text.secondary" noWrap>
+            {topLabel}
+          </Typography>
+        )
+      }
+      staff={
+        staff
+          ? {
+              name: staff.name,
+              role: roleLabels[staff.role],
+              email: staff.email,
+              onSignOut: signOut,
+              signingOut,
+              signOutLabel: m.signOut,
+            }
+          : undefined
+      }
+      onNavigate={(href, event) => {
+        if (onNavigate) {
+          event.preventDefault();
+          onNavigate(href);
+        }
+      }}
+    >
+      {children}
+    </BackofficeShell>
   );
 }

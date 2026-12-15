@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  Dialog,
+  Alert,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormHelperText,
-  Pagination,
   Radio,
   TextField,
 } from "@mui/material";
@@ -13,18 +12,27 @@ import {
   useAddDmtBeneficiaryMutation,
   useDeleteDmtBeneficiaryMutation,
   useListDmtBeneficiariesQuery,
+  useListDmtBanksQuery,
   useLookupDmtIfscQuery,
   useQuoteDmtMutation,
 } from "@rd/api-client";
+import { extractFieldErrors, useLanguage } from "@rd/platform";
 import {
+  fieldWidth,
+  focusFirstError,
   formColumnSx,
+  monoSx,
   BankMark,
   Box,
   Button,
   Chip,
+  Dialog,
   EmptyState,
+  KeyValueList,
+  PaginationBar,
   Paper,
   SearchSelect,
+  SensitiveInput,
   Stack,
   Typography,
   type ResultDialogProps,
@@ -39,6 +47,7 @@ import {
   type Quote,
   type Sender,
 } from "./dmt";
+import { dmtMessages } from "./messages";
 
 const sameName = (a: string, b: string) =>
   a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
@@ -57,11 +66,17 @@ function AddBeneficiary({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   const [name, setName] = useState("");
   const [account, setAccount] = useState("");
   const [confirm, setConfirm] = useState("");
   const [ifsc, setIfsc] = useState("");
+  const banks = useListDmtBanksQuery();
+  const bankItems = banks.currentData?.items ?? [];
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [focusTick, setFocusTick] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<Draft>();
   const [add, adding] = useAddDmtBeneficiaryMutation();
   const saving = useRef(false);
@@ -69,15 +84,20 @@ function AddBeneficiary({
   const lookup = useLookupDmtIfscQuery({ ifsc }, { skip: !validIfsc });
   const notFound = validIfsc && (lookup.error as { status?: unknown } | undefined)?.status === 404;
 
+  useEffect(() => {
+    if (focusTick === 0) return;
+    focusFirstError(formRef.current, Object.keys(errors));
+  }, [focusTick, errors]);
+
   function validatedDraft(): Draft | undefined {
-    const problems = {
-      name: name.trim() ? undefined : "Enter the beneficiary's name.",
+    const problems: Record<string, string | undefined> = {
+      name: name.trim() ? undefined : msg.beneficiaryNameRequired,
       ...accountError(account, confirm),
-      ifsc: validIfsc ? undefined : "Enter the 11-character IFSC.",
+      ifsc: validIfsc ? (notFound ? msg.ifscNotFound : undefined) : msg.ifscInvalid,
     };
     setErrors(problems);
     if (Object.values(problems).some(Boolean) || !lookup.currentData) {
-      if (notFound && !problems.ifsc) setErrors({ ...problems, ifsc: "IFSC not found." });
+      setFocusTick((t) => t + 1);
       return;
     }
     return { name: name.trim(), accountNumber: account, ifsc, bankName: lookup.currentData.bank };
@@ -98,11 +118,13 @@ function AddBeneficiary({
       }).unwrap();
       onAdded(added, accountNumber, Boolean(verificationRef));
     } catch (error) {
-      const fields = (error as { data?: { fieldErrors?: Record<string, string> } }).data
-        ?.fieldErrors;
-      if (fields?.name || fields?.accountNumber || fields?.ifsc) {
+      const fields = extractFieldErrors<"name" | "account" | "confirm" | "ifsc">(error, {
+        accountNumber: "account",
+      });
+      if (fields && (fields.name || fields.account || fields.ifsc)) {
         setDraft(undefined);
-        setErrors({ name: fields.name, account: fields.accountNumber, ifsc: fields.ifsc });
+        setErrors(fields);
+        setFocusTick((t) => t + 1);
       }
     } finally {
       saving.current = false;
@@ -124,6 +146,7 @@ function AddBeneficiary({
         <DialogTitle id="dmt-add-title">Add beneficiary</DialogTitle>
         <DialogContent dividers>
           <Box
+            ref={formRef}
             component="form"
             noValidate
             onSubmit={submit}
@@ -134,30 +157,58 @@ function AddBeneficiary({
             }}
           >
             <TextField
+              name="name"
               label="Beneficiary name"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setErrors((previous) => ({ ...previous, name: undefined }));
+                setName(event.target.value);
+              }}
               error={Boolean(errors.name)}
               helperText={errors.name}
+              sx={{ maxWidth: fieldWidth.name }}
               inputProps={{ autoComplete: "off", maxLength: 80 }}
             />
-            <TextField
+            <SensitiveInput
               label="Account number"
               value={account}
-              onChange={(event) => setAccount(digitsOnly(event.target.value, 18))}
+              onChange={(event) => {
+                setErrors((previous) => ({ ...previous, account: undefined }));
+                setAccount(digitsOnly(event.target.value, 18));
+              }}
               error={Boolean(errors.account)}
-              helperText={errors.account}
+              helperText={errors.account ?? "9 to 18 digits"}
+              sx={{ maxWidth: fieldWidth.name }}
               inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 18 }}
             />
-            <TextField
+            <SensitiveInput
               label="Confirm account number"
               value={confirm}
-              onChange={(event) => setConfirm(digitsOnly(event.target.value, 18))}
+              onChange={(event) => {
+                setErrors((previous) => ({ ...previous, confirm: undefined }));
+                setConfirm(digitsOnly(event.target.value, 18));
+              }}
               error={Boolean(errors.confirm)}
-              helperText={errors.confirm}
+              helperText={errors.confirm ?? "Re-enter the account number"}
+              sx={{ maxWidth: fieldWidth.name }}
               inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 18 }}
             />
+            <SearchSelect
+              label={msg.bankPicker}
+              options={bankItems}
+              value={bankItems.find(({ ifscPrefix }) => ifsc.startsWith(ifscPrefix)) ?? null}
+              getOptionLabel={(item) => item.name}
+              getOptionKey={(item) => item.ifscPrefix}
+              onChange={(item) => {
+                setIfsc(item?.ifscPrefix ?? "");
+                setErrors((previous) => ({ ...previous, ifsc: undefined }));
+              }}
+              loading={banks.isFetching}
+              disablePortal
+            />
+            {banks.isError && <Button onClick={() => void banks.refetch()}>{msg.bankRetry}</Button>}
             <TextField
+              name="ifsc"
               label="IFSC"
               value={ifsc}
               onChange={(event) => {
@@ -180,6 +231,7 @@ function AddBeneficiary({
                       ? "Checking IFSC…"
                       : "11 characters, for example FICT0000001")
               }
+              sx={{ maxWidth: fieldWidth.ifsc }}
               inputProps={{ autoComplete: "off", maxLength: 11 }}
             />
             {lookup.isError && !notFound && (
@@ -271,6 +323,29 @@ function VerifyDialog(props: VerifyProps) {
   const receipt = payment.result?.dmtReceipt;
   const ref = receipt?.verificationRef;
   const verifiedName = props.draft ? receipt?.beneficiaryName : props.beneficiary.verifiedName;
+  const nameMismatch = Boolean(
+    outcome === "success" && verifiedName && !sameName(name, verifiedName),
+  );
+  const accountRows = [
+    { label: "Name", value: name },
+    { label: "Bank", value: bankName },
+    {
+      label: "Account number",
+      value: (
+        <Box component="span" sx={monoSx}>
+          {accountNumber}
+        </Box>
+      ),
+    },
+    {
+      label: "IFSC",
+      value: (
+        <Box component="span" sx={monoSx}>
+          {ifsc}
+        </Box>
+      ),
+    },
+  ];
   let actions: ResultDialogProps["actions"] | undefined;
   if ("onAdd" in props) {
     actions =
@@ -299,10 +374,7 @@ function VerifyDialog(props: VerifyProps) {
         <DialogTitle id="dmt-verify-title">{draft ? "Verify & add" : "Verify account"}</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={1.5}>
-            {!draft && <Typography>{name}</Typography>}
-            <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-              {bankName} · {accountNumber} · {ifsc}
-            </Typography>
+            <KeyValueList rows={accountRows} />
             {fee && (
               <Typography>
                 {draft
@@ -314,6 +386,7 @@ function VerifyDialog(props: VerifyProps) {
             {quoting.isError && (
               <Button onClick={() => setTries((count) => count + 1)}>Retry fee quote</Button>
             )}
+            {payment.localRetryError && <Alert severity="error">{payment.localRetryError}</Alert>}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -329,42 +402,51 @@ function VerifyDialog(props: VerifyProps) {
         payment={payment}
         quote={fee}
         verification
+        title={nameMismatch ? "Account holder name differs" : undefined}
         onNew={onClose}
         onClose={onClose}
         actions={actions}
       >
+        {outcome === "success" && nameMismatch && verifiedName && (
+          <Alert severity="warning">
+            Entered name: {name}. Bank account holder: {verifiedName}.
+          </Alert>
+        )}
         {outcome === "success" && draft && (
-          <Stack spacing={0.5}>
-            {verifiedName ? (
-              <Typography
-                variant="body2"
-                fontWeight={600}
-                color={sameName(name, verifiedName) ? undefined : "warning.main"}
-              >
-                Bank account holder: {verifiedName}
-                {!sameName(name, verifiedName) && " (different from the entered name)"}
-              </Typography>
-            ) : (
+          <Stack spacing={1}>
+            {!verifiedName && (
               <Typography variant="body2" role="status">
                 Loading bank verification details…
               </Typography>
             )}
-            <Typography variant="body2">Entered name: {name}</Typography>
-            <Typography variant="body2">Account number: {accountNumber}</Typography>
-            <Typography variant="body2">IFSC: {ifsc}</Typography>
-            <Typography variant="body2">Bank: {bankName}</Typography>
-            {fee && (
-              <Typography variant="body2">Verification fee: {amountLabel(fee.fee)}</Typography>
-            )}
+            <KeyValueList
+              rows={[
+                ...(verifiedName ? [{ label: "Bank account holder", value: verifiedName }] : []),
+                { label: "Entered name", value: name },
+                { label: "Bank", value: bankName },
+                {
+                  label: "Account number",
+                  value: (
+                    <Box component="span" sx={monoSx}>
+                      {accountNumber}
+                    </Box>
+                  ),
+                },
+                {
+                  label: "IFSC",
+                  value: (
+                    <Box component="span" sx={monoSx}>
+                      {ifsc}
+                    </Box>
+                  ),
+                },
+                ...(fee ? [{ label: "Verification fee", value: amountLabel(fee.fee) }] : []),
+              ]}
+            />
           </Stack>
         )}
-        {outcome === "success" && !draft && verifiedName && (
-          <Typography variant="body2">
-            Account holder name: {verifiedName}.
-            {sameName(name, verifiedName)
-              ? ""
-              : ` This is different from the name you entered (${name}).`}
-          </Typography>
+        {outcome === "success" && !draft && verifiedName && !nameMismatch && (
+          <KeyValueList rows={[{ label: "Account holder name", value: verifiedName }]} />
         )}
       </PaymentStatus>
     </>
@@ -500,35 +582,38 @@ export function Beneficiaries({
 
   return (
     <>
-      <Stack spacing={1.5}>
+      <Stack spacing={1.5} sx={{ width: "100%" }}>
         <Stack
           direction={{ xs: "column", sm: "row" }}
           justifyContent="space-between"
           alignItems={{ sm: "center" }}
           spacing={1}
+          sx={{ width: "100%" }}
         >
-          <SearchSelect
-            label="Search beneficiaries"
-            value={items.find(({ id }) => id === selectedId) ?? null}
-            onChange={(item) => {
-              setSearching(false);
-              onSelect(item ?? undefined);
-            }}
-            options={items}
-            getOptionLabel={(item) => item.name}
-            getOptionKey={(item) => item.id}
-            getOptionSearchText={(item) => `${item.name} ${details(item)}`}
-            renderOption={(item) => ({
-              primary: item.name,
-              secondary: details(item),
-              icon: <BankMark name={item.bankName} code={item.ifsc} size="small" />,
-              chip: <VerificationChip verified={item.verified} />,
-            })}
-            onInputChange={(text) => setSearching(Boolean(text.trim()))}
-            loading={query.isLoading}
-            noOptionsText="No matching beneficiaries"
-            disablePortal
-          />
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <SearchSelect
+              label="Search beneficiaries"
+              value={items.find(({ id }) => id === selectedId) ?? null}
+              onChange={(item) => {
+                setSearching(false);
+                onSelect(item ?? undefined);
+              }}
+              options={items}
+              getOptionLabel={(item) => item.name}
+              getOptionKey={(item) => item.id}
+              getOptionSearchText={(item) => `${item.name} ${details(item)}`}
+              renderOption={(item) => ({
+                primary: item.name,
+                secondary: details(item),
+                icon: <BankMark name={item.bankName} code={item.ifsc} size="small" />,
+                chip: <VerificationChip verified={item.verified} />,
+              })}
+              onInputChange={(text) => setSearching(Boolean(text.trim()))}
+              loading={query.isLoading}
+              noOptionsText="No matching beneficiaries"
+              disablePortal
+            />
+          </Box>
           <Button variant="outlined" onClick={() => setAdding(true)} sx={{ flexShrink: 0 }}>
             Add beneficiary
           </Button>
@@ -542,7 +627,12 @@ export function Beneficiaries({
             </Button>
           </EmptyState>
         ) : !items.length ? (
-          <EmptyState title="No beneficiaries yet" />
+          <EmptyState
+            title="No beneficiaries yet"
+            description="Add a bank account to send money to this customer."
+            actionLabel="Add beneficiary"
+            onAction={() => setAdding(true)}
+          />
         ) : (
           showList && (
             <Stack
@@ -566,11 +656,12 @@ export function Beneficiaries({
           )
         )}
         {showList && pageCount > 1 && (
-          <Pagination
-            count={pageCount}
-            page={currentPage}
-            size="small"
-            onChange={(_, value) => setPage(value)}
+          <PaginationBar
+            page={currentPage - 1}
+            rowsPerPage={pageSize}
+            total={items.length}
+            onPageChange={(nextPage) => setPage(nextPage + 1)}
+            label="Beneficiaries pagination"
           />
         )}
         {error && (

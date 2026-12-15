@@ -69,7 +69,7 @@ test("completes eKYC with the Aadhaar OTP and a fingerprint, then re-KYC", async
   await expect(main(page).getByText("Enter the 12-digit Aadhaar number.")).toBeVisible();
   await expect(main(page).getByText("Consent is required to continue.")).toBeVisible();
   await startAadhaar(page, "234567890009");
-  await expect(main(page).getByRole("alert")).toContainText(/not found/i);
+  await expect(main(page).getByRole("alert")).toContainText(/couldn't verify Aadhaar|not found/i);
   await startAadhaar(page, "234567890013");
   await expect(main(page).getByRole("alert")).toContainText(/unavailable|try again/i);
 
@@ -78,11 +78,15 @@ test("completes eKYC with the Aadhaar OTP and a fingerprint, then re-KYC", async
   await expect(main(page).getByText(/Enter the 6-digit OTP sent for Aadhaar/)).toBeVisible();
   await main(page).getByLabel("Aadhaar OTP").fill("000000");
   await main(page).getByRole("button", { name: "Verify OTP" }).click();
-  await expect(main(page).getByText("The OTP is not correct")).toBeVisible();
+  const otpError = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(otpError.getByText("Check the Aadhaar OTP and try again.")).toBeVisible();
+  await otpError.getByRole("button", { name: "Close" }).click();
   await simPost("/_sim/kyc/state", { agentIds: [id], state: "expire_otp" });
   await main(page).getByLabel("Aadhaar OTP").fill(otpOk);
   await main(page).getByRole("button", { name: "Verify OTP" }).click();
-  await expect(main(page).getByText(/expired/i)).toBeVisible();
+  const expiredError = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(expiredError.getByText(/expired/i)).toBeVisible();
+  await expiredError.getByRole("button", { name: "Close" }).click();
   await expect(main(page).getByRole("timer")).toContainText(/Resend in 0:\d\d/);
   // Verifying before the resend finishes hits the per-agent lock (409), so wait for the response.
   const resent = page.waitForResponse(
@@ -103,7 +107,9 @@ test("completes eKYC with the Aadhaar OTP and a fingerprint, then re-KYC", async
   rd.capture = { qScore: 80, dc: "UNREG-0001" };
   await captureFingerprint(page);
   await main(page).getByRole("button", { name: "Complete eKYC" }).click();
-  await expect(main(page).getByRole("alert")).toContainText(/not registered/i);
+  await expect(main(page).getByRole("alert")).toContainText(
+    "Use a registered device to scan the fingerprint.",
+  );
   await expect(main(page).getByRole("button", { name: "Complete eKYC" })).toBeDisabled();
   rd.capture = goodCapture;
   await captureFingerprint(page);
@@ -207,7 +213,7 @@ test("back office shows the KYC record to a manager, not to support, and audits 
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Agents", exact: true })
     .click();
-  await manager.getByLabel("Mobile number").fill(fixtures.ready);
+  await manager.getByLabel("Mobile, PAN, or agent code").fill(fixtures.ready);
   await manager.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
   await manager.locator("main a[href^='/agents/']").click();
   await manager.getByRole("button", { name: "KYC record", exact: true }).click();
@@ -232,7 +238,7 @@ test("back office shows the KYC record to a manager, not to support, and audits 
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Agents", exact: true })
     .click();
-  await supportPage.getByLabel("Mobile number").fill(fixtures.ready);
+  await supportPage.getByLabel("Mobile, PAN, or agent code").fill(fixtures.ready);
   await supportPage.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
   await supportPage.locator("main a[href^='/agents/']").click();
   await expect(supportPage.getByRole("button", { name: "Reset PIN", exact: true })).toBeVisible();

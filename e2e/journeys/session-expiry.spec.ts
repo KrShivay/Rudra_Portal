@@ -45,7 +45,7 @@ test.describe("Live acceptance: session expiration and navigation", () => {
   }) => {
     await signInAgent(page, credentials, fixtures.ready);
     await main(page)
-      .getByRole("button", { name: /^Bill payments$/ })
+      .getByRole("button", { name: /^Bill payments/ })
       .click();
     await expect(page).toHaveURL(/\/bbps$/);
     await main(page).getByRole("button", { name: "Electricity" }).click();
@@ -79,7 +79,7 @@ test.describe("Live acceptance: session expiration and navigation", () => {
   }) => {
     await signInAgent(page, credentials, fixtures.ready);
     await main(page)
-      .getByRole("button", { name: /^Money transfer$/ })
+      .getByRole("button", { name: /^Money transfer/ })
       .click();
     await expect(page).toHaveURL(/\/dmt$/);
     await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill("9876543210");

@@ -165,7 +165,13 @@ export function createRspackConfig({
       ),
       new rspack.CopyRspackPlugin({
         patterns: [
-          { from: directory + "/public" },
+          {
+            from: directory + "/public",
+            // Production deploys inject /config.json at release time via prepare-frontend.mjs.
+            ...(mode === "production"
+              ? { globOptions: { ignore: ["**/config.json"] }, noErrorOnMissing: true }
+              : {}),
+          },
           ...publicAssets,
           ...(productionRemote
             ? [

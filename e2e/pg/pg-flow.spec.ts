@@ -149,7 +149,11 @@ test("collects a card payment through the hosted gateway and invoices it", async
   await main(page).getByLabel("First 6–8 digits of the card").fill("1234567890");
   await expect(main(page).getByLabel("First 6–8 digits of the card")).toHaveValue("12345678");
   await next(page).click();
-  await expect(main(page).getByText("This card is not supported")).toBeVisible(outcomeTimeout);
+  const binError = page.getByRole("alertdialog", { name: "Request failed" });
+  await expect(binError.getByText("This card isn't supported. Try another card.")).toBeVisible(
+    outcomeTimeout,
+  );
+  await binError.getByRole("button", { name: "Close" }).click();
   await main(page).getByLabel("First 6–8 digits of the card").fill("400000");
   await next(page).click();
   await expect(main(page).getByText("Visa debit card")).toBeVisible(outcomeTimeout);
@@ -287,7 +291,9 @@ test("verifies a beneficiary, settles to it, and deactivates it", async ({ page,
   ).toBeVisible();
   await addAccount(page, "Asha Verma", "123456789012");
   await verifyAccount(page, "000000");
-  await expect(main(page).getByText("Incorrect beneficiary OTP")).toBeVisible();
+  await expect(
+    main(page).getByText("The OTP is incorrect or has expired. Check it or request a new one."),
+  ).toBeVisible();
   await verifyAccount(page, "123456");
   await expect(main(page).getByText("Beneficiary verified.")).toBeVisible(outcomeTimeout);
   await expect(main(page).getByText("Asha Verma · •••• 9012 · HDFC0001234")).toBeVisible();

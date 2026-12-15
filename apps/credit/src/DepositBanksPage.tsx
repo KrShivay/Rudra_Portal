@@ -8,6 +8,7 @@ import {
   Button,
   EmptyState,
   KeyValueList,
+  SegmentedTabs,
   ServiceIcon,
   ServicePaymentHeader,
   Skeleton,
@@ -126,30 +127,32 @@ export function Component() {
           <Skeleton sx={{ height: 180 }} />
         </Box>
       ) : banks.length === 0 ? (
-        <EmptyState title="No deposit banks available" />
+        <EmptyState
+          title="No deposit banks available"
+          description="Check back later or contact support for deposit account details."
+        />
       ) : (
         <>
-          <Stack role="group" aria-label="Deposit mode" direction="row" gap={1} flexWrap="wrap">
-            <Button
-              variant={mode ? "outlined" : "contained"}
-              aria-pressed={!mode}
-              onClick={() => setMode(undefined)}
-            >
-              All modes
-            </Button>
-            {(Object.keys(depositModeLabels) as Mode[]).map((value) => (
-              <Button
-                key={value}
-                variant={mode === value ? "contained" : "outlined"}
-                aria-pressed={mode === value}
-                onClick={() => setMode(value)}
-              >
-                {depositModeLabels[value]}
-              </Button>
-            ))}
-          </Stack>
+          <SegmentedTabs
+            revealOptions
+            label="Deposit mode"
+            value={mode ?? "all"}
+            onChange={(value) => setMode(value === "all" ? undefined : value)}
+            tabs={[
+              { value: "all", label: "All modes" },
+              ...(Object.keys(depositModeLabels) as Mode[]).map((value) => ({
+                value,
+                label: depositModeLabels[value],
+              })),
+            ]}
+          />
           {visible.length === 0 ? (
-            <EmptyState title="No banks for this deposit mode" />
+            <EmptyState
+              title="No banks for this deposit mode"
+              description="Choose another deposit mode to see available company accounts."
+              actionLabel="Show all modes"
+              onAction={() => setMode(undefined)}
+            />
           ) : (
             <Box
               sx={{

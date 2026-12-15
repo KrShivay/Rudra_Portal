@@ -2,6 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 
 const main = (page: Page) => page.getByRole("main");
+// Home tiles only; Recent transactions rows also start with the service name.
+const serviceTile = (page: Page, name: RegExp) =>
+  page.getByRole("region", { name: "Start a transaction" }).getByRole("button", { name });
 const button = (page: Page, name: string | RegExp) => main(page).getByRole("button", { name });
 const heading = (page: Page, name: string) =>
   main(page).getByRole("heading", { name, exact: true });
@@ -16,7 +19,7 @@ async function openBbps(page: Page) {
   await main(page).getByLabel("Captcha answer").fill("3");
   await button(page, "Sign in").click();
   await expect(heading(page, "Home")).toBeVisible();
-  await button(page, /^Bill payments$/).click();
+  await serviceTile(page, /^(?:Bill payments|Bills)/).click();
   await expect(heading(page, "Category")).toBeVisible();
 }
 
@@ -132,7 +135,10 @@ test("BBPS quick pay, pending and failed result", async ({ page }) => {
   await expect(result(page, "Bill payment pending")).toBeVisible();
   await capture(page, "pending");
   await expect(
-    result(page, "Bill payment failed").getByText("The biller declined the payment."),
+    result(page, "Bill payment failed").getByText(
+      "The partner bank or operator declined this request.",
+      { exact: false },
+    ),
   ).toBeVisible();
   await capture(page, "failed");
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { captureContextSchema } from "./capture-context.js";
 import {
   correctionFieldSchema,
   kycDocumentFileSchema,
@@ -44,6 +45,10 @@ export const onboardingWriteSchema = z.strictObject({
   expectedVersion: version,
 });
 
+export const onboardingSubmitSchema = onboardingWriteSchema.extend({
+  captureContext: captureContextSchema.optional(),
+});
+
 export const onboardingPersonalSchema = z.strictObject({
   name,
   dob: z.iso.date(),
@@ -62,6 +67,8 @@ export const onboardingPersonalSchema = z.strictObject({
     .optional(),
 });
 
+const onboardingAddressEntryModeSchema = z.enum(["lookup", "manual"]);
+
 const onboardingAddressSchema = z.strictObject({
   line1: text(160),
   line2: text(160).optional(),
@@ -69,12 +76,16 @@ const onboardingAddressSchema = z.strictObject({
   state: text(80),
   district: text(80),
   tehsil: text(80),
+  city: text(80).optional(),
+  entryMode: onboardingAddressEntryModeSchema.optional(),
 });
 
 const declarations = z.strictObject({ politicallyExposed: z.boolean(), selfDeclared: consent });
+const businessAreaTypeSchema = z.enum(["urban", "rural"]);
 const business = z.strictObject({
   name,
   category: text(80),
+  areaType: businessAreaTypeSchema.optional(),
   gstin: gstin.optional(),
 });
 
@@ -99,14 +110,18 @@ export const onboardingDocumentTypeSchema = z.enum([
   "pan_card",
   "aadhaar_front",
   "aadhaar_back",
+  "aadhaar_photo",
   "business_proof",
+  "business_goods_photo",
   "shop_photo",
   "selfie_with_store",
+  "employee_photo_with_owner",
   "bank_proof",
   "signed_agreement",
 ]);
 const uploadType = onboardingDocumentTypeSchema.exclude(["signed_agreement"]);
 const onboardingDocumentReviewStatusSchema = z.enum(["uploaded", "accepted", "rejected"]);
+const documentSubtypeSchema = z.string().trim().min(1).max(80);
 const onboardingDocumentSchema = kycDocumentSchema
   .pick({
     documentId: true,
@@ -117,6 +132,7 @@ const onboardingDocumentSchema = kycDocumentSchema
   })
   .extend({
     type: onboardingDocumentTypeSchema,
+    subtype: documentSubtypeSchema.optional(),
     sha256,
     reviewStatus: onboardingDocumentReviewStatusSchema.default("uploaded"),
     reasonCode: kycReviewReasonCodeSchema.nullable().optional(),
@@ -125,6 +141,7 @@ const onboardingDocumentSchema = kycDocumentSchema
 export const onboardingRegisterDocumentSchema = onboardingWriteSchema.extend({
   ...kycDocumentFileSchema.pick({ contentType: true, sizeBytes: true, contentBase64: true }).shape,
   type: uploadType,
+  subtype: documentSubtypeSchema.optional(),
   sha256,
 });
 
@@ -203,13 +220,27 @@ const onboardingAadhaarResultSchema = z.object({
   photoPresent: z.boolean(),
 });
 
-export const onboardingWalletStartSchema = onboardingWriteSchema.extend({ consent });
+const onboardingReturnUrlSchema = z
+  .url({ protocol: /^https$/ })
+  .max(2048)
+  .refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password && !url.hash;
+  }, "Return URL must use HTTPS without credentials or fragment");
+
+export const onboardingWalletStartSchema = onboardingWriteSchema.extend({
+  consent,
+  returnUrl: onboardingReturnUrlSchema.optional(),
+});
+export const onboardingEsignStartSchema = onboardingWriteSchema.extend({
+  returnUrl: onboardingReturnUrlSchema.optional(),
+});
 const attempt = { attemptId: z.uuid() };
 const redirectUrl = z.url({ protocol: /^https$/ }).refine((value) => {
   const url = new URL(value);
   return !url.username && !url.password;
 }, "Hosted URL must use HTTPS without credentials");
-const hosted = { ...attempt, redirectUrl };
+const hosted = { ...attempt, redirectUrl, openInBrowser: z.boolean().optional() };
 export const onboardingWalletSchema = z.discriminatedUnion("status", [
   z.object({ ...hosted, status: z.literal("pending"), failureCode: z.null(), identity: z.null() }),
   z.object({
@@ -268,7 +299,9 @@ export const onboardingPincodeSchema = z.object({
   tehsils: z.array(text(80)).min(1).max(100),
 });
 
+const bankAccountTypeSchema = z.enum(["savings", "current"]);
 const account = {
+  accountType: bankAccountTypeSchema.optional(),
   accountNumber: z.string().regex(/^[0-9]{5,18}$/),
   ifsc: dmtIfscParamsSchema.shape.ifsc,
   holderName: text(35),
@@ -277,6 +310,7 @@ export const onboardingBankStartSchema = onboardingWriteSchema.extend(account);
 export const onboardingBankConsentSchema = onboardingWriteSchema.extend({ ...attempt, consent });
 const bank = {
   ...attempt,
+  accountType: bankAccountTypeSchema.optional(),
   accountMasked: z.string().regex(/^X{1,14}[0-9]{4}$/),
   ifsc: account.ifsc,
   holderName: account.holderName,
@@ -347,7 +381,7 @@ export const onboardingApplicationSchema = z.object({
   sections: sections
     .extend({ business: business.extend({ gstin: gstinMasked.optional() }) })
     .partial(),
-  documents: z.array(onboardingDocumentSchema).max(8),
+  documents: z.array(onboardingDocumentSchema).max(12),
   panCheck: panResult.nullable(),
   aadhaarOtp: otpSession.nullable(),
   aadhaar: onboardingAadhaarResultSchema.nullable(),

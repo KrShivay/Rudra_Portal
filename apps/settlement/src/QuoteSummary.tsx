@@ -1,6 +1,6 @@
 import type { QuoteSettlementApiResponse as Quote } from "@rd/api-client";
-import { Box, Button, Stack, Typography } from "@rd/ui";
-import { amountLabel, formColumns } from "./settlement";
+import { Button, KeyValueList, Stack, Typography } from "@rd/ui";
+import { amountLabel } from "./settlement";
 
 export function quoteExpiryLabel(remaining: number) {
   return remaining > 0
@@ -12,10 +12,14 @@ export function QuoteSummary({
   quote,
   fields,
   remaining,
+  showExpiry = true,
+  note,
 }: {
   quote: Quote;
   fields: [string, string][];
   remaining?: number;
+  showExpiry?: boolean;
+  note?: string;
 }) {
   const rows: [string, string][] = [
     ...fields,
@@ -25,21 +29,15 @@ export function QuoteSummary({
   ];
   return (
     <>
-      <Box component="dl" sx={{ ...formColumns, m: 0 }}>
-        {rows.map(([label, value]) => (
-          <Box key={label} sx={{ overflowWrap: "anywhere" }}>
-            <Typography component="dt" color="text.secondary" variant="body2">
-              {label}
-            </Typography>
-            <Typography component="dd" sx={{ m: 0 }} fontWeight={700}>
-              {value}
-            </Typography>
-          </Box>
-        ))}
-      </Box>
-      {remaining !== undefined && (
+      <KeyValueList rows={rows.map(([label, value]) => ({ label, value }))} />
+      {showExpiry && remaining !== undefined && (
         <Typography variant="body2" color="text.secondary" role="timer">
           {quoteExpiryLabel(remaining)}
+        </Typography>
+      )}
+      {note && (
+        <Typography variant="body2" color="text.secondary" role="status">
+          {note}
         </Typography>
       )}
     </>

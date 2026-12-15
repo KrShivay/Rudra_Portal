@@ -76,7 +76,8 @@ async function open(overrides: Parameters<typeof server.use> = [], path = "/dmt"
 
 const main = () => within(screen.getByRole("main"));
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const field = (name: string | RegExp) => screen.getByLabelText(name, { exact: false });
+const field = (name: string | RegExp) =>
+  screen.getByLabelText(name, { exact: false, selector: "input" });
 const fill = (name: string | RegExp, value: string) =>
   fireEvent.change(field(name), { target: { value } });
 
@@ -203,7 +204,7 @@ it("registers an unknown sender with the customer OTP and shows the active sende
   expect(within(card).getByText("Active")).toBeVisible();
 });
 
-it("publishes sender lookup failures to the toast bus and offers Retry", async () => {
+it("publishes sender lookup failures to the API error bus and offers Retry", async () => {
   const report = vi.fn();
   const unsubscribe = subscribeApiErrors(report);
   let calls = 0;
@@ -240,6 +241,8 @@ it("publishes sender lookup failures to the toast bus and offers Retry", async (
 it("verifies Aadhaar with an OTP, groups the number and clears the field after sending", async () => {
   await openKyc();
   const input = field("Aadhaar number");
+  expect(input).toHaveAttribute("type", "password");
+  fireEvent.click(button("Show Aadhaar number"));
   expect(input).toHaveAttribute("type", "text");
   expect(input).toHaveAttribute("inputmode", "numeric");
   expect(input).toHaveAttribute("autocomplete", "off");
@@ -396,6 +399,7 @@ it("does not show the sender flow without the bc entitlement", async () => {
         role: "agent",
         entitlements: [{ serviceCode: "recharge", enabled: true }],
         required: [],
+        agentCode: "10000001",
         moneyBlockedUntil: null,
       }),
     ),
@@ -463,7 +467,10 @@ function bcApi(outcome: {
       store.set(id, view);
       const summary: Record<string, unknown> = { ...view };
       delete summary.dmtReceipt;
-      return HttpResponse.json(summary, { status: 201 });
+      return HttpResponse.json(summary, {
+        status: 201,
+        headers: { "X-Request-ID": "dmt-fixture-ref" },
+      });
     }),
     http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) =>
       HttpResponse.json(store.get(String(params.id))),
@@ -497,7 +504,7 @@ async function getFee(amount = "1000") {
 
 async function review() {
   await getFee();
-  await screen.findByRole("region", { name: "Fee quote" });
+  await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
   fireEvent.click(button(/Review and confirm/));
   const region = await screen.findByRole("region", { name: "Confirm" });
   for (const label of ["Amount sent", "Customer fee", "Cash to collect", "Wallet debit"]) {
@@ -516,6 +523,7 @@ it("clears the selected beneficiary and amount when changing the sender", async 
   await open();
   await openSender();
   await getFee();
+  await waitFor(() => expect(button("Back")).toBeEnabled());
   fireEvent.click(button("Back"));
   await screen.findByRole("list", { name: "Saved beneficiaries" });
   fireEvent.click(button("Back"));
@@ -621,11 +629,12 @@ it("confirms a mismatched bank name and upgrades an unverified account in place"
   fireEvent.click(form.getByRole("button", { name: /^Add$/ }));
   expect(await screen.findByText("Entered name")).toBeVisible();
   await verifyAndAdd(await beneficiaryForm(account));
-  const dialog = await screen.findByRole("dialog", { name: "Verification successful" });
+  const dialog = await screen.findByRole("dialog", { name: "Account holder name differs" });
   expect(
-    await within(dialog).findByText(/ASHA FICTIONAL \(different from the entered name\)/),
+    await within(dialog).findByText(
+      /Entered name: Entered name\. Bank account holder: ASHA FICTIONAL\./,
+    ),
   ).toBeVisible();
-  expect(dialog).toHaveTextContent("Entered name: Entered name");
   expect(dialog).toHaveTextContent(account);
   expect(dialog).toHaveTextContent("FICT0000001");
   expect(dialog).toHaveTextContent("Fictional Bank");
@@ -642,7 +651,7 @@ it("leaves the list alone when verification is declined", async () => {
   await open();
   await openSender();
   await verifyAndAdd(await beneficiaryForm("123456789042"));
-  const result = within(await screen.findByRole("dialog", { name: "Verification successful" }));
+  const result = within(await screen.findByRole("dialog", { name: "Account holder name differs" }));
   await result.findByRole("button", { name: "Add beneficiary" });
   fireEvent.click(result.getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -655,7 +664,8 @@ it("offers an explicit unverified add after failure", async () => {
   await verifyAndAdd(await beneficiaryForm("123456789013"));
   const dialog = await screen.findByRole("dialog", { name: "Verification failed" });
   expect(dialog).toHaveTextContent("The bank declined the transaction.");
-  expect(screen.queryByText("Entered name", { exact: true })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Copy support details" })).toBeVisible();
+  expect(screen.queryByRole("radio", { name: "Entered name" })).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Add without verifying" }));
   const saved = await screen.findByRole("radio", { name: "Entered name" });
   expect(saved.closest("li")).toHaveTextContent("Not verified");
@@ -676,6 +686,8 @@ it("fetches the verification receipt after a pending payment succeeds over SSE",
   await verifyAndAdd(await beneficiaryForm(accountNumber));
   const dialog = await screen.findByRole("dialog", { name: "Verification pending" });
   expect(within(dialog).queryByRole("button", { name: "Add beneficiary" })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Copy support details" })).toBeVisible();
+  expect(within(dialog).getByText("Ref dmt-fixture-ref")).toBeVisible();
   const view = [...api.store.values()][0]!;
   const success = {
     ...view,
@@ -753,7 +765,7 @@ it("verifies an account with the fee, TPIN and warns when the bank name differs"
   verified = true;
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue to TPIN" }));
   await enterTpin();
-  expect(await screen.findByText(/Verification successful/)).toBeVisible();
+  expect(await screen.findByText(/Account holder name differs/)).toBeVisible();
   expect(api.bodies[0]).toMatchObject({
     service: "bc",
     amount: 300,
@@ -764,13 +776,20 @@ it("verifies an account with the fee, TPIN and warns when the bank name differs"
     },
   });
   expect(api.bodies[0]?.details).not.toHaveProperty("quoteRef");
-  expect(await screen.findByText(/Account holder name: Ravindra Fictional/)).toBeVisible();
-  expect(screen.getByText(/different from the name you entered/)).toBeVisible();
+  expect(
+    await screen.findByText(
+      /Entered name: Ravi Fictional\. Bank account holder: Ravindra Fictional\./,
+    ),
+  ).toBeVisible();
   // The beneficiaries refetch after success must not close the dialog.
   await waitFor(() => expect(listCalls).toBeGreaterThan(1));
-  const still = await screen.findByRole("dialog", { name: "Verification successful" });
-  expect(within(still).getByText(/Verification successful/)).toBeVisible();
-  expect(within(still).getByText(/Account holder name: Ravindra Fictional/)).toBeVisible();
+  const still = await screen.findByRole("dialog", { name: "Account holder name differs" });
+  expect(within(still).getByText(/Account holder name differs/)).toBeVisible();
+  expect(
+    within(still).getByText(
+      /Entered name: Ravi Fictional\. Bank account holder: Ravindra Fictional\./,
+    ),
+  ).toBeVisible();
   fireEvent.click(within(still).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Verify account" })).toBeNull());
 });
@@ -784,12 +803,14 @@ it("quotes, confirms, takes the TPIN and shows a successful transfer with its re
   expect(await screen.findByText(/over the sender's available limit of ₹25,000\.00/)).toBeVisible();
   fill("Amount (₹)", "1000");
   fireEvent.click(screen.getByRole("radio", { name: "NEFT" }));
-  const card = await screen.findByRole("region", { name: "Fee quote" });
-  expect(card).toHaveTextContent("Transfer amount₹1,000.00");
-  expect(card).toHaveTextContent("Customer fee₹20.00");
-  expect(card).toHaveTextContent("Collect from customer₹1,020.00");
+  await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
+  expect(screen.queryByRole("region", { name: "Fee quote" })).toBeNull();
   fireEvent.click(button(/Review and confirm/));
   const dialog = await screen.findByRole("region", { name: "Confirm" });
+  const card = within(dialog).getByRole("region", { name: "Fee quote" });
+  expect(card).toHaveTextContent("Amount sent₹1,000.00");
+  expect(card).toHaveTextContent("Customer fee₹20.00");
+  expect(card).toHaveTextContent("Cash to collect₹1,020.00");
   expect(dialog).toHaveTextContent("NEFT");
   const senderSummary = screen.getByRole("region", { name: "Sender" });
   expect(senderSummary).toHaveTextContent("Meera Fictional");
@@ -910,6 +931,7 @@ it("shows the reason when the monthly limit is exceeded", async () => {
   await runTransfer();
   const result = await screen.findByRole("dialog", { name: "Transfer failed" });
   expect(within(result).getByText("This is over the sender's monthly limit.")).toBeVisible();
+  expect(within(result).getByText("Ref dmt-fixture-ref")).toBeVisible();
   fireEvent.click(within(result).getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("region", { name: "Confirm" })).toBeVisible();
   fireEvent.click(button("View result"));
@@ -917,15 +939,25 @@ it("shows the reason when the monthly limit is exceeded", async () => {
   expect(await screen.findByLabelText("Customer mobile number")).toHaveValue("");
 });
 
-it("asks for a new fee when the quote is no longer valid", { timeout: 15_000 }, async () => {
-  const api = bcApi({ create: () => problem(422, "QUOTE_INVALID") });
+it("asks for a new fee and preserves the BFF message", { timeout: 15_000 }, async () => {
+  const detail = "This fee quote expired. Request a new quote.";
+  const api = bcApi({
+    create: () =>
+      HttpResponse.json(
+        { code: "QUOTE_INVALID", detail },
+        { status: 422, headers: { "X-Request-ID": "quote-fixture-ref" } },
+      ),
+  });
   await open(api.handlers);
   await openSender();
   await runTransfer();
-  expect(await screen.findByText("Fee quote expired, get a new fee.")).toBeVisible();
+  const dialog = await screen.findByRole("dialog", { name: "Transfer failed" });
+  expect(within(dialog).getByText(detail)).toBeVisible();
+  expect(within(dialog).getByText("Ref quote-fixture-ref")).toBeVisible();
   fireEvent.click(button("Close"));
   fireEvent.click(await screen.findByRole("button", { name: "Get new fee" }));
-  expect(await screen.findByRole("region", { name: "Fee quote" })).toBeVisible();
+  await screen.findByLabelText("Amount (₹)");
+  await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
 });
 
 it("expires the quote on screen and fetches a new one", async () => {
@@ -944,16 +976,17 @@ it("expires the quote on screen and fetches a new one", async () => {
   ]);
   await openSender();
   await getFee();
-  const card = await screen.findByRole("region", { name: "Fee quote" });
   expect(
-    await within(card).findByText("Fee quote expired, get a new fee.", {}, { timeout: 4000 }),
+    await screen.findByText("Fee quote expired, get a new fee.", {}, { timeout: 4000 }),
   ).toBeVisible();
   fireEvent.click(button(/Review and confirm/));
   expect(screen.queryByRole("region", { name: "Confirm" })).toBeNull();
   fireEvent.click(button("Get new fee"));
   await waitFor(() => expect(calls).toBe(2));
+  await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
+  fireEvent.click(button(/Review and confirm/));
   expect(await screen.findByRole("region", { name: "Fee quote" })).toHaveTextContent(
-    "Collect from customer",
+    "Cash to collect",
   );
 });
 
@@ -1023,6 +1056,7 @@ it(
     await runTransfer();
     const dialog = await screen.findByRole("dialog", { name: "Transfer pending" });
     expect(dialog).toHaveTextContent("Last checked");
+    expect(within(dialog).getByText("Ref dmt-fixture-ref")).toBeVisible();
     const view = [...api.store.values()][0]!;
     const done = { ...view, state: "success" as const, partnerRef: "BANK-LIVE", completedAt };
     api.store.set(view.id, done);
@@ -1036,11 +1070,12 @@ it(
     expect(await screen.findByRole("dialog", { name: "Transfer successful" })).toBe(dialog);
     expect(within(dialog).getByText("BANK-LIVE")).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Copy support details" })).toBeNull();
   },
 );
 
 it(
-  "toasts retryable money failures once and keeps the review available for retry",
+  "keeps an unknown money outcome inline and the review available for retry",
   { timeout: 10_000 },
   async () => {
     const api = bcApi({ create: () => problem(500, "Fictional bank unavailable") });
@@ -1053,8 +1088,8 @@ it(
     );
     expect(main().queryByText("Fictional bank unavailable")).toBeNull();
     expect(
-      await screen.findByText("Fictional bank unavailable", { selector: ".MuiAlert-message" }),
-    ).toBeVisible();
+      screen.queryByText("Fictional bank unavailable", { selector: ".MuiAlert-message" }),
+    ).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(main().getByRole("button", { name: "Retry transfer" }));
     expect(await screen.findByRole("dialog", { name: "Confirm with TPIN" })).toBeVisible();
@@ -1085,7 +1120,9 @@ it("sets the amount from eligible chips and previews the wallet after the full d
   await getFee("");
   const wallet = screen.getByRole("complementary", { name: "Transfer context" });
   expect(wallet).not.toHaveTextContent("After this transfer");
-  expect(screen.getByText("Up to ₹3,000.00")).toBeVisible();
+  expect(screen.getByText("Up to ₹25,000.00")).toBeVisible();
+  expect(screen.getByText(/Available to spend/)).toHaveTextContent("₹ ••••");
+  fireEvent.click(button("Show balance"));
   expect(screen.getByText(/Available to spend/)).toHaveTextContent("₹3,000.00");
   expect(screen.queryByRole("region", { name: "Wallet balance" })).toBeNull();
   expect(button("₹1,000")).toBeEnabled();
@@ -1095,11 +1132,7 @@ it("sets the amount from eligible chips and previews the wallet after the full d
   fireEvent.click(button("₹1,000"));
   expect(field("Amount (₹)")).toHaveValue("1000");
   expect(screen.getByText("One thousand rupees")).toBeVisible();
-  const fee = await screen.findByRole("region", { name: "Fee quote" });
-  expect(fee).toHaveTextContent("Transfer amount₹1,000.00");
-  expect(fee).toHaveTextContent("Customer fee₹20.00");
-  expect(fee).toHaveTextContent("Collect from customer₹1,020.00");
-  expect(wallet).toHaveTextContent("After this transfer ₹1,980.00");
+  await waitFor(() => expect(wallet).toHaveTextContent("After this transfer ₹1,980.00"));
   expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "100000");
   fill("Amount (₹)", "3500");
   expect(wallet).not.toHaveTextContent("After this transfer");
@@ -1136,7 +1169,7 @@ it("uses Enter and Esc with the current step and gives the TPIN dialog its own E
   fireEvent.keyDown(document.body, { key: "Enter" });
   await screen.findByLabelText("Amount (₹)");
   fill("Amount (₹)", "1000");
-  await screen.findByRole("region", { name: "Fee quote" });
+  await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
   fireEvent.keyDown(field("Amount (₹)"), { key: "Escape" });
   expect(await screen.findByRole("radio", { name: "Ravi Fictional" })).toBeChecked();
   fireEvent.keyDown(document.body, { key: "Enter" });
@@ -1148,6 +1181,8 @@ it("uses Enter and Esc with the current step and gives the TPIN dialog its own E
   expect(tpin).toHaveTextContent("Sending ₹1,000.00 to Ravi Fictional · Fictional Bank ••••7890");
   expect(tpin).toHaveTextContent("Collect from customer₹1,020.00");
   fireEvent.keyDown(tpin, { key: "Escape" });
+  expect(tpin).toBeVisible();
+  fireEvent.click(within(tpin).getByRole("button", { name: "Cancel" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(confirm).toBeVisible();
 });
@@ -1166,7 +1201,7 @@ it(
     await screen.findByLabelText("Customer mobile number");
     await openSender();
     await getFee();
-    await screen.findByRole("region", { name: "Fee quote" });
+    await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
     fireEvent.click(button(/Review and confirm/));
     expect(screen.getByText(/paused for 10 minutes/)).toBeVisible();
     expect(screen.queryByRole("region", { name: "Confirm" })).toBeNull();
@@ -1199,3 +1234,166 @@ it("matches recent transfers by sender, exact account and IFSC", async () => {
   expect(recent).toHaveTextContent("IMPS");
   expect(recent).toHaveTextContent("Success");
 });
+
+it("shows all required field errors on empty Add beneficiary submit, focuses first field, and maps server fieldErrors", async () => {
+  await open([
+    http.post(`${apiUrl}/v1/dmt/senders/beneficiaries`, () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          detail: "Check the form fields.",
+          fieldErrors: { ifsc: "IFSC is inactive for DMT" },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  const mobileInput = await screen.findByLabelText("Customer mobile number");
+  fireEvent.click(button("Look up"));
+  expect(await screen.findByText(/Enter a 10-digit mobile number/i)).toBeVisible();
+  expect(document.activeElement).toBe(mobileInput);
+
+  await openSender();
+  fireEvent.click(await screen.findByRole("button", { name: "Add beneficiary" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add beneficiary" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  expect(await within(dialog).findByText("Enter the beneficiary's name.")).toBeVisible();
+  expect(within(dialog).getByText("Enter the 11-character IFSC.")).toBeVisible();
+  expect(document.activeElement).toBe(within(dialog).getByLabelText("Beneficiary name"));
+
+  fireEvent.change(within(dialog).getByLabelText("Beneficiary name"), {
+    target: { value: "Ramesh" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Account number"), {
+    target: { value: "1234567890" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("Confirm account number"), {
+    target: { value: "1234567890" },
+  });
+  fireEvent.change(within(dialog).getByLabelText("IFSC"), { target: { value: "FICT0000001" } });
+  await within(dialog).findByText(/Fictional Bank/);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
+  expect(await within(dialog).findByText("IFSC is inactive for DMT")).toBeVisible();
+  expect(document.activeElement).toBe(within(dialog).getByLabelText("IFSC"));
+});
+
+it("renders configured sender fields, validates all of them and maps registration field errors", async () => {
+  const registrations: unknown[] = [];
+  await open([
+    http.get(`${apiUrl}/v1/dmt/config`, () =>
+      HttpResponse.json({
+        splitEnabled: true,
+        chunkAmount: 500_000,
+        requiredSenderFields: ["address", "dateOfBirth", "pincode"],
+      }),
+    ),
+    http.post(`${apiUrl}/v1/dmt/senders`, async ({ request }) => {
+      registrations.push(await request.clone().json());
+      if (registrations.length === 1)
+        return HttpResponse.json(
+          {
+            code: "VALIDATION_ERROR",
+            fieldErrors: { pincode: "Enter the pincode for this address." },
+          },
+          { status: 422 },
+        );
+    }),
+  ]);
+  await lookup(unknown);
+  fireEvent.click(await screen.findByRole("button", { name: "Register and send OTP" }));
+  expect(await screen.findByText("Enter the customer's name.")).toBeVisible();
+  expect(screen.getByText("Enter an address in English.")).toBeVisible();
+  expect(screen.getByText("Enter a valid date of birth.")).toBeVisible();
+  expect(screen.getByText("Enter a six-digit pincode.")).toBeVisible();
+  expect(document.activeElement).toBe(field("Customer name"));
+  expect(registrations).toEqual([]);
+  fill("Customer name", "Nikhil Fictional");
+  fill("Address", "14 Sample Road");
+  fill("Date of birth", "1994-02-12");
+  fill("Pincode", "110001");
+  fireEvent.click(button("Register and send OTP"));
+  expect(await screen.findByText("Enter the pincode for this address.")).toBeVisible();
+  expect(document.activeElement).toBe(field("Pincode"));
+  fill("Pincode", "110002");
+  fireEvent.click(button("Register and send OTP"));
+  expect(await screen.findByLabelText("Customer OTP")).toBeVisible();
+  expect(registrations[1]).toEqual({
+    mobile: unknown,
+    name: "Nikhil Fictional",
+    address: "14 Sample Road",
+    dateOfBirth: "1994-02-12",
+    pincode: "110002",
+  });
+});
+
+it(
+  "shows the split before one TPIN and checks pending chunks with separate receipts",
+  { timeout: 15_000 },
+  async () => {
+    const keys: (string | null)[] = [];
+    const chunkReads: string[] = [];
+    await open([
+      http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        expect(await request.clone().json()).toMatchObject({ amount: 1_213_000, tpin: "135790" });
+        if (keys.length === 1) return HttpResponse.error();
+      }),
+      http.get(`${apiUrl}/v1/dmt/transfers/:clientRef/chunks/:chunkId`, ({ params }) => {
+        chunkReads.push(String(params.chunkId));
+      }),
+    ]);
+    const list = await openSender();
+    fireEvent.click(await list.findByRole("button", { name: "Add beneficiary" }));
+    fill("Beneficiary name", "Split Recipient");
+    fill(/^Account number/, "123456789073");
+    fill("Confirm account number", "123456789073");
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "Choose a bank" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Fictional Bank" }));
+    expect(field("IFSC")).toHaveValue("FICT");
+    fill("IFSC", "FICT0000002");
+    expect(await screen.findByText("Fictional Bank, Harbour branch")).toBeVisible();
+    fireEvent.click(
+      within(screen.getByRole("form", { name: "Add beneficiary" })).getByRole("button", {
+        name: "Add",
+      }),
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "Split Recipient" }));
+    fireEvent.click(button("Next"));
+    await screen.findByLabelText("Amount (₹)");
+    fill("Amount (₹)", "12000");
+    await waitFor(() => expect(button(/Review and confirm/)).toBeEnabled());
+    fireEvent.click(button(/Review and confirm/));
+    const confirm = await screen.findByRole("region", { name: "Confirm" });
+    expect(confirm).toHaveTextContent("Transfer plan · 3 chunks");
+    expect(confirm).toHaveTextContent("Chunk 1₹5,000.00 · Fee ₹50.00");
+    expect(confirm).toHaveTextContent("Chunk 2₹5,000.00 · Fee ₹50.00");
+    expect(confirm).toHaveTextContent("Chunk 3₹2,000.00 · Fee ₹30.00");
+    expect(confirm).toHaveTextContent("Cash to collect₹12,130.00");
+    expect(keys).toEqual([]);
+    fireEvent.click(button("Continue to TPIN"));
+    await enterTpin();
+    fireEvent.click(await screen.findByRole("button", { name: "Retry transfer" }));
+    const prompt = within(await screen.findByRole("dialog", { name: "Confirm with TPIN" }));
+    expect(prompt.getByLabelText("TPIN", { exact: true })).toHaveValue("");
+    await enterTpin();
+    const result = await screen.findByRole("dialog", { name: "Transfer pending" });
+    const chunks = within(result).getAllByRole("listitem");
+    expect(chunks[0]).toHaveTextContent(/chunk 1.*success/i);
+    expect(chunks[1]).toHaveTextContent(/chunk 2.*pending/i);
+    expect(chunks[2]).toHaveTextContent(/chunk 3.*failed/i);
+    fireEvent.click(within(chunks[1]!).getByRole("button", { name: "Check status" }));
+    await waitFor(() => expect(chunkReads).toHaveLength(1));
+    fireEvent.click(within(chunks[0]!).getByRole("button", { name: "View receipt" }));
+    const receipt = await screen.findByRole("dialog", { name: "Transfer chunk receipt" });
+    expect(receipt).toHaveTextContent("123456789073");
+    expect(receipt).toHaveTextContent("₹5,000.00");
+    fireEvent.click(within(receipt).getByRole("button", { name: "Close" }));
+    const terminal = await screen.findByRole(
+      "dialog",
+      { name: "Transfer partially successful" },
+      { timeout: 6500 },
+    );
+    expect(within(terminal).getAllByRole("button", { name: "View receipt" })).toHaveLength(2);
+    expect(keys).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), keys[0]]);
+  },
+);

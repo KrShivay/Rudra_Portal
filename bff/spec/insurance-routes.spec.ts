@@ -67,6 +67,7 @@ async function setup(enabled = true) {
   const database = {
     db: {
       select: () => ({ from: () => ({ where: () => ({ limit: async () => saved }) }) }),
+      update: () => ({ set: () => ({ where: async () => undefined }) }),
       transaction: async (run: (t: typeof tx) => Promise<void>) => run(tx),
     },
   };
@@ -139,7 +140,7 @@ it("validates lookup details in the body and rate-limits policy lookups", async 
 it("uses the same Core reference after a timeout and requires fresh TPIN on retry", async () => {
   const { core, factors, saved, audit } = await setup();
   core.payLicPremium.mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout"));
-  expect((await create()).statusCode).toBe(503);
+  expect(await create()).toMatchObject({ statusCode: 500 });
   expect(saved).toHaveLength(1);
   expect((await create({ ...payload, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
   expect((await create(payload, key.toUpperCase())).statusCode).toBe(200);

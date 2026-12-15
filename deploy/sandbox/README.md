@@ -2,6 +2,8 @@
 
 Run the full portal stack (BFF, worker, admin API, portal shell + 12 remotes, admin web, KYC web, Postgres 16, Redis 7) in Docker Compose (`rd-sandbox`) against either a Java Core sandbox URL or the built-in Core simulator.
 
+The sandbox disables Secure session cookies because Safari rejects them over plain `http://localhost`.
+
 ## Prerequisites
 
 - Docker with Compose v2

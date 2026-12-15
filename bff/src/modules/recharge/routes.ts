@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
 import {
+  type CoreCallContext,
   CoreOutcomeUnknownError,
   CoreProblemError,
   CoreUnavailableError,
@@ -10,10 +11,24 @@ import {
 import { coreOperations } from "../../core/contract/paths.js";
 import type { Database } from "../../platform/db.js";
 import { entitlements } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { ApplicationError, problemSchema } from "../../platform/errors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
+import type { createKeyring } from "../../platform/keyring.js";
 import type { RechargeCatalogue } from "./catalogue.js";
+import {
+  createRechargeSuggestionsReader,
+  rechargeSuggestionsQuerySchema,
+  rechargeSuggestionsResponseSchema,
+  type RechargeSuggestionsQuery,
+  type RechargeSuggestionsResponse,
+} from "./suggestions.js";
+
+type Keyring = Pick<ReturnType<typeof createKeyring>, "encrypt" | "decrypt">;
+type SuggestionsReader = (
+  agentId: string,
+  query: RechargeSuggestionsQuery,
+  context: CoreCallContext,
+) => Promise<RechargeSuggestionsResponse>;
 
 const errors = {
   401: problemSchema,
@@ -34,12 +49,16 @@ export async function registerRechargeRoutes(
     catalogue: RechargeCatalogue;
     database: Database;
     redis: Redis;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    keyring?: Keyring;
+    suggestions?: SuggestionsReader;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   api.addHook("preValidation", async (request, reply) => {
-    const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session } = await currentFor(request, true);
     const [row] = await deps.database.db
       .select({ enabled: entitlements.enabled })
       .from(entitlements)
@@ -49,7 +68,9 @@ export async function registerRechargeRoutes(
       .limit(1);
     if (!row?.enabled)
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
-    const lookup = request.routeOptions.url?.endsWith("/lookup");
+    const lookup =
+      request.routeOptions.url?.endsWith("/lookup") ||
+      request.routeOptions.url?.endsWith("/dth/customer-info");
     const key = `rl:recharge:${lookup ? "lookup" : "catalogue"}:${session.agentId}`;
     const count = Number(
       await deps.redis.eval(
@@ -70,7 +91,13 @@ export async function registerRechargeRoutes(
       return await load();
     } catch (error) {
       if (error instanceof CoreProblemError && error.status === 404)
-        throw new ApplicationError(404, "NOT_FOUND", "Operator not found");
+        throw new ApplicationError(
+          404,
+          error.code === "CUSTOMER_NOT_FOUND" ? "CUSTOMER_NOT_FOUND" : "NOT_FOUND",
+          error.code === "CUSTOMER_NOT_FOUND"
+            ? "Subscriber details not found"
+            : "Operator not found",
+        );
       if (error instanceof CoreProblemError && error.status === 422)
         throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content");
       if (
@@ -79,16 +106,10 @@ export async function registerRechargeRoutes(
         (error instanceof CoreProblemError && error.status >= 500)
       ) {
         const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
-        const problem = mapError(
-          new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable"),
-          request.id,
-        );
-        void reply
-          .header("Retry-After", String(retry))
-          .code(503)
-          .type("application/problem+json")
-          .send(problem);
-        return;
+        // Throw rather than send here: a handler that sends and then resolves undefined is
+        // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
+        reply.header("Retry-After", String(retry));
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
       }
       throw error;
     }
@@ -129,6 +150,29 @@ export async function registerRechargeRoutes(
     },
     (r, reply) => read(() => deps.catalogue.lookup(r.body, context(r)), r, reply),
   );
+  const suggestionsReader =
+    deps.suggestions ??
+    (deps.keyring
+      ? createRechargeSuggestionsReader(deps.database, deps.catalogue, deps.keyring)
+      : undefined);
+
+  api.get(
+    "/suggestions",
+    {
+      schema: {
+        operationId: "getRechargeSuggestions",
+        querystring: rechargeSuggestionsQuerySchema,
+        response: { ...errors, 200: rechargeSuggestionsResponseSchema },
+      },
+    },
+    async (r) => {
+      if (!suggestionsReader) {
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      }
+      const { session } = await currentFor(r, true);
+      return suggestionsReader(session.agentId, r.query, context(r));
+    },
+  );
   const plans = coreOperations.listRechargePlans;
   api.get(
     "/plans",
@@ -140,5 +184,30 @@ export async function registerRechargeRoutes(
       },
     },
     (r, reply) => read(() => deps.catalogue.plans(r.query, context(r)), r, reply),
+  );
+  const ottPlans = coreOperations.listOttPlans;
+  api.get(
+    "/ott/plans",
+    {
+      schema: {
+        operationId: "listOttPlans",
+        querystring: ottPlans.query,
+        response: { ...errors, 200: ottPlans.responses[200] },
+      },
+    },
+    (r, reply) => read(() => deps.catalogue.ottPlans(r.query, context(r)), r, reply),
+  );
+  const dthInfo = coreOperations.getDthCustomerInfo;
+  api.post(
+    "/dth/customer-info",
+    {
+      bodyLimit: 1024,
+      schema: {
+        operationId: "getDthCustomerInfo",
+        body: dthInfo.body,
+        response: { ...errors, 200: dthInfo.responses[200] },
+      },
+    },
+    (r, reply) => read(() => deps.catalogue.dthCustomerInfo(r.body, context(r)), r, reply),
   );
 }

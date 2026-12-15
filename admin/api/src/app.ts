@@ -1,5 +1,6 @@
 import Fastify, { type FastifyBaseLogger } from "fastify";
 import { requestId } from "@rd/server-kit/request-id";
+import { validationLanguage, withMissingFields } from "@rd/server-kit/validation-fields";
 import swagger from "@fastify/swagger";
 import {
   jsonSchemaTransform,
@@ -28,11 +29,15 @@ import { createCreditRepository } from "./modules/credit/repository.js";
 import { registerCreditRoutes } from "./modules/credit/routes.js";
 import { createDownloadRepository } from "./modules/downloads/repository.js";
 import { registerDownloadRoutes } from "./modules/downloads/routes.js";
+import { createI18nRepository } from "./modules/i18n/repository.js";
+import { registerI18nRoutes } from "./modules/i18n/routes.js";
 import { createIibfRepository } from "./modules/iibf/repository.js";
 import { registerIibfRoutes } from "./modules/iibf/routes.js";
 import { createIncidentRepository } from "./modules/incidents/repository.js";
 import { registerIncidentRoutes } from "./modules/incidents/routes.js";
 import { createIncidentService } from "./modules/incidents/service.js";
+import { createOnboardingConfigRepository } from "./modules/onboarding-config/repository.js";
+import { registerOnboardingConfigRoutes } from "./modules/onboarding-config/routes.js";
 import { createSupportRepository } from "./modules/support/repository.js";
 import { registerSupportRoutes } from "./modules/support/routes.js";
 import { createUserRepository } from "./modules/users/repository.js";
@@ -54,7 +59,7 @@ import {
   registerResponseSecurityHeaders,
   registerSecurity,
 } from "./platform/security.js";
-import { createSessionStore, sessionCookie } from "./platform/session.js";
+import { configureSessionCookie, createSessionStore, sessionCookie } from "./platform/session.js";
 
 export async function buildApp(
   config: Config,
@@ -72,6 +77,7 @@ export async function buildApp(
     logDestination?: Parameters<typeof createLogger>[1];
   },
 ) {
+  configureSessionCookie(config);
   const logger = createLogger(config, logDestination);
   const app = Fastify({
     // The loopback nginx edge replaces X-Forwarded-For with the client address.
@@ -86,7 +92,7 @@ export async function buildApp(
     exposeHeadRoutes: false,
   });
   app.addHook("onClose", logger.closeLogFile);
-  app.setValidatorCompiler(validatorCompiler);
+  app.setValidatorCompiler(withMissingFields(validatorCompiler));
   app.setSerializerCompiler(serializerCompiler);
   app.decorateRequest("staff", null);
   app.addHook("onRequest", async (_request, reply) => {
@@ -102,7 +108,11 @@ export async function buildApp(
       );
   });
   app.setErrorHandler((error, request, reply) => {
-    const problem = mapError(error, request.id);
+    const problem = mapError(
+      error,
+      request.id,
+      validationLanguage(request.headers["accept-language"]),
+    );
     if (problem.status === 503) reply.header("Retry-After", "1");
     // Driver messages can contain query values and connection credentials.
     if (problem.status >= 500) request.log.error({ code: problem.code }, "Request failed");
@@ -131,7 +141,8 @@ export async function buildApp(
         for (const method of ["get", "post", "patch", "put", "delete"] as const) {
           const operation = path?.[method];
           if (!operation) continue;
-          if (url === "/v1/login" || !url.startsWith("/v1/")) operation.security = [];
+          if (url === "/v1/login" || (!url.startsWith("/v1/") && !url.startsWith("/admin/")))
+            operation.security = [];
           if (method !== "get" && url !== bootstrapPath) {
             operation.parameters ??= [];
             operation.parameters.push({
@@ -185,11 +196,16 @@ export async function buildApp(
       });
       registerAuthRoutes(api, auth, redis);
       registerUserRoutes(api, createUserService(createUserRepository(db), config), auth);
-      registerAgentRoutes(api, createAgentService(createAgentRepository(db), config), auth);
       const transport = createCoreTransport(config);
       api.addHook("onClose", transport.close);
+      const reviewsClient = coreReviews ?? createCoreReviews(transport);
+      registerAgentRoutes(
+        api,
+        createAgentService(createAgentRepository(db), config, reviewsClient),
+        auth,
+      );
       registerAgentKycRoutes(api, { db, core: core ?? createAgentKycClient(transport) }, auth);
-      registerKycRoutes(api, db, coreReviews ?? createCoreReviews(transport), auth, {
+      registerKycRoutes(api, db, reviewsClient, auth, {
         redis,
         intervalMs: config.KYC_SYNC_INTERVAL_MS,
         coreConfigured: Boolean(config.CORE_BASE_URL || coreReviews),
@@ -210,9 +226,25 @@ export async function buildApp(
         createContentService(createContentRepository(db, notices)),
         auth,
       );
+      registerOnboardingConfigRoutes(
+        api,
+        createOnboardingConfigRepository(db),
+        auth,
+        redis,
+        config.DEPLOY_ENV,
+      );
       registerIncidentRoutes(api, createIncidentService(createIncidentRepository(db)), auth);
     },
     { prefix: "/v1" },
+  );
+  await app.register(
+    async (api) => {
+      api.addHook("onRoute", (route) => {
+        if (route.preHandler) route.attachValidation = true;
+      });
+      registerI18nRoutes(api, createI18nRepository(db), auth);
+    },
+    { prefix: "/admin/i18n/v1" },
   );
   return app;
 }

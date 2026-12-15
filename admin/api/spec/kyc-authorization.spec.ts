@@ -61,6 +61,7 @@ const guards: [InjectOptions["method"], string, Role, Grants?][] = [
   ["POST", "/kyc/profile/lookup", "kyc_manager"],
   ["GET", "/kyc/profile/reviews/bad/documents/bad", "support", ["kyc_crm_agent"]],
   ["PATCH", "/kyc/profile", "kyc_manager"],
+  ["POST", "/kyc/profile/quick-upload", "kyc_manager"],
 ];
 
 it.each(guards)(

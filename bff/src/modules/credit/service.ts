@@ -1,5 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
-import { and, asc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, gt, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import {
   CoreOutcomeUnknownError,
@@ -18,14 +18,30 @@ import {
   creditRequests,
   creditSlips,
 } from "../../platform/db-schema.js";
-import { ApplicationError } from "../../platform/errors.js";
+import { ApplicationError, isRedisUnavailable } from "../../platform/errors.js";
 import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
 import { createKeyring } from "../../platform/keyring.js";
+import type { FieldMessage } from "../../platform/messages/index.js";
 import { redisPrefix } from "../../platform/redis.js";
-import { seal } from "../../platform/sealed.js";
+import {
+  recordRedisSideEffectFailure,
+  type RedisEffectLogger,
+} from "../../platform/redis-metrics.js";
 import { istDay } from "../auth/factor-repository.js";
 import { transactionChannel } from "../transactions/types.js";
-import { dayMs, getCredit, listCredits, slipUnattached, type CreditTx } from "./repository.js";
+import {
+  dayMs,
+  duplicateUtr,
+  ensureCreditSlip,
+  ensureCreditUtr,
+  getCredit,
+  invalidSlip,
+  listCredits,
+  slipUnattached,
+  type CreditTx,
+} from "./repository.js";
+import { sealedSlip } from "./slip-upload.js";
+import { createCreditEdits } from "./edits.js";
 import { createCreditDecisions } from "./decisions.js";
 import { createDepositDirectory } from "./deposit-directory.js";
 import {
@@ -35,30 +51,47 @@ import {
   type CreditView,
 } from "./types.js";
 
-type CreateContext = CoreCallContext & { agentId: string; idempotencyKey: string; ip: string };
-const invalid = (message: string) => new ApplicationError(422, "VALIDATION_ERROR", message);
-const duplicateUtr = () =>
-  new ApplicationError(409, "DUPLICATE_UTR", "Reference already used for this account");
-const invalidSlip = () => new ApplicationError(422, "INVALID_SLIP", "Slip cannot be attached");
-const operation = "credit.create";
+type CreateContext = CoreCallContext & {
+  agentId: string;
+  idempotencyKey: string;
+  ip: string;
+  wallet?: "pg";
+};
+const invalid = (field: string, key: FieldMessage, message: string) =>
+  new ApplicationError(422, "VALIDATION_ERROR", message, { fieldErrors: { [field]: key } });
+const creditOperation = (wallet?: "pg") => (wallet === "pg" ? "pg.credit.create" : "credit.create");
 
 export function createCreditService({
   database,
   redis,
   config,
   core,
-  warn = () => {},
+  logger,
 }: {
   database: Database;
   redis: Redis;
   config: Config;
   core: CoreClient;
-  warn?: () => void;
+  logger?: RedisEffectLogger;
 }) {
   const { db } = database;
   const keyring = createKeyring(config);
-  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS);
-  const limits = { minAmount: config.CREDIT_MIN_PAISE, maxAmount: config.CREDIT_MAX_PAISE };
+  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS, logger);
+  const limits = {
+    minAmount: config.CREDIT_MIN_PAISE,
+    maxAmount: config.CREDIT_MAX_PAISE,
+    depositDateWindowDays: config.CREDIT_DEPOSIT_DATE_WINDOW_DAYS,
+  };
+
+  function checkDate(date: string, at: Date) {
+    const days = limits.depositDateWindowDays;
+    if (date > istDay(at) || date < istDay(new Date(at.getTime() - days * dayMs)))
+      throw invalid(
+        "depositDate",
+        { key: "FIELD_CREDIT_DATE", params: { days } },
+        "Deposit date is outside the current window",
+      );
+  }
 
   async function publish(agentId: string, view: CreditView) {
     try {
@@ -67,7 +100,7 @@ export function createCreditService({
         JSON.stringify({ event: "credit", view }),
       );
     } catch {
-      warn();
+      recordRedisSideEffectFailure(redis, "credit_publish", logger);
     }
   }
 
@@ -132,47 +165,40 @@ export function createCreditService({
     }
   }
 
-  async function replay(record: NonNullable<Awaited<ReturnType<typeof idem.find>>>, hash: string) {
-    if (record.operation !== operation || record.requestHash !== hash)
+  async function replay(
+    record: NonNullable<Awaited<ReturnType<typeof idem.find>>>,
+    hash: string,
+    wallet?: "pg",
+  ) {
+    if (record.operation !== creditOperation(wallet) || record.requestHash !== hash)
       throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
     if (!record.resourceId) throw new Error("Idempotency resource missing");
     return { view: await getCredit(db, record.agentId, record.resourceId), replayed: true };
   }
 
   async function reserve(input: CreateCredit, context: CreateContext, hash: string) {
-    const { agentId, idempotencyKey, ip, requestId } = context;
+    const { agentId, idempotencyKey, ip, requestId, wallet } = context;
+    const operation = creditOperation(wallet);
     try {
       return await db.transaction(async (tx) => {
         const existing = await idem.find(agentId, idempotencyKey, tx);
         if (existing) return { existing };
         const at = new Date();
         if (input.amount < limits.minAmount || input.amount > limits.maxAmount)
-          throw invalid("Amount is outside credit request limits");
-        if (
-          input.depositDate > istDay(at) ||
-          input.depositDate < istDay(new Date(at.getTime() - 30 * dayMs))
-        )
-          throw invalid("Deposit date must be within the last 30 days in IST");
+          throw invalid("amount", "FIELD_CREDIT_AMOUNT", "Amount is outside credit request limits");
+        checkDate(input.depositDate, at);
 
         const [account] = await tx
           .select({ modes: creditAccounts.modes, accountRef: creditAccounts.accountRef })
           .from(creditAccounts)
           .where(and(eq(creditAccounts.id, input.accountId), eq(creditAccounts.active, true)));
-        if (!account || !account.modes.includes(input.mode))
-          throw invalid("Account or payment mode unavailable");
-        if (input.slipId) {
-          const [slip] = await tx
-            .select({ id: creditSlips.id })
-            .from(creditSlips)
-            .where(
-              and(
-                eq(creditSlips.id, input.slipId),
-                eq(creditSlips.agentId, agentId),
-                slipUnattached(tx),
-              ),
-            );
-          if (!slip) throw invalidSlip();
+        if (!account || !account.modes.includes(input.mode)) {
+          if (wallet && account)
+            throw invalid("mode", "FIELD_PG_CREDIT_MODE", "Payment mode unavailable");
+          throw invalid("accountId", "FIELD_CREDIT_ACCOUNT", "Account or payment mode unavailable");
         }
+        await ensureCreditSlip(tx, agentId, input.slipId, undefined, wallet);
+        if (input.utr) await ensureCreditUtr(tx, input.accountId, input.utr);
 
         const id = randomUUID();
         await idem.insert(tx, {
@@ -185,9 +211,15 @@ export function createCreditService({
           createdAt: at,
           expiresAt: new Date(at.getTime() + config.IDEMPOTENCY_TTL_SECONDS * 1000),
         });
-        await tx
-          .insert(creditRequests)
-          .values({ ...input, id, agentId, createdAt: at, updatedAt: at });
+        await tx.insert(creditRequests).values({
+          ...input,
+          branch: input.branchName,
+          ...(wallet && { wallet }),
+          id,
+          agentId,
+          createdAt: at,
+          updatedAt: at,
+        });
         await tx.insert(auditLog).values({
           actorId: agentId,
           action: operation,
@@ -220,6 +252,8 @@ export function createCreditService({
     }
   }
 
+  const edits = createCreditEdits({ db, core, config, idem, checkDate, publish });
+  const decisions = createCreditDecisions({ db, core, apply, publish });
   return {
     ...createDepositDirectory(db),
     async isPasswordLocked(agentId: string) {
@@ -243,30 +277,33 @@ export function createCreditService({
     async uploadSlip(agentId: string, contentType: keyof typeof slipSignatures, data: Buffer) {
       const [slip] = await db
         .insert(creditSlips)
-        .values({
-          agentId,
-          contentType,
-          dataEnc: seal(keyring, data.toString("base64")),
-          size: data.length,
-          sha256: createHash("sha256").update(data).digest("hex"),
-        })
+        .values({ agentId, ...sealedSlip(keyring, contentType, data) })
         .returning({ id: creditSlips.id });
       return { slipId: slip!.id };
     },
     async create(input: CreateCredit, context: CreateContext) {
-      const { agentId, idempotencyKey, requestId, traceparent } = context;
+      const { agentId, idempotencyKey, requestId, traceparent, wallet } = context;
       const coreContext = { requestId, traceparent };
       const hash = requestHash(input);
-      const token = await idem.acquire(agentId, idempotencyKey);
+      let token;
+      try {
+        token = await idem.acquire(agentId, idempotencyKey);
+      } catch (error) {
+        if (isRedisUnavailable(error)) {
+          const existing = await idem.find(agentId, idempotencyKey);
+          if (existing) return replay(existing, hash, wallet);
+        }
+        throw error;
+      }
       if (!token) {
         const existing = await idem.find(agentId, idempotencyKey);
-        if (existing) return replay(existing, hash);
+        if (existing) return replay(existing, hash, wallet);
         throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
       }
 
       try {
         const reserved = await reserve(input, context, hash);
-        if (reserved.existing) return await replay(reserved.existing, hash);
+        if (reserved.existing) return await replay(reserved.existing, hash, wallet);
         const { id, accountRef, at } = reserved;
         const { mode, depositDate } = input;
         const deadline = new Date(
@@ -283,8 +320,8 @@ export function createCreditService({
               deadline,
               details:
                 mode === "cash"
-                  ? { accountRef, mode, utr: input.utr, depositDate }
-                  : { accountRef, mode, utr: input.utr, depositDate },
+                  ? { accountRef, mode, utr: input.utr, depositDate, ...(wallet && { wallet }) }
+                  : { accountRef, mode, utr: input.utr, depositDate, ...(wallet && { wallet }) },
             },
             coreContext,
           ));
@@ -294,7 +331,8 @@ export function createCreditService({
           else if (
             error instanceof CoreUnavailableError ||
             error instanceof CoreOutcomeUnknownError ||
-            (error instanceof CoreProblemError && error.status >= 500)
+            (error instanceof CoreProblemError && error.status >= 500) ||
+            isRedisUnavailable(error)
           )
             result = await findInCore(id, coreContext);
           else throw error;
@@ -306,10 +344,22 @@ export function createCreditService({
         await idem.release(agentId, idempotencyKey, token);
       }
     },
-    get: (agentId: string, id: string) => getCredit(db, agentId, id),
+    get: (agentId: string, id: string, wallet: "main" | "pg" = "main") =>
+      getCredit(db, agentId, id, wallet),
     list: (agentId: string, query: CreditListQuery) => listCredits(db, agentId, query),
     applyCoreTransaction,
-    ...createCreditDecisions({ db, core, apply, publish }),
+    async edit(...args: Parameters<typeof edits.edit>) {
+      await getCredit(db, args[2].agentId, args[0], "main");
+      return edits.edit(...args);
+    },
+    async cancel(...args: Parameters<typeof decisions.cancel>) {
+      await getCredit(db, args[0], args[1], "main");
+      return decisions.cancel(...args);
+    },
+    async processDecisions(requestId: string) {
+      await edits.processEdits(requestId);
+      await decisions.processDecisions(requestId);
+    },
     async reconcileUnconfirmed(requestId: string) {
       const at = new Date();
       // Cover the original Core deadline even if a deployment changed the configured value.
@@ -339,9 +389,30 @@ export function createCreditService({
       }
     },
     async purgeSlips(at = new Date()) {
-      await db
-        .delete(creditSlips)
-        .where(and(lt(creditSlips.createdAt, new Date(at.getTime() - dayMs)), slipUnattached(db)));
+      await db.transaction(async (tx) => {
+        const rows = await tx
+          .select({ id: creditSlips.id })
+          .from(creditSlips)
+          .where(
+            and(
+              isNull(creditSlips.expiredAt),
+              lt(creditSlips.createdAt, new Date(at.getTime() - dayMs)),
+              slipUnattached(tx),
+            ),
+          )
+          .limit(500)
+          .for("update", { skipLocked: true });
+        if (rows.length)
+          await tx
+            .update(creditSlips)
+            .set({ expiredAt: at })
+            .where(
+              inArray(
+                creditSlips.id,
+                rows.map(({ id }) => id),
+              ),
+            );
+      });
     },
   };
 }

@@ -1,0 +1,33 @@
+{
+  "kind": "brand",
+  "schemaVersion": 1,
+  "key": "rudrapay-default",
+  "palette": "graphite-emerald",
+  "appName": {
+    "key": "brand.rudrapay.appName",
+    "en": "RudraPay Field"
+  },
+  "logoUrl": "https://agent.rudrapay.example/WLDOMAINIMAGES/logo.png",
+  "radii": {
+    "xs": 4,
+    "sm": 6,
+    "md": 8,
+    "lg": 12,
+    "xl": 16,
+    "pill": 999
+  },
+  "typography": {
+    "font": {
+      "preset": "inter"
+    },
+    "pageTitle": 24,
+    "sectionTitle": 16,
+    "body": 14,
+    "small": 13,
+    "caption": 12
+  },
+  "locales": {
+    "default": "en",
+    "enabled": ["en", "hi"]
+  }
+}

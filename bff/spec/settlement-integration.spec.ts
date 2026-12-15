@@ -101,11 +101,11 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
     config.REDIS_URL = `redis://${cache.getHost()}:${cache.getMappedPort(6379)}`;
     config.MONEY_AGENT_LIMIT = 100;
     owner = createDatabase(config);
-    await migrate(owner.db, { migrationsFolder: "./drizzle" });
     const setup = postgres(config.DATABASE_URL, { max: 1 });
     try {
       await setup`CREATE DATABASE settlement_simulator`;
       await setup`CREATE ROLE app LOGIN PASSWORD 'fixture-settlement-app'`;
+      await migrate(owner.db, { migrationsFolder: "./drizzle" });
       await setup
         .unsafe(
           await readFile(new URL("../../deploy/sql/runtime-grants.sql", import.meta.url), "utf8"),
@@ -251,6 +251,7 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
       accountNumber: number,
       ifsc,
       verificationRef: detail.json().settlementReceipt.verificationRef as string,
+      holderName: detail.json().settlementReceipt.verifiedName as string,
     };
   }
   const add = async (number: string, session = cookie) =>
@@ -303,6 +304,7 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
         dailyMaxPaise: 100_000_000,
         dailyUsedPaise: 0,
         maxAccounts: 3,
+        payoutWaitHours: 24,
       },
     });
     expect((await get(`/v1/settlement/ifsc/${ifsc}`)).json()).toMatchObject({
@@ -325,14 +327,18 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
       status: "active",
     });
     accountId = added.json().id;
-    expect((await list()).json().items).toEqual([added.json()]);
+    const addedAccount: Record<string, unknown> = { ...added.json() };
+    delete addedAccount.otpFlag;
+    expect((await list()).json().items).toEqual([addedAccount]);
     const stored = await owner.db
       .select()
       .from(settlementAccounts)
       .where(eq(settlementAccounts.accountId, accountId));
     expect(stored).toHaveLength(1);
     expect(JSON.stringify(stored)).not.toContain(account);
-    expect((await post("/accounts", payload)).json().code).toBe("VERIFICATION_INVALID");
+    // Replaying the same verified add returns the same account (retry-safe), not a second one.
+    const replay = await post("/accounts", payload);
+    expect(replay.json().id).toBe(accountId);
     expect((await add(account)).json().code).toBe("ACCOUNT_EXISTS");
     for (const number of ["123456789023", "123456789034"])
       expect((await add(number)).statusCode).toBe(201);
@@ -509,9 +515,10 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
           state: "success",
           mode: "imps",
         }),
-        expect.objectContaining({ id: reversible.id, state: "reversed" }),
       ]),
     );
+    // Reports are success-only: reversed and failed payouts stay out.
+    expect(report.json().items).not.toContainEqual(expect.objectContaining({ id: reversible.id }));
     expect(
       (await get(`/v1/reports?service=settlement&from=${day}&to=${day}`, otherCookie)).json(),
     ).toMatchObject({ code: "SERVICE_NOT_ENABLED" });

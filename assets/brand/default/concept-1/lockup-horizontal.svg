@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" width="280" height="80" fill="none">
+  <defs>
+    <linearGradient id="c1h-grad-a" x1="22" y1="24" x2="86" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#047857"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="c1h-grad-b" x1="24" y1="54" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(-8, -14)">
+    <path d="M29.5 26H78.5C80.8 26 82.8 27.4 83.6 29.5L86 36C86.9 38.4 85.1 41 82.5 41H25.5C22.9 41 21.1 38.4 22 36L24.4 29.5C25.2 27.4 27.2 26 29.5 26Z" fill="url(#c1h-grad-a)"/>
+    <rect x="26" y="45" width="56" height="6" rx="3" fill="#10B981"/>
+    <path d="M27 56C27 54.3 28.3 53 30 53H37C38.7 53 40 54.3 40 56V70H59C60.7 70 62 71.3 62 73V79C62 80.7 60.7 82 59 82H31C28.8 82 27 80.2 27 78V56Z" fill="url(#c1h-grad-b)"/>
+    <path d="M49 59C49 57.3 50.3 56 52 56H78C79.7 56 81 57.3 81 59V78C81 80.2 79.2 82 77 82H70C68.3 82 67 80.7 67 79V67H52C50.3 67 49 65.7 49 64V59Z" fill="url(#c1h-grad-a)"/>
+  </g>
+  <text x="96" y="53" fill="#18181B" font-family="Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.03em">Agent</text>
+</svg>

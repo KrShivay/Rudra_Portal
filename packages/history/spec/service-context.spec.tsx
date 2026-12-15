@@ -32,7 +32,7 @@ it("omits repeated balances and shows rules and service totals with the most rec
           { ...row, id: "third", state: "failed" },
         ],
         nextCursor: null,
-        counts: { success: 0, pending: 2, failed: 1, reversed: 0 },
+        counts: { success: 3 },
       });
     }),
   );
@@ -57,7 +57,7 @@ it("omits repeated balances and shows rules and service totals with the most rec
   );
   const items = within(await panel.findByRole("list")).getAllByRole("listitem");
   expect(items).toHaveLength(2);
-  expect(within(items[0]!).getByText("Successful")).toBeVisible();
+  expect(within(items[0]!).getByText("Success")).toBeVisible();
   expect(within(items[0]!).getByText("₹125.00")).toBeVisible();
   expect(within(items[1]!).getByText("Pending")).toBeVisible();
   expect(panel.queryByText("Failed")).toBeNull();
@@ -77,7 +77,7 @@ it("shows an empty recent state and keeps the Reports link available", async () 
         service: "credit",
         items: [],
         nextCursor: null,
-        counts: { success: 0, pending: 0, failed: 0, reversed: 0 },
+        counts: { success: 0 },
       }),
     ),
   );

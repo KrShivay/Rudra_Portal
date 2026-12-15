@@ -4,23 +4,26 @@ import QRCode from "react-qr-code";
 import { useStore } from "react-redux";
 import {
   api,
+  useGetDynamicQrQuery,
   useCancelUpiCollectionMutation,
   useGetUpiCollectionQuery,
   type createApiStore,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, useLanguage, useLeaveGuard, useOutcomeSupport } from "@rd/platform";
 import {
   Alert,
   Box,
   Button,
   KeyValueList,
   Paper,
-  ServicePaymentReceipt,
   Stack,
   StatusBadge,
+  SupportStrip,
   Typography,
   useRemainingSeconds,
 } from "@rd/ui";
+import { upiMessages } from "./messages";
+import { UpiReceipt } from "./UpiReceipt";
 import { amountLabel, maskMobile, newest, pollInterval, statuses, type Collection } from "./upi";
 
 const clock = (seconds: number) =>
@@ -74,25 +77,49 @@ export function QrPanel({
   frame,
   onDone,
   inHistory = false,
+  merchant = false,
+  onRetry,
 }: {
   initial: Collection;
   frame: (form: ReactNode) => ReactNode;
   onDone: () => void;
   inHistory?: boolean;
+  merchant?: boolean;
+  onRetry?: () => void;
 }) {
   const store = useStore() as ReturnType<typeof createApiStore>;
   const [local, setLocal] = useState<Collection>();
   const [failure, setFailure] = useState<string>();
   const [receipt, setReceipt] = useState(false);
   const [polling, setPolling] = useState(pollInterval(initial));
-  const polled = useGetUpiCollectionQuery({ id: initial.id }, { pollingInterval: polling });
+  const { language } = useLanguage();
+  const msg = upiMessages[language];
+  const cash = useGetUpiCollectionQuery(
+    { id: initial.id },
+    { pollingInterval: polling, skip: merchant },
+  );
+  const dynamic = useGetDynamicQrQuery(
+    { id: initial.id },
+    { pollingInterval: polling, skip: !merchant },
+  );
+  const polled = merchant ? dynamic : cash;
+  const current =
+    merchant && dynamic.currentData
+      ? { ...dynamic.currentData, customerMobile: "" }
+      : cash.currentData;
   const [cancel, cancelling] = useCancelUpiCollectionMutation();
-  const collection = newest(initial, local, polled.currentData) ?? initial;
+  const collection = newest(initial, local, current) ?? initial;
   const { status } = collection;
   const remaining = useRemainingSeconds(Date.parse(collection.expiresAt));
   const interval = pollInterval(collection);
   const unresolved = status === "pending" || status === "expired";
   const monitoringEnded = unresolved && interval === 0;
+  const leaveGuard = useLeaveGuard(status === "pending", {
+    title: "QR is still live",
+    message:
+      "This UPI QR is still live and the customer's payment may still arrive. You can reopen it from History while it is pending.",
+    blockSearch: !inHistory,
+  });
   useEffect(() => {
     setPolling(interval);
     if (!interval) return;
@@ -113,17 +140,31 @@ export function QrPanel({
     else setLocal(result.data);
   }
 
-  const done = outcome(collection);
+  const support = useOutcomeSupport();
+  const done = merchant
+    ? (
+        {
+          success: { title: msg.merchantPaid, severity: "success" },
+          failed: { title: msg.merchantFailed, severity: "error" },
+          expired: { title: msg.merchantExpired, severity: "warning" },
+        } as const
+      )[status as "success" | "failed" | "expired"]
+    : outcome(collection);
+  const detail = done && "detail" in done ? done.detail : undefined;
   const badge = statuses[status];
   const rows = [
-    {
-      label: "Customer mobile",
-      value:
-        inHistory && status !== "pending"
-          ? collection.customerMobile
-          : maskMobile(collection.customerMobile),
-    },
-    { label: "Cash to give", value: amountLabel(collection.amount) },
+    ...(!merchant
+      ? [
+          {
+            label: "Customer mobile",
+            value:
+              inHistory && status !== "pending"
+                ? collection.customerMobile
+                : maskMobile(collection.customerMobile),
+          },
+          { label: "Cash to give", value: amountLabel(collection.amount) },
+        ]
+      : [{ label: msg.merchantFee, value: amountLabel(collection.fee) }]),
     { label: "Customer pays", value: amountLabel(collection.payable) },
     ...(collection.utr
       ? [{ label: "UPI reference", value: collection.utr, copyText: collection.utr }]
@@ -141,38 +182,48 @@ export function QrPanel({
           width="100%"
         >
           <Typography component="h2" variant="h6">
-            UPI QR
+            {merchant ? msg.dynamic : "UPI QR"}
           </Typography>
           <StatusBadge status={badge.badge} label={badge.label} />
         </Stack>
         {status === "pending" ? (
           <>
-            <Box
-              role="img"
-              aria-label={`UPI QR code for ${amountLabel(collection.payable)}`}
-              sx={{ bgcolor: "common.white", p: 2, borderRadius: 2, lineHeight: 0 }}
-            >
-              <QRCode value={collection.qrPayload} size={220} />
-            </Box>
+            {remaining > 0 ? (
+              <Box
+                role="img"
+                aria-label={`UPI QR code for ${amountLabel(collection.payable)}`}
+                sx={{ bgcolor: "common.white", p: 2, borderRadius: 2, lineHeight: 0 }}
+              >
+                <QRCode value={collection.qrPayload} size={220} />
+              </Box>
+            ) : (
+              <Alert severity="warning" sx={{ width: "100%" }}>
+                Expired. Do not collect payment.
+              </Alert>
+            )}
             <Typography variant="h4" component="p" fontWeight={700}>
               {amountLabel(collection.payable)}
             </Typography>
             <Typography role="timer" color={remaining <= 20 ? "warning.main" : "text.secondary"}>
               {remaining > 0 ? `Expires in ${clock(remaining)}` : "QR validity ended"}
             </Typography>
-            <Typography variant="body2" color="text.secondary" textAlign="center">
-              The customer scans this QR with any UPI app. Please do not refresh this page.
-            </Typography>
+            {remaining > 0 && (
+              <Typography variant="body2" color="text.secondary" textAlign="center">
+                The customer scans this QR with any UPI app. Please do not refresh this page.
+              </Typography>
+            )}
           </>
         ) : (
-          done && (
-            <Alert severity={done.severity} sx={{ width: "100%" }}>
-              <Typography fontWeight={700}>{done.title}</Typography>
-              {done.detail && <Typography variant="body2">{done.detail}</Typography>}
+          (done || collection.message) && (
+            <Alert severity={done?.severity ?? "info"} sx={{ width: "100%" }}>
+              {done && <Typography fontWeight={700}>{done.title}</Typography>}
+              {(collection.message ?? detail) && (
+                <Typography variant="body2">{collection.message ?? detail}</Typography>
+              )}
             </Alert>
           )
         )}
-        {status === "pending" && (
+        {!merchant && status === "pending" && remaining > 0 && (
           <Alert severity="warning" sx={{ width: "100%" }}>
             Wait for confirmation before handing cash to the customer
           </Alert>
@@ -195,7 +246,7 @@ export function QrPanel({
             severity="info"
             sx={{ width: "100%" }}
             action={
-              inHistory ? (
+              inHistory || merchant ? (
                 polled.isError ? undefined : (
                   <Button disabled={polled.isFetching} onClick={() => void polled.refetch()}>
                     Check again
@@ -224,49 +275,50 @@ export function QrPanel({
         )}
         <Stack direction="row" gap={1} flexWrap="wrap" justifyContent="flex-end" width="100%">
           {status === "pending" ? (
-            <Button disabled={cancelling.isLoading} onClick={() => void cancelQr()}>
-              {cancelling.isLoading ? "Cancelling…" : "Cancel QR"}
-            </Button>
+            <>
+              {!merchant && (
+                <Button disabled={cancelling.isLoading} onClick={() => void cancelQr()}>
+                  {cancelling.isLoading ? "Cancelling…" : "Cancel QR"}
+                </Button>
+              )}
+              {!merchant && remaining === 0 && (
+                <Button variant="contained" onClick={onDone}>
+                  New QR
+                </Button>
+              )}
+            </>
           ) : (
             <>
               {status === "success" && (
                 <Button onClick={() => setReceipt(true)}>View receipt</Button>
               )}
-              <Button variant="contained" onClick={onDone}>
+              <Button
+                variant="contained"
+                onClick={merchant && status !== "success" ? (onRetry ?? onDone) : onDone}
+              >
                 {inHistory
                   ? "Back to History"
-                  : status === "success"
-                    ? "New withdrawal"
-                    : "Start again"}
+                  : merchant
+                    ? status === "success"
+                      ? msg.merchantNew
+                      : msg.merchantRetry
+                    : status === "success"
+                      ? "New withdrawal"
+                      : "Start again"}
               </Button>
             </>
           )}
         </Stack>
+        {status !== "success" && status !== "late_credited" && (
+          <Box sx={{ width: "100%" }}>
+            <SupportStrip {...support(collection.completedAt ?? collection.updatedAt)} />
+          </Box>
+        )}
       </Stack>
       {status === "success" && receipt && (
-        <ServicePaymentReceipt
-          open
-          onClose={() => setReceipt(false)}
-          title="UPI cash withdrawal"
-          status="success"
-          amount={collection.amount}
-          id={collection.id}
-          timestamp={collection.completedAt ?? collection.updatedAt}
-          reference={collection.utr ? { label: "UPI reference", value: collection.utr } : undefined}
-          customerCollection={false}
-          wide
-        >
-          <KeyValueList
-            rows={[
-              { label: "Customer mobile", value: collection.customerMobile },
-              { label: "Customer fee", value: amountLabel(collection.fee) },
-              { label: "Paid by customer", value: amountLabel(collection.payable) },
-              { label: "Commission", value: amountLabel(collection.commission) },
-              { label: "Wallet credit", value: amountLabel(collection.walletCredit ?? 0) },
-            ]}
-          />
-        </ServicePaymentReceipt>
+        <UpiReceipt merchant={merchant} collection={collection} onClose={() => setReceipt(false)} />
       )}
+      {leaveGuard}
     </Paper>,
   );
 }

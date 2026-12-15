@@ -12,6 +12,32 @@ portal's behalf. The simulator implements the Core interface for local testing.
 See the [OpenAPI document](../../contracts/core-api/openapi.json), the
 [Core contract](../CORE_CONTRACT.md) and the [BFF HTTP client](../../bff/src/core/http-client.ts).
 
+## Recent changes (\`1.0.0-draft.30\`)
+
+- \`POST /v1/bbps/payments/quote\` fixes the convenience fee, total wallet debit
+  and whether payer details are required. New BBPS payments carry the quote reference.
+- BBPS bill fetch can return a card network and last four digits. See the
+  [draft.30 BBPS handover note](bbps-draft-30.md) for the porting gaps and Java questions.
+
+### Previous (\`1.0.0-draft.29\`)
+
+- \`POST /v1/onboarding/applications/{applicationId}/submit\` takes optional
+  \`captureContext\` for new onboarding and re-KYC. Store the snapshot atomically
+  with the pending review and return it in \`GET /v1/kyc/reviews/{reviewId}\`.
+  The BFF supplies \`serverIp\` and the captured device, location and geocode.
+  Exclude \`captureContext\` from the idempotency fingerprint. A replay returns
+  the original receipt and keeps the first request's context.
+  Older reviews can omit the field. Keep capture data out of logs.
+- API values are English. Use codes for choices, Latin script for free text
+  and English geocoding.
+
+### Previous (\`1.0.0-draft.28\`)
+
+- \`PUT /v1/onboarding/applications/{applicationId}/sections\` (address) and \`OnboardingApplication.sections.address\`: added optional \`entryMode\` (\`"lookup" | "manual"\`, default \`"lookup"\`) so applicants who enter their state, district, and tehsil manually carry the flag end-to-end; a subsequent lookup-mode save resets it to \`"lookup"\`.
+- \`GET /v1/kyc/reviews/{reviewId}\`: added optional \`addressEntryMode\` (\`"lookup" | "manual"\`) and \`captured\` address \`entry_mode\` field so KYC officers can see when an address was entered manually and verify it against the address proof.
+
+Previous (\`1.0.0-draft.27\`): \`returnUrl\` and \`openInBrowser\` on hosted wallet and eSign attempts.
+
 ## Operations
 
 | Path group | Operations |

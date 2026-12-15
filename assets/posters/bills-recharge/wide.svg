@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 400" width="1600" height="400" fill="none">
+      
+    <defs>
+      <linearGradient id="bg-grad" x1="0" y1="0" x2="1600" y2="400" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#F4F5F4"/>
+        <stop offset="55%" stop-color="#FFFFFF"/>
+        <stop offset="100%" stop-color="#ECFDF5"/>
+      </linearGradient>
+      <linearGradient id="em-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#047857"/>
+        <stop offset="100%" stop-color="#10B981"/>
+      </linearGradient>
+    </defs>
+  
+      
+    <rect width="1600" height="400" fill="url(#bg-grad)"/>
+    <circle cx="1472" cy="56" r="144" fill="#10B981" opacity="0.08"/>
+    <circle cx="1248" cy="352" r="96" fill="#047857" opacity="0.06"/>
+  
+      <!-- Left typography inside 8% safe zone (x=128, y=72..328) -->
+      <rect x="128" y="68" width="200" height="30" rx="15" fill="#ECFDF5" stroke="#10B981" stroke-width="1.5"/>
+      <text x="228" y="88" text-anchor="middle" fill="#047857" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="0.08em">BILLS & RECHARGE</text>
+
+      <text x="128" y="162" fill="#18181B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="46" font-weight="800" letter-spacing="-0.005em">Pay bills and recharge in seconds</text>
+      <text x="128" y="214" fill="#52525B" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="24" font-weight="500">Electricity, water, gas, mobile, and DTH from one counter.</text>
+
+      <!-- CTA Chip -->
+      <rect x="128" y="254" width="164" height="48" rx="24" fill="#047857"/>
+      <text x="210" y="284" text-anchor="middle" fill="#FFFFFF" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif" font-size="18" font-weight="700">Try now</text>
+
+      <!-- Right illustration (scaled cleanly to fit 400px height) -->
+      <g transform="translate(1030, 34) scale(1.04)">
+        
+        <!-- 4 utility tiles + paid receipt -->
+        <g transform="translate(26, 36)">
+          <!-- Electricity -->
+          <rect x="0" y="0" width="112" height="112" rx="18" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2.5"/>
+          <circle cx="56" cy="46" r="24" fill="#ECFDF5"/>
+          <path d="M60 31 L45 50 H56 L53 63 L68 44 H57 Z" fill="#047857"/>
+          <rect x="28" y="84" width="56" height="8" rx="4" fill="#18181B"/>
+
+          <!-- Water -->
+          <rect x="128" y="0" width="112" height="112" rx="18" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2.5"/>
+          <circle cx="184" cy="46" r="24" fill="#ECFDF5"/>
+          <path d="M184 30 C184 30 170 46 170 54 C170 61.7 176.3 68 184 68 C191.7 68 198 61.7 198 54 C198 46 184 30 184 30 Z" fill="#10B981"/>
+          <rect x="156" y="84" width="56" height="8" rx="4" fill="#18181B"/>
+
+          <!-- Mobile -->
+          <rect x="0" y="132" width="112" height="112" rx="18" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2.5"/>
+          <rect x="42" y="152" width="28" height="44" rx="6" stroke="#047857" stroke-width="3" fill="#ECFDF5"/>
+          <circle cx="56" cy="188" r="2.5" fill="#047857"/>
+          <rect x="28" y="214" width="56" height="8" rx="4" fill="#18181B"/>
+
+          <!-- DTH / Signal -->
+          <rect x="128" y="132" width="112" height="112" rx="18" fill="#FFFFFF" stroke="#E4E4E7" stroke-width="2.5"/>
+          <path d="M168 184 C172 194 184 198 196 194" stroke="#047857" stroke-width="3" stroke-linecap="round"/>
+          <path d="M178 164 C188 164 196 172 196 182" stroke="#10B981" stroke-width="3" stroke-linecap="round"/>
+          <path d="M182 154 C196 154 206 164 206 178" stroke="#10B981" stroke-width="3" stroke-linecap="round"/>
+          <rect x="156" y="214" width="56" height="8" rx="4" fill="#18181B"/>
+
+          <!-- Paid receipt card -->
+          <rect x="256" y="32" width="112" height="184" rx="18" fill="#18181B"/>
+          <circle cx="312" cy="84" r="24" fill="url(#em-grad)"/>
+          <path d="M302 84 L309 91 L323 77" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="276" y="128" width="72" height="10" rx="5" fill="#FFFFFF"/>
+          <rect x="284" y="148" width="56" height="8" rx="4" fill="#52525B"/>
+          <rect x="276" y="176" width="72" height="22" rx="11" fill="#10B981"/>
+        </g>
+      
+      </g>
+    </svg>

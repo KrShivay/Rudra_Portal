@@ -209,7 +209,7 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     await goHome(page);
     const t0 = await tracker.start();
-    await tracker.click(main(page).getByRole("button", { name: /^Money transfer$/ }));
+    await tracker.click(main(page).getByRole("button", { name: /^Money transfer/ }));
     await expect(page).toHaveURL(/\/dmt$/);
     await tracker.fill(
       main(page).getByRole("textbox", { name: "Customer mobile number" }),
@@ -260,7 +260,7 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     await goHome(page);
     const t0 = await tracker.start();
-    await tracker.click(main(page).getByRole("button", { name: /^aeps$/i }));
+    await tracker.click(main(page).getByRole("button", { name: /^aeps/i }));
     await expect(page).toHaveURL(/\/aeps$/);
     const content = main(page);
     await tracker.click(content.getByRole("tab", { name: "Cash withdrawal", exact: true }));
@@ -287,7 +287,7 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     await goHome(page);
     const t0 = await tracker.start();
-    await tracker.click(main(page).getByRole("button", { name: /^Bill payments$/ }));
+    await tracker.click(main(page).getByRole("button", { name: /^Bill payments/ }));
     await expect(page).toHaveURL(/\/bbps$/);
     await tracker.click(main(page).getByRole("button", { name: "Electricity" }));
     await tracker.fill(main(page).getByRole("combobox", { name: "Search billers" }), "Cedar Power");

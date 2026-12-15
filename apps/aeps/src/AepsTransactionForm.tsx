@@ -1,9 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Checkbox, FormControlLabel, FormHelperText, TextField } from "@mui/material";
-import { createTransaction, reportApiError, type createApiStore } from "@rd/api-client";
+import {
+  createTransaction,
+  reportApiError,
+  useGetAepsLimitsQuery,
+  useStartAepsIntentMutation,
+  type StartAepsIntentApiResponse,
+  type createApiStore,
+} from "@rd/api-client";
 import { ServicePageLayout } from "@rd/history";
-import { describeApiError, isInlineApiError, useMoneyForm } from "@rd/platform";
+import {
+  describeApiError,
+  extractFieldErrors,
+  useLanguage,
+  useLeaveGuard,
+  useMoneyForm,
+} from "@rd/platform";
 import {
   AadhaarField,
   aadhaarError,
@@ -12,7 +25,9 @@ import {
   Amount,
   Box,
   Button,
-  formatIst,
+  focusFirstError,
+  formatDateTime,
+  fieldWidth,
   maskPaymentAccount,
   monoSx,
   Paper,
@@ -28,7 +43,7 @@ import {
 } from "@rd/ui";
 import { AepsResultDialog, waitForCashConfirmation, type SubmissionError } from "./AepsResult";
 import { BankField } from "./BankField";
-import CustomerFingerprint from "./CustomerFingerprint";
+import { AepsProofs } from "./AepsProofs";
 import {
   amountLabel,
   customerConsent,
@@ -38,6 +53,7 @@ import {
   takesAmount,
 } from "./aeps";
 import type { AepsBank, AepsKind, BiometricProof } from "./api";
+import { aepsMessages } from "./messages";
 
 type AepsDetails = BiometricProof & {
   kind: AepsKind;
@@ -45,6 +61,8 @@ type AepsDetails = BiometricProof & {
   iin: string;
   customerMobile: string;
   consent: true;
+  intentId?: string;
+  agentCapture?: BiometricProof;
 };
 
 type Customer = {
@@ -57,40 +75,45 @@ type Customer = {
 type FieldErrors = Partial<Record<keyof Customer, string>>;
 type Failure = "uncertain" | "toast" | "cooldown" | "locked" | "inline" | "final";
 const emptyCustomer: Customer = { bank: null, mobile: "", aadhaar: "", rupees: "", consent: false };
-const customerFields = {
-  bank: "details.iin",
-  mobile: "details.customerMobile",
-  aadhaar: "details.aadhaar",
-  rupees: "amount",
-  consent: "details.consent",
-} satisfies Record<keyof Customer, string>;
-
-function getFieldErrors(error: unknown): FieldErrors {
-  if (!isInlineApiError(error)) return {};
-  const fields = (error as { data?: { fieldErrors?: Record<string, unknown> } }).data?.fieldErrors;
-  const errors: FieldErrors = {};
-  for (const field of Object.keys(customerFields) as (keyof Customer)[]) {
-    const message = fields?.[customerFields[field]];
-    if (typeof message === "string") errors[field] = message;
-  }
-  return errors;
-}
+const serverFieldMap = {
+  iin: "bank",
+  customerMobile: "mobile",
+  "details.iin": "bank",
+  "details.customerMobile": "mobile",
+  "details.aadhaar": "aadhaar",
+  amount: "rupees",
+  "details.consent": "consent",
+} satisfies Record<string, keyof Customer>;
 
 export function AepsTransactionForm({
   kind,
+  authenticated,
   validUntil,
   onBusyChange,
   onAuthenticationRequired,
 }: {
   kind: AepsKind;
-  validUntil: string;
+  authenticated: boolean;
+  validUntil?: string;
   onBusyChange: (busy: boolean) => void;
   onAuthenticationRequired: () => void;
 }) {
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
+  const { language } = useLanguage();
+  const msg = aepsMessages[language];
   const { notify } = useToast();
   const [customer, setCustomer] = useState(emptyCustomer);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [focusTick, setFocusTick] = useState(0);
+  const formRef = useRef<HTMLDivElement>(null);
+  const [intent, setIntent] = useState<StartAepsIntentApiResponse>();
+  const [intentError, setIntentError] = useState<string>();
+  const [proofBusy, setProofBusy] = useState(false);
+  const [startIntent, starting] = useStartAepsIntentMutation();
+  const limits = useGetAepsLimitsQuery(undefined, {
+    skip: !takesAmount(kind),
+    refetchOnMountOrArgChange: true,
+  });
   const [step, setStep] = useState(0);
   const [closed, setClosed] = useState(false);
   const details = useRef<AepsDetails>();
@@ -98,6 +121,17 @@ export function AepsTransactionForm({
   const notified = useRef<string>();
   const { bank, mobile, aadhaar, rupees, consent } = customer;
   const amount = takesAmount(kind) ? parseRupees(rupees) : 0;
+
+  const config = limits.currentData;
+  const amountStep = config && (config.bankSteps[bank?.iin ?? ""] ?? config.step);
+  const bounds =
+    config && amountStep
+      ? ([
+          amountLabel(config.minAmount),
+          amountLabel(config.maxAmount),
+          amountLabel(amountStep),
+        ] as const)
+      : undefined;
 
   // Keep the proof out of the persisted form and Redux, including while retrying the same request.
   const money = useMoneyForm<{ amount: number }>(async ({ body, idempotencyKey }) => {
@@ -119,7 +153,7 @@ export function AepsTransactionForm({
       const code = problemCode(error);
       const problem = error as { originalStatus?: number; status?: number | string } | undefined;
       const status = problem?.originalStatus ?? problem?.status;
-      const fields = getFieldErrors(error);
+      const fields = extractFieldErrors(error, serverFieldMap) ?? {};
       if (code === "AGENT_AUTH_REQUIRED") {
         reportApiError(error, { endpointName: "createTransaction" });
         // Drop any captured PID/attempt state before re-authenticating; return to Customer since Aadhaar was cleared on submit.
@@ -135,8 +169,10 @@ export function AepsTransactionForm({
         failure.current = "toast";
       } else if (Object.keys(fields).length) {
         failure.current = "inline";
+        setIntent(undefined);
         setErrors(fields);
         setStep(0);
+        setFocusTick((t) => t + 1);
       } else if (code === "TPIN_INVALID") {
         if (previousFailure === "uncertain") failure.current = previousFailure;
       } else {
@@ -153,7 +189,22 @@ export function AepsTransactionForm({
     }
   });
 
-  const busy = money.pending || money.dialogProps.open;
+  const busy = money.pending || money.dialogProps.open || starting.isLoading || proofBusy;
+  const hasCreatedResult = Boolean(money.result);
+  const leaveGuard = useLeaveGuard(
+    !hasCreatedResult &&
+      (busy ||
+        step > 0 ||
+        Boolean(bank) ||
+        mobile.length > 0 ||
+        aadhaar.length > 0 ||
+        rupees.length > 0),
+    {
+      title: "Leave this transaction?",
+      message: "Your entered AePS details will be lost if you leave now.",
+      blockSearch: true,
+    },
+  );
   useEffect(() => {
     onBusyChange(busy);
     return () => onBusyChange(false);
@@ -171,10 +222,7 @@ export function AepsTransactionForm({
     !busy &&
     !processing &&
     money.error &&
-    (failure.current === "locked" ||
-      failure.current === "toast" ||
-      failure.current === "uncertain" ||
-      failure.current === "cooldown")
+    (failure.current === "locked" || failure.current === "toast" || failure.current === "cooldown")
       ? money.error
       : undefined;
   useEffect(() => {
@@ -195,24 +243,55 @@ export function AepsTransactionForm({
   const finished = Boolean(money.result || submissionError);
   const unresolved = money.result?.state === "pending" || submissionError?.status === "pending";
 
+  useEffect(() => {
+    if (focusTick === 0) return;
+    focusFirstError(formRef.current, Object.keys(errors));
+  }, [focusTick, errors]);
+
   function change<K extends keyof Customer>(field: K, value: Customer[K]) {
     setCustomer((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
-  function validateCustomer() {
+  async function validateCustomer() {
+    setIntentError(undefined);
     const next = {
-      bank: bank ? undefined : "Choose the customer's bank.",
-      mobile: /^\d{10}$/.test(mobile) ? undefined : "Enter the 10-digit customer mobile number.",
+      bank: bank ? undefined : msg.bankRequired,
+      mobile: /^\d{10}$/.test(mobile) ? undefined : msg.mobileRequired,
       aadhaar: aadhaarError(aadhaar),
       rupees:
         amount === undefined
-          ? "Enter an amount greater than ₹0 with up to two decimal places."
-          : undefined,
-      consent: consent ? undefined : "Consent is required to continue.",
+          ? msg.amountInvalid
+          : bounds &&
+              config &&
+              amountStep &&
+              (amount < config.minAmount || amount > config.maxAmount || amount % amountStep !== 0)
+            ? msg.amountRange(...bounds)
+            : undefined,
+      consent: consent ? undefined : msg.consentRequired,
     };
     setErrors(next);
-    return Object.values(next).every((message) => !message);
+    const valid = Object.values(next).every((message) => !message);
+    if (!valid) setFocusTick((t) => t + 1);
+    if (!valid || !bank || amount === undefined || !authenticated) return false;
+    if (!takesAmount(kind)) return true;
+    if (!config) return false;
+    try {
+      setIntent(
+        await startIntent({
+          body: { kind, amount, iin: bank.iin, customerMobile: mobile },
+        }).unwrap(),
+      );
+      return true;
+    } catch (error) {
+      const fields = extractFieldErrors(error, serverFieldMap);
+      if (fields) {
+        setErrors(fields);
+        setFocusTick((tick) => tick + 1);
+      } else if (problemCode(error) === "AGENT_AUTH_REQUIRED") onAuthenticationRequired();
+      else setIntentError(describeApiError(error).message);
+      return false;
+    }
   }
 
   function clearAttempt() {
@@ -222,19 +301,23 @@ export function AepsTransactionForm({
   }
 
   function goToCustomer() {
+    setIntent(undefined);
+    setIntentError(undefined);
     clearAttempt();
     setStep(0);
   }
 
-  function startCapture(proof: BiometricProof) {
+  function startCapture(proof: BiometricProof, agentCapture?: BiometricProof) {
     if (busy || finished || !bank || !aadhaar || !consent || amount === undefined) return;
-    if (Date.parse(validUntil) <= Date.now()) {
+    if (!authenticated || !validUntil || Date.parse(validUntil) <= Date.now()) {
       onAuthenticationRequired();
       return;
     }
     clearAttempt();
     details.current = {
       ...proof,
+      ...(intent && { intentId: intent.intentId }),
+      ...(agentCapture && { agentCapture }),
       kind,
       aadhaar,
       iin: bank.iin,
@@ -245,6 +328,8 @@ export function AepsTransactionForm({
   }
 
   function startNew() {
+    setIntent(undefined);
+    setIntentError(undefined);
     clearAttempt();
     setCustomer(emptyCustomer);
     setErrors({});
@@ -264,6 +349,19 @@ export function AepsTransactionForm({
         "& .rd-biometric-actions > :is(button, a)": { width: { xs: "100%", sm: "auto" } },
       }}
     >
+      {!authenticated && (
+        <Alert
+          severity="info"
+          sx={{ mb: 2 }}
+          action={
+            <Button color="inherit" size="small" onClick={onAuthenticationRequired}>
+              Authenticate for today
+            </Button>
+          }
+        >
+          Authenticate for today to submit transactions.
+        </Alert>
+      )}
       <StepperForm
         activeStep={step}
         keyboardShortcuts
@@ -272,6 +370,7 @@ export function AepsTransactionForm({
           if (amount !== undefined && details.current) money.start({ amount });
         }}
         submitLabel="Retry with TPIN"
+        submitDisabled={!authenticated}
         completedSteps={
           step === 1 &&
           bank && (
@@ -298,7 +397,11 @@ export function AepsTransactionForm({
             />
           )
         }
-        busy={busy || (failure.current === "cooldown" && Boolean(money.error))}
+        busy={
+          busy ||
+          (failure.current === "cooldown" && Boolean(money.error)) ||
+          (!authenticated && step === 0)
+        }
         hideActions={step === 1 && (busy || finished || !details.current)}
         steps={[
           {
@@ -306,6 +409,7 @@ export function AepsTransactionForm({
             validate: validateCustomer,
             content: (
               <Box
+                ref={formRef}
                 sx={{
                   ...formColumnSx,
                   gap: 1.5,
@@ -317,12 +421,14 @@ export function AepsTransactionForm({
                   error={errors.aadhaar}
                 />
                 <TextField
+                  name="mobile"
                   label="Customer mobile number"
                   value={mobile}
                   onChange={(event) => change("mobile", digitsOnly(event.target.value, 10))}
                   error={Boolean(errors.mobile)}
                   helperText={errors.mobile}
                   inputProps={{ inputMode: "numeric", autoComplete: "off" }}
+                  sx={{ maxWidth: fieldWidth.mobile }}
                 />
                 <BankField
                   bank={bank}
@@ -331,18 +437,22 @@ export function AepsTransactionForm({
                 />
                 {takesAmount(kind) && (
                   <PaymentAmountField
+                    name="rupees"
                     size="small"
                     value={rupees}
                     onChange={(event) => change("rupees", event.target.value)}
                     error={Boolean(errors.rupees)}
-                    helperText={errors.rupees}
+                    helperText={errors.rupees ?? (bounds && msg.amountLimits(...bounds))}
+                    sx={{ maxWidth: fieldWidth.amount }}
                   />
                 )}
                 <Box sx={{ gridColumn: "1 / -1" }}>
                   <FormControlLabel
                     control={
                       <Checkbox
+                        name="consent"
                         checked={consent}
+                        inputProps={{ "aria-invalid": Boolean(errors.consent) || undefined }}
                         onChange={(event) => change("consent", event.target.checked)}
                       />
                     }
@@ -350,6 +460,19 @@ export function AepsTransactionForm({
                   />
                   {errors.consent && <FormHelperText error>{errors.consent}</FormHelperText>}
                 </Box>
+                {takesAmount(kind) && !config && (
+                  <Alert
+                    severity={limits.isError ? "warning" : "info"}
+                    action={
+                      limits.isError ? (
+                        <Button onClick={() => void limits.refetch()}>{msg.retry}</Button>
+                      ) : undefined
+                    }
+                  >
+                    {limits.isError ? msg.limitsUnavailable : msg.limitsLoading}
+                  </Alert>
+                )}
+                {intentError && <Alert severity="error">{intentError}</Alert>}
               </Box>
             ),
           },
@@ -358,14 +481,28 @@ export function AepsTransactionForm({
             content: (
               <Stack spacing={1.5}>
                 {amount !== undefined && amount > 0 && (
-                  <Typography>Wallet credit: {amountLabel(amount)}</Typography>
+                  <Typography>
+                    {kind === "cash_deposit"
+                      ? msg.walletDebit(amountLabel(amount))
+                      : `Wallet credit: ${amountLabel(amount)}`}
+                  </Typography>
                 )}
                 {money.pending && !money.dialogProps.open && (
                   <Typography role="status">Waiting to retry…</Typography>
                 )}
-                {!busy && !finished && !details.current && failure.current !== "locked" && (
-                  <CustomerFingerprint onCapture={startCapture} />
-                )}
+                {!money.pending &&
+                  !money.dialogProps.open &&
+                  !finished &&
+                  !details.current &&
+                  failure.current !== "locked" && (
+                    <AepsProofs
+                      intent={intent}
+                      authenticated={authenticated}
+                      onAuthenticationRequired={onAuthenticationRequired}
+                      onBusyChange={setProofBusy}
+                      onCapture={startCapture}
+                    />
+                  )}
                 {!busy && failure.current === "uncertain" && !finished && (
                   <Alert severity="warning">
                     The transaction status is unknown and no transaction ID was returned. Retry this
@@ -429,6 +566,7 @@ export function AepsTransactionForm({
           onNew={startNew}
         />
       )}
+      {leaveGuard}
     </Paper>
   );
 
@@ -437,10 +575,14 @@ export function AepsTransactionForm({
       service="aeps"
       recentLimit={3}
       payment={{}}
-      rules={[
-        ["Agent authentication", <StatusBadge status="success" label="Active" />],
-        ["Valid until", formatIst(validUntil)],
-      ]}
+      rules={
+        authenticated && validUntil
+          ? [
+              ["Agent authentication", <StatusBadge status="success" label="Active" />],
+              ["Valid until", formatDateTime(validUntil)],
+            ]
+          : [["Agent authentication", <StatusBadge status="pending" label="Required" />]]
+      }
       form={form}
     />
   );

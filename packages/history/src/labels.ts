@@ -1,19 +1,20 @@
-import { formatInr } from "@rd/ui";
+import { formatInr, statusLabel } from "@rd/ui";
 import type { ReportRow, ReportState } from "./reportColumns";
 
 export const amountLabel = (paise: number) => formatInr(paise / 100);
 
 export const statuses = {
-  success: { label: "Successful", color: "success" },
-  pending: { label: "Pending", color: "warning" },
-  failed: { label: "Failed", color: "error" },
-  reversed: { label: "Reversed", color: "default" },
+  success: { label: statusLabel("success"), color: "success" },
+  pending: { label: statusLabel("pending"), color: "warning" },
+  failed: { label: statusLabel("failed"), color: "error" },
+  reversed: { label: statusLabel("reversed"), color: "default" },
 } as const satisfies Record<ReportState, { label: string; color: string }>;
 
 export const kindLabels = {
   prepaid: "Prepaid",
   postpaid: "Postpaid",
   dth: "DTH",
+  ott: "OTT subscription",
   transfer: "Money transfer",
   verify: "Account verification",
   payout: "Payout",
@@ -21,6 +22,8 @@ export const kindLabels = {
   balance: "Balance enquiry",
   mini_statement: "Mini statement",
   aadhaar_pay: "Aadhaar Pay",
+  cash_deposit: "Cash deposit",
+  dynamic_qr: "Dynamic QR",
   card: "Card",
   net_banking: "Net banking",
   credit: "Credit to network",

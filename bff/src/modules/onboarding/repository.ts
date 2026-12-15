@@ -1,10 +1,11 @@
-import { and, eq, ne, notExists } from "drizzle-orm";
+import { and, eq, inArray, lt, ne, notExists, sql } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import {
   agents,
   agentCredentials,
   onboardingBindings,
   onboardingDocuments,
+  onboardingRequestContext,
   outbox,
 } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
@@ -25,6 +26,33 @@ export function createOnboardingRepository(db?: Database["db"]) {
   };
   return {
     get,
+    async recordRequestContext(context: typeof onboardingRequestContext.$inferInsert) {
+      await database().insert(onboardingRequestContext).values(context);
+    },
+    async markExpiredRequestContext(cutoff: Date, batchSize: number): Promise<number> {
+      const db = database();
+      const context = onboardingRequestContext;
+      const expired = db
+        .select({ id: context.id })
+        .from(context)
+        .where(and(sql`${context.status} = 'active'`, lt(context.createdAt, cutoff)))
+        .orderBy(context.createdAt)
+        .limit(batchSize)
+        .for("update", { skipLocked: true });
+      const result = await db
+        .update(context)
+        .set({ status: "retention_expired", statusChangedAt: sql`now()` })
+        .where(inArray(context.id, expired));
+      return result.count;
+    },
+    async findByPanHashes(panHashes: string[]) {
+      if (!panHashes.length) return undefined;
+      const [binding] = await database()
+        .select()
+        .from(onboardingBindings)
+        .where(inArray(onboardingBindings.panHash, panHashes));
+      return binding;
+    },
     async signInReady(agentId: string, applicationId: string) {
       const db = database();
       const [row] = await db
@@ -45,19 +73,30 @@ export function createOnboardingRepository(db?: Database["db"]) {
         );
       return !!row;
     },
-    async reserve(scope: string, pendingEnc: string) {
+    async reserve(scope: string, pendingEnc: string, panHash?: string) {
       const [reserved] = await database()
         .insert(onboardingBindings)
-        .values({ scope, pendingEnc })
+        .values({ scope, pendingEnc, ...(panHash ? { panHash } : {}) })
         .onConflictDoNothing()
         .returning();
-      return reserved ?? (await get(scope))!;
+      return reserved ?? (await get(scope));
     },
-    async attach(scope: string, applicationId: string) {
+    async attach(scope: string, applicationId: string, configVersion?: number) {
       await database()
         .update(onboardingBindings)
-        .set({ applicationId, pendingEnc: null })
+        .set({
+          applicationId,
+          pendingEnc: null,
+          ...(configVersion !== undefined ? { configVersion } : {}),
+        })
         .where(eq(onboardingBindings.scope, scope));
+    },
+    async configVersion(applicationId: string): Promise<number | null> {
+      const [row] = await database()
+        .select({ configVersion: onboardingBindings.configVersion })
+        .from(onboardingBindings)
+        .where(eq(onboardingBindings.applicationId, applicationId));
+      return row?.configVersion ?? null;
     },
     async email(applicationId: string) {
       const [row] = await database()

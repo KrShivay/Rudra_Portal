@@ -58,7 +58,9 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
   logger.info(
     {
       pan: "ABCDE1234F",
+      agentPan: "BCDEF2345G",
       mobile: "9876543210",
+      agentMobile: "9876543211",
       aadhaar: "234567890124",
       otp: "654321",
       token: "secret-token-value",
@@ -78,7 +80,9 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
   const output = captured.join("");
   for (const secret of [
     "ABCDE1234F",
+    "BCDEF2345G",
     "9876543210",
+    "9876543211",
     "234567890124",
     "654321",
     "secret-token-value",
@@ -91,7 +95,9 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
   }
   expect(JSON.parse(captured[0]!)).toMatchObject({
     pan: "[REDACTED]",
+    agentPan: "[REDACTED]",
     mobile: "[REDACTED]",
+    agentMobile: "[REDACTED]",
     aadhaar: "[REDACTED]",
     otp: "[REDACTED]",
     token: "[REDACTED]",

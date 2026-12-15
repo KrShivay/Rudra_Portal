@@ -1,0 +1,334 @@
+import { useRef, useState, type FormEvent } from "react";
+import {
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+import {
+  useListBbpsComplaintReasonsQuery,
+  useListBbpsComplaintsQuery,
+  useRaiseBbpsComplaintMutation,
+  type ListBbpsComplaintsApiArg,
+} from "@rd/api-client";
+import { describeApiError } from "@rd/platform";
+import {
+  Alert,
+  Button,
+  Dialog,
+  EmptyState,
+  fieldWidth,
+  focusFirstError,
+  formatDateTime,
+  Panel,
+  Paper,
+  Stack,
+  StatusBadge,
+  Typography,
+  useToast,
+} from "@rd/ui";
+
+type ComplaintStatus = NonNullable<ListBbpsComplaintsApiArg["status"]>;
+
+const statusMeta: Record<
+  ComplaintStatus,
+  { label: string; tone: "pending" | "success" | "failed" }
+> = {
+  open: { label: "Open", tone: "pending" },
+  in_progress: { label: "In progress", tone: "pending" },
+  resolved: { label: "Resolved", tone: "success" },
+  rejected: { label: "Rejected", tone: "failed" },
+};
+
+export function RaiseComplaintDialog({
+  transactionId,
+  onClose,
+  onRaised,
+}: {
+  transactionId: string;
+  onClose: () => void;
+  onRaised: () => void;
+}) {
+  const { notify } = useToast();
+  const reasons = useListBbpsComplaintReasonsQuery();
+  const [raiseComplaint, state] = useRaiseBbpsComplaintMutation();
+  const [disposition, setDisposition] = useState("");
+  const [description, setDescription] = useState("");
+  const [errors, setErrors] = useState<{ disposition?: string; description?: string }>({});
+  const formRef = useRef<HTMLDivElement>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const nextErrors: { disposition?: string; description?: string } = {};
+    if (!disposition) nextErrors.disposition = "Select a complaint type.";
+    const trimmed = description.trim();
+    if (!trimmed) nextErrors.description = "Enter complaint details.";
+    else if (trimmed.length < 5)
+      nextErrors.description = "Enter at least 5 characters describing the issue.";
+    if (nextErrors.disposition || nextErrors.description) {
+      setErrors(nextErrors);
+      setTimeout(() => focusFirstError(formRef.current), 0);
+      return;
+    }
+    setErrors({});
+    try {
+      const created = await raiseComplaint({
+        body: { transactionId, disposition, description: trimmed },
+      }).unwrap();
+      notify({ message: `Complaint ${created.complaintRef} raised.` });
+      onRaised();
+      onClose();
+    } catch {
+      // Shown via Alert below.
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      maxWidth="sm"
+      fullWidth
+      aria-labelledby="bbps-raise-complaint-title"
+    >
+      <DialogTitle id="bbps-raise-complaint-title">Raise BBPS complaint</DialogTitle>
+      <form onSubmit={(event) => void submit(event)} noValidate>
+        <DialogContent dividers>
+          <Stack spacing={2} ref={formRef}>
+            {reasons.isError ? (
+              <EmptyState
+                title="Complaint types unavailable"
+                description="Could not load complaint reasons."
+                actionLabel="Retry"
+                onAction={() => void reasons.refetch()}
+              />
+            ) : (
+              <>
+                <TextField
+                  id="bbps-complaint-disposition"
+                  select
+                  label="Complaint type"
+                  required
+                  fullWidth
+                  size="small"
+                  value={disposition}
+                  disabled={reasons.isLoading}
+                  error={Boolean(errors.disposition)}
+                  helperText={errors.disposition}
+                  onChange={(event) => {
+                    setDisposition(event.target.value);
+                    setErrors((prev) => ({ ...prev, disposition: undefined }));
+                  }}
+                >
+                  {(reasons.currentData?.items ?? []).map((item) => (
+                    <MenuItem key={item.code} value={item.code}>
+                      {item.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  id="bbps-complaint-description"
+                  label="Description"
+                  required
+                  fullWidth
+                  multiline
+                  minRows={3}
+                  autoComplete="off"
+                  inputProps={{ maxLength: 500 }}
+                  value={description}
+                  error={Boolean(errors.description)}
+                  helperText={errors.description ?? "Describe the issue (5–500 characters)."}
+                  onChange={(event) => {
+                    setDescription(event.target.value);
+                    setErrors((prev) => ({ ...prev, description: undefined }));
+                  }}
+                />
+              </>
+            )}
+            {state.isError && (
+              <Alert severity="error">{describeApiError(state.error).message}</Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={state.isLoading || reasons.isLoading || reasons.isError}
+          >
+            {state.isLoading ? "Submitting…" : "Submit complaint"}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+}
+
+export function ComplaintsPanel() {
+  const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<ComplaintStatus>();
+  const [cursors, setCursors] = useState<string[]>([]);
+  const query = useListBbpsComplaintsQuery(
+    {
+      search: search || undefined,
+      status,
+      cursor: cursors.at(-1),
+      limit: 25,
+    },
+    { refetchOnMountOrArgChange: true },
+  );
+  const data = query.currentData;
+  const next = data?.nextCursor;
+
+  function apply(event: FormEvent) {
+    event.preventDefault();
+    setSearch(draft.trim());
+    setCursors([]);
+  }
+
+  return (
+    <Panel
+      title="BBPS complaints"
+      dense
+      actions={
+        <Button size="small" onClick={() => void query.refetch()} disabled={query.isFetching}>
+          {query.isFetching ? "Refreshing…" : "Refresh"}
+        </Button>
+      }
+    >
+      <Stack spacing={2}>
+        <Stack component="form" onSubmit={apply} direction={{ xs: "column", sm: "row" }} gap={1}>
+          <TextField
+            label="Search complaints"
+            size="small"
+            value={draft}
+            autoComplete="off"
+            sx={{ maxWidth: fieldWidth.search, width: "100%" }}
+            inputProps={{ maxLength: 100 }}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <TextField
+            select
+            label="Status"
+            size="small"
+            value={status ?? ""}
+            sx={{ minWidth: 160, maxWidth: fieldWidth.ifsc }}
+            onChange={(event) => {
+              setStatus((event.target.value || undefined) as ComplaintStatus | undefined);
+              setCursors([]);
+            }}
+          >
+            <MenuItem value="">All statuses</MenuItem>
+            {Object.entries(statusMeta).map(([key, { label }]) => (
+              <MenuItem key={key} value={key}>
+                {label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button type="submit">Search</Button>
+        </Stack>
+        {query.isError ? (
+          <EmptyState
+            title="Complaints unavailable"
+            description="Could not load BBPS complaints."
+            actionLabel="Retry"
+            onAction={() => void query.refetch()}
+          />
+        ) : !data ? (
+          <Typography role="status">Loading complaints…</Typography>
+        ) : data.items.length === 0 ? (
+          <EmptyState
+            title="No complaints found"
+            description="Raise a complaint from a completed payment in Today."
+            actionLabel={search || status ? "Clear filters" : undefined}
+            onAction={
+              search || status
+                ? () => {
+                    setDraft("");
+                    setSearch("");
+                    setStatus(undefined);
+                    setCursors([]);
+                  }
+                : undefined
+            }
+          />
+        ) : mobile ? (
+          <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+            {data.items.map((item) => (
+              <Paper component="li" key={item.id} variant="outlined" sx={{ p: 1.5 }}>
+                <Stack spacing={0.5}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                    <Typography variant="subtitle2">{item.complaintRef}</Typography>
+                    <StatusBadge
+                      status={statusMeta[item.status].tone}
+                      label={statusMeta[item.status].label}
+                    />
+                  </Stack>
+                  <Typography variant="body2" fontWeight={600}>
+                    {item.dispositionLabel}
+                  </Typography>
+                  <Typography variant="body2">{item.description}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {formatDateTime(item.createdAt)}
+                  </Typography>
+                </Stack>
+              </Paper>
+            ))}
+          </Stack>
+        ) : (
+          <TableContainer>
+            <Table size="small" aria-label="BBPS complaints">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Reference</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>Description</TableCell>
+                  <TableCell>Created</TableCell>
+                  <TableCell>Status</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.items.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>{item.complaintRef}</TableCell>
+                    <TableCell>{item.dispositionLabel}</TableCell>
+                    <TableCell>{item.description}</TableCell>
+                    <TableCell>{formatDateTime(item.createdAt)}</TableCell>
+                    <TableCell>
+                      <StatusBadge
+                        status={statusMeta[item.status].tone}
+                        label={statusMeta[item.status].label}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        {(cursors.length > 0 || next) && (
+          <Stack direction="row" justifyContent="flex-end" gap={1}>
+            <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
+              Previous
+            </Button>
+            <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
+              Next
+            </Button>
+          </Stack>
+        )}
+      </Stack>
+    </Panel>
+  );
+}

@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   ButtonBase,
-  Dialog,
   DialogContent,
   DialogTitle,
   IconButton,
@@ -14,6 +13,7 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import { Dialog } from "./Dialog";
 import Close from "@mui/icons-material/Close";
 import ZoomIn from "@mui/icons-material/ZoomIn";
 import ZoomOut from "@mui/icons-material/ZoomOut";

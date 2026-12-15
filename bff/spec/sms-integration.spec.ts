@@ -6,6 +6,7 @@ import {
 } from "testcontainers";
 import { Redis } from "ioredis";
 import { createSmsQueue, createSmsWorker } from "../src/modules/notifications/sms.js";
+import { createSmsDeliveryStore } from "../src/modules/notifications/sms-delivery.js";
 import { createKeyring } from "../src/platform/keyring.js";
 import { testConfig } from "./helpers.js";
 
@@ -42,13 +43,20 @@ describe.skipIf(!dockerAvailable)("SMS Redis integration", () => {
     const received = new Promise<string[]>((resolve) => {
       delivered = resolve;
     });
-    const queue = createSmsQueue(connection, config, keyring);
-    const worker = createSmsWorker(connection, config, keyring, {
-      available: () => true,
-      async send(...args) {
-        delivered(args);
+    const delivery = createSmsDeliveryStore(connection, config.OTP_TTL_SECONDS);
+    const queue = createSmsQueue(connection, config, keyring, delivery);
+    const worker = createSmsWorker(
+      connection,
+      config,
+      keyring,
+      {
+        available: () => true,
+        async send(...args) {
+          delivered(args);
+        },
       },
-    });
+      delivery,
+    );
     try {
       await worker.waitUntilReady();
       await queue.send("9999000002", "123456", "fictional-challenge");
@@ -60,6 +68,7 @@ describe.skipIf(!dockerAvailable)("SMS Redis integration", () => {
           ),
         ]),
       ).toEqual(["9999000002", "123456", "fictional-challenge"]);
+      await expect.poll(() => delivery.get("fictional-challenge")).toEqual({ status: "sent" });
       expect(await connection.exists("bff:test:queue:sms:meta")).toBe(1);
       expect(await connection.exists("bff:production:queue:sms:meta")).toBe(0);
     } finally {

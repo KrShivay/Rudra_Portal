@@ -17,7 +17,7 @@ plugins {
 
 android {
     namespace = "dev.rd.onboarding.demo"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "dev.rd.onboarding.demo"

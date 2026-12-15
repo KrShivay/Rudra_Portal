@@ -36,7 +36,8 @@ export function SegmentedTabs<Value extends string>({
       {...(revealOptions
         ? {
             allowScrollButtonsMobile: true,
-            TabScrollButtonProps: { "aria-label": "Scroll options" },
+            // Mouse-only scroll arrows (non-focusable divs); keyboard users move with arrow keys.
+            TabScrollButtonProps: { "aria-hidden": true },
           }
         : {})}
       sx={{

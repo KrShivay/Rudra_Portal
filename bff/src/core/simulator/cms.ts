@@ -284,8 +284,17 @@ export async function getCmsPayment(sql: postgres.Sql, agentId: string, id: stri
   });
 }
 
+export async function findCmsPayment(sql: postgres.Sql, agentId: string, clientRef: string) {
+  return sql.begin(async (tx) => {
+    const [row] =
+      await tx`select * from cms_payments where agent_id=${agentId.toLowerCase()} and client_ref=${clientRef.toLowerCase()} for update`;
+    if (!row) throw new ApplicationError(404, "CMS_PAYMENT_NOT_FOUND", "Payment not found");
+    return view(await resolvePayment(tx, row, new Date()));
+  });
+}
+
 export async function listCmsPayments(sql: postgres.Sql, agentId: string, query: CmsHistoryQuery) {
-  const { from, to, status, cursor, limit } = query;
+  const { from, to, cursor, limit } = query;
   const [after] = cursor
     ? await sql`select created_at,id from cms_payments where agent_id=${agentId} and id=${cursor}`
     : [];
@@ -294,7 +303,7 @@ export async function listCmsPayments(sql: postgres.Sql, agentId: string, query:
   const rows = await sql`select * from cms_payments where agent_id=${agentId}
     and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
     and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
-    ${status ? sql`and status=${status}` : sql``}
+    and status='success'
     ${after ? sql`and (created_at,id) < (${after.created_at},${after.id}::uuid)` : sql``}
     order by created_at desc,id desc limit ${limit + 1}`;
   const items = rows.slice(0, limit).map(view);

@@ -66,9 +66,11 @@ function InsurancePage() {
               onChange={(value) => setParams(value === "lic" ? {} : { tab: value })}
               tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
             />
-            <Button component={Link} to="/reports?service=insurance">
-              All reports
-            </Button>
+            {tab !== "lic" && (
+              <Button component={Link} to="/reports?service=insurance">
+                All reports
+              </Button>
+            )}
           </Stack>
         }
       />

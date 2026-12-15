@@ -1,36 +1,33 @@
 import ElectricBoltOutlined from "@mui/icons-material/ElectricBoltOutlined";
-import WaterDropOutlined from "@mui/icons-material/WaterDropOutlined";
 import LocalFireDepartmentOutlined from "@mui/icons-material/LocalFireDepartmentOutlined";
 import RouterOutlined from "@mui/icons-material/RouterOutlined";
-import PhoneOutlined from "@mui/icons-material/PhoneOutlined";
-import SatelliteAltOutlined from "@mui/icons-material/SatelliteAltOutlined";
-import HealthAndSafetyOutlined from "@mui/icons-material/HealthAndSafetyOutlined";
-import AccountBalanceOutlined from "@mui/icons-material/AccountBalanceOutlined";
-import DirectionsCarOutlined from "@mui/icons-material/DirectionsCarOutlined";
-import SchoolOutlined from "@mui/icons-material/SchoolOutlined";
-import CreditCardOutlined from "@mui/icons-material/CreditCardOutlined";
-import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
+import WaterDropOutlined from "@mui/icons-material/WaterDropOutlined";
+import { Box, ServiceIcon } from "@rd/ui";
+import type { ComponentProps } from "react";
 
-const icons = new Map([
+const utilityIcons = new Map([
   ["electricity", ElectricBoltOutlined],
   ["water", WaterDropOutlined],
   ["gas", LocalFireDepartmentOutlined],
   ["broadband", RouterOutlined],
-  ["landline", PhoneOutlined],
-  ["dth", SatelliteAltOutlined],
-  ["insurance", HealthAndSafetyOutlined],
-  ["loan_emi", AccountBalanceOutlined],
-  ["fastag", DirectionsCarOutlined],
-  ["education", SchoolOutlined],
-  ["credit_card", CreditCardOutlined],
+]);
+const serviceIcons = new Map<string, ComponentProps<typeof ServiceIcon>["name"]>([
+  ["landline", "smartphone"],
+  ["dth", "device"],
+  ["insurance", "shield"],
+  ["loan_emi", "settlement"],
+  ["fastag", "card"],
+  ["credit_card", "card"],
 ]);
 
 export function CategoryIcon({ code }: { code: string }) {
-  const Icon = icons.get(code) ?? ReceiptLongOutlined;
+  const Icon = utilityIcons.get(code);
   return (
-    <Icon
+    <Box
       aria-hidden="true"
-      sx={{ fontSize: "var(--rd-font-size-xl)", color: "var(--rd-primary)" }}
-    />
+      sx={{ color: "var(--rd-primary)", "& > svg": { fontSize: "var(--rd-font-size-xl)" } }}
+    >
+      {Icon ? <Icon /> : <ServiceIcon name={serviceIcons.get(code) ?? "receipt"} />}
+    </Box>
   );
 }

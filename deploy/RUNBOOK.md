@@ -245,9 +245,8 @@ tool requires a test deployment and its host marker.
 
 ### Core mTLS in production
 
-With `DEPLOY_ENV=production`, set the BFF's `CORE_BASE_URL` to Core's private
-HTTPS URL. Set the same URL in the admin API environment to enable KYC records and reviews.
-An empty admin API URL leaves the KYC routes returning 503.
+With `DEPLOY_ENV=production`, set both the BFF's and admin API's `CORE_BASE_URL` to Core's private
+HTTPS URL (both require HTTPS and mTLS at startup in production; outside production, an empty admin API URL leaves the KYC routes returning 503).
 
 In each service's SOPS runtime environment that connects to Core, set
 `CORE_TLS_CA_FILE` to the PEM CA bundle that verifies Core and set
@@ -256,10 +255,12 @@ certificate chain and private key. Make the files readable by the service
 account (`bff` or `admin-api`) and restrict access to the private key. Restart
 the service after rotating the files so it loads the new credentials.
 
-In the BFF runtime environment, set `PG_REDIRECT_ORIGINS` for hosted payment
-gateway redirects and `ONBOARDING_REDIRECT_ORIGINS` for hosted onboarding wallet
-and eSign redirects. Both accept comma-separated exact HTTPS origins in
-production. An empty list uses the HTTPS-only check.
+In the BFF runtime environment, set `HOSTED_PROVIDERS` (JSON object keyed by
+`aadhaarWallet`, `esign`, and `pg`, each with `allowedOrigins`, optional
+`openInBrowser`, and `returnPath`). `allowedOrigins` must be non-empty exact HTTPS origins
+in production. `PG_REDIRECT_ORIGINS` and
+`ONBOARDING_REDIRECT_ORIGINS` remain supported as deprecated fallbacks for one
+release.
 
 ## First admin
 

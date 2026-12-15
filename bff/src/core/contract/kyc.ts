@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { captureContextSchema } from "./capture-context.js";
 import { aadhaarValid } from "./bc.js";
 
 // Agent KYC (eKYC with Aadhaar OTP, then biometric). The Aadhaar number and PID data are only
@@ -175,11 +176,33 @@ const reviewIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 const reviewStatusSchema = z.enum(["pending", "approved", "rejected"]);
 const reviewOutcomeSchema = z.enum(["approved", "rejected"]);
 const mobileSchema = z.string().regex(/^[6-9][0-9]{9}$/);
+export const panSchema = z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/);
+const panMaskedSchema = z.string().regex(/^X{6}[0-9]{3}[A-Z]$/);
 const versionSchema = z.number().int().min(1);
 const actorRefSchema = z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/);
 const reviewDay = z.iso
   .date()
   .describe("UTC calendar date, inclusive. Supply both dates for a range of at most 31 days.");
+
+export const agentLookupRequestSchema = z
+  .strictObject({
+    mobile: mobileSchema.optional(),
+    pan: panSchema.optional(),
+  })
+  .refine(
+    ({ mobile, pan }) => Boolean(mobile) !== Boolean(pan),
+    "Supply either mobile or pan, not both",
+  );
+export const agentLookupSchema = z.object({
+  agentId: z.uuid(),
+  mobile: mobileSchema,
+  mobileMasked: z.string().regex(/^X{6}[0-9]{4}$/),
+  panMasked: panMaskedSchema.nullable().optional(),
+  name: z.string().min(1).max(100),
+  status: z.enum(["pending", "active", "inactive"]),
+});
+export type AgentLookupRequest = z.infer<typeof agentLookupRequestSchema>;
+export type AgentLookup = z.infer<typeof agentLookupSchema>;
 
 export const kycReviewParamsSchema = z.object({ reviewId: reviewIdSchema });
 export const kycReviewDocumentParamsSchema = kycReviewParamsSchema.extend({
@@ -191,6 +214,7 @@ export const kycReviewsQuerySchema = z
     submittedFrom: reviewDay.optional(),
     submittedTo: reviewDay.optional(),
     agentMobile: mobileSchema.optional(),
+    agentPan: panSchema.optional(),
     cursor: z.string().min(1).max(200).optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
   })
@@ -198,12 +222,17 @@ export const kycReviewsQuerySchema = z
     if (!submittedFrom || !submittedTo) return submittedFrom === submittedTo;
     const span = Date.parse(submittedTo) - Date.parse(submittedFrom);
     return span >= 0 && span < 31 * 86_400_000;
-  }, "Supply both submission dates in order for a range of at most 31 days");
+  }, "Supply both submission dates in order for a range of at most 31 days")
+  .refine(
+    ({ agentMobile, agentPan }) => !(agentMobile && agentPan),
+    "Supply either agentMobile or agentPan, not both",
+  );
 
 export const kycReviewSummarySchema = z.object({
   reviewId: reviewIdSchema,
   agentId: z.uuid(),
   agentMobile: mobileSchema,
+  agentPanMasked: panMaskedSchema.nullable().optional(),
   agentName: z.string().min(1).max(100),
   submittedAt: date,
   status: reviewStatusSchema,
@@ -347,7 +376,9 @@ export const kycCorrectionResultSchema = kycReviewSummarySchema.extend({
 export type CorrectKycProfile = z.infer<typeof correctKycProfileSchema>;
 
 export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
+  captureContext: captureContextSchema.optional(),
   captured: agentKycRecordSchema.shape.captured,
+  addressEntryMode: z.enum(["lookup", "manual"]).optional(),
   documents: z.array(kycReviewDocumentSchema).max(30),
   decisionHistory: z.array(kycReviewDecisionSchema).max(1),
   correction: profileCorrectionMetadata.optional(),

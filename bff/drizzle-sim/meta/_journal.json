@@ -134,6 +134,62 @@
       "when": 1795410728669,
       "tag": "0018_kyc_review_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796194091374,
+      "tag": "0019_kyc_reviews_pan",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796213626389,
+      "tag": "0020_onboarding_capture_context",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796286152166,
+      "tag": "0021_bbps_quotes",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797240000000,
+      "tag": "0022_settlement_credit_parity",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797240238778,
+      "tag": "0023_bbps_consent_complaints",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797247961937,
+      "tag": "0024_pg_parity",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797251649140,
+      "tag": "0025_pg_wallet_transfers",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797314678971,
+      "tag": "0026_money_parity",
+      "breakpoints": true
     }
   ]
 }

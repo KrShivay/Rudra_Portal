@@ -1,4 +1,4 @@
-export const sessionCookie = "__Host-sid";
+export const sessionCookie = process.env.SESSION_COOKIE_SECURE === "false" ? "sid" : "__Host-sid";
 
 export function loginBody(mobile, password, { id, challenge }) {
   const sum = /^(\d+) \+ (\d+)$/.exec(challenge);

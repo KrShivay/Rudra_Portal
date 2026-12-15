@@ -191,22 +191,11 @@ describe.skipIf(!runtimeAvailable)("Core UPI conformance", () => {
           upiCollectionPageSchema,
         )
       ).body;
-      expect(page1.items).toHaveLength(1);
-      expect(page1.nextCursor).not.toBeNull();
-      const page2 = (
-        await call(
-          `${base(agent)}/collections?${new URLSearchParams({
-            from: day,
-            to: day,
-            limit: "1",
-            cursor: page1.nextCursor!,
-          })}`,
-          200,
-          upiCollectionPageSchema,
-        )
-      ).body;
-      expect(page2.items).toHaveLength(1);
-      expect(page2.items[0]!.id).not.toBe(page1.items[0]!.id);
+      // History is success-only: both cancelled collections stay out.
+      const listed = page1.items.map(({ id }) => id);
+      expect(listed).not.toContain(created.id);
+      expect(listed).not.toContain(second.id);
+      expect(page1.items.every((item) => item.status === "success")).toBe(true);
     },
   );
 

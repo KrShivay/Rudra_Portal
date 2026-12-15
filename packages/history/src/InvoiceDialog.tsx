@@ -2,7 +2,6 @@ import { useEffect, useId, useRef } from "react";
 import {
   Box,
   Button,
-  Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
@@ -24,8 +23,10 @@ import {
 } from "@rd/api-client";
 import {
   brandName,
+  Dialog,
   EmptyState,
-  formatIst,
+  formatDate,
+  formatDateTime,
   KeyValueList,
   PortalBrand,
   ReceiptDialog,
@@ -275,7 +276,10 @@ function PaymentInvoice({
   if (detail && detail.state !== "success") {
     const rows: SlipRow[] = [];
     if (detail.reason) rows.push(["Reason", reasons[detail.reason.code] ?? detail.reason.code]);
-    rows.push(["Transaction ID", detail.id], ["Date & time (IST)", formatIst(detail.createdAt)]);
+    rows.push(
+      ["Transaction ID", detail.id],
+      ["Date & time (IST)", formatDateTime(detail.createdAt)],
+    );
     if (detail.partnerRef) rows.push(["Reference", detail.partnerRef]);
     if (settlementRow?.accountNumber) rows.push(["Account number", settlementRow.accountNumber]);
     if (settlementRow?.utr) rows.push(["UTR", settlementRow.utr]);
@@ -513,7 +517,7 @@ function CreditInvoice({ row, onClose }: { row: ReportRow; onClose: () => void }
     ["Company account", row.companyAccount ?? "—"],
     ["Mode", row.mode ? modeLabels[row.mode] : "—"],
     ["UTR", row.utr ?? "—"],
-    ["Deposit date", row.depositDate ?? "—"],
+    ["Deposit date", row.depositDate ? formatDate(row.depositDate) : "—"],
   ] as const;
   const shareText = [
     `${brandName} - ${title}`,

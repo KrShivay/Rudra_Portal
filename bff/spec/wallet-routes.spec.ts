@@ -9,7 +9,7 @@ import {
 } from "../src/core/contract/client.js";
 import { registerWalletRoutes } from "../src/modules/wallet/routes.js";
 import type { createFactorService } from "../src/modules/auth/factors.js";
-import { mapError } from "../src/platform/errors.js";
+import { mapRequestError } from "../src/platform/errors.js";
 
 const agent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 async function setup(
@@ -20,7 +20,7 @@ async function setup(
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.setErrorHandler((error, req, reply) => {
-    const problem = mapError(error, req.id);
+    const problem = mapRequestError(error, req);
     void reply.code(problem.status).type("application/problem+json").send(problem);
   });
   await app.register(cookie);
@@ -73,10 +73,16 @@ describe("wallet routes", () => {
       .mockRejectedValueOnce(new CoreUnavailableError("upstream_503", 7))
       .mockRejectedValueOnce(new CoreProblemError(404, "WALLET_NOT_FOUND"));
     const app = await setup({ getWallet });
-    const unavailable = await app.inject("/v1/wallet");
+    const unavailable = await app.inject({
+      url: "/v1/wallet",
+      headers: { "Accept-Language": "hi-IN" },
+    });
     expect(unavailable.statusCode).toBe(503);
     expect(unavailable.headers["retry-after"]).toBe("7");
-    expect(unavailable.json().code).toBe("SERVICE_UNAVAILABLE");
+    expect(unavailable.json()).toMatchObject({
+      code: "SERVICE_UNAVAILABLE",
+      detail: "यह सेवा कुछ समय के लिए उपलब्ध नहीं है। कृपया बाद में फिर कोशिश करें।",
+    });
     const missing = await app.inject("/v1/wallet");
     expect(missing.statusCode).toBe(404);
     expect(missing.json().code).toBe("WALLET_NOT_FOUND");

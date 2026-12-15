@@ -9,6 +9,7 @@ import {
 import { bcDetailsSchema, bcResultSchema, type Transaction } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
 import { dmtBeneficiaryAccounts, dmtReceipts, transactions } from "../../platform/db-schema.js";
+import { isRedisUnavailable } from "../../platform/errors.js";
 import type { createKeyring } from "../../platform/keyring.js";
 import { seal, unseal } from "../../platform/sealed.js";
 import type { DmtQuotes } from "./quotes.js";
@@ -135,6 +136,7 @@ export function withDmtReceipts(
             }
           }
         } catch (error) {
+          if (isRedisUnavailable(error)) throw error;
           if ("account" in details && error instanceof CoreProblemError && error.status === 404)
             throw error;
           // Core has not been called, so the existing safe-to-retry path can release the key.

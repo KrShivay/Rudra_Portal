@@ -29,14 +29,16 @@ object LegacyLaunchAdapter {
         val reference = extras.getStringExtra(SESSION_REF_STRING)
             ?.replace("\n", "")?.replace("\r", "")?.trim()?.takeIf(String::isNotEmpty)
         val reKycHint = !extras.getStringExtra(REKYC_JOURNEY_STRING).isNullOrBlank()
-        require(reference != null || !reKycHint) { "A re-KYC reference is required." }
+        val deepLink = extras.getStringExtra(DEEPLINK_STRING)
+            ?.replace("\n", "")?.replace("\r", "")?.trim()?.takeIf(String::isNotEmpty)
 
         return OnboardingRequest(
-            mode = reference?.let { OnboardingMode.ReKyc(it) } ?: OnboardingMode.NewAgent,
+            mode = if (reference != null || reKycHint) OnboardingMode.ReKyc(reference) else OnboardingMode.NewAgent,
             baseUrl = baseUrl,
             prefillMobile = extras.getStringExtra(MOBILE_NO_TAG)?.takeIf(String::isNotBlank),
             prefillPan = extras.getStringExtra(PAN_NO_TAG)?.takeIf(String::isNotBlank),
             locale = locale,
+            deepLink = deepLink,
         )
     }
 

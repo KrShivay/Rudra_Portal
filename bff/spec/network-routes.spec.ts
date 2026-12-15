@@ -59,6 +59,11 @@ async function setup({ enabled = true, role = "distributor" } = {}) {
       select: () => ({ from: () => ({ where: () => ({ limit: async () => saved }) }) }),
       insert: tx.insert,
       delete: () => ({ where: async () => undefined }),
+      update: () => ({
+        set: (value: Record<string, unknown>) => ({
+          where: async () => Object.assign(saved[0]!, value),
+        }),
+      }),
       transaction: async (run: (t: typeof tx) => Promise<void>) => run(tx),
     },
   };
@@ -139,7 +144,10 @@ it("lets only distributors send and look up, while any entitled agent reads hist
   expect((await app.inject("/v1/network/transfers?from=2026-11-21&to=2026-11-21")).statusCode).toBe(
     200,
   );
-  expect((await app.inject(`/v1/network/transfers/${id}`)).json()).toEqual(transfer);
+  expect((await app.inject(`/v1/network/transfers/${id}`)).json()).toEqual({
+    ...transfer,
+    message: "Network transfer completed.",
+  });
   expect(core.getNetworkTransfer).toHaveBeenCalledWith(agentId, id, expect.anything());
 });
 
@@ -188,7 +196,8 @@ it("rate-limits recipient lookups", async () => {
 it("uses the same Core reference after a timeout and requires fresh TPIN on retry", async () => {
   const { core, factors, saved, audit } = await setup();
   core.createNetworkTransfer.mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout"));
-  expect((await create()).statusCode).toBe(503);
+  const unknown = await create();
+  expect([unknown.statusCode, unknown.json().code]).toEqual([500, "OUTCOME_UNKNOWN"]);
   expect(saved).toHaveLength(1);
   expect((await create({ ...payload, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
   expect((await create(payload, key.toUpperCase())).statusCode).toBe(200);
@@ -209,6 +218,33 @@ it("uses the same Core reference after a timeout and requires fresh TPIN on retr
   expect((await create({ ...payload, expectedTotal: 26000 })).json().code).toBe(
     "IDEMPOTENCY_CONFLICT",
   );
+});
+
+it("returns 503 for a Redis lock failure before reserving or calling Core", async () => {
+  const { redis, core, saved } = await setup();
+  redis.set.mockRejectedValueOnce(new Error("Command timed out"));
+  const response = await create();
+  expect([response.statusCode, response.json().code]).toEqual([503, "SERVICE_UNAVAILABLE"]);
+  expect(saved).toHaveLength(0);
+  expect(core.createNetworkTransfer).not.toHaveBeenCalled();
+});
+
+it("returns and replays a confirmed transfer when Redis cannot release the lock", async () => {
+  const { redis, core, factors, saved } = await setup();
+  redis.eval.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("Command timed out"));
+  const created = await create();
+  const expected = { ...transfer, message: "Network transfer completed." };
+  expect([created.statusCode, created.json()]).toEqual([201, expected]);
+  expect(saved[0]?.responseEnc).toEqual(expect.any(String));
+  expect(JSON.stringify(saved)).not.toContain(transfer.counterparty.name);
+
+  redis.set.mockResolvedValueOnce(null);
+  const replayed = await create();
+  expect([replayed.statusCode, replayed.json()]).toEqual([200, expected]);
+  redis.set.mockRejectedValueOnce(new Error("Connection is closed."));
+  expect((await create()).json()).toEqual(expected);
+  expect(core.createNetworkTransfer).toHaveBeenCalledTimes(1);
+  expect(factors.verifyTpin).toHaveBeenCalledTimes(3);
 });
 
 it("maps Core business errors to stable codes", async () => {

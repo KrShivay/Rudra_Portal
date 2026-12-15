@@ -41,7 +41,7 @@ test.beforeEach(async ({ page, credentials }) => {
   await expect(
     main(page).getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
-  await button(page, /^Bill payments$/).click();
+  await button(page, /^Bill payments/).click();
   await expect(page).toHaveURL(/\/bbps$/);
 });
 
@@ -91,6 +91,8 @@ test("fetches and pays an exact bill, then opens the receipt and history", async
   const invoice = page.getByRole("dialog", { name: "Receipt" });
   const receipt = invoice.getByRole("article", { name: "Bill payment receipt" });
   await expect(receipt).toContainText("Cedar Power");
+  await expect(receipt).toContainText("Convenience fee");
+  await expect(receipt).toContainText("₹491.00");
   await expect(receipt).toContainText("1234567890");
   await expect(receipt).toContainText(outcome.partnerRef!);
   await expect(receipt).toContainText(outcome.id);
@@ -127,10 +129,7 @@ test("pays a quick-pay biller without fetching", async ({ page, credentials }) =
   await expect(main(page).getByRole("heading", { name: "Category" })).toBeVisible();
 });
 
-test("rejects an amount above the partial-payment bounds in the UI and API", async ({
-  page,
-  credentials,
-}) => {
+test("rejects an amount above the partial-payment bounds in the UI and API", async ({ page }) => {
   await choose(page, "Electricity", "Harbour Electric");
   await main(page).getByRole("textbox", { name: "Division code" }).fill("DIV123");
   const [fetched] = await Promise.all([
@@ -158,33 +157,27 @@ test("rejects an amount above the partial-payment bounds in the UI and API", asy
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const result = await page.evaluate(
-    async ({ endpoint, amount, fetchRef, tpin, accountNumber }) => {
+    async ({ endpoint, amount, fetchRef, accountNumber }) => {
       const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
         headers: {
           "content-type": "application/json",
           "x-requested-with": "portal",
-          "idempotency-key": crypto.randomUUID(),
         },
         body: JSON.stringify({
-          service: "bbps",
-          amount,
-          tpin,
-          details: {
-            billerId: "harbour-electric",
-            params: { accountNumber, division: "DIV123" },
-            fetchRef,
-          },
+          billAmount: amount,
+          billerId: "harbour-electric",
+          params: { accountNumber, division: "DIV123" },
+          fetchRef,
         }),
       });
       return { status: response.status, code: (await response.json()).code };
     },
     {
-      endpoint: new URL("/v1/transactions", fetched.url()).href,
+      endpoint: new URL("/v1/bbps/payments/quote", fetched.url()).href,
       amount: excessive,
       fetchRef: bill.fetchRef,
-      tpin: credential(credentials, "TEST_FIXTURE_TPIN"),
       accountNumber: account,
     },
   );
@@ -197,6 +190,8 @@ test("updates a pending quick payment to failure", async ({ page, credentials })
   expect((await submit(page, credentials, 3512)).state).toBe("pending");
   await expect(result(page, "Bill payment pending")).toBeVisible();
   const failed = result(page, "Bill payment failed");
-  await expect(failed.getByText("The biller declined the payment.")).toBeVisible(outcomeTimeout);
+  await expect(failed.getByText("The biller declined the payment.", { exact: false })).toBeVisible(
+    outcomeTimeout,
+  );
   await expect(failed.getByRole("button", { name: "View receipt" })).toHaveCount(0);
 });

@@ -13,6 +13,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { CoreUnavailableError, type CoreClient } from "../src/core/contract/client.js";
+import { simulatorControlPaths, type Scenario } from "../src/core/contract/simulator-control.js";
 import { aadhaarValid } from "../src/core/contract/bc.js";
 import { createHttpCoreClient } from "../src/core/http-client.js";
 import { buildSimulator } from "../src/core/simulator/app.js";
@@ -212,6 +213,16 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     });
   const context = { requestId: "aeps-spec" };
   const wallet = () => core.getWallet(agentId, context);
+  const post = (url: string, payload: object) =>
+    app.inject({ method: "POST", url, headers: headers(cookie), payload });
+  async function scenario(value: Scenario) {
+    const reply = await simulator.inject({
+      method: "POST",
+      url: simulatorControlPaths.scenarios,
+      payload: { agentId, service: "aeps", scenario: value, pendingMs: 2000, remaining: 1 },
+    });
+    expect(reply.statusCode, reply.body).toBe(201);
+  }
 
   it("requires a session and AePS entitlement on all routes", async () => {
     expect((await get("/v1/aeps/banks", "")).statusCode).toBe(401);
@@ -311,22 +322,22 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
 
   it("credits withdrawals and Aadhaar Pay, and projects the owning agent's sealed receipt", async () => {
     const before = await wallet();
-    const withdrawal = await pay(details("withdrawal", "900002"), 12000);
+    const withdrawal = await pay(details("withdrawal"), 15_000);
     expect(withdrawal.statusCode).toBe(201);
     const txn = withdrawal.json();
-    expect(txn).toMatchObject({ service: "aeps", amount: 12000, state: "success" });
-    const paid = await pay(details("aadhaar_pay", "900003"), 8000);
+    expect(txn).toMatchObject({ service: "aeps", amount: 15_000, state: "success" });
+    const paid = await pay(details("aadhaar_pay"), 10_000);
     expect(paid.statusCode).toBe(201);
     expect(paid.json().state).toBe("success");
-    expect(await wallet()).toMatchObject({ balance: before.balance + 20000, held: before.held });
+    expect(await wallet()).toMatchObject({ balance: before.balance + 25_000, held: before.held });
     const receipt = (await get(`/v1/transactions/${txn.id}`)).json().aepsReceipt;
     expect(receipt).toEqual({
       kind: "withdrawal",
-      bankName: "Bluebell Bank",
+      bankName: "Acorn Bank",
       customerMobile,
       rrn: txn.partnerRef,
       aadhaarMasked: `XXXXXXXX${aadhaar.slice(-4)}`,
-      amount: 12000,
+      amount: 15_000,
       balance: expect.any(Number),
       completedAt: txn.completedAt,
     });
@@ -334,7 +345,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
       .select()
       .from(aepsReceipts)
       .where(eq(aepsReceipts.transactionId, txn.id));
-    expect(saved).toMatchObject({ iin: "900002", bankName: "Bluebell Bank" });
+    expect(saved).toMatchObject({ iin: "900001", bankName: "Acorn Bank" });
     expect(saved?.customerMobileEnc).not.toContain(customerMobile);
     expect((await get(`/v1/transactions/${txn.id}`, otherCookie)).statusCode).toBe(404);
     const snapshot = JSON.stringify(
@@ -402,13 +413,14 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
 
   it("settles and reverses AePS credits without placing holds", async () => {
     const before = await wallet();
-    const start = async (amount: number) =>
-      (
+    const start = async (value: Scenario) => {
+      await scenario(value);
+      return (
         await core.createTransaction(
           {
             service: "aeps",
             agentId,
-            amount,
+            amount: 10_000,
             clientRef: randomUUID(),
             deadline: new Date(Date.now() + 60_000).toISOString(),
             details: details("withdrawal"),
@@ -416,13 +428,14 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
           context,
         )
       ).transaction;
-    const success = await start(10_011);
-    const failure = await start(10_012);
-    const reversal = await start(10_014);
+    };
+    const success = await start("pending_success");
+    const failure = await start("pending_failure");
+    const reversal = await start("reversal");
     expect(success).toMatchObject({ state: "pending", result: null });
     expect(failure).toMatchObject({ state: "pending", result: null });
     expect(reversal).toMatchObject({ state: "success" });
-    expect(await wallet()).toMatchObject({ balance: before.balance + 10_014, held: before.held });
+    expect(await wallet()).toMatchObject({ balance: before.balance + 10_000, held: before.held });
 
     const finalState = (clientRef: string) =>
       expect.poll(() => core.findTransaction(clientRef, context), { timeout: 10_000 });
@@ -432,7 +445,94 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     });
     await finalState(failure.clientRef).toMatchObject({ state: "failed", result: null });
     await finalState(reversal.clientRef).toMatchObject({ state: "reversed" });
-    expect(await wallet()).toMatchObject({ balance: before.balance + 10_011, held: before.held });
+    expect(await wallet()).toMatchObject({ balance: before.balance + 10_000, held: before.held });
+  });
+
+  it("validates bank limits and posts Cash Deposit as an agent wallet debit", async () => {
+    expect((await get("/v1/aeps/limits")).json()).toMatchObject({
+      minAmount: 10_000,
+      maxAmount: 1_000_000,
+      step: 5_000,
+      bankSteps: { "900002": 10_000 },
+    });
+    const invalid = await pay(details("cash_deposit", "900002"), 15_000);
+    expect(invalid.statusCode, invalid.body).toBe(422);
+    expect(invalid.json()).toMatchObject({
+      code: "AMOUNT_OUT_OF_RANGE",
+      fieldErrors: { amount: expect.any(String) },
+    });
+    const before = await wallet();
+    const deposit = await pay(details("cash_deposit"), 10_000);
+    expect(deposit.statusCode, deposit.body).toBe(201);
+    expect(deposit.json().state).toBe("success");
+    expect(await wallet()).toMatchObject({ balance: before.balance - 10_000, held: before.held });
+    expect((await get(`/v1/transactions/${deposit.json().id}`)).json().aepsReceipt.kind).toBe(
+      "cash_deposit",
+    );
+  });
+
+  it("binds OTP and per-transaction agent capture to an intent, with agent eKYC on first use", async () => {
+    const intentResponse = await post("/v1/aeps/intents", {
+      kind: "aadhaar_pay",
+      iin: "900004",
+      amount: 15_000,
+      customerMobile,
+    });
+    expect(intentResponse.statusCode, intentResponse.body).toBe(200);
+    const intent = intentResponse.json();
+    expect(intent).toMatchObject({
+      customerOtpRequired: true,
+      perTxn2faRequired: true,
+      ekycRequired: true,
+    });
+    const proof = (body: object) => post(`/v1/aeps/intents/${intent.intentId}/proofs`, body);
+    const mantra = { ...capture(), deviceInfo: { ...capture().deviceInfo, profile: "mantra-l1" } };
+    const startek = {
+      ...capture(),
+      deviceInfo: { ...capture().deviceInfo, profile: "startek-l1" },
+    };
+    const payment = { ...details("aadhaar_pay", "900004"), ...mantra, intentId: intent.intentId };
+    expect((await pay(payment, 15_000)).json().code).toBe("AEPS_EKYC_REQUIRED");
+    expect((await proof({ action: "ekyc", ...startek })).statusCode).toBe(200);
+    expect((await pay(payment, 15_000)).json().code).toBe("AEPS_OTP_REQUIRED");
+    expect((await proof({ action: "verify_otp", otp: "123456" })).json().code).toBe("OTP_INVALID");
+    expect((await proof({ action: "send_otp" })).statusCode).toBe(200);
+    expect((await proof({ action: "verify_otp", otp: "654321" })).json().code).toBe("OTP_INVALID");
+    expect((await proof({ action: "verify_otp", otp: "123456" })).statusCode).toBe(200);
+    expect((await pay(payment, 20_000)).json().code).toBe("AEPS_INTENT_REQUIRED");
+    expect((await pay(payment, 15_000)).json().code).toBe("AEPS_AGENT_CAPTURE_REQUIRED");
+    const key = randomUUID();
+    const response = await pay({ ...payment, agentCapture: startek }, 15_000, key);
+    expect(response.statusCode, response.body).toBe(201);
+    expect(response.json().state).toBe("success");
+    expect((await pay(payment, 15_000, key)).statusCode).toBe(200);
+    expect((await pay({ ...payment, agentCapture: startek }, 15_000)).json().code).toBe(
+      "AEPS_INTENT_REQUIRED",
+    );
+    const next = await post("/v1/aeps/intents", {
+      kind: "withdrawal",
+      iin: "900004",
+      amount: 15_000,
+      customerMobile,
+    });
+    expect(next.json()).toMatchObject({
+      customerOtpRequired: true,
+      perTxn2faRequired: true,
+      ekycRequired: false,
+    });
+  });
+
+  it("returns the UPI cash-withdrawal handoff on a provider decline", async () => {
+    await scenario("failure");
+    const failed = await pay(details("withdrawal"), 10_000);
+    expect(failed.statusCode, failed.body).toBe(201);
+    expect(failed.json()).toMatchObject({
+      state: "failed",
+      handoff: { service: "upi_cash_withdrawal", amount: 10_000 },
+    });
+    expect((await get(`/v1/transactions/${failed.json().id}`)).json().handoff).toEqual(
+      failed.json().handoff,
+    );
   });
 
   it("rejects expired authentication and enforces the authentication upload and attempt limits", async () => {

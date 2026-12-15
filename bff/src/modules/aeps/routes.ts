@@ -1,3 +1,4 @@
+import { coreOperations } from "../../core/contract/paths.js";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -18,14 +19,14 @@ import {
 } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
 import { entitlements } from "../../platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { ApplicationError, problemSchema } from "../../platform/errors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { AepsCatalogue } from "./catalogue.js";
 
 const errors = {
   401: problemSchema,
   403: problemSchema,
+  422: problemSchema,
   429: problemSchema,
   503: problemSchema,
 };
@@ -41,13 +42,15 @@ export async function registerAepsRoutes(
     core: CoreClient;
     database: Database;
     redis: Redis;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const agentIds = new WeakMap<FastifyRequest, string>();
   api.addHook("preValidation", async (request, reply) => {
-    const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session } = await currentFor(request, true);
     const [row] = await deps.database.db
       .select({ enabled: entitlements.enabled })
       .from(entitlements)
@@ -58,7 +61,8 @@ export async function registerAepsRoutes(
 
     agentIds.set(request, session.agentId);
     const authenticate = request.method === "POST";
-    const key = `rl:aeps:${authenticate ? "authenticate" : "read"}:${session.agentId}`;
+    const operation = request.routeOptions.schema?.operationId;
+    const key = `rl:aeps:${authenticate ? operation : "read"}:${session.agentId}`;
     const count = Number(
       await deps.redis.eval(
         "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n",
@@ -78,6 +82,16 @@ export async function registerAepsRoutes(
       return await load();
     } catch (error) {
       if (error instanceof CoreProblemError && error.status === 422) {
+        if (error.code === "AMOUNT_OUT_OF_RANGE")
+          throw new ApplicationError(422, error.code, "Amount is outside AePS bank limits", {
+            fieldErrors: { amount: "FIELD_PG_AMOUNT_RANGE" },
+          });
+        if (error.code === "OTP_INVALID")
+          throw new ApplicationError(422, error.code, "Invalid customer OTP", {
+            fieldErrors: { otp: "FIELD_PG_OTP_INVALID" },
+          });
+        if (error.code === "AEPS_INTENT_REQUIRED" || error.code === "KYC_FAILED")
+          throw new ApplicationError(422, error.code, error.code);
         if (error.code === "AGENT_AUTH_FAILED")
           throw new ApplicationError(422, error.code, "Agent biometric authentication failed");
         throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
@@ -88,20 +102,55 @@ export async function registerAepsRoutes(
         (error instanceof CoreProblemError && error.status >= 500)
       ) {
         const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
-        const problem = mapError(
-          new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable"),
-          request.id,
-        );
-        void reply
-          .header("Retry-After", String(retry))
-          .code(503)
-          .type("application/problem+json")
-          .send(problem);
-        return;
+        // Throw rather than send here: a handler that sends and then resolves undefined is
+        // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
+        reply.header("Retry-After", String(retry));
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
       }
       throw error;
     }
   }
+
+  api.get(
+    "/limits",
+    {
+      schema: {
+        operationId: "getAepsLimits",
+        response: { 200: coreOperations.getAepsLimits.responses[200], ...errors },
+      },
+    },
+    (r, reply) => call(() => deps.core.getAepsLimits(context(r)), r, reply),
+  );
+  api.post(
+    "/intents",
+    {
+      schema: {
+        operationId: "startAepsIntent",
+        body: coreOperations.startAepsIntent.body,
+        response: { 200: coreOperations.startAepsIntent.responses[200], ...errors },
+      },
+    },
+    (r, reply) =>
+      call(() => deps.core.startAepsIntent(agentIds.get(r)!, r.body, context(r)), r, reply),
+  );
+  api.post(
+    "/intents/:intentId/proofs",
+    {
+      bodyLimit: 64 * 1024,
+      schema: {
+        operationId: "proveAepsIntent",
+        params: coreOperations.proveAepsIntent.params.omit({ agentId: true }),
+        body: coreOperations.proveAepsIntent.body,
+        response: { 200: coreOperations.proveAepsIntent.responses[200], ...errors },
+      },
+    },
+    (r, reply) =>
+      call(
+        () => deps.core.proveAepsIntent(agentIds.get(r)!, r.params.intentId, r.body, context(r)),
+        r,
+        reply,
+      ),
+  );
 
   api.get(
     "/banks",
@@ -139,7 +188,6 @@ export async function registerAepsRoutes(
         response: {
           200: aepsAuthenticatedSchema,
           413: problemSchema,
-          422: problemSchema,
           ...errors,
         },
       },

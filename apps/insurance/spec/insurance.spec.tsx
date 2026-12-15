@@ -240,3 +240,128 @@ it("surfaces a polling failure alert on a pending LIC payment and recovers via C
     expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible(),
   );
 });
+
+it("avoids duplicate report links on LIC premium and masks TPIN with a toggle", async () => {
+  await open("/insurance");
+  await screen.findByLabelText("Policy number");
+  expect(screen.queryByRole("link", { name: "All reports" })).toBeNull();
+  expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute(
+    "href",
+    "/insurance?tab=today",
+  );
+  await fillLookup("123456780");
+  await screen.findByText("Simulated LIC customer");
+  fireEvent.click(button("Next"));
+  const tpinInput = await screen.findByLabelText("TPIN");
+  expect(tpinInput).toHaveAttribute("type", "password");
+  fireEvent.click(screen.getByRole("button", { name: "Show TPIN" }));
+  expect(tpinInput).toHaveAttribute("type", "text");
+});
+
+it("renders stacked cards instead of a table for LIC Today under 600px", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  try {
+    const createdAt = "2026-04-02T10:00:00.000Z";
+    await open("/insurance?tab=today", [
+      http.get(`${apiUrl}/v1/insurance/lic/payments`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "01950000-0000-7000-8000-000000000099",
+              policyNumber: "123456780",
+              amount: 125_000,
+              fee: 500,
+              total: 125_500,
+              status: "success",
+              reason: null,
+              providerRef: "LIC-99",
+              createdAt,
+              completedAt: createdAt,
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    ]);
+    expect(await screen.findByRole("button", { name: "Invoice" })).toBeVisible();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByText("₹1,255.00")).toBeVisible();
+    expect(screen.getByText("Policy 123456780")).toBeVisible();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+it("shows all required field errors on empty submit, focuses the first field, and maps server fieldErrors", async () => {
+  await open("/insurance", [
+    http.post(`${apiUrl}/v1/insurance/lic/fetch`, () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          detail: "Check the form fields.",
+          fieldErrors: { email: "Use the registered policyholder email" },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  await screen.findByLabelText("Policy number");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Enter policy number")).toBeVisible();
+  expect(screen.getByText("Enter policyholder email")).toBeVisible();
+  expect(screen.getByText("Enter the date of birth on the policy.")).toBeVisible();
+  expect(document.activeElement).toBe(screen.getByLabelText("Policy number"));
+
+  fill("Policy number", "123456780");
+  fill("Policyholder email", "holder@example.com");
+  fill("Policyholder date of birth", "1990-01-15");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Use the registered policyholder email")).toBeVisible();
+  expect(document.activeElement).toBe(screen.getByLabelText("Policyholder email"));
+});
+
+it("opens a countdown dialog with vehicle copy and https partner redirect on Renew", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+  await open("/insurance?tab=renewals", [
+    http.get(`${apiUrl}/v1/insurance/renewals/partners`, () =>
+      HttpResponse.json({
+        items: [
+          { code: "zopper", name: "Zopper", countdownSeconds: 1 },
+          { code: "insurancedekho", name: "InsuranceDekho", countdownSeconds: 1 },
+          { code: "gibl", name: "GIBL", countdownSeconds: 1 },
+        ],
+      }),
+    ),
+  ]);
+  const renewBtn = await screen.findByRole("button", { name: "Renew 910000001" });
+  expect(screen.queryByRole("button", { name: "Renew 910000003" })).toBeNull();
+  fireEvent.click(renewBtn);
+  const dialog = await screen.findByRole("dialog", { name: "Renew with Zopper" });
+  expect(within(dialog).getByText("DL01AB1234")).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Copy vehicle no." }));
+  expect(writeText).toHaveBeenCalledWith("DL01AB1234");
+  await waitFor(
+    () =>
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/^https:\/\/sandbox\.zopper\.example\.com\/renew/),
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    { timeout: 3000 },
+  );
+});

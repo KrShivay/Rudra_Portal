@@ -119,3 +119,8 @@ test-results/
 
 # Module Federation build diagnostics
 .mf/
+
+# Owner reference material (not part of the build).
+/DPDP Consent Manager - product screens (unbranded).pdf
+/Portals - product walkthrough.pdf
+/loan_collection/

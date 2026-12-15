@@ -6,7 +6,7 @@ import {
   useListSupportTicketsQuery,
   type CreateSupportTicketApiResponse,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, extractFieldErrors, useLanguage } from "@rd/platform";
 import {
   Alert,
   Box,
@@ -14,6 +14,7 @@ import {
   CopyButton,
   EmptyState,
   ErrorState,
+  formatDateTime,
   Link,
   PageHeader,
   Panel,
@@ -21,8 +22,11 @@ import {
   Stack,
   StatusBadge,
   Typography,
+  useFieldErrors,
   type StatusBadgeProps,
 } from "@rd/ui";
+import { shellMessages } from "../messages";
+import { CursorPaginationBar } from "../../../../packages/history/src/CursorPaginationBar";
 import { useSupportBrand } from "./brand";
 import { supportFaq } from "./faq";
 import { legalPages, supportPage } from "./links";
@@ -32,12 +36,6 @@ const ticketBadges = {
   in_review: { status: "pending", label: "In review" },
   resolved: { status: "success", label: "Resolved" },
 } satisfies Record<CreateSupportTicketApiResponse["status"], StatusBadgeProps>;
-
-const ticketDate = new Intl.DateTimeFormat("en-IN", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  timeZone: "Asia/Kolkata",
-});
 
 function ContactChannels() {
   const { support } = useSupportBrand();
@@ -135,6 +133,11 @@ function Faq() {
 }
 
 function ComplaintForm({ onCreated }: { onCreated: () => void }) {
+  const { language } = useLanguage();
+  const msg = shellMessages[language];
+  const { formRef, errorFor, helperFor, validate, showErrors, clearError } = useFieldErrors<
+    "subject" | "description"
+  >();
   const [params] = useSearchParams();
   const reference = params.get("reference") ?? "";
   const service = params.get("service") ?? "";
@@ -147,30 +150,36 @@ function ComplaintForm({ onCreated }: { onCreated: () => void }) {
   useEffect(() => {
     setDescription(initialDescription);
   }, [initialDescription]);
-  const [attempted, setAttempted] = useState(false);
   const [createTicket, { isLoading, data, error, reset }] = useCreateSupportTicketMutation();
-  const subjectError = attempted && subject.trim().length < 3;
-  const descriptionError = attempted && description.trim().length < 10;
+  const [serverError, setServerError] = useState<string>();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (isLoading) return;
-    setAttempted(true);
     reset();
+    setServerError(undefined);
     const body = { subject: subject.trim(), description: description.trim() };
-    if (body.subject.length < 3 || body.description.length < 10) return;
+    const ok = validate(() => ({
+      subject: body.subject.length < 3 ? msg.subjectRequired : undefined,
+      description: body.description.length < 10 ? msg.descriptionRequired : undefined,
+    }));
+    if (!ok) return;
     const result = await createTicket({ body });
     if ("data" in result) {
       setSubject("");
       setDescription("");
-      setAttempted(false);
       onCreated();
+    } else if ("error" in result) {
+      const mapped = extractFieldErrors(result.error);
+      if (mapped) showErrors(mapped);
+      else setServerError(describeApiError(result.error).message);
     }
   }
 
   return (
     <Panel title="Raise a complaint">
       <Stack
+        ref={formRef}
         component="form"
         onSubmit={(event: FormEvent) => void submit(event)}
         autoComplete="off"
@@ -178,31 +187,39 @@ function ComplaintForm({ onCreated }: { onCreated: () => void }) {
         spacing={2}
       >
         <TextField
+          id="complaint-subject"
+          name="subject"
           label="Subject"
           required
           autoComplete="off"
           value={subject}
-          onChange={(event) => setSubject(event.target.value)}
+          onChange={(event) => {
+            setSubject(event.target.value);
+            clearError("subject");
+          }}
           inputProps={{ maxLength: 120 }}
-          error={subjectError}
-          helperText={subjectError ? "Enter at least 3 characters." : undefined}
+          error={errorFor("subject")}
+          helperText={helperFor("subject")}
           disabled={isLoading}
         />
         <TextField
+          name="description"
           label="Description"
           required
           autoComplete="off"
           multiline
           minRows={3}
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) => {
+            setDescription(event.target.value);
+            clearError("description");
+          }}
           inputProps={{ maxLength: 2000 }}
-          error={descriptionError}
-          helperText={
-            descriptionError
-              ? "Enter at least 10 characters."
-              : "Include the transaction reference if available. Keep passwords, PINs, OTPs and sensitive personal details out of the complaint."
-          }
+          error={errorFor("description")}
+          helperText={helperFor(
+            "description",
+            "Include the transaction reference if available. Keep passwords, PINs, OTPs and sensitive personal details out of the complaint.",
+          )}
           disabled={isLoading}
         />
         <Button
@@ -219,7 +236,9 @@ function ComplaintForm({ onCreated }: { onCreated: () => void }) {
             <CopyButton text={data.reference} label="Copy complaint reference" />
           </Alert>
         )}
-        {error && <Alert severity="error">{describeApiError(error).message}</Alert>}
+        {(serverError || (error && !extractFieldErrors(error))) && (
+          <Alert severity="error">{serverError ?? describeApiError(error).message}</Alert>
+        )}
       </Stack>
     </Panel>
   );
@@ -303,7 +322,7 @@ export function SupportPage() {
                       color="text.secondary"
                       display="block"
                     >
-                      Created {ticketDate.format(new Date(ticket.createdAt))} IST
+                      Created {formatDateTime(ticket.createdAt)}
                     </Typography>
                     {ticket.updatedAt && ticket.updatedAt !== ticket.createdAt && (
                       <Typography
@@ -313,33 +332,29 @@ export function SupportPage() {
                         color="text.secondary"
                         display="block"
                       >
-                        Updated {ticketDate.format(new Date(ticket.updatedAt))} IST
+                        Updated {formatDateTime(ticket.updatedAt)}
                       </Typography>
                     )}
                   </Box>
                 ))}
               </Stack>
             ) : (
-              <EmptyState title="No complaints on this page" />
+              <EmptyState
+                title="No complaints on this page"
+                description="Use the complaint form to ask for help with a transaction."
+                action={<Button href="#complaint-subject">Write a complaint</Button>}
+              />
             )}
             {(page > 1 || currentData?.hasMore) && (
-              <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1.5 }}>
-                <Button
-                  size="small"
-                  disabled={page === 1 || isFetching}
-                  onClick={() => setPage(page - 1)}
-                >
-                  Previous
-                </Button>
-                <Typography variant="body2">Page {page}</Typography>
-                <Button
-                  size="small"
-                  disabled={!currentData?.hasMore || isFetching}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </Button>
-              </Stack>
+              <CursorPaginationBar
+                label="Complaint pagination"
+                page={page}
+                limit={20}
+                rows={currentData?.items.length ?? 0}
+                hasNext={Boolean(currentData?.hasMore && !isFetching)}
+                onNext={() => setPage(page + 1)}
+                onPrevious={() => setPage(page - 1)}
+              />
             )}
           </Panel>
         </Stack>

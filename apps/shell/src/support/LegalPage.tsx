@@ -75,6 +75,18 @@ export function LegalPage({ document }: { document: LegalDocument }) {
           "Information needed to process a transaction may be shared with the relevant payment provider. Information may also be disclosed to authorities when required by law. Account and transaction records are handled confidentially and retained as required by applicable law and regulation.",
       },
       {
+        title: "Closing your account",
+        content: (
+          <>
+            To close your agent account, contact <Email address={support.email} /> or call{" "}
+            <Link href={`tel:${support.phone}`}>{support.phone}</Link> with your agent code. Support
+            confirms the request and closes the account, after which you can no longer sign in.
+            Account and transaction records are not erased; they are kept for the period required by
+            applicable law and regulation.
+          </>
+        ),
+      },
+      {
         title: "Privacy questions",
         content: (
           <>

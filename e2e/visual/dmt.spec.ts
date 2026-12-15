@@ -3,6 +3,9 @@ import { join } from "node:path";
 
 const aadhaar = "234567890124";
 const main = (page: Page) => page.getByRole("main");
+// Home tiles only; Recent transactions rows also start with the service name.
+const serviceTile = (page: Page, name: RegExp) =>
+  page.getByRole("region", { name: "Start a transaction" }).getByRole("button", { name });
 const button = (page: Page, name: string | RegExp) => main(page).getByRole("button", { name });
 
 async function openDmt(page: Page) {
@@ -14,7 +17,7 @@ async function openDmt(page: Page) {
   await expect(
     main(page).getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
-  await button(page, /^Money transfer$/).click();
+  await serviceTile(page, /^(?:Money transfer|Transfer)/).click();
   await expect(
     main(page).getByRole("heading", { name: "Money transfer", exact: true }),
   ).toBeVisible();

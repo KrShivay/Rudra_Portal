@@ -3,8 +3,7 @@ import { jsonSchemaTransform, type ZodTypeProvider } from "fastify-type-provider
 import { z } from "zod";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import { reportCsv } from "./csv.js";
 import { exportReport, listReport, type ReportCoreClient } from "./repository.js";
 import {
@@ -32,18 +31,19 @@ export async function registerReportRoutes(
   deps: {
     db: Database["db"] | undefined;
     core?: ReportCoreClient;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     keyring: Parameters<typeof listReport>[1];
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   api.get(
     "/reports",
     {
       schema: {
         operationId: "listReport",
-        description:
-          "Page of an agent's own rows. Status counts cover all rows matching the filters. Default sort is date descending.",
+        description: "Page of an agent's own successful rows. Default sort is date descending.",
         querystring: reportQuerySchema,
         response: {
           200: reportPageSchema,
@@ -57,7 +57,7 @@ export async function registerReportRoutes(
       },
     },
     async (request) => {
-      const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+      const { session, profile } = await currentFor(request, true);
       ensureServiceEntitled(request.query.service, profile.entitlements);
       if (coreReportServices.has(request.query.service)) {
         if (!deps.core)
@@ -107,7 +107,7 @@ export async function registerReportRoutes(
       },
     },
     async (request, reply) => {
-      const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+      const { session, profile } = await currentFor(request, true);
       ensureServiceEntitled(request.query.service, profile.entitlements);
       if (coreReportServices.has(request.query.service)) {
         if (!deps.core)
@@ -131,7 +131,7 @@ export async function registerReportRoutes(
       return reply
         .type("text/csv; charset=utf-8")
         .header("Content-Disposition", `attachment; filename="${request.query.service}-report.csv"`)
-        .send(reportCsv(rows));
+        .send(reportCsv(request.query.service, rows));
     },
   );
 }

@@ -1,0 +1,860 @@
+package com.application.rdagent.dashboard
+
+import com.application.rdagent.common.AgentHost
+import com.application.rdagent.common.BiometricResult
+import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.api.generated.AppAcceptProfileTermsRequest
+import com.application.rdagent.common.api.generated.AppAcceptProfileTermsRequestDocument
+import com.application.rdagent.common.api.generated.AppAcceptProfileTermsResponse
+import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponse
+import com.application.rdagent.common.api.generated.AppGetHomeResponse
+import com.application.rdagent.common.api.generated.AppGetIibfCertificateResponse
+import com.application.rdagent.common.api.generated.AppGetProfileDetailsResponse
+import com.application.rdagent.common.api.generated.AppGetProfileReferralsResponse
+import com.application.rdagent.common.api.generated.AppGetProfileResponse
+import com.application.rdagent.common.api.generated.AppGetProfileTermsResponse
+import com.application.rdagent.common.api.generated.AppGetProfileTermsResponseDocumentsItem
+import com.application.rdagent.common.api.generated.AppGetProfileTermsResponseDocumentsItemDocument
+import com.application.rdagent.common.api.generated.AppGetTransactionResponse
+import com.application.rdagent.common.api.generated.AppGetWalletResponse
+import com.application.rdagent.common.api.generated.AppGetWalletStatementResponse
+import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItem
+import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItemDirection
+import com.application.rdagent.common.api.generated.AppListReportResponse
+import com.application.rdagent.common.api.generated.AppListReportResponseCounts
+import com.application.rdagent.common.api.generated.AppListReportResponseFiltersItem
+import com.application.rdagent.common.api.generated.AppListReportResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListTransactionsResponse
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
+import com.application.rdagent.common.api.generated.AppRoutes
+import com.application.rdagent.common.net.AgentCallException
+import com.application.rdagent.common.net.AppJson
+import com.application.rdagent.common.net.call
+import com.application.rdagent.common.ui.ReceiptModel
+import com.application.rdagent.common.ui.ReportRow
+import java.net.URLEncoder
+import java.util.Collections
+import java.util.WeakHashMap
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+
+private fun encodeQueryValue(value: String): String =
+    URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+internal fun buildQueryPath(basePath: String, params: List<Pair<String, String?>>): String {
+    val encoded = params
+        .filter { (_, v) -> !v.isNullOrBlank() }
+        .joinToString("&") { (k, v) -> "${encodeQueryValue(k)}=${encodeQueryValue(v!!)}" }
+    return if (encoded.isEmpty()) basePath else "$basePath?$encoded"
+}
+
+private fun handlePossibleExpiry(host: AgentHost, error: Throwable) {
+    if (error is AgentCallException && error.isSessionExpired) {
+        host.navigator.sessionExpired()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Home
+// ---------------------------------------------------------------------------
+
+data class HomeUiState(
+    val loading: Boolean = false,
+    val refreshing: Boolean = false,
+    val wallet: AppGetWalletResponse? = null,
+    val summary: AppGetDashboardSummaryResponse? = null,
+    val home: AppGetHomeResponse? = null,
+    val transactions: List<AppListTransactionsResponseItemsItem> = emptyList(),
+    val recentFilter: RecentFilter = RecentFilter.ALL,
+    val error: UiError? = null,
+    val outcomeError: UiError? = null,
+) {
+    val filteredTransactions: List<AppListTransactionsResponseItemsItem>
+        get() = transactions.filter { it.state == AppListTransactionsResponseItemsItemState.SUCCESS }
+}
+
+class HomeViewModel(private val host: AgentHost) {
+    private val _state = MutableStateFlow(HomeUiState())
+    val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    suspend fun load(isRefresh: Boolean = false) {
+        if (_state.value.loading || _state.value.refreshing) return
+        _state.update {
+            if (isRefresh) it.copy(refreshing = true, error = null)
+            else it.copy(loading = true, error = null)
+        }
+        try {
+            val today = istRange(DatePreset.TODAY)
+            val txPath = buildQueryPath(
+                AppRoutes.appListTransactions().path,
+                listOf("from" to today.from, "to" to today.to, "state" to "success"),
+            )
+            coroutineScope {
+                val walletDef = async { host.call(AppRoutes.appGetWallet(), AppGetWalletResponse.serializer()) }
+                val summaryDef = async { host.call(AppRoutes.appGetDashboardSummary(), AppGetDashboardSummaryResponse.serializer()) }
+                val homeDef = async { host.call(AppRoutes.appGetHome(), AppGetHomeResponse.serializer()) }
+                val txDef = async {
+                    host.call(
+                        AppRoutes.appListTransactions(),
+                        AppListTransactionsResponse.serializer(),
+                        pathOverride = txPath,
+                    )
+                }
+                val wallet = walletDef.await()
+                val summary = summaryDef.await()
+                val home = homeDef.await()
+                val tx = txDef.await()
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        refreshing = false,
+                        wallet = wallet,
+                        summary = summary,
+                        home = home,
+                        transactions = tx.items
+                            .filter { it.state == AppListTransactionsResponseItemsItemState.SUCCESS }
+                            .take(10),
+                        error = null,
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            val err = t.toUiError()
+            _state.update {
+                it.copy(
+                    loading = false,
+                    refreshing = false,
+                    error = err,
+                    outcomeError = err,
+                )
+            }
+        }
+    }
+
+    fun selectRecentFilter(filter: RecentFilter) {
+        _state.update { it.copy(recentFilter = filter) }
+    }
+
+    fun dismissOutcomeError() {
+        _state.update { it.copy(outcomeError = null) }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+internal data class CachedReportsFilter(
+    val service: String? = null,
+    val status: ReportStateFilter = ReportStateFilter.ALL,
+    val preset: DatePreset = DatePreset.TODAY,
+    val range: IstDateRange = istRange(DatePreset.TODAY),
+    val searchQuery: String = "",
+    val serviceFilters: Map<String, String> = emptyMap(),
+)
+
+internal data class CachedStatementRange(
+    val preset: DatePreset = DatePreset.LAST_7_DAYS,
+    val range: IstDateRange = istRange(DatePreset.LAST_7_DAYS),
+)
+
+internal object DashboardFilterCache {
+    private val reportsCache = Collections.synchronizedMap(WeakHashMap<AgentHost, CachedReportsFilter>())
+    private val statementCache = Collections.synchronizedMap(WeakHashMap<AgentHost, CachedStatementRange>())
+
+    fun getReports(host: AgentHost): CachedReportsFilter? = reportsCache[host]
+    fun setReports(host: AgentHost, filter: CachedReportsFilter) {
+        reportsCache[host] = filter
+    }
+
+    fun getStatement(host: AgentHost): CachedStatementRange? = statementCache[host]
+    fun setStatement(host: AgentHost, range: CachedStatementRange) {
+        statementCache[host] = range
+    }
+}
+
+data class ReportsUiState(
+    val selectedService: String? = null,
+    val selectedStatus: ReportStateFilter = ReportStateFilter.ALL,
+    val selectedPreset: DatePreset = DatePreset.TODAY,
+    val range: IstDateRange = istRange(DatePreset.TODAY),
+    val searchQuery: String = "",
+    val serviceFilters: Map<String, String> = emptyMap(),
+    val availableServiceFilters: List<AppListReportResponseFiltersItem> = emptyList(),
+    val items: List<AppListReportResponseItemsItem> = emptyList(),
+    val rowServices: Map<String, String> = emptyMap(),
+    val rows: List<ReportRow> = emptyList(),
+    val counts: AppListReportResponseCounts? = null,
+    val nextCursor: String? = null,
+    val loading: Boolean = false,
+    val refreshing: Boolean = false,
+    val error: UiError? = null,
+    val outcomeError: UiError? = null,
+) {
+    val endReached: Boolean get() = nextCursor == null
+    val filterKey: String
+        get() = listOf(
+            selectedService.orEmpty(),
+            selectedStatus.name,
+            range.from,
+            range.to,
+            searchQuery.trim(),
+            serviceFilters.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" },
+        ).joinToString("|")
+
+    val hasActiveFilters: Boolean
+        get() = selectedService != null ||
+            selectedStatus != ReportStateFilter.ALL ||
+            selectedPreset != DatePreset.TODAY ||
+            searchQuery.isNotBlank() ||
+            serviceFilters.isNotEmpty()
+}
+
+class ReportsViewModel(
+    private val host: AgentHost,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+) {
+    private val cached = DashboardFilterCache.getReports(host)
+    private val initialRange = cached?.range ?: istRange(DatePreset.TODAY, nowProvider())
+
+    private val _state = MutableStateFlow(
+        ReportsUiState(
+            selectedService = cached?.service,
+            selectedStatus = cached?.status ?: ReportStateFilter.ALL,
+            selectedPreset = cached?.preset ?: DatePreset.TODAY,
+            range = initialRange,
+            searchQuery = cached?.searchQuery.orEmpty(),
+            serviceFilters = cached?.serviceFilters.orEmpty(),
+        ),
+    )
+    val state: StateFlow<ReportsUiState> = _state.asStateFlow()
+
+    private var requestGeneration: Long = 0L
+    private var activeJob: Job? = null
+
+    val availableServices: List<String>
+        get() {
+            val enabled = host.services.value.enabledServices
+            val filtered = DashboardServiceLabels.allReportServices.filter { it == "credit" || it in enabled }
+            return filtered.ifEmpty { DashboardServiceLabels.allReportServices }
+        }
+
+    suspend fun loadInitial() {
+        fetchPage(cursor = null, reset = true, sameFilterRefresh = true)
+    }
+
+    suspend fun loadMore() {
+        val current = _state.value
+        val cursor = current.nextCursor ?: return
+        if (current.loading || current.refreshing) return
+        fetchPage(cursor = cursor, reset = false, sameFilterRefresh = false)
+    }
+
+    suspend fun selectService(service: String?) {
+        val current = _state.value
+        if (current.selectedService == service && current.rows.isNotEmpty()) return
+        applyFilters(
+            service = service,
+            status = current.selectedStatus,
+            preset = current.selectedPreset,
+            customRange = if (current.selectedPreset == DatePreset.CUSTOM) current.range else null,
+            searchQuery = current.searchQuery,
+            serviceFilters = if (current.selectedService == service) current.serviceFilters else emptyMap(),
+        )
+    }
+
+    suspend fun applyFilters(
+        service: String?,
+        status: ReportStateFilter,
+        preset: DatePreset,
+        customRange: IstDateRange?,
+        searchQuery: String = _state.value.searchQuery,
+        serviceFilters: Map<String, String> = if (service == _state.value.selectedService) _state.value.serviceFilters else emptyMap(),
+    ) {
+        val safeStatus = ReportStateFilter.SUCCESS
+        val nextRange = if (preset == DatePreset.CUSTOM && customRange != null) {
+            customRange
+        } else {
+            istRange(preset, nowProvider())
+        }
+        val cleanFilters = if (service == null) {
+            emptyMap()
+        } else {
+            serviceFilters.filterValues { it.isNotBlank() }
+        }
+        val sameFilter = _state.value.selectedService == service &&
+            _state.value.selectedStatus == safeStatus &&
+            _state.value.range == nextRange &&
+            _state.value.searchQuery.trim() == searchQuery.trim() &&
+            _state.value.serviceFilters == cleanFilters
+
+        _state.update {
+            it.copy(
+                selectedService = service,
+                selectedStatus = safeStatus,
+                selectedPreset = preset,
+                range = nextRange,
+                searchQuery = searchQuery,
+                serviceFilters = cleanFilters,
+                availableServiceFilters = if (service == it.selectedService) it.availableServiceFilters else emptyList(),
+            )
+        }
+        DashboardFilterCache.setReports(
+            host,
+            CachedReportsFilter(
+                service = service,
+                status = safeStatus,
+                preset = preset,
+                range = nextRange,
+                searchQuery = searchQuery,
+                serviceFilters = cleanFilters,
+            ),
+        )
+        fetchPage(cursor = null, reset = true, sameFilterRefresh = sameFilter)
+    }
+
+    suspend fun clearFilters() {
+        applyFilters(
+            service = null,
+            status = ReportStateFilter.ALL,
+            preset = DatePreset.TODAY,
+            customRange = null,
+            searchQuery = "",
+            serviceFilters = emptyMap(),
+        )
+    }
+
+    fun itemById(id: String): AppListReportResponseItemsItem? =
+        _state.value.items.firstOrNull { it.id == id }
+
+    fun serviceForRow(id: String): String? =
+        _state.value.rowServices[id]
+
+    fun supportsDetailForRow(id: String): Boolean {
+        val svc = serviceForRow(id) ?: return false
+        return DashboardServiceLabels.supportsTransactionDetail(svc)
+    }
+
+    fun dismissOutcomeError() {
+        _state.update { it.copy(outcomeError = null) }
+    }
+
+    private suspend fun fetchPage(cursor: String?, reset: Boolean, sameFilterRefresh: Boolean) {
+        if (reset) {
+            activeJob?.cancel()
+        }
+        val myGen = if (reset) ++requestGeneration else requestGeneration
+        val callJob = Job(currentCoroutineContext()[Job])
+        activeJob = callJob
+        val snapshot = _state.value
+        val keepExisting = reset && sameFilterRefresh && snapshot.rows.isNotEmpty()
+        _state.update {
+            it.copy(
+                loading = !keepExisting,
+                refreshing = keepExisting,
+                error = null,
+                items = if (reset && !keepExisting) emptyList() else it.items,
+                rows = if (reset && !keepExisting) emptyList() else it.rows,
+                rowServices = if (reset && !keepExisting) emptyMap() else it.rowServices,
+                counts = if (reset && !keepExisting) null else it.counts,
+                nextCursor = if (reset && !keepExisting) null else it.nextCursor,
+            )
+        }
+        try {
+            withContext(callJob) {
+                if (snapshot.selectedService == null) {
+                    val path = buildQueryPath(
+                        AppRoutes.appListTransactions().path,
+                        listOf(
+                            "from" to snapshot.range.from,
+                            "to" to snapshot.range.to,
+                            "cursor" to cursor,
+                        ),
+                    )
+                    val response = host.call(
+                        AppRoutes.appListTransactions(),
+                        AppListTransactionsResponse.serializer(),
+                        pathOverride = path,
+                    )
+                    if (myGen != requestGeneration) return@withContext
+                    _state.update { cur ->
+                        val mergedRows = LinkedHashMap<String, ReportRow>()
+                        val mergedServices = LinkedHashMap<String, String>()
+                        if (!reset) {
+                            cur.rows.forEach { mergedRows[it.id] = it }
+                            mergedServices.putAll(cur.rowServices)
+                        }
+                        response.items
+                            .filter { it.state == AppListTransactionsResponseItemsItemState.SUCCESS }
+                            .forEach { item ->
+                                mergedRows[item.id] = item.toReportRow()
+                                mergedServices[item.id] = item.service.serviceCode()
+                            }
+                        cur.copy(
+                            items = emptyList(),
+                            rows = mergedRows.values.toList(),
+                            rowServices = mergedServices,
+                            counts = null,
+                            availableServiceFilters = emptyList(),
+                            nextCursor = response.nextCursor?.takeIf { it.isNotBlank() },
+                            loading = false,
+                            refreshing = false,
+                            error = null,
+                        )
+                    }
+                } else {
+                    val params = buildList {
+                        add("service" to snapshot.selectedService)
+                        add("from" to snapshot.range.from)
+                        add("to" to snapshot.range.to)
+                        add("state" to "success")
+                        add("search" to snapshot.searchQuery.trim().takeIf { it.isNotEmpty() })
+                        snapshot.serviceFilters.forEach { (k, v) ->
+                            add(k to v.takeIf { it.isNotBlank() })
+                        }
+                        add("cursor" to cursor)
+                        add("limit" to "25")
+                    }
+                    val path = buildQueryPath(AppRoutes.appListReport().path, params)
+                    val response = host.call(
+                        AppRoutes.appListReport(),
+                        AppListReportResponse.serializer(),
+                        pathOverride = path,
+                    )
+                    if (myGen != requestGeneration) return@withContext
+                    _state.update { cur ->
+                        val mergedMap = LinkedHashMap<String, AppListReportResponseItemsItem>()
+                        if (!reset) {
+                            cur.items.forEach { mergedMap[it.id] = it }
+                        }
+                        response.items
+                            .filter { it.state.name.equals("SUCCESS", ignoreCase = true) }
+                            .forEach { mergedMap[it.id] = it }
+                        val merged = mergedMap.values.toList()
+                        val mergedServices = merged.associate { it.id to it.service.serviceCode() }
+                        cur.copy(
+                            items = merged,
+                            rows = merged.map { it.toReportRow() },
+                            rowServices = mergedServices,
+                            counts = null,
+                            availableServiceFilters = response.filters ?: cur.availableServiceFilters,
+                            nextCursor = response.nextCursor?.takeIf { it.isNotBlank() },
+                            loading = false,
+                            refreshing = false,
+                            error = null,
+                        )
+                    }
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (myGen != requestGeneration) return
+            handlePossibleExpiry(host, t)
+            val err = t.toUiError()
+            _state.update {
+                it.copy(
+                    loading = false,
+                    refreshing = false,
+                    error = err,
+                    outcomeError = err,
+                )
+            }
+        } finally {
+            callJob.complete()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Statement
+// ---------------------------------------------------------------------------
+
+data class StatementUiState(
+    val selectedPreset: DatePreset = DatePreset.LAST_7_DAYS,
+    val range: IstDateRange = istRange(DatePreset.LAST_7_DAYS),
+    val wallet: AppGetWalletResponse? = null,
+    val refreshingWallet: Boolean = false,
+    val items: List<AppGetWalletStatementResponseItemsItem> = emptyList(),
+    val nextCursor: String? = null,
+    val loading: Boolean = false,
+    val refreshing: Boolean = false,
+    val error: UiError? = null,
+    val outcomeError: UiError? = null,
+) {
+    val endReached: Boolean get() = nextCursor == null
+
+    val closingBalancePaise: Long?
+        get() = items.firstOrNull()?.balanceAfter
+
+    val openingBalancePaise: Long?
+        get() = items.lastOrNull()?.let { oldest ->
+            if (oldest.direction == AppGetWalletStatementResponseItemsItemDirection.CREDIT) {
+                oldest.balanceAfter - oldest.amount
+            } else {
+                oldest.balanceAfter + oldest.amount
+            }
+        }
+}
+
+class StatementViewModel(
+    private val host: AgentHost,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+) {
+    private val cached = DashboardFilterCache.getStatement(host)
+    private val _state = MutableStateFlow(
+        StatementUiState(
+            selectedPreset = cached?.preset ?: DatePreset.LAST_7_DAYS,
+            range = cached?.range ?: istRange(DatePreset.LAST_7_DAYS, nowProvider()),
+        ),
+    )
+    val state: StateFlow<StatementUiState> = _state.asStateFlow()
+
+    private var requestGeneration: Long = 0L
+    private var activeJob: Job? = null
+
+    suspend fun refreshWallet() {
+        if (_state.value.refreshingWallet) return
+        _state.update { it.copy(refreshingWallet = true) }
+        try {
+            val w = host.call(AppRoutes.appGetWallet(), AppGetWalletResponse.serializer())
+            _state.update { it.copy(wallet = w, refreshingWallet = false) }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update { it.copy(refreshingWallet = false) }
+        }
+    }
+
+    suspend fun loadInitial() {
+        coroutineScope {
+            val walletDef = async {
+                runCatching { host.call(AppRoutes.appGetWallet(), AppGetWalletResponse.serializer()) }.getOrNull()
+            }
+            fetchPage(cursor = null, reset = true, sameRangeRefresh = true)
+            walletDef.await()?.let { w -> _state.update { it.copy(wallet = w) } }
+        }
+    }
+
+    suspend fun loadMore() {
+        val current = _state.value
+        val cursor = current.nextCursor ?: return
+        if (current.loading || current.refreshing) return
+        fetchPage(cursor = cursor, reset = false, sameRangeRefresh = false)
+    }
+
+    suspend fun applyRange(preset: DatePreset, customRange: IstDateRange?) {
+        val nextRange = if (preset == DatePreset.CUSTOM && customRange != null) {
+            customRange
+        } else {
+            istRange(preset, nowProvider())
+        }
+        val sameRange = _state.value.range == nextRange
+        _state.update { it.copy(selectedPreset = preset, range = nextRange) }
+        DashboardFilterCache.setStatement(host, CachedStatementRange(preset = preset, range = nextRange))
+        fetchPage(cursor = null, reset = true, sameRangeRefresh = sameRange)
+    }
+
+    fun dismissOutcomeError() {
+        _state.update { it.copy(outcomeError = null) }
+    }
+
+    private suspend fun fetchPage(cursor: String?, reset: Boolean, sameRangeRefresh: Boolean) {
+        if (reset) {
+            activeJob?.cancel()
+        }
+        val myGen = if (reset) ++requestGeneration else requestGeneration
+        val callJob = Job(currentCoroutineContext()[Job])
+        activeJob = callJob
+        val snapshot = _state.value
+        val keepExisting = reset && sameRangeRefresh && snapshot.items.isNotEmpty()
+        _state.update {
+            it.copy(
+                loading = !keepExisting,
+                refreshing = keepExisting,
+                error = null,
+                items = if (reset && !keepExisting) emptyList() else it.items,
+                nextCursor = if (reset && !keepExisting) null else it.nextCursor,
+            )
+        }
+        try {
+            withContext(callJob) {
+                val path = buildQueryPath(
+                    AppRoutes.appGetWalletStatement().path,
+                    listOf(
+                        "from" to istDayStartIso(snapshot.range.from),
+                        "to" to istDayEndIso(snapshot.range.to),
+                        "cursor" to cursor,
+                        "limit" to "25",
+                        "sort" to "date",
+                        "direction" to "desc",
+                    ),
+                )
+                val response = host.call(
+                    AppRoutes.appGetWalletStatement(),
+                    AppGetWalletStatementResponse.serializer(),
+                    pathOverride = path,
+                )
+                if (myGen != requestGeneration) return@withContext
+                _state.update { cur ->
+                    val mergedMap = LinkedHashMap<String, AppGetWalletStatementResponseItemsItem>()
+                    if (!reset) {
+                        cur.items.forEach { mergedMap[it.id] = it }
+                    }
+                    response.items.forEach { mergedMap[it.id] = it }
+                    cur.copy(
+                        items = mergedMap.values.toList(),
+                        nextCursor = response.nextCursor?.takeIf { it.isNotBlank() },
+                        loading = false,
+                        refreshing = false,
+                        error = null,
+                    )
+                }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (myGen != requestGeneration) return
+            handlePossibleExpiry(host, t)
+            val err = t.toUiError()
+            _state.update {
+                it.copy(
+                    loading = false,
+                    refreshing = false,
+                    error = err,
+                    outcomeError = err,
+                )
+            }
+        } finally {
+            callJob.complete()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Profile
+// ---------------------------------------------------------------------------
+
+data class ProfileUiState(
+    val loading: Boolean = false,
+    val profile: AppGetProfileResponse? = null,
+    val details: AppGetProfileDetailsResponse? = null,
+    val terms: List<AppGetProfileTermsResponseDocumentsItem> = emptyList(),
+    val iibf: AppGetIibfCertificateResponse? = null,
+    val iibfLoading: Boolean = false,
+    val referrals: AppGetProfileReferralsResponse? = null,
+    val referralsLoading: Boolean = false,
+    val acceptingDocument: String? = null,
+    val biometricBusy: Boolean = false,
+    val biometricError: BiometricResult.Failed? = null,
+    val signingOut: Boolean = false,
+    val sessionAgentCode: String? = null,
+    val error: UiError? = null,
+    val outcomeError: UiError? = null,
+    val outcomeSuccessMessage: String? = null,
+)
+
+class ProfileViewModel(private val host: AgentHost) {
+    private val biometric = host.biometric
+    val biometricState = biometric?.state
+
+    private val _state = MutableStateFlow(
+        ProfileUiState(
+            sessionAgentCode = (host.session.state.value as? SessionState.Active)?.agentCode,
+        ),
+    )
+    val state: StateFlow<ProfileUiState> = _state.asStateFlow()
+
+    suspend fun load() {
+        if (_state.value.loading) return
+        val agentCode = (host.session.state.value as? SessionState.Active)?.agentCode
+        _state.update { it.copy(loading = true, error = null, sessionAgentCode = agentCode) }
+        try {
+            coroutineScope {
+                val profileDef = async { host.call(AppRoutes.appGetProfile(), AppGetProfileResponse.serializer()) }
+                val detailsDef = async { host.call(AppRoutes.appGetProfileDetails(), AppGetProfileDetailsResponse.serializer()) }
+                val termsDef = async { host.call(AppRoutes.appGetProfileTerms(), AppGetProfileTermsResponse.serializer()) }
+                val profile = profileDef.await()
+                val details = detailsDef.await()
+                val terms = termsDef.await()
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        profile = profile,
+                        details = details,
+                        terms = terms.documents,
+                        error = null,
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            val err = t.toUiError()
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = err,
+                    outcomeError = err,
+                )
+            }
+        }
+    }
+
+    suspend fun acceptTerms(document: AppGetProfileTermsResponseDocumentsItemDocument, version: String) {
+        if (_state.value.acceptingDocument != null) return
+        val reqDoc = when (document) {
+            AppGetProfileTermsResponseDocumentsItemDocument.TERMS -> AppAcceptProfileTermsRequestDocument.TERMS
+            AppGetProfileTermsResponseDocumentsItemDocument.REFERRAL_TERMS -> AppAcceptProfileTermsRequestDocument.REFERRAL_TERMS
+        }
+        _state.update { it.copy(acceptingDocument = document.name) }
+        try {
+            val body = AppJson.encodeToString(AppAcceptProfileTermsRequest(document = reqDoc, version = version))
+            val res = host.call(
+                AppRoutes.appAcceptProfileTerms(),
+                AppAcceptProfileTermsResponse.serializer(),
+                jsonBody = body,
+            )
+            val updated = res.documents.map { item ->
+                AppGetProfileTermsResponseDocumentsItem(
+                    document = when (item.document.name) {
+                        "REFERRAL_TERMS" -> AppGetProfileTermsResponseDocumentsItemDocument.REFERRAL_TERMS
+                        else -> AppGetProfileTermsResponseDocumentsItemDocument.TERMS
+                    },
+                    currentVersion = item.currentVersion,
+                    acceptedVersion = item.acceptedVersion,
+                    acceptedAt = item.acceptedAt,
+                )
+            }
+            _state.update {
+                it.copy(
+                    acceptingDocument = null,
+                    terms = updated,
+                    outcomeSuccessMessage = "Terms accepted.",
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    acceptingDocument = null,
+                    outcomeError = t.toUiError(),
+                )
+            }
+        }
+    }
+
+    suspend fun setBiometricEnabled(enabled: Boolean) {
+        val biometric = biometric ?: return
+        val current = biometric.state.value
+        if (!current.available || current.enabled == enabled || _state.value.biometricBusy) return
+
+        _state.update { it.copy(biometricBusy = true, biometricError = null) }
+        try {
+            val result = if (enabled) biometric.enable() else biometric.disable()
+            if (result is BiometricResult.Failed) {
+                _state.update { it.copy(biometricError = result) }
+            }
+        } finally {
+            _state.update { it.copy(biometricBusy = false) }
+        }
+    }
+
+    suspend fun loadIibf() {
+        if (_state.value.iibfLoading) return
+        _state.update { it.copy(iibfLoading = true) }
+        try {
+            val res = host.call(AppRoutes.appGetIibfCertificate(), AppGetIibfCertificateResponse.serializer())
+            _state.update { it.copy(iibfLoading = false, iibf = res) }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update { it.copy(iibfLoading = false) }
+        }
+    }
+
+    suspend fun loadReferrals(page: Int = 1) {
+        if (_state.value.referralsLoading) return
+        _state.update { it.copy(referralsLoading = true, error = null) }
+        try {
+            val path = buildQueryPath(
+                AppRoutes.appGetProfileReferrals().path,
+                listOf("page" to page.toString()),
+            )
+            val res = host.call(
+                AppRoutes.appGetProfileReferrals(),
+                AppGetProfileReferralsResponse.serializer(),
+                pathOverride = path,
+            )
+            _state.update { it.copy(referralsLoading = false, referrals = res, error = null) }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            val err = t.toUiError()
+            _state.update { it.copy(referralsLoading = false, error = err, outcomeError = err) }
+        }
+    }
+
+    suspend fun signOut() {
+        if (_state.value.signingOut) return
+        _state.update { it.copy(signingOut = true) }
+        try {
+            // The host locks the device session even when the server call fails.
+            host.navigator.signOut()
+        } finally {
+            _state.update { it.copy(signingOut = false) }
+        }
+    }
+
+    fun dismissOutcome() {
+        _state.update { it.copy(outcomeError = null, outcomeSuccessMessage = null, biometricError = null) }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Receipt
+// ---------------------------------------------------------------------------
+
+data class ReceiptUiState(
+    val loading: Boolean = false,
+    val receipt: ReceiptModel? = null,
+    val error: UiError? = null,
+)
+
+class ReceiptViewModel(private val host: AgentHost) {
+    private val _state = MutableStateFlow(ReceiptUiState())
+    val state: StateFlow<ReceiptUiState> = _state.asStateFlow()
+
+    suspend fun load(transactionId: String) {
+        if (_state.value.loading) return
+        _state.update { it.copy(loading = true, error = null) }
+        try {
+            val response = host.call(
+                AppRoutes.appGetTransaction(transactionId),
+                AppGetTransactionResponse.serializer(),
+            )
+            _state.update {
+                it.copy(
+                    loading = false,
+                    receipt = response.toReceiptModel(),
+                    error = null,
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = t.toUiError(),
+                )
+            }
+        }
+    }
+}

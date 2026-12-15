@@ -20,6 +20,7 @@ it("lays out page and panel content with their navigation and action slots", () 
       <PageHeader
         title="Overview"
         subtitle="Transactions today"
+        status={<StatusBadge status="success" label="Active" />}
         breadcrumbs={
           <nav aria-label="Breadcrumbs">
             <a href="/">Home</a>
@@ -34,6 +35,7 @@ it("lays out page and panel content with their navigation and action slots", () 
     </ThemeProvider>,
   );
   expect(screen.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
+  expect(screen.getByText("Active")).toBeVisible();
   expect(screen.getByText("Transactions today")).toBeVisible();
   expect(screen.getByRole("navigation", { name: "Breadcrumbs" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
@@ -73,7 +75,7 @@ it("renders a KPI with a delta, chart and action, and hides stale values while l
 });
 
 it.each([
-  ["success", "Successful"],
+  ["success", "Success"],
   ["pending", "Pending"],
   ["failed", "Failed"],
   ["reversed", "Reversed"],
@@ -104,9 +106,17 @@ it("copies only configured receipt rows and announces success or failure", async
       </ThemeProvider>,
     );
     expect(screen.getByText("ID", { selector: "dt" })).toBeVisible();
+    expect(screen.getByText("ID", { selector: "dt" })).toHaveStyle({ fontWeight: "600" });
     expect(screen.getByText("₹25", { selector: "dd" })).toBeVisible();
+    expect(screen.getByText("₹25", { selector: "dd" })).toHaveStyle({
+      fontWeight: "400",
+      textAlign: "start",
+    });
     expect(screen.queryByRole("button", { name: "Copy Fee" })).not.toBeInTheDocument();
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy ID" })));
+    const copyButton = screen.getByRole("button", { name: "Copy ID" });
+    expect(copyButton).toHaveClass("MuiIconButton-root");
+    expect(copyButton).not.toHaveTextContent("Copy");
+    await act(async () => fireEvent.click(copyButton));
     expect(writeText).toHaveBeenNthCalledWith(1, "ref-01");
     const live = [...container.querySelectorAll('[aria-live="polite"]')];
     expect(live[0]).toHaveTextContent("Copied to clipboard");
@@ -153,7 +163,7 @@ it("uses roving focus, skips disabled tabs and controls which panel is selected"
   expect(screen.getByRole("tabpanel", { name: "Month" })).toBeVisible();
 });
 
-it("opens with either shortcut, filters grouped commands and handles arrows, Enter and Escape", () => {
+it("opens with either shortcut, selects by keyboard and requires an explicit close", () => {
   const reports = vi.fn();
   const transaction = vi.fn();
   function View() {
@@ -203,5 +213,8 @@ it("opens with either shortcut, filters grouped commands and handles arrows, Ent
   const reopened = screen.getByRole("combobox", { name: "Search" });
   expect(reopened).toHaveValue("");
   fireEvent.keyDown(reopened, { key: "Escape" });
+  fireEvent.click(screen.getByRole("dialog").parentElement!);
+  expect(reopened).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Close search" }));
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
 });

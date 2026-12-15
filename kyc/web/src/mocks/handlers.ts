@@ -10,6 +10,8 @@ import type {
   PostV1KycCrmAgentsApiResponse,
   PostV1KycProfileLookupApiArg,
   PostV1KycProfileLookupApiResponse,
+  PostV1KycProfileQuickUploadApiArg,
+  PostV1KycProfileQuickUploadApiResponse,
   PatchV1KycProfileApiResponse,
   PostV1KycReportsApiArg,
   PostV1KycReportsApiResponse,
@@ -83,7 +85,45 @@ export function createMocks(origin: string) {
   const granted = (grant: NonNullable<GetV1MeApiResponse["grants"]>[number]) =>
     staff?.grants?.includes(grant);
 
-  function report({ from, until, status, agentMobile }: ReportFilters) {
+  const fixturePans: Record<string, string> = {
+    "9000000001": "ABCDE1231F",
+    "9000000002": "ABCDE1232F",
+    "9000000003": "ABCDE1233F",
+    "9000000004": "ABCDE1234F",
+  };
+  const fixtureCodes: Record<string, string> = {
+    "9000000001": "10000001",
+    "9000000002": "10000002",
+    "9000000003": "10000003",
+    "9000000004": "10000004",
+  };
+
+  function matchesIdentifier(
+    item: CaseDetail,
+    agentMobile?: string | null,
+    agentPan?: string | null,
+    agentCode?: string | null,
+  ) {
+    if (agentCode) return fixtureCodes[item.agentMobile] === agentCode.trim();
+    if (agentPan) return fixturePans[item.agentMobile] === agentPan.trim().toUpperCase();
+    if (!agentMobile) return true;
+    const trimmed = agentMobile.trim();
+    return (
+      item.agentMobile === trimmed ||
+      fixturePans[item.agentMobile] === trimmed.toUpperCase() ||
+      fixtureCodes[item.agentMobile] === trimmed
+    );
+  }
+
+  function report({
+    from,
+    until,
+    status,
+    officerId,
+    agentMobile,
+    agentPan,
+    agentCode,
+  }: ReportFilters) {
     return cases
       .filter((item) => {
         const at = Date.parse(item.submittedAt);
@@ -92,7 +132,8 @@ export function createMocks(origin: string) {
           at >= Date.parse(from) &&
           at < Date.parse(until) &&
           (!status || item.status === status) &&
-          (!agentMobile || item.agentMobile === agentMobile)
+          (!isManager() || !officerId || item.officer?.id === officerId) &&
+          matchesIdentifier(item, agentMobile, agentPan, agentCode)
         );
       })
       .map(summary);
@@ -134,6 +175,8 @@ export function createMocks(origin: string) {
         const params = new URL(request.url).searchParams;
         const reference = params.get("reference");
         const agentMobile = params.get("agentMobile");
+        const agentPan = params.get("agentPan");
+        const agentCode = params.get("agentCode");
         const actionable = params.get("actionable") !== "false";
         const sort = params.get("sort") ?? "submitted_desc";
         const direction = sort.endsWith("_asc") ? 1 : -1;
@@ -143,7 +186,7 @@ export function createMocks(origin: string) {
               canRead(item) &&
               (!actionable || isOpen(item.status)) &&
               (!reference || item.reviewId.startsWith(reference)) &&
-              (!agentMobile || item.agentMobile === agentMobile),
+              matchesIdentifier(item, agentMobile, agentPan, agentCode),
           )
           .sort(
             (left, right) =>
@@ -162,6 +205,8 @@ export function createMocks(origin: string) {
           !items.length &&
           reference &&
           !agentMobile &&
+          !agentPan &&
+          !agentCode &&
           cases.some(
             (item) => item.reviewId === reference && item.officer && item.officer.id !== staff?.id,
           );
@@ -395,11 +440,14 @@ export function createMocks(origin: string) {
         path("/crm/agents"),
         async ({ request }) => {
           if (!granted("kyc_crm_agent")) return deny();
-          const { agentMobile } = await request.json();
-          const item = cases.find(({ agentMobile: mobile }) => agentMobile === mobile);
+          const { agentMobile, agentPan, agentCode } = await request.json();
+          const item = cases.find((review) =>
+            matchesIdentifier(review, agentMobile, agentPan, agentCode),
+          );
           return item
             ? HttpResponse.json({
                 id: item.agentId,
+                agentCode: fixtureCodes[item.agentMobile] ?? "10000099",
                 mobile: item.agentMobile,
                 name: item.agentName,
                 role: "retailer",
@@ -415,13 +463,15 @@ export function createMocks(origin: string) {
         PostV1KycProfileLookupApiResponse | Problem
       >(path("/profile/lookup"), async ({ request }) => {
         if (!granted("kyc_profile_edit")) return deny();
-        const { agentMobile } = await request.json();
-        const item = cases.find((review) => review.agentMobile === agentMobile);
+        const { agentMobile, agentPan, agentCode } = await request.json();
+        const item = cases.find((review) =>
+          matchesIdentifier(review, agentMobile, agentPan, agentCode),
+        );
         if (!item) return noReview();
         return HttpResponse.json({
           reviewId: item.reviewId,
           version: item.version,
-          agentMobile,
+          agentMobile: item.agentMobile,
           agentName: item.agentName,
           status: isOpen(item.status)
             ? "pending"
@@ -509,6 +559,36 @@ export function createMocks(origin: string) {
           });
         },
       ),
+      http.post<
+        never,
+        PostV1KycProfileQuickUploadApiArg["body"],
+        PostV1KycProfileQuickUploadApiResponse | Problem
+      >(path("/profile/quick-upload"), async ({ request }) => {
+        if (!granted("kyc_profile_edit")) return deny();
+        const body = await request.json();
+        const source = cases.find((item) => item.agentMobile === body.agentMobile);
+        if (!source) return fail(404, "NOT_FOUND");
+        if (isOpen(source.status)) return fail(409, "KYC_REVIEW_OPEN");
+        const doc = source.documents.find((item) => item.type === body.imageType);
+        if (!doc) return fail(422, "VALIDATION_ERROR");
+        const created: CaseDetail = {
+          ...source,
+          reviewId: `case-${cases.length + 1}`,
+          status: "PENDING",
+          version: 1,
+          submittedAt: new Date().toISOString(),
+          decidedAt: null,
+          officer: null,
+          decisionHistory: [],
+        };
+        cases.unshift(created);
+        return HttpResponse.json({
+          ...summary(created),
+          status: "pending",
+          replacedDocumentId: doc.documentId,
+          imageType: body.imageType,
+        });
+      }),
     ],
   };
 }

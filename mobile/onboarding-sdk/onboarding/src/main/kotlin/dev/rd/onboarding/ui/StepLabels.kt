@@ -2,6 +2,8 @@ package dev.rd.onboarding.ui
 
 import androidx.annotation.StringRes
 import dev.rd.onboarding.R
+import dev.rd.onboarding.config.ConfigStepId
+import dev.rd.onboarding.config.progressGroupStepId
 import dev.rd.onboarding.flow.OnboardingStep
 import dev.rd.onboarding.flow.OnboardingStep.*
 import dev.rd.onboarding.flow.StepError
@@ -10,11 +12,13 @@ import dev.rd.onboarding.flow.StepState
 @get:StringRes
 internal val OnboardingStep.title: Int
     get() = when (this) {
-        OnboardingStep.GET_STARTED -> R.string.rd_get_started
+        OnboardingStep.GET_STARTED -> R.string.rd_welcome_title
         OnboardingStep.MOBILE_PAN -> R.string.rd_mobile_pan
         OnboardingStep.MOBILE_OTP -> R.string.rd_mobile_otp
         OnboardingStep.EMAIL -> R.string.rd_email_step
         OnboardingStep.EMAIL_OTP -> R.string.rd_email_otp
+        UNDER_REVIEW -> R.string.rd_onboarding_under_review
+        ALREADY_REGISTERED -> R.string.rd_onboarding_already_registered
         OnboardingStep.AGENT_TYPE -> R.string.rd_agent_type
         OnboardingStep.PAN_CHECK -> R.string.rd_pan_check
         OnboardingStep.NAME_DECLARATION -> R.string.rd_name_declaration
@@ -65,6 +69,8 @@ internal val StepError.label: Int
         StepError.OTP_LOCKED -> R.string.rd_otp_locked
         StepError.SESSION_EXPIRED -> R.string.rd_session_expired
         StepError.STEP_CHANGED -> R.string.rd_step_changed
+        StepError.PAN_IN_USE -> R.string.rd_onboarding_pan_in_use
+        StepError.MOCK_LOCATION_BLOCKED -> R.string.rd_mock_location_title
     }
 
 internal fun stepProgress(step: StepState): Pair<Int, Int> {
@@ -78,6 +84,16 @@ internal fun stepProgress(step: StepState): Pair<Int, Int> {
         }
         return index to 4
     }
+    val config = step.config
+    if (config != null) {
+        // Same 9 user-facing stages as without config; stages whose steps are all disabled drop out.
+        val stages = config.activeMainSteps(step.agentType).mapNotNull(::progressStage).distinct()
+        val total = stages.size.coerceAtLeast(1)
+        val stage = step.currentStep.progressGroupStepId?.let(::progressStage)
+        val idx = if (stage != null) stages.indexOf(stage) else -1
+        val index = if (idx >= 0) idx + 1 else total
+        return index to total
+    }
     val index = when (step.currentStep) {
         GET_STARTED -> 1
         MOBILE_PAN, AGENT_TYPE, MOBILE_OTP -> 2
@@ -87,8 +103,22 @@ internal fun stepProgress(step: StepState): Pair<Int, Int> {
         AADHAAR_METHOD, AADHAAR_OTP, AADHAAR_WALLET -> 6
         ADDRESS, DECLARATIONS, BUSINESS_DETAILS -> 7
         DOCUMENTS, BANK_ACCOUNT, BANK_MANUAL, BANK_PROOF, PENNY_DROP, BANK_NAME_MISMATCH, BANK_MISMATCH_CONSENT -> 8
-        REVIEW, TERMS, ESIGN, APPLICATION_RECEIVED -> 9
+        REVIEW, TERMS, ESIGN, APPLICATION_RECEIVED, UNDER_REVIEW, ALREADY_REGISTERED -> 9
         REKYC_REQUIREMENTS, REKYC_CORRECTIONS, REKYC_REVIEW, REKYC_SUBMIT, REKYC_RECEIVED -> 1
     }
     return index to 9
+}
+
+/** User-facing progress stage (1..9) of a config step, matching the stages used without config. */
+internal fun progressStage(id: ConfigStepId): Int? = when (id) {
+    ConfigStepId.LANGUAGE -> 1
+    ConfigStepId.MOBILE_PAN, ConfigStepId.MOBILE_OTP, ConfigStepId.AGENT_TYPE -> 2
+    ConfigStepId.EMAIL -> 3
+    ConfigStepId.PAN, ConfigStepId.PAN_DECLARATION -> 4
+    ConfigStepId.PERSONAL -> 5
+    ConfigStepId.AADHAAR -> 6
+    ConfigStepId.ADDRESS, ConfigStepId.DECLARATIONS, ConfigStepId.BUSINESS -> 7
+    ConfigStepId.DOCUMENTS, ConfigStepId.BANK, ConfigStepId.BANK_MISMATCH -> 8
+    ConfigStepId.REVIEW, ConfigStepId.ESIGN, ConfigStepId.SUBMIT, ConfigStepId.SUBMITTED -> 9
+    ConfigStepId.CORRECTIONS -> null
 }

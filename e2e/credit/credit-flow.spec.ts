@@ -297,9 +297,15 @@ test(
     await confirm.getByRole("button", { name: "Approve", exact: true }).click();
 
     await Promise.all([
-      expect(staffDetail(staff).getByText("Approved", { exact: true })).toBeVisible(
-        decisionTimeout,
-      ),
+      expect(async () => {
+        const outcome = staff.getByRole("alertdialog");
+        if (await outcome.isVisible()) {
+          await outcome.getByRole("button", { name: "Close" }).click();
+        }
+        await expect(staffDetail(staff).getByText("Approved", { exact: true })).toBeVisible({
+          timeout: 1000,
+        });
+      }).toPass(decisionTimeout),
       expect.poll(() => approved.has(request.id), decisionTimeout).toBe(true),
       expect(page.getByRole("dialog", { name: "Request approved" })).toBeVisible(decisionTimeout),
       ...(!mobile
@@ -398,7 +404,9 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
   ]);
   expect((await refreshedWallet.json()).available).toBe(openingBalance);
   const rejected = page.getByRole("dialog", { name: "Request rejected" });
-  await expect(rejected.getByText("Amount mismatch", { exact: true })).toBeVisible(decisionTimeout);
+  await expect(
+    rejected.getByText("Credit request could not be completed.", { exact: true }),
+  ).toBeVisible(decisionTimeout);
   const agentRow = await openHistory(page, request, rejected);
   await expect(agentRow.getByText("Failed", { exact: true })).toBeVisible();
   await expect(agentRow.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
@@ -530,6 +538,10 @@ test(
     });
     await editor.getByRole("button", { name: "Save" }).click();
     await expect(editor).toBeHidden();
+    await staff
+      .getByRole("alertdialog", { name: "Bank account added" })
+      .getByRole("button", { name: "Close" })
+      .click();
     await staff.getByRole("searchbox", { name: /bank name, ifsc/i }).fill(accountRef);
     await staff.getByRole("button", { name: "Search", exact: true }).click();
     const row = staff.getByRole("row").filter({ hasText: accountRef });

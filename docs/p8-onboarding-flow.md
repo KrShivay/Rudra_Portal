@@ -1,14 +1,16 @@
 # P8 onboarding flow (approved)
 
-Proposed step flow for the rebuilt Android onboarding SDK, derived from the legacy SDK inventory and the owner decisions of 23 November 2026. The BFF returns the current step and the allowed next steps, so this order lives in the contract, not hard-coded in the app. Steps marked _deferred_ are out of the first release. Owner approved this flow on 23 November 2026.
+Proposed step flow for the rebuilt Android onboarding SDK, derived from the A0 inventory and the owner decisions of 23 November 2026 in P7/P8. The BFF returns the current step and the allowed next steps, so this order lives in the contract, not hard-coded in the app. Steps marked _deferred_ are out of the first release. Owner approved this flow on 23 November 2026.
 
 ## New agent
 
 ```mermaid
 flowchart TD
   L[Host app launches SDK<br/>typed contract or legacy adapter] --> G[Get started<br/>language EN / HI]
-  G --> S[Mobile + PAN]
-  S --> O[Mobile OTP]
+  G -->|New application| S[Mobile + PAN]
+  G -->|Continue an application| RS[Mobile or PAN]
+  RS --> O[Mobile OTP]
+  S --> O
   O -->|existing application| R{{Resume at first<br/>incomplete step}}
   O -->|new| E[Email OTP]
   R --> E
@@ -62,7 +64,7 @@ flowchart TD
 
 ## Rules that apply to every step
 
-- Every step saves to the BFF when the agent continues, so the app can be closed and resumed on the same or another device after mobile OTP. No onboarding data stays on the phone after submit; photos live in app-private storage only until uploaded.
+- Every step saves to the BFF when the agent continues, so the app can be closed and resumed on the same or another device after mobile OTP (new applications can reopen via "Continue an application" with mobile number or PAN; bindings created before migration 0037 resume by mobile only; re-KYC can launch by mobile without a review ID). No onboarding data stays on the phone after submit; photos live in app-private storage only until uploaded.
 - The host result is `Pending` after submit. `Completed` and `Rejected` come later from the KYC decision; the host reads them through the status call (the legacy `LoanReject` result is dropped with lending).
 - Camera capture for documents, with size and format checks on the phone and again on the BFF (inspection and encryption as for credit slips).
 - Location permission: asked once at start; refusal returns the typed `LocationDenied` result, as legacy did.

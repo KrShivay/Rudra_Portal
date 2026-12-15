@@ -13,3 +13,26 @@ datasources:
     access: proxy
     url: http://jaeger:16686
     editable: false
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: rudra-loki
+        spanStartTimeShift: -1h
+        spanEndTimeShift: 1h
+        filterByTraceID: true
+        filterBySpanID: false
+        customQuery: true
+        query: '{service=~".+"} |= "$${__trace.traceId}"'
+  - name: Loki
+    uid: rudra-loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      maxLines: 1000
+      derivedFields:
+        - name: TraceID
+          matcherRegex: '"trace(?:Id|_id)":"([a-fA-F0-9]+)"'
+          datasourceUid: rudra-jaeger
+          url: "$${__value.raw}"
+          urlDisplayLabel: View Trace in Jaeger

@@ -67,6 +67,18 @@ it("renders content and feedback wrappers within the theme", () => {
   expect(screen.getByText("Saved")).toBeInTheDocument();
 });
 
+it("uses border colour only on focused inputs (no focus box-shadow) and accessible dark disabled tokens", () => {
+  const light = createPortalTheme("light");
+  const dark = createPortalTheme("dark");
+  const outlinedRoot = light.components?.MuiOutlinedInput?.styleOverrides?.root as Record<
+    string,
+    unknown
+  >;
+  expect(outlinedRoot["&.Mui-focused"]).toEqual({ boxShadow: "none" });
+  expect(dark.palette.action.disabled).toBe(fintech.dark["text-tertiary"]);
+  expect(dark.palette.action.disabledBackground).toBe(fintech.dark.track);
+});
+
 it("ships the same portal variables in CSS and TypeScript", () => {
   const css = readFileSync("../tokens/portal.css", "utf8");
   const [light, dark] = css.split(":root[data-rd-dark]");

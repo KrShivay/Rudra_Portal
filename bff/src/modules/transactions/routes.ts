@@ -13,15 +13,16 @@ import {
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { entitlements, transactions } from "../../platform/db-schema.js";
-import { createIdempotencyStore } from "../../platform/idempotency.js";
+import { createIdempotencyStore, normalizeIdempotencyKey } from "../../platform/idempotency.js";
 import { hasAepsAuthRejection, type createAepsReceiptReader } from "../aeps/receipts.js";
 import type { BbpsCatalogue } from "../bbps/catalogue.js";
 import type { createBbpsReceiptReader } from "../bbps/receipts.js";
 import type { DmtQuotes } from "../dmt/quotes.js";
 import type { createDmtReceiptReader } from "../dmt/receipts.js";
-import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
+import { ApplicationError, mapRequestError, problemSchema } from "../../platform/errors.js";
+import { outcomeMessage } from "../../platform/messages/index.js";
 import { sessionCookie, type Session, type createSessionStore } from "../../platform/session.js";
-import { type createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { createRechargeReceiptReader } from "../recharge/receipts.js";
 import { settlementAccountNotReadyProblem } from "../settlement/accounts.js";
 import type { createSettlementReceiptReader } from "../settlement/receipts.js";
@@ -38,7 +39,19 @@ import {
   transactionViewSchema,
   transactionDetailViewSchema,
   type TransactionService,
+  type TransactionView,
 } from "./types.js";
+
+function withChunkMessages(view: TransactionView, language: string | undefined) {
+  if (!view.dmtChunks) return view;
+  return {
+    ...view,
+    dmtChunks: view.dmtChunks.map((chunk) => ({
+      ...chunk,
+      message: outcomeMessage("bc", chunk.state, language, chunk.reasonCode ?? undefined),
+    })),
+  };
+}
 
 export async function registerTransactionRoutes(
   app: FastifyInstance,
@@ -46,7 +59,8 @@ export async function registerTransactionRoutes(
     config: Config;
     redis: Redis;
     database: Database;
-    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     sessions: Pick<ReturnType<typeof createSessionStore>, "peek">;
     service: TransactionService;
     bbps: BbpsCatalogue;
@@ -59,9 +73,11 @@ export async function registerTransactionRoutes(
     hub: ReturnType<typeof createSseHub>;
     core?: Pick<CoreClient, "getRefund">;
   },
+  appSurface = false,
 ) {
   const idem = createIdempotencyStore(deps.database, deps.redis, deps.config.IDEMPOTENCY_LOCK_MS);
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const errors = {
     401: problemSchema,
     403: problemSchema,
@@ -72,7 +88,7 @@ export async function registerTransactionRoutes(
     429: problemSchema,
     503: problemSchema,
   };
-  api.addHook("preClose", async () => deps.hub.close());
+  if (!appSurface) api.addHook("preClose", async () => deps.hub.close());
   const authorized = new WeakMap<object, { session: Session; blockedUntil: Date | null }>();
   const setupError = (required: string[]) =>
     new ApplicationError(
@@ -96,11 +112,7 @@ export async function registerTransactionRoutes(
           if (bodyBytes > 16 * 1024)
             throw new ApplicationError(413, "PAYLOAD_TOO_LARGE", "Payload Too Large");
         }
-        const { session, profile } = await deps.factors.current(
-          r.cookies[sessionCookie],
-          true,
-          true,
-        );
+        const { session, profile } = await currentFor(r, true, true);
         if (profile.required.length) throw setupError(profile.required);
         const count = Number(
           await deps.redis.eval(
@@ -165,13 +177,8 @@ export async function registerTransactionRoutes(
       // Verified on every request, including idempotent retries; never hashed, stored or logged.
       const { tpin, ...body } = r.body;
       validateTransactionDetails(body.service, body.details);
-      await deps.factors.verifyTpin(
-        session,
-        tpin,
-        { requestId: r.id, ip: r.ip },
-        r.headers["idempotency-key"],
-      );
-      const idempotencyKey = r.headers["idempotency-key"];
+      const idempotencyKey = normalizeIdempotencyKey(r.headers["idempotency-key"]);
+      await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, idempotencyKey);
       const context = {
         requestId: r.id,
         ...(r.headers.traceparent ? { traceparent: r.headers.traceparent } : {}),
@@ -185,7 +192,6 @@ export async function registerTransactionRoutes(
               session.agentId,
               bbpsDetailsSchema.parse(body.details),
               body.amount,
-              context,
             );
           } catch (error) {
             if (
@@ -223,7 +229,7 @@ export async function registerTransactionRoutes(
             .header("Retry-After", String(retry))
             .code(error.status)
             .type("application/problem+json")
-            .send(mapError(error, r.id));
+            .send(mapRequestError(error, r));
         }
         throw error;
       }
@@ -238,27 +244,38 @@ export async function registerTransactionRoutes(
           "Authenticate with your fingerprint before making an AePS transaction",
         );
       }
-      return reply.code(result.replayed ? 200 : 201).send(result.transaction);
+      const message = outcomeMessage(
+        result.transaction.service,
+        result.transaction.state,
+        r.headers["accept-language"],
+        result.transaction.reason?.code,
+      );
+      return reply
+        .code(result.replayed ? 200 : 201)
+        .send({ ...withChunkMessages(result.transaction, r.headers["accept-language"]), message });
     },
   );
-  api.get(
-    "/transactions/events",
-    { schema: { operationId: "streamTransactions", response: { ...errors } } },
-    async (r, reply) => {
-      const id = r.cookies[sessionCookie];
-      const { session } = await deps.factors.current(id, true);
-      await deps.hub.open(session.agentId, id!, reply.raw, deps.sessions.peek);
-      reply.hijack();
-      reply
-        .header("Content-Type", "text/event-stream")
-        .header("Cache-Control", "no-store")
-        .header("X-Accel-Buffering", "no");
-      for (const [name, value] of Object.entries(reply.getHeaders()))
-        if (value !== undefined) reply.raw.setHeader(name, value);
-      reply.raw.writeHead(200);
-      reply.raw.write(": connected\n\n");
-    },
-  );
+  // The portal SSE hub revalidates a cookie session throughout the connection.
+  if (!appSurface) {
+    api.get(
+      "/transactions/events",
+      { schema: { operationId: "streamTransactions", response: { ...errors } } },
+      async (r, reply) => {
+        const id = r.cookies[sessionCookie];
+        const { session } = await deps.factors.current(id, true);
+        await deps.hub.open(session.agentId, id!, reply.raw, deps.sessions.peek);
+        reply.hijack();
+        reply
+          .header("Content-Type", "text/event-stream")
+          .header("Cache-Control", "no-store")
+          .header("X-Accel-Buffering", "no");
+        for (const [name, value] of Object.entries(reply.getHeaders()))
+          if (value !== undefined) reply.raw.setHeader(name, value);
+        reply.raw.writeHead(200);
+        reply.raw.write(": connected\n\n");
+      },
+    );
+  }
   api.get(
     "/transactions",
     {
@@ -269,7 +286,7 @@ export async function registerTransactionRoutes(
       },
     },
     async (r) => {
-      const { session } = await deps.factors.current(r.cookies[sessionCookie], true);
+      const { session } = await currentFor(r, true);
       return listTransactionHistory(deps.database, session.agentId, r.query);
     },
   );
@@ -283,9 +300,11 @@ export async function registerTransactionRoutes(
       },
     },
     async (r) => {
-      const { session } = await deps.factors.current(r.cookies[sessionCookie], true);
-      const view = await deps.service.get(session.agentId, r.params.id);
-      if (!view) throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "Transaction not found");
+      const { session } = await currentFor(r, true);
+      const transaction = await deps.service.get(session.agentId, r.params.id);
+      if (!transaction)
+        throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "Transaction not found");
+      const view = withChunkMessages(transaction, r.headers["accept-language"]);
       let relatedRefundId: string | null = null;
       let relatedRefundReference: string | null = null;
       if (
@@ -314,34 +333,43 @@ export async function registerTransactionRoutes(
           }
         }
       }
+      const message = outcomeMessage(
+        view.service,
+        view.state,
+        r.headers["accept-language"],
+        view.reason?.code,
+      );
       if (view.service === "recharge" && view.state === "success") {
         const receipt = await deps.readReceipt(session.agentId, view.id);
-        if (receipt) return { ...view, receipt, relatedRefundId, relatedRefundReference };
+        if (receipt) return { ...view, message, receipt, relatedRefundId, relatedRefundReference };
       }
       if (view.service === "bbps" && view.state === "success") {
         const bbpsReceipt = await deps.readBbpsReceipt(session.agentId, view.id, {
           requestId: r.id,
         });
-        if (bbpsReceipt) return { ...view, bbpsReceipt, relatedRefundId, relatedRefundReference };
+        if (bbpsReceipt)
+          return { ...view, message, bbpsReceipt, relatedRefundId, relatedRefundReference };
       }
       if (view.service === "aeps" && view.state === "success") {
         const aepsReceipt = await deps.readAepsReceipt(session.agentId, view.id, {
           requestId: r.id,
         });
-        if (aepsReceipt) return { ...view, aepsReceipt, relatedRefundId, relatedRefundReference };
+        if (aepsReceipt)
+          return { ...view, message, aepsReceipt, relatedRefundId, relatedRefundReference };
       }
-      if (view.service === "bc" && view.state === "success") {
+      if (view.service === "bc" && view.state === "success" && (view.dmtChunks?.length ?? 0) <= 1) {
         const dmtReceipt = await deps.readDmtReceipt(session.agentId, view.id, {
           requestId: r.id,
         });
-        if (dmtReceipt) return { ...view, dmtReceipt, relatedRefundId, relatedRefundReference };
+        if (dmtReceipt)
+          return { ...view, message, dmtReceipt, relatedRefundId, relatedRefundReference };
       }
       if (view.service === "settlement" && view.state === "success") {
         const settlementReceipt = await deps.readSettlementReceipt(session.agentId, view.id);
         if (settlementReceipt)
-          return { ...view, settlementReceipt, relatedRefundId, relatedRefundReference };
+          return { ...view, message, settlementReceipt, relatedRefundId, relatedRefundReference };
       }
-      return { ...view, relatedRefundId, relatedRefundReference };
+      return { ...view, message, relatedRefundId, relatedRefundReference };
     },
   );
 }

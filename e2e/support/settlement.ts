@@ -15,7 +15,9 @@ export const accountOption = (page: Page, account: string) =>
 export const amountField = (page: Page) => main(page).getByLabel("Amount (₹)", { exact: true });
 
 export async function openSettlement(page: Page) {
-  await button(main(page), "Settlement").click();
+  await main(page)
+    .getByRole("button", { name: /^Settlement/ })
+    .click();
   await expect(page).toHaveURL(/\/settlement$/);
   await expect(main(page).getByRole("heading", { name: "Settlement", exact: true })).toBeVisible();
 }

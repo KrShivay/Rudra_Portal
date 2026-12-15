@@ -6,10 +6,85 @@ import { tabularNumerals } from "./theme";
 export type KeyValueListProps = {
   rows: readonly { label: string; value: ReactNode; copyText?: string }[];
   inline?: boolean;
+  layout?: "list" | "grid";
+  columns?: 1 | 2;
+  maxWidth?: number | string;
+  labelMaxWidth?: number | string;
 };
 
 /** Lay out receipt details with aligned values and optional copy controls. */
-export function KeyValueList({ rows, inline }: KeyValueListProps) {
+export function KeyValueList({
+  rows,
+  inline,
+  layout = "list",
+  columns = 2,
+  maxWidth,
+  labelMaxWidth = 160,
+}: KeyValueListProps) {
+  if (!inline && layout === "grid") {
+    const labelWidth = typeof labelMaxWidth === "number" ? `${labelMaxWidth}px` : labelMaxWidth;
+    return (
+      <Box
+        component="dl"
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            md: columns === 1 ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))",
+          },
+          columnGap: 3,
+          rowGap: 1.5,
+          m: 0,
+          maxWidth,
+          overflowWrap: "anywhere",
+          ...tabularNumerals,
+        }}
+      >
+        {rows.map(({ label, value, copyText }, index) => {
+          const key = `${label}-${index}`;
+          const copy = copyText !== undefined && (
+            <CopyButton text={copyText} label={`Copy ${label}`} />
+          );
+          return (
+            <Box
+              key={key}
+              sx={{
+                display: "grid",
+                gridTemplateColumns: `minmax(96px, ${labelWidth}) minmax(0, 1fr)`,
+                columnGap: 1.5,
+                alignItems: "baseline",
+                minWidth: 0,
+              }}
+            >
+              <Typography
+                component="dt"
+                variant="body2"
+                color="text.secondary"
+                sx={{ fontWeight: 600, textAlign: "start" }}
+              >
+                {label}
+              </Typography>
+              <Typography
+                component="dd"
+                variant="body2"
+                sx={{
+                  m: 0,
+                  fontWeight: 400,
+                  textAlign: "start",
+                  minWidth: 0,
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {value}
+                {copy}
+              </Typography>
+            </Box>
+          );
+        })}
+      </Box>
+    );
+  }
+
   return (
     <Box
       component={inline ? "div" : "dl"}
@@ -36,20 +111,40 @@ export function KeyValueList({ rows, inline }: KeyValueListProps) {
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
-              justifyContent: "center",
+              justifyContent: "flex-start",
+              gap: 0.5,
+              overflowWrap: "anywhere",
             }}
           >
-            <Typography variant="body2">
-              {label}: {value}
+            <Typography variant="body2" sx={{ fontWeight: 400, overflowWrap: "anywhere" }}>
+              <Box component="span" sx={{ fontWeight: 600 }}>
+                {label}:
+              </Box>{" "}
+              {value}
             </Typography>
             {copy}
           </Box>
         ) : (
           <Fragment key={key}>
-            <Typography component="dt" variant="body2" color="text.secondary" textAlign="start">
+            <Typography
+              component="dt"
+              variant="body2"
+              color="text.secondary"
+              sx={{ fontWeight: 600, textAlign: "start" }}
+            >
               {label}
             </Typography>
-            <Typography component="dd" variant="body2" sx={{ m: 0, textAlign: "end" }}>
+            <Typography
+              component="dd"
+              variant="body2"
+              sx={{
+                m: 0,
+                fontWeight: 400,
+                textAlign: "start",
+                minWidth: 0,
+                overflowWrap: "anywhere",
+              }}
+            >
               {value}
               {copy}
             </Typography>

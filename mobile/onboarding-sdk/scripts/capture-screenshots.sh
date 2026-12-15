@@ -6,6 +6,9 @@ sdk_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 adb="$ANDROID_HOME/platform-tools/adb"
 emulator="$ANDROID_HOME/emulator/emulator"
 avd=Pixel_9_Pro
+# ONBOARDING_DEVICE=<serial or host:port> runs on that device (e.g. a phone over ADB TCP)
+# instead of the AVD.
+device=${ONBOARDING_DEVICE:-}
 out_dir=${1:-"$sdk_project/build/sdk-screens"}
 mkdir -p "$sdk_project/build"
 
@@ -23,7 +26,11 @@ find_avd() {
 
 "$adb" start-server
 serial=
-if ! serial=$(find_avd); then
+if [[ -n "$device" ]]; then
+    if [[ "$device" == *:* ]]; then "$adb" connect "$device" >/dev/null; fi
+    [[ $("$adb" -s "$device" get-state 2>/dev/null) == device ]] || { echo "Device $device is not connected and authorised." >&2; exit 1; }
+    serial=$device
+elif ! serial=$(find_avd); then
     nohup "$emulator" -avd "$avd" -no-window -no-audio </dev/null >"$sdk_project/build/emulator-screenshots.log" 2>&1 &
     emulator_pid=$!
     deadline=$((SECONDS + 240))

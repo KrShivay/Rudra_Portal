@@ -1,0 +1,199 @@
+package com.application.rdagent.recharge
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
+import com.application.rdagent.common.AgentHost
+import com.application.rdagent.common.AgentModule
+import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.rememberLocationSubmitGate
+import java.util.WeakHashMap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+object RechargeModule : AgentModule {
+    override val id = "recharge"
+    override val titleKey = "service.recharge.title"
+    override val defaultTitle = "Recharge"
+    override val icon = Icons.Filled.Phone
+    override val startRoute: String = RechargeRoutes.HOME
+
+    private val viewModels = WeakHashMap<AgentHost, RechargeViewModel>()
+
+    private fun viewModelFor(host: AgentHost): RechargeViewModel = synchronized(viewModels) {
+        viewModels.getOrPut(host) { RechargeViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("recharge") }) }
+    }
+
+    override fun onSessionEnded() {
+        synchronized(viewModels) { viewModels.clear() }
+    }
+
+    override fun register(graph: NavGraphBuilder, host: AgentHost) {
+        graph.composable(RechargeRoutes.HOME) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val wallet by host.wallet.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val scope = rememberCoroutineScope()
+            val strings = rememberRechargeStrings()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            LaunchedEffect(vm) {
+                vm.checkStoredPendingRecords()
+                if (state.operators.isEmpty() && !state.loadingCatalogue) {
+                    vm.loadCatalogue()
+                }
+            }
+
+            // Debounced lookup on valid 10-digit mobile number or DTH account
+            LaunchedEffect(state.number, state.kind, state.operators.size) {
+                if (state.operators.isEmpty()) return@LaunchedEffect
+                if (state.kind == RechargeKind.DTH && RechargeValidation.DTH_REGEX.matches(state.number)) {
+                    delay(350)
+                    vm.lookupNumber(state.number)
+                } else if (state.kind != RechargeKind.DTH && RechargeValidation.MOBILE_REGEX.matches(state.number)) {
+                    delay(350)
+                    vm.lookupNumber(state.number)
+                }
+            }
+
+            LaunchedEffect(navEvent) {
+                when (navEvent) {
+                    is RechargeNavEvent.OpenPending -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, RechargeRoutes.PENDING)
+                    }
+                    is RechargeNavEvent.OpenReceipt,
+                    RechargeNavEvent.BackToHome,
+                    RechargeNavEvent.SessionExpired,
+                    null,
+                    -> vm.consumeNavEvent()
+                }
+            }
+
+            RechargeHomeScreen(
+                state = state,
+                wallet = wallet,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onRetryCatalogue = { scope.launch { vm.loadCatalogue() } },
+                onSelectKind = { kind -> scope.launch { vm.selectKind(kind) } },
+                onNumberChange = vm::updateNumber,
+                onSelectOperator = vm::selectOperator,
+                onSelectCircle = vm::selectCircle,
+                onEmailChange = vm::updateEmail,
+                onAmountChange = vm::updateAmount,
+                onApplySuggestion = vm::applySuggestedAmount,
+                onCheckDthInfo = { scope.launch { vm.fetchDthCustomerInfo(strings) } },
+                onBrowsePlans = {
+                    scope.launch { vm.loadPlans() }
+                    host.navigator.openService(id, RechargeRoutes.PLANS)
+                },
+                onContinueToConfirm = {
+                    if (vm.validateForConfirm(strings)) {
+                        host.navigator.openService(id, RechargeRoutes.CONFIRM)
+                    }
+                },
+                onResumePending = { host.scope.launch { vm.resumePending() } },
+                onDismissPendingBanner = vm::dismissAvailablePendingBanner,
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+
+        graph.composable(RechargeRoutes.PLANS) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+
+            LaunchedEffect(vm) {
+                if (state.plans.isEmpty() && !state.plansLoading) {
+                    vm.loadPlans()
+                }
+            }
+
+            RechargePlansScreen(
+                state = state,
+                onBack = host.navigator::back,
+                onRetry = { scope.launch { vm.loadPlans() } },
+                onSearchChange = vm::updatePlanSearchQuery,
+                onSelectCategory = vm::selectPlanCategory,
+                onSelectPlan = { plan ->
+                    vm.pickPlan(plan)
+                    host.navigator.back()
+                },
+            )
+        }
+
+        graph.composable(RechargeRoutes.CONFIRM) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val navEvent by vm.lastNavEvent.collectAsState()
+            val scope = rememberCoroutineScope()
+            val strings = rememberRechargeStrings()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            LaunchedEffect(navEvent) {
+                when (navEvent) {
+                    is RechargeNavEvent.OpenPending -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, RechargeRoutes.PENDING)
+                    }
+                    RechargeNavEvent.BackToHome -> {
+                        vm.consumeNavEvent()
+                        host.navigator.back()
+                    }
+                    is RechargeNavEvent.OpenReceipt,
+                    RechargeNavEvent.SessionExpired,
+                    null,
+                    -> vm.consumeNavEvent()
+                }
+            }
+
+            val gatedPay = rememberLocationSubmitGate {
+                host.scope.launch { vm.submitPayment() }
+            }
+
+            RechargeConfirmScreen(
+                state = state,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onPay = gatedPay,
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+
+        graph.composable(RechargeRoutes.PENDING) {
+            val vm = remember(host) { viewModelFor(host) }
+            val state by vm.state.collectAsState()
+            val sessionState by host.session.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            val strings = rememberRechargeStrings()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            RechargePendingScreen(
+                state = state,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onCheckStatus = {
+                    val txnId = state.pending?.transactionId
+                    host.scope.launch {
+                        if (txnId != null) {
+                            vm.checkPendingStatusById(txnId)
+                        } else {
+                            vm.resumePending()
+                        }
+                    }
+                },
+                onDismissOutcome = vm::dismissOutcomeDialog,
+            )
+        }
+    }
+}

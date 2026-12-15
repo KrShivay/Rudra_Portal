@@ -65,7 +65,9 @@ it("asks for TPIN for every attempt and keeps the key across network retries of 
   await confirm();
   const [first] = submit.mock.calls[0];
   expect(first.idempotencyKey).toMatch(/^[a-f0-9-]{36}$/);
-  expect(result.current.form.error).toBe("Network unavailable");
+  expect(result.current.form.error).toBe(
+    "Can't reach the server. Check your connection and try again.",
+  );
   expect(result.current.form.dialogProps.open).toBe(false);
   start({ ...body, amount: 600 });
   expect(result.current.form.dialogProps.open).toBe(false);

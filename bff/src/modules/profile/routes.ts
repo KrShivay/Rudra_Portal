@@ -4,7 +4,7 @@ import { jsonSchemaTransform, type ZodTypeProvider } from "fastify-type-provider
 import type { Redis } from "ioredis";
 import { z } from "zod";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
+import { resolveCurrentFor } from "../auth/factors.js";
 import type { createProfileRepository } from "./repository.js";
 import {
   acceptTermsBodySchema,
@@ -40,15 +40,17 @@ export async function registerProfileRoutes(
   app: FastifyInstance,
   deps: {
     current: (id: string | undefined) => Promise<{ session: { agentId: string } }>;
+    currentFor?: (request: FastifyRequest) => Promise<{ session: { agentId: string } }>;
     redis: Pick<Redis, "eval" | "ttl">;
     repository: ReturnType<typeof createProfileRepository>;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.current, deps.currentFor);
   const agents = new WeakMap<FastifyRequest, string>();
   // onRequest runs before body parsing, so anonymous uploads are refused before any bytes are read.
   api.addHook("onRequest", async (request) => {
-    const { session } = await deps.current(request.cookies[sessionCookie]);
+    const { session } = await currentFor(request);
     agents.set(request, session.agentId);
   });
 

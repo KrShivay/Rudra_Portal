@@ -331,6 +331,14 @@ export async function getNetworkTransfer(sql: postgres.Sql, agentId: string, id:
   return view(row, agentId.toLowerCase());
 }
 
+export async function findNetworkTransfer(sql: postgres.Sql, agentId: string, clientRef: string) {
+  const [row] = await sql<
+    Transfer[]
+  >`select * from network_transfers where client_ref=${clientRef.toLowerCase()} and ${visible(sql, agentId)}`;
+  if (!row) throw new ApplicationError(404, "NETWORK_TRANSFER_NOT_FOUND", "Transfer not found");
+  return view(row, agentId.toLowerCase());
+}
+
 export async function listNetworkTransfers(
   sql: postgres.Sql,
   agentId: string,
@@ -338,6 +346,7 @@ export async function listNetworkTransfers(
 ) {
   const { from, to, kind, direction, cursor, limit } = query;
   const rowsInView = sql`${visible(sql, agentId, direction)}
+    and status='success'
     and created_at >= (${from}::date::timestamp at time zone 'Asia/Kolkata')
     and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
     ${kind ? sql`and kind=${kind}` : sql``}`;

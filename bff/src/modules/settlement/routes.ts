@@ -7,14 +7,29 @@ import type { Config } from "../../platform/config.js";
 import type { SettlementLimits } from "../../config.js";
 import type { CoreClient } from "../../core/contract/client.js";
 import { coreOperations } from "../../core/contract/paths.js";
-import { settlementAddAccountSchema } from "../../core/contract/schemas.js";
+import {
+  settlementCheckAccountSchema,
+  settlementManualAccountSchema,
+} from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
-import { auditLog, entitlements, settlementAccounts } from "../../platform/db-schema.js";
+import {
+  auditLog,
+  entitlements,
+  settlementAccounts,
+  settlementSlips,
+} from "../../platform/db-schema.js";
+import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
+import {
+  createIdempotencyStore,
+  normalizeIdempotencyKey,
+  requestHash,
+} from "../../platform/idempotency.js";
 import { seal, unseal } from "../../platform/sealed.js";
-import { sessionCookie, type Session } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import type { Session } from "../../platform/session.js";
+import { createOtpStore, type SmsSender } from "../auth/otp.js";
+import { registerSlipUpload, sealedSlip } from "../credit/slip-upload.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import {
   dailySettlementUsage,
   readySettlementAccount,
@@ -49,16 +64,21 @@ export async function registerSettlementRoutes(
     redis: Redis;
     config: Config;
     limits: SettlementLimits;
+    smsSender: SmsSender;
     keyring: Parameters<typeof seal>[0] & Parameters<typeof unseal>[0];
-    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
   },
 ) {
   const { core, database, redis, keyring, limits } = deps;
-  const idem = createIdempotencyStore(database, redis, deps.config.IDEMPOTENCY_LOCK_MS);
+  const idem = createIdempotencyStore(database, redis, deps.config.IDEMPOTENCY_LOCK_MS, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const sessions = new WeakMap<FastifyRequest, Session>();
+  const mobiles = new WeakMap<FastifyRequest, string>();
+  const otp = createOtpStore(redis, deps.config);
   api.addHook("preValidation", async (request, reply) => {
-    const { session } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session, identity } = await currentFor(request, true);
     const [row] = await database.db
       .select({ enabled: entitlements.enabled })
       .from(entitlements)
@@ -69,6 +89,7 @@ export async function registerSettlementRoutes(
     if (!row?.enabled)
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
     sessions.set(request, session);
+    if (identity?.mobile) mobiles.set(request, identity.mobile);
     const { bucket, max } = (
       request.routeOptions.config as { limit?: { bucket: string; max: number } }
     ).limit ?? {
@@ -105,6 +126,7 @@ export async function registerSettlementRoutes(
               dailyMaxPaise: z.number().int().positive(),
               dailyUsedPaise: z.number().int().nonnegative(),
               maxAccounts: z.literal(3),
+              payoutWaitHours: z.number().int().nonnegative(),
             }),
           }),
           ...errors,
@@ -140,6 +162,23 @@ export async function registerSettlementRoutes(
     },
   );
 
+  async function saveAccountNumber(
+    agentId: string,
+    accountId: string,
+    accountNumber: string,
+    slipId?: string,
+  ) {
+    await database.db
+      .insert(settlementAccounts)
+      .values({ accountId, agentId, accountNumberEnc: seal(keyring, accountNumber), slipId })
+      .onConflictDoNothing();
+  }
+
+  const otpPrompt = {
+    otpFlag: z.literal(1),
+    mobileMasked: z.string(),
+    message: z.string(),
+  };
   api.post(
     "/accounts",
     {
@@ -147,22 +186,201 @@ export async function registerSettlementRoutes(
       bodyLimit: 4 * 1024,
       schema: {
         operationId: "addSettlementAccount",
-        body: settlementAddAccountSchema.omit({ agentId: true }),
+        body: settlementCheckAccountSchema.omit({ agentId: true }).extend({
+          sendOtp: z.boolean().optional(),
+          otp: z
+            .strictObject({
+              challengeId: z.uuid({ error: "FIELD_OTP_CHALLENGE" }),
+              code: z
+                .string({ error: "FIELD_SMS_OTP" })
+                .regex(/^\d{6}$/, { error: "FIELD_SMS_OTP" }),
+            })
+            .optional(),
+        }),
+        response: {
+          201: settlementAccountView.extend({
+            otpFlag: coreOperations.checkSettlementAccount.responses[200].shape.otpFlag,
+          }),
+          202: z.discriminatedUnion("otpSent", [
+            z.object({ ...otpPrompt, otpSent: z.literal(false) }),
+            z.object({
+              ...otpPrompt,
+              otpSent: z.literal(true),
+              challengeId: z.uuid(),
+              expiresIn: z.number().int().positive(),
+              resendIn: z.number().int().positive().nullable(),
+              sendsLeft: z.number().int().nonnegative(),
+            }),
+          ]),
+          ...errors,
+        },
+      },
+    },
+    async (r, reply) => {
+      const { agentId, generation } = sessions.get(r)!;
+      const { otp: answer, sendOtp, ...details } = r.body;
+      const body = { ...details, agentId };
+      const check = await settlementCoreCall(() => core.checkSettlementAccount(body, context(r)));
+      if (check.otpFlag === 1) {
+        const mobile = mobiles.get(r);
+        if (!mobile) throw new ApplicationError(503, "NOT_READY", "Registered mobile unavailable");
+        const binding = `settlement:add:${agentId}:${generation}`;
+        const payload = requestHash(body);
+        const grant = `settlement:otp-verified:${binding}:${payload}`;
+        if (!(await redis.get(grant))) {
+          if (!answer) {
+            const mobileMasked = `******${mobile.slice(-4)}`;
+            const language = selectMessageLanguage(r.headers["accept-language"]);
+            if (!sendOtp)
+              return reply.code(202).send({
+                otpFlag: 1,
+                otpSent: false,
+                mobileMasked,
+                message: userMessage("SETTLEMENT_NAME_MISMATCH", language),
+              });
+            if (!deps.smsSender.available())
+              throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable");
+            const { id, code, ...timing } = await otp.issue(binding, payload);
+            await deps.smsSender.send(mobile, code, id);
+            return reply.code(202).send({
+              ...timing,
+              otpFlag: 1,
+              otpSent: true,
+              challengeId: id,
+              mobileMasked,
+              message: userMessage("SETTLEMENT_NAME_OTP", language),
+            });
+          }
+          try {
+            if ((await otp.consume(answer.challengeId, answer.code, binding)) !== payload)
+              throw new ApplicationError(422, "OTP_INVALID", "Invalid OTP");
+          } catch (error) {
+            if (error instanceof ApplicationError && error.code === "OTP_INVALID")
+              throw new ApplicationError(error.status, error.code, error.message, {
+                ...error.extras,
+                fieldErrors: { "otp.code": "FIELD_SMS_OTP" },
+              });
+            throw error;
+          }
+          // Keep the proof across a retry if Core or the local account write times out.
+          await redis.set(grant, "1", "EX", deps.config.OTP_TTL_SECONDS);
+        }
+      }
+      const account = await settlementCoreCall(() =>
+        core.addSettlementAccount({ ...body, otpVerified: check.otpFlag === 1 }, context(r)),
+      );
+      await saveAccountNumber(agentId, account.id, details.accountNumber);
+      return reply
+        .code(201)
+        .send({ ...account, accountNumber: details.accountNumber, otpFlag: check.otpFlag });
+    },
+  );
+
+  await registerSlipUpload(api, {
+    operationId: "uploadSettlementSlip",
+    errors,
+    async save(r, type, data) {
+      const { agentId } = sessions.get(r)!;
+      const [row] = await database.db
+        .insert(settlementSlips)
+        .values({ agentId, ...sealedSlip(keyring, type, data) })
+        .returning({ id: settlementSlips.id });
+      return { slipId: row!.id };
+    },
+  });
+
+  api.post(
+    "/accounts/manual",
+    {
+      config: { limit: { bucket: "add", max: 10 } },
+      bodyLimit: 4 * 1024,
+      schema: {
+        operationId: "addManualSettlementAccount",
+        body: settlementManualAccountSchema.omit({ agentId: true }).extend({
+          tpin: z
+            .string({ error: "FIELD_ENTER_TPIN" })
+            .regex(/^\d{6}$/, { error: "FIELD_ENTER_TPIN" }),
+        }),
         response: { 201: settlementAccountView, ...errors },
       },
     },
     async (r, reply) => {
-      const { agentId } = sessions.get(r)!;
-      const accountNumberEnc = seal(keyring, r.body.accountNumber);
+      const session = sessions.get(r)!;
+      const { tpin, ...body } = r.body;
+      await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, body.slipId);
+      const [slip] = await database.db
+        .select({ id: settlementSlips.id })
+        .from(settlementSlips)
+        .where(
+          and(eq(settlementSlips.agentId, session.agentId), eq(settlementSlips.id, body.slipId)),
+        );
+      if (!slip)
+        throw new ApplicationError(422, "INVALID_SLIP", "Slip cannot be attached", {
+          fieldErrors: { slipId: "FIELD_SLIP_REQUIRED" },
+        });
+
       const account = await settlementCoreCall(() =>
-        core.addSettlementAccount({ ...r.body, agentId }, context(r)),
+        core.addManualSettlementAccount({ ...body, agentId: session.agentId }, context(r)),
       );
-      await database.db
-        .insert(settlementAccounts)
-        .values({ accountId: account.id, agentId, accountNumberEnc })
-        .onConflictDoNothing();
-      return reply.code(201).send({ ...account, accountNumber: r.body.accountNumber });
+      await saveAccountNumber(session.agentId, account.id, body.accountNumber, body.slipId);
+      return reply.code(201).send({ ...account, accountNumber: body.accountNumber });
     },
+  );
+
+  const directory = coreOperations;
+  api.get(
+    "/banks",
+    {
+      schema: {
+        operationId: "listSettlementBanks",
+        response: { 200: directory.listSettlementBanks.responses[200], ...errors },
+      },
+    },
+    (r) => settlementCoreCall(() => core.listSettlementBanks(context(r))),
+  );
+  api.get(
+    "/banks/:bankId/states",
+    {
+      schema: {
+        operationId: "listSettlementBankStates",
+        params: directory.listSettlementBankStates.params,
+        response: { 200: directory.listSettlementBankStates.responses[200], ...errors },
+      },
+    },
+    (r) => settlementCoreCall(() => core.listSettlementBankStates(r.params.bankId, context(r))),
+  );
+  api.get(
+    "/banks/:bankId/states/:stateId/districts",
+    {
+      schema: {
+        operationId: "listSettlementBankDistricts",
+        params: directory.listSettlementBankDistricts.params,
+        response: { 200: directory.listSettlementBankDistricts.responses[200], ...errors },
+      },
+    },
+    (r) =>
+      settlementCoreCall(() =>
+        core.listSettlementBankDistricts(r.params.bankId, r.params.stateId, context(r)),
+      ),
+  );
+  api.get(
+    "/banks/:bankId/states/:stateId/districts/:districtId/branches",
+    {
+      schema: {
+        operationId: "listSettlementBankBranches",
+        params: directory.listSettlementBankBranches.params,
+        response: { 200: directory.listSettlementBankBranches.responses[200], ...errors },
+      },
+    },
+    (r) =>
+      settlementCoreCall(() =>
+        core.listSettlementBankBranches(
+          r.params.bankId,
+          r.params.stateId,
+          r.params.districtId,
+          context(r),
+        ),
+      ),
   );
 
   api.delete(
@@ -186,7 +404,7 @@ export async function registerSettlementRoutes(
     async (r, reply) => {
       const session = sessions.get(r)!;
       const { agentId } = session;
-      const key = r.headers["idempotency-key"];
+      const key = normalizeIdempotencyKey(r.headers["idempotency-key"]);
       const { id } = r.params;
       const operation = "settlement.account.deleted";
       await deps.factors.verifyTpin(session, r.body.tpin, { requestId: r.id, ip: r.ip }, key);

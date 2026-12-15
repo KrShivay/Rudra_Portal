@@ -3,7 +3,7 @@ import { useStore } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
 import { deleteSettlementAccount, type createApiStore } from "@rd/api-client";
-import { describeApiError, useSessionActions } from "@rd/platform";
+import { describeApiError, useLanguage, useSessionActions } from "@rd/platform";
 import {
   BankMark,
   Box,
@@ -17,6 +17,7 @@ import {
   Typography,
   useToast,
 } from "@rd/ui";
+import { settlementMessages } from "./messages";
 import { AddAccount } from "./AddAccount";
 import {
   accountLabel,
@@ -40,6 +41,7 @@ export function Accounts({
   onBusyChange: (busy: boolean) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const [dismissedEmpty, setDismissedEmpty] = useState(false);
   const [target, setTarget] = useState<Account>();
   const [key, setKey] = useState<string>();
   const [deleting, setDeleting] = useState(false);
@@ -48,16 +50,22 @@ export function Accounts({
   const { notify } = useToast();
   const { refresh } = useSessionActions();
   const navigate = useNavigate();
+  const { language } = useLanguage();
+  const msg = settlementMessages[language];
   const active = data.items.filter(({ status }) => status === "active");
   const deleted = data.items.filter(({ status }) => status === "deleted");
-  const atLimit = active.length >= data.limits.maxAccounts;
+  const reviews = data.items.filter(({ status }) => status === "pending" || status === "denied");
+  const atLimit =
+    active.length + reviews.filter(({ status }) => status === "pending").length >=
+    data.limits.maxAccounts;
   const deleteOpen = Boolean(target);
+  const showAdd = adding || (!active.length && !reviews.length && !dismissedEmpty);
   useAccountAvailability(active);
   useEffect(() => {
-    if (adding) return;
+    if (showAdd) return;
     onBusyChange(deleteOpen);
     return () => onBusyChange(false);
-  }, [adding, deleteOpen, onBusyChange]);
+  }, [showAdd, deleteOpen, onBusyChange]);
 
   function cancelDelete() {
     if (deleting) return;
@@ -97,15 +105,24 @@ export function Accounts({
 
   return (
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-      {adding ? (
-        <AddAccount
-          onCancel={() => setAdding(false)}
-          onAdded={(account) => {
-            onAdded(account);
-            setAdding(false);
-          }}
-          onBusyChange={onBusyChange}
-        />
+      {showAdd ? (
+        <Stack spacing={2}>
+          {!active.length && (
+            <Typography color="text.secondary">Add a bank account to receive payouts.</Typography>
+          )}
+          <AddAccount
+            onCancel={() => {
+              setAdding(false);
+              setDismissedEmpty(true);
+            }}
+            onAdded={(account) => {
+              onAdded(account);
+              setAdding(false);
+              setDismissedEmpty(false);
+            }}
+            onBusyChange={onBusyChange}
+          />
+        </Stack>
       ) : (
         <Stack spacing={2}>
           <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" gap={1}>
@@ -123,8 +140,7 @@ export function Accounts({
               </Button>
               {atLimit && (
                 <Typography id="settlement-account-limit" variant="body2" color="text.secondary">
-                  You can have up to {data.limits.maxAccounts} active accounts. Delete one to add
-                  another.
+                  {msg.accountLimit(data.limits.maxAccounts)}
                 </Typography>
               )}
             </Stack>
@@ -143,7 +159,7 @@ export function Accounts({
                     <Stack direction={{ xs: "column", md: "row" }} alignItems="start" gap={1}>
                       {isCoolingDown(account) && (
                         <Chip
-                          label={availableFrom(account)}
+                          label={availableFrom(account, language)}
                           color="warning"
                           size="small"
                           variant="outlined"
@@ -162,7 +178,37 @@ export function Accounts({
               ))}
             </Stack>
           ) : (
-            <EmptyState title="No active accounts" />
+            <EmptyState
+              title="No active accounts"
+              description="Add a bank account to receive payouts."
+              actionLabel={atLimit ? undefined : "Add account"}
+              onAction={atLimit ? undefined : () => setAdding(true)}
+            />
+          )}
+          {data.limits.payoutWaitHours > 0 && (
+            <Typography variant="body2" color="text.secondary">
+              {msg.payoutWait(data.limits.payoutWaitHours)}
+            </Typography>
+          )}
+          {reviews.length > 0 && (
+            <Stack gap={1}>
+              <Typography component="h3" variant="h4">
+                {msg.underReview}
+              </Typography>
+              {reviews.map((account) => (
+                <Paper key={account.id} variant="outlined" sx={{ p: 2 }}>
+                  <Stack gap={1} alignItems="start">
+                    <AccountDetails account={account} />
+                    <Chip
+                      size="small"
+                      color={account.status === "pending" ? "warning" : "error"}
+                      label={account.status === "pending" ? msg.pending : msg.denied}
+                    />
+                    {account.remarks && <Typography variant="body2">{account.remarks}</Typography>}
+                  </Stack>
+                </Paper>
+              ))}
+            </Stack>
           )}
           <Box component="details">
             <Typography component="summary" fontWeight={700} sx={{ cursor: "pointer" }}>

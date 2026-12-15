@@ -61,7 +61,9 @@ async function open(path = "/cms", overrides: RequestHandler[] = []) {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const fill = (label: string, value: string) =>
-  fireEvent.change(screen.getByLabelText(label, { exact: false }), { target: { value } });
+  fireEvent.change(screen.getByLabelText(label, { exact: false, selector: "input, textarea" }), {
+    target: { value },
+  });
 
 async function selectBiller(name: string) {
   const picker = await screen.findByRole("combobox", { name: "Biller" });
@@ -152,6 +154,7 @@ it("validates the amount for an open collection and formats the fee", async () =
   fireEvent.click(button("Next"));
   expect(await screen.findByText(/^Enter an amount from/)).toBeVisible();
   fill("Cash collected (₹)", "150.50");
+  expect(screen.getByText("One hundred fifty rupees and fifty paise")).toBeVisible();
   fireEvent.click(button("Next"));
   expect(await screen.findByText("Service fee")).toBeVisible();
   expect(screen.getByText("₹152.50")).toBeVisible();
@@ -230,4 +233,100 @@ it("surfaces a polling failure alert on a pending CMS payment and recovers via C
   await waitFor(() =>
     expect(within(dialog).getByRole("button", { name: "Invoice" })).toBeVisible(),
   );
+});
+
+it("avoids duplicate report links on CMS Collect and masks TPIN with a toggle", async () => {
+  await open("/cms");
+  await selectBiller("Example Finance");
+  expect(screen.queryByRole("link", { name: "All reports" })).toBeNull();
+  expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/cms?tab=today");
+  fill("Loan reference", "LOAN1000");
+  fill("Registered mobile", "9000000000");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Amount due");
+  fireEvent.click(button("Next"));
+  const tpinInput = await screen.findByLabelText("TPIN");
+  expect(tpinInput).toHaveAttribute("type", "password");
+  fireEvent.click(screen.getByRole("button", { name: "Show TPIN" }));
+  expect(tpinInput).toHaveAttribute("type", "text");
+});
+
+it("renders stacked cards instead of a table for CMS Today under 600px", async () => {
+  const originalMatchMedia = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes("max-width"),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+  try {
+    const createdAt = "2026-04-02T10:00:00.000Z";
+    await open("/cms?tab=today", [
+      http.get(`${apiUrl}/v1/cms/payments`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "01950000-0000-7000-8000-000000000066",
+              billerId: "loan",
+              billerName: "Example Finance",
+              reference: "LOAN66",
+              amount: 45_000,
+              fee: 200,
+              total: 45_200,
+              status: "success",
+              reason: null,
+              providerRef: "CMS-66",
+              createdAt,
+              completedAt: createdAt,
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    ]);
+    const panel = within(await screen.findByRole("tabpanel", { name: "Today" }));
+    expect(await panel.findByRole("button", { name: "Invoice" })).toBeVisible();
+    expect(panel.queryByRole("table")).toBeNull();
+    const list = within(panel.getByRole("list"));
+    expect(list.getByText("₹452.00")).toBeVisible();
+    expect(list.getByText("Example Finance · LOAN66")).toBeVisible();
+  } finally {
+    window.matchMedia = originalMatchMedia;
+  }
+});
+
+it("shows required field error on empty submit, focuses first invalid field, and maps server fieldErrors", async () => {
+  await open("/cms", [
+    http.post(`${apiUrl}/v1/cms/fetch`, () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          detail: "Check the form fields.",
+          fieldErrors: { "fields.loan_ref": "Loan account not found" },
+        },
+        { status: 422 },
+      ),
+    ),
+  ]);
+  const billerInput = await screen.findByRole("combobox", { name: "Biller" });
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Select a biller.")).toBeVisible();
+  expect(document.activeElement).toBe(billerInput);
+
+  fireEvent.keyDown(billerInput, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "Example Finance" }));
+  const loanInput = await screen.findByLabelText(/Loan reference/);
+  fireEvent.click(button("Next"));
+  expect(screen.getAllByText("This field is required.").length).toBeGreaterThanOrEqual(1);
+  expect(document.activeElement).toBe(loanInput);
+
+  fill("Loan reference", "LOAN1234");
+  fill("Registered mobile", "9000000000");
+  fireEvent.click(await screen.findByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Loan account not found")).toBeVisible();
+  expect(document.activeElement).toBe(loanInput);
 });

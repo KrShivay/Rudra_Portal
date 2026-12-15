@@ -25,7 +25,12 @@ import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { auditLog } from "../../platform/db-schema.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
+import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
+import {
+  createIdempotencyStore,
+  normalizeIdempotencyKey,
+  requestHash,
+} from "../../platform/idempotency.js";
 import { sessionCookie } from "../../platform/session.js";
 import type { createFactorService } from "../auth/factors.js";
 
@@ -38,6 +43,7 @@ const errors = {
   429: problemSchema,
   503: problemSchema,
 };
+const subAgentResponseSchema = subAgentDetailSchema.extend({ message: z.string().optional() });
 const coreMessages = new Map([
   ["SUBAGENT_NOT_MANAGER", "Sub-agent management is not available for this account"],
   ["SUBAGENT_NOT_FOUND", "Sub-agent not found"],
@@ -108,7 +114,7 @@ type Access = {
 
 export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
   const { core, redis, config } = deps;
-  const idem = createIdempotencyStore(deps.database, redis, config.IDEMPOTENCY_LOCK_MS);
+  const idem = createIdempotencyStore(deps.database, redis, config.IDEMPOTENCY_LOCK_MS, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
   const access = new WeakMap<FastifyRequest, Access>();
   const context = (r: FastifyRequest) => ({
@@ -163,7 +169,9 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
     },
   ) {
     const { agentId, session } = access.get(r)!;
-    const key = (r.headers as { "idempotency-key": string })["idempotency-key"];
+    const key = normalizeIdempotencyKey(
+      (r.headers as { "idempotency-key": string })["idempotency-key"],
+    );
     // Verified on every request, including idempotent retries; never hashed, stored or logged.
     await deps.factors.verifyTpin(session, spec.tpin, { requestId: r.id, ip: r.ip }, key);
     const hash = requestHash(spec.input);
@@ -212,19 +220,21 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
       try {
         // A replayed status or services change returns the current record instead of applying
         // an old change on top of a newer one.
-        if (replayed && !creates)
-          return await reply
-            .code(200)
-            .send(
-              await coreSubAgentCall(
-                () => core.getSubAgent(agentId, spec.resourceId!, context(r)),
-                reply,
-              ),
-            );
+        const message = userMessage(
+          creates ? "SUBAGENT_CREATED" : "SUBAGENT_UPDATED",
+          selectMessageLanguage(r.headers["accept-language"]),
+        );
+        if (replayed && !creates) {
+          const current = await coreSubAgentCall(
+            () => core.getSubAgent(agentId, spec.resourceId!, context(r)),
+            reply,
+          );
+          return await reply.code(200).send({ ...current, message });
+        }
         const result = await spec.run(agentId, clientRef);
         return await reply
           .code(result.created === false || replayed ? 200 : creates ? 201 : 200)
-          .send(result.value);
+          .send({ ...result.value, message });
       } catch (error) {
         // A Core rejection means nothing changed: free the key. For a create, a 503 keeps it, so
         // a retry re-sends the same clientRef and Core replays instead of creating twice.
@@ -290,7 +300,7 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
         headers: writeHeaders,
         // Optional so a missing TPIN maps to TPIN_REQUIRED, like the money writes.
         body: subAgentInputSchema.extend({ tpin: tpinSchema }),
-        response: { 200: subAgentDetailSchema, 201: subAgentDetailSchema, ...errors },
+        response: { 200: subAgentResponseSchema, 201: subAgentResponseSchema, ...errors },
       },
     },
     async (r, reply) => {
@@ -321,7 +331,7 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
         headers: writeHeaders,
         params: subAgentParamsSchema,
         body: subAgentStatusInputSchema.extend({ tpin: tpinSchema }),
-        response: { 200: subAgentDetailSchema, ...errors },
+        response: { 200: subAgentResponseSchema, ...errors },
       },
     },
     async (r, reply) => {
@@ -355,7 +365,7 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
         headers: writeHeaders,
         params: subAgentParamsSchema,
         body: subAgentServicesInputSchema.extend({ tpin: tpinSchema }),
-        response: { 200: subAgentDetailSchema, ...errors },
+        response: { 200: subAgentResponseSchema, ...errors },
       },
     },
     async (r, reply) => {

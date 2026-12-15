@@ -51,6 +51,16 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    postV1KycProfileQuickUpload: build.mutation<
+      PostV1KycProfileQuickUploadApiResponse,
+      PostV1KycProfileQuickUploadApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/kyc/profile/quick-upload`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId: build.query<
       GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
       GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg
@@ -68,6 +78,8 @@ const injectedRtkApi = api.injectEndpoints({
           sort: queryArg.sort,
           reference: queryArg.reference,
           agentMobile: queryArg.agentMobile,
+          agentPan: queryArg.agentPan,
+          agentCode: queryArg.agentCode,
           actionable: queryArg.actionable,
         },
       }),
@@ -169,6 +181,7 @@ const injectedRtkApi = api.injectEndpoints({
 });
 export { injectedRtkApi as api };
 export type PostV1KycCrmAgentsApiResponse = /** status 200 Default Response */ {
+  agentCode: string;
   business: {
     district: string;
     name: string;
@@ -184,7 +197,9 @@ export type PostV1KycCrmAgentsApiResponse = /** status 200 Default Response */ {
 };
 export type PostV1KycCrmAgentsApiArg = {
   body: {
-    agentMobile: string;
+    agentCode?: string;
+    agentMobile?: string;
+    agentPan?: string;
   };
 };
 export type GetV1KycDashboardApiResponse = /** status 200 Default Response */ {
@@ -227,6 +242,7 @@ export type GetV1KycOpenApiResponse = /** status 200 Default Response */ {
     agentId: string;
     agentMobile: string;
     agentName: string;
+    agentPanMasked?: string | null;
     decidedAt: string | null;
     documentCount: number;
     officer: {
@@ -256,6 +272,7 @@ export type PatchV1KycProfileApiResponse = /** status 200 Default Response */ {
   agentId: string;
   agentMobile: string;
   agentName: string;
+  agentPanMasked?: string | null;
   decidedAt: string | null;
   documentCount: number;
   reviewId: string;
@@ -333,7 +350,37 @@ export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response 
 };
 export type PostV1KycProfileLookupApiArg = {
   body: {
+    agentCode?: string;
+    agentMobile?: string;
+    agentPan?: string;
+  };
+};
+export type PostV1KycProfileQuickUploadApiResponse = /** status 200 Default Response */ {
+  agentId: string;
+  agentMobile: string;
+  agentName: string;
+  agentPanMasked?: string | null;
+  decidedAt: string | null;
+  documentCount: number;
+  imageType: "employee_photo_with_owner" | "bank_proof" | "pan_card";
+  replacedDocumentId: string;
+  reviewId: string;
+  status: "pending";
+  submittedAt: string;
+  version: number;
+};
+export type PostV1KycProfileQuickUploadApiArg = {
+  body: {
     agentMobile: string;
+    clientRef: string;
+    file: {
+      contentBase64: string;
+      contentType: "image/jpeg" | "image/png" | "image/webp";
+      filename: string;
+      sizeBytes: number;
+    };
+    imageType: "employee_photo_with_owner" | "bank_proof" | "pan_card";
+    remarks: string;
   };
 };
 export type GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
@@ -349,6 +396,7 @@ export type GetV1KycQueueApiResponse = /** status 200 Default Response */ {
     agentId: string;
     agentMobile: string;
     agentName: string;
+    agentPanMasked?: string | null;
     decidedAt: string | null;
     documentCount: number;
     officer: {
@@ -371,8 +419,12 @@ export type GetV1KycQueueApiArg = {
   sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
   /** Case reference, exact or prefix */
   reference?: string;
-  /** Exact 10-digit agent mobile number */
+  /** Exact 10-digit agent mobile number or 10-character PAN */
   agentMobile?: string;
+  /** Exact 10-character agent PAN */
+  agentPan?: string;
+  /** Exact 8-digit agent code (SMID) */
+  agentCode?: string;
   /** true lists open cases only; false also lists the officer's decided cases */
   actionable?: "true" | "false";
 };
@@ -406,6 +458,7 @@ export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
     agentId: string;
     agentMobile: string;
     agentName: string;
+    agentPanMasked?: string | null;
     decidedAt: string | null;
     documentCount: number;
     officer: {
@@ -424,11 +477,14 @@ export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
 };
 export type PostV1KycReportsApiArg = {
   body: {
+    agentCode?: string;
     agentMobile?: string;
+    agentPan?: string;
     cursor?: string;
     /** Inclusive start instant (ISO 8601 with offset), applied to submission time */
     from: string;
     limit?: number;
+    officerId?: string;
     status?: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
     /** Exclusive end instant (ISO 8601 with offset), applied to submission time */
     until: string;
@@ -437,18 +493,23 @@ export type PostV1KycReportsApiArg = {
 export type PostV1KycReportsExportApiResponse = /** status 200 Default Response */ Blob;
 export type PostV1KycReportsExportApiArg = {
   body: {
+    agentCode?: string;
     agentMobile?: string;
+    agentPan?: string;
     /** Inclusive start instant (ISO 8601 with offset), applied to submission time */
     from: string;
+    officerId?: string;
     status?: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
     /** Exclusive end instant (ISO 8601 with offset), applied to submission time */
     until: string;
   };
 };
 export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Response */ {
+  addressEntryMode?: "lookup" | "manual";
   agentId: string;
   agentMobile: string;
   agentName: string;
+  agentPanMasked?: string | null;
   assignments: {
     actorId: string | null;
     at: string;
@@ -456,6 +517,33 @@ export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Respon
     previousOfficerId: string | null;
     reason: string;
   }[];
+  captureContext?: {
+    device: {
+      appVersion: string | null;
+      installId: string | null;
+      manufacturer: string | null;
+      model: string | null;
+      os: string | null;
+    };
+    geo: {
+      accuracyM: number;
+      fixAt: string;
+      latitude: number;
+      longitude: number;
+      mock: boolean;
+      precision: "precise" | "approximate";
+    } | null;
+    geocode: {
+      country: string | null;
+      district: string | null;
+      line: string | null;
+      locality: string | null;
+      pincode: string | null;
+      state: string | null;
+      subLocality: string | null;
+    } | null;
+    serverIp: string;
+  };
   captured: {
     fields: {
       key: string;
@@ -543,6 +631,7 @@ export type PostV1KycReviewsByReviewIdDecisionApiResponse = /** status 200 Defau
   agentId: string;
   agentMobile: string;
   agentName: string;
+  agentPanMasked?: string | null;
   decidedAt: string | null;
   documentCount: number;
   reviewId: string;

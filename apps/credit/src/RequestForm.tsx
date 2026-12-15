@@ -6,28 +6,42 @@ import {
   FormControlLabel,
   FormHelperText,
   FormLabel,
+  IconButton,
   Radio,
   RadioGroup,
   TextField,
   Tooltip,
 } from "@mui/material";
+import CheckOutlined from "@mui/icons-material/CheckOutlined";
+import ContentCopyOutlined from "@mui/icons-material/ContentCopyOutlined";
 import { api, type GetCreditAccountsApiResponse } from "@rd/api-client";
 import { ServicePageLayout } from "@rd/history";
-import { describeApiError, isUnresolvedMoneyError } from "@rd/platform";
+import {
+  describeApiError,
+  isUnresolvedMoneyError,
+  useLanguage,
+  useLeaveGuard,
+  useOutcomeSupport,
+} from "@rd/platform";
 import {
   Alert,
   formColumnSx,
   BankMark,
   Box,
   Button,
+  fieldWidth,
+  focusFirstError,
+  formatDate,
   monoSx,
   Paper,
   PaymentAmountField,
+  SegmentedTabs,
   ServiceIcon,
   ServicePaymentReceipt,
   Stack,
   StepperForm,
   SummaryCard,
+  TpinDialog,
   Typography,
   useRemainingSeconds,
 } from "@rd/ui";
@@ -47,12 +61,15 @@ import {
   type Feedback,
 } from "./credit";
 
+import { creditMessages } from "./messages";
+import { useCreditTpin } from "./credit-tpin";
+
 type FormValues = Draft & { slip: File | null };
 type Attempt = { payload: string; file?: File; key: string; slipId?: string };
 
 const stepFields = [
   ["accountId"],
-  ["mode", "amount", "depositDate", "utr", "branch"],
+  ["mode", "amount", "depositDate", "utr", "branchName", "branchCode"],
   ["slip", "remarks"],
 ] as const satisfies ReadonlyArray<ReadonlyArray<keyof FormValues>>;
 
@@ -60,27 +77,48 @@ function firstInvalidField(feedback: Feedback) {
   for (const [step, fields] of stepFields.entries()) {
     const field = fields.find((name) => feedback[name]);
     const message = field && feedback[field];
-    if (field && message) return { step, field, message };
+    if (field && message) return { step, field };
   }
 }
 
 function CopyValue({ label, bank, value }: { label: string; bank: string; value: string }) {
   const [feedback, setFeedback] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
       setFeedback("Copied");
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1800);
     } catch {
       setFeedback("Could not copy");
     }
   }
 
   return (
-    <Tooltip title={feedback ?? ""} open={Boolean(feedback)} onClose={() => setFeedback(undefined)}>
-      <Button size="small" aria-label={`Copy ${label} for ${bank}`} onClick={() => void copy()}>
-        Copy {label}
-      </Button>
+    <Tooltip
+      title={feedback ?? `Copy ${label}`}
+      onClose={() => {
+        if (feedback) setFeedback(undefined);
+      }}
+    >
+      <IconButton
+        size="small"
+        aria-label={`Copy ${label} for ${bank}`}
+        onClick={() => void copy()}
+        sx={{ "@media print": { display: "none" } }}
+      >
+        {copied ? (
+          <CheckOutlined fontSize="small" color="success" />
+        ) : (
+          <ContentCopyOutlined fontSize="small" />
+        )}
+      </IconButton>
     </Tooltip>
   );
 }
@@ -91,6 +129,10 @@ export function RequestForm({
   visible,
   onViewRequests,
 }: GetCreditAccountsApiResponse & { visible: boolean; onViewRequests: (id: string) => void }) {
+  const { language } = useLanguage();
+  const msg = creditMessages[language];
+  const tpinPrompt = useCreditTpin();
+  const support = useOutcomeSupport();
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState<CreditRequest>();
   const [unknownSubmission, setUnknownSubmission] = useState(false);
@@ -126,10 +168,11 @@ export function RequestForm({
         values,
         accounts.find(({ id }) => id === values.accountId),
         limits,
+        language,
       );
       const messages = {
         ...prepared.errors,
-        slip: values.slip ? checkSlip(values.slip) : undefined,
+        slip: values.slip ? checkSlip(values.slip, language) : msg.slipRequired,
       };
       const fieldErrors: FieldErrors<FormValues> = {};
       for (const field of stepFields.flat()) {
@@ -143,10 +186,26 @@ export function RequestForm({
   });
   const draft = watch();
   const account = accounts.find(({ id }) => id === draft.accountId);
+  const leaveGuard = useLeaveGuard(
+    !submitted &&
+      (busy ||
+        unknownSubmission ||
+        step > 0 ||
+        Boolean(draft.amount) ||
+        Boolean(draft.utr) ||
+        Boolean(draft.slip)),
+    {
+      title: "Leave this deposit request?",
+      message: unknownSubmission
+        ? "This request's status is unknown. Check Today before submitting another."
+        : "Your entered deposit details will be lost if you leave now.",
+    },
+  );
 
   useEffect(() => {
     if (!focusField || !visible) return;
     setFocus(focusField);
+    focusFirstError();
     setFocusField(undefined);
   }, [focusField, setFocus, visible]);
 
@@ -159,12 +218,11 @@ export function RequestForm({
   function chooseMode(mode: Draft["mode"]) {
     update("mode", mode);
     update("utr", "");
-    update("branch", "");
   }
 
   function changeSlip(file?: File) {
     update("slip", file ?? null);
-    const message = file && checkSlip(file);
+    const message = file && checkSlip(file, language);
     if (message) setError("slip", { type: "validate", message });
   }
 
@@ -178,13 +236,15 @@ export function RequestForm({
     setStep(0);
   }
 
-  async function submit() {
+  async function submit(tpin: string) {
     if (inFlight.current || remaining) return;
     const values = getValues();
     const file = values.slip ?? undefined;
-    const prepared = prepareRequest(values, account, limits);
-    if (!prepared.body) {
-      const invalid = firstInvalidField(prepared.errors);
+    const prepared = prepareRequest(values, account, limits, language);
+    const slipError = file ? checkSlip(file, language) : msg.slipRequired;
+    if (!prepared.body || !file || slipError) {
+      tpinPrompt.close();
+      const invalid = firstInvalidField({ ...prepared.errors, slip: slipError });
       if (invalid) {
         await trigger([...stepFields[invalid.step]]);
         setStep(invalid.step);
@@ -203,22 +263,29 @@ export function RequestForm({
     setBusy(true);
     let creatingRequest = false;
     try {
-      if (file && !operation.slipId)
-        operation.slipId = (await upload({ body: file }).unwrap()).slipId;
+      if (!operation.slipId) operation.slipId = (await upload({ body: file }).unwrap()).slipId;
       creatingRequest = true;
-      const request = await create({
-        body: { ...prepared.body, slipId: operation.slipId },
+      const task = create({
+        body: { ...prepared.body, slipId: operation.slipId, tpin },
         "idempotency-key": operation.key,
       }).unwrap();
+      tpin = "";
+      const request = await task;
+      tpinPrompt.close();
       setUnknownSubmission(false);
       setSubmitted(request);
       setResultOpen(true);
     } catch (error) {
+      if (tpinPrompt.handle(error)) return;
       setUnknownSubmission(creatingRequest && isUnresolvedMoneyError(error));
-      const invalid = firstInvalidField(submitFeedback(error));
+      const feedback = submitFeedback(error, language);
+      const invalid = firstInvalidField(feedback);
       if (invalid) {
         if (invalid.field === "slip") attempt.current = undefined;
-        setError(invalid.field, { type: "server", message: invalid.message });
+        for (const field of stepFields.flat()) {
+          const message = feedback[field];
+          if (message) setError(field, { type: "server", message });
+        }
         setStep(invalid.step);
         setFocusField(invalid.field);
       }
@@ -230,9 +297,12 @@ export function RequestForm({
     }
   }
 
-  function textField(field: "amount" | "depositDate" | "utr" | "branch" | "remarks") {
+  function textField(
+    field: "amount" | "depositDate" | "utr" | "branchName" | "branchCode" | "remarks",
+  ) {
     return {
       id: `credit-${field}`,
+      name: field,
       fullWidth: true,
       size: "small" as const,
       autoComplete: "off",
@@ -246,7 +316,6 @@ export function RequestForm({
     };
   }
 
-  const review = step === 2 ? prepareRequest(draft, account, limits).body : undefined;
   const steps = [
     {
       label: "Company account",
@@ -285,27 +354,37 @@ export function RequestForm({
                   label={
                     <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
                       <BankMark name={item.bankName} code={item.ifsc} size="medium" />
-                      <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                        <Typography fontWeight={700}>{item.bankName}</Typography>
-                        <Typography variant="body2">Account ending {item.accountLast4}</Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          IFSC {item.ifsc}
-                        </Typography>
-                      </Box>
+                      <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+                        {item.bankName}
+                      </Typography>
                     </Stack>
                   }
-                  sx={{ width: "100%", m: 0, alignItems: "flex-start" }}
+                  sx={{ width: "100%", m: 0, alignItems: "center" }}
                 />
-                <Box sx={{ pl: 4 }}>
-                  <Stack direction="row" flexWrap="wrap" gap={0.5} mt={0.5}>
+                <Stack spacing={0.25} sx={{ pl: 4.75, mt: 0.25, minWidth: 0 }}>
+                  <Stack direction="row" alignItems="center" gap={0.5} flexWrap="wrap">
+                    <Typography variant="body2">
+                      Account ending{" "}
+                      <Box component="span" sx={monoSx}>
+                        {item.accountLast4}
+                      </Box>
+                    </Typography>
                     <CopyValue
                       label="account ending"
                       bank={item.bankName}
                       value={item.accountLast4}
                     />
+                  </Stack>
+                  <Stack direction="row" alignItems="center" gap={0.5} flexWrap="wrap">
+                    <Typography variant="body2" color="text.secondary">
+                      IFSC{" "}
+                      <Box component="span" sx={monoSx}>
+                        {item.ifsc}
+                      </Box>
+                    </Typography>
                     <CopyValue label="IFSC" bank={item.bankName} value={item.ifsc} />
                   </Stack>
-                </Box>
+                </Stack>
               </Paper>
             ))}
           </RadioGroup>
@@ -319,24 +398,26 @@ export function RequestForm({
       label: "Deposit",
       content: (
         <>
-          <FormControl component="fieldset" required error={Boolean(errors.mode)}>
-            <FormLabel component="legend">Payment mode</FormLabel>
-            <RadioGroup
-              row
-              aria-label="Payment mode"
-              aria-describedby={errors.mode ? "credit-mode-error" : undefined}
-              value={draft.mode}
-              onChange={(_, value) => chooseMode(value as Draft["mode"])}
-            >
-              {account?.modes.map((mode, index) => (
-                <FormControlLabel
-                  key={mode}
-                  value={mode}
-                  control={<Radio inputRef={index === 0 ? register("mode").ref : undefined} />}
-                  label={modeLabels[mode]}
-                />
-              ))}
-            </RadioGroup>
+          <FormControl
+            component="fieldset"
+            required
+            error={Boolean(errors.mode)}
+            aria-invalid={errors.mode ? true : undefined}
+            aria-describedby={errors.mode ? "credit-mode-error" : undefined}
+          >
+            <FormLabel component="legend" sx={{ mb: 0.75 }}>
+              Payment mode
+            </FormLabel>
+            <SegmentedTabs
+              revealOptions
+              label="Payment mode"
+              value={(draft.mode || false) as Draft["mode"]}
+              onChange={(value) => chooseMode(value)}
+              tabs={(account?.modes ?? []).map((mode) => ({
+                value: mode,
+                label: modeLabels[mode],
+              }))}
+            />
             {errors.mode && (
               <FormHelperText id="credit-mode-error">{errors.mode.message}</FormHelperText>
             )}
@@ -350,6 +431,7 @@ export function RequestForm({
             <PaymentAmountField
               {...textField("amount")}
               required
+              sx={{ maxWidth: fieldWidth.amount }}
               helperText={
                 errors.amount?.message ??
                 `${amountLabel(limits.minAmount)} to ${amountLabel(limits.maxAmount)}`
@@ -361,24 +443,31 @@ export function RequestForm({
               type="date"
               label="Deposit date (IST)"
               InputLabelProps={{ shrink: true }}
-              inputProps={{ min: istDay(30), max: istDay() }}
+              inputProps={{ min: istDay(limits.depositDateWindowDays), max: istDay() }}
+              sx={{ maxWidth: fieldWidth.mobile }}
             />
-            {draft.mode && draft.mode !== "cash" && (
-              <TextField
-                {...textField("utr")}
-                required
-                label="UTR / reference"
-                inputProps={{ maxLength: 22, autoCapitalize: "characters" }}
-                helperText={errors.utr?.message ?? "6–22 letters or digits"}
-              />
-            )}
-            {draft.mode === "cash" && (
-              <TextField
-                {...textField("branch")}
-                label="Branch (optional)"
-                inputProps={{ maxLength: 60 }}
-              />
-            )}
+            <TextField
+              {...textField("utr")}
+              required={Boolean(draft.mode && draft.mode !== "cash")}
+              label={msg.utr}
+              inputProps={{ maxLength: 22, autoCapitalize: "characters" }}
+              helperText={errors.utr?.message ?? "6–22 letters or digits"}
+              sx={{ maxWidth: fieldWidth.search }}
+            />
+            <TextField
+              {...textField("branchName")}
+              required
+              label={msg.branchName}
+              inputProps={{ maxLength: 55 }}
+              sx={{ maxWidth: fieldWidth.name }}
+            />
+            <TextField
+              {...textField("branchCode")}
+              required
+              label={msg.branchCode}
+              inputProps={{ maxLength: 15 }}
+              sx={{ maxWidth: fieldWidth.name }}
+            />
           </Box>
         </>
       ),
@@ -387,8 +476,8 @@ export function RequestForm({
       label: "Slip & review",
       content: (
         <>
-          <FormControl error={Boolean(errors.slip)}>
-            <FormLabel>Deposit slip (optional)</FormLabel>
+          <FormControl required error={Boolean(errors.slip)}>
+            <FormLabel>{msg.slip}</FormLabel>
             <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" mt={0.5}>
               <Button
                 component="label"
@@ -404,13 +493,13 @@ export function RequestForm({
                   },
                 }}
               >
-                {draft.slip && !checkSlip(draft.slip) ? "Replace slip" : "Choose slip"}
+                {draft.slip && !checkSlip(draft.slip, language) ? "Replace slip" : "Choose slip"}
                 <Box
                   component="input"
                   ref={register("slip").ref}
                   type="file"
                   accept={slipTypes.join(",")}
-                  aria-label="Deposit slip"
+                  aria-label={msg.slip}
                   aria-invalid={Boolean(errors.slip)}
                   aria-describedby="credit-slip-help"
                   disabled={busy}
@@ -426,20 +515,22 @@ export function RequestForm({
                   Remove slip
                 </Button>
               )}
-              {draft.slip && !checkSlip(draft.slip) && (
+              {draft.slip && !checkSlip(draft.slip, language) && (
                 <Typography variant="body2" sx={{ overflowWrap: "anywhere", maxWidth: "100%" }}>
                   {draft.slip.name}
                 </Typography>
               )}
             </Stack>
             <FormHelperText id="credit-slip-help">
-              {errors.slip?.message ?? "PNG, JPEG or PDF, up to 1 MB"}
+              {errors.slip?.message ?? msg.slipHelp}
             </FormHelperText>
           </FormControl>
           <TextField
             {...textField("remarks")}
-            label="Remarks (optional)"
+            required
+            label={msg.remarks}
             inputProps={{ maxLength: 140 }}
+            sx={{ maxWidth: fieldWidth.name }}
           />
           {unknownSubmission && (
             <Alert
@@ -480,20 +571,15 @@ export function RequestForm({
       rules={rules}
       form={
         <>
-          <Paper
-            variant="outlined"
-            sx={{
-              p: { xs: 2, sm: 2.5 },
-              "& > .MuiStack-root > div.MuiStack-root:last-child": {
-                flexDirection: { xs: "column", sm: "row" },
-                "& > .MuiButton-root": { width: { xs: "100%", sm: "auto" } },
-              },
-            }}
-          >
+          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 } }}>
             <StepperForm
               steps={steps.map((item, index) => ({
                 ...item,
-                validate: () => trigger([...stepFields[index]], { shouldFocus: true }),
+                validate: async () => {
+                  const ok = await trigger([...stepFields[index]], { shouldFocus: true });
+                  if (!ok) focusFirstError();
+                  return ok;
+                },
               }))}
               activeStep={step}
               keyboardShortcuts
@@ -513,22 +599,27 @@ export function RequestForm({
                       onChange={() => setStep(0)}
                       changeDisabled={busy}
                     />
-                    {step === 2 && review && (
+                    {step === 2 && (
                       <SummaryCard
                         title="Deposit"
-                        name={amountLabel(review.amount)}
+                        name={amountLabel(Math.round(Number(draft.amount) * 100))}
                         avatar={<ServiceIcon name="wallet" />}
                         detail={
                           <Stack gap={0.5}>
                             <span>
-                              {draft.mode && modeLabels[draft.mode]} · {draft.depositDate} (IST)
+                              {draft.mode && modeLabels[draft.mode]} ·{" "}
+                              {formatDate(draft.depositDate)}
                             </span>
                             {draft.utr && (
                               <Box component="span" sx={monoSx}>
                                 UTR / reference {draft.utr}
                               </Box>
                             )}
-                            {draft.branch && <span>Branch {draft.branch}</span>}
+                            {draft.branchName && (
+                              <span>
+                                {draft.branchName} · {draft.branchCode}
+                              </span>
+                            )}
                           </Stack>
                         }
                         onChange={() => setStep(1)}
@@ -539,9 +630,17 @@ export function RequestForm({
                 )
               }
               onStepChange={setStep}
-              onSubmit={() => void submit()}
-              submitLabel={busy ? "Submitting…" : "Submit request"}
+              onSubmit={tpinPrompt.start}
+              submitLabel="Submit request"
+              busyLabel={busy ? "Submitting…" : undefined}
               busy={busy || (step === 2 && remaining > 0)}
+            />
+            <TpinDialog
+              open={tpinPrompt.open && visible}
+              busy={busy}
+              onCancel={tpinPrompt.close}
+              onSubmit={(tpin) => void submit(tpin)}
+              {...tpinPrompt.feedback}
             />
             {result && (
               <ServicePaymentReceipt
@@ -564,9 +663,15 @@ export function RequestForm({
                 }
                 newLabel="New request"
                 message={
-                  result.state === "pending"
+                  result.message ??
+                  (result.state === "pending"
                     ? "We’ll update your wallet after it is approved."
-                    : requestStatus(result).reason
+                    : requestStatus(result).reason)
+                }
+                support={
+                  result.state !== "success"
+                    ? support(result.decidedAt ?? result.createdAt)
+                    : undefined
                 }
                 statusCheck={
                   result.state === "pending"
@@ -600,6 +705,7 @@ export function RequestForm({
                 onClose={() => setResultOpen(false)}
               />
             )}
+            {leaveGuard}
           </Paper>
         </>
       }

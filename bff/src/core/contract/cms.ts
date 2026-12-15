@@ -62,7 +62,7 @@ export const cmsPaymentSchema = billerReference.extend({
   fee,
   total,
   status,
-  reason: z.enum(["INSUFFICIENT_BALANCE", "PARTNER_DECLINED"]).nullable(),
+  reason: z.string().min(1).max(64).nullable(),
   providerRef: z.string().min(1).max(64).nullable(),
   createdAt: timestamp,
   completedAt: timestamp.nullable(),
@@ -71,7 +71,6 @@ export const cmsHistoryQuerySchema = agentReportDatesSchema
   .extend({
     cursor: z.uuid().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
-    status: status.optional(),
   })
   .refine(agentReportWindow, agentReportWindowMessage);
 export const cmsHistorySchema = z.object({

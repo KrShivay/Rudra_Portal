@@ -240,8 +240,16 @@ SMTP_PORT=$MAILPIT_SMTP_PORT
 SMTP_SECURE=false
 EMAIL_FROM=no-reply@v2.localhost
 EOF
+    if ! grep -Eq '^HOSTED_PROVIDERS=[^[:space:]]' "$work/new-bff.env"; then
+        sed -E '/^HOSTED_PROVIDERS=/d' "$work/new-bff.env" > "$work/new-bff.env.next"
+        mv "$work/new-bff.env.next" "$work/new-bff.env"
+        printf 'HOSTED_PROVIDERS={"aadhaarWallet":{"allowedOrigins":["%s","https://onboarding.example"]},"esign":{"allowedOrigins":["%s","https://onboarding.example"]}}\n' "$API_ORIGIN" "$API_ORIGIN" >> "$work/new-bff.env"
+    fi
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/migrator.env.enc" > "$work/new-migrator.env"
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/simulator.env.enc" > "$work/new-core-sim.env"
+    if ! grep -Eq '^SIM_ONBOARDING_HOSTED_ORIGIN=[^[:space:]]' "$work/new-core-sim.env"; then
+        printf 'SIM_ONBOARDING_HOSTED_ORIGIN=%s\n' "$API_ORIGIN" >> "$work/new-core-sim.env"
+    fi
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/sim-migrator.env.enc" > "$work/new-sim-migrator.env"
 fi
 for entry in "$base/$RELEASE" "$SRV/portal/dashboard/$target_dashboard" "$SRV/portal/shell/$target_shell"; do
@@ -416,7 +424,7 @@ else
     rm -f "$admin_envdir/previous-admin-api.env"
 fi
 changed=false
-for dir in "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/shell" "$admin_api" "$admin_web" "$kyc_web"; do
+for dir in "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/shell" "$base" "$admin_api" "$admin_web" "$kyc_web"; do
     current=$(readlink "$dir/current" || true)
     old=$(readlink "$dir/previous" || true)
     count=0
