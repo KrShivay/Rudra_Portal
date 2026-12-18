@@ -43,7 +43,7 @@ import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.rememberAgentStrings
@@ -435,7 +435,7 @@ fun UpiConfirmScreen(
                         style = KitTheme.type.numeric,
                         color = KitTheme.colors.textPrimary,
                     )
-                    val words = amountInWords(quote.payable)
+                    val words = rememberAmountInWords(quote.payable)
                     if (words.isNotEmpty()) {
                         Text(
                             text = words,

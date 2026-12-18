@@ -515,7 +515,8 @@ it("keeps the current mobile breadcrumb on one line and highlights its parent se
   const current = within(breadcrumb).getByText("Change TPIN");
   expect(current).toHaveAttribute("aria-current", "page");
   expect(current).toHaveAttribute("title", "Change TPIN");
-  expect(current).toHaveStyle({ whiteSpace: "nowrap", textOverflow: "ellipsis" });
+  // Visually hidden on mobile: the page h1 carries the visible title.
+  expect(current).toHaveStyle({ position: "absolute", whiteSpace: "nowrap" });
   const bottomNav = screen.getByRole("navigation", { name: "Bottom navigation" });
   expect(within(bottomNav).getByRole("button", { name: "Account" })).toHaveAttribute(
     "aria-current",
@@ -1018,9 +1019,10 @@ it("explains a disabled tile on direct URLs and in search", async () => {
     ),
   );
   fixture(runtimeWithServices(), "/recharge");
-  expect(
-    await screen.findByRole("heading", { name: "Not enabled for your account" }),
-  ).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Recharge" })).toBeVisible();
+  expect(screen.getByTestId("service-not-enabled-empty")).toHaveTextContent(
+    "Not enabled for your accountAsk your distributor or support to enable it.",
+  );
   expect(
     within(screen.getByRole("main")).getAllByRole("link", { name: "Help & support" })[0],
   ).toHaveAttribute("href", "/support");
@@ -1028,9 +1030,10 @@ it("explains a disabled tile on direct URLs and in search", async () => {
   const option = screen.getByRole("option", { name: /Recharge.*Not enabled for your account/ });
   expect(option).toHaveTextContent("Ask your distributor or support to enable it");
   fireEvent.click(option);
-  expect(
-    await screen.findByRole("heading", { name: "Not enabled for your account" }),
-  ).toBeVisible();
+  expect(await screen.findByRole("heading", { level: 1, name: "Recharge" })).toBeVisible();
+  expect(screen.getByTestId("service-not-enabled-empty")).toHaveTextContent(
+    "Not enabled for your accountAsk your distributor or support to enable it.",
+  );
 });
 
 it("shows both service reasons in mobile navigation and search", async () => {

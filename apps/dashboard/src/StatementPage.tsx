@@ -19,12 +19,14 @@ import {
   type GetWalletStatementApiResponse,
 } from "@rd/api-client";
 import { FilterToggle, istRange, SortSelect, type SortDirection } from "@rd/history";
+import { useMaskedWalletBalance } from "@rd/platform";
 import {
   Box,
   Button,
   EmptyState,
   ErrorState,
   Link,
+  MaskedBalance,
   PageHeader,
   Panel,
   Paper,
@@ -36,7 +38,9 @@ import {
   formatDateTime,
   formatInr,
   tabularNumerals,
+  useLanguage,
 } from "@rd/ui";
+import { dashboardMessages } from "./messages";
 import { reportRangeError } from "./report-date-range";
 
 type Range = { from: string; to: string };
@@ -226,7 +230,26 @@ function statementTransactionHref(entry: Entry) {
   return `/reports?${params}`;
 }
 
+const MASKED = "₹ ••••";
+
 function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] } & SortControls) {
+  const { language } = useLanguage();
+  const text = dashboardMessages[language];
+  // One reveal for the whole column; re-masks on route change, lock, sign-out and after 30s.
+  const balance = useMaskedWalletBalance({ skip: true });
+  const balanceAfter = (entry: Entry) =>
+    balance.revealed ? formatInr(entry.balanceAfter / 100) : MASKED;
+  const toggle = (testId: string) => (
+    <MaskedBalance
+      revealed={balance.revealed}
+      onToggle={balance.toggle}
+      maskedText=""
+      compact
+      showLabel={text.showBalanceAfter}
+      hideLabel={text.hideBalanceAfter}
+      testId={testId}
+    />
+  );
   const sortHeader = (field: StatementSort, label: string, align: "left" | "right") => (
     <TableCell align={align} scope="col" sortDirection={sort === field ? direction : false}>
       <TableSortLabel
@@ -247,7 +270,12 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
               {sortHeader("date", "Date and time", "left")}
               <TableCell>Narration</TableCell>
               {sortHeader("amount", "Amount", "right")}
-              <TableCell align="right">Balance after</TableCell>
+              <TableCell align="right">
+                <Stack direction="row" alignItems="center" justifyContent="flex-end" gap={0.5}>
+                  {text.balanceAfter}
+                  {toggle("statement-balance-after-table")}
+                </Stack>
+              </TableCell>
               <TableCell align="right">Details</TableCell>
             </TableRow>
           </TableHead>
@@ -264,7 +292,7 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
                     <EntryAmount entry={entry} />
                   </TableCell>
                   <TableCell align="right" sx={figures}>
-                    {formatInr(entry.balanceAfter / 100)}
+                    {balanceAfter(entry)}
                   </TableCell>
                   <TableCell align="right">
                     {href && (
@@ -279,6 +307,18 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
           </TableBody>
         </Table>
       </Box>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="flex-end"
+        gap={0.5}
+        sx={{ display: { md: "none" }, mb: 1 }}
+      >
+        <Typography variant="body2" color="text.secondary">
+          {text.balanceAfter}
+        </Typography>
+        {toggle("statement-balance-after-list")}
+      </Stack>
       <Stack
         component="ul"
         aria-label="Statement entries"
@@ -300,7 +340,7 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
                   <EntryAmount entry={entry} />
                 </Box>
                 <Typography variant="body2" color="text.secondary" textAlign="right" sx={figures}>
-                  Balance after {formatInr(entry.balanceAfter / 100)}
+                  {text.balanceAfter} {balanceAfter(entry)}
                 </Typography>
                 {href && (
                   <Link

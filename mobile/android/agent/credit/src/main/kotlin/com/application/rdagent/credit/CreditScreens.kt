@@ -78,7 +78,7 @@ import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatIstDate
 import com.application.rdagent.common.ui.formatMillisToIstIsoDate
@@ -403,7 +403,7 @@ private fun CreditNewRequestContent(
             else -> {
                 item {
                     Text(
-                        text = "1. Company account",
+                        text = strings.stepCompanyAccountHeading,
                         style = KitTheme.type.sectionTitle,
                         color = KitTheme.colors.textPrimary,
                     )
@@ -1018,7 +1018,7 @@ fun CreditConfirmScreen(
                         style = KitTheme.type.numeric,
                         color = KitTheme.colors.textPrimary,
                     )
-                    val words = amountInWords(prepared.amountPaise)
+                    val words = rememberAmountInWords(prepared.amountPaise)
                     if (words.isNotEmpty()) {
                         Text(
                             text = words,
@@ -1609,7 +1609,7 @@ private fun CashBranchesDialog(
                 )
                 KitIconButton(
                     icon = Icons.Filled.Search,
-                    contentDescription = "Search",
+                    contentDescription = strings.searchButtonContentDescription,
                     onClick = onSearch,
                 )
             }
@@ -1621,7 +1621,7 @@ private fun CashBranchesDialog(
                     color = KitTheme.colors.error,
                 )
                 state.branches.isEmpty() -> Text(
-                    text = "No cash branches found.",
+                    text = strings.noCashBranchesFound,
                     style = KitTheme.type.small,
                     color = KitTheme.colors.textSecondary,
                 )

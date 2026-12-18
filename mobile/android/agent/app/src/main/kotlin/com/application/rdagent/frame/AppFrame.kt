@@ -206,6 +206,7 @@ fun AppFrameScreen(
                     )
                     AppTab.SERVICES -> ServicesTabContent(
                         services = services,
+                        language = language,
                         onOpenModule = onOpenModule,
                     )
                     AppTab.REPORTS -> DashboardReportsRoute(
@@ -523,6 +524,7 @@ internal fun AppNavigationDrawerBody(
 @Composable
 private fun ServicesTabContent(
     services: ServiceConfig,
+    language: String,
     onOpenModule: (AgentModule) -> Unit,
 ) {
     val modules = visibleModules(allAgentModules, services)
@@ -535,7 +537,7 @@ private fun ServicesTabContent(
     ) {
         items(modules, key = { it.id }) { module ->
             KitSelectableTile(
-                title = module.defaultTitle,
+                title = module.localizedTitle(language),
                 icon = module.icon,
                 selected = false,
                 onClick = { onOpenModule(module) },

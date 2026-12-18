@@ -26,7 +26,9 @@ import {
   StatusBadge,
   Toolbar,
   Typography,
-  PageHeader,
+  EmptyState,
+  ServiceIcon,
+  ServicePaymentHeader,
   formatInr,
   useThemeMode,
   type ThemeMode,
@@ -370,7 +372,15 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         title={text(pageName)}
         sx={{
           display: "block",
-          ...(mobile && { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+          // Mobile: the page h1 right below is the one visible title; keep this for screen readers.
+          ...(mobile && {
+            position: "absolute",
+            width: 1,
+            height: 1,
+            overflow: "hidden",
+            clipPath: "inset(50%)",
+            whiteSpace: "nowrap",
+          }),
         }}
       >
         {text(pageName)}
@@ -679,12 +689,24 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           {currentService && home.isLoading ? (
             <Typography role="status">Loading service…</Typography>
           ) : currentService?.availability === "not_enabled" ? (
-            <Stack spacing={2} alignItems="flex-start">
-              <PageHeader title="Not enabled for your account" />
-              <Typography>Ask your distributor or support to enable it.</Typography>
-              <Link component={RouterLink} to={supportPage.path}>
-                Help &amp; support
-              </Link>
+            <Stack spacing={2} data-testid="service-not-enabled">
+              <ServicePaymentHeader
+                testId="service-not-enabled-header"
+                icon={<ServiceIcon name={currentService.icon} />}
+                title={currentService.name}
+                description={text("Not enabled for your account")}
+                navigation={null}
+              />
+              <EmptyState
+                testId="service-not-enabled-empty"
+                title={text("Not enabled for your account")}
+                description={text("Ask your distributor or support to enable it.")}
+                action={
+                  <Link component={RouterLink} to={supportPage.path}>
+                    {text(supportPage.label)}
+                  </Link>
+                }
+              />
             </Stack>
           ) : (
             children

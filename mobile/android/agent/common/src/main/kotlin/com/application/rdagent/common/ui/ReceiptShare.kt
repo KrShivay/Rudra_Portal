@@ -144,7 +144,8 @@ internal fun renderReceiptBitmap(
 
     val titleLayout = buildLayout(receipt.title, titlePaint, contentWidth)
     val amountLayout = receipt.amountPaise?.let { buildLayout(formatRupees(it), amountPaint, contentWidth) }
-    val wordsLayout = receipt.amountPaise?.let { amountInWords(it) }
+    val lang = if (strings === AgentStrings.hi) "hi" else "en"
+    val wordsLayout = receipt.amountPaise?.let { amountInWords(it, lang) }
         ?.takeIf { it.isNotEmpty() }
         ?.let { buildLayout(it, captionPaint, contentWidth) }
     val labelWidth = (contentWidth * 0.42f).toInt()

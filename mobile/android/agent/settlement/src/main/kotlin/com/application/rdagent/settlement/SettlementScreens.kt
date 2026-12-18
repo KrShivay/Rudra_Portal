@@ -73,7 +73,7 @@ import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.shareReceipt
@@ -209,7 +209,7 @@ fun SettlementHomeScreen(
                             KitErrorState(
                                 title = strings.accountsUnavailableTitle,
                                 message = state.accountsError,
-                                retryLabel = "Retry",
+                                retryLabel = strings.retryButton,
                                 onRetry = onRetryAccounts,
                             )
                         }
@@ -223,7 +223,7 @@ fun SettlementHomeScreen(
                                 KitEmptyState(
                                     title = strings.noBankAccountsTitle,
                                     description = strings.noBankAccountsDesc,
-                                    actionLabel = "Add account",
+                                    actionLabel = strings.addAccountButton,
                                     onAction = onOpenAddAccount,
                                 )
                             }
@@ -252,7 +252,7 @@ fun SettlementHomeScreen(
                             KitErrorState(
                                 title = strings.accountsUnavailableTitle,
                                 message = state.accountsError,
-                                retryLabel = "Retry",
+                                retryLabel = strings.retryButton,
                                 onRetry = onRetryAccounts,
                             )
                         }
@@ -313,7 +313,7 @@ fun SettlementHomeScreen(
                                 KitEmptyState(
                                     title = strings.noActiveAccountsTitle,
                                     description = strings.noActiveAccountsDesc,
-                                    actionLabel = "Add account",
+                                    actionLabel = strings.addAccountButton,
                                     onAction = onOpenAddAccount,
                                 )
                             }
@@ -420,7 +420,7 @@ fun SettlementHomeScreen(
                             KitErrorState(
                                 title = strings.todaysPayoutsUnavailableTitle,
                                 message = state.todayError,
-                                retryLabel = "Retry",
+                                retryLabel = strings.retryButton,
                                 onRetry = onRefreshToday,
                             )
                         }
@@ -495,20 +495,19 @@ fun SettlementHomeScreen(
 @Composable
 private fun LimitsSummaryCard(limits: AppListSettlementAccountsResponseLimits) {
     val strings = rememberSettlementStrings()
-    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val dailyRemaining = (limits.dailyMaxPaise - limits.dailyUsedPaise).coerceAtLeast(0L)
     KitCard {
         Text(
-            text = "Settlement limits",
+            text = strings.settlementLimitsTitle,
             style = KitTheme.type.sectionTitle,
             color = KitTheme.colors.textPrimary,
         )
         KitKeyValueList(
             rows = listOf(
-                KitKeyValueRow("Minimum payout", formatRupees(limits.minPaise)),
-                KitKeyValueRow("IMPS maximum", formatRupees(limits.impsMaxPaise)),
-                KitKeyValueRow("NEFT maximum", formatRupees(limits.neftMaxPaise)),
-                KitKeyValueRow("Daily remaining", formatRupees(dailyRemaining)),
+                KitKeyValueRow(strings.minimumPayoutLabel, formatRupees(limits.minPaise)),
+                KitKeyValueRow(strings.impsMaximumLabel, formatRupees(limits.impsMaxPaise)),
+                KitKeyValueRow(strings.neftMaximumLabel, formatRupees(limits.neftMaxPaise)),
+                KitKeyValueRow(strings.dailyRemainingLabel, formatRupees(dailyRemaining)),
             ),
         )
     }
@@ -790,7 +789,7 @@ fun SettlementPayoutConfirmScreen(
                         modifier = Modifier.testTag("settlement-quote-total"),
                     )
                     Text(
-                        text = amountInWords(quote.total),
+                        text = rememberAmountInWords(quote.total),
                         style = KitTheme.type.small,
                         color = colors.textSecondary,
                     )
@@ -1290,9 +1289,10 @@ fun AddAccountScreen(
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         modifier = Modifier.testTag("add-account-otp-code"),
                                     )
+                                    val agentStrings = rememberAgentStrings()
                                     val timerText = buildList {
-                                        add("Expires in ${SettlementValidation.formatTimerMmSs(otp.expiresRemainingSeconds)}")
-                                        otp.attemptsLeft?.let { add("$it attempts left") }
+                                        add("${strings.otpExpiresInPrefix} ${SettlementValidation.formatTimerMmSs(otp.expiresRemainingSeconds)}")
+                                        otp.attemptsLeft?.let { add(agentStrings.attemptsLeftText(it)) }
                                     }.joinToString(" · ")
                                     Text(
                                         text = timerText,

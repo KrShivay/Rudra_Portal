@@ -52,7 +52,6 @@ function CmsPage() {
         icon={<ServiceIcon name="payments" />}
         title="Cash collection"
         description="Collect cash from customers on behalf of lenders."
-        wrapNavigation
         navigation={
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
             <SegmentedTabs

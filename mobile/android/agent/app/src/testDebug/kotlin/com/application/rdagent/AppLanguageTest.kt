@@ -15,6 +15,7 @@ import com.application.rdagent.upi.UpiStrings
 import com.application.rdagent.upi.rememberUpiStrings
 import dev.rd.kit.ui.components.KitOutcomeDialog
 import dev.rd.kit.ui.components.KitOutcomeStatus
+import dev.rd.kit.ui.components.LocalKitStrings
 import dev.rd.kit.ui.theme.KitTheme
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -116,5 +117,44 @@ class AppLanguageTest {
         rule.waitForIdle()
 
         rule.onNodeWithText(AgentStrings.hi.outcomeDetails).assertIsDisplayed()
+    }
+
+    @Test
+    fun moduleLocalizedTitlesReturnHindiWhenHi() {
+        val expected = mapOf(
+            "dashboard" to "होम",
+            "recharge" to "रीचार्ज",
+            "bbps" to "बिल भुगतान",
+            "credit" to "क्रेडिट",
+            "settlement" to "सेटलमेंट",
+            "dmt" to "मनी ट्रांसफर",
+            "pg" to "कार्ड भुगतान",
+            "cms" to "नकद कलेक्शन",
+            "network" to "मेरा नेटवर्क",
+        )
+        expected.forEach { (id, hiTitle) ->
+            val module = allAgentModules.first { it.id == id }
+            assertEquals(module.defaultTitle, module.localizedTitle("en"))
+            assertEquals(hiTitle, module.localizedTitle("hi"))
+        }
+    }
+
+    @Test
+    fun provideAppLanguageUpdatesKitBackAndCloseSheetChrome() {
+        var currentLang by mutableStateOf("en")
+
+        rule.setContent {
+            ProvideAppLanguage(language = currentLang) {
+                val kitStrings = LocalKitStrings.current
+                Text("${kitStrings.back}|${kitStrings.closeSheet}")
+            }
+        }
+
+        rule.onNodeWithText("Back|Close sheet").assertIsDisplayed()
+
+        rule.runOnUiThread { currentLang = "hi" }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("वापस|शीट बंद करें").assertIsDisplayed()
     }
 }

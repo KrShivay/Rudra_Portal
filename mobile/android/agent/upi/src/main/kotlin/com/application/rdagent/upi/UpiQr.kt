@@ -38,12 +38,13 @@ internal fun encodeUpiQr(payload: String): BitMatrix? = runCatching {
 @Composable
 internal fun UpiQrCode(payload: String, modifier: Modifier = Modifier, size: Dp = 240.dp) {
     val matrix = remember(payload) { encodeUpiQr(payload) } ?: return
+    val qrStrings = rememberUpiStrings()
     Canvas(
         modifier = modifier
             .background(Color.White)
             .padding(16.dp)
             .size(size)
-            .semantics { contentDescription = "UPI QR code" },
+            .semantics { contentDescription = qrStrings.qrScreenTitle },
     ) {
         val cell = this.size.minDimension / matrix.width
         for (y in 0 until matrix.height) {

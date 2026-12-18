@@ -20,6 +20,7 @@ object CmsModule : AgentModule {
     override val id = "cms"
     override val titleKey = "service.cms.title"
     override val defaultTitle = "Cash collection"
+    override fun localizedTitle(lang: String): String = CmsStrings.forLang(lang).title
     override val icon = Icons.Filled.ShoppingCart
     override val startRoute: String = CmsRoutes.HOME
 

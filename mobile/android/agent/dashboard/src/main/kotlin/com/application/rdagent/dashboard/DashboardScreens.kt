@@ -91,6 +91,7 @@ import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.ReportList
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.createReceiptImageUri
+import com.application.rdagent.common.ui.formatIstDate
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.shareReceipt
 import com.application.rdagent.common.ui.ReceiptScreen as CommonReceiptScreen
@@ -298,7 +299,7 @@ fun HomeScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Menu,
-                                    contentDescription = "Open menu",
+                                    contentDescription = strings.openMenuContentDescription,
                                     tint = colors.textPrimary,
                                 )
                             }
@@ -830,9 +831,11 @@ fun ReportsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val scopeLabel = state.selectedService?.let { DashboardServiceLabels.label(it, lang) } ?: strings.allServicesLabel
+                val fromDisplay = formatIstDate(state.range.from)
+                val toDisplay = formatIstDate(state.range.to)
                 Text(
                     text = "$scopeLabel · " +
-                        if (state.range.from == state.range.to) state.range.from else "${state.range.from} to ${state.range.to}",
+                        if (state.range.from == state.range.to) fromDisplay else "$fromDisplay – $toDisplay",
                     style = KitTheme.type.small,
                     color = colors.textSecondary,
                     maxLines = 2,
@@ -875,9 +878,9 @@ fun ReportsScreen(
             },
             onInvoice = { row -> onInvoiceClick(row.id) },
             emptyDescription = if (state.hasActiveFilters) {
-                "No successful transactions match the selected filters."
+                strings.reportsEmptyFilteredDesc
             } else {
-                "Successful transactions for this period will appear here."
+                strings.reportsEmptyDesc
             },
             emptyAction = if (state.hasActiveFilters) {
                 {

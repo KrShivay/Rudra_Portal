@@ -241,6 +241,9 @@ object BbpsStrings {
         successBadge = "सफल",
     )
 
+    fun forLang(lang: String): BbpsMessageSet =
+        if (lang.equals("hi", ignoreCase = true)) hi else en
+
     fun forLocale(locale: Locale = Locale.getDefault()): BbpsMessageSet =
         if (locale.language.equals("hi", ignoreCase = true)) hi else en
 }

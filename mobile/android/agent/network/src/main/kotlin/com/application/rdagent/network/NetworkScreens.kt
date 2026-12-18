@@ -48,7 +48,7 @@ import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.shareReceipt
@@ -494,7 +494,7 @@ fun NetworkConfirmScreen(
                         modifier = Modifier.testTag("network-quote-total"),
                     )
                     Text(
-                        text = amountInWords(quote.total),
+                        text = rememberAmountInWords(quote.total),
                         style = KitTheme.type.small,
                         color = colors.textSecondary,
                     )

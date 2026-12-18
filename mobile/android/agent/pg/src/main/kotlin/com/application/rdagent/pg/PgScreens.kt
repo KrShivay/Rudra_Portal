@@ -1706,7 +1706,7 @@ fun PgReportsScreen(
                         options = state.reportCatalogue,
                         selected = activeReport,
                         onSelect = { onSelectReport(it.id) },
-                        optionLabel = { it.label },
+                        optionLabel = { strings.reportLabel(it.id, it.label) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("pg-report-selector"),
@@ -1750,12 +1750,12 @@ fun PgReportsScreen(
                                 val selectedOption = options.firstOrNull { it.value == state.reportSearchField }
                                 if (options.isNotEmpty()) {
                                     KitSearchSelect(
-                                        label = searchFieldFilter.label,
+                                        label = strings.searchFieldLabel,
                                         placeholder = strings.searchFieldLabel,
                                         options = options,
                                         selected = selectedOption,
                                         onSelect = { onSearchFieldChange(it.value) },
-                                        optionLabel = { it.label },
+                                        optionLabel = { strings.searchOptionLabel(it.value, it.label) },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 }
@@ -1821,7 +1821,7 @@ fun PgReportsScreen(
                 if (dataRows.isEmpty()) {
                     item {
                         KitEmptyState(
-                            title = activeReport?.label ?: strings.reportsTitle,
+                            title = activeReport?.let { strings.reportLabel(it.id, it.label) } ?: strings.reportsTitle,
                             description = strings.noReportRows,
                         )
                     }

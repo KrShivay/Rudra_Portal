@@ -12,6 +12,8 @@ data class KitUiStringSet(
     val clear: String = "Clear",
     val searchPlaceholder: String = "Search…",
     val noMatchingOptions: String = "No matching options",
+    val back: String = "Back",
+    val closeSheet: String = "Close sheet",
 )
 
 val LocalKitStrings = staticCompositionLocalOf { KitUiStringSet() }

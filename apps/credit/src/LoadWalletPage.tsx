@@ -151,7 +151,6 @@ export function Component() {
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
       <ServicePaymentHeader
-        wrapNavigation
         icon={<ServiceIcon name="wallet" />}
         title="Load wallet"
         description="Tell us about your deposit and we'll credit your wallet after checking it."

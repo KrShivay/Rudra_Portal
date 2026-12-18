@@ -22,6 +22,7 @@ object SettlementModule : AgentModule {
     override val id = "settlement"
     override val titleKey = "service.settlement.title"
     override val defaultTitle = "Settlement"
+    override fun localizedTitle(lang: String): String = SettlementStrings.forLang(lang).title
     override val icon = Icons.Filled.AccountBox
     override val startRoute: String = SettlementRoutes.HOME
 

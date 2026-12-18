@@ -49,7 +49,33 @@ data class AgentMessageSet(
     val signInLocationNotNow: String,
     val signInLocationContinue: String,
     val moneyOutcomeUnknown: String,
-)
+    val showBalance: String = AgentStrings.showBalance,
+    val hideBalance: String = AgentStrings.hideBalance,
+    val refreshBalance: String = AgentStrings.refreshBalance,
+    val balanceLoading: String = AgentStrings.balanceLoading,
+    val heldBalancePrefix: String = AgentStrings.heldBalancePrefix,
+    val reportEmptyTitle: String = AgentStrings.reportEmptyTitle,
+    val reportEmptyDescription: String = AgentStrings.reportEmptyDescription,
+    val reportErrorTitle: String = AgentStrings.reportErrorTitle,
+    val reportRetry: String = AgentStrings.reportRetry,
+    val reportLoadMore: String = AgentStrings.reportLoadMore,
+    val reportLoadingMore: String = AgentStrings.reportLoadingMore,
+    val reportInvoice: String = AgentStrings.reportInvoice,
+    val tpinLabel: String = AgentStrings.tpinLabel,
+    val tpinHelper: String = AgentStrings.tpinHelper,
+    val tpinSubmit: String = AgentStrings.tpinSubmit,
+    val tpinBusyLabel: String = AgentStrings.tpinBusyLabel,
+    val tpinCancel: String = AgentStrings.tpinCancel,
+    val tpinInvalidError: String = "Incorrect TPIN. Please try again.",
+    val attemptsLeftSingular: String = "attempt",
+    val attemptsLeftPlural: String = "attempts",
+    val attemptsLeftSuffix: String = "left.",
+    val backContentDescription: String = "Back",
+    val closeSheetContentDescription: String = "Close sheet",
+) {
+    fun attemptsLeftText(attemptsLeft: Int): String =
+        "$attemptsLeft ${if (attemptsLeft == 1) attemptsLeftSingular else attemptsLeftPlural} $attemptsLeftSuffix"
+}
 
 /**
  * English UI string defaults matching the web/BFF wording.
@@ -207,6 +233,29 @@ object AgentStrings {
         signInLocationNotNow = "अभी नहीं",
         signInLocationContinue = "साइन इन जारी रखें",
         moneyOutcomeUnknown = "हम स्थिति की पुष्टि नहीं कर सके। पुनः प्रयास करने से पहले लेनदेन इतिहास जाँचें।",
+        showBalance = "बैलेंस दिखाएँ",
+        hideBalance = "बैलेंस छुपाएँ",
+        refreshBalance = "बैलेंस रीफ़्रेश करें",
+        balanceLoading = "लोड हो रहा है…",
+        heldBalancePrefix = "रोका गया",
+        reportEmptyTitle = "अभी कोई लेनदेन नहीं",
+        reportEmptyDescription = "पूर्ण और लंबित लेनदेन यहाँ दिखाई देंगे।",
+        reportErrorTitle = "लेनदेन लोड नहीं हो सके",
+        reportRetry = "पुनः प्रयास करें",
+        reportLoadMore = "और लोड करें",
+        reportLoadingMore = "और लोड हो रहा है…",
+        reportInvoice = "इनवॉइस",
+        tpinLabel = "TPIN",
+        tpinHelper = "अपना 6 अंकों का लेनदेन पिन दर्ज करें।",
+        tpinSubmit = "पुष्टि करें",
+        tpinBusyLabel = "भेजा जा रहा है…",
+        tpinCancel = "रद्द करें",
+        tpinInvalidError = "गलत TPIN। कृपया पुनः प्रयास करें।",
+        attemptsLeftSingular = "प्रयास",
+        attemptsLeftPlural = "प्रयास",
+        attemptsLeftSuffix = "शेष।",
+        backContentDescription = "वापस",
+        closeSheetContentDescription = "शीट बंद करें",
     )
 
     fun forLocale(locale: Locale = Locale.getDefault()): AgentMessageSet =

@@ -317,7 +317,7 @@ test("updates the pending dialog to failed and restores the balance", async () =
 test("redirects legacy history to Today and opens the shared invoices", async () => {
   await page.goto("/dmt/history");
   await expect(page).toHaveURL(/\/dmt\?tab=today$/);
-  await expect(main(page).getByRole("link", { name: "Back to transfer" })).toBeVisible();
+  await expect(main(page).getByRole("tab", { name: "Transfer" })).toBeVisible();
   const report = main(page).getByRole("table", { name: "Report" });
   for (const [id, title] of [
     [ids.transfer!, "Money transfer receipt"],

@@ -213,3 +213,63 @@ it("shows an Open transaction link only for rows with a transactionReference", a
     `/reports?service=recharge&period=custom&from=2026-11-10&to=2026-11-10&search=${txnId}&transactionId=${txnId}`,
   );
 });
+
+it("masks Balance after by default, reveals the column with one eye and re-masks on navigation", async () => {
+  const { router } = await open(Statement, {
+    url: "/statement?from=2026-11-10&to=2026-11-10",
+    handlers: [
+      http.get(path, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "e1",
+              at: "2026-11-10T10:00:00Z",
+              narration: "Mobile recharge",
+              direction: "debit",
+              amount: 29900,
+              balanceAfter: 70100,
+              transactionReference: null,
+              service: null,
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    ],
+  });
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByText("₹ ••••")).toBeInTheDocument();
+  expect(screen.queryByText(/701/)).not.toBeInTheDocument();
+  const eye = screen.getByTestId("statement-balance-after-table-toggle");
+  expect(screen.getAllByRole("button", { name: /balance after column/i })).toHaveLength(2);
+  fireEvent.click(eye);
+  expect(table.getByText(/701\.00/)).toBeInTheDocument();
+  expect(table.queryByText("₹ ••••")).not.toBeInTheDocument();
+  await act(() => router.navigate("/statement?from=2026-11-09&to=2026-11-09"));
+  await waitFor(() => expect(screen.queryByText(/701\.00/)).not.toBeInTheDocument());
+});
+
+it("re-masks Balance after when the screen unmounts", async () => {
+  const entry = {
+    id: "e1",
+    at: "2026-11-10T10:00:00Z",
+    narration: "Mobile recharge",
+    direction: "debit",
+    amount: 29900,
+    balanceAfter: 70100,
+    transactionReference: null,
+    service: null,
+  };
+  const handlers = [http.get(path, () => HttpResponse.json({ items: [entry], nextCursor: null }))];
+  const first = await open(Statement, {
+    url: "/statement?from=2026-11-10&to=2026-11-10",
+    handlers,
+  });
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByTestId("statement-balance-after-table-toggle"));
+  expect(screen.getAllByText(/701\.00/).length).toBeGreaterThan(0);
+  first.unmount();
+  await open(Statement, { url: "/statement?from=2026-11-10&to=2026-11-10", handlers });
+  const table = within(await screen.findByRole("table"));
+  expect(table.getByText("₹ ••••")).toBeInTheDocument();
+});

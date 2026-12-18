@@ -21,6 +21,8 @@ object RechargeModule : AgentModule {
     override val id = "recharge"
     override val titleKey = "service.recharge.title"
     override val defaultTitle = "Recharge"
+    override fun localizedTitle(lang: String): String =
+        if (lang.equals("hi", ignoreCase = true)) "रीचार्ज" else defaultTitle
     override val icon = Icons.Filled.Phone
     override val startRoute: String = RechargeRoutes.HOME
 

@@ -28,7 +28,7 @@ import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -73,7 +73,7 @@ fun DmtAmountScreen(
     )
     val coolingDown = state.isCoolingDown(beneficiary?.id)
     val paise = DmtValidation.parseRupeesToPaise(state.amountInput)
-    val words = paise?.let { amountInWords(it) }?.takeIf { it.isNotBlank() }
+    val words = paise?.let { rememberAmountInWords(it) }?.takeIf { it.isNotBlank() }
 
     Scaffold(
         containerColor = colors.background,

@@ -255,6 +255,9 @@ data class DashboardMessageSet(
     val statusPendingLabel: String,
     val statusFailedLabel: String,
     val statusReversedLabel: String,
+    val openMenuContentDescription: String = "Open menu",
+    val reportsEmptyDesc: String = "Successful transactions for this period will appear here.",
+    val reportsEmptyFilteredDesc: String = "No successful transactions match the selected filters.",
 )
 
 object DashboardStrings {
@@ -737,6 +740,9 @@ object DashboardStrings {
         statusPendingLabel = "लंबित",
         statusFailedLabel = "विफल",
         statusReversedLabel = "रिवर्स्ड",
+        openMenuContentDescription = "मेनू खोलें",
+        reportsEmptyDesc = "इस अवधि के सफल लेनदेन यहाँ दिखाई देंगे।",
+        reportsEmptyFilteredDesc = "चयनित फ़िल्टर से मेल खाने वाला कोई सफल लेनदेन नहीं।",
     )
 
     fun forLang(lang: String): DashboardMessageSet =

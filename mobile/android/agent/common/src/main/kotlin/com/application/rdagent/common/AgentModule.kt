@@ -17,6 +17,7 @@ interface AgentModule {
     val id: String
     val titleKey: String
     val defaultTitle: String
+    fun localizedTitle(lang: String): String = defaultTitle
     val icon: ImageVector
     /** Start route; all routes of a module start with "$id/". */
     val startRoute: String get() = "$id/home"

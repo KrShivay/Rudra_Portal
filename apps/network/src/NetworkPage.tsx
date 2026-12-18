@@ -45,7 +45,6 @@ export function Component() {
             ? "Send wallet credit to your network or to another network."
             : "See wallet credits received from your network."
         }
-        wrapNavigation
         navigation={
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
             <Button component={Link} to="/profile#network-credit-consent">

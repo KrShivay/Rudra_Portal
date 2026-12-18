@@ -7,6 +7,9 @@ export const dashboardMessages = {
     pinCodeInvalid: "Enter a 6 digit PIN code.",
     pinCodeNotFound: "We could not find this PIN code.",
     postOfficeRequired: "Choose a post office.",
+    balanceAfter: "Balance after",
+    showBalanceAfter: "Show balance after column",
+    hideBalanceAfter: "Hide balance after column",
   },
   hi: {
     businessNameRequired: "कम से कम 2 अक्षर दर्ज करें।",
@@ -16,5 +19,8 @@ export const dashboardMessages = {
     pinCodeInvalid: "6 अंकों का पिन कोड दर्ज करें।",
     pinCodeNotFound: "यह पिन कोड नहीं मिला।",
     postOfficeRequired: "डाकघर चुनें।",
+    balanceAfter: "बाद का बैलेंस",
+    showBalanceAfter: "बाद के बैलेंस का कॉलम दिखाएँ",
+    hideBalanceAfter: "बाद के बैलेंस का कॉलम छिपाएँ",
   },
 } as const;

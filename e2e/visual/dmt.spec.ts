@@ -173,7 +173,7 @@ for (const [status, amount, title] of [
 
 test("DMT Today report and invoice", async ({ page }) => {
   await openDmt(page);
-  await main(page).getByRole("link", { name: "Transfer history" }).click();
+  await main(page).getByRole("tab", { name: "Transfer history" }).click();
   await expect(page).toHaveURL(/\/dmt\?tab=today$/);
   const mobile = test.info().project.name.startsWith("mobile");
   if (mobile) {

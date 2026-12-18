@@ -23,6 +23,7 @@ object BbpsModule : AgentModule {
     override val id = "bbps"
     override val titleKey = "service.bbps.title"
     override val defaultTitle = "Bill payments"
+    override fun localizedTitle(lang: String): String = BbpsStrings.forLang(lang).title
     override val icon = Icons.Filled.Build
     override val startRoute: String = BbpsRoutes.HOME
 

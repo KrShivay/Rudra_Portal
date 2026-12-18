@@ -326,4 +326,29 @@ class DashboardScreensTest {
         assertFalse(isSafeHttpsLink("http://example.com/promo"))
         assertFalse(isSafeHttpsLink("javascript:alert(1)"))
     }
+
+    @Test
+    fun reportsScopeChipFormatsIstDateForDisplay() {
+        val state = ReportsUiState(
+            range = IstDateRange(from = "2026-12-18", to = "2026-12-18"),
+        )
+        rule.setContent {
+            KitTheme {
+                ReportsScreen(
+                    state = state,
+                    availableServices = listOf("recharge"),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRefresh = {},
+                    onLoadMore = {},
+                    onRowClick = {},
+                    onInvoiceClick = {},
+                    onApplyFilters = { _, _, _, _ -> },
+                    onClearFilters = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        rule.onNodeWithText("All · 18 Dec 2026").assertIsDisplayed()
+    }
 }

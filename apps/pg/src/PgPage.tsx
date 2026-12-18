@@ -79,7 +79,6 @@ function PgPage() {
         icon={<ServiceIcon name="card" />}
         title={msg.title}
         description={msg.description}
-        wrapNavigation
         navigation={
           <SegmentedTabs
             revealOptions

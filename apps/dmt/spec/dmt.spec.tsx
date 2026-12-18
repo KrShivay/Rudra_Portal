@@ -104,7 +104,7 @@ it("shows the wallet context and the sender limits once a sender is loaded", asy
   await lookup(known);
   expect(await screen.findByRole("meter", { name: "Sender monthly limit" })).toBeVisible();
   expect(screen.getByText("Left after")).toBeVisible();
-  expect(screen.getByRole("link", { name: "Transfer history" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "Transfer history" })).toBeVisible();
 });
 
 it("shows the masked sender and the saved beneficiaries", async () => {
@@ -1030,7 +1030,7 @@ it("uses the history URL and opens the shared invoice", async () => {
     ],
     "/dmt/history",
   );
-  expect(await screen.findByRole("link", { name: "Back to transfer" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "Transfer" })).toBeVisible();
   expect(router.state.location.pathname + router.state.location.search).toBe("/dmt?tab=today");
   const invoice = await screen.findByRole("button", { name: "Invoice" });
   expect(queries[0]?.get("service")).toBe("bc");
@@ -1040,11 +1040,11 @@ it("uses the history URL and opens the shared invoice", async () => {
   fireEvent.click(invoice);
   expect(await screen.findByRole("article", { name: "Payment receipt" })).toBeVisible();
   fireEvent.click(button("Close"));
-  fireEvent.click(screen.getByRole("link", { name: "Back to transfer" }));
-  expect(await screen.findByRole("link", { name: "Transfer history" })).toBeVisible();
+  fireEvent.click(screen.getByRole("tab", { name: "Transfer" }));
+  expect(await screen.findByRole("tab", { name: "Transfer history" })).toBeVisible();
   expect(router.state.location.search).toBe("");
   await act(() => router.navigate(-1));
-  expect(await screen.findByRole("link", { name: "Back to transfer" })).toBeVisible();
+  expect(await screen.findByRole("tab", { name: "Transfer" })).toBeVisible();
 });
 
 it(

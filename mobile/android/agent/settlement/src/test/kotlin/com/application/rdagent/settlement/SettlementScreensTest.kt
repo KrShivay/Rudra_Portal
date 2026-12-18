@@ -202,5 +202,11 @@ class SettlementScreensTest {
 
         composeRule.onNodeWithText(SettlementStrings.hi.tabAccounts).assertIsDisplayed()
         composeRule.onNodeWithText(SettlementStrings.hi.reviewPayoutButton).assertExists()
+        composeRule.onNodeWithText(SettlementStrings.hi.settlementLimitsTitle).assertExists()
+        composeRule.onNodeWithText(SettlementStrings.hi.minimumPayoutLabel).assertExists()
+        composeRule.onNodeWithText(SettlementStrings.hi.impsMaximumLabel).assertExists()
+        composeRule.onNodeWithText(SettlementStrings.hi.neftMaximumLabel).assertExists()
+        composeRule.onNodeWithText(SettlementStrings.hi.dailyRemainingLabel).assertExists()
+        org.junit.Assert.assertEquals("समाप्ति:", SettlementStrings.hi.otpExpiresInPrefix)
     }
 }

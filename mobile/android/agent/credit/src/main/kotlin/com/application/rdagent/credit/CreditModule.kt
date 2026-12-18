@@ -19,6 +19,8 @@ object CreditModule : AgentModule {
     override val id = "credit"
     override val titleKey = "service.credit.title"
     override val defaultTitle = "Credit"
+    override fun localizedTitle(lang: String): String =
+        if (lang.equals("hi", ignoreCase = true)) "क्रेडिट" else defaultTitle
     override val icon = Icons.Filled.AddCircle
     override val startRoute: String = CreditRoutes.HOME
 

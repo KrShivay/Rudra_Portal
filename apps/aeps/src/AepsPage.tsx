@@ -96,7 +96,6 @@ function Aeps() {
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
       <ServicePaymentHeader
-        wrapNavigation
         icon={<ServiceIcon name="fingerprint" />}
         title="AePS"
         description="Offer Aadhaar-enabled banking services."

@@ -270,6 +270,8 @@ internal fun ProvideAppLanguage(
             clear = agentStrings.clear,
             searchPlaceholder = agentStrings.searchPlaceholder,
             noMatchingOptions = agentStrings.noMatchingOptions,
+            back = agentStrings.backContentDescription,
+            closeSheet = agentStrings.closeSheetContentDescription,
         )
     }
     CompositionLocalProvider(

@@ -177,7 +177,26 @@ data class PgMessageSet(
     val receiptTotalCharges: String = "Total charges",
     val receiptTotalWalletDebit: String = "Total wallet debit",
     val receiptPgWalletBalance: String = "PG wallet balance",
-)
+    val reportSettleNow: String = "Settle Now Report",
+    val reportLedger: String = "Ledger Report",
+    val reportSettleHistory: String = "Settle History",
+    val reportPaymentHistory: String = "Payment History",
+    val searchOptionPaymentId: String = "Payment ID",
+) {
+    fun reportLabel(id: String, fallback: String): String = when (id) {
+        "settle-now" -> reportSettleNow
+        "ledger" -> reportLedger
+        "settle-history" -> reportSettleHistory
+        "payment-history" -> reportPaymentHistory
+        else -> fallback
+    }
+
+    fun searchOptionLabel(value: String, fallback: String): String = when (value) {
+        "mobile", "customerMobile" -> customerMobileLabel
+        "paymentId" -> searchOptionPaymentId
+        else -> fallback
+    }
+}
 
 object PgStrings {
     val en = PgMessageSet(
@@ -349,8 +368,8 @@ object PgStrings {
         done = "हो गया",
         checking = "जांच हो रही है…",
         processing = "प्रक्रिया जारी है…",
-        modeSettleNow = "Settle Now (तुरंत सेटल)",
-        modeSettleLater = "Settle Later (वॉलेट में)",
+        modeSettleNow = "तुरंत सेटल",
+        modeSettleLater = "वॉलेट में सेटल",
         methodCard = "कार्ड",
         methodNetBanking = "नेट बैंकिंग",
         quickStatsTitle = "त्वरित आँकड़े",
@@ -480,6 +499,11 @@ object PgStrings {
         blockedUrlInsecureRedirect = "असुरक्षित रीडायरेक्ट अवरुद्ध किया गया।",
         csvShareChooser = "PG रिपोर्ट CSV साझा करें",
         csvExportFailed = "रिपोर्ट CSV निर्यात नहीं हो सकी।",
+        reportSettleNow = "तुरंत सेटल रिपोर्ट",
+        reportLedger = "लेज़र रिपोर्ट",
+        reportSettleHistory = "सेटलमेंट इतिहास",
+        reportPaymentHistory = "भुगतान इतिहास",
+        searchOptionPaymentId = "भुगतान ID",
     )
 
     fun forLang(lang: String): PgMessageSet =

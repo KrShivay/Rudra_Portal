@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { Alert, Box, TextField } from "@mui/material";
 import { useForm } from "react-hook-form";
 import {
@@ -15,6 +15,7 @@ import {
   EmptyState,
   Paper,
   ServiceIcon,
+  SegmentedTabs,
   ServicePaymentHeader,
   SummaryCard,
   Stack,
@@ -661,6 +662,8 @@ export function HistoryRedirect() {
 }
 
 export function Component() {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   const [params, setParams] = useSearchParams();
   const history = params.get("tab") === "today";
   const transactionId = history ? params.get("transactionId") : null;
@@ -672,36 +675,65 @@ export function Component() {
           icon={<ServiceIcon name="transfer" />}
           title="Money transfer"
           description="Send to any bank account in India by IMPS or NEFT"
+          testId="dmt-header"
           navigation={
-            <Button component={Link} to={history ? "/dmt" : "/dmt?tab=today"} variant="outlined">
-              {history ? "Back to transfer" : "Transfer history"}
-            </Button>
+            <SegmentedTabs
+              revealOptions
+              testId="dmt-tabs"
+              label="Money transfer"
+              value={history ? "today" : "transfer"}
+              onChange={(value) =>
+                setParams(value === "today" ? { tab: "today" } : {}, { preventScrollReset: true })
+              }
+              tabs={[
+                {
+                  value: "transfer",
+                  label: msg.tabTransfer,
+                  id: "dmt-tab-transfer",
+                  panelId: "dmt-panel",
+                },
+                {
+                  value: "today",
+                  label: msg.tabHistory,
+                  id: "dmt-tab-today",
+                  panelId: "dmt-panel",
+                },
+              ]}
+            />
           }
         />
-        {history ? (
-          <>
-            <TodayHistory
-              service="bc"
-              transactionHref={({ id }) => `/dmt?tab=today&transactionId=${encodeURIComponent(id)}`}
-            />
-            {transactionId && (
-              <InvoiceDialog
+        <Box
+          id="dmt-panel"
+          role="tabpanel"
+          aria-labelledby={history ? "dmt-tab-today" : "dmt-tab-transfer"}
+        >
+          {history ? (
+            <>
+              <TodayHistory
                 service="bc"
-                id={transactionId}
-                onClose={() =>
-                  setParams({ tab: "today" }, { replace: true, preventScrollReset: true })
+                transactionHref={({ id }) =>
+                  `/dmt?tab=today&transactionId=${encodeURIComponent(id)}`
                 }
               />
-            )}
-          </>
-        ) : (
-          <MoneyTransfer
-            cooldowns={cooldowns}
-            onPending={(id) =>
-              setCooldowns((previous) => ({ ...previous, [id]: Date.now() + pendingCooldownMs }))
-            }
-          />
-        )}
+              {transactionId && (
+                <InvoiceDialog
+                  service="bc"
+                  id={transactionId}
+                  onClose={() =>
+                    setParams({ tab: "today" }, { replace: true, preventScrollReset: true })
+                  }
+                />
+              )}
+            </>
+          ) : (
+            <MoneyTransfer
+              cooldowns={cooldowns}
+              onPending={(id) =>
+                setCooldowns((previous) => ({ ...previous, [id]: Date.now() + pendingCooldownMs }))
+              }
+            />
+          )}
+        </Box>
       </Stack>
     </DmtAccess>
   );

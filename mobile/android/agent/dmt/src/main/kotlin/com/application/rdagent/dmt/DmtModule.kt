@@ -20,6 +20,7 @@ object DmtModule : AgentModule {
     override val id = "dmt"
     override val titleKey = "service.dmt.title"
     override val defaultTitle = "Money transfer"
+    override fun localizedTitle(lang: String): String = DmtStrings.forLang(lang).moneyTransferTitle
     override val icon = Icons.Filled.Send
     override val startRoute: String = DmtRoutes.HOME
 

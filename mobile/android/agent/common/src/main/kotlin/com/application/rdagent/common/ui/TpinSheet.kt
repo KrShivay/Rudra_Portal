@@ -39,21 +39,28 @@ fun TpinSheet(
     onSubmit: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = AgentStrings.tpinLabel,
-    helperText: String = AgentStrings.tpinHelper,
-    submitLabel: String = AgentStrings.tpinSubmit,
-    busyLabel: String = AgentStrings.tpinBusyLabel,
-    cancelLabel: String = AgentStrings.tpinCancel,
+    label: String = rememberAgentStrings().tpinLabel,
+    helperText: String = rememberAgentStrings().tpinHelper,
+    submitLabel: String = rememberAgentStrings().tpinSubmit,
+    busyLabel: String = rememberAgentStrings().tpinBusyLabel,
+    cancelLabel: String = rememberAgentStrings().tpinCancel,
 ) {
+    val strings = rememberAgentStrings()
+    val words = amountPaise?.let { rememberAmountInWords(it) }.orEmpty()
     var digits by remember { mutableStateOf("") }
 
     LaunchedEffect(error) {
         digits = ""
     }
 
-    val attempts = attemptsLeft?.let(AgentStrings::attemptsLeftText)
+    val resolvedError = when {
+        error.isNullOrBlank() -> null
+        error == "TPIN_INVALID" -> strings.tpinInvalidError
+        else -> error
+    }
+    val attempts = attemptsLeft?.let(strings::attemptsLeftText)
     val feedback = listOfNotNull(
-        error?.takeIf { it.isNotBlank() },
+        resolvedError,
         attempts,
     ).joinToString(" ").ifBlank { null }
 
@@ -72,7 +79,6 @@ fun TpinSheet(
                         color = KitTheme.colors.textPrimary,
                         modifier = Modifier.testTag("tpin-amount"),
                     )
-                    val words = amountInWords(amountPaise)
                     if (words.isNotEmpty()) {
                         Text(
                             text = words,
@@ -94,7 +100,7 @@ fun TpinSheet(
             masked = true,
             resetKey = error,
             helperText = attempts ?: helperText,
-            error = if (!error.isNullOrBlank()) feedback else null,
+            error = if (resolvedError != null) feedback else null,
             enabled = !busy,
         )
 

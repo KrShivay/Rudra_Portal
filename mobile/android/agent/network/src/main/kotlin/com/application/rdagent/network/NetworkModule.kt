@@ -22,6 +22,8 @@ object NetworkModule : AgentModule {
     override val id = "network"
     override val titleKey = "service.network.title"
     override val defaultTitle = "My network"
+    override fun localizedTitle(lang: String): String =
+        if (lang.equals("hi", ignoreCase = true)) "मेरा नेटवर्क" else defaultTitle
     override val icon = Icons.Filled.AccountCircle
     override val startRoute: String = NetworkRoutes.HOME
 

@@ -50,7 +50,7 @@ import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.rememberAgentStrings
@@ -570,7 +570,7 @@ fun BbpsPayScreen(
                                 color = colors.textPrimary,
                             )
                             Text(
-                                text = amountInWords(bill.amount),
+                                text = rememberAmountInWords(bill.amount),
                                 style = KitTheme.type.caption,
                                 color = colors.textSecondary,
                             )
@@ -582,7 +582,7 @@ fun BbpsPayScreen(
                                 placeholder = "0.00",
                                 prefix = "₹",
                                 error = state.amountError,
-                                helperText = effectivePaise?.let { amountInWords(it) }
+                                helperText = effectivePaise?.let { rememberAmountInWords(it) }
                                     ?: BbpsValidation.amountHint(biller.amountRule, bill),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.testTag("bbps-amount-input"),
@@ -766,7 +766,7 @@ fun BbpsConfirmScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = amountInWords(totalPaise),
+                    text = rememberAmountInWords(totalPaise),
                     style = KitTheme.type.small,
                     color = colors.textSecondary,
                 )

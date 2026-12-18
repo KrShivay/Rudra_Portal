@@ -65,6 +65,7 @@ fun MaskedBalance(
     modifier: Modifier = Modifier,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAgentStrings()
     var revealed by remember { mutableStateOf(false) }
 
     LaunchedEffect(sessionLocked) {
@@ -89,7 +90,7 @@ fun MaskedBalance(
     val displayText = if (!revealed) {
         AgentStrings.balanceMask
     } else if (loading && amountPaise == null) {
-        AgentStrings.balanceLoading
+        strings.balanceLoading
     } else {
         amountPaise?.let(::formatRupees) ?: AgentStrings.balanceUnavailable
     }
@@ -139,7 +140,7 @@ fun MaskedBalance(
             ) {
                 Icon(
                     imageVector = if (revealed) EyeOffIcon else EyeOpenIcon,
-                    contentDescription = if (revealed) AgentStrings.hideBalance else AgentStrings.showBalance,
+                    contentDescription = if (revealed) strings.hideBalance else strings.showBalance,
                     tint = colors.textSecondary,
                     modifier = Modifier.size(18.dp),
                 )
@@ -153,7 +154,7 @@ fun MaskedBalance(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
-                    contentDescription = AgentStrings.refreshBalance,
+                    contentDescription = strings.refreshBalance,
                     tint = colors.textSecondary,
                     modifier = Modifier
                         .size(18.dp)
@@ -163,7 +164,7 @@ fun MaskedBalance(
         }
         if (revealed && heldPaise != null && heldPaise > 0L) {
             Text(
-                text = "${AgentStrings.heldBalancePrefix} ${formatRupees(heldPaise)}",
+                text = "${strings.heldBalancePrefix} ${formatRupees(heldPaise)}",
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
                 modifier = Modifier.testTag("masked-balance-held"),

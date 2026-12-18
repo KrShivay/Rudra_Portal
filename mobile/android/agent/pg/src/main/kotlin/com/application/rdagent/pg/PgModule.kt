@@ -22,6 +22,7 @@ object PgModule : AgentModule {
     override val id = "pg"
     override val titleKey = "service.pg.title"
     override val defaultTitle = "Card payments"
+    override fun localizedTitle(lang: String): String = PgStrings.forLang(lang).title
     override val icon = Icons.Filled.AccountBox
     override val startRoute: String = PgRoutes.HOME
 

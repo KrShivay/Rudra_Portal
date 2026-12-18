@@ -45,4 +45,14 @@ class MoneyTest {
         )
         assertEquals("", amountInWords(-1L))
     }
+
+    @Test
+    fun amountInWordsSupportsHindiIndianNumbering() {
+        assertEquals("शून्य रुपये", amountInWords(0L, "hi"))
+        assertEquals("एक रुपया और एक पैसा", amountInWords(101L, "hi"))
+        assertEquals("पाँच सौ दो रुपये और पचास पैसे", amountInWords(50_250L, "hi"))
+        assertEquals("एक लाख रुपये", amountInWords(10_000_000L, "hi"))
+        assertEquals("एक करोड़ रुपये", amountInWords(1_000_000_000L, "hi"))
+        assertEquals("", amountInWords(-1L, "hi"))
+    }
 }

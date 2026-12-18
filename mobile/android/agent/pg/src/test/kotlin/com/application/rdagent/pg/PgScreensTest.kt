@@ -629,4 +629,40 @@ class PgScreensTest {
         rule.onNodeWithTag("pg-home-list").performScrollToIndex(3)
         rule.onNodeWithText("यात्रा").assertExists()
     }
+
+    @Test
+    fun pgReportsEmptyStateTitleUsesHindiReportLabel() {
+        val state = PgUiState(
+            reportCatalogue = listOf(AppListPgReportsResponseItemsItem("settle-now", "Settle Now Report", emptyList())),
+            selectedReportId = "settle-now",
+            reportData = com.application.rdagent.common.api.generated.AppGetPgReportResponse(
+                rows = listOf(listOf("Header")),
+                nextCursor = null,
+                actions = emptyList(),
+            ),
+        )
+        rule.setContent {
+            val baseConfig = LocalConfiguration.current
+            val hiConfig = Configuration(baseConfig).apply { setLocale(Locale.forLanguageTag("hi")) }
+            CompositionLocalProvider(LocalConfiguration provides hiConfig) {
+                KitTheme {
+                    PgReportsScreen(
+                        state = state,
+                        onBack = {},
+                        onSelectReport = {},
+                        onFromDateChange = {},
+                        onToDateChange = {},
+                        onSearchFieldChange = {},
+                        onSearchValueChange = {},
+                        onApplyFilters = {},
+                        onExportCsv = {},
+                        onLoadMore = {},
+                        onRowAction = {},
+                        onDismissOutcome = {},
+                    )
+                }
+            }
+        }
+        assertEquals(2, rule.onAllNodesWithText("तुरंत सेटल रिपोर्ट").fetchSemanticsNodes().size)
+    }
 }

@@ -62,16 +62,17 @@ fun ReportList(
     onRowClick: (ReportRow) -> Unit,
     onInvoice: ((ReportRow) -> Unit)? = null,
     modifier: Modifier = Modifier,
-    emptyTitle: String = AgentStrings.reportEmptyTitle,
-    emptyDescription: String? = AgentStrings.reportEmptyDescription,
-    errorTitle: String = AgentStrings.reportErrorTitle,
-    retryLabel: String = AgentStrings.reportRetry,
-    loadMoreLabel: String = AgentStrings.reportLoadMore,
-    invoiceLabel: String = AgentStrings.reportInvoice,
+    emptyTitle: String = rememberAgentStrings().reportEmptyTitle,
+    emptyDescription: String? = rememberAgentStrings().reportEmptyDescription,
+    errorTitle: String = rememberAgentStrings().reportErrorTitle,
+    retryLabel: String = rememberAgentStrings().reportRetry,
+    loadMoreLabel: String = rememberAgentStrings().reportLoadMore,
+    invoiceLabel: String = rememberAgentStrings().reportInvoice,
     emptyAction: (@Composable () -> Unit)? = null,
     refreshing: Boolean = false,
     filterKey: Any? = null,
 ) {
+    val agentStrings = rememberAgentStrings()
     var previousRows by remember(filterKey) { mutableStateOf(emptyList<ReportRow>()) }
     if (filterKey != null && (rows.isNotEmpty() || (!loading && !refreshing))) {
         SideEffect { previousRows = rows }
@@ -151,7 +152,7 @@ fun ReportList(
                                     label = loadMoreLabel,
                                     onClick = onLoadMore,
                                     loading = loading,
-                                    busyLabel = AgentStrings.reportLoadingMore,
+                                    busyLabel = agentStrings.reportLoadingMore,
                                     variant = KitButtonVariant.Outline,
                                     modifier = Modifier
                                         .fillMaxWidth()

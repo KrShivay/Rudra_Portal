@@ -20,26 +20,16 @@ export function ServicePaymentHeader({
   title,
   description,
   navigation,
-  wrapNavigation,
   testId,
 }: {
   icon: ReactNode;
   title: string;
   description: string;
   navigation: ReactNode;
-  wrapNavigation?: boolean;
   testId?: string;
 }) {
   return (
-    <Stack
-      component="header"
-      data-testid={testId}
-      direction={{ xs: "column", sm: "row" }}
-      justifyContent="space-between"
-      alignItems={{ xs: "flex-start", sm: "center" }}
-      gap={{ xs: 1, md: 1.5 }}
-      flexWrap={wrapNavigation ? "wrap" : undefined}
-    >
+    <Stack component="header" data-testid={testId} alignItems="flex-start" gap={{ xs: 1, md: 1.5 }}>
       <Stack
         direction="row"
         gap={{ xs: 1, md: 1.5 }}
@@ -86,10 +76,9 @@ export function ServicePaymentHeader({
       <Box
         sx={(theme) => ({
           maxWidth: "100%",
-          flexShrink: 0,
+          "&:empty": { display: "none" },
           [theme.breakpoints.down("sm")]: {
             width: "100%",
-            "&:empty": { display: "none" },
             "& .rd-segmented-tabs": {
               width: "100%",
               "& .MuiTab-root": { flex: "1 1 0", maxWidth: "none", px: 0.5 },

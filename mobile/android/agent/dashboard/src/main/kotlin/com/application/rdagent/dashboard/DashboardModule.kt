@@ -32,6 +32,7 @@ object DashboardModule : AgentModule {
     override val id = "dashboard"
     override val titleKey = "service.dashboard.title"
     override val defaultTitle = "Home"
+    override fun localizedTitle(lang: String): String = DashboardStrings.forLang(lang).homeTitle
     override val icon = Icons.Filled.Home
     override val startRoute: String = DashboardRoutes.HOME
 

@@ -36,6 +36,10 @@ const chromeHindi: Readonly<Record<string, string>> = {
   "Refresh balance": "बैलेंस रीफ़्रेश करें",
   Held: "होल्ड पर",
   "Sign out": "साइन आउट करें",
+  "Not enabled for your account": "आपके खाते के लिए चालू नहीं है",
+  "Ask your distributor or support to enable it.":
+    "इसे चालू कराने के लिए अपने डिस्ट्रीब्यूटर या सपोर्ट से कहें।",
+  "Help & support": "सहायता और सपोर्ट",
 };
 
 export function chromeText(english: string, language: Language) {

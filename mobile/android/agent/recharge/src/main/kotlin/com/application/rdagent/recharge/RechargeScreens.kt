@@ -39,7 +39,7 @@ import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
-import com.application.rdagent.common.ui.amountInWords
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -365,7 +365,7 @@ fun RechargeHomeScreen(
                                 placeholder = "0.00",
                                 prefix = "₹",
                                 error = state.fieldErrors.amount,
-                                helperText = amountPaise?.let { amountInWords(it) } ?: rangeHint,
+                                helperText = amountPaise?.let { rememberAmountInWords(it) } ?: rangeHint,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier
                                     .focusRequester(amountFocus)
@@ -608,7 +608,7 @@ fun RechargeConfirmScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = amountInWords(amountPaise),
+                    text = rememberAmountInWords(amountPaise),
                     style = KitTheme.type.small,
                     color = colors.textSecondary,
                 )

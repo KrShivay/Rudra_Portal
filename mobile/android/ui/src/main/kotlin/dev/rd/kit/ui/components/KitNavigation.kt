@@ -160,7 +160,7 @@ fun KitTopAppBar(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    backContentDescription: String = "Back",
+    backContentDescription: String = LocalKitStrings.current.back,
     darkBand: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -222,7 +222,7 @@ fun KitBandHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
-    backContentDescription: String = "Back",
+    backContentDescription: String = LocalKitStrings.current.back,
     actions: @Composable RowScope.() -> Unit = {},
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {

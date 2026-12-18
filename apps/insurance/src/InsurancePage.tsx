@@ -56,7 +56,6 @@ function InsurancePage() {
         icon={<ServiceIcon name="shield" />}
         title="Insurance & LIC"
         description="Pay LIC premiums and track customer renewals."
-        wrapNavigation
         navigation={
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
             <SegmentedTabs

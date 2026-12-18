@@ -110,7 +110,7 @@ fun ReceiptScreen(
                         color = colors.textPrimary,
                         modifier = Modifier.testTag("receipt-amount"),
                     )
-                    val words = amountInWords(receipt.amountPaise)
+                    val words = rememberAmountInWords(receipt.amountPaise)
                     if (words.isNotEmpty()) {
                         Text(
                             text = words,
