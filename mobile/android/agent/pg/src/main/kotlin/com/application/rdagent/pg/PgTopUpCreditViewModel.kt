@@ -122,7 +122,7 @@ class PgTopUpCreditViewModel(
         val idempKey = s.idempotencyKey ?: UUID.randomUUID().toString()
         _addFundsState.update { it.copy(submitting = true, idempotencyKey = idempKey) }
         try {
-            val res = host.callIdempotent(
+            val (res, reqId) = host.callIdempotentWithRequestId(
                 route = AppRoutes.appCreatePgTopUp(),
                 responseSerializer = AppCreatePgTopUpResponse.serializer(),
                 jsonBody = AppJson.encodeToString(PgTransferBuilders.buildCreateTopUpRequest(amountPaise, tpin)),
@@ -133,6 +133,7 @@ class PgTopUpCreditViewModel(
                     submitting = false,
                     idempotencyKey = null,
                     activeTopUpId = res.id,
+                    activeTopUpRequestId = reqId,
                     hostedUrl = res.redirectUrl,
                     topUpStatus = AppGetPgTopUpResponse(
                         id = res.id,
@@ -179,6 +180,20 @@ class PgTopUpCreditViewModel(
         val id = topUpId ?: _addFundsState.value.activeTopUpId ?: return
         _addFundsState.update { it.copy(activeTopUpId = id, hostedUrl = null) }
         refreshTopUpStatus(id)
+    }
+
+    fun onTopUpHostedRejected(message: String, strings: PgMessageSet = PgStrings.en) {
+        _addFundsState.update {
+            it.copy(
+                hostedUrl = null,
+                outcomeDialog = PgOutcomeDialogState(
+                    status = ReceiptStatus.FAILED,
+                    title = strings.blockedUrlTitle,
+                    message = message,
+                    requestId = it.activeTopUpRequestId,
+                ),
+            )
+        }
     }
 
     suspend fun refreshTopUpStatus(topUpId: String? = _addFundsState.value.activeTopUpId) {

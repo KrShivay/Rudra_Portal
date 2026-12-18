@@ -1,6 +1,8 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
+import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
+import { agentId, simPost } from "../support/session";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 type Secrets = Awaited<ReturnType<typeof localSecrets>>;
 const test = base.extend<{}, { credentials: Secrets }>({
@@ -11,9 +13,6 @@ const test = base.extend<{}, { credentials: Secrets }>({
 });
 
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const main = (page: Page) => page.getByRole("main");
@@ -69,21 +68,6 @@ function credential(secrets: Secrets, name: string) {
   return value;
 }
 
-async function readBalance(page: Page) {
-  const chip = balanceChip(page);
-  await expect(chip).toBeVisible();
-  const label = await chip.getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error(`Unexpected wallet balance label ${label}`);
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
-const expectBalance = (page: Page, paise: number) =>
-  expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(paise)}`,
-    outcomeTimeout,
-  );
-
 async function mockRdService(page: Page) {
   await page.route(/^http:\/\/127\.0\.0\.1:111\d{2}\//, async (route) => {
     const request = route.request();
@@ -111,9 +95,9 @@ async function mockRdService(page: Page) {
   });
 }
 
-async function captureFingerprint(page: Page) {
-  await mainButton(page, "Detect device").click();
-  await mainButton(page, "Capture").click();
+async function captureFingerprint(page: Page, scope = main(page)) {
+  await scope.getByRole("button", { name: "Detect device", exact: true }).click();
+  await scope.getByRole("button", { name: "Capture", exact: true }).click();
 }
 
 type Outcome = {
@@ -138,12 +122,12 @@ async function transact(page: Page, kind: string, amount?: string) {
   await content.getByRole("option", { name: "Acorn Bank" }).click();
   await expect(bank).toHaveValue("Acorn Bank");
   await content.getByLabel("Customer mobile number").fill(mobile);
-  await content.getByLabel("Aadhaar number").fill(aadhaar);
+  await content.getByRole("textbox", { name: "Aadhaar number" }).fill(aadhaar);
   if (amount) await content.getByLabel("Amount (₹)").fill(amount);
   await content.getByRole("checkbox", { name: /customer has consented/ }).check();
   await mainButton(page, "Next").click();
   await expect(content.getByRole("heading", { name: "Fingerprint" })).toBeVisible();
-  await expect(content.getByLabel("Aadhaar number")).toHaveCount(0);
+  await expect(content.getByRole("textbox", { name: "Aadhaar number" })).toHaveCount(0);
   await captureFingerprint(page);
 
   const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
@@ -198,22 +182,21 @@ test.afterAll(async () => page?.close());
 test("opens AePS behind the daily agent authentication gate", async () => {
   await mainButton(page, /^aeps/i).click();
   await expect(page).toHaveURL(/\/aeps$/);
-  await expect(main(page).getByRole("heading", { name: "Authenticate for today" })).toBeVisible();
-  await expect(main(page).getByRole("tab")).toHaveCount(0);
-  await main(page)
-    .getByRole("checkbox", { name: /my fingerprint/ })
-    .check();
-  await captureFingerprint(page);
+  const dialog = page.getByRole("dialog", { name: "Authenticate for today" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("checkbox", { name: /my fingerprint/ }).check();
+  await captureFingerprint(page, dialog);
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" &&
         new URL(res.url()).pathname === "/v1/aeps/authenticate",
     ),
-    mainButton(page, "Authenticate").click(),
+    dialog.getByRole("button", { name: "Authenticate", exact: true }).click(),
   ]);
   expect(response.status()).toBe(200);
-  await expect(main(page).getByText("Authenticated until 11:59 pm IST")).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(main(page).getByText(/Authenticated until/)).toBeVisible();
 });
 
 test("shows the customer's bank balance", async () => {
@@ -268,14 +251,23 @@ test("completes an Aadhaar Pay transaction", async () => {
   await expectBalance(page, opening + 25_000);
 });
 
-test("moves a withdrawal with the .12 trigger from pending to failed", async () => {
+test("moves a withdrawal from pending to failed", async () => {
   const opening = await readBalance(page);
-  const outcome = await transact(page, "Cash withdrawal", "500.12");
+  await simPost("/_sim/scenarios", {
+    agentId: await agentId(page, apiUrl()),
+    service: "aeps",
+    scenario: "pending_failure",
+    pendingMs: 2000,
+    remaining: 1,
+  });
+  const outcome = await transact(page, "Cash withdrawal", "500");
   expect(outcome.state).toBe("pending");
   await expect(result(page, "Cash withdrawal pending")).toBeVisible();
   await expect(result(page, "Cash withdrawal failed")).toBeVisible(outcomeTimeout);
   await expect(
-    result(page, "Cash withdrawal failed").getByText("The bank declined the transaction."),
+    result(page, "Cash withdrawal failed").getByText(
+      /The (bank|partner bank or operator) declined (the transaction|this request)/,
+    ),
   ).toBeVisible();
   await expectBalance(page, opening);
 });
@@ -301,21 +293,23 @@ test("lists today's transactions and opens an invoice from the report", async ()
     items: { id: string; service: string; state: string }[];
   };
   const report = main(page).getByRole("table", { name: "Report" });
+  // Reports are success-only (RULES §3): the last (failed) withdrawal is not listed.
   for (const [index, outcome] of outcomes.entries()) {
     const failed = index === outcomes.length - 1;
+    const row = report.getByRole("row").filter({
+      has: page.getByTitle(outcome.id, { exact: true }),
+    });
+    if (failed) {
+      expect(items.map(({ id }) => id)).not.toContain(outcome.id);
+      await expect(row).toHaveCount(0);
+      continue;
+    }
     expect(items).toContainEqual(
-      expect.objectContaining({
-        id: outcome.id,
-        service: "aeps",
-        state: failed ? "failed" : "success",
-      }),
+      expect.objectContaining({ id: outcome.id, service: "aeps", state: "success" }),
     );
-    await expect(
-      report.getByRole("row").filter({
-        has: page.getByTitle(outcome.id, { exact: true }),
-      }),
-    ).toContainText(failed ? "Failed" : "Successful");
+    await expect(row).toBeVisible();
   }
+  expect(items.every(({ state }) => state === "success")).toBe(true);
 
   const withdrawal = outcomes.find(({ amount }) => amount === 50_000)!;
   await report

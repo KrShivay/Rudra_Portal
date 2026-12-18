@@ -15,6 +15,8 @@ import com.application.rdagent.common.api.generated.AppPayCmsResponseStatus
 import com.application.rdagent.common.api.generated.AppQuoteCmsPaymentRequest
 import com.application.rdagent.common.api.generated.AppQuoteCmsPaymentResponse
 import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptStatus
@@ -187,7 +189,7 @@ object CmsRequestBuilders {
 }
 
 internal fun AppPayCmsResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = "Cash collection receipt",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = when (status) {
         AppPayCmsResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
         AppPayCmsResponseStatus.PENDING -> ReceiptStatus.PENDING
@@ -195,11 +197,12 @@ internal fun AppPayCmsResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
     },
     amountPaise = total,
     rows = listOfNotNull(
+        ReceiptRow("service", "Service", "Cash collection"),
         ReceiptRow("biller", "Biller", billerName),
         ReceiptRow("reference", "Customer reference", reference),
         ReceiptRow("amount", "Collected amount", formatRupees(amount)),
         ReceiptRow("fee", "Service fee", formatRupees(fee)),
-        ReceiptRow("total", "Total wallet debit", formatRupees(total)),
+        ReceiptRow("total", "Total wallet debit", formatRupees(total), audience = ReceiptAudience.Agent),
         ReceiptRow("payment_id", "Payment ID", id),
         providerRef?.let { ReceiptRow("provider_ref", "Provider reference", it) },
     ),
@@ -209,7 +212,7 @@ internal fun AppPayCmsResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
 )
 
 internal fun AppGetCmsPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = "Cash collection receipt",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = when (status) {
         AppGetCmsPaymentResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
         AppGetCmsPaymentResponseStatus.PENDING -> ReceiptStatus.PENDING
@@ -217,11 +220,12 @@ internal fun AppGetCmsPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptMo
     },
     amountPaise = total,
     rows = listOfNotNull(
+        ReceiptRow("service", "Service", "Cash collection"),
         ReceiptRow("biller", "Biller", billerName),
         ReceiptRow("reference", "Customer reference", reference),
         ReceiptRow("amount", "Collected amount", formatRupees(amount)),
         ReceiptRow("fee", "Service fee", formatRupees(fee)),
-        ReceiptRow("total", "Total wallet debit", formatRupees(total)),
+        ReceiptRow("total", "Total wallet debit", formatRupees(total), audience = ReceiptAudience.Agent),
         ReceiptRow("payment_id", "Payment ID", id),
         providerRef?.let { ReceiptRow("provider_ref", "Provider reference", it) },
     ),

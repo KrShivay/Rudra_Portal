@@ -1,5 +1,5 @@
-const NETWORK_ERROR_MESSAGE = "Can't reach the server. Check your connection and try again.";
-const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
+import type { Language } from "@rd/ui";
+import { platformMessages } from "./i18n";
 const jsErrorPattern =
   /^(?:(?:Type|Syntax|Reference|Range|URI|Eval|Internal|Abort|Network)?Error|DOMException)(?::|\b)|^(?:Failed to fetch|Load failed|NetworkError|Network request failed|The operation was aborted|fetch failed)\b/i;
 
@@ -12,11 +12,16 @@ function userSafeMessage(
   return candidate;
 }
 
-export function describeApiError(error: unknown): {
+export function describeApiError(
+  error: unknown,
+  language: Language = "en",
+): {
   message: string;
   retryAfter?: number;
   requestId?: string;
 } {
+  const { networkError: NETWORK_ERROR_MESSAGE, genericError: GENERIC_ERROR_MESSAGE } =
+    platformMessages.get(language);
   if (!error || typeof error !== "object") return { message: GENERIC_ERROR_MESSAGE };
   const value = error as {
     status?: unknown;

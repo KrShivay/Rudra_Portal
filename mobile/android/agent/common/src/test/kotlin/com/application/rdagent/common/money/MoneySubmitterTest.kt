@@ -8,7 +8,9 @@ import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.FakeAppTransport
 import com.application.rdagent.common.net.response
 import com.application.rdagent.common.net.testStore
+import com.application.rdagent.common.ui.AgentStrings
 import dev.rd.kit.core.KitError
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -172,7 +174,7 @@ class MoneySubmitterTest {
         val store = memory()
         val prompt = Prompt("111111")
         val outcome = submitter(transport, prompt, store).submit(action())
-        assertEquals(MoneyOutcome.Pending(null, "money.outcome_unknown", "timeout-ref"), outcome)
+        assertEquals(MoneyOutcome.Pending(null, AgentStrings.en.moneyOutcomeUnknown, "timeout-ref"), outcome)
         assertEquals(List(3) { KEY }, transport.calls.map { it.key })
         assertEquals(1, prompt.calls.size)
         assertEquals(KEY, store.records().single().idempotencyKey)
@@ -197,7 +199,7 @@ class MoneySubmitterTest {
         }
         val store = memory()
         val outcome = submitter(transport, Prompt("111111"), store).submit(action())
-        assertEquals(MoneyOutcome.Pending(null, "money.outcome_unknown", "problem-ref"), outcome)
+        assertEquals(MoneyOutcome.Pending(null, AgentStrings.en.moneyOutcomeUnknown, "problem-ref"), outcome)
         assertEquals(listOf(0L, 2_000L, 4_000L, 6_000L), times)
         assertEquals(List(4) { KEY }, transport.calls.map { it.key })
         assertEquals(KEY, store.records().single().idempotencyKey)
@@ -328,6 +330,23 @@ class MoneySubmitterTest {
         assertEquals(MoneyOutcome.Failed("PENDING_MONEY_MISMATCH", null, null), submitter.resume(record, action(amount = 600)))
         assertEquals(1, transport.calls.size)
         assertEquals(listOf(record), store.records())
+    }
+
+    @Test
+    fun unknownOutcomeUsesHindiCatalogueTextForHindiLocale() = runTest {
+        val transport = FakeAppTransport { throw KitError.Network(requestId = "net-hi-ref") }
+        val store = memory()
+        val hiSubmitter = MoneySubmitter(
+            transport = transport,
+            session = session,
+            tpin = Prompt("111111"),
+            pending = store,
+            clock = { currentTime },
+            newKey = { KEY },
+            localeProvider = { Locale.forLanguageTag("hi") },
+        )
+        val outcome = hiSubmitter.submit(action())
+        assertEquals(MoneyOutcome.Pending(null, AgentStrings.hi.moneyOutcomeUnknown, "net-hi-ref"), outcome)
     }
 
     private fun <Req, Res> MoneyAction<Req, Res>.copyWithoutTpin() = MoneyAction(

@@ -137,11 +137,13 @@ it("quotes a payout, preserves the draft on Back, and shows the full UTR and acc
   const result = within(await screen.findByRole("dialog", { name: "Payout successful" }));
   const utr = result.getByText(/^UTR-SET-/).textContent!;
   fireEvent.click(result.getByRole("button", { name: "Invoice" }));
-  const invoice = within(await screen.findByRole("article", { name: "Settlement payout receipt" }));
+  const invoice = within(await screen.findByRole("article", { name: "Payment receipt" }));
   expect(invoice.getByText(existing)).toBeVisible();
   expect(invoice.getByText(utr)).toBeVisible();
   fireEvent.click(
-    within(screen.getByRole("dialog", { name: "Receipt" })).getByRole("button", { name: "Close" }),
+    within(screen.getByRole("dialog", { name: "Payment receipt" })).getByRole("button", {
+      name: "Close",
+    }),
   );
   fireEvent.click(
     within(await screen.findByRole("dialog", { name: "Payout successful" })).getByRole("button", {
@@ -174,7 +176,7 @@ it("opens a Today transaction in place and returns focus when closing", async ()
   fireEvent.click(link);
   expect(new URLSearchParams(router.state.location.search).get("tab")).toBe("today");
   expect(new URLSearchParams(router.state.location.search).get("transactionId")).toBeTruthy();
-  const receipt = await screen.findByRole("dialog", { name: "Receipt" });
+  const receipt = await screen.findByRole("dialog", { name: "Payment receipt" });
   expect(within(receipt).getByText(utr)).toBeVisible();
   fireEvent.click(within(receipt).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -425,7 +427,7 @@ it("shows a failed payout and its reason", async () => {
   await enterTpin();
   const failedDialog = await screen.findByRole("dialog", { name: "Payout failed" });
   expect(failedDialog).toHaveTextContent("The partner bank or operator declined this request.");
-  expect(failedDialog).toHaveTextContent("Agent code 10000001");
+  expect(failedDialog).toHaveTextContent("Ref 10000001");
 });
 
 it("starts new account fields empty, verifies with TPIN, and requires explicit confirmation to add", async () => {
@@ -510,7 +512,7 @@ it("returns to the original entries after verification fails", async () => {
   expect(
     result.getByText("The partner bank or operator declined this request.", { exact: false }),
   ).toBeVisible();
-  expect(result.getByText("Agent code 10000001")).toBeVisible();
+  expect(result.getByText(/^Ref 10000001/)).toBeVisible();
   fireEvent.click(result.getByRole("button", { name: "Back" }));
   expect(await screen.findByLabelText("Account number")).toHaveValue("123456780000");
   expect(screen.getByLabelText("Confirm account number")).toHaveValue("123456780000");

@@ -21,15 +21,19 @@ export async function getPgWallet(sql: postgres.Sql | postgres.TransactionSql, a
 function settlementCharges(input: SettlementRequest, config: typeof defaultPgConfig) {
   const { minAmount, maxAmount, serviceFeeBasisPoints, gstBasisPoints } = config.settlement;
   if (input.amount < minAmount || input.amount > maxAmount)
-    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount outside PG payout limits");
+    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount outside PG payout limits", {
+      reason: "SIM_PG_SETTLEMENT_AMOUNT_OUTSIDE_PAYOUT_LIMITS",
+    });
   const serviceFee = Math.round((input.amount * serviceFeeBasisPoints) / 10_000);
   const gst = Math.round((serviceFee * gstBasisPoints) / 10_000);
   const totalCharges = serviceFee + gst;
   return { ...input, serviceFee, gst, totalCharges, debitAmount: input.amount + totalCharges };
 }
 
-function insufficientPgBalance(): never {
-  throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "PG wallet balance is too low");
+function insufficientPgBalance(reason: string): never {
+  throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "PG wallet balance is too low", {
+    reason,
+  });
 }
 
 export async function quotePgSettlement(
@@ -41,7 +45,8 @@ export async function quotePgSettlement(
   await activePgAccount(sql, agentId, input.accountId);
   const quote = settlementCharges(input, config);
   const { balance } = await getPgWallet(sql, agentId);
-  if (quote.debitAmount > balance) insufficientPgBalance();
+  if (quote.debitAmount > balance)
+    insufficientPgBalance("SIM_PG_SETTLEMENT_QUOTE_DEBIT_EXCEEDS_BALANCE");
   return { ...quote, availableBalance: balance };
 }
 
@@ -59,16 +64,20 @@ export async function createPgSettlement(
       await tx`select * from pg_settlements where agent_id=${agentId} and client_ref=${clientRef}`;
     if (existing) {
       if (existing.request_hash !== hash)
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Settlement details changed");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Settlement details changed", {
+          reason: "SIM_PG_SETTLEMENT_REPLAY_MISMATCH",
+        });
       return { settlement: pgSettlementSchema.parse(existing.receipt), replayed: true };
     }
     const account = await activePgAccount(tx, agentId, accountId);
     const quote = settlementCharges({ accountId, amount }, config);
     if (quote.totalCharges !== expectedCharges)
-      throw new ApplicationError(422, "QUOTE_INVALID", "Settlement charges have changed");
+      throw new ApplicationError(422, "QUOTE_INVALID", "Settlement charges have changed", {
+        reason: "SIM_PG_SETTLEMENT_SUBMISSION_CHARGES_CHANGED",
+      });
     const [wallet] = await tx`update pg_wallets set balance=balance-${quote.debitAmount}
       where agent_id=${agentId} and balance >= ${quote.debitAmount} returning balance`;
-    if (!wallet) insufficientPgBalance();
+    if (!wallet) insufficientPgBalance("SIM_PG_SETTLEMENT_SUBMISSION_DEBIT_EXCEEDS_BALANCE");
     const id = randomUUID();
     const now = new Date();
     const settlement = pgSettlementSchema.parse({

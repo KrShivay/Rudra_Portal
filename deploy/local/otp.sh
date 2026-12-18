@@ -24,7 +24,8 @@ deploy_env=${deploy_env:-test}
 password=$(sed -E 's#^redis://:([^@]*)@.*#\1#' <<<"$redis_url")
 [[ -n $password && $password != "$redis_url" ]] || { echo 'Cannot read the local Redis password' >&2; exit 1; }
 prefix="bff:$deploy_env:"
-cli() { docker exec -i -e REDISCLI_AUTH="$password" "$REDIS_CONTAINER" redis-cli --no-auth-warning --raw "$@"; }
+# No stdin: inside the `while read` loop below, `docker exec -i` would swallow the remaining IDs.
+cli() { docker exec -e REDISCLI_AUTH="$password" "$REDIS_CONTAINER" redis-cli --no-auth-warning --raw "$@" </dev/null; }
 index="${prefix}test-sms:index:$(printf '%s' "$recipient" | shasum -a 256 | cut -d' ' -f1)"
 deadline=$((SECONDS + 10))
 while :; do

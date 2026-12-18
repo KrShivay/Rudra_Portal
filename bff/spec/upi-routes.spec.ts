@@ -104,6 +104,7 @@ async function setup(
           422,
           candidate ? "TPIN_INVALID" : "TPIN_REQUIRED",
           "Enter a valid TPIN",
+          { reason: "TEST_ERROR" },
         );
     }),
     current: vi.fn().mockResolvedValue({

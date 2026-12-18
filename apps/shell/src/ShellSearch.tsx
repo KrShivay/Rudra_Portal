@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
 import { useGetTransactionQuery, type GetHomeApiResponse } from "@rd/api-client";
-import { serviceLabels } from "@rd/platform";
+import { serviceLabelsFor, useLanguage } from "@rd/platform";
 import {
   Box,
   Button,
@@ -117,6 +117,7 @@ export function ShellSearch({
   view: SearchView | undefined;
   setView: (view: SearchView | undefined) => void;
 }) {
+  const { language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const invoice: Invoice | undefined =
@@ -160,7 +161,7 @@ export function ShellSearch({
     })),
     ...recent.slice(0, 5).map((transaction) => ({
       id: transaction.id,
-      label: `${serviceLabels[transaction.service]} · ${formatInr(transaction.amount / 100)} · ${transaction.id}`,
+      label: `${serviceLabelsFor(language)[transaction.service]} · ${formatInr(transaction.amount / 100)} · ${transaction.id}`,
       group: "Recent transactions",
       onSelect: () => showInvoice(transaction),
     })),

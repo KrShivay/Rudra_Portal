@@ -1,0 +1,722 @@
+[
+  {
+    "reason": "FRAMEWORK_BAD_REQUEST",
+    "code": "BAD_REQUEST",
+    "meaning": "Framework bad request."
+  },
+  {
+    "reason": "FRAMEWORK_BODY_TOO_LARGE",
+    "code": "PAYLOAD_TOO_LARGE",
+    "meaning": "Framework body too large."
+  },
+  {
+    "reason": "FRAMEWORK_MEDIA_TYPE_UNSUPPORTED",
+    "code": "UNSUPPORTED_MEDIA_TYPE",
+    "meaning": "Framework media type unsupported."
+  },
+  {
+    "reason": "FRAMEWORK_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Framework not found."
+  },
+  {
+    "reason": "FRAMEWORK_RATE_LIMITED",
+    "code": "RATE_LIMITED",
+    "meaning": "Framework rate limited."
+  },
+  {
+    "reason": "FRAMEWORK_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Framework unavailable."
+  },
+  {
+    "reason": "ONBOARDING_CONFIG_SCHEMA_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding config schema invalid."
+  },
+  {
+    "reason": "ROUTE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "The HTTP router did not match a route."
+  },
+  {
+    "reason": "SCHEMA_VALIDATION",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Framework or Zod validation rejected the request."
+  },
+  {
+    "reason": "STAFF_AGENT_ACTIVATION_APPROVAL_MISSING",
+    "code": "INVALID_AGENT_STATUS",
+    "meaning": "Agent activation approval missing."
+  },
+  {
+    "reason": "STAFF_AGENT_CORE_CLIENT_MISSING",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff agent Core client missing."
+  },
+  {
+    "reason": "STAFF_AGENT_CREATE_MOBILE_ALREADY_ASSIGNED",
+    "code": "MOBILE_EXISTS",
+    "meaning": "Agent create mobile already assigned."
+  },
+  {
+    "reason": "STAFF_AGENT_DETAIL_OR_CREDENTIAL_ROW_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "The detail query found no agent with a matching credential row."
+  },
+  {
+    "reason": "STAFF_AGENT_DEVICE_LOOKUP_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Agent device lookup ID unknown."
+  },
+  {
+    "reason": "STAFF_AGENT_DEVICE_REVOCATION_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Agent device revocation ID unknown."
+  },
+  {
+    "reason": "STAFF_AGENT_KYC_AGENT_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Agent KYC agent ID unknown."
+  },
+  {
+    "reason": "STAFF_AGENT_KYC_RECORD_ID_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff agent KYC record ID mismatch."
+  },
+  {
+    "reason": "STAFF_AGENT_MUTATION_CREDENTIAL_ROW_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "Agent mutation credential row missing."
+  },
+  {
+    "reason": "STAFF_AGENT_MUTATION_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Agent mutation ID unknown."
+  },
+  {
+    "reason": "STAFF_AGENT_PROOF_ROTATION_PAIR_MISSING",
+    "code": "PROOFS_REQUIRE_BOTH",
+    "meaning": "Agent proof rotation pair missing."
+  },
+  {
+    "reason": "STAFF_AUTHENTICATION_STATE_MISSING",
+    "code": "UNAUTHENTICATED",
+    "meaning": "Staff authentication state missing."
+  },
+  {
+    "reason": "STAFF_BOOTSTRAP_BEARER_MISMATCH",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "Bootstrap bearer mismatch."
+  },
+  {
+    "reason": "STAFF_BOOTSTRAP_PASSWORD_PREDICTABILITY_CHECK_FAILED",
+    "code": "WEAK_PASSWORD",
+    "meaning": "Bootstrap password predictability check failed."
+  },
+  {
+    "reason": "STAFF_BOOTSTRAP_STAFF_ALREADY_EXISTS",
+    "code": "NOT_FOUND",
+    "meaning": "The bootstrap transaction found an existing staff account."
+  },
+  {
+    "reason": "STAFF_CONTENT_DELETE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Content delete ID unknown."
+  },
+  {
+    "reason": "STAFF_CONTENT_END_NOT_AFTER_START",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Content end not after start."
+  },
+  {
+    "reason": "STAFF_CONTENT_UPDATE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Content update ID unknown."
+  },
+  {
+    "reason": "STAFF_CORE_BASE_URL_UNSET",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff Core base url unset."
+  },
+  {
+    "reason": "STAFF_CORE_FETCH_FAILED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff Core fetch failed."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_DOCUMENT_LOOKUP_EMPTY",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Core KYC document lookup empty."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Staff Core KYC idempotency conflict."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REVIEW_LOOKUP_EMPTY",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "Core KYC review lookup empty."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_WRITE_CONFLICT_UNCLASSIFIED",
+    "code": "KYC_REVIEW_CONFLICT",
+    "meaning": "Core returned a conflict code outside the recognised KYC write cases."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_WRITE_INPUT_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core returned 422 for a lookup or review change sent through the KYC write transport."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_WRITE_PENDING_REVIEW_EXISTS",
+    "code": "KYC_REVIEW_OPEN",
+    "meaning": "Core KYC write pending review exists."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_WRITE_REVIEW_VERSION_CHANGED",
+    "code": "KYC_REVIEW_VERSION_MISMATCH",
+    "meaning": "Core KYC write review version changed."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_WRITE_TARGET_ALREADY_CLOSED",
+    "code": "KYC_REVIEW_CLOSED",
+    "meaning": "Core KYC write target already closed."
+  },
+  {
+    "reason": "STAFF_CORE_PROBLEM_UNMAPPED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff Core problem unmapped."
+  },
+  {
+    "reason": "STAFF_CORE_RECORD_LOOKUP_EMPTY",
+    "code": "NOT_FOUND",
+    "meaning": "Core record lookup empty."
+  },
+  {
+    "reason": "STAFF_CORE_RESPONSE_SCHEMA_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff Core response schema invalid."
+  },
+  {
+    "reason": "STAFF_CORS_REQUEST_ORIGIN_DENIED",
+    "code": "ORIGIN_FORBIDDEN",
+    "meaning": "CORS request origin denied."
+  },
+  {
+    "reason": "STAFF_CREDENTIAL_ACCOUNT_LOCK_ACTIVE",
+    "code": "ACCOUNT_LOCKED",
+    "meaning": "Credential account lock active."
+  },
+  {
+    "reason": "STAFF_CREDENTIAL_POLICY_ACCESS_DENIED",
+    "code": "FORBIDDEN",
+    "meaning": "Credential policy access denied."
+  },
+  {
+    "reason": "STAFF_CREDENTIAL_VERIFICATION_FAILED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "Staff credential verification failed."
+  },
+  {
+    "reason": "STAFF_CREDIT_ACCOUNT_CREATE_REFERENCE_TAKEN",
+    "code": "ACCOUNT_REF_EXISTS",
+    "meaning": "Credit account create reference taken."
+  },
+  {
+    "reason": "STAFF_CREDIT_ACCOUNT_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit account cursor decode failed."
+  },
+  {
+    "reason": "STAFF_CREDIT_ACCOUNT_UPDATE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Credit account update ID unknown."
+  },
+  {
+    "reason": "STAFF_CREDIT_DECISION_INSERT_CONFLICT",
+    "code": "ALREADY_DECIDED",
+    "meaning": "Credit decision insert conflict."
+  },
+  {
+    "reason": "STAFF_CREDIT_DECISION_REQUEST_NO_LONGER_PENDING",
+    "code": "NOT_PENDING",
+    "meaning": "Credit decision request no longer pending."
+  },
+  {
+    "reason": "STAFF_CREDIT_DEPOSIT_ACCOUNT_SUFFIX_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit deposit account suffix mismatch."
+  },
+  {
+    "reason": "STAFF_CREDIT_DEPOSIT_SLIP_VERIFICATION_FAILED",
+    "code": "SLIP_INTEGRITY_ERROR",
+    "meaning": "Credit deposit slip verification failed."
+  },
+  {
+    "reason": "STAFF_CREDIT_REPORT_IST_DATE_WINDOW_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit report IST date window invalid."
+  },
+  {
+    "reason": "STAFF_CREDIT_REQUEST_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit request cursor decode failed."
+  },
+  {
+    "reason": "STAFF_CREDIT_REQUEST_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Credit request ID unknown."
+  },
+  {
+    "reason": "STAFF_CREDIT_SLIP_GRANT_CACHE_MISS",
+    "code": "NOT_FOUND",
+    "meaning": "Credit slip grant cache miss."
+  },
+  {
+    "reason": "STAFF_CREDIT_SLIP_GRANT_FILE_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "Credit slip grant file missing."
+  },
+  {
+    "reason": "STAFF_CREDIT_SLIP_GRANT_REQUEST_HAS_NO_SLIP",
+    "code": "NOT_FOUND",
+    "meaning": "Credit slip grant request has no slip."
+  },
+  {
+    "reason": "STAFF_CREDIT_SLIP_GRANT_STAFF_OR_SESSION_MISMATCH",
+    "code": "NOT_FOUND",
+    "meaning": "Credit slip grant staff or session mismatch."
+  },
+  {
+    "reason": "STAFF_DOWNLOAD_DELETE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Download delete ID unknown."
+  },
+  {
+    "reason": "STAFF_DOWNLOAD_FILE_SIGNATURE_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Download file signature mismatch."
+  },
+  {
+    "reason": "STAFF_DOWNLOAD_FILE_SIZE_LIMIT_EXCEEDED",
+    "code": "PAYLOAD_TOO_LARGE",
+    "meaning": "Download file size limit exceeded."
+  },
+  {
+    "reason": "STAFF_DOWNLOAD_UPDATE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Download update ID unknown."
+  },
+  {
+    "reason": "STAFF_I18N_COPY_SOURCE_PACK_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "I18n copy source pack missing."
+  },
+  {
+    "reason": "STAFF_I18N_EDIT_DRAFT_VERSION_CHANGED",
+    "code": "CONFLICT",
+    "meaning": "I18n edit draft version changed."
+  },
+  {
+    "reason": "STAFF_I18N_EDIT_PACK_NOT_DRAFT",
+    "code": "CONFLICT",
+    "meaning": "I18n edit pack not draft."
+  },
+  {
+    "reason": "STAFF_I18N_LOCALE_COMPLETENESS_BELOW_THRESHOLD",
+    "code": "VALIDATION_ERROR",
+    "meaning": "I18n locale completeness below threshold."
+  },
+  {
+    "reason": "STAFF_I18N_LOCALE_TAG_ALREADY_EXISTS",
+    "code": "CONFLICT",
+    "meaning": "I18n locale tag already exists."
+  },
+  {
+    "reason": "STAFF_I18N_LOCALE_TAG_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "I18n locale tag unknown."
+  },
+  {
+    "reason": "STAFF_I18N_PACK_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "I18n pack ID unknown."
+  },
+  {
+    "reason": "STAFF_I18N_PUBLISH_BASE_VERSION_CHANGED",
+    "code": "CONFLICT",
+    "meaning": "I18n publish base version changed."
+  },
+  {
+    "reason": "STAFF_I18N_PUBLISH_PACK_NOT_DRAFT",
+    "code": "CONFLICT",
+    "meaning": "I18n publish pack not draft."
+  },
+  {
+    "reason": "STAFF_I18N_PUBLISH_PACK_SCHEMA_CHECK_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "I18n publish pack schema check failed."
+  },
+  {
+    "reason": "STAFF_IIBF_CERTIFICATE_DETAIL_AGENT_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "IIBF certificate detail agent unknown."
+  },
+  {
+    "reason": "STAFF_IIBF_DECISION_CERTIFICATE_NO_LONGER_PENDING",
+    "code": "NOT_PENDING",
+    "meaning": "IIBF decision certificate no longer pending."
+  },
+  {
+    "reason": "STAFF_IIBF_DECISION_CERTIFICATE_ROW_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "IIBF decision certificate row missing."
+  },
+  {
+    "reason": "STAFF_INCIDENT_DELETE_SERVICE_CODE_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Incident delete service code unknown."
+  },
+  {
+    "reason": "STAFF_INCIDENT_END_NOT_AFTER_START",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Incident end not after start."
+  },
+  {
+    "reason": "STAFF_INCIDENT_UPSERT_SERVICE_CODE_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Incident upsert service code unknown."
+  },
+  {
+    "reason": "STAFF_KYC_ACCESS_ASSIGNED_OFFICER_MISMATCH",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC access assigned officer mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_AGENT_CODE_LOOKUP_EMPTY",
+    "code": "NOT_FOUND",
+    "meaning": "KYC agent code lookup empty."
+  },
+  {
+    "reason": "STAFF_KYC_AGENT_DOCUMENT_CONTENT_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC agent document content invalid."
+  },
+  {
+    "reason": "STAFF_KYC_AGENT_DOCUMENT_ID_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC agent document ID mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_AGENT_MOBILE_LOOKUP_EMPTY",
+    "code": "NOT_FOUND",
+    "meaning": "KYC agent mobile lookup empty."
+  },
+  {
+    "reason": "STAFF_KYC_AGENT_REFERENCE_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC agent reference invalid."
+  },
+  {
+    "reason": "STAFF_KYC_AGENT_REVIEW_ID_MISMATCH",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC agent review ID mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_ASSIGNMENT_LOCKED_REVIEW_NOT_PENDING",
+    "code": "KYC_REVIEW_CLOSED",
+    "meaning": "The review was missing or no longer pending after taking the assignment lock."
+  },
+  {
+    "reason": "STAFF_KYC_ASSIGNMENT_OFFICER_NOT_ACTIVE",
+    "code": "KYC_OFFICER_UNAVAILABLE",
+    "meaning": "KYC assignment officer not active."
+  },
+  {
+    "reason": "STAFF_KYC_ASSIGNMENT_OFFICER_UNCHANGED",
+    "code": "KYC_OFFICER_UNCHANGED",
+    "meaning": "KYC assignment officer unchanged."
+  },
+  {
+    "reason": "STAFF_KYC_ASSIGNMENT_SOURCE_OR_PRIOR_REVIEW_CLOSED",
+    "code": "KYC_REVIEW_CLOSED",
+    "meaning": "KYC assignment source or prior review closed."
+  },
+  {
+    "reason": "STAFF_KYC_CLASSIFICATION_ASSIGNED_OFFICER_CHANGED",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC classification assigned officer changed."
+  },
+  {
+    "reason": "STAFF_KYC_CURSOR_REPEATED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC cursor repeated."
+  },
+  {
+    "reason": "STAFF_KYC_DECISION_ASSIGNED_OFFICER_MISMATCH",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC decision assigned officer mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_DOCUMENT_DECISION_ID_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC document decision ID mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_DOCUMENT_ID_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC document ID mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_EXPORT_REVIEW_SYNC_INCOMPLETE",
+    "code": "KYC_SYNC_PENDING",
+    "meaning": "KYC export review sync incomplete."
+  },
+  {
+    "reason": "STAFF_KYC_EXPORT_ROW_CAP_EXCEEDED",
+    "code": "KYC_EXPORT_LIMIT",
+    "meaning": "KYC export row cap exceeded."
+  },
+  {
+    "reason": "STAFF_KYC_IMAGE_CORRECTION_RESULT_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC image correction result mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_INSTANT_WINDOW_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC instant window invalid."
+  },
+  {
+    "reason": "STAFF_KYC_OPEN_CASE_STATUS_CURSOR_MISSING_STATUS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC open case status cursor missing status."
+  },
+  {
+    "reason": "STAFF_KYC_PROFILE_CORRECTION_RESULT_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC profile correction result mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_PROFILE_LOOKUP_LATEST_REVIEW_MISSING",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC profile lookup latest review missing."
+  },
+  {
+    "reason": "STAFF_KYC_PROFILE_REPLACEMENTS_INVALID_OR_OVERSIZED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A replacement document failed verification or the combined upload exceeded the limit."
+  },
+  {
+    "reason": "STAFF_KYC_QUICK_IMAGE_CONTENT_UNVERIFIED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC quick image content unverified."
+  },
+  {
+    "reason": "STAFF_KYC_QUICK_IMAGE_LATEST_REVIEW_MISSING",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC quick image latest review missing."
+  },
+  {
+    "reason": "STAFF_KYC_QUICK_IMAGE_MOBILE_LOOKUP_EMPTY",
+    "code": "NOT_FOUND",
+    "meaning": "KYC quick image mobile lookup empty."
+  },
+  {
+    "reason": "STAFF_KYC_QUICK_IMAGE_TARGET_TYPE_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC quick image target type missing."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review cursor decode failed."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_DECISION_RESULT_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC review decision result mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_DETAILS_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC review details invalid."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_DOCUMENT_CONTENT_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC review document content invalid."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_FILTER_RESULT_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC review filter result invalid."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_ID_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Staff KYC review ID mismatch."
+  },
+  {
+    "reason": "STAFF_KYC_REVIEW_LIST_STATUS_CURSOR_MISSING_STATUS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review list status cursor missing status."
+  },
+  {
+    "reason": "STAFF_KYC_SESSION_ACCESS_GRANT_MISSING",
+    "code": "FORBIDDEN",
+    "meaning": "KYC session access grant missing."
+  },
+  {
+    "reason": "STAFF_KYC_SUBMITTED_DATE_WINDOW_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC submitted date window invalid."
+  },
+  {
+    "reason": "STAFF_LOGIN_ATTEMPT_RATE_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "Login attempt rate exceeded."
+  },
+  {
+    "reason": "STAFF_LOGIN_SESSION_ISSUE_FAILED",
+    "code": "UNAUTHENTICATED",
+    "meaning": "Staff login session issue failed."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_EDIT_DRAFT_CHECKSUM_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config edit draft checksum changed."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_EDIT_TARGET_NOT_DRAFT",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config edit target not draft."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_PUBLISH_DRAFT_CHECKSUM_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config publish draft checksum changed."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_PUBLISH_TARGET_NOT_DRAFT",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config publish target not draft."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_PUBLISHED_VERSION_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config published version changed."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_RESTORE_SOURCE_NOT_RETIRED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config restore source not retired."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_VERSION_ID_UNKNOWN",
+    "code": "CONFIG_NOT_FOUND",
+    "meaning": "Onboarding config version ID unknown."
+  },
+  {
+    "reason": "STAFF_PASSWORD_CHANGE_PREDICTABILITY_CHECK_FAILED",
+    "code": "WEAK_PASSWORD",
+    "meaning": "Password change predictability check failed."
+  },
+  {
+    "reason": "STAFF_PASSWORD_CHANGE_SESSION_ROTATION_FAILED",
+    "code": "UNAUTHENTICATED",
+    "meaning": "Staff password change session rotation failed."
+  },
+  {
+    "reason": "STAFF_READINESS_DEPENDENCY_PING_FAILED",
+    "code": "NOT_READY",
+    "meaning": "Staff readiness dependency ping failed."
+  },
+  {
+    "reason": "STAFF_ROUTE_PASSWORD_CHANGE_PENDING",
+    "code": "PASSWORD_CHANGE_REQUIRED",
+    "meaning": "Route password change pending."
+  },
+  {
+    "reason": "STAFF_ROUTE_REQUIRED_GRANT_MISSING",
+    "code": "FORBIDDEN",
+    "meaning": "Route required grant missing."
+  },
+  {
+    "reason": "STAFF_SEALED_DATA_KEY_VERSION_UNCONFIGURED",
+    "code": "KEY_UNAVAILABLE",
+    "meaning": "Sealed data key version unconfigured."
+  },
+  {
+    "reason": "STAFF_SECURITY_IP_RATE_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "Security IP rate exceeded."
+  },
+  {
+    "reason": "STAFF_SESSION_IDENTITY_CHANGED",
+    "code": "UNAUTHENTICATED",
+    "meaning": "Staff session identity changed."
+  },
+  {
+    "reason": "STAFF_SESSION_MISSING",
+    "code": "UNAUTHENTICATED",
+    "meaning": "Staff session missing."
+  },
+  {
+    "reason": "STAFF_SUPPORT_TICKET_DATE_WINDOW_REVERSED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Support ticket date window reversed."
+  },
+  {
+    "reason": "STAFF_SUPPORT_TICKET_DETAIL_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Support ticket detail ID unknown."
+  },
+  {
+    "reason": "STAFF_SUPPORT_TICKET_STATUS_CHANGE_DISALLOWED",
+    "code": "INVALID_TRANSITION",
+    "meaning": "Support ticket status change disallowed."
+  },
+  {
+    "reason": "STAFF_SUPPORT_TICKET_STATUS_CHANGE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Support ticket status change ID unknown."
+  },
+  {
+    "reason": "STAFF_SURFACE_REQUEST_ORIGIN_DENIED",
+    "code": "ORIGIN_FORBIDDEN",
+    "meaning": "Surface request origin denied."
+  },
+  {
+    "reason": "STAFF_TEMPORARY_PASSWORD_DEADLINE_PASSED",
+    "code": "TEMPORARY_PASSWORD_EXPIRED",
+    "meaning": "Temporary password deadline passed."
+  },
+  {
+    "reason": "STAFF_USER_CREATE_EMAIL_ALREADY_ASSIGNED",
+    "code": "EMAIL_EXISTS",
+    "meaning": "User create email already assigned."
+  },
+  {
+    "reason": "STAFF_USER_SELF_DISABLE_OR_DEMOTION_DENIED",
+    "code": "FORBIDDEN",
+    "meaning": "User self disable or demotion denied."
+  },
+  {
+    "reason": "STAFF_USER_UPDATE_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "User update ID unknown."
+  },
+  {
+    "reason": "STAFF_WRITE_REQUEST_ORIGIN_OR_HEADER_INVALID",
+    "code": "CSRF_INVALID",
+    "meaning": "Write request origin or header invalid."
+  },
+  {
+    "reason": "UNHANDLED_EXCEPTION",
+    "code": "INTERNAL_ERROR",
+    "meaning": "An exception fell through to the generic internal error response."
+  }
+]

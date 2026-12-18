@@ -33,7 +33,7 @@ interface AppBackendFactory {
     fun allowScreenshotsFlow(context: Context): StateFlow<Boolean> = ALWAYS_FALSE
     fun setAllowScreenshots(context: Context, allowed: Boolean) {}
     fun initialize(context: Context) {}
-    fun createTransport(): AppTransport
+    fun createTransport(localeProvider: () -> String = { "en" }): AppTransport
     fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider
 
     companion object {

@@ -52,12 +52,12 @@ function serializePackDetail(row: PackRow) {
   };
 }
 
-function notFound(message: string): never {
-  throw new ApplicationError(404, "NOT_FOUND", message);
+function notFound(reason: string, message: string): never {
+  throw new ApplicationError(404, "NOT_FOUND", message, undefined, { reason });
 }
 
-function conflict(message: string): never {
-  throw new ApplicationError(409, "CONFLICT", message);
+function conflict(reason: string, message: string): never {
+  throw new ApplicationError(409, "CONFLICT", message, undefined, { reason });
 }
 
 async function computeCompleteness(db: Pick<DB, "select">, locale: string) {
@@ -124,13 +124,13 @@ export function createI18nRepository(db: DB) {
 
   async function requireLocale(tx: Pick<DB, "select">, tag: string): Promise<LocaleRow> {
     const [row] = await tx.select().from(i18nLocales).where(eq(i18nLocales.tag, tag)).limit(1);
-    if (!row) notFound(`Locale "${tag}" not found`);
+    if (!row) notFound("STAFF_I18N_LOCALE_TAG_UNKNOWN", `Locale "${tag}" not found`);
     return row;
   }
 
   async function requirePack(tx: Pick<DB, "select">, id: string): Promise<PackRow> {
     const [row] = await tx.select().from(i18nPacks).where(eq(i18nPacks.id, id)).limit(1);
-    if (!row) notFound("Language pack not found");
+    if (!row) notFound("STAFF_I18N_PACK_ID_UNKNOWN", "Language pack not found");
     return row;
   }
 
@@ -188,7 +188,8 @@ export function createI18nRepository(db: DB) {
           .from(i18nLocales)
           .where(eq(i18nLocales.tag, input.tag))
           .limit(1);
-        if (existing) conflict(`Locale "${input.tag}" already exists`);
+        if (existing)
+          conflict("STAFF_I18N_LOCALE_TAG_ALREADY_EXISTS", `Locale "${input.tag}" already exists`);
 
         const [created] = await tx
           .insert(i18nLocales)
@@ -233,6 +234,8 @@ export function createI18nRepository(db: DB) {
               422,
               "VALIDATION_ERROR",
               `Locale completeness (${stats.completenessPercent}%) is below minCompleteness (${nextMinCompleteness}%).`,
+              undefined,
+              { reason: "STAFF_I18N_LOCALE_COMPLETENESS_BELOW_THRESHOLD" },
             );
           }
         }
@@ -363,7 +366,8 @@ export function createI18nRepository(db: DB) {
           .from(i18nPacks)
           .where(inArray(i18nPacks.id, [fromId, toId]));
         from = rows.find((r) => r.id === fromId);
-        if (!from) notFound("Source language pack not found");
+        if (!from)
+          notFound("STAFF_I18N_COPY_SOURCE_PACK_MISSING", "Source language pack not found");
       } else {
         const [published] = await db
           .select()
@@ -448,10 +452,13 @@ export function createI18nRepository(db: DB) {
       return write(async (tx) => {
         const current = await requirePack(tx, id);
         if (current.status !== "draft") {
-          conflict("Only draft language packs can be edited.");
+          conflict("STAFF_I18N_EDIT_PACK_NOT_DRAFT", "Only draft language packs can be edited.");
         }
         if (expectedChecksum && current.checksum !== expectedChecksum) {
-          conflict("The draft language pack was modified elsewhere. Refresh and try again.");
+          conflict(
+            "STAFF_I18N_EDIT_DRAFT_VERSION_CHANGED",
+            "The draft language pack was modified elsewhere. Refresh and try again.",
+          );
         }
         const [updated] = await tx
           .update(i18nPacks)
@@ -472,7 +479,10 @@ export function createI18nRepository(db: DB) {
       return write(async (tx) => {
         const draft = await requirePack(tx, id);
         if (draft.status !== "draft") {
-          conflict("Only draft language packs can be published.");
+          conflict(
+            "STAFF_I18N_PUBLISH_PACK_NOT_DRAFT",
+            "Only draft language packs can be published.",
+          );
         }
 
         const [previous] = await tx
@@ -491,7 +501,10 @@ export function createI18nRepository(db: DB) {
           expectedCurrentVersion !== undefined &&
           (previous?.version ?? null) !== expectedCurrentVersion
         ) {
-          conflict("The published pack version changed. Refresh and try again.");
+          conflict(
+            "STAFF_I18N_PUBLISH_BASE_VERSION_CHANGED",
+            "The published pack version changed. Refresh and try again.",
+          );
         }
 
         const englishBody =
@@ -502,6 +515,8 @@ export function createI18nRepository(db: DB) {
             422,
             "VALIDATION_ERROR",
             validation.issues.map((i) => `${i.key}: ${i.message}`).join(" | "),
+            undefined,
+            { reason: "STAFF_I18N_PUBLISH_PACK_SCHEMA_CHECK_FAILED" },
           );
         }
 

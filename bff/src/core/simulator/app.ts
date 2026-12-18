@@ -3,19 +3,32 @@ import Fastify, { LogController, type FastifyBaseLogger, type FastifyRequest } f
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { mapError, ApplicationError } from "../../platform/errors.js";
 import { createLogger } from "../../platform/logger.js";
+import { reportSentryError } from "@rd/server-kit/sentry";
 import type { SimulatorConfig } from "./config.js";
 import { createSimulatorStore, type SimulatorStore } from "./store.js";
 import { registerSimulatorRoutes } from "./routes.js";
+
+// Error messages and driver metadata can contain submitted values. Keep the original frames.
+function errorFrames(error: unknown): string[] | undefined {
+  if (!(error instanceof Error) || !error.stack) return undefined;
+  const heading = Error.prototype.toString.call(error);
+  if (!error.stack.startsWith(heading + "\n")) return undefined;
+  return error.stack
+    .slice(heading.length + 1)
+    .split("\n")
+    .filter((line) => /^ {4}at /.test(line));
+}
 
 export async function buildSimulator(config: SimulatorConfig, deps?: { store?: SimulatorStore }) {
   const logger = createLogger(config);
   const app = Fastify({
     loggerInstance: logger as FastifyBaseLogger,
     logController: new LogController({ disableRequestLogging: true }),
-    genReqId: (req) =>
-      typeof req.headers["x-request-id"] === "string" && req.headers["x-request-id"]
-        ? req.headers["x-request-id"]
-        : randomUUID(),
+    requestIdHeader: false,
+    genReqId: (request) => {
+      const id = request.headers["x-request-id"];
+      return typeof id === "string" && /^[A-Za-z0-9-]{1,64}$/.test(id) ? id : randomUUID();
+    },
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -36,15 +49,38 @@ export async function buildSimulator(config: SimulatorConfig, deps?: { store?: S
   app.addHook("onRequest", async (request, reply) => {
     reply.header("X-Request-ID", request.id);
     if (config.DEPLOY_ENV === "production" && request.url.startsWith("/_sim/"))
-      throw new ApplicationError(404, "NOT_FOUND", "Not found");
+      throw new ApplicationError(404, "NOT_FOUND", "Not found", { reason: "SIM_CONTROL_DISABLED" });
   });
   app.setErrorHandler((error, request, reply) => {
+    if (!reply.hasHeader("X-Request-ID")) reply.header("X-Request-ID", request.id);
     const problem = mapError(error, request.id);
+    const fields = {
+      code: problem.code,
+      reason: (error instanceof ApplicationError ? error.reason : problem.reason) ?? null,
+      requestId: request.id,
+      status: problem.status,
+    };
+    if (problem.status >= 500) {
+      request.log.error(
+        {
+          ...fields,
+          errorType: error instanceof Error ? error.constructor.name : typeof error,
+          stack: errorFrames(error),
+          causeStack: errorFrames(error instanceof Error ? error.cause : undefined),
+        },
+        "Simulator request failed",
+      );
+      reportSentryError(error, {
+        requestId: request.id,
+        code: problem.code,
+        reason: (error instanceof ApplicationError ? error.reason : problem.reason) ?? undefined,
+        route: request.routeOptions.url ?? "unmatched",
+      });
+    } else request.log.warn(fields, "Simulator request failed");
     return reply.code(problem.status).type("application/problem+json").send(problem);
   });
-  app.setNotFoundHandler((request, reply) => {
-    const problem = mapError(new ApplicationError(404, "NOT_FOUND", "Not found"), request.id);
-    return reply.code(404).type("application/problem+json").send(problem);
+  app.setNotFoundHandler(() => {
+    throw new ApplicationError(404, "NOT_FOUND", "Not found", { reason: "SIM_ROUTE_NOT_FOUND" });
   });
   registerSimulatorRoutes(app, store, config, delay);
   let running: Promise<unknown> | undefined;

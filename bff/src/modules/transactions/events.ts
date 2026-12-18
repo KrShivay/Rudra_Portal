@@ -128,7 +128,9 @@ export function createSseHub(
       let streams = channels.get(channel);
       if ((streams?.size ?? 0) >= config.SSE_MAX_PER_AGENT) {
         const { ApplicationError } = await import("../../platform/errors.js");
-        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+          reason: "TRANSACTIONS_SSE_STREAM_LIMIT_REACHED",
+        });
       }
       if (!streams) {
         await subscriber.subscribe(channel);

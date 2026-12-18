@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router";
+import { useLanguage } from "@rd/ui";
 import { api, type createApiStore, type TransactionView } from "@rd/api-client";
 import { describeApiError } from "./errors";
+import { usePlatformMessages } from "./i18n";
 import { useSessionActions } from "./session";
 
 type State = {
@@ -38,6 +40,8 @@ export function useMoneyForm<TBody extends object>(
     idempotencyKey: string;
   }) => Promise<TransactionView>,
 ) {
+  const { language } = useLanguage();
+  const msg = usePlatformMessages();
   const navigate = useNavigate();
   const { refresh } = useSessionActions();
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
@@ -105,12 +109,12 @@ export function useMoneyForm<TBody extends object>(
         | undefined;
       const status = problem?.originalStatus ?? problem?.status;
       const { code, attemptsLeft } = problem?.data ?? {};
-      const { message, retryAfter } = describeApiError(value);
+      const { message, retryAfter } = describeApiError(value, language);
 
       if (code === "TPIN_INVALID") {
-        update({ phase: "prompt", attemptsLeft, error: "Incorrect TPIN." });
+        update({ phase: "prompt", attemptsLeft, error: msg.incorrectTpin });
       } else if (code === "TPIN_LOCKED") {
-        update({ phase: "final", error: "TPIN locked — contact support" });
+        update({ phase: "final", error: msg.lockedTpin });
       } else if (code === "TPIN_SETUP_REQUIRED") {
         update({ phase: "final" });
         void refresh();
@@ -119,14 +123,14 @@ export function useMoneyForm<TBody extends object>(
         const delay = (retryAfter ?? 0) * 1000;
         if (delay > 0) {
           const until = new Date(Date.now() + delay).toLocaleString();
-          update({ phase: "cooldown", error: `Money transactions are blocked until ${until}.` });
+          update({ phase: "cooldown", error: msg.moneyBlockedUntil(until) });
           timer.current = setTimeout(() => update({ phase: "retryable" }), delay);
         } else {
           update({ phase: "retryable", error: message });
         }
       } else if (status === 503 || code === "REQUEST_IN_PROGRESS") {
         if (operation.retries >= maxRetries) {
-          update({ phase: "processing", error: "Your transaction is still processing." });
+          update({ phase: "processing", error: msg.transactionProcessing });
           dispatch(api.util.invalidateTags(["Transaction"]));
           return;
         }

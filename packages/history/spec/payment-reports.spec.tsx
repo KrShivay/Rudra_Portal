@@ -117,7 +117,6 @@ it("polls a pending payment until settled, invalidates cache tags, and renders t
               : initial,
           })}
           paymentTitle="Cash collection payment"
-          receiptTitle="Cash collection receipt"
           referenceLabel="Provider reference"
           declinedMessage="The biller declined this payment."
           receiptRows={() => [{ label: "Biller", value: "Example Finance" }]}
@@ -147,7 +146,6 @@ it("polls a pending payment until settled, invalidates cache tags, and renders t
               },
             })}
             paymentTitle="Cash collection payment"
-            receiptTitle="Cash collection receipt"
             referenceLabel="Provider reference"
             declinedMessage="The biller declined this payment."
             receiptRows={() => [{ label: "Biller", value: "Example Finance" }]}
@@ -163,7 +161,7 @@ it("polls a pending payment until settled, invalidates cache tags, and renders t
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "Invoice" }));
-  expect(screen.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
   expect(screen.getByText("Example Finance")).toBeVisible();
   expect(screen.getByText("REF-1")).toBeVisible();
 });
@@ -202,7 +200,6 @@ it("shows a status check alert and Check status button when pending polling fail
           tag="Cms"
           useGetQuery={() => ({ currentData, isError, isFetching: false, refetch })}
           paymentTitle="Cash collection payment"
-          receiptTitle="Cash collection receipt"
           referenceLabel="Provider reference"
           declinedMessage="The biller declined this payment."
           receiptRows={() => [{ label: "Biller", value: "Example Finance" }]}

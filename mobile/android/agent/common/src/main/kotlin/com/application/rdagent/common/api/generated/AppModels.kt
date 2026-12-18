@@ -13,6 +13,7 @@ data class AppProblem(
     /** value -9007199254740991..9007199254740991 */
     val status: Long? = null,
     val code: String? = null,
+    val reason: String? = null,
     val detail: String? = null,
     val requestId: String? = null,
     /** value 0..9007199254740991 */

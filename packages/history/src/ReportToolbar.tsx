@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import CheckIcon from "@mui/icons-material/Check";
 import { Box, Button, Menu, MenuItem, Stack, TextField, Typography } from "@mui/material";
@@ -40,6 +41,7 @@ export function ReportToolbar({
   cursorPaged,
   mobile,
 }: Props) {
+  const msg = useHistoryMessages();
   const id = useId();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [draft, setDraft] = useState(search);
@@ -73,14 +75,14 @@ export function ReportToolbar({
               id={id + "-reference"}
               size="small"
               type="search"
-              label="Search references"
+              label={msg.searchReferences}
               value={draft}
               inputProps={{ maxLength: 120 }}
               onChange={(event) => setDraft(event.target.value)}
               sx={{ flex: 1, minWidth: 0, maxWidth: fieldWidth.search }}
             />
             <Button size="small" type="submit">
-              Search
+              {msg.search}
             </Button>
           </Box>
         ) : (
@@ -88,7 +90,7 @@ export function ReportToolbar({
             id={id + "-search"}
             size="small"
             type="search"
-            label={cursorPaged ? "Search this page" : "Search report"}
+            label={cursorPaged ? msg.searchThisPage : msg.searchReport}
             value={search}
             onChange={(event) => onSearch(event.target.value)}
             sx={{ flexGrow: 1, mr: "auto", maxWidth: fieldWidth.search }}
@@ -104,7 +106,7 @@ export function ReportToolbar({
               aria-expanded={Boolean(anchor)}
               onClick={(event) => setAnchor(event.currentTarget)}
             >
-              Columns
+              {msg.columns}
             </Button>
             <Menu
               anchorEl={anchor}
@@ -133,7 +135,7 @@ export function ReportToolbar({
                 })}
             </Menu>
             <Button size="small" aria-pressed={compact} onClick={onToggleDensity}>
-              Compact rows
+              {msg.compactRows}
             </Button>
           </>
         )}
@@ -146,11 +148,11 @@ export function ReportToolbar({
         >
           {range
             ? range.exporting
-              ? "Exporting…"
+              ? msg.exporting
               : total === undefined
-                ? "Export CSV"
-                : `Export CSV (all ${total} ${total === 1 ? "result" : "results"})`
-            : "Export this page"}
+                ? msg.exportCsv
+                : msg.exportAllCsv(total)
+            : msg.exportPage}
         </Button>
       </Stack>
       {range?.exportError && (

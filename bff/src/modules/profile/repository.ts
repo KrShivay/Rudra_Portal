@@ -45,7 +45,10 @@ export function createProfileRepository(db: Database["db"], keyring: Parameters<
         .from(agents)
         .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
         .where(eq(agents.id, agentId));
-      if (!row) throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+      if (!row)
+        throw new ApplicationError(404, "NOT_FOUND", "Agent not found", {
+          reason: "PROFILE_AGENT_RECORD_MISSING",
+        });
       const { profile } = row;
       return {
         ownerName: row.name,
@@ -90,6 +93,7 @@ export function createProfileRepository(db: Database["db"], keyring: Parameters<
             422,
             "INVALID_POSTAL",
             "Choose a post office for the PIN code",
+            { reason: "PROFILE_POST_OFFICE_INVALID" },
           );
         const values = {
           businessName: body.businessName,
@@ -149,7 +153,9 @@ export function createProfileRepository(db: Database["db"], keyring: Parameters<
           .from(agentIibfCertificates)
           .where(eq(agentIibfCertificates.agentId, agentId));
         if (existing?.status === "approved")
-          throw new ApplicationError(409, "IIBF_APPROVED", "Certificate is already approved");
+          throw new ApplicationError(409, "IIBF_APPROVED", "Certificate is already approved", {
+            reason: "PROFILE_IIBF_CERTIFICATE_ALREADY_APPROVED",
+          });
         const values = {
           contentType,
           size: data.length,
@@ -256,7 +262,9 @@ export function createProfileRepository(db: Database["db"], keyring: Parameters<
     },
     async acceptTerms(agentId: string, body: AcceptTermsBody, context: Context) {
       if (termsVersions[body.document] !== body.version)
-        throw new ApplicationError(409, "TERMS_VERSION_CHANGED", "These terms have been updated");
+        throw new ApplicationError(409, "TERMS_VERSION_CHANGED", "These terms have been updated", {
+          reason: "PROFILE_TERMS_VERSION_STALE",
+        });
       await db.transaction(async (tx) => {
         const inserted = await tx
           .insert(termsAcceptances)

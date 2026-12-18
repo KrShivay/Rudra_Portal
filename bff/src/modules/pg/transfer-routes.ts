@@ -83,6 +83,7 @@ async function call<T>(
         }
         if (error.status === 422 && field)
           throw new ApplicationError(422, error.code, error.code, {
+            reason: "PG_CORE_TRANSFER_FIELD_REJECTED",
             fieldErrors: { [field[0]]: field[1] },
           });
       }
@@ -169,7 +170,8 @@ export function registerPgTransferRoutes(
         const status = value.status as "pending" | "success" | "failed" | "expired";
         const stale = replayed && Date.parse(String(value.expiresAt)) <= Date.now();
         const redirectUrl = stale ? null : (value.redirectUrl as string | null);
-        if (!deps.redirectAllowed(redirectUrl)) throw outcomeUnknown();
+        if (!deps.redirectAllowed(redirectUrl))
+          throw outcomeUnknown("PG_TRANSFER_REDIRECT_DISALLOWED_AFTER_CREATE");
         return { ...value, redirectUrl, message: outcomeMessage("pg", status, lang) };
       }
       const key =
@@ -229,6 +231,7 @@ export function registerPgTransferRoutes(
           (input.mode === "pull") !== !!input.originalTransferId
         )
           throw new ApplicationError(422, "VALIDATION_ERROR", "Choose the original push", {
+            reason: "PG_ORIGINAL_PUSH_REQUIRED",
             fieldErrors: { originalTransferId: "FIELD_PG_ORIGINAL_TRANSFER" },
           });
         return deps.submitMoney<unknown>({

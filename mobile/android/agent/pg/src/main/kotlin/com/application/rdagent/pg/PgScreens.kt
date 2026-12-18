@@ -963,9 +963,10 @@ fun PgHostedWebViewScreen(
             )
         },
     ) { padding ->
+        if (returned) return@Scaffold
         if (url == null || !PgUrlPolicy.isAllowedHostedUrl(url, allowDebugDataUrl)) {
             LaunchedEffect(url) {
-                onRejectedUrl("Only HTTPS pages are allowed.")
+                onRejectedUrl(strings.blockedUrlHttpsOnly)
             }
             return@Scaffold
         }
@@ -986,7 +987,7 @@ fun PgHostedWebViewScreen(
                             val returnPaymentId = PgUrlPolicy.extractReturnPaymentId(target)
                             val returnCustomerId = PgUrlPolicy.extractReturnCustomerId(target)
                             val returnTopUpId = PgUrlPolicy.extractReturnTopUpId(target)
-                            if (returnPaymentId != null || returnCustomerId != null || returnTopUpId != null || target.contains("/pg/return")) {
+                            if (returnPaymentId != null || returnCustomerId != null || returnTopUpId != null || PgUrlPolicy.isReturnUrl(target)) {
                                 if (!returned) {
                                     returned = true
                                     onReturnDetected(returnPaymentId ?: returnTopUpId ?: paymentId, returnCustomerId ?: customerId)
@@ -994,7 +995,7 @@ fun PgHostedWebViewScreen(
                                 return true
                             }
                             if (!PgUrlPolicy.isAllowedHostedUrl(target, allowDebugDataUrl)) {
-                                onRejectedUrl("Blocked insecure redirect.")
+                                onRejectedUrl(strings.blockedUrlInsecureRedirect)
                                 return true
                             }
                             return false

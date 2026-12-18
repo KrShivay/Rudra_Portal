@@ -1,3 +1,4 @@
+import { useHistoryMessages, type HistoryMessages } from "./i18n";
 import { useEffect, useId, useRef } from "react";
 import {
   Box,
@@ -13,6 +14,7 @@ import {
 } from "@mui/material";
 import {
   useGetCmsPaymentQuery,
+  useGetDynamicQrQuery,
   useGetLicPaymentQuery,
   useGetNetworkTransferQuery,
   useGetPgPaymentQuery,
@@ -33,10 +35,11 @@ import {
   receiptShareText,
   ServicePaymentReceipt,
   StatusBadge,
+  statusLabel,
   tabularNumerals,
 } from "@rd/ui";
 import { ServicePaymentResult } from "./ServicePaymentResult";
-import { amountLabel, modeLabels, statuses } from "./labels";
+import { amountLabel, modeLabels } from "./labels";
 import { receiptContent } from "./receiptContent";
 import type { ReportRow, ReportService, ReportState } from "./reportColumns";
 
@@ -67,6 +70,7 @@ function SlipDialog({
   shareText?: string;
   onClose: () => void;
 }) {
+  const msg = useHistoryMessages();
   const titleId = useId();
 
   return (
@@ -133,9 +137,9 @@ function SlipDialog({
               </Typography>
               <Stack direction="row" spacing={0.75} alignItems="center">
                 <Typography variant="caption" color="text.secondary">
-                  Status
+                  {msg.status}
                 </Typography>
-                <StatusBadge status={status} />
+                <StatusBadge status={status} label={statusLabel(status, msg.language)} />
               </Stack>
             </Stack>
             <KeyValueList
@@ -143,14 +147,17 @@ function SlipDialog({
                 label,
                 value,
                 copyText:
-                  value !== "—" && /(?:\breference|\bID|\bUTR)$/i.test(label) ? value : undefined,
+                  value !== "—" &&
+                  [msg.reference, msg.transactionId, msg.requestId, msg.utr].includes(label)
+                    ? value
+                    : undefined,
               }))}
             />
           </Stack>
         </Paper>
       </DialogContent>
       <DialogActions sx={{ flexWrap: "wrap" }}>
-        <Button onClick={() => window.print()}>Print</Button>
+        <Button onClick={() => window.print()}>{msg.print}</Button>
         {shareText && (
           <Button
             onClick={() =>
@@ -161,31 +168,32 @@ function SlipDialog({
               )
             }
           >
-            Share on WhatsApp
+            {msg.shareWhatsApp}
           </Button>
         )}
         <Button variant="contained" onClick={onClose}>
-          Close
+          {msg.close}
         </Button>
       </DialogActions>
     </Dialog>
   );
 }
 
-const reasons = {
-  INSUFFICIENT_BALANCE: "Insufficient wallet balance.",
-  LIMIT_EXCEEDED: "The transaction exceeded the allowed limit.",
-  PARTNER_DECLINED: "The payment partner declined the transaction.",
-  PARTNER_TIMEOUT: "The payment partner did not respond in time.",
-  PARTNER_REVERSED: "The payment partner reversed the transaction.",
-  DEADLINE_EXCEEDED: "The request expired.",
-  UTR_NOT_FOUND: "UTR not found.",
-  AMOUNT_MISMATCH: "Amount mismatch.",
-  DUPLICATE_UTR: "Duplicate reference.",
-  CANCELLED: "The request was cancelled.",
-  CORE_REJECTED: "The wallet service rejected the transaction.",
-  CORE_UNAVAILABLE: "The wallet service was unavailable.",
-} satisfies Record<NonNullable<GetTransactionApiResponse["reason"]>["code"], string>;
+const reasonsFor = (msg: HistoryMessages) =>
+  ({
+    INSUFFICIENT_BALANCE: msg.insufficientBalance,
+    LIMIT_EXCEEDED: msg.limitExceeded,
+    PARTNER_DECLINED: msg.partnerDeclined,
+    PARTNER_TIMEOUT: msg.partnerTimeout,
+    PARTNER_REVERSED: msg.partnerReversed,
+    DEADLINE_EXCEEDED: msg.deadlineExceeded,
+    UTR_NOT_FOUND: msg.utrNotFound,
+    AMOUNT_MISMATCH: msg.amountMismatch,
+    DUPLICATE_UTR: msg.duplicateUtr,
+    CANCELLED: msg.cancelled,
+    CORE_REJECTED: msg.coreRejected,
+    CORE_UNAVAILABLE: msg.coreUnavailable,
+  }) satisfies Record<NonNullable<GetTransactionApiResponse["reason"]>["code"], string>;
 
 function ReceiptFallbackDialog({
   loading,
@@ -196,26 +204,27 @@ function ReceiptFallbackDialog({
   onRetry: () => void;
   onClose: () => void;
 }) {
+  const msg = useHistoryMessages();
   const titleId = useId();
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby={titleId}>
-      <DialogTitle id={titleId}>Receipt</DialogTitle>
+      <DialogTitle id={titleId}>{msg.receipt}</DialogTitle>
       <DialogContent>
         {loading ? (
-          <Box role="status" aria-label="Loading receipt">
+          <Box role="status" aria-label={msg.loadingReceipt}>
             <Skeleton height={80} />
           </Box>
         ) : (
           <Stack alignItems="center">
-            <EmptyState title="Receipt unavailable" />
+            <EmptyState title={msg.receiptUnavailable} />
             <Button onClick={onRetry} size="small" variant="outlined">
-              Retry
+              {msg.retry}
             </Button>
           </Stack>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose}>{msg.close}</Button>
       </DialogActions>
     </Dialog>
   );
@@ -245,6 +254,7 @@ function PaymentInvoice({
   settlementRow?: ReportRow;
   onClose: () => void;
 }) {
+  const msg = useHistoryMessages();
   const refreshedAt = useRef<string>();
   const query = useGetTransactionQuery(
     { id },
@@ -259,7 +269,7 @@ function PaymentInvoice({
     ({ code }) => code === bbpsReceipt?.category,
   )?.name;
   const receipt =
-    detail?.state === "success" ? receiptContent[service](detail, categoryName) : undefined;
+    detail?.state === "success" ? receiptContent[service](detail, msg, categoryName) : undefined;
 
   // SSE can provide a successful transaction summary before its receipt is fetched.
   const missingReceiptAt = detail?.state === "success" && !receipt ? detail.updatedAt : undefined;
@@ -275,17 +285,15 @@ function PaymentInvoice({
 
   if (detail && detail.state !== "success") {
     const rows: SlipRow[] = [];
-    if (detail.reason) rows.push(["Reason", reasons[detail.reason.code] ?? detail.reason.code]);
-    rows.push(
-      ["Transaction ID", detail.id],
-      ["Date & time (IST)", formatDateTime(detail.createdAt)],
-    );
-    if (detail.partnerRef) rows.push(["Reference", detail.partnerRef]);
-    if (settlementRow?.accountNumber) rows.push(["Account number", settlementRow.accountNumber]);
-    if (settlementRow?.utr) rows.push(["UTR", settlementRow.utr]);
+    if (detail.reason)
+      rows.push([msg.reason, reasonsFor(msg)[detail.reason.code] ?? detail.reason.code]);
+    rows.push([msg.transactionId, detail.id], [msg.dateTime, formatDateTime(detail.createdAt)]);
+    if (detail.partnerRef) rows.push([msg.reference, detail.partnerRef]);
+    if (settlementRow?.accountNumber) rows.push([msg.accountNumber, settlementRow.accountNumber]);
+    if (settlementRow?.utr) rows.push([msg.utr, settlementRow.utr]);
     return (
       <SlipDialog
-        title="Transaction status"
+        title={msg.transactionStatus}
         amount={detail.amount}
         status={detail.state}
         rows={rows}
@@ -297,8 +305,25 @@ function PaymentInvoice({
   return fallback(query, onClose);
 }
 
-function UpiInvoice({ id, onClose }: { id: string; onClose: () => void }) {
-  const query = useGetUpiCollectionQuery({ id }, { refetchOnMountOrArgChange: true });
+function UpiInvoice({
+  id,
+  merchant,
+  onClose,
+}: {
+  id: string;
+  merchant: boolean;
+  onClose: () => void;
+}) {
+  const msg = useHistoryMessages();
+  const cash = useGetUpiCollectionQuery(
+    { id },
+    { skip: merchant, refetchOnMountOrArgChange: true },
+  );
+  const dynamic = useGetDynamicQrQuery(
+    { id },
+    { skip: !merchant, refetchOnMountOrArgChange: true },
+  );
+  const query = merchant ? dynamic : cash;
   const collection = query.currentData;
   if (!collection) return fallback(query, onClose);
   const status =
@@ -310,32 +335,35 @@ function UpiInvoice({ id, onClose }: { id: string; onClose: () => void }) {
           ? "failed"
           : collection.status;
   const message =
-    collection.status === "late_refunded"
-      ? "Paid after the QR expired; refunded to the customer."
-      : collection.status === "late_credited"
-        ? `Paid after the QR expired; ${amountLabel(collection.walletCredit ?? collection.payable)} credited to your wallet.`
-        : collection.reason?.message;
+    collection.status === "late_refunded" ? msg.lateRefunded : collection.reason?.message;
   return (
     <ServicePaymentReceipt
       open
       onClose={onClose}
-      title="UPI cash withdrawal"
+      title={status === "success" ? undefined : merchant ? msg.dynamicQr : msg.upiWithdrawal}
       status={status}
       amount={collection.amount}
       id={collection.id}
       timestamp={collection.completedAt ?? collection.updatedAt}
-      reference={collection.utr ? { label: "UPI reference", value: collection.utr } : undefined}
+      reference={collection.utr ? { label: msg.upiReference, value: collection.utr } : undefined}
       customerCollection={false}
       wide
       message={message}
     >
       <KeyValueList
         rows={[
-          { label: "Customer mobile", value: collection.customerMobile },
-          { label: "Customer fee", value: amountLabel(collection.fee) },
-          { label: "Paid by customer", value: amountLabel(collection.payable) },
-          { label: "Commission", value: amountLabel(collection.commission) },
-          { label: "Wallet credit", value: amountLabel(collection.walletCredit ?? 0) },
+          ...(!merchant && cash.currentData
+            ? [{ label: msg.customerMobile, value: cash.currentData.customerMobile }]
+            : []),
+          ...(collection.fee
+            ? [
+                {
+                  label: merchant ? msg.merchantFee : msg.customerFee,
+                  value: amountLabel(collection.fee),
+                },
+              ]
+            : []),
+          { label: msg.paidByCustomer, value: amountLabel(collection.payable) },
         ]}
       />
     </ServicePaymentReceipt>
@@ -343,51 +371,44 @@ function UpiInvoice({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 function PgInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const msg = useHistoryMessages();
   const query = useGetPgPaymentQuery({ id }, { refetchOnMountOrArgChange: true });
   const payment = query.currentData;
   if (!payment) return fallback(query, onClose);
-  const method = payment.card ? `${payment.card.network} ${payment.card.type}` : "Net banking";
-  const destination = payment.accountLast4
-    ? `Bank account ending in ${payment.accountLast4}`
-    : "Agent wallet";
+  const method = payment.card ? `${payment.card.network} ${payment.card.type}` : msg.netBanking;
   const success = payment.status === "success" && Boolean(payment.completedAt);
-  const title = success ? "Card payments receipt" : "Card payment";
+  const providerRef = payment.providerRef !== payment.id ? payment.providerRef : undefined;
   const rows: [string, string][] = [
-    ["Method", method],
-    ["Gateway fee", amountLabel(payment.fee)],
-    ["Net settlement", amountLabel(payment.settlementAmount)],
-    ["Destination", destination],
-    ...(payment.providerRef
-      ? [["Gateway reference", payment.providerRef] as [string, string]]
-      : []),
+    [msg.method, method],
+    ...(payment.fee ? [[msg.gatewayFee, amountLabel(payment.fee)] as [string, string]] : []),
   ];
+  if (payment.accountLast4)
+    rows.push([msg.destination, msg.bankAccountEnding(payment.accountLast4)]);
   return (
     <ServicePaymentReceipt
       open
       onClose={onClose}
-      title={title}
+      title={success ? undefined : msg.cardPayment}
       status={payment.status === "expired" ? "failed" : payment.status}
       amount={payment.amount}
       id={payment.id}
-      idLabel="Payment ID"
+      idLabel={msg.paymentId}
       timestamp={payment.completedAt ?? payment.createdAt}
       customerCollection={false}
-      reference={
-        payment.providerRef ? { label: "Gateway reference", value: payment.providerRef } : undefined
-      }
+      reference={providerRef ? { label: msg.gatewayReference, value: providerRef } : undefined}
       message={
         payment.reason === "SESSION_EXPIRED"
-          ? "The payment session expired."
+          ? msg.sessionExpired
           : payment.reason === "PAYMENT_DECLINED"
-            ? "The payment was declined."
+            ? msg.paymentDeclined
             : undefined
       }
       shareText={
         success && payment.completedAt
           ? receiptShareText({
               brand: brandName,
-              title,
-              rows,
+              title: msg.paymentReceipt,
+              rows: providerRef ? [...rows, [msg.gatewayReference, providerRef]] : rows,
               amount: payment.amount,
               reference: payment.id,
               completedAt: payment.completedAt,
@@ -395,19 +416,13 @@ function PgInvoice({ id, onClose }: { id: string; onClose: () => void }) {
           : undefined
       }
     >
-      <KeyValueList
-        rows={[
-          { label: "Method", value: method },
-          { label: "Gateway fee", value: amountLabel(payment.fee) },
-          { label: "Net settlement", value: amountLabel(payment.settlementAmount) },
-          { label: "Destination", value: destination },
-        ]}
-      />
+      <KeyValueList rows={rows.map(([label, value]) => ({ label, value }))} />
     </ServicePaymentReceipt>
   );
 }
 
 function InsuranceInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const msg = useHistoryMessages();
   const query = useGetLicPaymentQuery({ id }, { refetchOnMountOrArgChange: true });
   const payment = query.currentData;
   if (!payment) return fallback(query, onClose);
@@ -418,20 +433,20 @@ function InsuranceInvoice({ id, onClose }: { id: string; onClose: () => void }) 
       onClose={onClose}
       tag="Insurance"
       useGetQuery={useGetLicPaymentQuery}
-      paymentTitle="LIC premium payment"
-      receiptTitle="LIC premium receipt"
-      referenceLabel="LIC reference"
-      declinedMessage="LIC declined this payment."
+      paymentTitle={msg.licPayment}
+      referenceLabel={msg.licReference}
+      declinedMessage={msg.licDeclined}
       receiptRows={(item) => [
-        { label: "Policy number", value: item.policyNumber },
-        { label: "Premium", value: amountLabel(item.amount) },
-        { label: "Service fee", value: amountLabel(item.fee) },
+        { label: msg.policyNumber, value: item.policyNumber },
+        { label: msg.premium, value: amountLabel(item.amount) },
+        ...(item.fee ? [{ label: msg.serviceFee, value: amountLabel(item.fee) }] : []),
       ]}
     />
   );
 }
 
 function CmsInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const msg = useHistoryMessages();
   const query = useGetCmsPaymentQuery({ id }, { refetchOnMountOrArgChange: true });
   const payment = query.currentData;
   if (!payment) return fallback(query, onClose);
@@ -442,62 +457,64 @@ function CmsInvoice({ id, onClose }: { id: string; onClose: () => void }) {
       onClose={onClose}
       tag="Cms"
       useGetQuery={useGetCmsPaymentQuery}
-      paymentTitle="Cash collection payment"
-      receiptTitle="Cash collection receipt"
-      referenceLabel="Provider reference"
-      declinedMessage="The biller declined this payment."
+      paymentTitle={msg.cashCollectionPayment}
+      referenceLabel={msg.providerReference}
+      declinedMessage={msg.billerDeclined}
       receiptRows={(item) => [
-        { label: "Biller", value: item.billerName },
-        { label: "Customer reference", value: item.reference },
-        { label: "Collected amount", value: amountLabel(item.amount) },
-        { label: "Service fee", value: amountLabel(item.fee) },
+        { label: msg.biller, value: item.billerName },
+        { label: msg.customerReference, value: item.reference },
+        { label: msg.collectedAmount, value: amountLabel(item.amount) },
+        ...(item.fee ? [{ label: msg.serviceFee, value: amountLabel(item.fee) }] : []),
       ]}
     />
   );
 }
 
 function NetworkInvoice({ id, onClose }: { id: string; onClose: () => void }) {
+  const msg = useHistoryMessages();
   const query = useGetNetworkTransferQuery({ id }, { refetchOnMountOrArgChange: true });
   const transfer = query.currentData;
   if (!transfer) return fallback(query, onClose);
-  const title = transfer.kind === "credit" ? "Credit to network" : "Inter-network transfer";
+  const title = transfer.kind === "credit" ? msg.networkCredit : msg.interNetwork;
   const sent = transfer.direction === "sent";
   const success = transfer.status === "success" && Boolean(transfer.completedAt);
   const rows: [string, string][] = [
-    [sent ? "Recipient" : "Sender", transfer.counterparty.name ?? transfer.counterparty.id],
-    [sent ? "Recipient ID" : "Sender ID", transfer.counterparty.id],
+    [sent ? msg.recipient : msg.sender, transfer.counterparty.name ?? transfer.counterparty.id],
+    [sent ? msg.recipientId : msg.senderId, transfer.counterparty.id],
     ...(transfer.counterparty.mobile
-      ? [["Mobile number", transfer.counterparty.mobile] as [string, string]]
+      ? [[msg.mobileNumber, transfer.counterparty.mobile] as [string, string]]
       : []),
-    ["Amount", amountLabel(transfer.amount)],
-    ...(sent ? [["Service fee", amountLabel(transfer.fee)] as [string, string]] : []),
-    ...(transfer.remarks ? [["Remarks", transfer.remarks] as [string, string]] : []),
+    [msg.amount, amountLabel(transfer.amount)],
+    ...(sent && transfer.fee
+      ? [[msg.serviceFee, amountLabel(transfer.fee)] as [string, string]]
+      : []),
+    ...(transfer.remarks ? [[msg.remarks, transfer.remarks] as [string, string]] : []),
   ];
   return (
     <ServicePaymentReceipt
       open
       onClose={onClose}
-      title={success ? title + " receipt" : title}
+      title={success ? undefined : title}
       status={transfer.status}
       amount={transfer.total}
       id={transfer.id}
-      idLabel="Transfer ID"
+      idLabel={msg.transferId}
       timestamp={transfer.completedAt ?? transfer.createdAt}
       customerCollection={false}
       message={
         transfer.status === "pending"
-          ? "The transfer is processing."
+          ? msg.transferProcessing
           : transfer.reason === "INSUFFICIENT_BALANCE"
-            ? "Insufficient available wallet balance."
+            ? msg.insufficientAvailableBalance
             : transfer.reason === "PARTNER_DECLINED"
-              ? "The transfer was declined."
+              ? msg.transferDeclined
               : undefined
       }
       shareText={
         success && transfer.completedAt
           ? receiptShareText({
               brand: brandName,
-              title,
+              title: msg.paymentReceipt,
               rows,
               amount: transfer.total,
               reference: transfer.id,
@@ -512,18 +529,19 @@ function NetworkInvoice({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 function CreditInvoice({ row, onClose }: { row: ReportRow; onClose: () => void }) {
-  const title = "Credit request slip";
+  const msg = useHistoryMessages();
+  const title = msg.creditRequestSlip;
   const details = [
-    ["Company account", row.companyAccount ?? "—"],
-    ["Mode", row.mode ? modeLabels[row.mode] : "—"],
-    ["UTR", row.utr ?? "—"],
-    ["Deposit date", row.depositDate ? formatDate(row.depositDate) : "—"],
+    [msg.companyAccount, row.companyAccount ?? "—"],
+    [msg.mode, row.mode ? modeLabels(msg)[row.mode] : "—"],
+    [msg.utr, row.utr ?? "—"],
+    [msg.depositDate, row.depositDate ? formatDate(row.depositDate) : "—"],
   ] as const;
   const shareText = [
     `${brandName} - ${title}`,
-    `Amount: ${amountLabel(row.amount)}`,
+    `${msg.amount}: ${amountLabel(row.amount)}`,
     ...details.map(([label, value]) => `${label}: ${value}`),
-    `Status: ${statuses[row.state].label}`,
+    `${msg.status}: ${statusLabel(row.state, msg.language)}`,
   ].join("\n");
 
   return (
@@ -531,7 +549,7 @@ function CreditInvoice({ row, onClose }: { row: ReportRow; onClose: () => void }
       title={title}
       amount={row.amount}
       status={row.state}
-      rows={[...details, ["Request ID", row.id]]}
+      rows={[...details, [msg.requestId, row.id]]}
       shareText={shareText}
       onClose={onClose}
     />
@@ -544,7 +562,14 @@ export function InvoiceDialog(props: InvoiceDialogProps) {
   const id = props.row ? props.row.id : props.id;
   switch (props.service) {
     case "upi":
-      return <UpiInvoice key={id} id={id} onClose={props.onClose} />;
+      return (
+        <UpiInvoice
+          key={id}
+          id={id}
+          merchant={props.row?.kind === "dynamic_qr"}
+          onClose={props.onClose}
+        />
+      );
     case "pg":
       return <PgInvoice key={id} id={id} onClose={props.onClose} />;
     case "insurance":

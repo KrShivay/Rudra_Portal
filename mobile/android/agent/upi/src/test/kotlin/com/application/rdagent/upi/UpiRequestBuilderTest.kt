@@ -6,6 +6,7 @@ import com.application.rdagent.common.net.AppJson
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpiRequestBuilderTest {
@@ -47,5 +48,14 @@ class UpiRequestBuilderTest {
             """.trimIndent(),
         ) as JsonObject
         assertEquals(expected, actual)
+    }
+
+    @Test
+    fun dynamicQrOutcomeUsesMerchantCollectionCopy() {
+        val dynamicTitle = UpiValidation.outcomeTitle("success", 500_00L, isDynamicQr = true)
+        assertTrue(dynamicTitle != null && !dynamicTitle.contains("cash", ignoreCase = true))
+        val withdrawalTitle = UpiValidation.outcomeTitle("success", 500_00L, isDynamicQr = false)
+        assertTrue(withdrawalTitle != null && withdrawalTitle.contains("cash", ignoreCase = true))
+        assertEquals("नया कलेक्शन", UpiStrings.hi.newCollection)
     }
 }

@@ -14,29 +14,42 @@ declare module "fastify" {
   }
 }
 
-const unauthenticated = () => new ApplicationError(401, "UNAUTHENTICATED", "Sign-in required");
+const unauthenticated = (reason: string) =>
+  new ApplicationError(401, "UNAUTHENTICATED", "Sign-in required", undefined, { reason });
 const verifyResult = (
   result: Awaited<ReturnType<ReturnType<typeof createAuthRepository>["authenticate"]>>,
 ) => {
   switch (result.reason) {
     case "INVALID_CREDENTIALS":
-      throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+      throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", undefined, {
+        reason: "STAFF_CREDENTIAL_VERIFICATION_FAILED",
+      });
     case "TEMPORARY_PASSWORD_EXPIRED":
       throw new ApplicationError(
         401,
         "TEMPORARY_PASSWORD_EXPIRED",
         "Temporary password expired. Ask support to reissue it.",
+        undefined,
+        { reason: "STAFF_TEMPORARY_PASSWORD_DEADLINE_PASSED" },
       );
     case "FORBIDDEN":
-      throw new ApplicationError(403, "FORBIDDEN", "Access forbidden");
+      throw new ApplicationError(403, "FORBIDDEN", "Access forbidden", undefined, {
+        reason: "STAFF_CREDENTIAL_POLICY_ACCESS_DENIED",
+      });
     case "ACCOUNT_LOCKED":
-      throw new ApplicationError(423, "ACCOUNT_LOCKED", "Account locked");
+      throw new ApplicationError(423, "ACCOUNT_LOCKED", "Account locked", undefined, {
+        reason: "STAFF_CREDENTIAL_ACCOUNT_LOCK_ACTIVE",
+      });
     case "UNAUTHENTICATED":
-      throw unauthenticated();
+      throw unauthenticated("STAFF_AUTHENTICATION_STATE_MISSING");
     case "WEAK_PASSWORD":
-      throw new ApplicationError(422, "WEAK_PASSWORD", "Choose a less predictable password.", [
-        "newPassword",
-      ]);
+      throw new ApplicationError(
+        422,
+        "WEAK_PASSWORD",
+        "Choose a less predictable password.",
+        ["newPassword"],
+        { reason: "STAFF_PASSWORD_CHANGE_PREDICTABILITY_CHECK_FAILED" },
+      );
     default:
       return result.user;
   }
@@ -52,11 +65,14 @@ export function createAuthService(
 
   async function authenticateRequest(request: FastifyRequest) {
     const session = await sessions.read(request.cookies[sessionCookie]);
-    if (!session) throw unauthenticated();
+    if (!session) throw unauthenticated("STAFF_SESSION_MISSING");
     const user = await repository.findUser(session.userId);
-    if (!user || user.disabledAt || user.generation !== session.generation) throw unauthenticated();
+    if (!user || user.disabledAt || user.generation !== session.generation)
+      throw unauthenticated("STAFF_SESSION_IDENTITY_CHANGED");
     if (fromKyc(request) && !hasKycAccess(user))
-      throw new ApplicationError(403, "FORBIDDEN", "Access forbidden");
+      throw new ApplicationError(403, "FORBIDDEN", "Access forbidden", undefined, {
+        reason: "STAFF_KYC_SESSION_ACCESS_GRANT_MISSING",
+      });
     request.staff = {
       user: staffProfile.parse({ ...user, grants: user.grants?.length ? user.grants : undefined }),
       session,
@@ -68,8 +84,17 @@ export function createAuthService(
       await authenticateRequest(request);
       const { user } = request.staff!;
       if (user.mustChange)
-        throw new ApplicationError(403, "PASSWORD_CHANGE_REQUIRED", "Change your password first");
-      if (!allowed(user)) throw new ApplicationError(403, "FORBIDDEN", "Access forbidden");
+        throw new ApplicationError(
+          403,
+          "PASSWORD_CHANGE_REQUIRED",
+          "Change your password first",
+          undefined,
+          { reason: "STAFF_ROUTE_PASSWORD_CHANGE_PENDING" },
+        );
+      if (!allowed(user))
+        throw new ApplicationError(403, "FORBIDDEN", "Access forbidden", undefined, {
+          reason: "STAFF_ROUTE_REQUIRED_GRANT_MISSING",
+        });
       if (request.validationError) throw request.validationError;
     };
   }
@@ -96,7 +121,7 @@ export function createAuthService(
         }),
       );
       const id = await sessions.login(request.cookies[sessionCookie], user.id, user.generation);
-      if (!id) throw unauthenticated();
+      if (!id) throw unauthenticated("STAFF_LOGIN_SESSION_ISSUE_FAILED");
       return { id, user: staffProfile.parse(user) };
     },
     async logout(request: FastifyRequest) {
@@ -117,7 +142,7 @@ export function createAuthService(
         session,
         updated.generation,
       );
-      if (!id) throw unauthenticated();
+      if (!id) throw unauthenticated("STAFF_PASSWORD_CHANGE_SESSION_ROTATION_FAILED");
       return { id, user: staffProfile.parse(updated) };
     },
   };

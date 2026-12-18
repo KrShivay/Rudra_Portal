@@ -46,7 +46,10 @@ const postalDirectory = {
 
 export function lookupPincode(pincode: string) {
   const entry = postalDirectory[pincode as keyof typeof postalDirectory];
-  if (!entry) throw new ApplicationError(404, "NOT_FOUND", "Pincode not found");
+  if (!entry)
+    throw new ApplicationError(404, "NOT_FOUND", "Pincode not found", {
+      reason: "SIM_ONBOARDING_PINCODE_UNKNOWN",
+    });
   return { pincode, ...entry };
 }
 
@@ -71,12 +74,22 @@ export const sameName = (left: string, right: string) =>
 export function checkPan(state: State, body: z.infer<typeof onboardingPanCheckSchema>) {
   allowCorrection(state, "section", "pan");
   if (state.pan && body.pan && body.pan !== state.pan)
-    throw invalid("PAN differs from the application");
+    throw invalid(
+      "SIM_ONBOARDING_CORRECTED_PAN_DIFFERS_FROM_APPLICATION",
+      "PAN differs from the application",
+    );
   const pan = state.pan ?? body.pan;
-  if (!pan) throw invalid("Supply PAN for the imported review");
+  if (!pan)
+    throw invalid(
+      "SIM_ONBOARDING_IMPORTED_REVIEW_PAN_MISSING",
+      "Supply PAN for the imported review",
+    );
   const masked = mask(pan);
   if (state.app.panMasked && state.app.panMasked !== masked)
-    throw invalid("PAN differs from the application");
+    throw invalid(
+      "SIM_ONBOARDING_IMPORTED_PAN_DIFFERS_FROM_APPLICATION",
+      "PAN differs from the application",
+    );
   invalidateSigning(state);
   state.pan = pan;
   state.app.panMasked = masked;
@@ -95,9 +108,12 @@ export function declarePanName(state: State, body: z.infer<typeof onboardingPanD
   allowCorrection(state, "section", "pan");
   const check = state.app.panCheck;
   if (check?.status !== "active" || check.nameMatch !== "mismatch")
-    throw conflict("A PAN name mismatch is required");
+    throw conflict("SIM_ONBOARDING_PAN_NAME_MISMATCH_REQUIRED", "A PAN name mismatch is required");
   if (![check.name, check.submittedName].some((name) => sameName(name, body.name)))
-    throw invalid("Declare one of the two names from the PAN check");
+    throw invalid(
+      "SIM_ONBOARDING_DECLARED_NAME_NOT_IN_PAN_CHECK",
+      "Declare one of the two names from the PAN check",
+    );
   invalidateSigning(state);
   check.declaration = { name: body.name, acceptedAt: nowIso() };
 }
@@ -113,14 +129,24 @@ export function startOtp(
   { aadhaar }: z.infer<typeof onboardingAadhaarOtpStartSchema>,
 ) {
   allowCorrection(state, "section", "aadhaar");
-  if (state.app.wallet?.status === "pending") throw conflict("The wallet session is still pending");
-  if (state.app.aadhaar) throw conflict("Aadhaar is already verified");
+  if (state.app.wallet?.status === "pending")
+    throw conflict("SIM_ONBOARDING_OTP_WALLET_PENDING", "The wallet session is still pending");
+  if (state.app.aadhaar)
+    throw conflict("SIM_ONBOARDING_OTP_AADHAAR_ALREADY_VERIFIED", "Aadhaar is already verified");
   if (state.app.aadhaarOtp && Date.parse(state.app.aadhaarOtp.expiresAt) > Date.now())
-    throw conflict("Reuse the active Aadhaar OTP session");
+    throw conflict("SIM_ONBOARDING_AADHAAR_OTP_ACTIVE", "Reuse the active Aadhaar OTP session");
   if (aadhaar === kycTestAadhaar.notFound)
-    throw new ApplicationError(422, "KYC_AADHAAR_INVALID", "Aadhaar number not found");
+    throw new ApplicationError(422, "KYC_AADHAAR_INVALID", "Aadhaar number not found", {
+      reason: "SIM_ONBOARDING_AADHAAR_LOOKUP_FAILED",
+    });
   if (aadhaar === kycTestAadhaar.bankDownOtp)
-    throw new KycRetryError(503, "SERVICE_UNAVAILABLE", "Service unavailable", 5);
+    throw new KycRetryError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Service unavailable",
+      5,
+      "SIM_ONBOARDING_AADHAAR_OTP_PROVIDER_UNAVAILABLE",
+    );
   state.app.aadhaarOtp = {
     sessionRef: randomUUID(),
     aadhaarMasked: mask(aadhaar),
@@ -134,7 +160,9 @@ export function startOtp(
 function session(state: State, sessionRef: string) {
   const { aadhaarOtp } = state.app;
   if (!aadhaarOtp || !state.otp || aadhaarOtp.sessionRef !== sessionRef)
-    throw new ApplicationError(404, "KYC_SESSION_NOT_FOUND", "Aadhaar OTP session not found");
+    throw new ApplicationError(404, "KYC_SESSION_NOT_FOUND", "Aadhaar OTP session not found", {
+      reason: "SIM_ONBOARDING_AADHAAR_OTP_SESSION_MISSING",
+    });
   return { view: aadhaarOtp, otp: state.otp };
 }
 
@@ -151,9 +179,12 @@ export function resendOtp(
       "KYC_OTP_COOLDOWN",
       "Wait before requesting another OTP",
       Math.ceil(wait / 1000),
+      "SIM_ONBOARDING_AADHAAR_OTP_RESEND_TOO_EARLY",
     );
   if (otp.sends >= maxSends)
-    throw new ApplicationError(429, "KYC_OTP_LIMIT", "OTP send limit reached");
+    throw new ApplicationError(429, "KYC_OTP_LIMIT", "OTP send limit reached", {
+      reason: "SIM_ONBOARDING_AADHAAR_OTP_SEND_LIMIT",
+    });
   otp.sends += 1;
   otp.attempts = 0;
   view.sendsLeft = maxSends - otp.sends;
@@ -168,17 +199,26 @@ export function verifyOtp(
   allowCorrection(state, "section", "aadhaar");
   const { view, otp } = session(state, sessionRef);
   if (Date.parse(view.expiresAt) <= Date.now())
-    throw new ApplicationError(422, "KYC_OTP_EXPIRED", "Aadhaar OTP has expired");
+    throw new ApplicationError(422, "KYC_OTP_EXPIRED", "Aadhaar OTP has expired", {
+      reason: "SIM_ONBOARDING_AADHAAR_OTP_EXPIRED",
+    });
   if (otp.attempts >= maxAttempts)
-    throw new ApplicationError(429, "KYC_OTP_LIMIT", "Request another OTP");
+    throw new ApplicationError(429, "KYC_OTP_LIMIT", "Request another OTP", {
+      reason: "SIM_ONBOARDING_AADHAAR_OTP_ATTEMPTS_EXHAUSTED",
+    });
   if (submitted !== "123456") {
     otp.attempts += 1;
     // Returning the problem commits the guess and its replay receipt together.
-    return new ApplicationError(422, "KYC_OTP_INVALID", "Invalid Aadhaar OTP");
+    return new ApplicationError(422, "KYC_OTP_INVALID", "Invalid Aadhaar OTP", {
+      reason: "SIM_ONBOARDING_AADHAAR_OTP_MISMATCH",
+    });
   }
   state.app.aadhaarOtp = null;
   state.otp = null;
-  if (otp.rejected) return new ApplicationError(422, "KYC_FAILED", "Aadhaar verification failed");
+  if (otp.rejected)
+    return new ApplicationError(422, "KYC_FAILED", "Aadhaar verification failed", {
+      reason: "SIM_ONBOARDING_AADHAAR_VERIFICATION_REJECTED",
+    });
   invalidateSigning(state);
   state.app.aadhaar = identity(view.aadhaarMasked);
   markCorrected(state, "aadhaar");
@@ -255,7 +295,10 @@ export async function startWallet(
   allowCorrection(state, "section", "aadhaar");
   const { app } = state;
   if (app.aadhaar || app.wallet?.status === "pending")
-    throw conflict("Aadhaar is verified or the wallet session is still pending");
+    throw conflict(
+      "SIM_ONBOARDING_WALLET_UNAVAILABLE_IN_STATE",
+      "Aadhaar is verified or the wallet session is still pending",
+    );
   app.aadhaarOtp = null;
   state.otp = null;
   const scenario = app.panMasked?.endsWith("W")
@@ -307,11 +350,12 @@ export async function startBank(
   body: z.infer<typeof onboardingBankStartSchema>,
 ) {
   allowCorrection(state, "section", "bank");
-  if (state.app.bankCheck?.status === "pending") throw conflict("Penny drop is still pending");
+  if (state.app.bankCheck?.status === "pending")
+    throw conflict("SIM_ONBOARDING_PENNY_DROP_PENDING", "Penny drop is still pending");
   try {
     lookupIfsc(body.ifsc);
   } catch {
-    throw invalid("Unknown IFSC");
+    throw invalid("SIM_ONBOARDING_BANK_IFSC_DIRECTORY_MISS", "Unknown IFSC");
   }
   invalidateSigning(state);
   const last = body.accountNumber.at(-1);
@@ -344,7 +388,10 @@ export async function acceptBankMismatch(
   allowCorrection(state, "section", "bank");
   const check = state.app.bankCheck;
   if (check?.attemptId !== attemptId || check.nameMatch !== "mismatch" || check.mismatchAcceptedAt)
-    throw conflict("Consent requires the current unaccepted bank name mismatch");
+    throw conflict(
+      "SIM_ONBOARDING_BANK_MISMATCH_REQUIRED",
+      "Consent requires the current unaccepted bank name mismatch",
+    );
   check.mismatchAcceptedAt = nowIso();
   await tx`update onboarding_attempts set result=${tx.json(check)} where attempt_id=${attemptId}`;
 }
@@ -356,10 +403,18 @@ export async function startEsign(
   hostedOrigin: string = onboardingHostedOrigin,
 ) {
   const { app } = state;
-  if (hasInheritedAgreement(app)) throw conflict("A signed agreement is already on file");
-  if (!app.agreementConsent || !app.agreement) throw conflict("Generate an agreement before eSign");
+  if (hasInheritedAgreement(app))
+    throw conflict(
+      "SIM_ONBOARDING_ESIGN_AGREEMENT_INHERITED",
+      "A signed agreement is already on file",
+    );
+  if (!app.agreementConsent || !app.agreement)
+    throw conflict("SIM_ONBOARDING_ESIGN_AGREEMENT_MISSING", "Generate an agreement before eSign");
   if (app.esign?.status === "pending" || app.esign?.status === "success")
-    throw conflict("The current agreement is still signing or already signed");
+    throw conflict(
+      "SIM_ONBOARDING_ESIGN_IN_PROGRESS_OR_COMPLETE",
+      "The current agreement is still signing or already signed",
+    );
   const failedBefore =
     await tx`select 1 from onboarding_attempts where application_id=${app.applicationId}
     and kind='esign' limit 1`;
@@ -461,7 +516,10 @@ export async function readHostedOnboardingAttempt(
   const [row] = await sql<{ application_id: string; scenario: PartnerScenario; result: Attempt }[]>`
     select application_id, scenario, result from onboarding_attempts
     where attempt_id=${attemptId} and kind=${kind}`;
-  if (!row) throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found");
+  if (!row)
+    throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found", {
+      reason: "SIM_HOSTED_ATTEMPT_READ_MISSING",
+    });
   const [appRow] = await sql<{ state: State }[]>`
     select state from onboarding_applications where application_id=${row.application_id}`;
   const returnUrl = appRow?.state.hostedReturnUrls?.[attemptId] ?? null;
@@ -478,7 +536,10 @@ export async function completeHostedOnboardingAttempt(
     const [row] = await tx<{ application_id: string; result: Attempt }[]>`
       select application_id, result from onboarding_attempts
       where attempt_id=${attemptId} and kind=${kind}`;
-    if (!row) throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found");
+    if (!row)
+      throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found", {
+        reason: "SIM_HOSTED_ATTEMPT_COMPLETION_MISSING",
+      });
     const state = await lockApplication(tx, row.application_id);
     const returnUrl = state.hostedReturnUrls?.[attemptId] ?? null;
     if (row.result.status !== "pending") {
@@ -503,7 +564,10 @@ export async function pollAttempt(
     const [row] = await tx<{ ready_at: Date; scenario: PartnerScenario; result: Attempt }[]>`
       select ready_at, scenario, result from onboarding_attempts
       where attempt_id=${attemptId} and application_id=${applicationId} and kind=${kind}`;
-    if (!row) throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found");
+    if (!row)
+      throw new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Partner attempt not found", {
+        reason: "SIM_ONBOARDING_ATTEMPT_POLL_MISSING",
+      });
     if (row.result.status !== "pending" || row.ready_at.getTime() > Date.now())
       return { result: row.result };
     const result = await resolveAttempt(tx, state, kind, row.result, row.scenario);

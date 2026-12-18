@@ -87,7 +87,9 @@ export async function registerSettlementRoutes(
       )
       .limit(1);
     if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "SETTLEMENT_SERVICE_DISABLED",
+      });
     sessions.set(request, session);
     if (identity?.mobile) mobiles.set(request, identity.mobile);
     const { bucket, max } = (
@@ -107,7 +109,9 @@ export async function registerSettlementRoutes(
     );
     if (count > max) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "SETTLEMENT_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   });
 
@@ -223,7 +227,10 @@ export async function registerSettlementRoutes(
       const check = await settlementCoreCall(() => core.checkSettlementAccount(body, context(r)));
       if (check.otpFlag === 1) {
         const mobile = mobiles.get(r);
-        if (!mobile) throw new ApplicationError(503, "NOT_READY", "Registered mobile unavailable");
+        if (!mobile)
+          throw new ApplicationError(503, "NOT_READY", "Registered mobile unavailable", {
+            reason: "SETTLEMENT_REGISTERED_MOBILE_MISSING",
+          });
         const binding = `settlement:add:${agentId}:${generation}`;
         const payload = requestHash(body);
         const grant = `settlement:otp-verified:${binding}:${payload}`;
@@ -239,7 +246,9 @@ export async function registerSettlementRoutes(
                 message: userMessage("SETTLEMENT_NAME_MISMATCH", language),
               });
             if (!deps.smsSender.available())
-              throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable");
+              throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable", {
+                reason: "SETTLEMENT_SMS_SENDER_UNAVAILABLE",
+              });
             const { id, code, ...timing } = await otp.issue(binding, payload);
             await deps.smsSender.send(mobile, code, id);
             return reply.code(202).send({
@@ -253,12 +262,15 @@ export async function registerSettlementRoutes(
           }
           try {
             if ((await otp.consume(answer.challengeId, answer.code, binding)) !== payload)
-              throw new ApplicationError(422, "OTP_INVALID", "Invalid OTP");
+              throw new ApplicationError(422, "OTP_INVALID", "Invalid OTP", {
+                reason: "SETTLEMENT_OTP_PAYLOAD_MISMATCH",
+              });
           } catch (error) {
             if (error instanceof ApplicationError && error.code === "OTP_INVALID")
               throw new ApplicationError(error.status, error.code, error.message, {
                 ...error.extras,
                 fieldErrors: { "otp.code": "FIELD_SMS_OTP" },
+                reason: "SETTLEMENT_OTP_FIELD_REJECTED",
               });
             throw error;
           }
@@ -316,6 +328,7 @@ export async function registerSettlementRoutes(
         );
       if (!slip)
         throw new ApplicationError(422, "INVALID_SLIP", "Slip cannot be attached", {
+          reason: "SETTLEMENT_SLIP_MISSING",
           fieldErrors: { slipId: "FIELD_SLIP_REQUIRED" },
         });
 
@@ -412,13 +425,17 @@ export async function registerSettlementRoutes(
       const token = await idem.acquire(agentId, key);
       if (!token) {
         reply.header("Retry-After", "1");
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
+        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+          reason: "SETTLEMENT_REQUEST_IDEMPOTENCY_LOCK_HELD",
+        });
       }
       try {
         const existing = await idem.find(agentId, key);
         if (existing) {
           if (existing.operation !== operation || existing.requestHash !== hash)
-            throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+            throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict", {
+              reason: "SETTLEMENT_REQUEST_REPLAY_MISMATCH",
+            });
         } else {
           await settlementCoreCall(() => core.deleteSettlementAccount(id, agentId, context(r)));
           await database.db.transaction(async (tx) => {

@@ -19,14 +19,20 @@ export function createAppAuthGuard(
   repository: Pick<AppRepository, "liveSession"> | undefined,
 ): preHandlerHookHandler {
   return async (request: FastifyRequest) => {
-    const token = tokenPattern.exec(request.headers.authorization ?? "")?.[1];
-    if (!token?.startsWith("app_")) throw sessionExpired();
+    const authorization = request.headers.authorization;
+    if (!authorization) throw sessionExpired("TOKEN_MISSING");
+    const token = tokenPattern.exec(authorization)?.[1];
+    if (!token?.startsWith("app_")) throw sessionExpired("TOKEN_MALFORMED");
     const raw = await redis.get(accessKey(token));
-    if (!raw || !repository) throw sessionExpired();
+    if (!raw) throw sessionExpired("TOKEN_EXPIRED");
     const access = JSON.parse(raw) as AppAccess;
-    if (!(await repository.liveSession(access))) throw sessionExpired();
+    const { agentId, deviceId } = access;
+    setRequestActor("agent", agentId, request, { deviceId });
+    if (!repository)
+      throw sessionExpired("APP_SESSION_REPOSITORY_UNAVAILABLE", { agentId, deviceId });
+    const live = await repository.liveSession(access);
+    if ("error" in live) throw live.error;
     request.appSession = access;
-    setRequestActor("agent", access.agentId);
   };
 }
 
@@ -34,6 +40,8 @@ export function rejectAppTokensOutsideApp(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
     const path = request.url.split("?", 1)[0] ?? "";
     if (!path.startsWith("/app/") && /^Bearer\s+app_/i.test(request.headers.authorization ?? ""))
-      throw new ApplicationError(401, "APP_TOKEN_WRONG_SURFACE", "APP_TOKEN_WRONG_SURFACE");
+      throw new ApplicationError(401, "APP_TOKEN_WRONG_SURFACE", "APP_TOKEN_WRONG_SURFACE", {
+        reason: "APP_AUTH_TOKEN_WRONG_SURFACE",
+      });
   });
 }

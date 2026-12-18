@@ -43,7 +43,8 @@ class DashboardMappingTest {
         val dto = AppJson.decodeFromString(AppGetTransactionResponse.serializer(), json)
         val receipt = dto.toReceiptModel()
 
-        assertEquals("Recharge receipt", receipt.title)
+        assertEquals("Payment receipt", receipt.title)
+        assertTrue(receipt.rows.any { it.labelKey == "service" && it.value == "Recharge" })
         assertEquals(ReceiptStatus.SUCCESS, receipt.status)
         assertEquals(29900L, receipt.amountPaise)
         assertEquals("OPR123456", receipt.reference)
@@ -209,5 +210,11 @@ class DashboardMappingTest {
         assertFalse(isValidDateRange("2026-12-15", "2026-12-12"))
         assertEquals("91.7%", formatPercent(0.917))
         assertEquals("—", formatPercent(null))
+    }
+
+    @Test
+    fun dmtServiceLabelMatchesCatalogueName() {
+        assertEquals("Money transfer", DashboardServiceLabels.label("dmt"))
+        assertEquals("Money transfer", DashboardServiceLabels.label("bc"))
     }
 }

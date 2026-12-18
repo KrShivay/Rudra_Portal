@@ -1,12 +1,13 @@
+import * as msg from "../messages";
 import type { CaptureError, CaptureOptions } from "./rd-service";
 import type { BiometricCapture } from "./useBiometricCapture";
 
 const errorText: Record<CaptureError["code"], string> = {
-  DEVICE_NOT_FOUND: "Connect your biometric device and start its RD service.",
-  RD_NOT_READY: "The RD service is busy or unavailable. Check the device and try again.",
-  CAPTURE_TIMEOUT: "Capture timed out. Try again when you are ready.",
-  CAPTURE_FAILED: "Capture failed. Check the device and try again.",
-  POOR_QUALITY: "Capture quality is too low. Reposition and try again.",
+  DEVICE_NOT_FOUND: msg.connectDevice,
+  RD_NOT_READY: msg.rdNotReady,
+  CAPTURE_TIMEOUT: msg.captureTimeout,
+  CAPTURE_FAILED: msg.captureFailed,
+  POOR_QUALITY: msg.poorQuality,
 };
 
 const panelStyles = `
@@ -116,23 +117,18 @@ export function BiometricCapturePanel({
 }: BiometricCapturePanelProps) {
   const { status, device, qScore, error } = biometric;
   const busy = status === "detecting" || status === "capturing";
-  const prompt =
-    device?.id === "mantra-iris" ? "Look into the iris scanner." : "Place finger on the scanner.";
-  let statusText = "Stage: Detect scanner.";
-  if (status === "detecting") statusText = "Stage: Detecting scanner…";
-  if (status === "ready") statusText = `Stage: Ready to capture. ${prompt}`;
-  if (status === "capturing") statusText = `Stage: Capturing. ${prompt}`;
-  if (status === "error")
-    statusText = device
-      ? "Stage: Capture needs attention."
-      : "Stage: Scanner detection needs attention.";
+  const prompt = device?.id === "mantra-iris" ? msg.irisPrompt : msg.fingerPrompt;
+  let statusText = msg.detectStage;
+  if (status === "detecting") statusText = msg.detectingStage;
+  if (status === "ready") statusText = msg.readyToCapture(prompt);
+  if (status === "capturing") statusText = msg.capturing(prompt);
+  if (status === "error") statusText = device ? msg.captureAttention : msg.detectAttention;
   if (status === "captured") {
-    statusText =
-      qScore == null ? "Biometric captured." : `Biometric captured. Quality ${qScore}/100.`;
+    statusText = qScore == null ? msg.captured : `${msg.captured} ${msg.quality(qScore)}`;
   }
 
   return (
-    <section aria-label="Biometric capture" className="rd-biometric-panel">
+    <section aria-label={msg.biometricCapture} className="rd-biometric-panel">
       <style>{panelStyles}</style>
       {device && <strong>{device.name}</strong>}
       <div role="status">{statusText}</div>
@@ -142,10 +138,10 @@ export function BiometricCapturePanel({
           {(error.code === "DEVICE_NOT_FOUND" || error.code === "RD_NOT_READY") && (
             <>
               {" "}
-              <a href={installHref}>RD service installation help</a>
+              <a href={installHref}>{msg.installationHelp}</a>
             </>
           )}
-          {error.code === "POOR_QUALITY" && ` Quality ${error.qScore}/100.`}
+          {error.code === "POOR_QUALITY" && ` ${msg.quality(error.qScore)}`}
         </div>
       )}
       <div className="rd-biometric-actions">
@@ -156,15 +152,15 @@ export function BiometricCapturePanel({
         >
           {error
             ? device
-              ? "Capture again"
-              : "Detect scanner again"
+              ? msg.captureAgain
+              : msg.detectAgain
             : device
               ? status === "captured"
-                ? "Capture again"
-                : "Capture"
-              : "Detect device"}
+                ? msg.captureAgain
+                : msg.capture
+              : msg.detectDevice}
         </button>
-        {!error && <a href={installHref}>How to install the RD service</a>}
+        {!error && <a href={installHref}>{msg.howToInstall}</a>}
       </div>
     </section>
   );

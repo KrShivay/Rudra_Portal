@@ -259,14 +259,23 @@ class PgFundTransferViewModel(
                 ),
                 idempotencyKey = idempKey,
             )
-            onWalletBalanceUpdated(res.balance)
+            val postTransferBalance = runCatching {
+                host.call(
+                    route = AppRoutes.appGetPgWallet(),
+                    responseSerializer = AppGetPgWalletResponse.serializer(),
+                ).balance
+            }.getOrNull() ?: res.balance
+            onWalletBalanceUpdated(postTransferBalance)
             _intraState.update {
                 it.copy(
                     submitting = false,
-                    walletBalancePaise = res.balance,
+                    walletBalancePaise = postTransferBalance,
                     idempotencyKey = null,
                     quote = null,
-                    receipt = res.toReceiptModel(),
+                    receipt = res.toReceiptModel(
+                        balancePaise = postTransferBalance,
+                        fallbackZone = recipient.zone,
+                    ),
                 )
             }
             _navEvent.value = PgTransferNavEvent.OpenIntraReceipt

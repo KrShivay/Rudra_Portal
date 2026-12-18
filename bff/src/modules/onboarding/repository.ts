@@ -14,7 +14,10 @@ export const onboardingSmsTopic = "onboarding.temporary_password";
 
 export function createOnboardingRepository(db?: Database["db"]) {
   const database = () => {
-    if (!db) throw new ApplicationError(503, "NOT_READY", "Onboarding database unavailable");
+    if (!db)
+      throw new ApplicationError(503, "NOT_READY", "Onboarding database unavailable", {
+        reason: "ONBOARDING_REPOSITORY_DATABASE_MISSING",
+      });
     return db;
   };
   const get = async (scope: string) => {

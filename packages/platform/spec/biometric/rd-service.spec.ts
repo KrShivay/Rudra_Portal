@@ -25,12 +25,15 @@ afterEach(() => {
 
 it.each([
   ["mantra-l0", "MANTRA Authentication Vendor Device Manager", "/rd/info", "/rd/capture"],
+  ["mantra-l1", "Mantra MFS110 Authentication Vendor Device Manager", "/rd/info", "/rd/capture"],
   ["morpho-l0", "Morpho", "/getDeviceInfo", "/capture"],
   ["morpho-l1", "IDEMIA_L1_RDSERVICE", "/rd/info", "/rd/capture"],
   ["startek-l0", "StarTek", "/rd/info", "/rd/capture"],
   ["aratek", "Integra", "/rd/info", "/rd/capture"],
   ["precision", "Precision - L1 Biometric", "/rd/info", "/rd/capture"],
-  ["next", "RD service for L1 provided by Access Computech", "/rd/info", "/rd/capture"],
+  ["next", "NEXT RD service for L1 provided by Access Computech", "/rd/info", "/rd/capture"],
+  ["startek-l1", "RD service for L1 provided by Access Computech", "/rd/info", "/rd/capture"],
+  ["startek-l1", "StarTek L1 RD Service", "/rd/info", "/rd/capture"],
   ["visiontech", "VTK.L1", "/rd/info", "/rd/capture"],
   ["mantra-iris", "Mantra iris Authentication Vendor Device Manager", "/rd/info", "/rd/capture"],
 ] as const)("matches %s and escapes XML attributes", (id, info, infoPath, capturePath) => {
@@ -50,6 +53,17 @@ it.each([
   expect(opts?.getAttribute("env")).toBe("PP");
   expect(opts?.getAttribute("timeout")).toBe("1000");
   expect(opts?.hasAttribute("injected")).toBe(false);
+});
+
+it.each([
+  ["mantra-l1", "Mantra L1", "Mantra MFS110 Authentication Vendor Device Manager"],
+  ["startek-l1", "Startek L1", "RD service for L1 provided by Access Computech"],
+] as const)("discovers the %s profile via RDSERVICE", async (id, name, info) => {
+  fetchMock.mockResolvedValueOnce(new Response(ready(info)));
+  await expect(service.discoverBiometricDevice()).resolves.toEqual({
+    ok: true,
+    device: { id, name, port: 11100 },
+  });
 });
 
 it("chooses the first ready supported device in port order and rechecks the cached port", async () => {

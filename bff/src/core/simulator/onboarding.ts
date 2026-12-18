@@ -117,17 +117,22 @@ export async function newRekyc(
 ): Promise<State> {
   for (const correction of corrections)
     if (!reviewReasons.items.some(({ code }) => code === correction.reasonCode))
-      throw invalid("Unknown KYC review reason code");
+      throw invalid("SIM_ONBOARDING_REVIEW_REASON_UNKNOWN", "Unknown KYC review reason code");
   const [source] = await tx<
     ReviewSnapshot[]
   >`select agent_id, agent_mobile, agent_pan, status, captured, documents, files
     from kyc_reviews where review_id=${sourceReviewId} for update`;
   if (!source)
-    throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Source KYC review not found");
+    throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Source KYC review not found", {
+      reason: "SIM_REKYC_SOURCE_REVIEW_MISSING",
+    });
+  await lockKycReviewCreation(tx, source.agent_id);
   const [latest] = await tx<{ review_id: string }[]>`select review_id from kyc_reviews
     where agent_id=${source.agent_id} order by submitted_at desc, review_id desc limit 1`;
-  if (source.status === "pending" || latest?.review_id !== sourceReviewId)
-    throw conflict("Use the agent's latest final KYC review");
+  if (source.status === "pending")
+    throw conflict("SIM_REKYC_SOURCE_PENDING", "Use the agent's latest final KYC review");
+  if (latest?.review_id !== sourceReviewId)
+    throw conflict("SIM_REKYC_SOURCE_SUPERSEDED", "Use the agent's latest final KYC review");
 
   const [previous] = await tx<{ state: State }[]>`select state from onboarding_applications
     where agent_id=${source.agent_id} and state->'app'->>'reviewId'=${sourceReviewId}`;
@@ -162,7 +167,10 @@ export async function newRekyc(
     if (!type.success) continue;
     if (target("document", type.data)) continue;
     if (doc.status !== "approved")
-      throw invalid("Include every rejected document among the corrections");
+      throw invalid(
+        "SIM_ONBOARDING_CORRECTION_REJECTED_DOCUMENTS_OMITTED",
+        "Include every rejected document among the corrections",
+      );
     app.documents.push(reviewDocument(doc, type.data, source.files[doc.documentId]));
   }
 
@@ -190,16 +198,20 @@ export function updateSection(state: State, body: z.infer<typeof onboardingUpdat
   const { app } = state;
   allowCorrection(state, "section", body.section);
   if (body.section === "personal" && body.data.dob > nowIso().slice(0, 10))
-    throw invalid("Date of birth cannot be in the future");
+    throw invalid("SIM_ONBOARDING_BIRTH_DATE_IN_FUTURE", "Date of birth cannot be in the future");
   if (body.section === "address") {
     const entryMode = body.data.entryMode ?? "lookup";
     const { pincode, district, state: region, tehsil } = body.data;
     if (entryMode === "manual") {
       if (!officialStateNames.has(region)) {
-        throw invalid("State must be a valid Indian state or union territory");
+        throw invalid(
+          "SIM_ONBOARDING_ADDRESS_STATE_UNKNOWN",
+          "State must be a valid Indian state or union territory",
+        );
       }
       if (!manualRegionPattern.test(district) || !manualRegionPattern.test(tehsil)) {
         throw invalid(
+          "SIM_ONBOARDING_ADDRESS_DISTRICT_OR_TEHSIL_FORMAT_INVALID",
           "District and tehsil must be 2 to 80 characters using letters, spaces, and . - ' ( )",
         );
       }
@@ -210,7 +222,10 @@ export function updateSection(state: State, body: z.infer<typeof onboardingUpdat
         region !== postal.state ||
         !postal.tehsils.includes(tehsil)
       )
-        throw invalid("State, district and tehsil must match the pincode directory");
+        throw invalid(
+          "SIM_ONBOARDING_ADDRESS_PINCODE_HIERARCHY_MISMATCH",
+          "State, district and tehsil must match the pincode directory",
+        );
     }
   }
   invalidateSigning(state);
@@ -251,7 +266,7 @@ export async function registerDocument(
     ].includes(body.type) &&
     !body.contentType.startsWith("image/")
   )
-    throw invalid("This document type requires an image");
+    throw invalid("SIM_ONBOARDING_DOCUMENT_IMAGE_REQUIRED", "This document type requires an image");
   const { contentType, sizeBytes, contentBase64 } = body;
   const file = {
     documentId: newDocumentId(),
@@ -262,7 +277,10 @@ export async function registerDocument(
   };
   const bytes = verifiedKycDocumentBytes(file);
   if (!bytes || bytes.toString("base64") !== contentBase64 || sha(bytes) !== body.sha256)
-    throw invalid("Document encoding, signature, size or sha256 does not match");
+    throw invalid(
+      "SIM_ONBOARDING_DOCUMENT_FILE_INTEGRITY_CHECK_FAILED",
+      "Document encoding, signature, size or sha256 does not match",
+    );
   invalidateSigning(state);
   await saveFile(tx, app.applicationId, file);
   app.documents = app.documents.filter((doc) => doc.type !== body.type);
@@ -284,7 +302,11 @@ export async function registerDocument(
 export function checkGstin(state: State) {
   allowCorrection(state, "section", "business");
   const gstin = state.app.sections.business?.gstin;
-  if (!gstin) throw invalid("Save an optional GSTIN in the business section first");
+  if (!gstin)
+    throw invalid(
+      "SIM_ONBOARDING_BUSINESS_GSTIN_MISSING",
+      "Save an optional GSTIN in the business section first",
+    );
   state.app.gstinCheck = {
     gstin,
     status: gstin.endsWith("0") ? "inactive" : "active",
@@ -297,11 +319,11 @@ export function bankOcr(state: State, documentId: string) {
     state.app.sourceReviewId &&
     !state.app.corrections.some(({ key }) => key === "bank" || key === "bank_proof")
   )
-    throw conflict("Bank OCR requires a bank correction");
+    throw conflict("SIM_REKYC_BANK_OCR_NOT_REQUESTED", "Bank OCR requires a bank correction");
   const doc = state.app.documents.find(
     (item) => item.documentId === documentId && item.type === "bank_proof",
   );
-  if (!doc) throw missingFile();
+  if (!doc) throw missingFile("SIM_ONBOARDING_DOCUMENT_ID_NOT_IN_APPLICATION");
   state.app.bankOcr = doc.sha256.endsWith("f")
     ? { documentId, status: "failed", fields: null }
     : {
@@ -360,24 +382,38 @@ function readiness(state: State) {
   return required;
 }
 
-const incomplete = (required: string[]) =>
+const incomplete = (reason: string, required: string[]) =>
   new ApplicationError(422, "ONBOARDING_INCOMPLETE", "Complete the required onboarding steps", {
+    reason,
     required,
   });
 
 export function consentAgreement(state: State, termsVersion: string) {
   const required = readiness(state);
-  if (required.length) throw incomplete(required);
-  if (hasInheritedAgreement(state.app)) throw conflict("A signed agreement is already on file");
+  if (required.length) throw incomplete("SIM_ONBOARDING_CONSENT_REQUIREMENTS_MISSING", required);
+  if (hasInheritedAgreement(state.app))
+    throw conflict(
+      "SIM_ONBOARDING_CONSENT_AGREEMENT_INHERITED",
+      "A signed agreement is already on file",
+    );
   invalidateSigning(state);
   state.app.agreementConsent = { termsVersion, acceptedAt: nowIso() };
 }
 
 export async function generateAgreement(tx: Tx, state: State) {
   const { app } = state;
-  if (hasInheritedAgreement(app)) throw conflict("A signed agreement is already on file");
-  if (!app.agreementConsent) throw conflict("Accept the agreement terms first");
-  if (app.agreement) throw conflict("An agreement already exists for this consent");
+  if (hasInheritedAgreement(app))
+    throw conflict(
+      "SIM_ONBOARDING_GENERATE_AGREEMENT_INHERITED",
+      "A signed agreement is already on file",
+    );
+  if (!app.agreementConsent)
+    throw conflict("SIM_ONBOARDING_AGREEMENT_CONSENT_MISSING", "Accept the agreement terms first");
+  if (app.agreement)
+    throw conflict(
+      "SIM_ONBOARDING_AGREEMENT_EXISTS",
+      "An agreement already exists for this consent",
+    );
   const { documentId, sizeBytes, sha256 } = await storePdf(
     tx,
     app.applicationId,
@@ -388,9 +424,10 @@ export async function generateAgreement(tx: Tx, state: State) {
 
 export async function getAgreement(sql: Sql, applicationId: string, documentId: string) {
   const { agreement } = await getApplication(sql, applicationId);
-  if (agreement?.documentId !== documentId) throw missingFile();
+  if (agreement?.documentId !== documentId)
+    throw missingFile("SIM_ONBOARDING_AGREEMENT_DOCUMENT_ID_MISMATCH");
   const file = await findFile(sql, documentId);
-  if (!file) throw missingFile();
+  if (!file) throw missingFile("SIM_ONBOARDING_AGREEMENT_FILE_MISSING");
   return file;
 }
 
@@ -522,7 +559,7 @@ export async function submit(
     )
       required.push("signed_agreement");
   }
-  if (required.length) throw incomplete(required);
+  if (required.length) throw incomplete("SIM_ONBOARDING_SUBMIT_REQUIREMENTS_MISSING", required);
 
   const documents: KycReviewDocument[] = [];
   const files: Record<string, KycDocumentFile> = {};
@@ -541,7 +578,7 @@ export async function submit(
         : [];
     const file =
       source?.files[doc.documentId] ?? prior?.file ?? (await findFile(tx, doc.documentId));
-    if (!file) throw missingFile();
+    if (!file) throw missingFile("SIM_ONBOARDING_SUBMIT_APPLICATION_DOCUMENT_FILE_MISSING");
     // KYC reads recognise the original bytes and preserve the document's opaque id.
     documents.push(kycReviewDocumentSchema.parse({ ...doc, status: "pending", reasonCode: null }));
     files[doc.documentId] = file;
@@ -551,7 +588,7 @@ export async function submit(
       continue;
     documents.push({ ...doc, status: "pending", reasonCode: null });
     const file = source?.files[doc.documentId];
-    if (!file) throw missingFile();
+    if (!file) throw missingFile("SIM_ONBOARDING_SUBMIT_INHERITED_DOCUMENT_FILE_MISSING");
     files[doc.documentId] = file;
   }
   const reviewId = `kr_${randomUUID()}`;
@@ -563,12 +600,20 @@ export async function submit(
     fictionalName;
   await lockKycReviewCreation(tx, app.agentId);
   const agentPan = (state.pan ?? source?.agent_pan)?.trim().toUpperCase() ?? null;
+  // Allocate the timestamp under the same lock as the latest-review check.
+  // A transaction timestamp can predate another writer that finished while we waited.
   const rows = await tx`insert into kyc_reviews
     (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files, capture_context)
-    values (${reviewId}, ${app.agentId}, ${app.mobile}, ${agentPan}, ${agentName}, now(),
+    values (${reviewId}, ${app.agentId}, ${app.mobile}, ${agentPan}, ${agentName},
+      greatest(clock_timestamp(), (select max(submitted_at) + interval '1 millisecond'
+        from kyc_reviews where agent_id=${app.agentId})),
       ${tx.json(capture(state))}, ${tx.json(documents)}, ${tx.json(files)}, ${captureContext ? tx.json(captureContext) : null})
     on conflict do nothing returning review_id`;
-  if (!rows.length) throw conflict("The agent already has a pending KYC review");
+  if (!rows.length)
+    throw conflict(
+      "SIM_ONBOARDING_REVIEW_ALREADY_PENDING",
+      "The agent already has a pending KYC review",
+    );
   app.reviewId = reviewId;
   app.reviewStatus = "pending";
   app.status = "submitted";

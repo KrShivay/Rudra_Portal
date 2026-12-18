@@ -78,6 +78,7 @@ import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.amountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -1122,11 +1123,13 @@ fun CreditReceiptScreen(
                 runCatching { Instant.parse(receiptData.timestampIso).toEpochMilli() }
                     .getOrElse { System.currentTimeMillis() }
             }
+            val agentStrings = rememberAgentStrings()
             val model = ReceiptModel(
-                title = "Wallet load request",
+                title = agentStrings.receiptNeutralTitle,
                 status = CreditValidation.toReceiptStatus(receiptData.state),
                 amountPaise = receiptData.amountPaise,
                 rows = buildList {
+                    add(ReceiptRow("service", "Service", "Wallet load request"))
                     add(ReceiptRow("account", "Company account", "${receiptData.bankName} (•••• ${receiptData.accountLast4})"))
                     add(ReceiptRow("mode", "Payment mode", CreditValidation.modeLabel(receiptData.mode)))
                     add(ReceiptRow("depositDate", "Deposit date", receiptData.depositDate))
@@ -1145,8 +1148,15 @@ fun CreditReceiptScreen(
             )
             ReceiptScreen(
                 receipt = model,
+                strings = agentStrings,
                 statusLabel = CreditValidation.statusLabel(receiptData.state, receiptData.reasonCode),
-                onShare = { shareReceipt(context, createReceiptImageUri(context, model)) },
+                onShare = {
+                    shareReceipt(
+                        context,
+                        createReceiptImageUri(context, model, strings = agentStrings),
+                        chooserTitle = agentStrings.shareReceiptChooser,
+                    )
+                },
                 onDone = onDone,
                 modifier = Modifier.padding(padding),
             )

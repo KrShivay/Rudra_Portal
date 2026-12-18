@@ -153,10 +153,10 @@ fun PgIntraFtScreen(
                             )
                         } else {
                             KitKeyValueList(
-                                rows = listOf(
+                                rows = listOfNotNull(
                                     KitKeyValueRow(strings.holderNameLabel, state.recipient.name),
                                     KitKeyValueRow(tStrings.recipientMobileLabel, state.recipient.mobile),
-                                    KitKeyValueRow("Zone", state.recipient.zone),
+                                    state.recipient.zone.takeIf { it.isNotBlank() }?.let { KitKeyValueRow("Zone", it) },
                                 ),
                             )
                         }

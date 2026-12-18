@@ -61,13 +61,16 @@ fun ReceiptScreen(
     }
     val colors = KitTheme.colors
     val displayRows = buildList {
-        receipt.visibleRows().forEach { row ->
+        receipt.customerRows().forEach { row ->
             add(KitKeyValueRow(label = row.label, value = row.value))
         }
-        receipt.reference?.takeIf { it.isNotBlank() }?.let { ref ->
+        receipt.displayReference()?.let { ref ->
             add(KitKeyValueRow(label = referenceLabel, value = ref))
         }
         add(KitKeyValueRow(label = timeLabel, value = formatIstDateTime(receipt.occurredAtMillis)))
+    }
+    val agentDisplayRows = receipt.agentRows().map { row ->
+        KitKeyValueRow(label = row.label, value = row.value)
     }
     val startNext = onNewTransaction?.takeUnless { receipt.status == ReceiptStatus.PENDING }
 
@@ -124,6 +127,27 @@ fun ReceiptScreen(
                 rows = displayRows,
                 modifier = Modifier.testTag("receipt-rows"),
             )
+
+            if (agentDisplayRows.isNotEmpty()) {
+                KitDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("receipt-agent-section"),
+                    verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                ) {
+                    Text(
+                        text = strings.receiptAgentOnlyHeading,
+                        style = KitTheme.type.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("receipt-agent-section-title"),
+                    )
+                    KitKeyValueList(
+                        rows = agentDisplayRows,
+                        modifier = Modifier.testTag("receipt-agent-rows"),
+                    )
+                }
+            }
 
             if (!receipt.message.isNullOrBlank()) {
                 KitDivider()

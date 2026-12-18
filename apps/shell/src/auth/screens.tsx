@@ -43,17 +43,10 @@ import {
   problemCode,
   retryLabel,
 } from "./feedback";
-import { messages as m } from "./messages";
+import { messages as m, signInMessages } from "./messages";
 import { AuthFrame } from "./AuthFrame";
 import { SupportFooter } from "../support/SupportFooter";
 import { useLoginCaptcha } from "./useLoginCaptcha";
-
-const notices = {
-  expired: m.expired,
-  logged_out: m.loggedOut,
-  otp_limit: m.otpLimit,
-  pending_timeout: m.pendingTimeout,
-};
 
 export function LoginPage() {
   const session = useSession();
@@ -72,6 +65,13 @@ export function LoginPage() {
   } = useLoginCaptcha(clearAnswer, true, loginState.isLoading);
   const { language } = useLanguage();
   const msg = shellMessages[language];
+  const copy = signInMessages[language];
+  const notices = {
+    expired: copy.expired,
+    logged_out: copy.loggedOut,
+    otp_limit: copy.otpLimit,
+    pending_timeout: copy.pendingTimeout,
+  };
   const { formRef, errorFor, helperFor, validate, clearError, clearAll } = useFieldErrors<
     "mobile" | "password" | "answer"
   >();
@@ -128,7 +128,7 @@ export function LoginPage() {
     }
   }
   return (
-    <AuthFrame title={m.login} description="Use your registered mobile number to continue.">
+    <AuthFrame title={copy.login} description={copy.description}>
       {session.status === "anonymous" && session.notice && (
         <Alert severity={session.notice === "logged_out" ? "success" : "info"} role="status">
           {notices[session.notice]}
@@ -143,7 +143,7 @@ export function LoginPage() {
       >
         <Stack spacing={2}>
           <TextField
-            label={m.mobile}
+            label={copy.mobile}
             sx={{ maxWidth: fieldWidth.mobile }}
             name={`${credentialId}-1`}
             value={mobile}
@@ -159,9 +159,9 @@ export function LoginPage() {
             inputProps={{ inputMode: "numeric" }}
           />
           <SensitiveInput
-            label={m.password}
-            showLabel="Show password"
-            hideLabel="Hide password"
+            label={copy.password}
+            showLabel={copy.showPassword}
+            hideLabel={copy.hidePassword}
             sx={{ maxWidth: fieldWidth.name }}
             name={`${credentialId}-2`}
             value={password}
@@ -191,7 +191,7 @@ export function LoginPage() {
           >
             {captchaReady && (
               <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                {m.captchaChallenge} {captchaReady.challenge}
+                {copy.captchaChallenge} {captchaReady.challenge}
               </Typography>
             )}
             <Button
@@ -200,11 +200,11 @@ export function LoginPage() {
               onClick={refreshCaptcha}
               disabled={isFetching || loginState.isLoading}
             >
-              {captchaFailed ? m.reloadQuestion : m.refreshCaptcha}
+              {captchaFailed ? copy.reloadQuestion : copy.refreshCaptcha}
             </Button>
           </Stack>
           <TextField
-            label={m.captcha}
+            label={copy.captcha}
             value={answer}
             error={errorFor("answer") || Boolean(answerError)}
             helperText={answerError}
@@ -222,10 +222,10 @@ export function LoginPage() {
             variant="contained"
             disabled={!captchaReady || loginState.isLoading || retryRemaining > 0}
           >
-            {retryLabel(m.login, retryRemaining)}
+            {retryLabel(copy.login, retryRemaining)}
           </Button>
           <Button component={Link} sx={{ alignSelf: "center" }} to="/recover/password">
-            {m.forgotPassword}
+            {copy.forgotPassword}
           </Button>
         </Stack>
       </Box>

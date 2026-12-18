@@ -1,12 +1,23 @@
 import { loadConfig } from "./platform/config.js";
 import { installShutdown } from "@rd/server-kit/shutdown";
 import { startupDiagnostic } from "./platform/logger.js";
+import { initSentry } from "@rd/server-kit/sentry";
+import { packageVersion } from "./platform/package-version.js";
 import { startTracing } from "./platform/tracing.js";
 
 let tracing: ReturnType<typeof startTracing>;
+let sentry: Awaited<ReturnType<typeof initSentry>>;
 async function main() {
   const config = loadConfig();
   tracing = startTracing("rd-bff");
+  sentry = await initSentry({
+    service: "rd-bff",
+    version: packageVersion,
+    dsn: config.SENTRY_DSN,
+    environment: config.SENTRY_ENVIRONMENT ?? config.DEPLOY_ENV,
+    tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
+    fastify: true,
+  });
   const [{ buildApp }, { createDatabase }, { createRedis }, { assertTestAuthHost }] =
     await Promise.all([
       import("./app.js"),
@@ -30,6 +41,7 @@ async function main() {
       try {
         await app.close();
       } finally {
+        await sentry?.close();
         await tracing?.shutdown();
       }
     }, config.SHUTDOWN_TIMEOUT_MS);
@@ -46,6 +58,7 @@ async function main() {
 }
 
 void main().catch(async (error: unknown) => {
+  await sentry?.close().catch(() => {});
   await tracing?.shutdown().catch(() => {});
   process.stderr.write(`BFF startup failed: ${startupDiagnostic(error)}\n`);
   process.exitCode = 1;

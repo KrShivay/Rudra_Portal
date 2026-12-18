@@ -187,8 +187,14 @@ async function setup(enabled = true, redirectOrigins: string[] = []) {
       profile: { required: [], entitlements: [{ serviceCode: "pg", enabled }] },
     }),
     verifyTpin: vi.fn(async (_session: unknown, supplied: string | undefined) => {
-      if (!supplied) throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required");
-      if (supplied !== tpin) throw new ApplicationError(422, "TPIN_INVALID", "Bad TPIN");
+      if (!supplied)
+        throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", {
+          reason: "TEST_TPIN_REQUIRED",
+        });
+      if (supplied !== tpin)
+        throw new ApplicationError(422, "TPIN_INVALID", "Bad TPIN", {
+          reason: "TEST_TPIN_INVALID",
+        });
     }),
   };
   const redis = {
@@ -701,9 +707,11 @@ it("reuses credit bank and slip routes and submits PG-wallet credit with fresh T
   credit.create
     .mockResolvedValueOnce({ view, replayed: false })
     .mockResolvedValueOnce({ view, replayed: true });
-  credit.get
-    .mockResolvedValueOnce(view)
-    .mockRejectedValueOnce(new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Missing"));
+  credit.get.mockResolvedValueOnce(view).mockRejectedValueOnce(
+    new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Missing", {
+      reason: "TEST_CREDIT_REQUEST_NOT_FOUND",
+    }),
+  );
   const send = (body: object) =>
     submit("/credit/requests", body, "POST", { "idempotency-key": key });
   expect((await send(deposit)).json().fieldErrors.tpin).toBeTypeOf("string");

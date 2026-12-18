@@ -6,14 +6,18 @@ import {
   timingSafeEqual,
   verify,
 } from "node:crypto";
-import { ApplicationError } from "../../platform/errors.js";
+import { ApplicationError, type ErrorExtras } from "../../platform/errors.js";
 
 export const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 export const opaque = () => randomBytes(32).toString("base64url");
 
-export const sessionExpired = () => new ApplicationError(401, "SESSION_EXPIRED", "SESSION_EXPIRED");
-export const proofInvalid = () =>
-  new ApplicationError(401, "APP_DEVICE_PROOF_INVALID", "APP_DEVICE_PROOF_INVALID");
+export const sessionExpired = (reason: string, session?: ErrorExtras["session"]) =>
+  new ApplicationError(401, "SESSION_EXPIRED", "SESSION_EXPIRED", { reason, session });
+export const proofInvalid = (reason: string, session: ErrorExtras["session"]) =>
+  new ApplicationError(401, "APP_DEVICE_PROOF_INVALID", "APP_DEVICE_PROOF_INVALID", {
+    reason,
+    session,
+  });
 
 function decodeBase64(value: string) {
   const buffer = Buffer.from(value, "base64");
@@ -36,7 +40,9 @@ export function requirePublicKey(value: string) {
   try {
     return publicKey(value);
   } catch {
-    throw new ApplicationError(422, "APP_KEY_INVALID", "APP_KEY_INVALID");
+    throw new ApplicationError(422, "APP_KEY_INVALID", "APP_KEY_INVALID", {
+      reason: "APP_AUTH_PUBLIC_KEY_INVALID",
+    });
   }
 }
 

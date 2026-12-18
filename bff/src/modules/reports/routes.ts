@@ -22,7 +22,9 @@ function ensureServiceEntitled(
 ) {
   if (service === "credit") return;
   if (!entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === service)) {
-    throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+    throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+      reason: "REPORTS_SERVICE_DISABLED",
+    });
   }
 }
 
@@ -61,9 +63,13 @@ export async function registerReportRoutes(
       ensureServiceEntitled(request.query.service, profile.entitlements);
       if (coreReportServices.has(request.query.service)) {
         if (!deps.core)
-          throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+          throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+            reason: "REPORT_ROUTE_LIST_CORE_CLIENT_MISSING",
+          });
       } else if (!deps.db) {
-        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+          reason: "REPORT_ROUTE_LIST_DEPENDENCY_MISSING",
+        });
       }
       const traceparent = request.headers.traceparent;
       const context = {
@@ -111,9 +117,13 @@ export async function registerReportRoutes(
       ensureServiceEntitled(request.query.service, profile.entitlements);
       if (coreReportServices.has(request.query.service)) {
         if (!deps.core)
-          throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+          throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+            reason: "REPORT_ROUTE_EXPORT_CORE_CLIENT_MISSING",
+          });
       } else if (!deps.db) {
-        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+          reason: "REPORT_ROUTE_EXPORT_DEPENDENCY_MISSING",
+        });
       }
       const traceparent = request.headers.traceparent;
       const context = {

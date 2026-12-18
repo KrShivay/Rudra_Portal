@@ -9,9 +9,15 @@ import {
 } from "@rd/platform";
 import { ThemeModeProvider, ToastProvider } from "@rd/ui";
 import { Shell } from "./Shell";
+import { initializeObservability, installGlobalErrorHandlers } from "./observability";
 function Start({ config }: { config: AppConfig }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const removeHandlers = installGlobalErrorHandlers();
+    void initializeObservability(config);
+    return removeHandlers;
+  }, [config]);
   useEffect(() => {
     async function start() {
       if (process.env.NODE_ENV === "development" && config.flags.mockApi) {

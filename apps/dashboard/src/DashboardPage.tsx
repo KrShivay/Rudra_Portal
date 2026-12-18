@@ -17,6 +17,7 @@ import {
   useReadNoticeIds,
   useServiceFavourites,
   useSession,
+  useLanguage,
   useSettledServiceMix,
   type OrderedServices,
 } from "@rd/platform";
@@ -535,6 +536,7 @@ function Services({
   onService: (tile: ServiceTile) => void;
   openServices: () => void;
 }) {
+  const { language } = useLanguage();
   const idPrefix = useId();
   if (!ordered.ordered.length) return <EmptyState title="No services to display" />;
   const favouriteSet = new Set(favourites);
@@ -544,7 +546,7 @@ function Services({
     const incident = tileIncidentNote(tile);
     return {
       id: tile.code,
-      label: serviceLabel(tile.code, tile.titleKey),
+      label: serviceLabel(tile.code, tile.titleKey, language),
       hint: disabled
         ? tile.available
           ? "Temporarily unavailable. Wait until the pause ends."
@@ -606,6 +608,7 @@ function CompactServices({
   onService: (tile: ServiceTile) => void;
   openServices: () => void;
 }) {
+  const { language } = useLanguage();
   const descriptionId = useId();
   return (
     <Box
@@ -617,7 +620,7 @@ function CompactServices({
       }}
     >
       {tiles.map((tile, index) => {
-        const label = serviceLabel(tile.code, tile.titleKey);
+        const label = serviceLabel(tile.code, tile.titleKey, language);
         const incident = tileIncidentNote(tile);
         return (
           <Button
@@ -772,6 +775,7 @@ function NoticeAlert({ notice }: { notice: Notice }) {
 }
 
 export function Component() {
+  const { language } = useLanguage();
   const home = useGetHomeQuery();
   const walletState = useMaskedWalletBalance();
   const summary = useGetDashboardSummaryQuery();
@@ -798,7 +802,7 @@ export function Component() {
 
   function openService(tile: ServiceTile) {
     if (tile.remote !== "dashboard") void navigate(tile.route);
-    else setSelectedService(serviceLabel(tile.code, tile.titleKey));
+    else setSelectedService(serviceLabel(tile.code, tile.titleKey, language));
   }
 
   function openServices() {

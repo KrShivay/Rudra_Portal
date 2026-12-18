@@ -140,6 +140,8 @@ data class PgMessageSet(
     val accountFailedTitle: String,
     val reportFailedTitle: String,
     val blockedUrlTitle: String,
+    val blockedUrlHttpsOnly: String,
+    val blockedUrlInsecureRedirect: String,
     val csvShareChooser: String,
     val csvExportFailed: String,
 )
@@ -281,6 +283,8 @@ object PgStrings {
         accountFailedTitle = "Bank account error",
         reportFailedTitle = "Report error",
         blockedUrlTitle = "Blocked URL",
+        blockedUrlHttpsOnly = "Only HTTPS pages are allowed.",
+        blockedUrlInsecureRedirect = "Blocked insecure redirect.",
         csvShareChooser = "Share PG report CSV",
         csvExportFailed = "Could not export report CSV.",
     )
@@ -421,6 +425,8 @@ object PgStrings {
         accountFailedTitle = "बैंक खाता त्रुटि",
         reportFailedTitle = "रिपोर्ट त्रुटि",
         blockedUrlTitle = "अवरुद्ध URL",
+        blockedUrlHttpsOnly = "केवल HTTPS पृष्ठों की अनुमति है।",
+        blockedUrlInsecureRedirect = "असुरक्षित रीडायरेक्ट अवरुद्ध किया गया।",
         csvShareChooser = "PG रिपोर्ट CSV साझा करें",
         csvExportFailed = "रिपोर्ट CSV निर्यात नहीं हो सकी।",
     )

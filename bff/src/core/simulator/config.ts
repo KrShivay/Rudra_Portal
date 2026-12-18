@@ -2,7 +2,7 @@ import { aepsLimitsSchema, dmtConfigSchema } from "../contract/schemas.js";
 import { dynamicQrLimitsSchema } from "../contract/upi.js";
 import { z } from "zod";
 import { settlementWaitHoursSchema } from "../../config.js";
-import { logFileConfig } from "../../platform/config.js";
+import { logFileConfig, sentryConfig } from "../../platform/config.js";
 import { pgTransferConfigSchema } from "../contract/pg-transfers.js";
 import { pgConfigSchema } from "../contract/pg.js";
 import { onboardingHostedOrigin } from "../contract/onboarding.js";
@@ -74,7 +74,14 @@ export const simulatorConfigSchema = z.object({
       (value) => URL.parse(value)?.protocol === "https:" && URL.parse(value)?.origin === value,
     )
     .default(onboardingHostedOrigin),
+  SIM_PUBLIC_ORIGIN: z
+    .url()
+    .refine(
+      (value) => URL.parse(value)?.protocol === "https:" && URL.parse(value)?.origin === value,
+    )
+    .optional(),
   SHUTDOWN_TIMEOUT_MS: positiveInt(10_000),
+  ...sentryConfig,
 });
 
 export type SimulatorConfig = z.infer<typeof simulatorConfigSchema>;

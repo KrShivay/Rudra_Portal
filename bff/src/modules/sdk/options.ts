@@ -58,7 +58,9 @@ export function createDbOptionSource(db?: Database["db"]): SdkOptionSource {
   return {
     async getOptions({ sourceId, q, parent }) {
       if (!db) {
-        throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+        throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+          reason: "SDK_OPTIONS_DATABASE_MISSING",
+        });
       }
       const [list] = await db
         .select({ key: sdkOptionLists.key, titleKey: sdkOptionLists.titleKey })

@@ -121,10 +121,14 @@ export function dthCustomerInfo({
   number,
 }: z.infer<typeof dthCustomerInfoRequestSchema>) {
   if (!dthOperators.some((item) => item.code === operatorCode)) {
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Unknown DTH operator");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Unknown DTH operator", {
+      reason: "SIM_RECHARGE_DTH_OPERATOR_UNKNOWN",
+    });
   }
   if (number.endsWith("0000")) {
-    throw new ApplicationError(404, "CUSTOMER_NOT_FOUND", "Subscriber details not found");
+    throw new ApplicationError(404, "CUSTOMER_NOT_FOUND", "Subscriber details not found", {
+      reason: "SIM_RECHARGE_DTH_SUBSCRIBER_LOOKUP_EMPTY",
+    });
   }
   const due = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
   return {

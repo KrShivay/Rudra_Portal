@@ -122,7 +122,11 @@ describe("report routes", () => {
   });
 
   it("requires an active session", async () => {
-    current.mockRejectedValueOnce(new ApplicationError(401, "SESSION_EXPIRED", "Session expired"));
+    current.mockRejectedValueOnce(
+      new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "TEST_SESSION_EXPIRED",
+      }),
+    );
     const response = await app.inject({ url, query });
     expect(response.statusCode).toBe(401);
     expect(current).toHaveBeenCalledWith(undefined, true);

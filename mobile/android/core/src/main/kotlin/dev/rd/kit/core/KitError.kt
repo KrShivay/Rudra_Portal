@@ -33,6 +33,11 @@ sealed class KitError(
         requestId: String? = null,
         problemStatus: Int? = null,
         problemBody: String? = null,
+        /** The call that returned 401: HTTP method and route template (no IDs or query). */
+        val method: String? = null,
+        val route: String? = null,
+        /** The BFF problem `reason`, when present. */
+        val reason: String? = null,
     ) : KitError(
         message,
         code = if (waitingForAuth) "WAITING_FOR_SIGN_IN" else "SESSION_EXPIRED",

@@ -7,6 +7,8 @@ import com.application.rdagent.common.legal.LegalDocument
 import com.application.rdagent.common.legal.LegalDocumentScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -733,9 +735,10 @@ private fun UnlockScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SignInLegalLinks(onOpenLegal: (LegalDocument) -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("signin-legal-links"),

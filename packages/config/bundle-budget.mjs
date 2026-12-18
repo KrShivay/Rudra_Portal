@@ -12,31 +12,52 @@ const remoteBudget = (async, sharedFallback) => ({
 });
 const budgets = {
   // 14 Dec: BO-1 back-office components in @rd/ui + SR-1 masked wallet balance: +~2.9 KB.
-  shell: { initial: 64000, async: 485000 },
+  // 16 Dec: WEB-1b Hindi packs for history/platform (lazy chunks ~5.1 KB) + message objects instead of inlined literals: +~12.5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  // 16 Dec: OBS-4 lazy Sentry browser chunk (~30 KB gzip, loaded only with a DSN); measured 531,821 B + 10 KB headroom.
+  shell: { initial: 64000, async: 541821 },
   // P6 (21 Nov 2026): refunds, commission, security, downloads, profile and devices pages: +~1.5 KB; KYC flow +~3 KB; sub-agent pages (list, create, detail, TPIN) +~2.8 KB; Wave 3 service labels/icons (upi, pg, insurance, cms, network) +~0.4 KB
   // 22 Nov: owner design Home (UX5b) adds real features; async counts all lazy chunks. ~3 KB headroom.
   // 25 Nov: A3 full-range report search/sort and statement filters +~0.5 KB.
   // 14 Dec: FE-b per-field errors + EN/HI field messages file: dashboard +~0.3 KB, settlement +~0.6 KB, upi +~0.7 KB.
-  dashboard: remoteBudget(41600, 575000),
-  aeps: remoteBudget(17100, 480000),
-  dmt: remoteBudget(31600, 575000),
+  // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  dashboard: remoteBudget(50746, 575000),
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  aeps: remoteBudget(20687, 480000),
+  // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  dmt: remoteBudget(40307, 575000),
   // 12 Dec: add-account in place on empty Payout (O9), silent re-quote (O10), leave guard (R33): +~0.2 KB; ~2% headroom.
   // 14 Dec: SC-2 legacy parity (manual add + cheque upload, bank directory, name-mismatch OTP, pending/denied): +~3.3 KB.
-  settlement: remoteBudget(13400, 480000),
+  // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  settlement: remoteBudget(23234, 480000),
   // 15 Dec: MONEY-2 Dynamic QR (merchant) + merchant history + fresh-TPIN QR submit: upi async +~1.9 KB, ~0.7 KB headroom.
-  upi: remoteBudget(18600, 480000),
+  // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  upi: remoteBudget(28309, 480000),
   // 14 Dec: PG-2 legacy parity (Settle Now customer flow, Settle Later, PG wallet, settle account, server-driven reports): +~0.8 KB.
   // 15 Dec: PG-4 PG-1b tabs (DMP/vendor IMPS, Intra FT, Inter FT, add funds, PG credit request): +~11.9 KB, ~0.7 KB headroom.
-  pg: remoteBudget(29000, 480000),
-  insurance: remoteBudget(15100, 480000),
-  cms: remoteBudget(15100, 480000),
-  network: remoteBudget(15100, 480000),
+  // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  pg: remoteBudget(38365, 480000),
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  insurance: remoteBudget(16593, 480000),
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  cms: remoteBudget(15754, 480000),
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  network: remoteBudget(16272, 480000),
   // 10 Dec: MSG-1 step 4 backend outcome messages put it 2 B over the old exact fit; ~1% headroom.
   // 14 Dec: BILLS-1 legacy parity (consent dialog, complaints tab, param option dropdowns): +~2.8 KB.
-  bbps: remoteBudget(25600, 575000),
-  recharge: remoteBudget(25500, 575000),
+  // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  bbps: remoteBudget(35286, 575000),
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  recharge: remoteBudget(29255, 575000),
   // Includes the on-demand cash challan PDF renderer and its dependencies.
-  credit: remoteBudget(270000, 575000),
+  // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
+  credit: remoteBudget(272433, 575000),
   // UX2 admin frame + tables (20 Nov 2026): +~2 KB; P6 downloads + deposit directory (21 Nov): +~1.7 KB; complaints + IIBF review +~3 KB; KYC record view +~0.6 KB; service incidents +~3 KB
   // Includes the lazy onboarding editor and browser schema validation.
   // P9 Languages + translator (11 Dec 2026, lazy, admin-only): +~8.3 KB

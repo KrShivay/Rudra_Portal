@@ -152,6 +152,11 @@ export function registerOnboardingConfigRoutes(
     async (request, reply) => {
       const parsed = onboardingConfigSchema.safeParse(request.body.body);
       if (!parsed.success) {
+        const reason = "ONBOARDING_CONFIG_SCHEMA_INVALID";
+        request.log.warn(
+          { code: "VALIDATION_ERROR", reason, requestId: request.id, status: 422 },
+          "Request failed",
+        );
         return reply
           .code(422)
           .type("application/problem+json")
@@ -160,6 +165,7 @@ export function registerOnboardingConfigRoutes(
             title: "Unprocessable Content",
             status: 422,
             code: "VALIDATION_ERROR",
+            reason,
             detail: "The onboarding configuration has errors.",
             requestId: request.id,
             issues: parsed.error.issues.map(({ path, code, message }) => ({

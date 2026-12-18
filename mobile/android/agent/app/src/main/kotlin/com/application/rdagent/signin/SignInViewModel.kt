@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.application.rdagent.AppStrings
 import com.application.rdagent.common.SessionState
+import dev.rd.kit.core.log.Diagnostics
+import dev.rd.kit.core.log.SessionEndInfo
 import com.application.rdagent.common.api.generated.AppBindDeviceRequest
 import com.application.rdagent.common.api.generated.AppBindDeviceResponsePin
 import com.application.rdagent.common.api.generated.AppLoginRequest
@@ -92,6 +94,7 @@ class SignInViewModel(
             SessionState.SignedOut -> {
                 val step = mutableState.value.step
                 if (mutableState.value.authenticated || step == SignInStep.UNLOCK || step == SignInStep.BIOMETRIC_OFFER) {
+                    Diagnostics.shared.sessionEnded(SessionEndInfo(source = "signed_out_from_${step.name.lowercase()}"))
                     updateState {
                         copy(
                             authenticated = false,
@@ -291,7 +294,7 @@ class SignInViewModel(
         }
         val challengeId = mutableState.value.challengeId
         if (challengeId.isNullOrBlank()) {
-            goToSignInWithError(AppStrings.sessionExpiredDefault)
+            goToSignInWithError(AppStrings.sessionExpiredDefault, "missing_challenge")
             return
         }
         viewModelScope.launch {
@@ -463,7 +466,7 @@ class SignInViewModel(
         val challengeId = mutableState.value.challengeId
         val deviceId = mutableState.value.deviceId ?: tokenStore.deviceId
         if (challengeId.isNullOrBlank() || deviceId.isNullOrBlank()) {
-            goToSignInWithError(AppStrings.sessionExpiredDefault)
+            goToSignInWithError(AppStrings.sessionExpiredDefault, "missing_challenge")
             return
         }
         viewModelScope.launch {
@@ -578,6 +581,7 @@ class SignInViewModel(
     }
 
     fun skipBiometricOffer() {
+        Diagnostics.shared.breadcrumb("signin", "biometric offer skipped")
         updateState { copy(loading = false, authenticated = true) }
         clearTransientStepState()
     }
@@ -596,7 +600,7 @@ class SignInViewModel(
                 clearTransientStepState()
             } catch (error: AppAuthException) {
                 when {
-                    error.code == "SESSION_EXPIRED" -> goToSignInWithError(error.message)
+                    error.code == "SESSION_EXPIRED" -> goToSignInWithError(error.message, "unlock_pin_401")
                     error.code in UNLOCK_PIN_ERRORS -> updateState {
                         copy(
                             loading = false,
@@ -629,7 +633,7 @@ class SignInViewModel(
                 clearTransientStepState()
             } catch (error: AppAuthException) {
                 if (error.code == "SESSION_EXPIRED") {
-                    goToSignInWithError(error.message)
+                    goToSignInWithError(error.message, "unlock_biometric_401")
                 } else {
                     updateState {
                         copy(
@@ -692,7 +696,8 @@ class SignInViewModel(
         goToSignInWithError(message ?: AppStrings.sessionExpiredDefault)
     }
 
-    private fun goToSignInWithError(message: String) {
+    private fun goToSignInWithError(message: String, source: String? = null) {
+        source?.let { Diagnostics.shared.sessionEnded(SessionEndInfo(source = "${it}_${mutableState.value.step.name.lowercase()}")) }
         updateState {
             copy(
                 authenticated = false,
@@ -726,7 +731,10 @@ class SignInViewModel(
     }
 
     private fun updateState(transform: SignInUiState.() -> SignInUiState) {
+        val before = mutableState.value.step
         mutableState.update(transform)
+        val after = mutableState.value.step
+        if (before != after) Diagnostics.shared.navigation("signin/${after.name.lowercase()}")
     }
 
     private fun restoreState(initialNotice: String?): SignInUiState {

@@ -25,8 +25,8 @@ export const distributorFixture: TestFixture = {
   tpin: true,
 };
 
-// Matches the simulator's default opening balance (SIM_OPENING_BALANCE), in paise.
-const fixtureOpeningBalance = 1_000_000;
+// Opening balance in paise (₹50,000) so a full phone run covers DMT split, AePS and PG.
+const fixtureOpeningBalance = 5_000_000;
 
 type FixtureRow = { agentId: string; fixture: string; mobile: string };
 
@@ -86,7 +86,19 @@ async function resetSimulatorState(
     await post(simulatorControlPaths.kycState, { agentIds: kycIds, state: "reset" }, "eKYC state");
   const ready = ids(["ready"])[0];
   const readyMobile = testFixtures.find(({ fixture }) => fixture === "ready")!.mobile;
-  for (const agentId of ids(["distributor"])) {
+  await ensureDistributorFixtures(database, rows, post, ready, readyMobile);
+}
+
+async function ensureDistributorFixtures(
+  database: Database,
+  rows: FixtureRow[],
+  post: ReturnType<typeof simulatorFixturePost>,
+  ready: string | undefined,
+  readyMobile: string,
+) {
+  for (const agentId of rows
+    .filter((row) => row.fixture === "distributor")
+    .map((row) => row.agentId)) {
     await database.db.update(agents).set({ role: "distributor" }).where(eq(agents.id, agentId));
     await post(
       simulatorControlPaths.subAgentsSeed,
@@ -121,12 +133,32 @@ async function main() {
       .from(testAgents)
       .innerJoin(agents, eq(agents.id, testAgents.agentId));
     const post = simulatorFixturePost(config);
-    if (reset) await resetSimulatorState(config, database, redis, rows, post);
+    if (reset) {
+      await resetSimulatorState(config, database, redis, rows, post);
+    } else {
+      const ready = rows.find((row) => row.fixture === "ready")?.agentId;
+      const readyMobile = testFixtures.find(({ fixture }) => fixture === "ready")!.mobile;
+      await ensureDistributorFixtures(database, rows, post, ready, readyMobile);
+      for (const { agentId } of rows)
+        await post(
+          simulatorControlPaths.wallets,
+          { agentId, balance: fixtureOpeningBalance },
+          "wallet",
+          200,
+        );
+    }
     const fixtureAgents = rows.filter(({ mobile }) => /^999900000[1-6]$/.test(mobile));
     if (fixtureAgents.length)
       await post(
         simulatorControlPaths.kycReviewSeed,
-        { agents: fixtureAgents.map(({ agentId, mobile }) => ({ agentId, mobile })) },
+        {
+          agents: fixtureAgents.map(({ agentId, mobile }) => ({
+            agentId,
+            mobile,
+            status:
+              mobile === distributorFixture.mobile ? ("approved" as const) : ("pending" as const),
+          })),
+        },
         "KYC reviews",
       );
     for (const { fixture, action } of results) process.stdout.write(`${fixture}: ${action}\n`);

@@ -7,14 +7,17 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
 import dev.rd.kit.core.http.KitHttpClient
+import dev.rd.kit.core.log.Diagnostics
 
 internal fun createBackendFactory(): AppBackendFactory = ReleaseBackendFactory
 
 private object ReleaseBackendFactory : AppBackendFactory {
-    override fun createTransport(): AppTransport = KitAppTransport(
+    override fun createTransport(localeProvider: () -> String): AppTransport = KitAppTransport(
         KitHttpClient(
             baseUrl = BuildConfig.DEFAULT_BASE_URL,
             authProvider = { null },
+            localeProvider = localeProvider,
+            logger = Diagnostics.sharedHttpLogger,
         ),
     )
 

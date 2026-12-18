@@ -50,6 +50,7 @@ export function resolveAndValidateSubmissionFiles(params: {
         422,
         "SDK_FILE_INVALID",
         "File key does not match a capture or file field",
+        { reason: "SDK_SUBMISSION_FILE_KEY_UNKNOWN" },
       );
     }
   }
@@ -63,6 +64,7 @@ export function resolveAndValidateSubmissionFiles(params: {
             422,
             "SDK_FILE_INVALID",
             "Client values contain an unlisted fileRef",
+            { reason: "SDK_SUBMISSION_VALUE_FILE_REF_UNLISTED" },
           );
         }
       }
@@ -101,6 +103,7 @@ export function resolveAndValidateSubmissionFiles(params: {
           422,
           "SDK_FILE_INVALID",
           "Attached file reference is invalid or already used",
+          { reason: "SDK_SUBMISSION_FILE_VALIDATION_FAILED" },
         );
       }
       const clientItem = clientByRef.get(fileRef);

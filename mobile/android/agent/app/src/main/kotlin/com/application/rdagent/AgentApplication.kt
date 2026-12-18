@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 class AgentApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        AppDiagnostics.init(this)
         AppGraph.init(this)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {

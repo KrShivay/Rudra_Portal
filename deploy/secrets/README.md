@@ -88,6 +88,9 @@ runtime config before migration or restart.
 | `AUTH_LOCK_SECONDS`               | Password lockout interval (automatic unlock), default 3600 seconds                                                                                         |
 | `FACTOR_DAILY_LOCK_THRESHOLD`     | Wrong PIN or TPIN entries per IST day before a support-only lock, default 3                                                                                |
 | `MONEY_COOLDOWN_SECONDS`          | Money-write block after TPIN change or re-setup following a support reset, default 21600                                                                   |
+| `SENTRY_DSN`                      | Optional self-hosted Sentry DSN (`rd-bff`, `rd-worker`, `rd-core-sim`); empty disables SDK initialization                                                  |
+| `SENTRY_ENVIRONMENT`              | Optional Sentry environment tag (`local`, `test`, `production`; defaults to `DEPLOY_ENV` when unset)                                                       |
+| `SENTRY_TRACES_SAMPLE_RATE`       | Sentry trace sample rate (`0`..`1`, default `0`)                                                                                                           |
 
 ## Migrator and future keys
 
@@ -206,6 +209,7 @@ decrypted file as `/etc/rudra-admin/admin-api.env` (root:root 600).
 - `ADMIN_SESSION_IDLE_SECONDS` and `ADMIN_SESSION_ABSOLUTE_SECONDS` default
   to 900 and 28800. `LOG_LEVEL` defaults to `info`.
 - `TEMP_CREDENTIAL_TTL_HOURS` defaults to 24 and accepts whole hours from 1 to 168. It applies to newly issued back-office temporary passwords.
+- `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, and `SENTRY_TRACES_SAMPLE_RATE` (default `0`) are optional; an empty `SENTRY_DSN` disables Sentry SDK initialization for `rd-admin-api`.
 
 The encrypted local bootstrap file holds the `admin_app` database password
 (`PG_ADMIN_APP`) and preserves it on upgrades. `ADMIN_FIXTURE_PASSWORD` is a
@@ -232,11 +236,6 @@ SMS, Firebase service-account and Core credentials are future schema work, not a
 Add each to the schema, example and inventory together when implemented. See
 [the runbook](../RUNBOOK.md) for the two-version rotation procedure and blockers.
 
-### Error tracking (planned, OBS-2..4)
+### Error tracking (OBS-2..4)
 
-Not yet wired into the runtime zod schemas (kept out of the table above until
-the SDK tasks land):
-
-- `SENTRY_DSN` — optional self-hosted Sentry DSN per service; empty disables reporting.
-- `SENTRY_ENVIRONMENT` — environment tag sent to Sentry (`local`, `test`, `production`).
-- `SENTRY_TRACES_SAMPLE_RATE` — float `0`..`1` controlling Sentry performance trace sampling.
+Server processes (`rd-bff`, `rd-worker`, `rd-core-sim`, `rd-admin-api`) read `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, and `SENTRY_TRACES_SAMPLE_RATE` (default `0`) from their runtime environment. Client surfaces (`rd-web`, `rd-agent-android`, `rd-onboarding-sdk`) are tracked in OBS-3..4.

@@ -11,7 +11,9 @@ export function createFailureLimiter(redis: Redis, seconds: number) {
     async check(scopes: Scope[]) {
       for (const scope of scopes)
         if (Number(await redis.get(key(scope))) >= scope.max)
-          throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+          throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+            reason: "AUTH_FAILURE_QUOTA_EXCEEDED",
+          });
     },
     async record(scopes: Scope[]) {
       for (const scope of scopes)

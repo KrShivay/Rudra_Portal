@@ -3,29 +3,13 @@ import { dirname } from "node:path";
 import { expect, request as apiRequest, type Page } from "@playwright/test";
 import { apiUrl, baseUrl } from "../support/helpers";
 import { agentId, simPost } from "../support/session";
+import { expectBalance, money, readBalance, revealBalance, walletChip } from "../support/wallet";
 
+export { expectBalance, money, readBalance, revealBalance };
 export const outcomeTimeout = { timeout: 30_000 };
 export const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-export const money = (paise: number) => inr.format(paise / 100);
 export const main = (page: Page) => page.getByRole("main");
-export const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
-
-export async function readBalance(page: Page) {
-  const chip = balanceChip(page);
-  await expect(chip).toBeVisible(outcomeTimeout);
-  const label = await chip.getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error(`Unexpected wallet balance label ${label}`);
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
-
-export function expectBalance(page: Page, paise: number) {
-  return expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(paise)}`,
-    outcomeTimeout,
-  );
-}
+export const balanceChip = walletChip;
 
 export async function ensureWalletBalance(page: Page, minPaise = 500_000, targetPaise = 1_500_000) {
   const wallet = await page.request.get(`${apiUrl()}/v1/wallet`);
@@ -35,7 +19,7 @@ export async function ensureWalletBalance(page: Page, minPaise = 500_000, target
     const id = await agentId(page, apiUrl());
     await simPost("/_sim/wallets", { agentId: id, balance: targetPaise });
     await page.reload();
-    await expect(balanceChip(page)).toBeVisible(outcomeTimeout);
+    await revealBalance(page);
   }
 }
 

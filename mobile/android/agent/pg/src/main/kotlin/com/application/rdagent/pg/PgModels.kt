@@ -36,6 +36,8 @@ import com.application.rdagent.common.api.generated.AppVerifyPgCustomerBankAccou
 import com.application.rdagent.common.api.generated.AppVerifyPgCustomerBankAccountResponse
 import com.application.rdagent.common.api.generated.AppVerifyPgCustomerOtpRequest
 import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptStatus
@@ -181,6 +183,7 @@ data class PgUiState(
     // Hosted flow (payment or DigiLocker)
     val hostedKind: PgHostedKind = PgHostedKind.PAYMENT,
     val hostedUrl: String? = null,
+    val hostedRequestId: String? = null,
     val activePaymentId: String? = null,
     val paymentStatus: AppGetPgPaymentResponse? = null,
     val pollingStatus: Boolean = false,
@@ -478,33 +481,31 @@ object PgUrlPolicy {
         return parsed.scheme.equals("https", ignoreCase = true) && !parsed.host.isNullOrBlank()
     }
 
-    fun extractReturnPaymentId(url: String): String? {
-        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-        val path = parsed.path ?: return null
-        if (!path.endsWith("/pg/return")) return null
-        return parsed.getQueryParameter("id")?.takeIf { it.isNotBlank() }
-    }
+    fun isReturnUrl(url: String): Boolean = parseReturnUri(url) != null
 
-    fun extractReturnCustomerId(url: String): String? {
-        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return null
-        val path = parsed.path ?: return null
-        if (!path.endsWith("/pg/return")) return null
-        return parsed.getQueryParameter("customerId")?.takeIf { it.isNotBlank() }
-    }
+    fun extractReturnPaymentId(url: String): String? = extractReturnParam(url, "id")
 
-    fun extractReturnTopUpId(url: String): String? {
+    fun extractReturnCustomerId(url: String): String? = extractReturnParam(url, "customerId")
+
+    fun extractReturnTopUpId(url: String): String? = extractReturnParam(url, "topUpId")
+
+    private fun parseReturnUri(url: String): java.net.URI? {
         val parsed = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+        if (!parsed.scheme.equals("https", ignoreCase = true) || parsed.host.isNullOrBlank()) return null
         val path = parsed.path ?: return null
-        if (!path.endsWith("/pg/return")) return null
-        val query = parsed.rawQuery ?: return null
+        return if (path.endsWith("/pg/return")) parsed else null
+    }
+
+    private fun extractReturnParam(url: String, paramName: String): String? {
+        val query = parseReturnUri(url)?.rawQuery ?: return null
         return query.split('&')
             .mapNotNull { pair ->
                 val idx = pair.indexOf('=')
                 if (idx <= 0) null else pair.substring(0, idx) to pair.substring(idx + 1)
             }
-            .firstOrNull { it.first == "topUpId" }
+            .firstOrNull { it.first == paramName }
             ?.second
-            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
             ?.takeIf { it.isNotBlank() }
     }
 }
@@ -553,7 +554,7 @@ internal fun AppGetPgPaymentResponse.destinationLabel(): String = when {
 }
 
 internal fun AppGetPgPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = "Card payments receipt",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = when (status) {
         AppGetPgPaymentResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
         AppGetPgPaymentResponseStatus.PENDING -> ReceiptStatus.PENDING
@@ -563,13 +564,14 @@ internal fun AppGetPgPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptMod
     },
     amountPaise = amount,
     rows = listOfNotNull(
+        ReceiptRow("service", "Service", "Card payment"),
         ReceiptRow("payment_id", "Payment ID", id),
         mode?.let { ReceiptRow("mode", "Mode", it.name.lowercase().replace('_', ' ')) },
         category?.let { ReceiptRow("category", "Category", it.name) },
         ReceiptRow("method", "Method", methodLabel()),
         customerMobile?.let { ReceiptRow("customer_mobile", "Customer mobile", it) },
         ReceiptRow("fee", "Gateway fee", formatRupees(fee)),
-        ReceiptRow("settlement", "Net settlement", formatRupees(settlementAmount)),
+        ReceiptRow("settlement", "Net settlement", formatRupees(settlementAmount), audience = ReceiptAudience.Agent),
         ReceiptRow("destination", "Destination", destinationLabel()),
         accountNumber?.let { ReceiptRow("dest_account", "Account number", it) },
         holderName?.let { ReceiptRow("dest_holder", "Account holder", it) },
@@ -583,17 +585,18 @@ internal fun AppGetPgPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptMod
 )
 
 internal fun AppCreatePgSettlementResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = "PG wallet settlement",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = ReceiptStatus.SUCCESS,
     amountPaise = amount,
     rows = listOfNotNull(
+        ReceiptRow("service", "Service", "PG wallet settlement"),
         ReceiptRow("settlement_id", "Settlement ID", id),
         ReceiptRow("amount", "Settlement amount", formatRupees(amount)),
         ReceiptRow("service_fee", "Service fee", formatRupees(serviceFee)),
         ReceiptRow("gst", "GST", formatRupees(gst)),
         ReceiptRow("total_charges", "Total charges", formatRupees(totalCharges)),
-        ReceiptRow("debit_amount", "Total wallet debit", formatRupees(debitAmount)),
-        ReceiptRow("available_balance", "PG wallet balance", formatRupees(availableBalance)),
+        ReceiptRow("debit_amount", "Total wallet debit", formatRupees(debitAmount), audience = ReceiptAudience.Agent),
+        ReceiptRow("available_balance", "PG wallet balance", formatRupees(availableBalance), audience = ReceiptAudience.Agent),
         accountNumber?.let { ReceiptRow("dest_account", "Account number", it) },
         holderName?.let { ReceiptRow("dest_holder", "Account holder", it) },
         bankName?.let { ReceiptRow("dest_bank", "Bank name", it) },

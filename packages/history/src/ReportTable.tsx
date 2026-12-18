@@ -1,3 +1,4 @@
+import { useHistoryMessages, type HistoryMessages } from "./i18n";
 import { useState, type ReactNode } from "react";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import type { SxProps, Theme } from "@mui/material/styles";
@@ -37,10 +38,11 @@ const sortColumns: Partial<Record<ReportColumn["key"], ReportSort>> = {
   createdAt: "date",
   amount: "amount",
 };
-const sortOptions = [
-  { field: "date", ascending: "Date, oldest first", descending: "Date, newest first" },
-  { field: "amount", ascending: "Amount, low to high", descending: "Amount, high to low" },
-] as const;
+const sortOptionsFor = (msg: HistoryMessages) =>
+  [
+    { field: "date", ascending: msg.oldestFirst, descending: msg.newestFirst },
+    { field: "amount", ascending: msg.amountAscending, descending: msg.amountDescending },
+  ] as const;
 
 const cursorLimits = [10, 25, 50] as const satisfies readonly ReportLimit[];
 const localLimits = [10, 20, 50] as const;
@@ -57,11 +59,12 @@ const mobileContext = {
   network: ["counterpartyName", "counterpartyMobile"],
   credit: ["companyAccount"],
 } as const satisfies Record<ReportService, readonly (keyof ReportRow)[]>;
-const extraDetails = [
-  { key: "senderMobile", label: "Sender mobile", format: "text" },
-  { key: "billNumber", label: "Bill number", format: "text" },
-  { key: "ifsc", label: "IFSC", format: "text" },
-] as const satisfies readonly ReportColumn[];
+const extraDetailsFor = (msg: HistoryMessages) =>
+  [
+    { key: "senderMobile", label: msg.senderMobile, format: "text" },
+    { key: "billNumber", label: msg.billNumber, format: "text" },
+    { key: "ifsc", label: msg.ifsc, format: "text" },
+  ] as const satisfies readonly ReportColumn[];
 const skeletonRows = [0, 1, 2];
 
 export type ReportPagination = {
@@ -99,6 +102,7 @@ export type ReportTableProps = {
 };
 
 function CopyId({ id, label }: { id: string; label: string }) {
+  const msg = useHistoryMessages();
   return (
     <Stack direction="row" spacing={0.5} alignItems="center">
       <Tooltip title={id} describeChild>
@@ -106,14 +110,14 @@ function CopyId({ id, label }: { id: string; label: string }) {
           {id.length > 15 ? `${id.slice(0, 8)}…${id.slice(-6)}` : id}
         </Box>
       </Tooltip>
-      <CopyButton text={id} label={`Copy ${label.toLowerCase()}`} />
+      <CopyButton text={id} label={msg.copyField(label)} />
     </Stack>
   );
 }
 
-function cellContent(column: ReportColumn, row: ReportRow) {
+function cellContent(column: ReportColumn, row: ReportRow, msg: HistoryMessages) {
   if (column.key === "id") return <CopyId id={row.id} label={column.label} />;
-  const value = displayValue(column, row);
+  const value = displayValue(column, row, msg);
   if (column.format === "datetime" && row.createdAt)
     return <time dateTime={row.createdAt}>{value}</time>;
   if (column.format === "text") {
@@ -174,13 +178,14 @@ function MobileReportRow({
   columns: readonly ReportColumn[];
   actions: ReactNode;
 }) {
+  const msg = useHistoryMessages();
   const context = mobileContext[row.service].find((key) => row[key]);
   const amount = columns.find(({ key }) => key === "amount")!;
   const time = columns.find(({ key }) => key === "createdAt")!;
   return (
     <>
       <Typography fontWeight={700} sx={{ ...tabularNumerals, overflowWrap: "anywhere" }}>
-        {cellContent(amount, row)}
+        {cellContent(amount, row, msg)}
       </Typography>
       {context && (
         <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
@@ -188,7 +193,7 @@ function MobileReportRow({
         </Typography>
       )}
       <Typography variant="caption" color="var(--rd-fx-muted)">
-        {cellContent(time, row)}
+        {cellContent(time, row, msg)}
       </Typography>
       <Box
         sx={{
@@ -214,14 +219,14 @@ function MobileReportRow({
               "&::-webkit-details-marker": { display: "none" },
             }}
           >
-            Details <ExpandMore fontSize="small" />
+            {msg.details} <ExpandMore fontSize="small" />
           </Box>
           <KeyValueList
-            rows={[...columns, ...extraDetails.filter(({ key }) => row[key])]
+            rows={[...columns, ...extraDetailsFor(msg).filter(({ key }) => row[key])]
               .filter(({ key }) => !["invoice", "amount", "state", "createdAt"].includes(key))
               .map((column) => ({
                 label: column.label,
-                value: displayValue(column, row),
+                value: displayValue(column, row, msg),
                 copyText: column.key === "id" ? row.id : undefined,
               }))}
           />
@@ -245,8 +250,9 @@ function ReportTableContent({
   pagination,
   variant = "report",
 }: ReportTableProps) {
+  const msg = useHistoryMessages();
   const xs = useMediaQuery(useTheme().breakpoints.down("sm"));
-  const columns = reportColumns(service);
+  const columns = reportColumns(service, msg);
   const today = variant === "today";
   const [search, setSearch] = useState("");
   const [columnVisibility, setColumnVisibility] = useState<
@@ -257,12 +263,14 @@ function ReportTableContent({
   const [localPage, setLocalPage] = useState(1);
 
   const visible = columns.filter(({ key }) => key === "invoice" || columnVisibility[key] !== false);
-  const searchable = [...columns, ...extraDetails].filter(({ format }) => format === "text");
+  const searchable = [...columns, ...extraDetailsFor(msg)].filter(
+    ({ format }) => format === "text",
+  );
   const term = search.trim().toLowerCase();
   const filtered = term
     ? rows.filter((row) =>
         searchable.some((column) => {
-          const value = reportValue(column, row);
+          const value = reportValue(column, row, msg);
           return typeof value === "string" && value.toLowerCase().includes(term);
         }),
       )
@@ -288,7 +296,7 @@ function ReportTableContent({
       sx={xs ? { "& > .MuiButton-root": { minHeight: 44 } } : undefined}
     >
       <Button size="small" onClick={() => onInvoice(row)}>
-        Invoice
+        {msg.invoice}
       </Button>
       {renderActions?.(row)}
     </Stack>
@@ -322,7 +330,9 @@ function ReportTableContent({
           }}
           compact={compact}
           onToggleDensity={() => setCompact(!compact)}
-          onExport={rangeTools?.onExport ?? (() => downloadReportCsv(service, columns, pageRows))}
+          onExport={
+            rangeTools?.onExport ?? (() => downloadReportCsv(service, columns, pageRows, msg))
+          }
           canExport={
             !loading &&
             !failed &&
@@ -337,7 +347,7 @@ function ReportTableContent({
       {xs && rangeTools && (
         <Box sx={{ p: 1.5 }}>
           <SortSelect
-            options={sortOptions}
+            options={sortOptionsFor(msg)}
             sort={rangeTools.sort}
             direction={rangeTools.direction}
             onSort={rangeTools.onSort}
@@ -345,7 +355,7 @@ function ReportTableContent({
         </Box>
       )}
       {loading && xs ? (
-        <Stack spacing={1} p={2} role="status" aria-label="Loading report" sx={fillBody}>
+        <Stack spacing={1} p={2} role="status" aria-label={msg.loadingReport} sx={fillBody}>
           {skeletonRows.map((index) => (
             <Skeleton key={index} height={48} variant="rounded" />
           ))}
@@ -355,17 +365,15 @@ function ReportTableContent({
           <EmptyState
             title={
               failed
-                ? "Report unavailable"
+                ? msg.reportUnavailable
                 : term || rangeTools?.search
-                  ? "No matching records"
-                  : "No records found"
+                  ? msg.noMatchingRecords
+                  : msg.noRecords
             }
-            description={
-              failed ? "Try loading the report again." : "Try another filter or refresh the report."
-            }
+            description={failed ? msg.retryReport : msg.tryAnotherFilter}
             action={
               failed && retry ? (
-                <Button onClick={retry}>Retry</Button>
+                <Button onClick={retry}>{msg.retry}</Button>
               ) : term || rangeTools?.search ? (
                 <Button
                   onClick={() => {
@@ -374,12 +382,12 @@ function ReportTableContent({
                     rangeTools?.onSearch("");
                   }}
                 >
-                  Clear search
+                  {msg.clearSearch}
                 </Button>
               ) : retry ? (
-                <Button onClick={retry}>Refresh</Button>
+                <Button onClick={retry}>{msg.refresh}</Button>
               ) : pagination && page > 1 ? (
-                <Button onClick={pagination.onPrevious}>Previous results</Button>
+                <Button onClick={pagination.onPrevious}>{msg.previousResults}</Button>
               ) : undefined
             }
           />
@@ -387,7 +395,7 @@ function ReportTableContent({
       ) : xs ? (
         <Box
           component="ul"
-          aria-label="Report"
+          aria-label={msg.report}
           tabIndex={0}
           sx={{
             ...fillBody,
@@ -411,7 +419,7 @@ function ReportTableContent({
       ) : (
         <TableContainer
           role="region"
-          aria-label="Report rows"
+          aria-label={msg.reportRows}
           tabIndex={0}
           sx={{
             ...(fillBody ?? { maxHeight: 480, overflowX: "auto" }),
@@ -422,7 +430,7 @@ function ReportTableContent({
           <Table
             stickyHeader
             size="small"
-            aria-label="Report"
+            aria-label={msg.report}
             aria-busy={loading}
             sx={{
               width: "max-content",
@@ -486,7 +494,7 @@ function ReportTableContent({
                           align={column.format === "money" ? "right" : "left"}
                           sx={columnStyle(column)}
                         >
-                          {column.key === "invoice" ? actions(row) : cellContent(column, row)}
+                          {column.key === "invoice" ? actions(row) : cellContent(column, row, msg)}
                         </TableCell>
                       ))}
                     </TableRow>
@@ -521,7 +529,7 @@ function ReportTableContent({
           />
         ) : (
           <PaginationBar
-            label="Report pagination"
+            label={msg.reportPagination}
             page={page - 1}
             rowsPerPage={limit}
             total={filtered.length}

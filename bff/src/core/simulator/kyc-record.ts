@@ -249,7 +249,9 @@ async function managedSubject(sql: Sql, agentId: string, partnerAgentId: string)
   const [row] = await sql`select 1 from partner_kyc_items where id=${partnerAgentId}
     and agent_id=${agentId}`;
   if (!row)
-    throw new ApplicationError(403, "KYC_PARTNER_NOT_ALLOWED", "This agent is not managed by you");
+    throw new ApplicationError(403, "KYC_PARTNER_NOT_ALLOWED", "This agent is not managed by you", {
+      reason: "SIM_KYC_PARTNER_AGENT_NOT_MANAGED",
+    });
 }
 
 async function approvedCorrection(sql: Sql, agentId: string) {
@@ -266,7 +268,10 @@ export async function getAgentKycRecord(sql: Sql, agentId: string): Promise<Agen
     { captured: AgentKycRecord["captured"]; documents: KycReviewDocument[] }[]
   >`
     select captured, documents from kyc_reviews where review_id=${reviewId}`;
-  if (!row) throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "KYC record is unavailable");
+  if (!row)
+    throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "KYC record is unavailable", {
+      reason: "SIM_KYC_RECORD_INSERT_FAILED",
+    });
   return agentKycRecordSchema.parse({
     captured: row.captured,
     documents: row.documents.map((doc) => ({ ...doc, status: "accepted", reason: null })),
@@ -280,7 +285,10 @@ export async function getPartnerKycRecord(sql: Sql, agentId: string, partnerAgen
 function documentFile(subjectId: string, documentId: string): KycDocumentFile {
   const seed = seedOf(subjectId);
   const spec = documentSpecs.find((item) => documentIdOf(subjectId, item.type) === documentId);
-  if (!spec) throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found");
+  if (!spec)
+    throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found", {
+      reason: "SIM_KYC_RECORD_DOCUMENT_SPEC_UNKNOWN",
+    });
   const bytes = spec.bytes(seed);
   return kycDocumentFileSchema.parse({
     documentId,
@@ -295,10 +303,15 @@ export async function getAgentKycDocument(sql: Sql, agentId: string, documentId:
   if (!reviewId) return documentFile(agentId, documentId);
   const [row] =
     await sql`select files -> ${documentId}::text as file from kyc_reviews where review_id=${reviewId}`;
-  if (!row?.file) throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found");
+  if (!row?.file)
+    throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found", {
+      reason: "SIM_KYC_RECORD_CORRECTION_FILE_MISSING",
+    });
   const file = kycDocumentFileSchema.safeParse(row.file);
   if (!file.success || file.data.documentId !== documentId || !verifiedKycDocumentBytes(file.data))
-    throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "KYC document is unavailable");
+    throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "KYC document is unavailable", {
+      reason: "SIM_KYC_DOCUMENT_CONTENT_INVALID",
+    });
   return file.data;
 }
 export async function getPartnerKycDocument(

@@ -111,7 +111,9 @@ export function createOnboardingConfigStore(options: {
         .limit(1);
     }
     if (!row) {
-      throw new ApplicationError(503, "NOT_READY", "Onboarding configuration unavailable");
+      throw new ApplicationError(503, "NOT_READY", "Onboarding configuration unavailable", {
+        reason: "ONBOARDING_PUBLISHED_CONFIG_MISSING",
+      });
     }
     const snapshot = toSnapshot(row);
     byVersionCache.set(snapshot.version, snapshot);
@@ -129,7 +131,9 @@ export function createOnboardingConfigStore(options: {
     }
     if (!db) {
       if (targetVersion === SEED_ONBOARDING_CONFIG_VERSION) return seedSnapshot();
-      throw new ApplicationError(503, "NOT_READY", "Onboarding database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "Onboarding database unavailable", {
+        reason: "ONBOARDING_CONFIG_VERSION_DATABASE_MISSING",
+      });
     }
     let [row] = await db
       .select()
@@ -149,6 +153,7 @@ export function createOnboardingConfigStore(options: {
         500,
         "ONBOARDING_CONFIG_MISSING",
         `Onboarding config version ${targetVersion} not found`,
+        { reason: "ONBOARDING_CONFIG_VERSION_MISSING" },
       );
     }
     const snapshot = toSnapshot(row);
@@ -164,7 +169,9 @@ export function createOnboardingConfigStore(options: {
     requestId = `cli:${randomUUID()}`,
   ): Promise<OnboardingConfigSnapshot> {
     if (!db) {
-      throw new ApplicationError(503, "NOT_READY", "Onboarding database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "Onboarding database unavailable", {
+        reason: "ONBOARDING_CONFIG_PUBLISH_DATABASE_MISSING",
+      });
     }
     const parsed = onboardingConfigSchema.parse(rawConfig);
     const checksum = onboardingConfigChecksum(parsed);

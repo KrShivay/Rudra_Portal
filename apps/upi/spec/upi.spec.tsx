@@ -188,9 +188,10 @@ it("tells the agent to give cash when the payment succeeds, with a receipt", asy
   fireEvent.click(button("View receipt"));
   const receipt = within(await screen.findByRole("dialog"));
   expect(receipt.getByText("UPI000000000042")).toBeVisible();
-  expect(receipt.getByText("UPI cash withdrawal")).toBeVisible();
+  expect(receipt.getByRole("heading", { name: "Payment receipt" })).toBeVisible();
   expect(receipt.getByText("9876543210")).toBeVisible();
   expect(receipt.queryByText("XXXXXX3210")).toBeNull();
+  expect(receipt.queryByText(/Commission|Wallet credit/i)).toBeNull();
   const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
   try {
     fireEvent.click(receipt.getByRole("button", { name: "Share on WhatsApp" }));
@@ -198,7 +199,7 @@ it("tells the agent to give cash when the payment succeeds, with a receipt", asy
     const [url] = openSpy.mock.calls[0]!;
     expect(String(url)).toMatch(/^https:\/\/wa\.me\/\?text=/);
     const shared = decodeURIComponent(String(url).replace(/^https:\/\/wa\.me\/\?text=/, ""));
-    expect(shared).toContain("UPI cash withdrawal");
+    expect(shared).toContain("Payment receipt");
     expect(shared).toContain("Customer mobile: 9876543210");
     expect(shared).toContain("UPI reference: UPI000000000042");
     expect(shared).not.toContain("XXXXXX3210");
@@ -393,6 +394,50 @@ it("queries today's IST date, paginates, and links to All reports", async () => 
   await waitFor(() => expect(requests.at(-1)?.searchParams.has("cursor")).toBe(false));
 });
 
+it("pages through today's Dynamic QR history and retries the current cursor", async () => {
+  const first = { ...historical, id: "merchant-one" };
+  const second = { ...historical, id: "merchant-two" };
+  const requests: URLSearchParams[] = [];
+  let failed = false;
+  await open("history", [
+    http.get(`${apiUrl}/v1/upi/dynamic-qr`, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      requests.push(params);
+      if (!params.has("cursor")) {
+        return HttpResponse.json({ items: [first], nextCursor: "merchant-page-two" });
+      }
+      if (!failed) {
+        failed = true;
+        return new HttpResponse(null, { status: 500 });
+      }
+      return HttpResponse.json({ items: [second], nextCursor: null });
+    }),
+  ]);
+
+  const receipt = (id: string) => `upi-merchant-history-receipt-${id}`;
+  await screen.findByTestId(receipt(first.id));
+  fireEvent.click(screen.getByTestId("upi-merchant-history-next"));
+  fireEvent.click(await screen.findByTestId("upi-merchant-history-retry"));
+  expect(await screen.findByTestId(receipt(second.id))).toHaveAttribute(
+    "href",
+    "/upi?tab=history&kind=dynamic_qr&id=merchant-two",
+  );
+  expect(screen.queryByTestId(receipt(first.id))).toBeNull();
+  expect(screen.getByTestId("upi-merchant-history-next")).toBeDisabled();
+  const paging = requests.filter((params) => params.has("cursor"));
+  expect(paging.map((params) => params.get("cursor"))).toEqual([
+    "merchant-page-two",
+    "merchant-page-two",
+  ]);
+  for (const params of paging) {
+    expect(params.get("from")).toBe(requests[0]?.get("from"));
+    expect(params.get("to")).toBe(params.get("from"));
+    expect(params.get("limit")).toBe("10");
+  }
+  fireEvent.click(screen.getByTestId("upi-merchant-history-previous"));
+  expect(await screen.findByTestId(receipt(first.id))).toBeVisible();
+});
+
 it("redirects legacy UPI history date-range URLs to /reports?service=upi", async () => {
   const router = await open("history&period=custom&from=2026-01-02&to=2026-01-03");
   expect(await screen.findByTestId("shared-reports")).toBeVisible();
@@ -508,7 +553,7 @@ it("opens the receipt dialog directly for a success history row", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Receipt" }));
   const dialog = await screen.findByRole("dialog");
   expect(dialog).toBeVisible();
-  expect(within(dialog).getByText("UPI cash withdrawal")).toBeVisible();
+  expect(within(dialog).getByRole("heading", { name: "Payment receipt" })).toBeVisible();
   expect(router.state.location.search).toBe("?tab=history");
 });
 
@@ -703,7 +748,7 @@ it("routes Dynamic QR history receipts to the merchant status endpoint by kind",
   fireEvent.click(link);
   fireEvent.click(await screen.findByRole("button", { name: "View receipt" }));
   const receipt = within(await screen.findByRole("dialog"));
-  expect(receipt.getByText("Dynamic QR")).toBeVisible();
+  expect(receipt.getByRole("heading", { name: "Payment receipt" })).toBeVisible();
   expect(receipt.getByText(row.utr)).toBeVisible();
   expect(receipt.queryByText("Customer mobile")).toBeNull();
   expect(calls).toContain("merchant-paid");

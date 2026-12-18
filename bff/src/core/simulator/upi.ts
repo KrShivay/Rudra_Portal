@@ -44,8 +44,8 @@ const lateGraceMs = 3_000;
 const feeOf = (amount: number) => Math.round((amount * 5) / 1000);
 const commissionOf = (amount: number) => Math.round((amount * 3) / 1000);
 
-const fail = (status: number, code: CoreErrorCode, message: string): never => {
-  throw new ApplicationError(status, code, message);
+const fail = (reason: string, status: number, code: CoreErrorCode, message: string): never => {
+  throw new ApplicationError(status, code, message, { reason });
 };
 const iso = (value: unknown) => (value as Date).toISOString();
 const isoOrNull = (value: unknown) => (value == null ? null : iso(value));
@@ -92,15 +92,30 @@ async function scenarioFor(
 async function requireEnabled(tx: Tx | Sql, agentId: string) {
   const [rule] = await tx`select scenario from upi_scenarios where agent_id=${agentId}`;
   if (rule?.scenario === "disabled")
-    fail(403, "UPI_SERVICE_DISABLED", "UPI cash withdrawal is not enabled for this agent");
+    fail(
+      "SIM_UPI_WITHDRAWAL_AGENT_NOT_ENABLED",
+      403,
+      "UPI_SERVICE_DISABLED",
+      "UPI cash withdrawal is not enabled for this agent",
+    );
 }
 
 function checkRequest(amount: number, mobile: string) {
   // A mobile with one repeated digit is not a real customer number.
   if (!/^[6-9][0-9]{9}$/.test(mobile) || /^(\d)\1{9}$/.test(mobile))
-    fail(422, "UPI_MOBILE_INVALID", "Customer mobile number is not valid");
+    fail(
+      "SIM_UPI_WITHDRAWAL_CUSTOMER_MOBILE_INVALID",
+      422,
+      "UPI_MOBILE_INVALID",
+      "Customer mobile number is not valid",
+    );
   if (amount < minAmount || amount > maxAmount || amount % step !== 0)
-    fail(422, "AMOUNT_OUT_OF_RANGE", "Amount is outside the allowed limits");
+    fail(
+      "SIM_UPI_WITHDRAWAL_AMOUNT_OUTSIDE_LIMITS",
+      422,
+      "AMOUNT_OUT_OF_RANGE",
+      "Amount is outside the allowed limits",
+    );
 }
 
 const dailyUsed = async (tx: Tx | Sql, agentId: string) => {
@@ -290,7 +305,12 @@ async function createCollection(
     const [existing] = await tx`select * from upi_collections where client_ref=${input.clientRef}`;
     if (existing) {
       if (existing.kind !== kind || existing.request_hash !== hash || existing.agent_id !== agentId)
-        return fail(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+        return fail(
+          "SIM_UPI_COLLECTION_REPLAY_REQUEST_MISMATCH",
+          409,
+          "IDEMPOTENCY_CONFLICT",
+          "Idempotency conflict",
+        );
       return { id: existing.id as string, replayed: true };
     }
     await tx`select pg_advisory_xact_lock(hashtextextended(${`upi:agent:${agentId.toLowerCase()}`}, 0))`;
@@ -301,23 +321,39 @@ async function createCollection(
       input.amount > dynamicQrConfig.maxAmount ||
       input.amount % dynamicQrConfig.step !== 0
     ) {
-      return fail(422, "AMOUNT_OUT_OF_RANGE", "Amount is outside the allowed limits");
+      return fail(
+        "SIM_UPI_COLLECTION_SUBMISSION_AMOUNT_OUTSIDE_LIMITS",
+        422,
+        "AMOUNT_OUT_OF_RANGE",
+        "Amount is outside the allowed limits",
+      );
     }
     const fee = cash ? feeOf(input.amount) : dynamicQrConfig.fee;
     if (input.payable !== input.amount + fee)
-      return fail(422, "QUOTE_INVALID", "The fee changed; request a new quote");
+      return fail(
+        "SIM_UPI_COLLECTION_SUBMISSION_FEE_CHANGED",
+        422,
+        "QUOTE_INVALID",
+        "The fee changed; request a new quote",
+      );
     if (cash) {
       const [duplicate] = await tx`select 1 from upi_collections where agent_id=${agentId}
         and kind='cash_withdrawal' and customer_mobile=${cash.customerMobile} and amount=${input.amount}
         and status='pending' and expires_at > ${new Date()} limit 1`;
       if (duplicate)
         return fail(
+          "SIM_UPI_WITHDRAWAL_CUSTOMER_AMOUNT_PENDING",
           409,
           "UPI_DUPLICATE_COLLECTION",
           "A QR for this customer and amount is already waiting for payment",
         );
       if ((await dailyUsed(tx, agentId)) + input.payable > dailyMax)
-        return fail(409, "UPI_LIMIT_EXCEEDED", "Daily UPI cash withdrawal limit reached");
+        return fail(
+          "SIM_UPI_WITHDRAWAL_DAILY_CAP_EXCEEDED",
+          409,
+          "UPI_LIMIT_EXCEEDED",
+          "Daily UPI cash withdrawal limit reached",
+        );
     }
     const { scenario, paySeconds, validitySeconds } = await scenarioFor(
       tx,
@@ -358,7 +394,13 @@ async function readCollection(
   if (refresh) await settle(sql, agentId, id);
   const [row] =
     await sql`select * from upi_collections where id=${id} and agent_id=${agentId} and kind=${kind}`;
-  if (!row) return fail(404, "UPI_COLLECTION_NOT_FOUND", "Collection not found");
+  if (!row)
+    return fail(
+      "SIM_UPI_COLLECTION_LOOKUP_EMPTY",
+      404,
+      "UPI_COLLECTION_NOT_FOUND",
+      "Collection not found",
+    );
   return row;
 }
 
@@ -400,16 +442,32 @@ export async function cancelUpiCollection(sql: Sql, agentId: string, id: string)
   await sql.begin(async (tx) => {
     const [row] =
       await tx`select * from upi_collections where id=${id} and agent_id=${agentId} and kind='cash_withdrawal' for update`;
-    if (!row) return fail(404, "UPI_COLLECTION_NOT_FOUND", "Collection not found");
+    if (!row)
+      return fail(
+        "SIM_UPI_CANCEL_COLLECTION_ID_NOT_OWNED",
+        404,
+        "UPI_COLLECTION_NOT_FOUND",
+        "Collection not found",
+      );
     if (row.status === "cancelled") return;
     if (
       row.status === "expired" ||
       row.status === "late_refunded" ||
       row.status === "late_credited"
     )
-      return fail(409, "UPI_QR_EXPIRED", "The QR has expired");
+      return fail(
+        "SIM_UPI_CANCEL_COLLECTION_QR_TIMED_OUT",
+        409,
+        "UPI_QR_EXPIRED",
+        "The QR has expired",
+      );
     if (row.status !== "pending")
-      return fail(409, "UPI_STATE_INVALID", "The collection can no longer be cancelled");
+      return fail(
+        "SIM_UPI_CANCEL_COLLECTION_STATE_FINAL",
+        409,
+        "UPI_STATE_INVALID",
+        "The collection can no longer be cancelled",
+      );
     const now = new Date();
     await tx`update upi_collections set status='cancelled',reason_code='CANCELLED',
       reason_message='Cancelled by the agent',pay_at=null,updated_at=${now},completed_at=${now}
@@ -432,7 +490,12 @@ async function listCollections(
     try {
       after = cursorSchema.parse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
     } catch {
-      return fail(422, "VALIDATION_ERROR", "Invalid collection cursor");
+      return fail(
+        "SIM_UPI_COLLECTION_CURSOR_NOT_IN_RESULTS",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid collection cursor",
+      );
     }
   }
   await settle(sql, agentId);
@@ -487,6 +550,12 @@ export async function payUpiCollection(sql: Sql, agentId: string, id: string) {
   const now = new Date();
   const rows = await sql`update upi_collections set pay_at=${now},scenario='success'
     where id=${id} and agent_id=${agentId} and status='pending' and expires_at > ${now} returning id`;
-  if (!rows.length) fail(404, "UPI_COLLECTION_NOT_FOUND", "Pending collection not found");
+  if (!rows.length)
+    fail(
+      "SIM_UPI_CONTROL_PENDING_COLLECTION_MISSING",
+      404,
+      "UPI_COLLECTION_NOT_FOUND",
+      "Pending collection not found",
+    );
   await settle(sql, agentId, id);
 }

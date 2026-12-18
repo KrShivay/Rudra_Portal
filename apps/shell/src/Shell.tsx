@@ -17,17 +17,7 @@ import {
 } from "@rd/platform";
 import { LoginPage, FactorPage, SetupPage } from "./auth/screens";
 import { PasswordRecoveryPage, PinRecoveryPage } from "./auth/recovery";
-import {
-  Alert,
-  Box,
-  Button,
-  EmptyState,
-  ErrorState,
-  PageHeader,
-  Paper,
-  Stack,
-  Typography,
-} from "@rd/ui";
+import { Alert, Box, Button, EmptyState, PageHeader, Paper, Stack, Typography } from "@rd/ui";
 import { Layout, profilePages } from "./Layout";
 import { downloadsPage, kycPage, profileSectionPages } from "./navigation";
 import { legalPages, supportPage, type LegalDocument } from "./support/links";
@@ -37,30 +27,63 @@ import {
   type LoadedRemote,
   type RemoteRuntime,
 } from "./remotes";
+import { useLanguage } from "@rd/ui";
+import { reportError, setActiveRemote } from "./observability";
+import { shellMessages } from "./messages";
 
-type RetryRemote = (name: string) => Promise<void>;
-type RemoteErrorProps = { name: string; retry: RetryRemote };
-class RemoteBoundary extends Component<PropsWithChildren<RemoteErrorProps>, { failed: boolean }> {
-  state = { failed: false };
+type RetryRemote = (name: string) => Promise<boolean>;
+type RemoteErrorProps = { name?: string; retry?: RetryRemote; testId?: string };
+type BoundaryProps = PropsWithChildren<RemoteErrorProps>;
+class RemoteBoundary extends Component<BoundaryProps, { failed: boolean; referenceId: string }> {
+  state = { failed: false, referenceId: "" };
+  componentDidMount() {
+    if (this.props.name) setActiveRemote(this.props.name);
+  }
+  componentWillUnmount() {
+    if (this.props.name) setActiveRemote(undefined);
+  }
   static getDerivedStateFromError() {
-    return { failed: true };
+    return { failed: true, referenceId: crypto.randomUUID() };
+  }
+  componentDidCatch(error: Error) {
+    reportError(error, this.state.referenceId);
   }
   render(): ReactNode {
     return this.state.failed ? (
-      <RemoteError name={this.props.name} retry={this.props.retry} />
+      <RemoteError
+        name={this.props.name}
+        retry={this.props.retry}
+        testId={this.props.testId}
+        referenceId={this.state.referenceId}
+        onRetry={() => this.setState({ failed: false })}
+      />
     ) : (
       this.props.children
     );
   }
 }
 
-function RemoteError({ name, retry }: RemoteErrorProps) {
+function RemoteError({
+  name,
+  retry,
+  testId,
+  referenceId,
+  onRetry,
+}: RemoteErrorProps & { referenceId?: string; onRetry?: () => void }) {
+  const { language } = useLanguage();
+  const message = shellMessages[language];
+  const [fallbackReferenceId] = useState(() => crypto.randomUUID());
+  const displayedReferenceId = referenceId ?? fallbackReferenceId;
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!referenceId) reportError(new Error("Remote view failed"), fallbackReferenceId, name);
+  }, [fallbackReferenceId, name, referenceId]);
   async function retryPage() {
     if (busy) return;
     setBusy(true);
     try {
-      await retry(name);
+      const recovered = retry && name ? await retry(name) : true;
+      if (recovered) onRetry?.();
     } finally {
       setBusy(false);
     }
@@ -68,20 +91,38 @@ function RemoteError({ name, retry }: RemoteErrorProps) {
 
   return (
     <Stack spacing={2} alignItems="flex-start">
-      <PageHeader title="Service unavailable" />
+      <PageHeader title={message.errorTitle} />
       <Box sx={{ width: "100%" }}>
-        <ErrorState
-          title={`${name === "dashboard" ? "Dashboard" : "This service"} is unavailable.`}
-          onRetry={() => void retryPage()}
+        <Alert
+          severity="error"
+          variant="outlined"
+          data-testid={testId ?? (name ? `shell-remote-error-${name}` : "shell-error-boundary")}
         >
-          <Typography variant="body2" role={busy ? "status" : undefined}>
-            {busy ? "Reconnecting…" : "We couldn’t load this page. Try again in a moment."}
-          </Typography>
-        </ErrorState>
+          <Stack spacing={1} alignItems="flex-start">
+            <Typography component="p" fontWeight={700}>
+              {message.errorTitle}
+            </Typography>
+            <Typography variant="body2" role={busy ? "status" : undefined}>
+              {busy ? message.errorRetry : message.remoteError}
+            </Typography>
+            <Typography variant="caption">
+              {message.errorReference}: {displayedReferenceId}
+            </Typography>
+            <Button
+              variant="outlined"
+              data-testid="shell-error-retry"
+              onClick={() => void retryPage()}
+            >
+              {message.errorRetry}
+            </Button>
+          </Stack>
+        </Alert>
       </Box>
-      <Button component={Link} to="/">
-        Go to home
-      </Button>
+      {name && (
+        <Button component={Link} to="/">
+          {language === "hi" ? "होम पर जाएँ" : "Go to home"}
+        </Button>
+      )}
     </Stack>
   );
 }
@@ -118,7 +159,9 @@ function RequireSetup({ children }: PropsWithChildren) {
 }
 function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteObject[] {
   const children: RouteObject[] = remotes.flatMap((remote): RouteObject[] => {
-    const error = <RemoteError name={remote.name} retry={retry} />;
+    const error = (
+      <RemoteError name={remote.name} retry={retry} testId={`shell-remote-error-${remote.name}`} />
+    );
     if (remote.failed)
       return [
         { path: `/${remote.name}/*`, element: error },
@@ -144,7 +187,11 @@ function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteOb
     return [
       {
         element: (
-          <RemoteBoundary name={remote.name} retry={retry}>
+          <RemoteBoundary
+            name={remote.name}
+            retry={retry}
+            testId={`shell-remote-error-${remote.name}`}
+          >
             <Outlet />
           </RemoteBoundary>
         ),
@@ -268,9 +315,10 @@ export function Shell({
 
     async function retry(name: string) {
       const remote = await reloadRemoteRoutes(name, config, runtime).catch(() => undefined);
-      if (!active || !remote || remote.failed) return;
+      if (!active || !remote || remote.failed) return false;
       remotes = remotes.map((item) => (item.name === name ? remote : item));
       install();
+      return true;
     }
 
     void loadRemoteRoutes(config, runtime).then(
@@ -291,7 +339,9 @@ export function Shell({
   if (failed)
     return <Alert severity="error">The portal could not start. Reload to try again.</Alert>;
   return view ? (
-    <RouterProvider router={view.router} key={view.revision} />
+    <RemoteBoundary testId="shell-error-boundary" key={view.revision}>
+      <RouterProvider router={view.router} />
+    </RemoteBoundary>
   ) : (
     <p role="status">Loading pages…</p>
   );

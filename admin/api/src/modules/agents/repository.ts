@@ -14,7 +14,8 @@ type Db = Database["db"];
 export type AgentTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Credential = typeof agentCredentials.$inferSelect;
 type Agent = typeof agents.$inferSelect;
-const notFound = () => new ApplicationError(404, "NOT_FOUND", "Agent not found");
+const notFound = (reason: string) =>
+  new ApplicationError(404, "NOT_FOUND", "Agent not found", undefined, { reason });
 
 export async function replaceEntitlements(
   tx: AgentTransaction,
@@ -66,7 +67,7 @@ export function createAgentRepository(db: Db) {
           and(eq(appDevices.agentId, agents.id), eq(appDevices.status, "active")),
         )
         .where(eq(agents.id, id));
-      if (!row) throw notFound();
+      if (!row) throw notFound("STAFF_AGENT_DEVICE_LOOKUP_ID_UNKNOWN");
       return row.device;
     },
     async revokeAppDevice(context: AuditContext, id: string) {
@@ -77,7 +78,7 @@ export function createAgentRepository(db: Db) {
           .from(agents)
           .where(eq(agents.id, id))
           .for("update");
-        if (!agent) throw notFound();
+        if (!agent) throw notFound("STAFF_AGENT_DEVICE_REVOCATION_ID_UNKNOWN");
         const revocation = {
           status: "revoked",
           revokedReason: "admin",
@@ -127,7 +128,7 @@ export function createAgentRepository(db: Db) {
         .where(eq(agents.id, id))
         .orderBy(asc(entitlements.serviceCode));
       const row = rows[0];
-      if (!row) throw notFound();
+      if (!row) throw notFound("STAFF_AGENT_DETAIL_OR_CREDENTIAL_ROW_MISSING");
       return { row, services: rows.flatMap(({ service }) => (service === null ? [] : [service])) };
     },
     async create(
@@ -150,7 +151,10 @@ export function createAgentRepository(db: Db) {
           })
           .onConflictDoNothing()
           .returning(summary);
-        if (!agent) throw new ApplicationError(409, "MOBILE_EXISTS", "Mobile already exists");
+        if (!agent)
+          throw new ApplicationError(409, "MOBILE_EXISTS", "Mobile already exists", undefined, {
+            reason: "STAFF_AGENT_CREATE_MOBILE_ALREADY_ASSIGNED",
+          });
         // This insert owns the new credential row until commit.
         await tx.insert(agentCredentials).values({
           agentId: agent.id,
@@ -172,13 +176,13 @@ export function createAgentRepository(db: Db) {
       await db.transaction(async (tx) => {
         // Match BFF login's lock order to serialize status and credential updates.
         const [agent] = await tx.select().from(agents).where(eq(agents.id, id)).for("update");
-        if (!agent) throw notFound();
+        if (!agent) throw notFound("STAFF_AGENT_MUTATION_ID_UNKNOWN");
         const [credential] = await tx
           .select()
           .from(agentCredentials)
           .where(eq(agentCredentials.agentId, id))
           .for("update");
-        if (!credential) throw notFound();
+        if (!credential) throw notFound("STAFF_AGENT_MUTATION_CREDENTIAL_ROW_MISSING");
         await write(tx, agent, credential);
         await appendAudit(tx, context, `agent.${verb}`, id);
       });

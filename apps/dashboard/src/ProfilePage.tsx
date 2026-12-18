@@ -20,7 +20,7 @@ import {
   formatDateTime,
   statusLabel,
 } from "@rd/ui";
-import { useSession } from "@rd/platform";
+import { useLanguage, useSession } from "@rd/platform";
 import { NetworkConsent } from "./NetworkConsent";
 import { serviceLabel } from "./service-labels";
 
@@ -35,6 +35,7 @@ function initialsFor(name: string) {
 }
 
 function ProfileDetails({ profile }: { profile: GetProfileApiResponse }) {
+  const { language } = useLanguage();
   const session = useSession();
   const agentCode = session.status === "active" ? session.agent.agentCode : undefined;
   const [revealMobile, setRevealMobile] = useState(false);
@@ -131,7 +132,12 @@ function ProfileDetails({ profile }: { profile: GetProfileApiResponse }) {
         {profile.entitlements.length ? (
           <Stack direction="row" flexWrap="wrap" gap={0.75}>
             {profile.entitlements.map((item) => (
-              <Chip key={item} label={serviceLabel(item)} size="small" variant="outlined" />
+              <Chip
+                key={item}
+                label={serviceLabel(item, undefined, language)}
+                size="small"
+                variant="outlined"
+              />
             ))}
           </Stack>
         ) : (

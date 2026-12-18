@@ -6,6 +6,7 @@ import Undo from "@mui/icons-material/Undo";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import RemoveCircleOutline from "@mui/icons-material/RemoveCircleOutline";
 import { cssVar } from "@rd/tokens";
+import type { Language } from "./language";
 
 const outcomes = {
   success: { label: "Success", icon: CheckCircleOutline },
@@ -39,10 +40,23 @@ const STATUS_LABELS: Record<string, string> = {
   unknown: "Unknown",
 };
 
-/** Normalize a status code to one consistent Title-case word. */
-export function statusLabel(status?: string | null): string {
-  if (!status) return "Unknown";
-  return STATUS_LABELS[status.trim().toLowerCase()] ?? "Unknown";
+const hindiStatusLabels: Readonly<Record<string, string>> = {
+  Success: "सफल",
+  Pending: "लंबित",
+  Failed: "विफल",
+  Reversed: "वापस किया गया",
+  Active: "सक्रिय",
+  Inactive: "निष्क्रिय",
+  Info: "जानकारी",
+  Neutral: "सामान्य",
+  Unknown: "अज्ञात",
+};
+
+/** Normalize a status code for display. */
+export function statusLabel(status?: string | null, language: Language = "en"): string {
+  const code = status?.trim().toLowerCase() ?? "";
+  const label = Object.hasOwn(STATUS_LABELS, code) ? STATUS_LABELS[code] : "Unknown";
+  return language === "hi" ? hindiStatusLabels[label] : label;
 }
 
 export type StatusBadgeProps = { status: keyof typeof badges; label?: string };

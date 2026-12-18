@@ -13,6 +13,7 @@ import { Amount, formatInr } from "./Amount";
 import { Dialog } from "./Dialog";
 import { KeyValueList } from "./KeyValueList";
 import { formatDateTime } from "./format";
+import { usePaymentReceiptTitle } from "./messages";
 import { brandName, receiptShareText } from "./ReceiptDialog";
 import { StatusPill, type StatusPillProps } from "./StatusBadge";
 import { SupportStrip, type OutcomeSupport } from "./SupportStrip";
@@ -25,6 +26,7 @@ const printStyles = {
     ".rd-service-payment-receipt": { position: "static !important" },
     ".rd-service-payment-receipt .MuiDialog-container": { display: "block", height: "auto" },
     ".rd-service-payment-receipt .MuiDialogContent-root": { overflow: "visible" },
+    ".rd-service-payment-receipt [data-outcome-title]": { display: "none" },
     ".rd-service-payment-receipt .MuiDialog-paper": {
       bgcolor: "white",
       color: "black",
@@ -46,7 +48,7 @@ export function ServicePaymentReceipt({
   shareText: customShareText,
   id,
   timestamp,
-  reference,
+  reference: suppliedReference,
   customerCollection = true,
   idLabel = "Transaction ID",
   invoiceLabel = "View receipt",
@@ -61,9 +63,10 @@ export function ServicePaymentReceipt({
   onClose,
   onNew,
   newLabel = "New transaction",
+  testId = "payment-receipt",
 }: {
   open: boolean;
-  title: string;
+  title?: string;
   status: StatusPillProps["status"];
   amount?: number;
   recipient?: ReactNode;
@@ -86,14 +89,18 @@ export function ServicePaymentReceipt({
   onClose: () => void;
   onNew?: () => void;
   newLabel?: string;
+  testId?: string;
 }) {
   const titleId = useId();
+  const receiptTitle = usePaymentReceiptTitle();
+  const reference = suppliedReference?.value === id ? undefined : suppliedReference;
   const pending = status === "pending";
   const resolvedStatusAction =
     statusAction ??
     (pending && statusCheck ? (
       <Button
         variant="contained"
+        data-testid={`${testId}-check-status`}
         disabled={statusCheck.checking}
         onClick={statusCheck.onCheck}
         sx={{ flexBasis: "100%" }}
@@ -113,7 +120,7 @@ export function ServicePaymentReceipt({
       amount !== undefined &&
       receiptShareText({
         brand: brandName,
-        title,
+        title: receiptTitle,
         amount,
         rows: [
           ["To", shareRecipient],
@@ -128,6 +135,7 @@ export function ServicePaymentReceipt({
       open={open}
       onClose={onClose}
       aria-labelledby={titleId}
+      testId={testId}
       fullWidth
       maxWidth={wide ? "sm" : "xs"}
       className="rd-service-payment-receipt"
@@ -151,7 +159,16 @@ export function ServicePaymentReceipt({
     >
       {open && canPrint && <GlobalStyles styles={printStyles} />}
       <DialogTitle id={titleId} variant="subtitle1" sx={{ textAlign: "center", pt: 2.5, pb: 0 }}>
-        {title}
+        {title ? (
+          <>
+            <span data-outcome-title>{title}</span>
+            <Box component="span" sx={{ display: "none", "@media print": { display: "inline" } }}>
+              {receiptTitle}
+            </Box>
+          </>
+        ) : (
+          receiptTitle
+        )}
       </DialogTitle>
       <DialogContent sx={{ px: { xs: 2, sm: 3 }, pt: 0.75 }}>
         <Stack gap={1.5}>
@@ -265,12 +282,13 @@ export function ServicePaymentReceipt({
         disableSpacing
       >
         {canPrint && (
-          <Button variant="outlined" onClick={() => window.print()}>
+          <Button data-testid={`${testId}-print`} variant="outlined" onClick={() => window.print()}>
             Print
           </Button>
         )}
         {shareText && (
           <Button
+            data-testid={`${testId}-share`}
             variant="outlined"
             onClick={() =>
               window.open(
@@ -284,13 +302,18 @@ export function ServicePaymentReceipt({
           </Button>
         )}
         {onInvoice && (
-          <Button variant="outlined" onClick={onInvoice}>
+          <Button data-testid={`${testId}-invoice`} variant="outlined" onClick={onInvoice}>
             {invoiceLabel}
           </Button>
         )}
-        {actions ?? <Button onClick={onClose}>Close</Button>}
+        {actions ?? (
+          <Button data-testid={`${testId}-close`} onClick={onClose}>
+            Close
+          </Button>
+        )}
         {onNew && (
           <Button
+            data-testid={`${testId}-new`}
             variant={resolvedStatusAction ? "outlined" : "contained"}
             aria-keyshortcuts="N"
             onClick={onNew}

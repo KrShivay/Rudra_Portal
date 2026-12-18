@@ -299,13 +299,16 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const finishRotation = new Promise<void>((resolve) => {
       resume = resolve;
     });
-    const getdel = redis.getdel.bind(redis);
-    const spy = vi.spyOn(redis, "getdel").mockImplementationOnce(async (key) => {
-      const raw = await getdel(key);
-      consumed();
-      await finishRotation;
+    // Pause after the atomic rotate script consumes the pending session, before the new one is created.
+    const evaluate = redis.eval.bind(redis) as (...args: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(redis, "eval").mockImplementation((async (...args: unknown[]) => {
+      const raw = await evaluate(...args);
+      if (String(args[0]).includes("-- session-rotate")) {
+        consumed();
+        await finishRotation;
+      }
       return raw;
-    });
+    }) as never);
     const verification = app.inject({
       method: "POST",
       url: "/v1/2fa/pin/verify",

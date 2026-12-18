@@ -1,20 +1,27 @@
+import type { Language } from "@rd/ui";
+import { platformMessages } from "./i18n";
 import type { GetHomeApiResponse } from "@rd/api-client";
 import type { ServiceIconName } from "./index";
 
 type ServiceCode = GetHomeApiResponse["tiles"][number]["code"];
 
-export const serviceLabels = {
-  recharge: "Recharge",
-  bbps: "Bill payments",
-  bc: "Money transfer",
-  settlement: "Settlement",
-  aeps: "AePS",
-  upi: "UPI cash withdrawal",
-  pg: "Card payments",
-  insurance: "Insurance & LIC",
-  cms: "Cash collection",
-  network: "Network transfers",
-} satisfies Record<ServiceCode, string>;
+export const serviceLabelsFor = (language: Language) => {
+  const msg = platformMessages.get(language);
+  return {
+    recharge: msg.recharge,
+    bbps: msg.billPayments,
+    bc: msg.moneyTransfer,
+    settlement: msg.settlement,
+    aeps: msg.aeps,
+    upi: msg.upiWithdrawal,
+    pg: msg.cardPayments,
+    insurance: msg.insurance,
+    cms: msg.cashCollection,
+    network: msg.networkTransfers,
+  } satisfies Record<ServiceCode, string>;
+};
+
+export const serviceLabels = serviceLabelsFor("en");
 
 export const serviceIcons = {
   recharge: "smartphone",
@@ -30,10 +37,13 @@ export const serviceIcons = {
   credit: "wallet",
 } satisfies Record<ServiceCode | "credit", ServiceIconName>;
 
-const titles = new Map(
-  Object.entries(serviceLabels).map(([code, label]) => [`services.${code}`, label]),
-);
-
-export function serviceLabel(code: string, titleKey = `services.${code}`) {
+export function serviceLabel(
+  code: string,
+  titleKey = `services.${code}`,
+  language: Language = "en",
+) {
+  const titles = new Map(
+    Object.entries(serviceLabelsFor(language)).map(([key, label]) => [`services.${key}`, label]),
+  );
   return titles.get(titleKey) ?? titles.get(`services.${code}`) ?? code;
 }

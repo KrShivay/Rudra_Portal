@@ -908,7 +908,9 @@ export function PaymentForm({ active }: { active: boolean }) {
                   <KeyValueList
                     rows={[
                       { label: "Bill amount", value: amountLabel(quote.billAmount) },
-                      { label: "Convenience fee", value: amountLabel(quote.fee) },
+                      ...(quote.fee
+                        ? [{ label: "Convenience fee", value: amountLabel(quote.fee) }]
+                        : []),
                     ]}
                   />
                 )}

@@ -99,7 +99,7 @@ it("sends credit to a consented agent and opens the invoice", async () => {
   fireEvent.click(button("Confirm transfer"));
   expect(await screen.findByRole("dialog", { name: "Credit to network" })).toBeVisible();
   fireEvent.click(button("Invoice"));
-  expect(await screen.findByRole("dialog", { name: "Credit to network receipt" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Payment receipt" })).toBeVisible();
   expect(screen.getByText("Float top-up")).toBeVisible();
 });
 
@@ -160,7 +160,7 @@ it("looks up an agent in another network, shows the fee and a declined result", 
   fill("TPIN", "135790");
   fireEvent.click(button("Confirm transfer"));
   expect(await screen.findByText("Network transfer failed.")).toBeVisible();
-  expect(screen.getByText(/Agent code 10000001/)).toBeVisible();
+  expect(screen.getByText(/^Ref 10000001/)).toBeVisible();
 });
 
 it("shows only received credits to an agent who is not a distributor", async () => {

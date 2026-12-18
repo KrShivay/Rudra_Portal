@@ -72,8 +72,8 @@ const defaultManager = {
 // Test triggers: a PIN code ending in 000 is rejected as unknown.
 const unknownPin = /000$/;
 
-const fail = (status: number, code: string, message: string): never => {
-  throw new ApplicationError(status, code, message);
+const fail = (reason: string, status: number, code: string, message: string): never => {
+  throw new ApplicationError(status, code, message, { reason });
 };
 const iso = (value: unknown) => (value as Date).toISOString();
 const mask = (mobile: string) => `XXXXXX${mobile.slice(-4)}`;
@@ -81,7 +81,13 @@ const stateOf = (code: string) => ({ code, name: stateNames.get(code) ?? code })
 
 async function manager(sql: Sql, agentId: string) {
   const [row] = await sql`select * from subagent_managers where agent_id=${agentId}`;
-  if (!row) return fail(403, "SUBAGENT_NOT_MANAGER", "This agent does not manage sub-agents");
+  if (!row)
+    return fail(
+      "SIM_SUBAGENT_MANAGER_RECORD_MISSING",
+      403,
+      "SUBAGENT_NOT_MANAGER",
+      "This agent does not manage sub-agents",
+    );
   return { limit: Number(row.limit), services: row.services as string[] };
 }
 
@@ -117,7 +123,8 @@ function detail(row: Row, owner: { limit: number; services: string[] }) {
 async function owned(sql: Sql | postgres.TransactionSql, agentId: string, id: string) {
   const [row] = await sql`select * from sub_agents where id=${id} and manager_agent_id=${agentId}`;
   // A sub-agent of another manager looks the same as a missing one.
-  if (!row) return fail(404, "SUBAGENT_NOT_FOUND", "Sub-agent not found");
+  if (!row)
+    return fail("SIM_SUBAGENT_ID_NOT_MANAGED", 404, "SUBAGENT_NOT_FOUND", "Sub-agent not found");
   return row;
 }
 
@@ -138,16 +145,36 @@ export async function createSubAgent(sql: Sql, agentId: string, body: CreateSubA
   const [existing] = await sql`select * from sub_agents where client_ref=${clientRef}`;
   if (existing) {
     if (existing.manager_agent_id !== agentId || existing.request_hash !== hash)
-      return fail(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+      return fail(
+        "SIM_SUBAGENT_CREATE_REPLAY_REQUEST_MISMATCH",
+        409,
+        "IDEMPOTENCY_CONFLICT",
+        "Idempotency conflict",
+      );
     return { subAgent: detail(existing, owner), replayed: true };
   }
   if (!stateNames.has(input.state))
-    return fail(422, "SUBAGENT_STATE_INVALID", "State is not valid");
+    return fail(
+      "SIM_SUBAGENT_ADDRESS_STATE_UNKNOWN",
+      422,
+      "SUBAGENT_STATE_INVALID",
+      "State is not valid",
+    );
   if (unknownPin.test(input.pinCode))
-    return fail(422, "SUBAGENT_PIN_INVALID", "PIN code is not valid");
+    return fail(
+      "SIM_SUBAGENT_ADDRESS_PINCODE_UNKNOWN",
+      422,
+      "SUBAGENT_PIN_INVALID",
+      "PIN code is not valid",
+    );
   const [taken] = await sql`select 1 from sub_agents where mobile=${input.mobile}`;
   if (taken)
-    return fail(409, "SUBAGENT_MOBILE_REGISTERED", "This mobile number is already registered");
+    return fail(
+      "SIM_SUBAGENT_CREATE_MOBILE_ALREADY_REGISTERED",
+      409,
+      "SUBAGENT_MOBILE_REGISTERED",
+      "This mobile number is already registered",
+    );
   const id = randomUUID();
   const inserted = await sql`insert into sub_agents
     (id,manager_agent_id,client_ref,request_hash,mobile,first_name,last_name,address,state_code,pin_code,status,"limit",services)
@@ -156,7 +183,12 @@ export async function createSubAgent(sql: Sql, agentId: string, body: CreateSubA
     on conflict do nothing returning *`;
   // A parallel create of the same mobile or key lost the race: answer as the sequential call would.
   if (!inserted[0])
-    return fail(409, "SUBAGENT_MOBILE_REGISTERED", "This mobile number is already registered");
+    return fail(
+      "SIM_SUBAGENT_CREATE_MOBILE_INSERT_CONFLICT",
+      409,
+      "SUBAGENT_MOBILE_REGISTERED",
+      "This mobile number is already registered",
+    );
   return { subAgent: detail(inserted[0], owner), replayed: false };
 }
 
@@ -170,7 +202,12 @@ export async function listSubAgents(sql: Sql, agentId: string, query: SubAgentQu
         JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8")),
       );
     } catch {
-      return fail(422, "VALIDATION_ERROR", "Invalid sub-agent cursor");
+      return fail(
+        "SIM_SUBAGENT_LIST_CURSOR_OUTSIDE_SCOPE",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid sub-agent cursor",
+      );
     }
   }
   const search = query.search?.replace(/[\\%_]/g, "\\$&");
@@ -201,7 +238,12 @@ export async function setSubAgentStatus(
   const owner = await manager(sql, agentId);
   const row = await owned(sql, agentId, id);
   if (row.status === "pending")
-    return fail(409, "SUBAGENT_STATUS_LOCKED", "A pending sub-agent cannot be changed yet");
+    return fail(
+      "SIM_SUBAGENT_STATUS_CHANGE_TARGET_PENDING",
+      409,
+      "SUBAGENT_STATUS_LOCKED",
+      "A pending sub-agent cannot be changed yet",
+    );
   if (row.status === body.status) return detail(row, owner);
   const [updated] = await sql`update sub_agents set status=${body.status}, updated_at=now()
     where id=${id} returning *`;
@@ -217,9 +259,19 @@ export async function updateSubAgentServices(
   const owner = await manager(sql, agentId);
   const row = await owned(sql, agentId, id);
   if (body.services.some(({ code }) => !owner.services.includes(code)))
-    return fail(422, "SUBAGENT_SERVICE_NOT_ALLOWED", "The manager does not have this service");
+    return fail(
+      "SIM_SUBAGENT_SERVICE_MANAGER_ENTITLEMENT_MISSING",
+      422,
+      "SUBAGENT_SERVICE_NOT_ALLOWED",
+      "The manager does not have this service",
+    );
   if (body.limit !== undefined && body.limit > owner.limit)
-    return fail(422, "SUBAGENT_LIMIT_TOO_HIGH", "The limit is above the manager's own limit");
+    return fail(
+      "SIM_SUBAGENT_LIMIT_ABOVE_MANAGER_LIMIT",
+      422,
+      "SUBAGENT_LIMIT_TOO_HIGH",
+      "The limit is above the manager's own limit",
+    );
   const enabled = new Set(row.services as string[]);
   for (const { code, enabled: on } of body.services) {
     if (on) enabled.add(code);

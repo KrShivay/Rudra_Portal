@@ -10,6 +10,7 @@ import {
   type Credentials,
 } from "../support/session";
 import { openServicesMenu } from "../support/navigation";
+import { expectBalance } from "../support/wallet";
 
 const test = base.extend<{}, { credentials: Credentials }>({
   credentials: [
@@ -18,16 +19,10 @@ const test = base.extend<{}, { credentials: Credentials }>({
   ],
 });
 
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const unit = 194_700; // RD Fingerprint Scanner, total per unit in paise
 const start = 1_000_000;
 const main = (page: Page) => page.getByRole("main");
-const balance = (page: Page, paise: number) =>
-  expect(page.getByLabel(/^Balance: ₹/)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${inr.format(paise / 100)}`,
-    { timeout: 30_000 },
-  );
+const balance = (page: Page, paise: number) => expectBalance(page, paise);
 const bookings = (page: Page) => main(page).getByRole("table", { name: "Device bookings" });
 const rowFor = (page: Page, id: string) =>
   bookings(page)

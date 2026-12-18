@@ -48,6 +48,10 @@
       "types": "./src/i18n-format.d.ts",
       "default": "./src/i18n-format.js"
     },
+    "./sentry": {
+      "types": "./src/sentry.d.ts",
+      "default": "./src/sentry.js"
+    },
     "./validation-fields": {
       "types": "./src/validation-fields.d.ts",
       "default": "./src/validation-fields.js"
@@ -60,6 +64,7 @@
   },
   "dependencies": {
     "@node-rs/argon2": "2.2.2",
+    "@sentry/node": "10.78.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -1,6 +1,17 @@
 import type { ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { Box, Button, Link, PageHeader, Panel, Stack, ThemeModeSwitch, Typography } from "@rd/ui";
+import {
+  Box,
+  Button,
+  Link,
+  PageHeader,
+  Panel,
+  Stack,
+  ThemeModeSwitch,
+  Typography,
+  useLanguage,
+} from "@rd/ui";
+import { LanguageSwitch } from "../LanguageSwitch";
 import { useSupportBrand } from "./brand";
 import { legalPages, type LegalDocument } from "./links";
 import { SupportFooter } from "./SupportFooter";
@@ -20,6 +31,7 @@ type Section = { title: string; content: ReactNode };
 export function LegalPage({ document }: { document: LegalDocument }) {
   const brand = useSupportBrand();
   const { support } = brand;
+  const { language } = useLanguage();
   const sections: Record<LegalDocument, Section[]> = {
     terms: [
       {
@@ -151,7 +163,10 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         gap={1}
       >
         <Typography fontWeight={700}>{brand.name}</Typography>
-        <ThemeModeSwitch />
+        <Stack direction="row" alignItems="center" spacing={1}>
+          <LanguageSwitch testId="legal-language-select" />
+          <ThemeModeSwitch />
+        </Stack>
       </Stack>
       <Box>
         <Button component={RouterLink} to="/" variant="outlined">
@@ -167,6 +182,15 @@ export function LegalPage({ document }: { document: LegalDocument }) {
             </Typography>
           </Panel>
         ))}
+        {document === "privacy" && (
+          <Panel title={language === "hi" ? "निदान" : "Diagnostics"}>
+            <Typography component="div" variant="body2">
+              {language === "hi"
+                ? "त्रुटि ट्रैकिंग सक्षम होने पर, समस्या सुलझाने के लिए केवल त्रुटि की सीमित और संवेदनशील जानकारी हटाई गई तकनीकी जानकारी भेजी जाती है। PIN, OTP, पासवर्ड या टोकन नहीं भेजे जाते।"
+                : "When error tracking is enabled, limited redacted technical information about errors is sent to help resolve problems. PINs, OTPs, passwords and tokens are not sent."}
+            </Typography>
+          </Panel>
+        )}
       </Stack>
       <SupportFooter />
     </Stack>

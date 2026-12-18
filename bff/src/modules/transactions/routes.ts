@@ -19,7 +19,12 @@ import type { BbpsCatalogue } from "../bbps/catalogue.js";
 import type { createBbpsReceiptReader } from "../bbps/receipts.js";
 import type { DmtQuotes } from "../dmt/quotes.js";
 import type { createDmtReceiptReader } from "../dmt/receipts.js";
-import { ApplicationError, mapRequestError, problemSchema } from "../../platform/errors.js";
+import {
+  ApplicationError,
+  logRequestFailure,
+  mapRequestError,
+  problemSchema,
+} from "../../platform/errors.js";
 import { outcomeMessage } from "../../platform/messages/index.js";
 import { sessionCookie, type Session, type createSessionStore } from "../../platform/session.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
@@ -95,7 +100,7 @@ export async function registerTransactionRoutes(
       403,
       required.every((item) => item === "tpin_setup") ? "TPIN_SETUP_REQUIRED" : "SETUP_REQUIRED",
       "Account setup required",
-      { required },
+      { reason: "TRANSACTIONS_ACCOUNT_SETUP_INCOMPLETE", required },
     );
   api.post(
     "/transactions",
@@ -110,7 +115,9 @@ export async function registerTransactionRoutes(
             r.headers["content-length"] ?? Buffer.byteLength(JSON.stringify(r.body ?? null)),
           );
           if (bodyBytes > 16 * 1024)
-            throw new ApplicationError(413, "PAYLOAD_TOO_LARGE", "Payload Too Large");
+            throw new ApplicationError(413, "PAYLOAD_TOO_LARGE", "Payload Too Large", {
+              reason: "TRANSACTIONS_REQUEST_BODY_TOO_LARGE",
+            });
         }
         const { session, profile } = await currentFor(r, true, true);
         if (profile.required.length) throw setupError(profile.required);
@@ -125,7 +132,9 @@ export async function registerTransactionRoutes(
         if (count > deps.config.MONEY_AGENT_LIMIT) {
           const ttl = await deps.redis.ttl(`rl:money:${session.agentId}`);
           reply.header("Retry-After", String(Math.max(1, ttl)));
-          throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+          throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+            reason: "TRANSACTIONS_SUBMISSION_QUOTA_EXCEEDED",
+          });
         }
         // Give malformed service detail objects the same field errors as invalid fields.
         if (
@@ -166,13 +175,20 @@ export async function registerTransactionRoutes(
         )
         .limit(1);
       if (!enabled[0]?.enabled)
-        throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+        throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+          reason: "TRANSACTIONS_SERVICE_DISABLED",
+        });
       if (blockedUntil && blockedUntil.getTime() > Date.now()) {
         reply.header(
           "Retry-After",
           String(Math.ceil((blockedUntil.getTime() - Date.now()) / 1000)),
         );
-        throw new ApplicationError(403, "MONEY_COOLDOWN", "Money transactions temporarily blocked");
+        throw new ApplicationError(
+          403,
+          "MONEY_COOLDOWN",
+          "Money transactions temporarily blocked",
+          { reason: "TRANSACTIONS_MONEY_COOLDOWN_ACTIVE" },
+        );
       }
       // Verified on every request, including idempotent retries; never hashed, stored or logged.
       const { tpin, ...body } = r.body;
@@ -199,7 +215,9 @@ export async function registerTransactionRoutes(
               error instanceof CoreOutcomeUnknownError ||
               (error instanceof CoreProblemError && error.status >= 500)
             )
-              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+                reason: "CORE_TRANSACTION_READ_UNAVAILABLE",
+              });
             throw error;
           }
         }
@@ -225,11 +243,13 @@ export async function registerTransactionRoutes(
             "retryAfterSeconds" in error && typeof error.retryAfterSeconds === "number"
               ? error.retryAfterSeconds
               : 1;
+          const problem = mapRequestError(error, r);
+          logRequestFailure(r, problem, error);
           return reply
             .header("Retry-After", String(retry))
             .code(error.status)
             .type("application/problem+json")
-            .send(mapRequestError(error, r));
+            .send(problem);
         }
         throw error;
       }
@@ -242,6 +262,7 @@ export async function registerTransactionRoutes(
           409,
           "AGENT_AUTH_REQUIRED",
           "Authenticate with your fingerprint before making an AePS transaction",
+          { reason: "TRANSACTIONS_AEPS_AGENT_AUTH_MISSING" },
         );
       }
       const message = outcomeMessage(
@@ -303,7 +324,9 @@ export async function registerTransactionRoutes(
       const { session } = await currentFor(r, true);
       const transaction = await deps.service.get(session.agentId, r.params.id);
       if (!transaction)
-        throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "Transaction not found");
+        throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "Transaction not found", {
+          reason: "TRANSACTIONS_DETAIL_NOT_FOUND",
+        });
       const view = withChunkMessages(transaction, r.headers["accept-language"]);
       let relatedRefundId: string | null = null;
       let relatedRefundReference: string | null = null;

@@ -32,4 +32,39 @@ describe("MaskedBalance", () => {
     expect(screen.getByText("₹1,250.00")).toBeVisible();
     expect(screen.getByRole("button", { name: "Hide balance" })).toBeVisible();
   });
+
+  it("forwards testId to root, toggle, refresh, and only renders amount testId when revealed", () => {
+    const onToggle = vi.fn();
+    const onRefresh = vi.fn();
+    const { rerender } = render(
+      <ThemeProvider>
+        <MaskedBalance
+          amount={125000}
+          revealed={false}
+          onToggle={onToggle}
+          onRefresh={onRefresh}
+          testId="shell-wallet-balance"
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId("shell-wallet-balance")).toBeVisible();
+    expect(screen.getByTestId("shell-wallet-balance-toggle")).toBeVisible();
+    expect(screen.getByTestId("shell-wallet-balance-refresh")).toBeVisible();
+    expect(screen.queryByTestId("shell-wallet-balance-amount")).toBeNull();
+
+    rerender(
+      <ThemeProvider>
+        <MaskedBalance
+          amount={125000}
+          revealed={true}
+          onToggle={onToggle}
+          onRefresh={onRefresh}
+          testId="shell-wallet-balance"
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId("shell-wallet-balance-amount")).toHaveTextContent("₹1,250.00");
+  });
 });

@@ -25,7 +25,9 @@ import { moneyParitySchema, type TransactionEvents, type TransactionService } fr
 
 export class TransactionUnavailableError extends ApplicationError {
   constructor(public readonly retryAfterSeconds?: number) {
-    super(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+    super(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+      reason: "CORE_TRANSACTION_CREATE_UNAVAILABLE",
+    });
   }
 }
 
@@ -33,18 +35,26 @@ function aepsRejection(code: string) {
   switch (code) {
     case "AMOUNT_OUT_OF_RANGE":
       return new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", code, {
+        reason: "TRANSACTIONS_CORE_AMOUNT_OUTSIDE_LIMITS",
         fieldErrors: { amount: "FIELD_PG_AMOUNT_RANGE" },
       });
     case "AEPS_INTENT_REQUIRED":
       return new ApplicationError(422, "AEPS_INTENT_REQUIRED", code, {
+        reason: "TRANSACTIONS_CORE_AEPS_INTENT_REQUIRED",
         fieldErrors: { "details.intentId": "FIELD_OTP_CHALLENGE" },
       });
     case "AEPS_OTP_REQUIRED":
-      return new ApplicationError(422, "AEPS_OTP_REQUIRED", code);
+      return new ApplicationError(422, "AEPS_OTP_REQUIRED", code, {
+        reason: "TRANSACTIONS_CORE_AEPS_OTP_REQUIRED",
+      });
     case "AEPS_AGENT_CAPTURE_REQUIRED":
-      return new ApplicationError(422, "AEPS_AGENT_CAPTURE_REQUIRED", code);
+      return new ApplicationError(422, "AEPS_AGENT_CAPTURE_REQUIRED", code, {
+        reason: "TRANSACTIONS_CORE_AEPS_AGENT_CAPTURE_REQUIRED",
+      });
     case "AEPS_EKYC_REQUIRED":
-      return new ApplicationError(422, "AEPS_EKYC_REQUIRED", code);
+      return new ApplicationError(422, "AEPS_EKYC_REQUIRED", code, {
+        reason: "TRANSACTIONS_CORE_AEPS_EKYC_REQUIRED",
+      });
     default:
       return undefined;
   }
@@ -76,7 +86,9 @@ export function createTransactionService(deps: {
   }
   async function replay(record: NonNullable<Awaited<ReturnType<typeof idem.find>>>, hash: string) {
     if (record.operation !== operation || record.requestHash !== hash)
-      throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+      throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict", {
+        reason: "TRANSACTION_REQUEST_REPLAY_MISMATCH",
+      });
     const row = record.resourceId && (await repo.find(record.resourceId));
     if (!row) throw new Error("Idempotency resource missing");
     if (row.service === "aeps" && row.reasonCode) {
@@ -182,7 +194,9 @@ export function createTransactionService(deps: {
       if (!token) {
         const record = await idem.find(input.agentId, input.idempotencyKey);
         if (record) return replay(record, hash);
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
+        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+          reason: "TRANSACTION_REQUEST_IDEMPOTENCY_LOCK_HELD",
+        });
       }
       try {
         const reserved = await database.db.transaction(async (tx) => {

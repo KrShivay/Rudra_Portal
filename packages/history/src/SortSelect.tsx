@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import { useId } from "react";
 import { TextField } from "@mui/material";
 
@@ -14,13 +15,14 @@ export function SortSelect<Field extends string>({
   direction: SortDirection;
   onSort: (field: Field, direction: SortDirection) => void;
 }) {
+  const msg = useHistoryMessages();
   const id = useId();
   return (
     <TextField
       id={id}
       select
       SelectProps={{ native: true }}
-      label="Sort"
+      label={msg.sort}
       size="small"
       value={`${sort}/${direction}`}
       onChange={(event) => {

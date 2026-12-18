@@ -426,3 +426,149 @@ it("accepts valid X-Request-ID values and replaces invalid or oversized ones", a
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
   );
 });
+
+it("logs agentId, deviceId on /app/* requests and idempotencyKey only on idempotent routes", async () => {
+  const lines: string[] = [];
+  const config = { ...testConfig(), LOG_LEVEL: "info" } as const;
+  const { redis } = memoryRedis(config);
+  const agentId = randomUUID();
+  const deviceId = randomUUID();
+  const appToken = `app_${"b".repeat(43)}`;
+  const appTokenHash = createHash("sha256").update(appToken).digest("hex");
+  await redis.set(
+    `app:access:${appTokenHash}`,
+    JSON.stringify({
+      agentId,
+      deviceId,
+      familyId: randomUUID(),
+      generation: 0,
+    }),
+    "EX",
+    600,
+  );
+  const sessions = createSessionStore(redis, config);
+  const { id: sessionId } = await sessions.create(agentId, "active", undefined, {
+    generation: 0,
+    mfaAt: Date.now(),
+  });
+  const app = await buildApp(config, {
+    database: { ping: async () => {} },
+    redis,
+    logDestination: { write: (line) => lines.push(line) },
+    authAudit: async () => {},
+    authRepository: {
+      authenticate: vi.fn(),
+      completeLogin: vi.fn(),
+      profile: async () => ({
+        id: agentId,
+        agentCode: "10000001",
+        mobile: "9999999999",
+        name: "Fictional Agent",
+        role: "agent",
+        status: "active",
+        entitlements: [],
+        required: [],
+        moneyBlockedUntil: null,
+        createdAt: new Date("2026-01-01T00:00:00Z"),
+        tpinChangedAt: null,
+        generation: 0,
+      }),
+    },
+    appAuthRepository: {
+      liveSession: async () => ({ ok: true }),
+    } as never,
+    factorRepository: {
+      identity: async () => ({ generation: 0 }),
+    } as never,
+  });
+  cleanup.push(async () => {
+    await app.close();
+    redis.disconnect();
+  });
+
+  const idemKey = randomUUID();
+
+  // 1. /app/* request (also hits 401/404 or valid route after appAuthGuard) -> logs agentId + deviceId; ignores Idempotency-Key if non-idempotent
+  const appRes = await app.inject({
+    method: "POST",
+    url: "/app/transactions/v1/transactions",
+    headers: {
+      authorization: `Bearer ${appToken}`,
+      "idempotency-key": idemKey,
+    },
+    payload: {
+      modelId: "rd-1",
+      quantity: 1,
+      address: {
+        recipient: "Fictional Agent",
+        line1: "1 Example Road",
+        city: "Bengaluru",
+        state: "Karnataka",
+        postalCode: "560001",
+      },
+      total: 1000,
+    },
+  });
+  expect(appRes.statusCode).toBeGreaterThanOrEqual(400);
+
+  // 2. Agent web non-idempotent route -> logs agentId, does NOT log idempotencyKey even if header sent
+  const webMe = await app.inject({
+    method: "GET",
+    url: "/v1/me",
+    headers: {
+      cookie: `${sessionCookie}=${sessionId}`,
+      "idempotency-key": idemKey,
+    },
+  });
+  expect(webMe.statusCode).toBe(200);
+
+  // 3. Agent web idempotent route -> logs agentId and idempotencyKey
+  const webIdem = await app.inject({
+    method: "POST",
+    url: "/v1/devices/bookings",
+    headers: {
+      origin: config.PORTAL_ORIGIN,
+      "x-requested-with": "portal",
+      cookie: `${sessionCookie}=${sessionId}`,
+      "idempotency-key": idemKey,
+    },
+    payload: {
+      modelId: "rd-1",
+      quantity: 1,
+      address: {
+        recipient: "Fictional Agent",
+        line1: "1 Example Road",
+        city: "Bengaluru",
+        state: "Karnataka",
+        postalCode: "560001",
+      },
+      total: 1000,
+    },
+  });
+  expect(webIdem.statusCode).toBeGreaterThanOrEqual(400);
+
+  const completed = lines
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((r) => r.msg === "request completed");
+
+  expect(completed[0]).toMatchObject({
+    route: "/app/transactions/v1/transactions",
+    actorKind: "agent",
+    agentId,
+    deviceId,
+    idempotencyKey: idemKey,
+  });
+  expect(completed[1]).toMatchObject({
+    route: "/v1/me",
+    actorKind: "agent",
+    agentId,
+  });
+  expect(completed[1]?.deviceId).toBeUndefined();
+  expect(completed[1]?.idempotencyKey).toBeUndefined();
+  expect(completed[2]).toMatchObject({
+    route: "/v1/devices/bookings",
+    actorKind: "agent",
+    agentId,
+    idempotencyKey: idemKey,
+  });
+});

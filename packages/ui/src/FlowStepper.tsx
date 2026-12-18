@@ -3,12 +3,14 @@ import { Chip, Stack, Step, StepLabel, Stepper } from "@mui/material";
 export function FlowStepper({
   steps,
   activeStep,
+  testId,
 }: {
   steps: readonly string[];
   activeStep: number;
+  testId?: string;
 }) {
   return (
-    <Stack component="section" aria-label="Progress">
+    <Stack component="section" aria-label="Progress" data-testid={testId}>
       <Chip
         label={`Step ${activeStep + 1} of ${steps.length}`}
         sx={{
@@ -31,7 +33,11 @@ export function FlowStepper({
         }}
       >
         {steps.map((label, index) => (
-          <Step key={label} aria-current={index === activeStep ? "step" : undefined}>
+          <Step
+            key={label}
+            aria-current={index === activeStep ? "step" : undefined}
+            data-testid={testId ? `${testId}-step-${index}` : undefined}
+          >
             <StepLabel>{label}</StepLabel>
           </Step>
         ))}

@@ -1,0 +1,83 @@
+package com.application.rdagent
+
+import android.content.Context
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.rememberAgentStrings
+import com.application.rdagent.upi.UpiStrings
+import com.application.rdagent.upi.rememberUpiStrings
+import java.util.Locale
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AppLanguageTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    @Test
+    fun initialLanguageUsesDeviceHindiOrDefaultsToEnglish() {
+        assertEquals("en", resolveInitialLanguage(persisted = null, deviceLocale = Locale.ENGLISH))
+        assertEquals("hi", resolveInitialLanguage(persisted = null, deviceLocale = Locale.forLanguageTag("hi")))
+        assertEquals("hi", resolveInitialLanguage(persisted = null, deviceLocale = Locale.forLanguageTag("hi-IN")))
+        assertEquals("en", resolveInitialLanguage(persisted = "en", deviceLocale = Locale.forLanguageTag("hi")))
+        assertEquals("hi", resolveInitialLanguage(persisted = "hi", deviceLocale = Locale.ENGLISH))
+        assertEquals("en", resolveInitialLanguage(persisted = "fr", deviceLocale = Locale.forLanguageTag("hi")))
+    }
+
+    @Test
+    fun setLanguagePersistsAndNormalizesInvalidValues() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        AppGraph.init(context)
+
+        AppGraph.setLanguage("hi")
+        assertEquals("hi", AppGraph.language.value)
+        val prefs = AppGraph.appContext.getSharedPreferences("rdagent.ui.settings", Context.MODE_PRIVATE)
+        assertEquals("hi", prefs.getString("language", null))
+
+        AppGraph.setLanguage("fr")
+        assertEquals("en", AppGraph.language.value)
+        assertEquals("en", prefs.getString("language", null))
+    }
+
+    @Test
+    fun switchingLanguageUpdatesModuleStringsInCompose() {
+        var currentLang by mutableStateOf("en")
+
+        rule.setContent {
+            ProvideAppLanguage(language = currentLang) {
+                val agentStrings = rememberAgentStrings()
+                val upiStrings = rememberUpiStrings()
+                Text(agentStrings.signInLocationTitle)
+                Text(upiStrings.newCollection)
+            }
+        }
+
+        rule.onNodeWithText(AgentStrings.en.signInLocationTitle).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.en.newCollection).assertIsDisplayed()
+
+        rule.runOnUiThread { currentLang = "hi" }
+        rule.waitForIdle()
+
+        rule.onNodeWithText(AgentStrings.hi.signInLocationTitle).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.hi.newCollection).assertIsDisplayed()
+
+        rule.runOnUiThread { currentLang = "en" }
+        rule.waitForIdle()
+
+        rule.onNodeWithText(AgentStrings.en.signInLocationTitle).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.en.newCollection).assertIsDisplayed()
+    }
+}

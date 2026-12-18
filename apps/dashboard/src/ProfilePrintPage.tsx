@@ -18,6 +18,7 @@ import {
   Stack,
   Typography,
 } from "@rd/ui";
+import { useLanguage } from "@rd/platform";
 import { formatIst } from "./ist";
 import { serviceLabel } from "./service-labels";
 
@@ -37,6 +38,7 @@ const printStyles = {
 };
 
 export function Component() {
+  const { language } = useLanguage();
   const profile = useGetProfileQuery(undefined, { refetchOnMountOrArgChange: true });
   const details = useGetProfileDetailsQuery(undefined, { refetchOnMountOrArgChange: true });
   const certificate = useGetIibfCertificateQuery(undefined, { refetchOnMountOrArgChange: true });
@@ -87,8 +89,9 @@ export function Component() {
                 {
                   label: "Services",
                   value:
-                    profile.data!.entitlements.map((code) => serviceLabel(code)).join(", ") ||
-                    "None",
+                    profile
+                      .data!.entitlements.map((code) => serviceLabel(code, undefined, language))
+                      .join(", ") || "None",
                 },
                 ...(referrals.data ? [{ label: "Referral code", value: referrals.data.code }] : []),
               ]}

@@ -49,15 +49,30 @@ export async function callCore<T>(reply: FastifyReply, call: () => Promise<T>) {
       reply.header("Retry-After", String(error.retryAfterSeconds));
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = problems.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Core could not validate the request");
+      if (error.code === "ONBOARDING_STATE_CONFLICT" && message)
+        throw new ApplicationError(error.status, "ONBOARDING_STATE_CONFLICT", message, {
+          reason: "CORE_ONBOARDING_STATE_CONFLICT",
+        });
+      if (error.code === "IDEMPOTENCY_CONFLICT" && message)
+        throw new ApplicationError(error.status, "IDEMPOTENCY_CONFLICT", message, {
+          reason: "CORE_ONBOARDING_IDEMPOTENCY_CONFLICT",
+        });
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "ONBOARDING_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Core could not validate the request", {
+        reason: "CORE_ONBOARDING_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreUnavailableError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Onboarding service unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Onboarding service unavailable", {
+        reason: "CORE_ONBOARDING_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }

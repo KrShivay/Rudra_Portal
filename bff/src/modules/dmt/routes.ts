@@ -105,7 +105,9 @@ export async function registerDmtRoutes(
       .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "bc")))
       .limit(1);
     if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "DMT_SERVICE_DISABLED",
+      });
     agentIds.set(request, session.agentId);
     const { bucket, max, window } =
       (request.routeOptions.config as { limit?: Limit }).limit ?? general;
@@ -120,7 +122,9 @@ export async function registerDmtRoutes(
     );
     if (count > max) {
       reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "DMT_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   });
 
@@ -131,10 +135,14 @@ export async function registerDmtRoutes(
       if (error instanceof CoreProblemError && error.status >= 400 && error.status < 500) {
         if (error.code === "AMOUNT_OUT_OF_RANGE")
           throw new ApplicationError(422, error.code, "Amount is outside the allowed limits", {
+            reason: "DMT_CORE_AMOUNT_OUTSIDE_LIMITS",
             fieldErrors: { amount: "FIELD_PG_AMOUNT_RANGE" },
           });
         const message = passthrough[error.code];
-        if (message) throw new ApplicationError(error.status, error.code, message);
+        if (message)
+          throw new ApplicationError(error.status, error.code, message, {
+            reason: "DMT_CORE_RECOGNIZED_PROBLEM",
+          });
         throw new ApplicationError(
           error.status === 404 ? 404 : error.status === 409 ? 409 : 422,
           error.status === 404
@@ -143,6 +151,7 @@ export async function registerDmtRoutes(
               ? "CONFLICT"
               : "VALIDATION_ERROR",
           "Request rejected",
+          { reason: "DMT_CORE_UNMAPPED_PROBLEM" },
         );
       }
       if (
@@ -154,7 +163,9 @@ export async function registerDmtRoutes(
         // Throw rather than send here: a handler that sends and then resolves undefined is
         // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
         reply.header("Retry-After", String(retry));
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "CORE_DMT_READ_UNAVAILABLE",
+        });
       }
       throw error;
     }
@@ -306,6 +317,7 @@ export async function registerDmtRoutes(
               "VALIDATION_ERROR",
               "Sender registration fields are required",
               {
+                reason: "DMT_SENDER_REGISTRATION_FIELDS_MISSING",
                 fieldErrors: Object.fromEntries(
                   missing.map((field) => [field, dmtSenderFields[field]]),
                 ),

@@ -14,11 +14,11 @@ import {
   amountInWords,
   Box,
   Button,
-  Chip,
   KeyValueList,
   MaskedBalance,
   type MaskedBalanceProps,
   Paper,
+  QuickAmounts,
   Stack,
   Typography,
   fieldWidth,
@@ -98,8 +98,7 @@ export function useTransferQuote(
   };
 }
 
-const quickAmounts = [1000, 2000, 5000, 10000];
-const wholeRupees = new Intl.NumberFormat("en-IN");
+const quickAmounts = [100_000, 200_000, 500_000, 1_000_000];
 const modeDescriptions = {
   imps: "Reaches in seconds, any time",
   neft: "Reaches in about 30 minutes",
@@ -241,21 +240,13 @@ export function Transfer({
             {words}
           </Typography>
         )}
-        <Stack direction="row" flexWrap="wrap" gap={1} aria-label="Quick amounts" role="group">
-          {quickAmounts.map((value) => (
-            <Chip
-              key={value}
-              component="button"
-              type="button"
-              label={`₹${wholeRupees.format(value)}`}
-              aria-pressed={paise === value * 100}
-              color={paise === value * 100 ? "primary" : "default"}
-              variant="outlined"
-              disabled={value * 100 > available}
-              onClick={() => onAmount(String(value))}
-            />
-          ))}
-        </Stack>
+        <QuickAmounts
+          amounts={quickAmounts}
+          value={paise}
+          max={Math.min(available, balance ?? available)}
+          onChange={(value) => onAmount(String(value / 100))}
+          testId="dmt-transfer-quick-amounts"
+        />
       </Stack>
       <Box>
         <Typography id="dmt-mode-label" variant="subtitle2" sx={{ mb: 0.75 }}>

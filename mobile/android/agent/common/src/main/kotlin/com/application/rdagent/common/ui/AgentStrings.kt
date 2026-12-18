@@ -14,6 +14,12 @@ data class AgentMessageSet(
     val receiptInvoice: String,
     val receiptDone: String,
     val newTransaction: String,
+    val copy: String = AgentStrings.copy,
+    val copied: String = AgentStrings.copied,
+    val outcomeClose: String = AgentStrings.outcomeClose,
+    val outcomeDetails: String = AgentStrings.outcomeDetails,
+    val receiptNeutralTitle: String = AgentStrings.receiptNeutralTitle,
+    val receiptAgentOnlyHeading: String = AgentStrings.receiptAgentOnlyHeading,
     val statusSuccess: String,
     val statusPending: String,
     val statusFailed: String,
@@ -35,6 +41,7 @@ data class AgentMessageSet(
     val signInLocationRefusedBody: String,
     val signInLocationNotNow: String,
     val signInLocationContinue: String,
+    val moneyOutcomeUnknown: String,
 )
 
 /**
@@ -79,8 +86,11 @@ object AgentStrings {
     const val reportInvoice = "Invoice"
 
     const val outcomeClose = "Close"
+    const val outcomeDetails = "Details"
     const val copy = "Copy"
     const val copied = "Copied"
+    const val receiptNeutralTitle = "Payment receipt"
+    const val receiptAgentOnlyHeading = "Agent details"
     const val shareReceiptChooser = "Share receipt"
 
     const val balanceMask = "₹ ••••"
@@ -101,6 +111,12 @@ object AgentStrings {
         receiptInvoice = receiptInvoice,
         receiptDone = receiptDone,
         newTransaction = newTransaction,
+        copy = copy,
+        copied = copied,
+        outcomeClose = outcomeClose,
+        outcomeDetails = outcomeDetails,
+        receiptNeutralTitle = receiptNeutralTitle,
+        receiptAgentOnlyHeading = receiptAgentOnlyHeading,
         statusSuccess = statusSuccess,
         statusPending = statusPending,
         statusFailed = statusFailed,
@@ -122,6 +138,7 @@ object AgentStrings {
         signInLocationRefusedBody = "Services such as Recharge, BBPS, and CMS require location access before submitting. You can try again or continue to sign in.",
         signInLocationNotNow = "Not now",
         signInLocationContinue = "Continue to sign in",
+        moneyOutcomeUnknown = "We could not confirm the status. Check the transaction history before trying again.",
     )
 
     val hi = AgentMessageSet(
@@ -134,6 +151,12 @@ object AgentStrings {
         receiptInvoice = "इनवॉइस",
         receiptDone = "हो गया",
         newTransaction = "नया लेनदेन",
+        copy = "कॉपी करें",
+        copied = "कॉपी हो गया",
+        outcomeClose = "बंद करें",
+        outcomeDetails = "विवरण",
+        receiptNeutralTitle = "भुगतान रसीद",
+        receiptAgentOnlyHeading = "एजेंट विवरण",
         statusSuccess = "सफल",
         statusPending = "लंबित",
         statusFailed = "विफल",
@@ -155,6 +178,7 @@ object AgentStrings {
         signInLocationRefusedBody = "रीचार्ज, BBPS और CMS जैसी सेवाओं में सबमिट करने से पहले स्थान अनुमति की आवश्यकता होती है। आप पुनः प्रयास कर सकते हैं या साइन इन जारी रख सकते हैं।",
         signInLocationNotNow = "अभी नहीं",
         signInLocationContinue = "साइन इन जारी रखें",
+        moneyOutcomeUnknown = "हम स्थिति की पुष्टि नहीं कर सके। पुनः प्रयास करने से पहले लेनदेन इतिहास जाँचें।",
     )
 
     fun forLocale(locale: Locale = Locale.getDefault()): AgentMessageSet =

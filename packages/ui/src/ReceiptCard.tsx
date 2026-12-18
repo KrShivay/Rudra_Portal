@@ -5,28 +5,28 @@ import { Amount } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
 import { StatusBadge } from "./StatusBadge";
 import { formatDateTime, formatIst } from "./format";
+import { usePaymentReceiptTitle } from "./messages";
 import { monoSx } from "./theme";
 
 export { formatIst };
 
 type ReceiptCardProps = {
-  title: string;
-  ariaLabel?: string;
   amountPaise: number;
   rows: readonly { label: string; value: string }[];
   transactionId: string;
   completedAt: string;
+  testId?: string;
 };
 
 export function ReceiptCard({
-  title,
-  ariaLabel,
   amountPaise,
   rows,
   transactionId,
   completedAt,
+  testId,
 }: ReceiptCardProps) {
   const titleId = useId();
+  const title = usePaymentReceiptTitle();
 
   return (
     <>
@@ -43,8 +43,8 @@ export function ReceiptCard({
       />
       <Paper
         component="article"
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabel ? undefined : titleId}
+        data-testid={testId}
+        aria-labelledby={titleId}
         variant="outlined"
         sx={{
           p: { xs: 2.5, sm: 4 },

@@ -107,7 +107,10 @@ it("guards the deposit directory and validates and serializes branch lookups", a
     config: testConfig(),
     factors: {
       current: vi.fn(async (sid?: string) => {
-        if (!sid) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+        if (!sid)
+          throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+            reason: "TEST_SESSION_EXPIRED",
+          });
         return { session: { agentId: randomUUID() }, profile: { required: [] }, identity: {} };
       }),
     },
@@ -182,7 +185,10 @@ it("requires credit setup and verifies TPIN for creates and edits, including ret
     .fn()
     .mockResolvedValue({ ...view, state: "failed", reason: { code: "CANCELLED" } });
   const verifyTpin = vi.fn(async (_session, supplied) => {
-    if (supplied !== tpin) throw new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN");
+    if (supplied !== tpin)
+      throw new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN", {
+        reason: "TEST_TPIN_INVALID",
+      });
   });
   const deps = {
     config: testConfig(),
@@ -271,7 +277,11 @@ it("requires credit setup and verifies TPIN for creates and edits, including ret
       { remarks: "Updated" },
       expect.objectContaining({ agentId, idempotencyKey: key }),
     );
-    edit.mockRejectedValueOnce(new ApplicationError(409, "CREDIT_EDIT_NOT_PENDING", "Not pending"));
+    edit.mockRejectedValueOnce(
+      new ApplicationError(409, "CREDIT_EDIT_NOT_PENDING", "Not pending", {
+        reason: "TEST_CREDIT_EDIT_NOT_PENDING",
+      }),
+    );
     expect((await patch({ remarks: "Updated", tpin })).json().code).toBe("CREDIT_EDIT_NOT_PENDING");
     expect(verifyTpin.mock.calls.map((call) => call[1])).toEqual([
       "111111",

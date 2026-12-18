@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
@@ -258,6 +260,7 @@ class PgTransferScreensTest {
 
         rule.onNodeWithTag("pg-add-funds-list").performScrollToNode(hasTestTag("pg-add-funds-status-card"))
         rule.onNodeWithTag("pg-add-funds-status-card").assertIsDisplayed()
+        rule.onAllNodesWithText("Success").onFirst().assertIsDisplayed()
         rule.onNodeWithTag("pg-add-funds-list").performScrollToNode(hasText("Wallet topped up."))
         rule.onNodeWithText("Wallet topped up.").assertIsDisplayed()
     }

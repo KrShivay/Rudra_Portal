@@ -11,6 +11,8 @@ data class KitLogEvent(
     val requestId: String,
     val failureCode: String? = null,
     val detail: String? = null,
+    /** The BFF problem `reason`, when the error body had one. */
+    val reason: String? = null,
 )
 
 fun interface KitLogger {

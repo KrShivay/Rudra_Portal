@@ -14,7 +14,7 @@ export function createKycService(
 
   async function enrichPage(cursor: string | null, requestId: string) {
     const page = await core.list(cursor, requestId);
-    if (cursor && page.nextCursor === cursor) throw coreUnavailable();
+    if (cursor && page.nextCursor === cursor) throw coreUnavailable("STAFF_KYC_CURSOR_REPEATED");
     const terminal = page.items.filter(({ status }) => status !== "pending");
     const versions = new Map(
       terminal.length
@@ -31,7 +31,7 @@ export function createKycService(
         ) {
           const detail = await coreDetail(summary.reviewId, requestId);
           if (detail.version < summary.version || detail.status === "pending")
-            throw coreUnavailable();
+            throw coreUnavailable("STAFF_KYC_REVIEW_DETAILS_INVALID");
           return { summary: detail, reasonCodes: decisionReasonCodes(detail) };
         }
         return { summary, reasonCodes: [] };
@@ -59,14 +59,14 @@ export function createKycService(
 
   async function coreDetail(id: string, requestId: string) {
     const detail = await core.detail(id, requestId);
-    if (detail.reviewId !== id) throw coreUnavailable();
+    if (detail.reviewId !== id) throw coreUnavailable("STAFF_KYC_REVIEW_ID_MISMATCH");
     return detail;
   }
 
   async function accessible(context: AuditContext, id: string) {
     const [current] = await repository.current(id);
     if (context.actor!.role === "kyc_officer" && current?.officer?.id !== context.actor!.id)
-      throw noReview();
+      throw noReview("STAFF_KYC_ACCESS_ASSIGNED_OFFICER_MISMATCH");
     return current?.officer ?? null;
   }
 
@@ -112,7 +112,7 @@ export function createKycService(
     async document(context: AuditContext, id: string, doc: string) {
       await accessible(context, id);
       const document = await core.document(id, doc, context.requestId);
-      if (document.documentId !== doc) throw coreUnavailable();
+      if (document.documentId !== doc) throw coreUnavailable("STAFF_KYC_DOCUMENT_ID_MISMATCH");
       return document;
     },
     async classify(context: AuditContext, id: string, doc: string, body: Classification) {
@@ -123,9 +123,10 @@ export function createKycService(
         "classified",
         async (tx, review) => {
           if (context.actor!.role === "kyc_officer" && review?.officerId !== context.actor!.id)
-            throw noReview();
+            throw noReview("STAFF_KYC_CLASSIFICATION_ASSIGNED_OFFICER_CHANGED");
           const result = await core.classify(id, doc, body, context.actor!.id, context.requestId);
-          if (result.document.documentId !== doc) throw coreUnavailable();
+          if (result.document.documentId !== doc)
+            throw coreUnavailable("STAFF_KYC_DOCUMENT_DECISION_ID_MISMATCH");
           if (review) await repository.updateOpenVersion(tx, id, result.version);
           return result;
         },
@@ -139,9 +140,11 @@ export function createKycService(
         id,
         "decided",
         async (tx, review) => {
-          if (review?.officerId !== context.actor!.id) throw noReview();
+          if (review?.officerId !== context.actor!.id)
+            throw noReview("STAFF_KYC_DECISION_ASSIGNED_OFFICER_MISMATCH");
           const result = await core.decide(id, body, context.actor!.id, context.requestId);
-          if (result.reviewId !== id || result.status !== body.outcome) throw coreUnavailable();
+          if (result.reviewId !== id || result.status !== body.outcome)
+            throw coreUnavailable("STAFF_KYC_REVIEW_DECISION_RESULT_MISMATCH");
           const reasons = [
             ...new Set([
               ...(body.reasonCode ? [body.reasonCode] : []),

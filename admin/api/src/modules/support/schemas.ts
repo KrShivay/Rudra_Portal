@@ -32,5 +32,40 @@ export const statusInput = z.strictObject({
   reply: z.string().trim().min(1).max(2000).optional(),
 });
 
+export const requestIdParams = z.object({
+  requestId: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9-]{1,64}$/),
+});
+
+const requestAuditEvent = z.object({
+  id: z.uuid(),
+  actorId: z.uuid().nullable(),
+  action: z.string(),
+  target: z.string().nullable(),
+  requestId: z.string(),
+  meta: z.record(z.string(), z.unknown()),
+  at: z.iso.datetime(),
+});
+
+const requestDeviceRevocation = z.object({
+  id: z.uuid(),
+  agentId: z.uuid(),
+  model: z.string(),
+  appVersion: z.string(),
+  status: z.string(),
+  boundAt: z.iso.datetime(),
+  lastSeenAt: z.iso.datetime(),
+  revokedAt: z.iso.datetime().nullable(),
+  revokedReason: z.string().nullable(),
+});
+
+export const requestLookupResponse = z.object({
+  requestId: z.string(),
+  auditEvents: z.array(requestAuditEvent),
+  recentDeviceRevocations: z.array(requestDeviceRevocation),
+});
+
 export type TicketFilters = z.infer<typeof ticketFilters>;
 export type StatusInput = z.infer<typeof statusInput>;

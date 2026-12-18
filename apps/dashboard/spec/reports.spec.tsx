@@ -313,7 +313,7 @@ it("shows Settlement in Reports and opens a payout invoice with the full account
   expect(row.getByText(account.accountNumber)).toBeVisible();
   expect(row.getByText(account.utr)).toBeVisible();
   fireEvent.click(row.getByRole("button", { name: "Invoice" }));
-  const invoice = within(await screen.findByRole("article", { name: "Settlement payout receipt" }));
+  const invoice = within(await screen.findByRole("article", { name: "Payment receipt" }));
   expect(invoice.getByText(account.accountNumber)).toBeVisible();
   expect(invoice.getByText(account.utr)).toBeVisible();
 });
@@ -395,14 +395,12 @@ it.each([
     service: "upi",
     column: "Customer mobile",
     cell: "9999002211",
-    dialogTitle: "UPI cash withdrawal",
     invoiceText: "UPI202611190001",
   },
   {
     service: "pg",
     column: "Net settlement",
     cell: "Visa debit",
-    dialogTitle: "Card payments receipt",
     invoiceText: "PG-DEMO-1",
     filterLabel: "Card type",
     filterOption: "Credit card",
@@ -412,21 +410,18 @@ it.each([
     service: "insurance",
     column: "Policy number",
     cell: "910000101",
-    dialogTitle: "LIC premium receipt",
     invoiceText: "LIC-DEMO-1",
   },
   {
     service: "cms",
     column: "Customer reference",
     cell: "LOAN100230",
-    dialogTitle: "Cash collection receipt",
     invoiceText: "CMS-DEMO-1",
   },
   {
     service: "network",
     column: "Direction",
     cell: "9000000010",
-    dialogTitle: "Credit to network receipt",
     invoiceText: "Stock top-up",
     filterLabel: "Direction",
     filterOption: "Received",
@@ -434,16 +429,7 @@ it.each([
   },
 ] as const)(
   "renders $service reports, support links, dynamic filters, and invoices",
-  async ({
-    service,
-    column,
-    cell,
-    dialogTitle,
-    invoiceText,
-    filterLabel,
-    filterOption,
-    filterParam,
-  }) => {
+  async ({ service, column, cell, invoiceText, filterLabel, filterOption, filterParam }) => {
     const { router } = await open(Component, {
       url: `/reports?service=${service}&period=last7`,
       requireActive: true,
@@ -457,9 +443,12 @@ it.each([
 
     const buttons = await invoiceButtons();
     fireEvent.click(buttons[0]!);
-    const dialog = await screen.findByRole("dialog", { name: dialogTitle });
-    expect(within(dialog).getByText(invoiceText)).toBeVisible();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    const receipt = await screen.findByTestId("payment-receipt");
+    expect(receipt).toHaveAccessibleName("Payment receipt");
+    const dialog = within(receipt);
+    expect(dialog.getByText(invoiceText)).toBeVisible();
+    expect(dialog.getByText(cell)).toBeVisible();
+    fireEvent.click(dialog.getByTestId("payment-receipt-close"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     if (filterLabel && filterOption && filterParam) {

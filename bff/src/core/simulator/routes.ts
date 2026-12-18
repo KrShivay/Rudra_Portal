@@ -257,7 +257,9 @@ export function registerSimulatorRoutes(
   config: SimulatorConfig,
   delay: (ms: number, request: FastifyRequest) => Promise<void>,
 ) {
-  const hostedOrigin = `http://${config.SIM_HOST === "::1" ? "[::1]" : config.SIM_HOST}:${config.SIM_PORT}`;
+  const hostedOrigin =
+    config.SIM_PUBLIC_ORIGIN ??
+    `http://${config.SIM_HOST === "::1" ? "[::1]" : config.SIM_HOST}:${config.SIM_PORT}`;
   app.route({
     method: ["GET", "POST"],
     url: "/_sim/pg/:checkout/:id",
@@ -448,6 +450,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_NETWORK_TRANSFER_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await network.createNetworkTransfer(store.sql, params.agentId!, body);
             return reply.code(result.replayed ? 200 : 201).send(result.transfer);
@@ -483,6 +486,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_CMS_PAYMENT_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await payCms(store.sql, params.agentId!, body);
             return reply.code(result.replayed ? 200 : 201).send(result.payment);
@@ -514,6 +518,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_LIC_PAYMENT_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await payLicPremium(store.sql, params.agentId!, body);
             return reply.code(result.replayed ? 200 : 201).send(result.payment);
@@ -537,6 +542,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_PG_SESSION_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await createPgSession(
               store.sql,
@@ -654,6 +660,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_PG_SETTLEMENT_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await createPgSettlement(
               store.sql,
@@ -697,6 +704,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_UPI_COLLECTION_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await createUpiCollection(store.sql, params.agentId!, body);
             return reply.code(result.replayed ? 200 : 201).send(result.collection);
@@ -724,6 +732,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_SUBAGENT_CREATE_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await createSubAgent(store.sql, params.agentId!, body);
             return reply.code(result.replayed ? 200 : 201).send(result.subAgent);
@@ -759,6 +768,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_DEVICE_BOOKING_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await store.create({
               service: "devices",
@@ -770,7 +780,9 @@ export function registerSimulatorRoutes(
             });
             if ("unavailable" in result) {
               reply.header("Retry-After", "5");
-              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable", {
+                reason: "SIM_DEVICE_BOOKING_UNAVAILABLE",
+              });
             }
             if (result.latencyMs) await delay(result.latencyMs, request);
             const booking = await getDeviceBooking(store.sql, body.agentId, result.transaction.id);
@@ -786,7 +798,10 @@ export function registerSimulatorRoutes(
             const lookup = lookupRecharge(
               (request.query as z.infer<typeof rechargeLookupQuerySchema>).number,
             );
-            if (!lookup) throw new ApplicationError(404, "NOT_FOUND", "Operator not found");
+            if (!lookup)
+              throw new ApplicationError(404, "NOT_FOUND", "Operator not found", {
+                reason: "SIM_RECHARGE_MOBILE_OPERATOR_LOOKUP_EMPTY",
+              });
             return lookup;
           }
           case "listRechargePlans":
@@ -857,6 +872,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_DYNAMIC_QR_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const outcome = await createDynamicQr(
               store.sql,
@@ -1027,6 +1043,7 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_CREDIT_DECISION_IDEMPOTENCY_KEY_MISMATCH" },
               );
             await store.updateCredit(params.id!, body);
             return reply.code(204).send();
@@ -1046,11 +1063,14 @@ export function registerSimulatorRoutes(
                 422,
                 "VALIDATION_ERROR",
                 "Idempotency key must match clientRef",
+                { reason: "SIM_TRANSACTION_CREATE_IDEMPOTENCY_KEY_MISMATCH" },
               );
             const result = await store.create(body);
             if ("unavailable" in result) {
               reply.header("Retry-After", "5");
-              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+              throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable", {
+                reason: "SIM_TRANSACTION_CREATE_UNAVAILABLE",
+              });
             }
             if (result.latencyMs) await delay(result.latencyMs, request);
             return reply.code(result.replayed ? 200 : 201).send(result.transaction);
@@ -1082,7 +1102,9 @@ export function registerSimulatorRoutes(
     { schema: { body: agentParamsSchema } },
     async (req, reply) => {
       if (!["local", "test"].includes(config.DEPLOY_ENV))
-        throw new ApplicationError(404, "NOT_FOUND", "Not found");
+        throw new ApplicationError(404, "NOT_FOUND", "Not found", {
+          reason: "SIM_REPORT_FIXTURE_SEED_ENVIRONMENT_DENIED",
+        });
       const { agentId } = agentParamsSchema.parse(req.body);
       await seedAgentReports(store, agentId);
       return reply.code(204).send();
@@ -1093,7 +1115,9 @@ export function registerSimulatorRoutes(
     { schema: { body: fixturesResetSchema } },
     async (req, reply) => {
       if (!["local", "test"].includes(config.DEPLOY_ENV))
-        throw new ApplicationError(404, "NOT_FOUND", "Not found");
+        throw new ApplicationError(404, "NOT_FOUND", "Not found", {
+          reason: "SIM_FIXTURE_RESET_ENVIRONMENT_DENIED",
+        });
       const { agentIds } = fixturesResetSchema.parse(req.body);
       const ids = store.sql.array(agentIds);
       await store.sql.begin(async (tx) => {
@@ -1190,7 +1214,9 @@ export function registerSimulatorRoutes(
     { schema: { body: reviews.kycReviewSeedSchema } },
     async (req, reply) => {
       if (!["local", "test"].includes(config.DEPLOY_ENV))
-        throw new ApplicationError(404, "NOT_FOUND", "Not found");
+        throw new ApplicationError(404, "NOT_FOUND", "Not found", {
+          reason: "SIM_KYC_REVIEW_FIXTURE_SEED_ENVIRONMENT_DENIED",
+        });
       await reviews.seedKycReviews(store.sql, reviews.kycReviewSeedSchema.parse(req.body));
       return reply.code(204).send();
     },
@@ -1239,7 +1265,9 @@ export function registerSimulatorRoutes(
   app.post(simulatorControlPaths.reset, async (_req, reply) => {
     resetOnboardingHostedMode();
     if (!["local", "test"].includes(config.DEPLOY_ENV))
-      throw new ApplicationError(404, "NOT_FOUND", "Not found");
+      throw new ApplicationError(404, "NOT_FOUND", "Not found", {
+        reason: "SIM_DATABASE_RESET_ENVIRONMENT_DENIED",
+      });
     // Ordered deletes (the runtime role has no TRUNCATE); sequences keep counting so a stored
     // change-feed cursor never points past newer rows.
     await store.sql.begin(async (tx) => {

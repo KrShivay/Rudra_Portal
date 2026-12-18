@@ -1,3 +1,4 @@
+import { ApplicationError } from "../src/platform/errors.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildApp, type Dependencies } from "../src/app.js";
@@ -227,13 +228,19 @@ async function fixture() {
     session.familyId === familyId &&
     session.generation === generation
       ? {
-          agentCode: "10000001",
-          name,
-          mobile,
-          tpinSetupRequired: required.includes("tpin_setup"),
-          biometricEnabled: false,
+          identity: {
+            agentCode: "10000001",
+            name,
+            mobile,
+            tpinSetupRequired: required.includes("tpin_setup"),
+            biometricEnabled: false,
+          },
         }
-      : null;
+      : {
+          error: new ApplicationError(401, "SESSION_EXPIRED", "SESSION_EXPIRED", {
+            reason: "CREDENTIAL_CHANGED",
+          }),
+        };
   const identity = vi.fn(async (id: string) =>
     id === agentId
       ? {

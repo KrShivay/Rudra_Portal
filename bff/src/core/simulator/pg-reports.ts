@@ -209,7 +209,10 @@ export function listPgReports() {
 
 function definition(id: string, query: ExportQuery) {
   const report = reportDefinitions.find((report) => report.id === id);
-  if (!report) throw new ApplicationError(404, "PG_REPORT_NOT_FOUND", "Report not found");
+  if (!report)
+    throw new ApplicationError(404, "PG_REPORT_NOT_FOUND", "Report not found", {
+      reason: "SIM_PG_REPORT_DEFINITION_UNKNOWN",
+    });
   if (
     (query.search || query.searchField) &&
     (!query.search || !report.searchFields?.some(([field]) => field === query.searchField))
@@ -218,6 +221,7 @@ function definition(id: string, query: ExportQuery) {
       422,
       "PG_REPORT_SEARCH_INVALID",
       "Choose a report search field and value",
+      { reason: "SIM_PG_REPORT_SEARCH_FIELD_OR_VALUE_INVALID" },
     );
   return report;
 }
@@ -292,7 +296,9 @@ async function reportRows(
 ) {
   if (!report.source) {
     if (cursor)
-      throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid report cursor");
+      throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid report cursor", {
+        reason: "SIM_PG_REPORT_CURSOR_WITHOUT_SOURCE",
+      });
     return [];
   }
   const origin = reportSource(sql, agentId, report.source);
@@ -304,7 +310,9 @@ async function reportRows(
       ? await sql`select at,id from (${queryRows}) as matching where id=${cursor}::uuid`
       : [];
   if (cursor && !after)
-    throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid report cursor");
+    throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid report cursor", {
+      reason: "SIM_PG_REPORT_CURSOR_NOT_IN_RESULTS",
+    });
   return sql`select * from (${queryRows}) as matching
     ${after ? sql`where (at,id)<(${after.at},${after.id}::uuid)` : sql``}
     order by at desc,id desc limit ${limit}`;
@@ -380,7 +388,9 @@ export async function exportPgReport(
   const exportLimit = 10_000;
   const matching = await reportRows(sql, agentId, report, query, exportLimit + 1);
   if (matching.length > exportLimit)
-    throw new ApplicationError(422, "PG_REPORT_EXPORT_LIMIT", "Use a shorter report date range");
+    throw new ApplicationError(422, "PG_REPORT_EXPORT_LIMIT", "Use a shorter report date range", {
+      reason: "SIM_PG_REPORT_EXPORT_ROW_CAP_EXCEEDED",
+    });
   const csvCell = (value: string) => {
     const formula = /^(?:\s*[=+@-]|[\t\r\n])/u.test(value);
     return '"' + (formula ? "'" : "") + value.replaceAll('"', '""') + '"';

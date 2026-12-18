@@ -3,7 +3,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { dmtIfscInfoSchema, dmtIfscParamsSchema } from "../../core/contract/schemas.js";
-import { ApplicationError, mapRequestError, problemSchema } from "../../platform/errors.js";
+import {
+  ApplicationError,
+  logRequestFailure,
+  mapRequestError,
+  problemSchema,
+} from "../../platform/errors.js";
 import { normalizeIdempotencyKey, requestHash } from "../../platform/idempotency.js";
 import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
 import { seal } from "../../platform/sealed.js";
@@ -306,7 +311,9 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
     async (request, reply) => {
       const session = auth.session(request);
       if (!session.journeys.includes(request.params.id)) {
-        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Journey is outside token scope");
+        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Journey is outside token scope", {
+          reason: "SDK_JOURNEY_READ_SCOPE_EXCEEDED",
+        });
       }
       const snapshot = await configStore.getPublishedJourney(request.params.id);
       return sendWithEtag(request, reply, snapshot.checksum, snapshot.config);
@@ -337,6 +344,7 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
           404,
           "SDK_OPTION_SOURCE_NOT_FOUND",
           "Option source was not found",
+          { reason: "SDK_OPTION_SOURCE_MISSING" },
         );
       }
       return sendWithEtag(request, reply, result.etag, {
@@ -395,8 +403,10 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
   );
 
   // ---- Files ----
-  const unsupportedFile = (status: 415 | 422) =>
-    new ApplicationError(status, "SDK_FILE_UNSUPPORTED", "Upload a JPEG, PNG, or PDF file");
+  const unsupportedFile = (reason: string, status: 415 | 422) =>
+    new ApplicationError(status, "SDK_FILE_UNSUPPORTED", "Upload a JPEG, PNG, or PDF file", {
+      reason,
+    });
 
   await api.register(async (upload) => {
     upload.removeAllContentTypeParsers();
@@ -410,10 +420,12 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         onRequest: authorize,
         errorHandler(error) {
           if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE") {
-            throw new ApplicationError(413, "SDK_FILE_TOO_LARGE", "File exceeds 5 MiB limit");
+            throw new ApplicationError(413, "SDK_FILE_TOO_LARGE", "File exceeds 5 MiB limit", {
+              reason: "SDK_UPLOAD_FILE_TOO_LARGE",
+            });
           }
           if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE") {
-            throw unsupportedFile(415);
+            throw unsupportedFile("SDK_UPLOAD_PARSER_MEDIA_TYPE_INVALID", 415);
           }
           throw error;
         },
@@ -427,10 +439,10 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         reply.header("Cache-Control", "no-store");
         const contentType = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
         const mime = slipContentTypes.find((t) => t === contentType);
-        if (!mime) throw unsupportedFile(415);
+        if (!mime) throw unsupportedFile("SDK_UPLOAD_CONTENT_TYPE_UNSUPPORTED", 415);
         const bytes = request.body;
         if (!Buffer.isBuffer(bytes) || !inspectSlip(mime, bytes)) {
-          throw unsupportedFile(422);
+          throw unsupportedFile("SDK_UPLOAD_BYTES_INVALID", 422);
         }
         const session = auth.session(request);
         const digest = sha256Hex(bytes);
@@ -467,7 +479,9 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
       const session = auth.session(request);
       const { journeyId } = request.params;
       if (!session.journeys.includes(journeyId)) {
-        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Journey is outside token scope");
+        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Journey is outside token scope", {
+          reason: "SDK_SUBMISSION_JOURNEY_SCOPE_EXCEEDED",
+        });
       }
 
       const lang = selectMessageLanguage(request.headers["accept-language"]);
@@ -483,7 +497,9 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
       const lockToken = randomBytes(16).toString("hex");
       const acquired = await redis.set(lockKey, lockToken, "PX", 10_000, "NX");
       if (acquired !== "OK") {
-        throw new ApplicationError(409, "CONFLICT", "Request is already in progress");
+        throw new ApplicationError(409, "CONFLICT", "Request is already in progress", {
+          reason: "SDK_SUBMISSION_LOCK_BUSY",
+        });
       }
 
       try {
@@ -497,6 +513,7 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
               409,
               "SDK_IDEMPOTENCY_CONFLICT",
               "Idempotency-Key reused with different request body",
+              { reason: "SDK_RUN_REPLAY_MISMATCH" },
             );
           }
           return await reply.code(201).send({
@@ -512,9 +529,11 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
               409,
               "CONFIG_VERSION_STALE",
               "Journey configuration version is stale",
+              { reason: "SDK_FORM_VERSION_STALE" },
             ),
             request,
           );
+          logRequestFailure(request, problem);
           return await reply
             .code(409)
             .type("application/problem+json")
@@ -541,9 +560,12 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         );
         if (Object.keys(fieldErrors).length > 0) {
           const problem = mapRequestError(
-            new ApplicationError(422, "SDK_VALIDATION_FAILED", "Form validation failed"),
+            new ApplicationError(422, "SDK_VALIDATION_FAILED", "Form validation failed", {
+              reason: "SDK_FORM_FIELD_VALIDATION_FAILED",
+            }),
             request,
           );
+          logRequestFailure(request, problem);
           return await reply
             .code(422)
             .type("application/problem+json")
@@ -605,6 +627,7 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
             422,
             "SDK_TRAIL_INVALID",
             "Location point fixTime is invalid or too far in the future",
+            { reason: "SDK_LOCATION_FIX_TIME_INVALID" },
           );
         }
         return {

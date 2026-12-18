@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import { useState, type ReactNode } from "react";
 import {
   Box,
@@ -58,10 +59,11 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
   useQuery,
   renderAction,
   renderDetail,
-  emptyTitle = "No payments today",
-  unavailableTitle = "Payments unavailable",
-  loadingText = "Loading payments…",
+  emptyTitle,
+  unavailableTitle,
+  loadingText,
 }: PaymentReportsProps<T, TStatus>) {
+  const msg = useHistoryMessages();
   const today = useIstToday();
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [limit, setLimit] = useState(mobile ? 10 : 25);
@@ -95,26 +97,26 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
             aria-busy={refreshing || undefined}
             startIcon={refreshing ? <CircularProgress size={14} color="inherit" /> : undefined}
           >
-            {refreshing ? "Refreshing…" : "Refresh"}
+            {refreshing ? msg.refreshing : msg.refresh}
           </Button>
         </Stack>
         {query.isError && (
           <EmptyState
-            title={unavailableTitle}
-            description="Try loading the payments again."
-            action={<Button onClick={refresh}>Retry</Button>}
+            title={unavailableTitle ?? msg.paymentsUnavailable}
+            description={msg.retryPayments}
+            action={<Button onClick={refresh}>{msg.retry}</Button>}
           />
         )}
         {!query.currentData && query.isFetching && (
-          <Typography role="status">{loadingText}</Typography>
+          <Typography role="status">{loadingText ?? msg.loadingPayments}</Typography>
         )}
         {query.currentData?.items.length === 0 && (
           <EmptyState
-            title={emptyTitle}
-            description="Check for new payments."
+            title={emptyTitle ?? msg.noPaymentsToday}
+            description={msg.checkNewPayments}
             action={
               <Button onClick={refresh} disabled={query.isFetching}>
-                Check for payments
+                {msg.checkPayments}
               </Button>
             }
           />
@@ -162,7 +164,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
                           color: "var(--rd-fx-brand-text)",
                         }}
                       >
-                        Details
+                        {msg.details}
                       </Box>
                       <KeyValueList
                         rows={details.map((column) => ({
@@ -188,7 +190,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
                         {column.label}
                       </TableCell>
                     ))}
-                    <TableCell>Action</TableCell>
+                    <TableCell>{msg.action}</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>

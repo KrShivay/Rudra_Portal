@@ -17,6 +17,7 @@ import { tabularNumerals } from "./theme";
 
 export type ResultDialogProps = {
   open: boolean;
+  testId?: string;
   status: "success" | "failed" | "pending";
   title: string;
   amount?: number;
@@ -27,6 +28,8 @@ export type ResultDialogProps = {
   children?: ReactNode;
   size?: "default" | "wide";
   actions: Array<{
+    /** Stable kebab-case action suffix used when the dialog has a test ID. */
+    id?: string;
     label: string;
     disabled?: boolean;
     onClick: () => void;
@@ -47,6 +50,7 @@ const statuses = {
 
 export function ResultDialog({
   open,
+  testId,
   status,
   title,
   amount,
@@ -66,6 +70,7 @@ export function ResultDialog({
   return (
     <Dialog
       open={open}
+      testId={testId}
       onClose={onClose}
       fullWidth
       maxWidth="sm"
@@ -151,9 +156,10 @@ export function ResultDialog({
         sx={{ px: 3, pb: 3, gap: 1, justifyContent: "center", flexWrap: "wrap" }}
         disableSpacing
       >
-        {actions.map(({ label, onClick, variant, disabled }, index) => (
+        {actions.map(({ id, label, onClick, variant, disabled }, index) => (
           <Button
             key={label}
+            data-testid={testId ? `${testId}-${id ?? `action-${index}`}` : undefined}
             variant={variant ?? (index === primaryAction ? "contained" : "outlined")}
             disabled={disabled}
             autoFocus={alert && index === primaryAction}

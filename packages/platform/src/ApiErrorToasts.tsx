@@ -1,6 +1,7 @@
+import { usePlatformMessages } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { subscribeApiErrors } from "@rd/api-client";
-import { ApiOutcomeDialog, type OutcomeSupport } from "@rd/ui";
+import { ApiOutcomeDialog, useLanguage, type OutcomeSupport } from "@rd/ui";
 import { describeApiError, isInlineApiError } from "./errors";
 import { useSupportBuild, useSupportIdentity } from "./support";
 
@@ -13,6 +14,8 @@ type Outcome = {
 
 /** Shows non-inline API failures one at a time. */
 export function ApiErrorToasts() {
+  const { language } = useLanguage();
+  const msg = usePlatformMessages();
   const { version, build } = useSupportBuild();
   const identity = useSupportIdentity();
   const agentCode = identity?.agentCode;
@@ -25,7 +28,7 @@ export function ApiErrorToasts() {
       subscribeApiErrors((error, context) => {
         if (isInlineApiError(error, context)) return;
         const occurredAt = Date.now();
-        const { message, retryAfter, requestId } = describeApiError(error);
+        const { message, retryAfter, requestId } = describeApiError(error, language);
         const outcome = {
           id: ++nextId.current,
           message,
@@ -41,7 +44,7 @@ export function ApiErrorToasts() {
         // Keep the open dialog and the latest waiting failure.
         setQueue((current) => [...current.slice(0, 1), outcome]);
       }),
-    [agentCode, maskedMobile, version, build],
+    [agentCode, maskedMobile, version, build, language],
   );
 
   const active = queue[0];
@@ -51,7 +54,7 @@ export function ApiErrorToasts() {
       key={active.id}
       open
       severity="error"
-      title="Request failed"
+      title={msg.requestFailed}
       message={active.message}
       support={{
         ...active.support,

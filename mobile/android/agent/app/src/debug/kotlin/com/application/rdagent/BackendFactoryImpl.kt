@@ -19,6 +19,7 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
 import dev.rd.kit.core.http.KitHttpClient
+import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.ui.components.KitModalDialog
 import dev.rd.kit.ui.components.KitStatus
 import dev.rd.kit.ui.components.KitStatusPill
@@ -68,13 +69,15 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
         DebugScreenshotSettings.setAllowed(context, allowed)
     }
 
-    override fun createTransport(): AppTransport = when (config.mode) {
+    override fun createTransport(localeProvider: () -> String): AppTransport = when (config.mode) {
         BackendMode.FAKE -> fakeTransport
         BackendMode.LOCAL_DEPLOY -> KitAppTransport(
             KitHttpClient(
                 baseUrl = BuildConfig.DEFAULT_BASE_URL,
                 authProvider = { null },
+                localeProvider = localeProvider,
                 debugHostAddress = BuildConfig.DEBUG_HOST_ADDRESS,
+                logger = Diagnostics.sharedHttpLogger,
             ),
         )
     }

@@ -45,8 +45,10 @@ const mine = (id: string) => eq(kycReviews.officerId, id);
 const open = eq(kycReviews.status, "pending");
 const byId = (id: string) => eq(kycReviews.reviewId, id);
 
-export const noReview = () => new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found");
-const closedReview = () => new ApplicationError(409, "KYC_REVIEW_CLOSED", "Review is closed");
+export const noReview = (reason: string) =>
+  new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found", undefined, { reason });
+const closedReview = (reason: string) =>
+  new ApplicationError(409, "KYC_REVIEW_CLOSED", "Review is closed", undefined, { reason });
 const emptyCounts = (): Counts => ({ PENDING: 0, ASSIGNED: 0, APPROVED: 0, REJECTED: 0 });
 
 export function decisionReasonCodes({ decisionHistory }: ReviewDetail) {
@@ -316,15 +318,18 @@ export function createKycRepository(db: Db) {
         const [prior] = await tx.select().from(kycReviews).where(byId(id)).for("update");
         const summary = await detail();
         if (summary.status !== "pending" || (prior && prior.status !== "pending"))
-          throw closedReview();
+          throw closedReview("STAFF_KYC_ASSIGNMENT_SOURCE_OR_PRIOR_REVIEW_CLOSED");
         if (!prior) await persist(tx, summary, []);
         const [review] = await tx.select().from(kycReviews).where(byId(id)).for("update");
-        if (!review || review.status !== "pending") throw closedReview();
+        if (!review || review.status !== "pending")
+          throw closedReview("STAFF_KYC_ASSIGNMENT_LOCKED_REVIEW_NOT_PENDING");
         if (review.officerId === officerId)
           throw new ApplicationError(
             409,
             "KYC_OFFICER_UNCHANGED",
             "Review is already assigned to this officer",
+            undefined,
+            { reason: "STAFF_KYC_ASSIGNMENT_OFFICER_UNCHANGED" },
           );
         const [officer] = await tx
           .select(officerFields)
@@ -337,6 +342,7 @@ export function createKycRepository(db: Db) {
             "KYC_OFFICER_UNAVAILABLE",
             "Choose an active KYC officer",
             ["officerId"],
+            { reason: "STAFF_KYC_ASSIGNMENT_OFFICER_NOT_ACTIVE" },
           );
         const assignment = await assign(tx, review, officerId, context.actor!.id, reason);
         await appendAudit(tx, context, "kyc.review.reassigned", id);
@@ -445,7 +451,10 @@ export function createKycRepository(db: Db) {
         .from(agents)
         .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
         .where(eq(agents.mobile, mobile));
-      if (!agent) throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+      if (!agent)
+        throw new ApplicationError(404, "NOT_FOUND", "Agent not found", undefined, {
+          reason: "STAFF_KYC_AGENT_MOBILE_LOOKUP_EMPTY",
+        });
       return { ...agent, agentCode: agent.agentCode.toString() };
     },
     async agentByCode(agentCode: bigint) {
@@ -475,7 +484,10 @@ export function createKycRepository(db: Db) {
         .from(agents)
         .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
         .where(eq(agents.agentCode, agentCode));
-      if (!agent) throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+      if (!agent)
+        throw new ApplicationError(404, "NOT_FOUND", "Agent not found", undefined, {
+          reason: "STAFF_KYC_AGENT_CODE_LOOKUP_EMPTY",
+        });
       return { ...agent, agentCode: agent.agentCode.toString() };
     },
     auditExport: (context: AuditContext) => appendAudit(db, context, "kyc.report.exported"),

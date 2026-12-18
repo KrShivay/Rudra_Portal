@@ -6,6 +6,7 @@ import VisibilityOff from "@mui/icons-material/VisibilityOff";
 export type SensitiveInputProps = Omit<TextFieldProps, "type"> & {
   showLabel?: string;
   hideLabel?: string;
+  testId?: string;
 };
 
 /** Text field masked by default with a labelled visibility toggle that re-masks on reset. */
@@ -18,6 +19,7 @@ export function SensitiveInput({
   inputProps,
   InputProps,
   disabled,
+  testId,
   ...props
 }: SensitiveInputProps) {
   const [revealed, setRevealed] = useState(false);
@@ -46,6 +48,7 @@ export function SensitiveInput({
       inputProps={{
         spellCheck: false,
         ...inputProps,
+        "data-testid": testId ?? inputProps?.["data-testid"],
       }}
       InputProps={{
         ...InputProps,

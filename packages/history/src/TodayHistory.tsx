@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import { useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { Button, CircularProgress, Typography, useMediaQuery } from "@mui/material";
@@ -30,6 +31,7 @@ export function TodayHistory({
   transactionHref,
   renderActions,
 }: TodayHistoryProps) {
+  const msg = useHistoryMessages();
   const today = useIstToday();
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const [limit, setLimit] = useState<ReportLimit>(mobile ? 10 : 25);
@@ -43,7 +45,7 @@ export function TodayHistory({
 
   return (
     <Panel
-      title={title ?? "Today's transactions"}
+      title={title ?? msg.todayTransactions}
       dense
       actions={
         <Button
@@ -53,13 +55,13 @@ export function TodayHistory({
           aria-busy={report.refreshing || undefined}
           startIcon={report.refreshing ? <CircularProgress size={14} color="inherit" /> : undefined}
         >
-          {report.refreshing ? "Refreshing…" : "Refresh"}
+          {report.refreshing ? msg.refreshing : msg.refresh}
         </Button>
       }
     >
       {mobile && (
         <Typography variant="body2" color="var(--rd-fx-muted)">
-          {formatDate(today)} (created date, IST)
+          {msg.createdDate(formatDate(today))}
         </Typography>
       )}
       <ReportTable
@@ -81,7 +83,7 @@ export function TodayHistory({
               preventScrollReset
               sx={{ overflowWrap: "anywhere" }}
             >
-              Open transaction
+              {msg.openTransaction}
             </Button>
             {renderActions?.(row)}
           </>

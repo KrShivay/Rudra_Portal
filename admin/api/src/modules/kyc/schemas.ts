@@ -28,10 +28,13 @@ export function submissionRange(
   const from = Date.parse(submittedFrom) - offset;
   const end = Date.parse(submittedTo) + dayMs - offset;
   if (!(end > from && end - from <= maxDays * dayMs))
-    throw new ApplicationError(422, "VALIDATION_ERROR", `Supply up to ${maxDays} days in order`, [
-      "submittedFrom",
-      "submittedTo",
-    ]);
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      `Supply up to ${maxDays} days in order`,
+      ["submittedFrom", "submittedTo"],
+      { reason: "STAFF_KYC_SUBMITTED_DATE_WINDOW_INVALID" },
+    );
   return { from: new Date(from), end: new Date(end) };
 }
 
@@ -44,6 +47,7 @@ export function instantRange({ from, until }: z.infer<typeof reportRangeSchema>,
       "VALIDATION_ERROR",
       `Supply a range of up to ${maxDays} days in order`,
       ["from", "until"],
+      { reason: "STAFF_KYC_INSTANT_WINDOW_INVALID" },
     );
   return { from: new Date(start), end: new Date(end) };
 }
@@ -131,7 +135,9 @@ export function decodeCursor(cursor: string | undefined) {
     );
     return { submittedAt: new Date(submittedAt), reviewId, ...(status ? { status } : {}) };
   } catch {
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"]);
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"], {
+      reason: "STAFF_KYC_REVIEW_CURSOR_DECODE_FAILED",
+    });
   }
 }
 

@@ -7,6 +7,8 @@ export { StepperForm, type StepperFormProps } from "./StepperForm";
 export { ResultDialog, type ResultDialogProps } from "./ResultDialog";
 export { ApiOutcomeDialog, type ApiOutcomeDialogProps } from "./ApiOutcomeDialog";
 export { SupportStrip, type OutcomeSupport, type SupportIdentity } from "./SupportStrip";
+export { QuickAmounts } from "./QuickAmounts";
+export { usePaymentReceiptTitle } from "./messages";
 export { ToastProvider, useToast } from "./ToastProvider";
 export { ServiceIcon } from "./ServiceIcon";
 export { default as DownloadOutlined } from "@mui/icons-material/DownloadOutlined";
@@ -27,7 +29,6 @@ export {
   Alert,
   AppBar,
   Box,
-  Button,
   Chip,
   Container,
   Divider,
@@ -38,6 +39,7 @@ export {
   Toolbar,
   Typography,
 } from "@mui/material";
+export { Button } from "./Button";
 export { Dialog, type DialogProps } from "./Dialog";
 export { formatDate, formatDateTime } from "./format";
 
@@ -146,3 +148,4 @@ export {
 export { SensitiveInput, type SensitiveInputProps } from "./SensitiveInput";
 export { fieldWidth, type FieldWidthKey } from "./fieldWidth";
 export { focusFirstError, useFieldErrors, type FieldErrors } from "./field-errors";
+export { lazyMessages, setLanguage, useLanguage, type Language } from "./language";

@@ -187,6 +187,20 @@ export const logFileConfig = {
 };
 const urlWithProtocol = (protocols: string[]) =>
   z.url().refine((value) => protocols.includes(URL.parse(value)?.protocol ?? ""));
+const optionalTrimmed = <T extends z.ZodType>(schema: T) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    schema,
+  );
+export const sentryConfig = {
+  SENTRY_DSN: optionalTrimmed(urlWithProtocol(["http:", "https:"]).optional()),
+  SENTRY_ENVIRONMENT: optionalTrimmed(z.string().trim().min(1).max(64).optional()),
+  SENTRY_TRACES_SAMPLE_RATE: z.preprocess(
+    (value) =>
+      value === "" ? undefined : typeof value === "string" && !value.trim() ? NaN : value,
+    z.coerce.number().min(0).max(1).default(0),
+  ),
+};
 
 export const CORE_CREATE_DEADLINE_MAX_SECONDS = 300;
 
@@ -352,6 +366,7 @@ const envSchema = z.object({
   CREDIT_MAX_PAISE: positiveInt(50_000_000).pipe(z.number().max(100_000_000)),
   SSE_HEARTBEAT_SECONDS: positiveInt(15).pipe(z.number().max(60)),
   SSE_MAX_PER_AGENT: positiveInt(5).pipe(z.number().max(20)),
+  ...sentryConfig,
 });
 
 export const configSchema = envSchema.refine(

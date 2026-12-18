@@ -45,12 +45,16 @@ export function trackInProcessSms(
     async send(mobile, code, challengeId) {
       await delivery.queued(challengeId);
       try {
-        if (!sender.available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+        if (!sender.available())
+          throw new SmsDeliveryError(
+            "PROVIDER_UNAVAILABLE",
+            "NOTIFICATIONS_SMS_IN_PROCESS_PROVIDER_UNAVAILABLE",
+          );
         await sender.send(mobile, code, challengeId);
       } catch (error) {
         const reason = classifySmsFailure(error, testAuthEnabled);
         await delivery.failed(challengeId, reason);
-        throw new SmsDeliveryError(reason);
+        throw new SmsDeliveryError(reason, "NOTIFICATIONS_SMS_IN_PROCESS_DELIVERY_FAILED");
       }
       await delivery.sent(challengeId);
     },
@@ -84,11 +88,18 @@ export function createSmsQueue(
       const envelope = keyring.encrypt(JSON.stringify({ mobile, code, challengeId }));
       await delivery.queued(challengeId);
       try {
-        if (!available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+        if (!available())
+          throw new SmsDeliveryError(
+            "PROVIDER_UNAVAILABLE",
+            "NOTIFICATIONS_SMS_QUEUE_PROVIDER_UNAVAILABLE",
+          );
         await queue.add("send", { purpose: "otp", envelope });
       } catch {
         await delivery.failed(challengeId, "PROVIDER_UNAVAILABLE");
-        throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+        throw new SmsDeliveryError(
+          "PROVIDER_UNAVAILABLE",
+          "NOTIFICATIONS_SMS_QUEUE_ENQUEUE_FAILED",
+        );
       }
     },
     close: () => queue.close(),
@@ -116,7 +127,11 @@ export function createSmsWorker(
         throw new UnrecoverableError("SMS job could not be decoded");
       }
       try {
-        if (!sender.available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+        if (!sender.available())
+          throw new SmsDeliveryError(
+            "PROVIDER_UNAVAILABLE",
+            "NOTIFICATIONS_SMS_WORKER_PROVIDER_UNAVAILABLE",
+          );
         await sender.send(message.mobile, message.code, message.challengeId);
       } catch (error) {
         const reason = classifySmsFailure(error, config.TEST_AUTH_ENABLED);

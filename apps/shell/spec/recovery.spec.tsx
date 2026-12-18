@@ -356,8 +356,11 @@ it("shows Retry-After and disables attempts while rate limited", async () => {
   });
   fireEvent.click(screen.getByRole("button", { name: "Send OTP" }));
   await expectSingleOutcome("Too many requests");
-  expect(within(screen.getByRole("alertdialog")).getByText("Try again in 45 s")).toBeVisible();
-  expect(screen.getByText("Ref fictional-request")).toBeVisible();
+  const outcome = within(screen.getByRole("alertdialog"));
+  expect(outcome.getByText("Try again in 45 s")).toBeVisible();
+  expect(outcome.getByText("Ref fictiona")).toBeVisible();
+  fireEvent.click(outcome.getByTestId("support-details-toggle"));
+  expect(outcome.getByText("Ref fictional-request")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.getByRole("button", { name: "Try again in 45 s" })).toBeDisabled();
 });

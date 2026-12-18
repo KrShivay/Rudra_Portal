@@ -2,6 +2,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { credential, signInAgent, type Credentials } from "../support/session";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 // Needs the `ready` fixture agent (entitlement `pg`, enabled by deploy/local/fixtures.sh), its
 // wallet, and the Core simulator hosted test page on http://127.0.0.1:3201.
@@ -14,18 +15,7 @@ const test = base.extend<{}, { credentials: Credentials }>({
 
 const main = (page: Page) => page.getByRole("main");
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const next = (page: Page) => main(page).getByRole("button", { name: "Next", exact: true });
-
-async function readBalance(page: Page) {
-  await expect(balanceChip(page)).toBeVisible(outcomeTimeout);
-  const label = await balanceChip(page).getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error("Unexpected wallet balance label");
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
 
 async function openPg(page: Page, tab?: string) {
   await page.goto(tab ? `/pg?tab=${tab}` : "/pg");
@@ -181,11 +171,7 @@ test("collects a card payment through the hosted gateway and invoices it", async
   await expect(main(page).getByText("Payment successful")).toBeVisible(outcomeTimeout);
   await expect(main(page).getByText("Agent wallet", { exact: true })).toBeVisible();
   await expect(main(page).getByText(/^PG-/)).toBeVisible();
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before + 49_750)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before + 49_750);
   await main(page).getByRole("button", { name: "View receipt" }).click();
   const receipt = page.getByRole("dialog", { name: "Card payments receipt" });
   await expect(receipt).toBeVisible();
@@ -253,11 +239,7 @@ test("net banking pending result, decline and expiry settle nothing wrongly", as
   await confirmHosted(page, await pay(page, credentials));
   await expect(main(page).getByText("Payment pending")).toBeVisible(outcomeTimeout);
   await expect(main(page).getByText("Payment successful")).toBeVisible({ timeout: 45_000 });
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before + 49_698)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before + 49_698);
 
   // Declined (Rs 501): no credit.
   await collect(page, { amount: "501", method: "Net banking", destination: "Agent wallet" });
@@ -273,10 +255,7 @@ test("net banking pending result, decline and expiry settle nothing wrongly", as
   });
   await expect(main(page).getByRole("button", { name: "View receipt" })).toHaveCount(0);
 
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before + 49_698)}`,
-  );
+  await expectBalance(page, before + 49_698);
 });
 
 test("verifies a beneficiary, settles to it, and deactivates it", async ({ page, credentials }) => {
@@ -310,7 +289,7 @@ test("verifies a beneficiary, settles to it, and deactivates it", async ({ page,
   await confirmHosted(page, await pay(page, credentials));
   await expect(main(page).getByText("Payment successful")).toBeVisible(outcomeTimeout);
   await expect(main(page).getByText("Bank account ending in 9012")).toBeVisible();
-  await expect(balanceChip(page)).toHaveAttribute("aria-label", `Balance: ${money(before)}`);
+  await expectBalance(page, before);
 
   // Deactivate with the TPIN: Collect no longer offers the account.
   await openPg(page, "accounts");

@@ -200,6 +200,7 @@ function reportPage<Row extends { id: string; cursorAt: string }>(
       422,
       "VALIDATION_ERROR",
       `Narrow the report to ${reportExportRowCap} rows or fewer to export CSV`,
+      { reason: "REPORTS_SOURCE_EXPORT_ROW_LIMIT_EXCEEDED" },
     );
   const page = rows.slice(0, limit);
   const last = page.at(-1);
@@ -557,13 +558,17 @@ async function callCoreReport<T>(read: () => Promise<T>): Promise<T> {
     return await read();
   } catch (error) {
     if (error instanceof CoreProblemError && error.status === 422)
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid report filters or cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid report filters or cursor", {
+        reason: "REPORTS_CORE_FILTER_OR_CURSOR_REJECTED",
+      });
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable", {
+        reason: "CORE_REPORT_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -826,6 +831,7 @@ async function listCoreReport(
       422,
       "VALIDATION_ERROR",
       `Narrow the report to ${reportExportRowCap} rows or fewer to export CSV`,
+      { reason: "REPORTS_MERGED_EXPORT_ROW_LIMIT_EXCEEDED" },
     );
   }
 
@@ -886,7 +892,10 @@ export function listReport(
   context: CoreCallContext = { requestId: "reports" },
 ) {
   if (isCoreReportService(query.service)) {
-    if (!core) throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+    if (!core)
+      throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+        reason: "REPORT_LIST_CORE_CLIENT_MISSING",
+      });
     return listCoreReport(core, agentId, { ...query, service: query.service }, context);
   }
   // Counts and rows must see the same state even if a transaction completes mid-request.
@@ -908,7 +917,11 @@ export async function exportReport(
   const page = isCoreReportService(fullQuery.service)
     ? await (core
         ? listCoreReport(core, agentId, { ...fullQuery, service: fullQuery.service }, context)
-        : Promise.reject(new ApplicationError(503, "NOT_READY", "Dependencies are unavailable")))
+        : Promise.reject(
+            new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+              reason: "REPORT_EXPORT_CORE_CLIENT_MISSING",
+            }),
+          ))
     : await readDbReport(db, keyring, agentId, fullQuery);
   return page.items;
 }

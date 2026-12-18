@@ -17,8 +17,8 @@ export const reportErrors = {
   429: problemSchema,
   503: problemSchema,
 };
-export const reportUnavailable = () =>
-  new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+export const reportUnavailable = (reason: string) =>
+  new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable", { reason });
 
 export async function requireReportAccess(request: FastifyRequest, factors: ReportFactors) {
   const { session, profile } = await factors.current(request.cookies[sessionCookie], true);
@@ -38,15 +38,19 @@ export async function readCoreReport<T>(read: () => Promise<T>, missing?: string
     return await read();
   } catch (error) {
     if (missing && error instanceof CoreProblemError && error.status === 404)
-      throw new ApplicationError(404, "NOT_FOUND", missing);
+      throw new ApplicationError(404, "NOT_FOUND", missing, {
+        reason: "REFUNDS_CORE_REPORT_RECORD_MISSING",
+      });
     if (error instanceof CoreProblemError && error.status === 422)
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid report filters or cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid report filters or cursor", {
+        reason: "REFUNDS_CORE_FILTER_OR_CURSOR_REJECTED",
+      });
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw reportUnavailable();
+      throw reportUnavailable("REFUND_REPORT_SOURCE_UNAVAILABLE");
     throw error;
   }
 }

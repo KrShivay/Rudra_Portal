@@ -77,7 +77,7 @@ it("covers application, Core and framework problem codes in the BFF source", () 
         }
       }
       if (ts.isCallExpression(node)) {
-        if (simulator && node.expression.getText() === "fail") record(node.arguments[1]);
+        if (simulator && node.expression.getText() === "fail") record(node.arguments[2]);
         if (
           node.expression.kind === ts.SyntaxKind.SuperKeyword &&
           ts.isClassDeclaration(node.parent.parent.parent) &&

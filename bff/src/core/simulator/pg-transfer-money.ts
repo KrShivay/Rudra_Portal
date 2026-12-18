@@ -34,6 +34,7 @@ export function checkPgAmount(
       422,
       "AMOUNT_OUT_OF_RANGE",
       "Amount outside the configured PG limits",
+      { reason: "SIM_PG_TRANSFER_AMOUNT_OUTSIDE_CONFIGURED_LIMITS" },
     );
 }
 
@@ -62,7 +63,9 @@ export async function pgMoney<K extends PgTransferOperation>(
     const schema = operations[operation].responses[200];
     if (existing) {
       if (existing.request_hash !== hash || existing.operation !== operation)
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "PG transfer details changed");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "PG transfer details changed", {
+          reason: "SIM_PG_TRANSFER_REPLAY_MISMATCH",
+        });
       return { value: schema.parse(existing.receipt) as PgTransferResponse<K>, replayed: true };
     }
     const id = randomUUID();
@@ -83,7 +86,10 @@ export async function pgDebit(
   if (!amount) return;
   const [wallet] = await tx`update pg_wallets set balance=balance-${amount}
     where agent_id=${agentId} and balance>=${amount} returning balance`;
-  if (!wallet) throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "Insufficient PG balance");
+  if (!wallet)
+    throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "Insufficient PG balance", {
+      reason: "SIM_PG_TRANSFER_DEBIT_EXCEEDS_BALANCE",
+    });
   await tx`insert into ledger_entries (account,direction,amount,balance_after,narration)
     values (${"pg-wallet:" + agentId},'debit',${amount},${wallet.balance},${narration})`;
 }

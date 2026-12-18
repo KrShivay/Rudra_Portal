@@ -1455,7 +1455,7 @@ class SettlementViewModel(
                 }
             }
             is MoneyOutcome.Pending -> {
-                val msg = outcome.message?.takeUnless { it == "money.outcome_unknown" }
+                val msg = outcome.message
                     ?: "This transaction is still pending. Check status before trying again."
                 _state.update {
                     it.copy(

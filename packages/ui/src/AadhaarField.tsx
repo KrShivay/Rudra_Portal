@@ -53,6 +53,7 @@ export type AadhaarFieldProps = {
   concealed?: boolean;
   inputRef?: TextFieldProps["inputRef"];
   sx?: TextFieldProps["sx"];
+  testId?: string;
 };
 
 // Controlled by plain digits; the grouped text is display only.
@@ -63,9 +64,11 @@ export function AadhaarField({
   concealed: _concealed,
   inputRef,
   sx,
+  testId,
 }: AadhaarFieldProps) {
   return (
     <SensitiveInput
+      testId={testId}
       label="Aadhaar number"
       showLabel="Show Aadhaar number"
       hideLabel="Hide Aadhaar number"

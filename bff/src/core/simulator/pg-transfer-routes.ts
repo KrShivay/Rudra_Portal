@@ -29,7 +29,9 @@ export async function runPgTransferOperation(
   if ("requiresIdempotencyKey" in entry) {
     const clientRef = (body as { clientRef: string }).clientRef;
     if (request.headers["idempotency-key"] !== clientRef)
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Idempotency-Key must equal clientRef");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Idempotency-Key must equal clientRef", {
+        reason: "SIM_PG_TRANSFER_ROUTE_IDEMPOTENCY_KEY_MISMATCH",
+      });
   }
   const created = async (result: Promise<{ value: unknown; replayed: boolean }>) => {
     const { value, replayed } = await result;
@@ -45,7 +47,9 @@ export async function runPgTransferOperation(
         return lookupPincode(operations[operation].body.parse(body).pincode);
       } catch (error) {
         if (error instanceof ApplicationError && error.status === 404)
-          throw new ApplicationError(422, "PG_PINCODE_NOT_FOUND", "Postal code not found");
+          throw new ApplicationError(422, "PG_PINCODE_NOT_FOUND", "Postal code not found", {
+            reason: "SIM_PG_SENDER_PINCODE_DIRECTORY_MISS",
+          });
         throw error;
       }
     }

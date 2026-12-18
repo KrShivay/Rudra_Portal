@@ -8,10 +8,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,6 +28,7 @@ import dev.rd.kit.ui.components.KitOutcomeStatus
 import dev.rd.kit.ui.components.KitResendTimer
 import dev.rd.kit.ui.components.KitSearchSelect
 import dev.rd.kit.ui.components.KitSkeletonBox
+import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.theme.KitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -177,5 +181,55 @@ class KitComponentsTest {
             }
         }
         rule.onNodeWithTag("kit-skeleton-static").assertIsDisplayed()
+    }
+
+    @Test
+    fun searchSelectRendersPinnedOptionsFirstWithoutDuplicatesAndSubtitlesAndCustomTag() {
+        var selected by mutableStateOf<Pair<String, String>?>(null)
+        val sbi = "State Bank" to "IIN 607094"
+        val hdfc = "HDFC Bank" to "IIN 607152"
+        val icici = "ICICI Bank" to "IIN 508534"
+
+        rule.setContent {
+            KitTheme {
+                KitSearchSelect(
+                    label = "Bank",
+                    options = listOf(sbi, hdfc, icici),
+                    selected = selected,
+                    onSelect = { selected = it },
+                    optionLabel = { it.first },
+                    optionSubtitle = { it.second },
+                    pinnedOptions = listOf(hdfc),
+                    modifier = Modifier.testTag("custom-bank-picker"),
+                )
+            }
+        }
+
+        rule.onNodeWithTag("kit-select-trigger").assertDoesNotExist()
+        rule.onNodeWithTag("custom-bank-picker").performClick()
+        rule.onNodeWithTag("kit-search-select-recent-header").assertIsDisplayed()
+        rule.onAllNodesWithText("HDFC Bank").assertCountEquals(1)
+        rule.onNodeWithText("IIN 607152").assertIsDisplayed()
+        rule.onNodeWithText("IIN 607094").assertIsDisplayed()
+
+        rule.onNodeWithText("HDFC Bank").performClick()
+        assertEquals(hdfc, selected)
+    }
+
+    @Test
+    fun textFieldCanSuppressCounterWhenMaxLengthIsSet() {
+        rule.setContent {
+            KitTheme {
+                KitTextField(
+                    value = "12",
+                    onValueChange = {},
+                    label = "Amount",
+                    maxLength = 10,
+                    showCounter = false,
+                )
+            }
+        }
+
+        rule.onNodeWithText("2/10").assertDoesNotExist()
     }
 }

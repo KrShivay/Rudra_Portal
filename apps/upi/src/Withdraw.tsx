@@ -8,12 +8,12 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   fieldWidth,
   KeyValueList,
   monoSx,
   Paper,
   PaymentAmountField,
+  QuickAmounts,
   ServiceIcon,
   Stack,
   StepperForm,
@@ -247,28 +247,17 @@ export function Withdraw({
                     helperText={helperFor("amount", `Multiples of ₹${stepRupees}`)}
                   />
                 </Box>
-                <Stack
-                  direction="row"
-                  flexWrap="wrap"
-                  gap={1}
-                  role="group"
-                  aria-label="Quick amounts"
-                >
-                  {limits.quickAmounts.map((paise) => (
-                    <Chip
-                      key={paise}
-                      label={amountLabel(paise).replace(/\.00$/, "")}
-                      color={amount === String(paise / 100) ? "primary" : "default"}
-                      variant={amount === String(paise / 100) ? "filled" : "outlined"}
-                      aria-pressed={amount === String(paise / 100)}
-                      disabled={busy || paise > remaining}
-                      onClick={() => {
-                        setAmount(String(paise / 100));
-                        clearError("amount");
-                      }}
-                    />
-                  ))}
-                </Stack>
+                <QuickAmounts
+                  amounts={limits.quickAmounts}
+                  value={parseRupees(amount)}
+                  max={Math.min(remaining, limits.maxAmount)}
+                  disabled={busy}
+                  testId="upi-withdraw-quick-amounts"
+                  onChange={(paise) => {
+                    setAmount(String(paise / 100));
+                    clearError("amount");
+                  }}
+                />
                 {failure && <Alert severity="error">{failure}</Alert>}
               </Stack>
             ),

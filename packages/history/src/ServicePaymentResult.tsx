@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import { useEffect, useState } from "react";
 import { useStore } from "react-redux";
 import { api } from "@rd/api-client";
@@ -34,7 +35,6 @@ export type ServicePaymentResultProps<T extends ServicePaymentRecord> = {
     options: { skip: boolean; pollingInterval: number },
   ) => { currentData?: T; isError?: boolean; isFetching?: boolean; refetch?: () => unknown };
   paymentTitle: string;
-  receiptTitle: string;
   referenceLabel: string;
   declinedMessage: string;
   support?: OutcomeSupport;
@@ -49,12 +49,12 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
   tag,
   useGetQuery,
   paymentTitle,
-  receiptTitle,
   referenceLabel,
   declinedMessage,
   support,
   receiptRows,
 }: ServicePaymentResultProps<T>) {
+  const msg = useHistoryMessages();
   const [showInvoice, setShowInvoice] = useState(invoice);
   const [polling, setPolling] = useState(initial.status === "pending" ? 2000 : 0);
   const query = useGetQuery(
@@ -72,28 +72,23 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
 
   if (showInvoice && status === "success" && payment.completedAt) {
     const rows = receiptRows(payment);
-    const pairs: [string, string][] = [
-      ...rows.map(({ label, value }): [string, string] => [label, value]),
-      [referenceLabel, payment.providerRef ?? "—"],
-    ];
+    const reference = payment.providerRef !== payment.id ? payment.providerRef : null;
+    const pairs = rows.map(({ label, value }) => [label, value] as const);
     return (
       <ServicePaymentReceipt
         open
         onClose={onClose}
-        title={receiptTitle}
         status="success"
         amount={payment.total}
         id={payment.id}
-        idLabel="Payment ID"
+        idLabel={msg.paymentId}
         timestamp={payment.completedAt}
-        reference={
-          payment.providerRef ? { label: referenceLabel, value: payment.providerRef } : undefined
-        }
+        reference={reference ? { label: referenceLabel, value: reference } : undefined}
         customerCollection={false}
         shareText={receiptShareText({
           brand: brandName,
-          title: receiptTitle,
-          rows: pairs,
+          title: msg.paymentReceipt,
+          rows: reference ? [...pairs, [referenceLabel, reference]] : pairs,
           amount: payment.total,
           reference: payment.id,
           completedAt: payment.completedAt,
@@ -105,9 +100,9 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
   }
   const fallbackMessage =
     status === "pending"
-      ? "Payment is processing. You can also check its status in Today."
+      ? msg.processingInToday
       : payment.reason === "INSUFFICIENT_BALANCE"
-        ? "The agent wallet has insufficient available balance."
+        ? msg.insufficientAgentBalance
         : payment.reason === "PARTNER_DECLINED"
           ? declinedMessage
           : undefined;
@@ -120,10 +115,10 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
       title={paymentTitle}
       amount={payment.total}
       id={payment.id}
-      idLabel="Payment ID"
+      idLabel={msg.paymentId}
       timestamp={payment.completedAt ?? payment.createdAt}
       customerCollection={false}
-      invoiceLabel="Invoice"
+      invoiceLabel={msg.invoice}
       onInvoice={
         status === "success" && payment.completedAt ? () => setShowInvoice(true) : undefined
       }
@@ -138,7 +133,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
             }
           : undefined
       }
-      actions={<Button onClick={onClose}>Done</Button>}
+      actions={<Button onClick={onClose}>{msg.done}</Button>}
     />
   );
 }

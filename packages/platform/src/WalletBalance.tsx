@@ -1,30 +1,11 @@
+import { usePlatformMessages } from "./i18n";
 import { useEffect, useState } from "react";
 import { useInRouterContext, useLocation } from "react-router-dom";
 import { useGetWalletQuery } from "@rd/api-client";
 import { MaskedBalance, Typography } from "@rd/ui";
-import { useLanguage } from "./index";
 import { useSession } from "./session";
 
 const REMASK_MS = 30_000;
-
-const balanceMessages = {
-  en: {
-    showLabel: "Show balance",
-    hideLabel: "Hide balance",
-    refreshLabel: "Refresh balance",
-    unavailable: "Balance unavailable",
-    loading: "Loading balance",
-    availablePrefix: "Available to spend",
-  },
-  hi: {
-    showLabel: "बैलेंस दिखाएं",
-    hideLabel: "बैलेंस छिपाएं",
-    refreshLabel: "बैलेंस रीफ़्रेश करें",
-    unavailable: "बैलेंस उपलब्ध नहीं",
-    loading: "बैलेंस लोड हो रहा है",
-    availablePrefix: "खर्च के लिए उपलब्ध",
-  },
-} as const;
 
 function useOptionalLocationKey() {
   const inRouter = useInRouterContext();
@@ -95,22 +76,21 @@ export function WalletBalance({
   compact = false,
   skip = false,
 }: WalletBalanceProps) {
-  const { language } = useLanguage();
-  const msg = balanceMessages[language];
+  const msg = usePlatformMessages();
   const state = useMaskedWalletBalance({ skip });
   const displayAmount = amount ?? state.available;
 
   if (state.isError && amount === undefined) {
     return (
       <Typography variant="body2" color="text.secondary" component="div">
-        {msg.unavailable}
+        {msg.balanceUnavailable}
       </Typography>
     );
   }
 
   return (
     <Typography variant="body2" color="text.secondary" component="div">
-      {label ?? msg.availablePrefix}{" "}
+      {label ?? msg.availableBalance}{" "}
       <MaskedBalance
         amount={displayAmount}
         revealed={state.revealed}
@@ -119,9 +99,9 @@ export function WalletBalance({
         refreshing={state.refreshing}
         variant={variant}
         compact={compact}
-        showLabel={msg.showLabel}
-        hideLabel={msg.hideLabel}
-        refreshLabel={msg.refreshLabel}
+        showLabel={msg.showBalance}
+        hideLabel={msg.hideBalance}
+        refreshLabel={msg.refreshBalance}
       />
     </Typography>
   );

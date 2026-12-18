@@ -25,8 +25,8 @@ const verifyFee = 300;
 const gstOn = (fee: number) => Math.round((fee * 18) / 100);
 const hashAccount = (account: string) => createHash("sha256").update(account).digest("hex");
 
-const fail = (status: number, code: CoreErrorCode, message: string): never => {
-  throw new ApplicationError(status, code, message);
+const fail = (reason: string, status: number, code: CoreErrorCode, message: string): never => {
+  throw new ApplicationError(status, code, message, { reason });
 };
 
 // Serialize each agent's account, quote and verification mutations through commit.
@@ -76,7 +76,12 @@ async function findVerification(
     and t.state='success' and t.completed_at >= clock_timestamp() - interval '30 minutes'
     ${lock ? sql`for update of t, v` : sql``}`;
   if (!row)
-    return fail(422, "VERIFICATION_INVALID", "Account verification is invalid or has expired");
+    return fail(
+      "SIM_SETTLEMENT_ACCOUNT_VERIFICATION_UNUSABLE",
+      422,
+      "VERIFICATION_INVALID",
+      "Account verification is invalid or has expired",
+    );
   return row;
 }
 
@@ -92,8 +97,19 @@ async function checkAccountSlots(tx: Tx, agentId: string, accountHash: string, i
   const open = await tx`select account_hash,ifsc from settlement_accounts
     where agent_id=${agentId} and deleted_at is null and status in ('active','pending')`;
   if (open.some((account) => account.account_hash === accountHash && account.ifsc === ifsc))
-    return fail(409, "ACCOUNT_EXISTS", "Settlement account already exists");
-  if (open.length >= 3) return fail(409, "ACCOUNT_LIMIT", "Three settlement accounts allowed");
+    return fail(
+      "SIM_SETTLEMENT_ACCOUNT_ALREADY_LINKED",
+      409,
+      "ACCOUNT_EXISTS",
+      "Settlement account already exists",
+    );
+  if (open.length >= 3)
+    return fail(
+      "SIM_SETTLEMENT_OPEN_ACCOUNT_COUNT_AT_LIMIT",
+      409,
+      "ACCOUNT_LIMIT",
+      "Three settlement accounts allowed",
+    );
 }
 
 export async function addSettlementAccount(
@@ -107,12 +123,22 @@ export async function addSettlementAccount(
     await lockAgent(tx, agentId);
     const verification = await findVerification(tx, body, true);
     if (needsOtp(body.holderName, verification.verified_name) && !body.otpVerified)
-      return fail(422, "VERIFICATION_INVALID", "Name mismatch requires OTP verification");
+      return fail(
+        "SIM_SETTLEMENT_NAME_MISMATCH_OTP_UNVERIFIED",
+        422,
+        "VERIFICATION_INVALID",
+        "Name mismatch requires OTP verification",
+      );
     if (verification.account_id) {
       const [existing] =
         await tx`select * from settlement_accounts where id=${verification.account_id}`;
       if (existing && !existing.deleted_at) return accountView(existing);
-      return fail(422, "VERIFICATION_INVALID", "Account verification was already used");
+      return fail(
+        "SIM_SETTLEMENT_ACCOUNT_VERIFICATION_ALREADY_USED",
+        422,
+        "VERIFICATION_INVALID",
+        "Account verification was already used",
+      );
     }
     await checkAccountSlots(tx, agentId, accountHash, ifsc);
 
@@ -138,18 +164,34 @@ export async function addManualSettlementAccount(sql: Sql, body: ManualAccount) 
     const [existing] = await tx`select * from settlement_accounts where slip_id=${slipId}`;
     if (existing) {
       if (existing.agent_id !== agentId || existing.manual_request_hash !== hash)
-        return fail(409, "IDEMPOTENCY_CONFLICT", "Slip already used for another account");
+        return fail(
+          "SIM_SETTLEMENT_SLIP_REPLAY_ACCOUNT_MISMATCH",
+          409,
+          "IDEMPOTENCY_CONFLICT",
+          "Slip already used for another account",
+        );
       return accountView(existing);
     }
     if (lookupIfsc(ifsc).bank.toUpperCase() !== bankName.toUpperCase())
-      return fail(422, "BANK_IFSC_MISMATCH", "IFSC does not belong to the selected bank");
+      return fail(
+        "SIM_SETTLEMENT_IFSC_BANK_MISMATCH",
+        422,
+        "BANK_IFSC_MISMATCH",
+        "IFSC does not belong to the selected bank",
+      );
     await checkAccountSlots(tx, agentId, accountHash, ifsc);
     const [row] = await tx`insert into settlement_accounts
       (id,agent_id,account_hash,account_masked,bank_name,ifsc,holder_name,added_at,status,slip_id,manual_request_hash)
       values (${randomUUID()},${agentId},${accountHash},${"XXXXXX" + accountNumber.slice(-4)},
         ${bankName},${ifsc},${holderName},clock_timestamp(),'pending',${slipId},${hash})
       on conflict (slip_id) do nothing returning *`;
-    if (!row) return fail(409, "IDEMPOTENCY_CONFLICT", "Slip already used for another account");
+    if (!row)
+      return fail(
+        "SIM_SETTLEMENT_SLIP_INSERT_CONFLICT",
+        409,
+        "IDEMPOTENCY_CONFLICT",
+        "Slip already used for another account",
+      );
     return accountView(row);
   });
 }
@@ -168,9 +210,20 @@ export async function decideSettlementAccount(
     await lockAgent(tx, agentId);
     const [row] =
       await tx`select * from settlement_accounts where agent_id=${agentId} and id=${id}`;
-    if (!row) return fail(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
+    if (!row)
+      return fail(
+        "SIM_SETTLEMENT_ACCOUNT_REVIEW_TARGET_UNKNOWN",
+        404,
+        "ACCOUNT_NOT_FOUND",
+        "Settlement account not found",
+      );
     if (row.deleted_at || row.status !== "pending")
-      return fail(409, "ALREADY_DECIDED", "Settlement account is no longer pending");
+      return fail(
+        "SIM_SETTLEMENT_ACCOUNT_REVIEW_TARGET_NOT_PENDING",
+        409,
+        "ALREADY_DECIDED",
+        "Settlement account is no longer pending",
+      );
     const approved = decision === "approve";
     const [updated] = await tx`update settlement_accounts
       set status=${approved ? "active" : "denied"}, remarks=${remarks ?? null},
@@ -186,21 +239,43 @@ export async function deleteSettlementAccount(sql: Sql, agentId: string, id: str
     const rows =
       await tx`update settlement_accounts set deleted_at=coalesce(deleted_at,clock_timestamp())
       where agent_id=${agentId} and id=${id} returning id`;
-    if (!rows.length) fail(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
+    if (!rows.length)
+      fail(
+        "SIM_SETTLEMENT_ACCOUNT_DELETE_TARGET_NOT_ACTIVE",
+        404,
+        "ACCOUNT_NOT_FOUND",
+        "Settlement account not found",
+      );
   });
 }
 
 async function requirePayoutAccount(tx: Tx, agentId: string, id: string) {
   const [row] = await tx`select deleted_at,status,payout_allowed_at <= clock_timestamp() as ready
     from settlement_accounts where agent_id=${agentId} and id=${id}`;
-  if (!row) return fail(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
+  if (!row)
+    return fail(
+      "SIM_SETTLEMENT_PAYOUT_ACCOUNT_NOT_OWNED",
+      404,
+      "ACCOUNT_NOT_FOUND",
+      "Settlement account not found",
+    );
   if (row.deleted_at || row.status !== "active" || !row.ready)
-    fail(409, "ACCOUNT_NOT_READY", "Settlement account cannot receive payouts");
+    fail(
+      "SIM_SETTLEMENT_PAYOUT_ACCOUNT_NOT_ACTIVE",
+      409,
+      "ACCOUNT_NOT_READY",
+      "Settlement account cannot receive payouts",
+    );
 }
 
 function checkPayoutAmount(amount: number, mode: keyof typeof payoutMaximum) {
   if (amount < 10_000 || amount > payoutMaximum[mode])
-    fail(422, "AMOUNT_OUT_OF_RANGE", "Amount is outside the payout limits for this mode");
+    fail(
+      "SIM_SETTLEMENT_PAYOUT_AMOUNT_OUTSIDE_MODE_LIMITS",
+      422,
+      "AMOUNT_OUT_OF_RANGE",
+      "Amount is outside the payout limits for this mode",
+    );
 }
 
 export async function quoteSettlement(
@@ -253,7 +328,12 @@ export async function prepareSettlement(
   await lockAgent(tx, agentId);
   if (details.kind === "verify") {
     if (amount !== verifyFee + gstOn(verifyFee))
-      return fail(422, "QUOTE_INVALID", "Amount does not match the verification fee");
+      return fail(
+        "SIM_SETTLEMENT_VERIFICATION_FEE_MISMATCH",
+        422,
+        "QUOTE_INVALID",
+        "Amount does not match the verification fee",
+      );
     const { accountNumber, ifsc } = details.account;
     lookupIfsc(ifsc);
     const accountHash = hashAccount(accountNumber);
@@ -271,7 +351,12 @@ export async function prepareSettlement(
     and agent_id=${agentId} and account_id=${details.accountId} and mode=${details.mode}
     and used_by is null and expires_at > clock_timestamp()`;
   if (!quote || Number(quote.amount) + Number(quote.fee) + Number(quote.gst) !== amount)
-    return fail(422, "QUOTE_INVALID", "Quote is unknown, expired or does not match");
+    return fail(
+      "SIM_SETTLEMENT_PAYOUT_QUOTE_UNUSABLE",
+      422,
+      "QUOTE_INVALID",
+      "Quote is unknown, expired or does not match",
+    );
   const transferAmount = Number(quote.amount);
   checkPayoutAmount(transferAmount, details.mode);
   return { kind: "payout", quoteRef: details.quoteRef, transferAmount };

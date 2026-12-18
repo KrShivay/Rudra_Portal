@@ -33,6 +33,7 @@ object AepsModule : AgentModule {
                 host = host,
                 captureProvider = host.rdCaptureProvider ?: UnavailableRdCaptureProvider,
                 pendingRecordsProvider = { host.money.pendingRecords("aeps") },
+                langProvider = { host.language.value },
             )
         }
     }
@@ -49,6 +50,7 @@ object AepsModule : AgentModule {
             val sessionState by host.session.state.collectAsState()
             val navEvent by vm.lastNavEvent.collectAsState()
             val scope = rememberCoroutineScope()
+            val lang by host.language.collectAsState()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
@@ -69,6 +71,7 @@ object AepsModule : AgentModule {
                 state = state,
                 wallet = wallet,
                 agentCode = agentCode,
+                lang = lang,
                 onBack = host.navigator::back,
                 onRetryInit = { scope.launch { vm.loadInit() } },
                 onPerformDailyAuth = { scope.launch { vm.performDailyAuth() } },
@@ -94,6 +97,7 @@ object AepsModule : AgentModule {
             val sessionState by host.session.state.collectAsState()
             val navEvent by vm.lastNavEvent.collectAsState()
             val scope = rememberCoroutineScope()
+            val lang by host.language.collectAsState()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(navEvent) {
@@ -127,6 +131,7 @@ object AepsModule : AgentModule {
             val state by vm.state.collectAsState()
             val sessionState by host.session.state.collectAsState()
             val scope = rememberCoroutineScope()
+            val lang by host.language.collectAsState()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             AepsPendingScreen(

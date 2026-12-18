@@ -251,7 +251,11 @@ describe("transaction routes", () => {
   it("checks session, rate limit, setup, entitlement, cooldown and TPIN in order", async () => {
     const { app, current, limit, entitlement, create, verifyTpin, ready } = await setup();
     const post = () => app.inject({ method: "POST", url: "/v1/transactions", headers, payload });
-    current.mockRejectedValueOnce(new ApplicationError(401, "SESSION_EXPIRED", "Session expired"));
+    current.mockRejectedValueOnce(
+      new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "TEST_SESSION_EXPIRED",
+      }),
+    );
     expect((await post()).statusCode).toBe(401);
     expect(limit).not.toHaveBeenCalled();
     limit.mockResolvedValueOnce(100);
@@ -282,7 +286,10 @@ describe("transaction routes", () => {
     expect(Number(cooldown.headers["retry-after"])).toBeGreaterThan(85);
     expect(verifyTpin).not.toHaveBeenCalled();
     verifyTpin.mockRejectedValueOnce(
-      new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN", { attemptsLeft: 2 }),
+      new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN", {
+        reason: "TEST_TPIN_INVALID",
+        attemptsLeft: 2,
+      }),
     );
     const wrong = await post();
     expect(wrong.statusCode).toBe(422);
@@ -328,7 +335,9 @@ describe("transaction routes", () => {
   it("returns retry headers and scopes lookups to the session agent", async () => {
     const { app, create, get } = await setup();
     create.mockRejectedValueOnce(
-      new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress"),
+      new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+        reason: "TEST_REQUEST_IN_PROGRESS",
+      }),
     );
     const response = await app.inject({
       method: "POST",

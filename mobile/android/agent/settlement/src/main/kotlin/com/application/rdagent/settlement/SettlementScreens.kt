@@ -63,6 +63,8 @@ import com.application.rdagent.common.api.generated.AppListSettlementAccountsRes
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
+import com.application.rdagent.common.ui.AgentMessageSet
+import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -1576,6 +1578,7 @@ private fun buildSettlementReceiptModel(txn: AppGetTransactionResponse): Receipt
         -> ReceiptStatus.FAILED
     }
     val rows = buildList {
+        add(ReceiptRow("service", "Service", "Settlement payout"))
         if (sr != null) {
             add(ReceiptRow("holderName", "Account holder", sr.holderName))
             add(ReceiptRow("bankName", "Bank", "${sr.bankName} · ${sr.ifsc}"))
@@ -1601,7 +1604,7 @@ private fun buildSettlementReceiptModel(txn: AppGetTransactionResponse): Receipt
     val occurredMs = SettlementValidation.parseIsoMillis(txn.completedAt ?: txn.createdAt)
         ?: System.currentTimeMillis()
     return ReceiptModel(
-        title = "Settlement payout",
+        title = AgentStrings.forLocale().receiptNeutralTitle,
         status = status,
         amountPaise = sr?.total ?: txn.amount,
         rows = rows,

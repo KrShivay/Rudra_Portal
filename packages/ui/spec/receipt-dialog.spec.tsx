@@ -11,8 +11,6 @@ function show() {
       <ReceiptDialog
         open
         onClose={() => {}}
-        title="Payment receipt"
-        ariaLabel="Recharge receipt"
         amountPaise={12550}
         rows={[{ label: "Mobile number", value: "••••3210" }]}
         transactionId="txn-1"
@@ -30,8 +28,8 @@ afterEach(() => {
 
 it("renders the receipt card with Print, Share and Close actions", () => {
   show();
-  expect(screen.getByRole("dialog", { name: "Receipt" })).toBeVisible();
-  expect(screen.getByRole("article", { name: "Recharge receipt" })).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+  expect(screen.getByRole("article", { name: "Payment receipt" })).toBeVisible();
   for (const name of ["Print", "Share on WhatsApp", "Close"]) {
     expect(screen.getByRole("button", { name })).toBeVisible();
   }

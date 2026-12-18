@@ -54,6 +54,8 @@ export function createProofRepository(db: ProofDatabase, config: Config) {
           409,
           "PROOFS_REQUIRE_BOTH",
           "Pepper rotation requires both existing identity proofs",
+          undefined,
+          { reason: "STAFF_AGENT_PROOF_ROTATION_PAIR_MISSING" },
         );
     },
   };

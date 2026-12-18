@@ -57,8 +57,8 @@ type CreateContext = CoreCallContext & {
   ip: string;
   wallet?: "pg";
 };
-const invalid = (field: string, key: FieldMessage, message: string) =>
-  new ApplicationError(422, "VALIDATION_ERROR", message, { fieldErrors: { [field]: key } });
+const invalid = (reason: string, field: string, key: FieldMessage, message: string) =>
+  new ApplicationError(422, "VALIDATION_ERROR", message, { reason, fieldErrors: { [field]: key } });
 const creditOperation = (wallet?: "pg") => (wallet === "pg" ? "pg.credit.create" : "credit.create");
 
 export function createCreditService({
@@ -87,6 +87,7 @@ export function createCreditService({
     const days = limits.depositDateWindowDays;
     if (date > istDay(at) || date < istDay(new Date(at.getTime() - days * dayMs)))
       throw invalid(
+        "CREDIT_DEPOSIT_DATE_OUTSIDE_WINDOW",
         "depositDate",
         { key: "FIELD_CREDIT_DATE", params: { days } },
         "Deposit date is outside the current window",
@@ -171,7 +172,9 @@ export function createCreditService({
     wallet?: "pg",
   ) {
     if (record.operation !== creditOperation(wallet) || record.requestHash !== hash)
-      throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+      throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict", {
+        reason: "CREDIT_REQUEST_REPLAY_MISMATCH",
+      });
     if (!record.resourceId) throw new Error("Idempotency resource missing");
     return { view: await getCredit(db, record.agentId, record.resourceId), replayed: true };
   }
@@ -185,7 +188,12 @@ export function createCreditService({
         if (existing) return { existing };
         const at = new Date();
         if (input.amount < limits.minAmount || input.amount > limits.maxAmount)
-          throw invalid("amount", "FIELD_CREDIT_AMOUNT", "Amount is outside credit request limits");
+          throw invalid(
+            "CREDIT_SUBMISSION_AMOUNT_OUTSIDE_LIMITS",
+            "amount",
+            "FIELD_CREDIT_AMOUNT",
+            "Amount is outside credit request limits",
+          );
         checkDate(input.depositDate, at);
 
         const [account] = await tx
@@ -194,8 +202,18 @@ export function createCreditService({
           .where(and(eq(creditAccounts.id, input.accountId), eq(creditAccounts.active, true)));
         if (!account || !account.modes.includes(input.mode)) {
           if (wallet && account)
-            throw invalid("mode", "FIELD_PG_CREDIT_MODE", "Payment mode unavailable");
-          throw invalid("accountId", "FIELD_CREDIT_ACCOUNT", "Account or payment mode unavailable");
+            throw invalid(
+              "CREDIT_PG_DEPOSIT_MODE_UNAVAILABLE",
+              "mode",
+              "FIELD_PG_CREDIT_MODE",
+              "Payment mode unavailable",
+            );
+          throw invalid(
+            "CREDIT_DEPOSIT_ACCOUNT_OR_MODE_UNAVAILABLE",
+            "accountId",
+            "FIELD_CREDIT_ACCOUNT",
+            "Account or payment mode unavailable",
+          );
         }
         await ensureCreditSlip(tx, agentId, input.slipId, undefined, wallet);
         if (input.utr) await ensureCreditUtr(tx, input.accountId, input.utr);
@@ -238,12 +256,13 @@ export function createCreditService({
     } catch (error) {
       const constraint = (error as { cause?: { constraint_name?: string } } | null)?.cause
         ?.constraint_name;
-      if (constraint === "credit_requests_account_utr_idx") throw duplicateUtr();
+      if (constraint === "credit_requests_account_utr_idx")
+        throw duplicateUtr("CREDIT_DEPOSIT_UTR_CONSTRAINT_REJECTED");
       if (
         constraint === "credit_requests_slip_id_unique" ||
         constraint === "credit_requests_slip_id_credit_slips_id_fk"
       )
-        throw invalidSlip();
+        throw invalidSlip("CREDIT_SLIP_CONSTRAINT_REJECTED");
       if (constraint === "idempotency_keys_agent_id_key_pk") {
         const existing = await idem.find(agentId, idempotencyKey);
         if (existing) return { existing };
@@ -298,7 +317,9 @@ export function createCreditService({
       if (!token) {
         const existing = await idem.find(agentId, idempotencyKey);
         if (existing) return replay(existing, hash, wallet);
-        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
+        throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+          reason: "CREDIT_REQUEST_IDEMPOTENCY_LOCK_HELD",
+        });
       }
 
       try {

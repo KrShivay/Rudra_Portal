@@ -244,10 +244,14 @@ async function setupFixture(opts?: { corruptBrand?: boolean }) {
   const sdkConfigStore: SdkConfigStore = {
     async getPublishedBrand(tenant) {
       if (opts?.corruptBrand) {
-        throw new ApplicationError(503, "SDK_CONFIG_CORRUPT", "SDK configuration is invalid");
+        throw new ApplicationError(503, "SDK_CONFIG_CORRUPT", "SDK configuration is invalid", {
+          reason: "TEST_SDK_CONFIG_CORRUPT",
+        });
       }
       if (tenant !== brandSample.key) {
-        throw new ApplicationError(404, "SDK_BRAND_NOT_FOUND", "Brand not found");
+        throw new ApplicationError(404, "SDK_BRAND_NOT_FOUND", "Brand not found", {
+          reason: "TEST_SDK_BRAND_NOT_FOUND",
+        });
       }
       return {
         kind: "brand",
@@ -294,7 +298,9 @@ async function setupFixture(opts?: { corruptBrand?: boolean }) {
           publishedAt: new Date(0).toISOString(),
         };
       }
-      throw new ApplicationError(404, "SDK_JOURNEY_NOT_FOUND", "Journey not found");
+      throw new ApplicationError(404, "SDK_JOURNEY_NOT_FOUND", "Journey not found", {
+        reason: "TEST_SDK_JOURNEY_NOT_FOUND",
+      });
     },
     async invalidate() {},
   };
@@ -370,7 +376,9 @@ async function setupFixture(opts?: { corruptBrand?: boolean }) {
       for (const fid of fileIds) {
         const f = files.get(fid);
         if (!f || f.clientId !== clientId || f.subject !== subject || f.status !== "uploaded") {
-          throw new ApplicationError(422, "SDK_FILE_INVALID", "Invalid file");
+          throw new ApplicationError(422, "SDK_FILE_INVALID", "Invalid file", {
+            reason: "TEST_SDK_FILE_INVALID",
+          });
         }
       }
       for (const fid of fileIds) {

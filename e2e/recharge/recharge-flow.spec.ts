@@ -1,30 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fixtures, solveCaptcha } from "../support/helpers";
 import { openServicesMenu } from "../support/navigation";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 const mobileNumber = "9876543210";
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
 const content = (page: Page) => page.getByRole("main");
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
-
-async function readBalance(page: Page) {
-  const chip = balanceChip(page);
-  await expect(chip).toBeVisible();
-  const label = await chip.getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error(`Unexpected wallet balance label ${label}`);
-  return Number(match[1].replaceAll(",", "")) * 100 + Number(match[2]);
-}
-
-function expectBalance(page: Page, amount: number) {
-  return expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(amount)}`,
-    outcomeTimeout,
-  );
-}
 
 async function submit(page: Page, amount: number, number: string) {
   const main = content(page);

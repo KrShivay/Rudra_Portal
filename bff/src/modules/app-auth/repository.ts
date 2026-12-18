@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "@rd/server-kit/password";
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
@@ -11,6 +11,7 @@ import {
   appPins,
   appRefreshTokens,
 } from "../../platform/db-schema.js";
+import { sessionExpired } from "./crypto.js";
 import { istDay } from "../auth/factor-repository.js";
 
 export type AppSession = {
@@ -133,8 +134,18 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
   }
 
   async function liveSession(app: AppSession) {
+    const { agentId, deviceId } = app;
+    const ids = { agentId, deviceId };
     const [row] = await db
       .select({
+        agentStatus: agents.status,
+        generation: agentCredentials.generation,
+        deviceStatus: appDevices.status,
+        deviceRevokedReason: appDevices.revokedReason,
+        refreshStatus: appRefreshTokens.status,
+        refreshGeneration: appRefreshTokens.generation,
+        refreshRevokedReason: appRefreshTokens.revokedReason,
+        refreshExpiresAt: appRefreshTokens.expiresAt,
         agentCode: agents.agentCode,
         name: agents.name,
         mobile: agents.mobile,
@@ -156,23 +167,41 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
           eq(appRefreshTokens.familyId, app.familyId),
           eq(appRefreshTokens.deviceId, app.deviceId),
           eq(appRefreshTokens.agentId, app.agentId),
-          eq(appRefreshTokens.status, "active"),
-          gt(appRefreshTokens.expiresAt, clock()),
-          eq(appRefreshTokens.generation, app.generation),
-          eq(agentCredentials.generation, appRefreshTokens.generation),
-          eq(agents.status, "active"),
-          eq(appDevices.status, "active"),
         ),
-      );
-    return row
-      ? {
-          agentCode: String(row.agentCode),
-          name: row.name,
-          mobile: row.mobile,
-          tpinSetupRequired: !row.tpinSetupRequired,
-          biometricEnabled: !!row.biometricEnabled,
-        }
-      : null;
+      )
+      .orderBy(desc(sql`${appRefreshTokens.status} = 'active'`), desc(appRefreshTokens.createdAt))
+      .limit(1);
+    if (!row) return { error: sessionExpired("APP_SESSION_IDENTITY_MISSING", ids) };
+    if (row.deviceStatus !== "active") {
+      const details = { ...ids, revokedReason: row.deviceRevokedReason };
+      return row.deviceRevokedReason === "replaced"
+        ? { error: sessionExpired("SESSION_REPLACED", details) }
+        : { error: sessionExpired("DEVICE_REVOKED", details) };
+    }
+    if (row.agentStatus !== "active")
+      return { error: sessionExpired("APP_SESSION_AGENT_INACTIVE", ids) };
+    if (row.generation !== app.generation || row.refreshGeneration !== app.generation)
+      return { error: sessionExpired("CREDENTIAL_CHANGED", ids) };
+    if (row.refreshRevokedReason === "reuse")
+      return { error: sessionExpired("REFRESH_REUSED", { ...ids, revokedReason: "reuse" }) };
+    if (row.refreshStatus !== "active")
+      return {
+        error: sessionExpired("APP_REFRESH_FAMILY_INACTIVE", {
+          ...ids,
+          revokedReason: row.refreshRevokedReason,
+        }),
+      };
+    if (row.refreshExpiresAt <= clock())
+      return { error: sessionExpired("APP_REFRESH_FAMILY_EXPIRED", ids) };
+    return {
+      identity: {
+        agentCode: String(row.agentCode),
+        name: row.name,
+        mobile: row.mobile,
+        tpinSetupRequired: !row.tpinSetupRequired,
+        biometricEnabled: !!row.biometricEnabled,
+      },
+    };
   }
 
   return {
@@ -185,10 +214,7 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
       return settings?.mode ?? "off";
     },
     async device(deviceId: string) {
-      const [row] = await db
-        .select()
-        .from(appDevices)
-        .where(and(eq(appDevices.id, deviceId), eq(appDevices.status, "active")));
+      const [row] = await db.select().from(appDevices).where(eq(appDevices.id, deviceId));
       return row;
     },
     async bind(input: NewDevice) {
@@ -295,7 +321,7 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
         const now = clock();
         if ("biometricKey" in input) {
           if (identity.device.biometricPublicKey !== input.biometricKey)
-            return { status: "stale" as const };
+            return { status: "biometric_stale" as const };
         } else {
           if (current.generation !== snapshot?.generation) return { status: "stale" as const };
           if (!valid) {
@@ -329,8 +355,9 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
     async rotate(prior: Refresh, tokenHash: string | undefined) {
       return db.transaction(async (tx) => {
         const identity = await activeDevice(tx, prior.agentId, prior.deviceId);
-        if (!identity || identity.credential.generation !== prior.generation)
-          return { status: "stale" as const };
+        if (!identity) return { status: "stale" as const };
+        if (identity.credential.generation !== prior.generation)
+          return { status: "credentials_changed" as const };
         const [current] = await tx
           .select()
           .from(appRefreshTokens)
@@ -340,8 +367,8 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
           await revokeTokens(tx, eq(appRefreshTokens.familyId, prior.familyId), "reuse", now);
           return { status: "reuse" as const };
         }
-        if (!tokenHash || current?.status !== "active" || current.expiresAt <= now)
-          return { status: "stale" as const };
+        if (!tokenHash || current?.status !== "active") return { status: "stale" as const };
+        if (current.expiresAt <= now) return { status: "expired" as const };
         const [first] = await tx
           .select({ createdAt: appRefreshTokens.createdAt })
           .from(appRefreshTokens)

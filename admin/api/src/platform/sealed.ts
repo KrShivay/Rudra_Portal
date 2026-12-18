@@ -11,7 +11,10 @@ export function createSealer(config: Config) {
   if (config.DATA_KEY_V2) keys["2"] = config.DATA_KEY_V2;
   const key = (version: string) => {
     const value = keys[version];
-    if (!value) throw new ApplicationError(503, "KEY_UNAVAILABLE", "Data key is not configured");
+    if (!value)
+      throw new ApplicationError(503, "KEY_UNAVAILABLE", "Data key is not configured", undefined, {
+        reason: "STAFF_SEALED_DATA_KEY_VERSION_UNCONFIGURED",
+      });
     return Buffer.from(value, "hex");
   };
   return {

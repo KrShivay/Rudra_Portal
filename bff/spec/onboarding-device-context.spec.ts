@@ -71,7 +71,10 @@ it.each([
   expect(() => parseContextHeaders({ [name]: value })).toThrow(
     expect.objectContaining({
       code: "VALIDATION_ERROR",
-      extras: { fieldErrors: { [field]: expect.any(String) } },
+      extras: expect.objectContaining({
+        reason: expect.stringMatching(/^ONBOARDING_/),
+        fieldErrors: { [field]: expect.any(String) },
+      }),
     }),
   );
 });

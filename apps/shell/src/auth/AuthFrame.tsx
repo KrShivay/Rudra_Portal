@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "react";
 import { Box, BrandPanel, PageHeader, Stack, ThemeModeSwitch } from "@rd/ui";
+import { LanguageSwitch } from "../LanguageSwitch";
 
 export function AuthFrame({
   title,
@@ -32,9 +33,15 @@ export function AuthFrame({
           bgcolor: "background.paper",
         }}
       >
-        <Box sx={{ position: "absolute", top: 2, insetInlineEnd: { xs: 16, md: 32 } }}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1}
+          sx={{ position: "absolute", top: 2, insetInlineEnd: { xs: 16, md: 32 } }}
+        >
+          <LanguageSwitch testId="signin-language-select" />
           <ThemeModeSwitch />
-        </Box>
+        </Stack>
         <Stack spacing={3} sx={{ width: "100%", maxWidth: 400, minWidth: 0 }}>
           <PageHeader title={title} description={description} />
           {children}

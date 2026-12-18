@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { MenuItem, Popover } from "@mui/material";
 import ExpandMoreOutlined from "@mui/icons-material/ExpandMoreOutlined";
 import { NavLink, useLocation } from "react-router-dom";
-import { Box, Button, ServiceIcon, Stack, Typography } from "@rd/ui";
+import { Box, Button, ServiceIcon, Stack, Typography, useLanguage } from "@rd/ui";
+import { chromeText } from "./messages";
 import { activeTint, groupServices, overviewPages, type ShellService } from "./navigation";
 
 const highlighted = {
@@ -31,6 +32,8 @@ export function DesktopNavigation({
   currentPath?: string;
   isHome: boolean;
 }) {
+  const { language } = useLanguage();
+  const text = (label: string) => chromeText(label, language);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const { key } = useLocation();
   const menuId = useId();
@@ -111,7 +114,7 @@ export function DesktopNavigation({
   return (
     <Stack
       component="nav"
-      aria-label="Main navigation"
+      aria-label={text("Main navigation")}
       direction="row"
       useFlexGap
       flexWrap="wrap"
@@ -120,7 +123,7 @@ export function DesktopNavigation({
       sx={{ minWidth: 0 }}
     >
       <Button component={NavLink} to={home.path} end sx={navItem}>
-        {home.label}
+        {text(home.label)}
       </Button>
       <Button
         data-home-services-trigger={isHome || undefined}
@@ -138,16 +141,16 @@ export function DesktopNavigation({
         }}
         sx={navItem}
       >
-        Services
+        {text("Services")}
       </Button>
       {overview.map(({ path, label }) => (
         <Button key={path} component={NavLink} to={path} sx={navItem}>
-          {label}
+          {text(label)}
         </Button>
       ))}
       {settlement && (
         <Button component={NavLink} to={settlement.path} sx={navItem}>
-          Settlement
+          {text("Settlement")}
         </Button>
       )}
       <Popover
@@ -181,12 +184,12 @@ export function DesktopNavigation({
           id={menuId}
           role="menu"
           tabIndex={-1}
-          aria-label="Services"
+          aria-label={text("Services")}
           onKeyDown={handleMenuKey}
           sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1 }}
         >
           {groups.map(([label, entries], index) => (
-            <Box key={label} role="group" aria-labelledby={`${menuId}-${index}`}>
+            <Box key={text(label)} role="group" aria-labelledby={`${menuId}-${index}`}>
               <Typography
                 id={`${menuId}-${index}`}
                 component="div"
@@ -194,7 +197,7 @@ export function DesktopNavigation({
                 color="text.secondary"
                 sx={{ px: 1, mb: 0.5 }}
               >
-                {label}
+                {text(label)}
               </Typography>
               {entries.map((service) => {
                 const { path, icon, name, availability } = service;

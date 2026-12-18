@@ -1,3 +1,4 @@
+import { usePlatformMessages } from "./i18n";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -45,6 +46,7 @@ function StandaloneShell({
   apiErrorToasts = true,
   initialEntries,
 }: StandaloneAppProps & { config: AppConfig }) {
+  const msg = usePlatformMessages();
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -69,7 +71,7 @@ function StandaloneShell({
       ? createMemoryRouter(routeObjects, { initialEntries })
       : createBrowserRouter(routeObjects);
   });
-  if (failed) return <p role="alert">Development mocks could not start.</p>;
+  if (failed) return <p role="alert">{msg.mocksUnavailable}</p>;
   return ready ? (
     <ApiStoreProvider>
       <SessionProvider>

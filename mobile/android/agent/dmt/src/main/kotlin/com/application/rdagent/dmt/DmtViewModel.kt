@@ -1408,7 +1408,7 @@ class DmtViewModel(
                 }
             }
             is MoneyOutcome.Pending -> {
-                val msg = outcome.message?.takeUnless { it == "money.outcome_unknown" }
+                val msg = outcome.message
                     ?: "The transfer status is pending. Check status before sending again."
                 val chunks = outcome.response?.dmtChunks.orEmpty().mapIndexed { idx, chunk -> chunk.toStatusItem(idx + 1) }
                 _state.update {

@@ -18,6 +18,7 @@ import {
   formatDateTime,
   monoSx,
   receiptShareText,
+  usePaymentReceiptTitle,
 } from "@rd/ui";
 import type { useDmtPayment } from "./DmtPayment";
 import {
@@ -41,6 +42,7 @@ const printStyles = {
     "body > *:not(.rd-dmt-receipt), .rd-dmt-receipt .MuiBackdrop-root, .rd-dmt-receipt .MuiDialogActions-root":
       { display: "none !important" },
     ".rd-dmt-receipt": { position: "static !important" },
+    ".rd-dmt-receipt [data-outcome-title]": { display: "none" },
     ".rd-dmt-receipt .MuiDialog-container": { display: "block", height: "auto" },
     ".rd-dmt-receipt .MuiDialog-paper": {
       bgcolor: "white",
@@ -105,12 +107,15 @@ export function TransferPaymentStatus({
   const receipt = result?.dmtReceipt;
   const reference = receipt?.bankRef ?? result?.partnerRef;
   const timestamp = result?.completedAt ?? result?.createdAt;
+  const receiptTitle = usePaymentReceiptTitle();
   const rows = [
     ["Sender", sender.name],
     ["Mode", modeLabel[mode]],
-    ...(reference ? [["Bank ref / RRN", reference] as const] : []),
-    ...(receipt?.utr ? [["UTR", receipt.utr] as const] : []),
-    ["Customer fee", amountLabel(quote.fee)],
+    ...(reference && reference !== receipt?.utr && reference !== result?.id
+      ? [["Bank ref / RRN", reference] as const]
+      : []),
+    ...(receipt?.utr && receipt.utr !== result?.id ? [["UTR", receipt.utr] as const] : []),
+    ...(quote.fee ? [["Customer fee", amountLabel(quote.fee)] as const] : []),
     [success ? "Collected from customer" : "Collect from customer", amountLabel(quote.total)],
   ] as const;
   const shareText =
@@ -118,7 +123,7 @@ export function TransferPaymentStatus({
     receipt &&
     receiptShareText({
       brand: brandName,
-      title: "Money transfer receipt",
+      title: receiptTitle,
       amount: quote.amount,
       rows: [["Beneficiary", name], ["Bank", bank], ["Account", maskedAccount], ...rows],
       completedAt: receipt.completedAt,
@@ -197,7 +202,10 @@ export function TransferPaymentStatus({
             variant="subtitle1"
             sx={{ textAlign: "center", pt: 2.5, pb: 0 }}
           >
-            {title}
+            <span data-outcome-title>{title}</span>
+            <Box component="span" sx={{ display: "none", "@media print": { display: "inline" } }}>
+              {receiptTitle}
+            </Box>
           </DialogTitle>
           <DialogContent sx={{ px: { xs: 2, sm: 3 }, pt: 0.75 }}>
             <Stack gap={1.5}>

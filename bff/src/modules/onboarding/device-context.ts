@@ -124,14 +124,16 @@ type Context = z.infer<typeof onboardingContextSchema>;
 type Geo = NonNullable<Context["geo"]>;
 type Geocode = NonNullable<Context["geocode"]>;
 
-function invalid(field: string, fieldMessage: FieldMessage = "FIELD_DEVICE_CONTEXT") {
+function invalid(
+  reason: string,
+  field: string,
+  fieldMessage: FieldMessage = "FIELD_DEVICE_CONTEXT",
+) {
   return new ApplicationError(
     422,
     "VALIDATION_ERROR",
     "The request does not match the expected schema.",
-    {
-      fieldErrors: { [field]: fieldMessage },
-    },
+    { reason, fieldErrors: { [field]: fieldMessage } },
   );
 }
 
@@ -140,6 +142,7 @@ function read<T>(result: z.ZodSafeParseResult<T>, field: string): T {
   const issue = result.error.issues[0];
   const path = issue?.path.map(String).join(".");
   throw invalid(
+    "ONBOARDING_DEVICE_CONTEXT_SCHEMA_INVALID",
     path ? `${field}.${path}` : field,
     issue?.message === latinScriptIssue ? "FIELD_LATIN_SCRIPT" : "FIELD_FORMAT",
   );
@@ -154,17 +157,18 @@ function header(headers: IncomingHttpHeaders, name: ContextHeader) {
     value.length > contextHeaders[name].maxLength ||
     controls.test(value)
   )
-    throw invalid(name);
+    throw invalid("ONBOARDING_DEVICE_CONTEXT_HEADER_INVALID", name);
   return value;
 }
 
 function decode(value: string, name: ContextHeader) {
   // URI component characters may appear literally. Delimiters and other bytes must be escaped.
-  if (!/^(?:[A-Za-z0-9_.!~*\x27()-]|%[0-9A-Fa-f]{2})*$/.test(value)) throw invalid(name);
+  if (!/^(?:[A-Za-z0-9_.!~*\x27()-]|%[0-9A-Fa-f]{2})*$/.test(value))
+    throw invalid("ONBOARDING_DEVICE_CONTEXT_ENCODING_INVALID", name);
   try {
     return decodeURIComponent(value);
   } catch {
-    throw invalid(name);
+    throw invalid("ONBOARDING_DEVICE_CONTEXT_DECODE_FAILED", name);
   }
 }
 
@@ -233,13 +237,13 @@ export function parseContextHeaders(headers: IncomingHttpHeaders): RequestDevice
       !appVersion.safeParse(match[2]).success ||
       !sdkVersion.safeParse(match[3]).success
     )
-      throw invalid("x-app");
+      throw invalid("ONBOARDING_APP_HEADER_INVALID", "x-app");
     context.app = app;
     context.appVersion = match[2]!;
   }
   if (device !== undefined) {
     const parts = device.split(";");
-    if (parts.length !== 2) throw invalid("x-device");
+    if (parts.length !== 2) throw invalid("ONBOARDING_DEVICE_HEADER_INVALID", "x-device");
     context.manufacturer = read(part.safeParse(decode(parts[0]!, "x-device")), "x-device");
     context.model = read(part.safeParse(decode(parts[1]!, "x-device")), "x-device");
   }
@@ -252,12 +256,13 @@ export function parseContextHeaders(headers: IncomingHttpHeaders): RequestDevice
       !apiLevel.safeParse(Number(level)).success ||
       extra !== undefined
     )
-      throw invalid("x-os");
+      throw invalid("ONBOARDING_OS_HEADER_INVALID", "x-os");
     context.os = os;
   }
   if (network !== undefined) {
     const [type, encodedCarrier, extra] = network.split(";");
-    if (encodedCarrier === undefined || extra !== undefined) throw invalid("x-network");
+    if (encodedCarrier === undefined || extra !== undefined)
+      throw invalid("ONBOARDING_NETWORK_HEADER_INVALID", "x-network");
     context.networkType = read(networkType.safeParse(type), "x-network");
     context.carrier =
       read(carrier.safeParse(decode(encodedCarrier, "x-network")), "x-network") || null;
@@ -267,7 +272,8 @@ export function parseContextHeaders(headers: IncomingHttpHeaders): RequestDevice
       /^(-?\d{1,3}(?:\.\d{1,6})?);(-?\d{1,3}(?:\.\d{1,6})?);(\d+);(\d+);([01]);(precise|approximate)$/.exec(
         geo,
       );
-    if (!match || Number(match[4]) > maxFixEpochMs) throw invalid("x-geo");
+    if (!match || Number(match[4]) > maxFixEpochMs)
+      throw invalid("ONBOARDING_GEO_HEADER_INVALID", "x-geo");
     context.geo = read(
       geoSchema.safeParse({
         latitude: Number(match[1]),
@@ -297,7 +303,11 @@ export function parseContextHeaders(headers: IncomingHttpHeaders): RequestDevice
 
 function agree(field: string, fromHeader: unknown, fromBody: unknown) {
   if (fromHeader !== undefined && fromBody !== undefined && fromHeader !== fromBody)
-    throw invalid(`context.${field}`, "FIELD_DEVICE_CONTEXT_MISMATCH");
+    throw invalid(
+      "ONBOARDING_DEVICE_CONTEXT_VALUES_DISAGREE",
+      `context.${field}`,
+      "FIELD_DEVICE_CONTEXT_MISMATCH",
+    );
 }
 
 export function mergeOnboardingContext(
@@ -312,12 +322,18 @@ export function mergeOnboardingContext(
   const install = device?.installId.toLowerCase();
   agree("device.androidId", headers.androidId, device?.androidId);
   agree("device.installId", headers.installId, install);
-  if (headers.geo && geo === null) throw invalid("context.geo", "FIELD_DEVICE_CONTEXT_MISMATCH");
+  if (headers.geo && geo === null)
+    throw invalid(
+      "ONBOARDING_GEO_HEADER_BODY_CONFLICT",
+      "context.geo",
+      "FIELD_DEVICE_CONTEXT_MISMATCH",
+    );
   for (const key of ["latitude", "longitude", "mock", "precision"] as const)
     agree(`geo.${key}`, headers.geo?.[key], geo?.[key]);
 
   const appHeader = app && `${app.package}@${app.version};sdk=${app.sdkVersion}`;
-  if (appHeader && appHeader.length > 200) throw invalid("context.app");
+  if (appHeader && appHeader.length > 200)
+    throw invalid("ONBOARDING_APP_CONTEXT_TOO_LONG", "context.app");
   return {
     ...headers,
     ...(device && { ...device, installId: install! }),

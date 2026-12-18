@@ -41,15 +41,40 @@ export function resolveCurrentFor<Args extends unknown[], Result>(
   return (
     currentFor ??
     ((request: FastifyRequest, ...args: Args) => {
-      if (request.appSession) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      if (request.appSession)
+        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+          reason: "WEB_FACTOR_REQUIRES_COOKIE_SESSION",
+        });
       return current(request.cookies[sessionCookie], ...args);
     })
   );
 }
 
 export async function readSession(sessions: SessionStore, id: string | undefined) {
-  const session = await sessions.read(id);
-  if (!session) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+  if (!id)
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+      reason: "WEB_SESSION_COOKIE_MISSING",
+    });
+  const { session, expiry } = await sessions.readWithExpiry(id);
+  if (expiry?.kind === "idle")
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+      reason: "WEB_SESSION_IDLE",
+      session: { agentId: expiry.agentId, deviceId: expiry.deviceId },
+    });
+  if (expiry?.kind === "absolute")
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+      reason: "WEB_SESSION_ABSOLUTE_EXPIRY",
+      session: { agentId: expiry.agentId, deviceId: expiry.deviceId },
+    });
+  if (expiry?.kind === "replaced")
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+      reason: "WEB_SESSION_REPLACED",
+      session: { agentId: expiry.agentId, deviceId: expiry.deviceId },
+    });
+  if (!session)
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+      reason: "WEB_SESSION_RECORD_MISSING",
+    });
   return session;
 }
 
@@ -62,11 +87,16 @@ export async function requireActiveProfile(
   const profile = await auth.profile(session.agentId);
   if (!profile || (profile.generation ?? 0) !== session.generation) {
     await sessions.revoke(id);
-    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+    throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+      reason: "WEB_PROFILE_OR_GENERATION_CHANGED",
+      session: { agentId: session.agentId, deviceId: session.deviceId },
+    });
   }
   setRequestActor("agent", session.agentId);
   if (session.state !== "active")
-    throw new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Two factor authentication required");
+    throw new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Two factor authentication required", {
+      reason: "AUTH_ACTIVE_SESSION_SECOND_FACTOR_PENDING",
+    });
   return profile;
 }
 
@@ -101,7 +131,10 @@ export function createFactorService(
         seconds,
       ),
     );
-    if (n > max) throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+    if (n > max)
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "AUTH_FACTOR_QUOTA_EXCEEDED",
+      });
   }
   type Identity = NonNullable<Awaited<ReturnType<FactorRepository["identity"]>>>;
   function current(
@@ -172,7 +205,10 @@ export function createFactorService(
     const identity = await repository.identity(session.agentId);
     if (!identity || identity.generation !== session.generation) {
       await sessions.revoke(id);
-      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "WEB_FACTOR_IDENTITY_CHANGED",
+        session: { agentId: session.agentId, deviceId: session.deviceId },
+      });
     }
     setRequestActor("agent", session.agentId);
     if (!active) return { session, identity };
@@ -186,6 +222,7 @@ export function createFactorService(
     if (tpinChange) requireTpin(identity);
     if (!allowSetup && profile.required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
+        reason: "AUTH_FACTOR_PROFILE_SETUP_REQUIRED",
         required: profile.required,
       });
     return { session, identity, profile };
@@ -193,7 +230,9 @@ export function createFactorService(
   async function pending(id: string | undefined) {
     const result = await current(id);
     if (result.session.state !== "pending_2fa")
-      throw new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Second factor required");
+      throw new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Second factor required", {
+        reason: "AUTH_PENDING_FACTOR_SESSION_REQUIRED",
+      });
     return result;
   }
   // The pending login ends when its OTP flow is exhausted: the agent restarts from the password.
@@ -205,16 +244,22 @@ export function createFactorService(
   function rejectFactor(kind: FactorKind, result: Exclude<FactorResult, { status: "ok" }>): never {
     const name = kind.toUpperCase();
     if (result.status === "locked")
-      throw new ApplicationError(403, `${name}_LOCKED`, `${name} locked`);
+      throw new ApplicationError(403, `${name}_LOCKED`, `${name} locked`, {
+        reason: "AUTH_FACTOR_LOCKED",
+      });
     if (result.status === "stale")
-      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "WEB_FACTOR_CHECK_STALE",
+      });
     if (result.status === "unset")
       throw new ApplicationError(
         kind === "tpin" ? 403 : 422,
         kind === "tpin" ? "TPIN_SETUP_REQUIRED" : "PIN_INVALID",
         kind === "tpin" ? "TPIN setup required" : "Invalid PIN",
+        { reason: "AUTH_FACTOR_UNSET" },
       );
     throw new ApplicationError(422, `${name}_INVALID`, `Invalid ${name}`, {
+      reason: "AUTH_FACTOR_VALUE_MISMATCH",
       attemptsLeft: result.attemptsLeft,
     });
   }
@@ -277,7 +322,9 @@ export function createFactorService(
       session.state === "pending_2fa" &&
       !(await auth.completeLogin(session.agentId, session.generation))
     )
-      throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+      throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
+        reason: "AUTH_LOGIN_COMPLETION_STALE",
+      });
     const rotated = await rotate(id, session.agentId, {
       generation: session.generation,
       mfaAt: now(),
@@ -302,22 +349,31 @@ export function createFactorService(
     return rotated;
   }
   const ensureSms = () => {
-    if (!sms.available()) throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable");
+    if (!sms.available())
+      throw new ApplicationError(503, "NOT_READY", "SMS sender unavailable", {
+        reason: "WEB_FACTOR_SMS_UNAVAILABLE",
+      });
   };
   const passwordBinding = (mobile: string) => `recovery:password:${hash(mobile)}`;
   const pinBinding = (id: string) => `recovery:pin:${hash(id)}`;
   const tpinBinding = (id: string) => `tpin-change:${hash(id)}`;
   const newPinPolicy = (pin: string) => {
-    if (isWeakPin(pin)) throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak");
+    if (isWeakPin(pin))
+      throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak", {
+        reason: "AUTH_NEW_PIN_TOO_WEAK",
+      });
   };
-  const weakPassword = () =>
+  const weakPassword = (reason: string) =>
     new ApplicationError(422, "WEAK_PASSWORD", "Choose a less predictable password.", {
+      reason,
       fieldErrors: { newPassword: "FIELD_WEAK_PASSWORD" },
     });
-  const sameAsOther = () =>
-    new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN");
-  const expiredReset = () => new ApplicationError(422, "OTP_EXPIRED", "Invalid or expired reset");
-  const exhausted = () => new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached");
+  const sameAsOther = (reason: string) =>
+    new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN", { reason });
+  const expiredReset = (reason: string) =>
+    new ApplicationError(422, "OTP_EXPIRED", "Invalid or expired reset", { reason });
+  const exhausted = (reason: string) =>
+    new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached", { reason });
 
   function requireTpin(identity: Identity) {
     if (identity.tpinLocked) rejectFactor("tpin", { status: "locked" });
@@ -330,11 +386,18 @@ export function createFactorService(
   ) {
     const before = (await sessions.revocationVersion(agentId, id)).version;
     const rotated = await sessions.rotate(id, "active", evidence);
-    if (!rotated) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+    if (!rotated)
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "WEB_SESSION_ROTATION_LOST",
+        session: { agentId },
+      });
     const after = await sessions.revocationVersion(agentId, id);
     if (after.version && after.version !== before && !after.kept) {
       await sessions.revoke(rotated.id);
-      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "WEB_SESSION_REPLACED_DURING_ROTATION",
+        session: { agentId },
+      });
     }
     return rotated;
   }
@@ -356,7 +419,9 @@ export function createFactorService(
       Number(await redis.get(`rl:factor:recovery-daily:${hash(mobile)}`)) >=
       config.RECOVERY_SMS_DAILY_LIMIT
     )
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "AUTH_RECOVERY_DAILY_SMS_QUOTA_EXCEEDED",
+      });
   }
   async function verifyRecovery(
     binding: string,
@@ -377,24 +442,28 @@ export function createFactorService(
     const token = randomBytes(32).toString("base64url");
     await audit({ ...context, action: "auth.recovery.verified", meta: { kind } });
     const expiresIn = await otp.storeReset(binding, `reset:${hash(token)}`, payload);
-    if (expiresIn < 0) throw exhausted();
-    if (!expiresIn) throw expiredReset();
+    if (expiresIn < 0) throw exhausted("AUTH_RECOVERY_VERIFICATION_ATTEMPTS_EXHAUSTED");
+    if (!expiresIn) throw expiredReset("AUTH_RECOVERY_RESET_STORAGE_EXPIRED");
     return { resetToken: token, expiresIn };
   }
   async function loadReset(token: string, kind: ResetPayload["kind"], context: AuthContext) {
     await limit("recovery-reset-ip", context.ip, config.AUTH_IP_LIMIT);
     const key = `reset:${hash(token)}`;
     const raw = await redis.get(key);
-    if (!raw) throw expiredReset();
+    if (!raw) throw expiredReset("AUTH_RECOVERY_RESET_TOKEN_MISSING");
     const payload = JSON.parse(raw) as ResetPayload;
-    if (payload.kind !== kind || !payload.binding) throw expiredReset();
+    if (payload.kind !== kind || !payload.binding)
+      throw expiredReset("AUTH_RECOVERY_RESET_TOKEN_BINDING_INVALID");
     return { key, payload };
   }
   async function wrongProof(key: string, binding: string): Promise<never> {
     const attemptsLeft = await otp.recordWrong(binding, key);
-    if (attemptsLeft < 0) throw expiredReset();
-    if (!attemptsLeft) throw exhausted();
-    throw new ApplicationError(422, "PROOF_INVALID", "Invalid recovery proof", { attemptsLeft });
+    if (attemptsLeft < 0) throw expiredReset("AUTH_RECOVERY_PROOF_STATE_EXPIRED");
+    if (!attemptsLeft) throw exhausted("AUTH_RECOVERY_PROOF_ATTEMPTS_EXHAUSTED");
+    throw new ApplicationError(422, "PROOF_INVALID", "Invalid recovery proof", {
+      reason: "AUTH_RECOVERY_PROOF_MISMATCH",
+      attemptsLeft,
+    });
   }
   async function completeReset(
     key: string,
@@ -403,13 +472,13 @@ export function createFactorService(
     context: AuthContext,
   ) {
     const claim = await otp.claimReset(payload.binding, key);
-    if (claim === "OTP_LIMIT_REACHED") throw exhausted();
+    if (claim === "OTP_LIMIT_REACHED") throw exhausted("AUTH_RECOVERY_RESET_CLAIM_EXHAUSTED");
     if (
       claim !== "OK" ||
       !payload.agentId ||
       !(await repository.reset(payload.agentId, payload.kind, secret, payload.generation))
     )
-      throw expiredReset();
+      throw expiredReset("AUTH_RECOVERY_RESET_CLAIM_OR_UPDATE_FAILED");
     await sessions.revokeAll(payload.agentId);
     await audit({
       ...context,
@@ -486,16 +555,27 @@ export function createFactorService(
       const { session, profile } = await current(id, true, true);
       if (profile.required.includes("password_change"))
         throw new ApplicationError(403, "SETUP_REQUIRED", "Change your password first", {
+          reason: "AUTH_FACTOR_SETUP_PASSWORD_CHANGE_REQUIRED",
           required: profile.required,
         });
-      if (isWeakPin(value)) throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak");
+      if (isWeakPin(value))
+        throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak", {
+          reason: "AUTH_FACTOR_SETUP_PIN_TOO_WEAK",
+        });
       const result = await repository.setFactor(kind, session.agentId, value, session.generation);
       if (result.status === "stale")
-        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+          reason: "WEB_FACTOR_SETUP_STALE",
+          session: { agentId: session.agentId, deviceId: session.deviceId },
+        });
       if (result.status === "already_set")
-        throw new ApplicationError(409, "ALREADY_SET", "Already set");
+        throw new ApplicationError(409, "ALREADY_SET", "Already set", {
+          reason: "AUTH_FACTOR_SETUP_ALREADY_COMPLETED",
+        });
       if (result.status === "same_as_other")
-        throw new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN");
+        throw new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN", {
+          reason: "AUTH_FACTOR_SETUP_MATCHES_OTHER_FACTOR",
+        });
       await audit({ ...context, actorId: session.agentId, action: `auth.${kind}.setup` });
       if (result.tpinReplaced) await alerts.send(session.agentId, "tpin_changed");
       return rotate(id!, session.agentId, { generation: result.generation });
@@ -519,7 +599,10 @@ export function createFactorService(
       context: AuthContext,
       idempotencyKey: string,
     ) {
-      if (tpin === undefined) throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required");
+      if (tpin === undefined)
+        throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", {
+          reason: "AUTH_TRANSACTION_TPIN_MISSING",
+        });
       const result = await repository.verifyFactor(
         "tpin",
         session.agentId,
@@ -557,11 +640,16 @@ export function createFactorService(
       if (result.status === "invalid") {
         if (result.wrong) await alerts.send(session.agentId, "wrong_password");
         if (result.justLocked) await alerts.send(session.agentId, "factor_locked");
-        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
+          reason: "AUTH_CURRENT_PASSWORD_REJECTED",
+        });
       }
-      if (result.status === "weak") throw weakPassword();
+      if (result.status === "weak") throw weakPassword("AUTH_PASSWORD_CHANGE_POLICY_REJECTED");
       if (result.status !== "ok")
-        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+          reason: "WEB_PASSWORD_CHANGE_STALE",
+          session: { agentId: session.agentId, deviceId: session.deviceId },
+        });
       await audit({ ...context, actorId: session.agentId, action: "auth.password.changed" });
       return rotate(id!, session.agentId, { generation: result.generation });
     },
@@ -584,7 +672,7 @@ export function createFactorService(
       );
       if (result.status === "same_as_other") {
         await failures.record(scopes);
-        throw sameAsOther();
+        throw sameAsOther("AUTH_PIN_CHANGE_MATCHES_TPIN");
       }
       if (result.status !== "ok") {
         await reportFactor("pin", session.agentId, result);
@@ -620,7 +708,7 @@ export function createFactorService(
         newTpin,
         session.generation,
       );
-      if (result.status === "same_as_other") throw sameAsOther();
+      if (result.status === "same_as_other") throw sameAsOther("AUTH_TPIN_CHANGE_MATCHES_PIN");
       if (result.status !== "ok") return rejectFactor("tpin", result);
       await audit({ ...context, actorId: session.agentId, action: "auth.tpin.changed" });
       await alerts.send(session.agentId, "tpin_changed");
@@ -634,7 +722,9 @@ export function createFactorService(
       ensureSms();
       await limit("recovery-ip", context.ip, config.AUTH_IP_LIMIT);
       if (!(await captcha.consume(challenge.id, challenge.answer)))
-        throw new ApplicationError(422, "CAPTCHA_INVALID", "Invalid or expired captcha");
+        throw new ApplicationError(422, "CAPTCHA_INVALID", "Invalid or expired captcha", {
+          reason: "AUTH_RECOVERY_CAPTCHA_REJECTED",
+        });
       await recoveryIssueLimits(mobile);
       const identity = await repository.findMobile(mobile);
       const binding = passwordBinding(mobile);
@@ -727,8 +817,10 @@ export function createFactorService(
       if (pin.wrong && payload.agentId) void alerts.send(payload.agentId, "wrong_pin");
       if (!pin.valid || !proofValid) return wrongProof(key, payload.binding);
       const identity = payload.agentId && (await repository.identity(payload.agentId));
-      if (!identity || identity.generation !== payload.generation) throw expiredReset();
-      if (passwordProblem(newPassword, identity)) throw weakPassword();
+      if (!identity || identity.generation !== payload.generation)
+        throw expiredReset("AUTH_PASSWORD_RESET_IDENTITY_CHANGED");
+      if (passwordProblem(newPassword, identity))
+        throw weakPassword("AUTH_PASSWORD_RESET_POLICY_REJECTED");
       return completeReset(key, payload, newPassword, context);
     },
     async resetPin(
@@ -745,7 +837,7 @@ export function createFactorService(
         payload.generation !== session.generation ||
         payload.sessionHash !== hash(id!)
       )
-        throw expiredReset();
+        throw expiredReset("AUTH_PIN_RESET_SESSION_MISMATCH");
       if (identity.pinLocked) rejectFactor("pin", { status: "locked" });
       newPinPolicy(newPin);
       const scopes = factorScopes(session.agentId, context);
@@ -764,7 +856,7 @@ export function createFactorService(
       }
       if (await repository.pinMatchesTpin(session.agentId, newPin, session.generation)) {
         await failures.record(scopes);
-        throw sameAsOther();
+        throw sameAsOther("AUTH_PIN_RESET_MATCHES_TPIN");
       }
       return completeReset(key, payload, newPin, context);
     },

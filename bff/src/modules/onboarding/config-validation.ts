@@ -144,7 +144,7 @@ export function validateSectionWithConfig(
       422,
       "VALIDATION_ERROR",
       "The request does not match the expected schema.",
-      { fieldErrors },
+      { reason: "ONBOARDING_CONFIG_FIELDS_INVALID", fieldErrors },
     );
   }
 }

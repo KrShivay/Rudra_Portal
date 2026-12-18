@@ -45,15 +45,26 @@ export function createCoreCaller(coreMessages: ReadonlyMap<string, string>) {
     } catch (error) {
       if (error instanceof CoreProblemError && error.status < 500) {
         const message = coreMessages.get(error.code);
-        if (message) throw new ApplicationError(error.status, error.code, message);
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+        if (message && error.code === "IDEMPOTENCY_CONFLICT")
+          throw new ApplicationError(error.status, "IDEMPOTENCY_CONFLICT", message, {
+            reason: "CORE_MAPPED_IDEMPOTENCY_CONFLICT",
+          });
+        if (message)
+          throw new ApplicationError(error.status, error.code, message, {
+            reason: "BILL_COLLECT_CORE_RECOGNIZED_PROBLEM",
+          });
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+          reason: "BILL_COLLECT_CORE_UNMAPPED_PROBLEM",
+        });
       }
       if (
         error instanceof CoreUnavailableError ||
         error instanceof CoreOutcomeUnknownError ||
         error instanceof CoreProblemError
       )
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "CORE_MAPPED_CALL_UNAVAILABLE",
+        });
       throw error;
     }
   };
@@ -108,10 +119,13 @@ export function createServiceContext(
   app.addHook("preValidation", async (r, reply) => {
     const { session, profile } = await currentFor(r, true);
     if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === serviceCode))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "BILL_COLLECT_SERVICE_DISABLED",
+      });
     const { bucket, limit } = r.routeOptions.config as RouteLimitConfig;
     if (bucket && profile.required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
+        reason: "BILL_COLLECT_ACCOUNT_SETUP_INCOMPLETE",
         required: profile.required,
       });
     const key = `rl:${serviceCode}:${bucket ?? "read"}:${session.agentId}`;
@@ -124,7 +138,9 @@ export function createServiceContext(
     );
     if (count > (limit ?? 240)) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "BILL_COLLECT_ROUTE_QUOTA_EXCEEDED",
+      });
     }
     sessions.set(r, session);
   });

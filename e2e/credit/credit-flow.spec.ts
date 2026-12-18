@@ -6,6 +6,7 @@ import { expect, test as base, type BrowserContext, type Page } from "@playwrigh
 import { fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { adminApiOrigin, adminOrigin, localSecrets } from "../support/local-deploy";
 import { primaryNavigation } from "../support/navigation";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 type Credentials = Awaited<ReturnType<typeof localSecrets>>;
 type Request = { id: string; createdAt: string; utrLast4: string | null };
@@ -78,9 +79,6 @@ const transferPaise = 123_400;
 const cashAmount = "678.90";
 const cashBranch = "Fictional Central Branch";
 const decisionTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const main = (page: Page) => page.getByRole("main");
 const submitted = (page: Page) => page.getByRole("dialog", { name: "Request submitted" });
 const agentInvoice = (page: Page) => page.getByRole("dialog", { name: "Credit request slip" });
@@ -130,15 +128,6 @@ async function openAccountSheet(page: Page) {
     .getByRole("button", { name: "Account", exact: true })
     .click();
   return page.getByRole("dialog", { name: "Account", exact: true });
-}
-
-async function readBalance(page: Page) {
-  const chip = balanceChip(page);
-  await expect(chip).toBeVisible();
-  const label = await chip.getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error(`Unexpected wallet balance label ${label}`);
-  return Number(match[1].replaceAll(",", "")) * 100 + Number(match[2]);
 }
 
 function uniqueUtr() {
@@ -309,13 +298,7 @@ test(
       expect.poll(() => approved.has(request.id), decisionTimeout).toBe(true),
       expect(page.getByRole("dialog", { name: "Request approved" })).toBeVisible(decisionTimeout),
       ...(!mobile
-        ? [
-            expect(balanceChip(page)).toHaveAttribute(
-              "aria-label",
-              `Balance: ${money(openingBalance + transferPaise)}`,
-              decisionTimeout,
-            ),
-          ]
+        ? [expectBalance(page, openingBalance + transferPaise, decisionTimeout.timeout)]
         : []),
     ]);
 
@@ -335,12 +318,8 @@ test(
     await agentInvoice(page).getByRole("button", { name: "Close" }).click();
 
     if (mobile) {
+      await expectBalance(page, openingBalance + transferPaise, decisionTimeout.timeout);
       const sheet = await openAccountSheet(page);
-      await expect(sheet.getByLabel(/^Balance: ₹/)).toHaveAttribute(
-        "aria-label",
-        `Balance: ${money(openingBalance + transferPaise)}`,
-        decisionTimeout,
-      );
       await sheet.getByRole("menuitem", { name: "Statement", exact: true }).click();
     } else {
       await primaryNavigation(page).getByRole("link", { name: "Statement", exact: true }).click();
@@ -410,10 +389,7 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
   const agentRow = await openHistory(page, request, rejected);
   await expect(agentRow.getByText("Failed", { exact: true })).toBeVisible();
   await expect(agentRow.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(openingBalance)}`,
-  );
+  await expectBalance(page, openingBalance);
 });
 
 test("agent cancels a pending request and the manager cannot decide it", async ({

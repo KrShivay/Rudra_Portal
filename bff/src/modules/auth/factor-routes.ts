@@ -54,7 +54,9 @@ export async function registerFactorRoutes(
     async (r) => {
       const { session, identity } = await service.current(r.cookies[sessionCookie]);
       if (session.state !== "pending_2fa")
-        throw new ApplicationError(409, "ALREADY_ACTIVE", "Session already active");
+        throw new ApplicationError(409, "ALREADY_ACTIVE", "Session already active", {
+          reason: "AUTH_FACTOR_SESSION_ALREADY_ACTIVE",
+        });
       return {
         methods: [
           "otp" as const,
@@ -254,7 +256,9 @@ export async function registerFactorRoutes(
     {
       preValidation: async (r) => {
         if (r.body !== undefined && !z.strictObject({}).safeParse(r.body).success)
-          throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid request");
+          throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid request", {
+            reason: "AUTH_PIN_RECOVERY_BODY_INVALID",
+          });
       },
       schema: {
         operationId: "recoverPin",

@@ -5,7 +5,14 @@ import { auditContext } from "../../platform/audit.js";
 import { authenticatedErrors, idParams, targetErrors } from "../../platform/schemas.js";
 import type { AuthService } from "../auth/routes.js";
 import type { createSupportRepository } from "./repository.js";
-import { statusInput, ticketFilters, ticketPage, ticketView } from "./schemas.js";
+import {
+  requestIdParams,
+  requestLookupResponse,
+  statusInput,
+  ticketFilters,
+  ticketPage,
+  ticketView,
+} from "./schemas.js";
 
 export function registerSupportRoutes(
   app: FastifyInstance,
@@ -34,6 +41,21 @@ export function registerSupportRoutes(
       schema: { params: idParams, response: { 200: ticketView, ...targetErrors } },
     },
     async (request) => repository.get(request.params.id),
+  );
+  api.get(
+    "/support/requests/:requestId",
+    {
+      preHandler: read,
+      schema: {
+        params: requestIdParams,
+        response: { 200: requestLookupResponse, ...authenticatedErrors, 422: problemSchema },
+      },
+    },
+    async (request) =>
+      repository.lookupRequest(
+        auditContext(request, request.staff!.user),
+        request.params.requestId,
+      ),
   );
   api.post(
     "/support/tickets/:id/status",

@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw";
 import type {
   GetCmsPaymentApiResponse,
+  GetDynamicQrApiResponse,
   GetHomeApiResponse,
   GetLicPaymentApiResponse,
   GetNetworkTransferApiResponse,
@@ -173,11 +174,11 @@ function serviceSpecificRow(service: SeededService, index: number, amount: numbe
   }
 }
 
-function reportFixtures(service: SeededService, now: number) {
+function reportFixtures(service: SeededService, now: number, includeDynamicQr = false) {
   const today = Math.floor((now + istOffset) / dayMs) * dayMs - istOffset;
   const elapsedToday = now - today;
   const todayCount = service === "recharge" ? 32 : 3;
-  return Array.from({ length: todayCount + 4 }, (_, index) => {
+  const rows = Array.from({ length: todayCount + 4 }, (_, index) => {
     const at =
       index < todayCount
         ? today + Math.floor((elapsedToday * (todayCount - index)) / todayCount)
@@ -221,6 +222,20 @@ function reportFixtures(service: SeededService, now: number) {
       }),
     } as Row;
   });
+  if (service !== "upi" || !includeDynamicQr) return rows;
+
+  const merchant = rows.map(({ customerMobile: _, ...row }): Row => ({
+    ...row,
+    id: row.id.replace("-800", "-900"),
+    kind: "dynamic_qr",
+    reference: `QR${row.utr}`,
+    utr: `QR${row.utr}`,
+    fee: 500,
+    total: row.amount + 500,
+    commission: 0,
+    walletCredit: row.amount,
+  }));
+  return [...rows, ...merchant];
 }
 
 // Home feed rows that match the report and receipt fixtures (same ids, newest first).
@@ -339,7 +354,9 @@ export function reportUpiCollectionDetail(
   id: string,
   now: number,
 ): GetUpiCollectionApiResponse | undefined {
-  const row = reportFixtures("upi", now).find((item) => item.id === id);
+  const row = reportFixtures("upi", now).find(
+    (item) => item.id === id && item.kind !== "dynamic_qr",
+  );
   if (!row) return undefined;
   const status = row.state === "reversed" ? "late_refunded" : row.state;
   return {
@@ -364,6 +381,27 @@ export function reportUpiCollectionDetail(
     createdAt: row.createdAt,
     updatedAt: row.completedAt ?? row.createdAt,
     paidAt: row.state === "success" || row.state === "reversed" ? row.completedAt : null,
+    completedAt: row.completedAt,
+  };
+}
+
+function reportDynamicQrDetail(row: Row): GetDynamicQrApiResponse {
+  return {
+    id: row.id,
+    clientRef: row.id,
+    status: "success",
+    reason: null,
+    amount: row.amount,
+    fee: row.fee ?? 0,
+    payable: row.total,
+    commission: row.commission ?? 0,
+    walletCredit: row.walletCredit ?? null,
+    qrPayload: `upi://pay?pa=merchant@simbank&tr=${row.id}`,
+    expiresAt: new Date(Date.parse(row.createdAt) + 120_000).toISOString(),
+    utr: row.utr ?? null,
+    createdAt: row.createdAt,
+    updatedAt: row.completedAt ?? row.createdAt,
+    paidAt: row.completedAt,
     completedAt: row.completedAt,
   };
 }
@@ -578,7 +616,25 @@ export function reportsHandlers(
   entitled: readonly string[] = services,
   creditRows?: () => Row[],
 ) {
+  const includeDynamicQr = scenario === "dynamic-qr-reports";
   return [
+    ...(includeDynamicQr
+      ? [
+          http.get(url("/upi/dynamic-qr/:id"), ({ params }) => {
+            const row = reportFixtures("upi", now, true).find(
+              (item) => item.id === params.id && item.kind === "dynamic_qr",
+            );
+            // Let the Dynamic QR mock handle records created during the session.
+            if (!row) return;
+            return (
+              authorize() ??
+              (entitled.includes("upi")
+                ? HttpResponse.json(reportDynamicQrDetail(row))
+                : problem(403, "SERVICE_NOT_ENABLED"))
+            );
+          }),
+        ]
+      : []),
     ...(["/reports", "/reports/export"] as const).map((path) =>
       http.get(url(path), ({ request }) => {
         if (scenario === "server-error") return problem(500, "INTERNAL_ERROR");
@@ -621,7 +677,7 @@ export function reportsHandlers(
               ? []
               : service === "credit" && creditRows
                 ? creditRows()
-                : reportFixtures(service, now);
+                : reportFixtures(service, now, includeDynamicQr);
         const rangeRows = fixtures.filter((row) => {
           const at = Date.parse(row.createdAt);
           return row.state === "success" && from <= at && at < to;

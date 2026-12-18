@@ -40,7 +40,10 @@ export function createAuthService(
     const count = Number(
       await redis.eval(countScript, 1, `rl:auth:${scope}:${key}`, config.AUTH_WINDOW_SECONDS),
     );
-    if (count > max) throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+    if (count > max)
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "AUTH_SIGN_IN_QUOTA_EXCEEDED",
+      });
   }
   return {
     async issue(context: AuthContext) {
@@ -68,7 +71,9 @@ export function createAuthService(
       };
       await failures.check([ipScope]);
       if (!(await captcha.consume(input.captcha.id, input.captcha.answer)))
-        throw new ApplicationError(422, "CAPTCHA_INVALID", "Invalid or expired captcha");
+        throw new ApplicationError(422, "CAPTCHA_INVALID", "Invalid or expired captcha", {
+          reason: "WEB_LOGIN_CAPTCHA_FAILED",
+        });
       await failures.check([mobileScope]);
       const result = await repository.authenticate(input.mobile, input.password);
       if ("reason" in result) {
@@ -93,8 +98,19 @@ export function createAuthService(
             401,
             "TEMPORARY_PASSWORD_EXPIRED",
             "Temporary password expired. Ask support to reissue it.",
+            { reason: "WEB_TEMPORARY_CREDENTIAL_EXPIRED" },
           );
-        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+        if (result.reason === "ACCOUNT_LOCKED")
+          throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
+            reason: "WEB_LOGIN_CREDENTIAL_LOCKED",
+          });
+        if (result.reason === "ACCOUNT_DISABLED")
+          throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
+            reason: "WEB_LOGIN_AGENT_DISABLED",
+          });
+        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
+          reason: "WEB_CREDENTIAL_VERIFICATION_FAILED",
+        });
       }
       await sessions.revoke(previousId);
       await audit({

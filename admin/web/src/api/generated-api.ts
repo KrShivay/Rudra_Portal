@@ -663,6 +663,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    getV1SupportRequestsByRequestId: build.query<
+      GetV1SupportRequestsByRequestIdApiResponse,
+      GetV1SupportRequestsByRequestIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/support/requests/${encodeURIComponent(String(queryArg.requestId))}`,
+      }),
+    }),
     getV1SupportTickets: build.query<GetV1SupportTicketsApiResponse, GetV1SupportTicketsApiArg>({
       query: (queryArg) => ({
         url: `/v1/support/tickets`,
@@ -3242,6 +3250,34 @@ export type PostV1PasswordChangeApiArg = {
     newPassword: string;
   };
 };
+export type GetV1SupportRequestsByRequestIdApiResponse = /** status 200 Default Response */ {
+  auditEvents: {
+    action: string;
+    actorId: string | null;
+    at: string;
+    id: string;
+    meta: {
+      [key: string]: any;
+    };
+    requestId: string;
+    target: string | null;
+  }[];
+  recentDeviceRevocations: {
+    agentId: string;
+    appVersion: string;
+    boundAt: string;
+    id: string;
+    lastSeenAt: string;
+    model: string;
+    revokedAt: string | null;
+    revokedReason: string | null;
+    status: string;
+  }[];
+  requestId: string;
+};
+export type GetV1SupportRequestsByRequestIdApiArg = {
+  requestId: string;
+};
 export type GetV1SupportTicketsApiResponse = /** status 200 Default Response */ {
   hasMore: boolean;
   items: {
@@ -3438,6 +3474,7 @@ export const {
   usePostV1OnboardingConfigByIdPublishMutation,
   usePostV1OnboardingConfigByIdRollbackMutation,
   usePostV1PasswordChangeMutation,
+  useGetV1SupportRequestsByRequestIdQuery,
   useGetV1SupportTicketsQuery,
   useGetV1SupportTicketsByIdQuery,
   usePostV1SupportTicketsByIdStatusMutation,

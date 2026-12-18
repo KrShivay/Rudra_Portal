@@ -18,6 +18,11 @@ import {
   tab,
 } from "../support/settlement";
 import { primaryNavigation } from "../support/navigation";
+import {
+  expectBalance as expectWalletBalance,
+  money,
+  readBalance as readWalletBalance,
+} from "../support/wallet";
 
 type Secrets = Awaited<ReturnType<typeof localSecrets>>;
 type Outcome = { id: string; state: string; createdAt: string };
@@ -31,9 +36,6 @@ const test = base.extend<{}, { credentials: Secrets }>({
 const account = "730012340001";
 const declinedAccount = "730012340000";
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const results = new Map<string, Set<string>>();
 
 let page: Page;
@@ -50,21 +52,8 @@ function credential(secrets: Secrets, name: string) {
   return value;
 }
 
-async function readBalance() {
-  const chip = balanceChip(page);
-  await expect(chip).toBeVisible(outcomeTimeout);
-  const label = await chip.getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error("Unexpected wallet balance label");
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
-
-const expectBalance = (paise: number) =>
-  expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(paise)}`,
-    outcomeTimeout,
-  );
+const readBalance = () => readWalletBalance(page);
+const expectBalance = (paise: number) => expectWalletBalance(page, paise);
 
 async function confirmTransaction() {
   const [response] = await Promise.all([

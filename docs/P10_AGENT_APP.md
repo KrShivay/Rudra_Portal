@@ -181,6 +181,20 @@ When the build includes the onboarding SDK and the backend `ServiceConfig` has `
 
 HTTPS-only with the kit's origin allowlist, no cleartext, and no embedded credentials or `apikey.properties`-style secrets (androidcico keeps keys in `BuildConfig`; the new app must not). `FLAG_SECURE` on all screens. Tokens live in the kit's `SecureStore` (Keystore AES-GCM). The device key is non-exportable and uses StrongBox when available. No field values in logs. Release builds use R8 and reject the simulated backend. Play Data safety notes are kept for each module.
 
+### 4.8 Diagnostics and Play Data safety (OBS-3)
+
+The app keeps a redacted logger and a 50-entry breadcrumb ring (`dev.rd.kit.core.log`). Mobile numbers, Aadhaar, PAN, email, tokens and values of keys such as pin, tpin, otp and password are masked; routes are logged as templates without IDs. Release logs warnings and errors only. Error reports go to Sentry only when a build passes `-Prdagent.sentryDsn=<dsn>` (optional `-Prdagent.sentryEnvironment`); with no DSN, which is the default and nothing is committed, the SDK never starts (`io.sentry.auto-init` is false). Sentry events are scrubbed again before sending (no user, request or screenshot data).
+
+Play Data safety entry when a build ships with a DSN:
+
+- **Data types**: Crash logs and Diagnostics (technical logs of failed requests, screens, error codes, app and phone version).
+- **Collected**: Yes. **Shared**: No (our own error-tracking service acts for us). **Purpose**: App functionality and Analytics. **Required or optional**: Required. **Encrypted in transit**: Yes.
+- No personal data, PINs, OTPs or tokens are included; the in-app Privacy policy states this.
+- With no DSN, list no crash logs or diagnostics.
+
+In-app Privacy policy wording (EN, `LegalContent.kt`, Diagnostics bullet): diagnostic logs and crash reports, redacted, with no personal data and no PINs or OTPs, may be sent to the error-tracking service when enabled. The in-app legal screens are English only today; the approved Hindi line for when they get a language pack:
+"डायग्नोस्टिक लॉग और क्रैश रिपोर्ट, जब सक्षम हों, हमारी एरर-ट्रैकिंग सेवा को भेजी जा सकती हैं। ये छिपाकर (रिडैक्ट करके) भेजी जाती हैं: इनमें कोई निजी जानकारी नहीं होती, और PIN, OTP, पासवर्ड या टोकन कभी शामिल नहीं होते।"
+
 ## 5. Feature parity rule
 
 For each module, the work package first writes a parity table in its report: web screens and fields (from `apps/<name>/src`) against the androidcico screens (mobile-only behaviour worth keeping, for example the RD-device auto-connect or the receipt print), with each row marked build, skip or owner-question. Opus reviews the table before the UI is built. The web flow, BFF contract and messages always win. androidcico only adds mobile behaviour.

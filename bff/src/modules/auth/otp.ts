@@ -17,7 +17,8 @@ export function fakeSmsSender(config: Config, log: (masked: string) => void): Sm
   return {
     available,
     async send(mobile) {
-      if (!available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+      if (!available())
+        throw new SmsDeliveryError("PROVIDER_UNAVAILABLE", "AUTH_OTP_FALLBACK_SMS_UNAVAILABLE");
       log(`******${mobile.slice(-4)}`);
     },
   };
@@ -52,8 +53,9 @@ export class OtpRetryError extends ApplicationError {
   constructor(
     code: string,
     public readonly retryAfter: number,
+    reason: string,
   ) {
-    super(429, code, "OTP resend cooldown", { messageParams: { seconds: retryAfter } });
+    super(429, code, "OTP resend cooldown", { reason, messageParams: { seconds: retryAfter } });
   }
 }
 
@@ -157,8 +159,15 @@ return {'ok', f.sends, math.ceil(ttl / 1000)}`,
       )) as [string, number, number?];
       const [status, value, expiresIn] = accepted;
       if (status === "exhausted")
-        throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached");
-      if (status !== "ok") throw new OtpRetryError("OTP_RESEND_COOLDOWN", Math.max(1, value));
+        throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached", {
+          reason: "AUTH_OTP_ISSUE_LIMIT_EXHAUSTED",
+        });
+      if (status !== "ok")
+        throw new OtpRetryError(
+          "OTP_RESEND_COOLDOWN",
+          Math.max(1, value),
+          "AUTH_OTP_RESEND_COOLDOWN_ACTIVE",
+        );
       const sendsLeft = config.OTP_FLOW_MAX_SENDS - value;
       return {
         id,
@@ -181,13 +190,13 @@ return {'ok', f.sends, math.ceil(ttl / 1000)}`,
       )) as [string, string | number | undefined];
       if (status === "OK") return String(value);
       if (status === "OTP_LIMIT_REACHED")
-        throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached");
-      throw new ApplicationError(
-        422,
-        status,
-        "Invalid or expired OTP",
-        typeof value === "number" && value >= 0 ? { attemptsLeft: value } : {},
-      );
+        throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached", {
+          reason: "AUTH_OTP_CONSUME_LIMIT_EXHAUSTED",
+        });
+      throw new ApplicationError(422, status, "Invalid or expired OTP", {
+        ...(typeof value === "number" && value >= 0 ? { attemptsLeft: value } : {}),
+        reason: "AUTH_OTP_CONSUME_REJECTED",
+      });
     },
   };
 }

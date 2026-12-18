@@ -44,6 +44,7 @@ import com.application.rdagent.common.api.generated.AppGetUpiLimitsResponse
 import com.application.rdagent.common.api.generated.AppListUpiCollectionsResponseItemsItemStatus
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
+import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -52,6 +53,7 @@ import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.amountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -536,6 +538,7 @@ fun UpiQrPanelScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val upiStrings = rememberUpiStrings()
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val expiresMillis = remember(collection?.expiresAt) {
@@ -615,9 +618,10 @@ fun UpiQrPanelScreen(
                             color = if (remainingSec <= 20) KitTheme.colors.warning else KitTheme.colors.textSecondary,
                         )
                         KitAlertBanner(
-                            severity = KitAlertSeverity.Warning,
-                            title = "Do not hand cash yet",
-                            message = "Wait for confirmation before handing cash to the customer.",
+                            severity = if (collection.isDynamicQr) KitAlertSeverity.Info else KitAlertSeverity.Warning,
+                            title = if (collection.isDynamicQr) upiStrings.dynamicWaitingBannerTitle else upiStrings.withdrawalWaitingBannerTitle,
+                            message = if (collection.isDynamicQr) upiStrings.dynamicWaitingBannerDetail else upiStrings.withdrawalWaitingBannerDetail,
+                            modifier = Modifier.testTag("upi-qr-waiting-banner"),
                         )
                         KitDivider()
                         UpiQrCode(
@@ -681,13 +685,15 @@ fun UpiQrPanelScreen(
                             )
                         }
                     } else {
-                        val title = UpiValidation.outcomeTitle(status, collection.amount)
+                        val title = UpiValidation.outcomeTitle(status, collection.amount, collection.isDynamicQr, upiStrings)
                         val detail = UpiValidation.outcomeDetail(
                             status = status,
                             walletCreditPaise = collection.walletCredit,
                             payablePaise = collection.payable,
                             reasonMessage = collection.reasonMessage,
                             backendMessage = collection.message,
+                            isDynamicQr = collection.isDynamicQr,
+                            strings = upiStrings,
                         )
                         val severity = when (status) {
                             "success" -> KitAlertSeverity.Success
@@ -770,7 +776,11 @@ fun UpiQrPanelScreen(
                         )
                     }
                     KitButton(
-                        label = if (status == "success") "New withdrawal" else "Start again",
+                        label = when {
+                            status != "success" -> upiStrings.startAgain
+                            collection?.isDynamicQr == true -> upiStrings.newCollection
+                            else -> upiStrings.newWithdrawal
+                        },
                         variant = if (status == "success") KitButtonVariant.Secondary else KitButtonVariant.Primary,
                         onClick = onDone,
                         modifier = Modifier.fillMaxWidth(),
@@ -940,16 +950,32 @@ fun UpiReceiptScreen(
                 "pending" -> ReceiptStatus.PENDING
                 else -> ReceiptStatus.FAILED
             }
+            val agentStrings = rememberAgentStrings()
             val model = ReceiptModel(
-                title = "UPI cash withdrawal",
+                title = agentStrings.receiptNeutralTitle,
                 status = status,
                 amountPaise = collection.amount,
                 rows = buildList {
+                    add(ReceiptRow("service", "Service", "UPI cash withdrawal"))
                     add(ReceiptRow("customerMobile", "Customer mobile", collection.customerMobile))
                     add(ReceiptRow("fee", "Customer fee", formatRupees(collection.fee)))
                     add(ReceiptRow("payable", "Paid by customer", formatRupees(collection.payable)))
-                    add(ReceiptRow("commission", "Commission", formatRupees(collection.commission)))
-                    add(ReceiptRow("walletCredit", "Wallet credit", formatRupees(collection.walletCredit ?: 0L)))
+                    add(
+                        ReceiptRow(
+                            "commission",
+                            "Commission",
+                            formatRupees(collection.commission),
+                            audience = ReceiptAudience.Agent,
+                        ),
+                    )
+                    add(
+                        ReceiptRow(
+                            "walletCredit",
+                            "Wallet credit",
+                            formatRupees(collection.walletCredit ?: 0L),
+                            audience = ReceiptAudience.Agent,
+                        ),
+                    )
                     collection.utr?.let { add(ReceiptRow("utr", "UPI reference", it)) }
                 },
                 reference = collection.id,
@@ -958,8 +984,15 @@ fun UpiReceiptScreen(
             )
             ReceiptScreen(
                 receipt = model,
+                strings = agentStrings,
                 statusLabel = UpiValidation.statusLabel(collection.status),
-                onShare = { shareReceipt(context, createReceiptImageUri(context, model)) },
+                onShare = {
+                    shareReceipt(
+                        context,
+                        createReceiptImageUri(context, model, strings = agentStrings),
+                        chooserTitle = agentStrings.shareReceiptChooser,
+                    )
+                },
                 onDone = onDone,
                 modifier = Modifier.padding(padding),
             )

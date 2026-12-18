@@ -148,7 +148,7 @@ describe("SMS jobs", () => {
 
   it("maps SmsDeliveryError to EN and HI catalogue messages", () => {
     for (const reason of ["TEST_MODE_NUMBER", "PROVIDER_UNAVAILABLE", "DELIVERY_FAILED"] as const) {
-      const error = new SmsDeliveryError(reason);
+      const error = new SmsDeliveryError(reason, "TEST_ERROR");
       expect(mapError(error, "req-1", "en")).toMatchObject({
         status: 503,
         code: reason,
@@ -165,7 +165,7 @@ describe("SMS jobs", () => {
   it.each(["TEST_MODE_NUMBER", "PROVIDER_UNAVAILABLE"] as const)(
     "marks %s failed on the first worker attempt",
     async (reason) => {
-      const error = new SmsDeliveryError(reason);
+      const error = new SmsDeliveryError(reason, "TEST_ERROR");
       const sender = { available: () => true, send: vi.fn().mockRejectedValue(error) };
       createSmsWorker(
         connection,
@@ -224,7 +224,7 @@ describe("SMS jobs", () => {
     const sender = trackInProcessSms(
       {
         available: () => true,
-        send: vi.fn().mockRejectedValue(new SmsDeliveryError("TEST_MODE_NUMBER")),
+        send: vi.fn().mockRejectedValue(new SmsDeliveryError("TEST_MODE_NUMBER", "TEST_ERROR")),
       },
       delivery,
       true,

@@ -224,11 +224,12 @@ class PgTransferViewModelTest {
 
         val seenKeys = mutableListOf<String?>()
         var failOnce = true
+        var currentWalletBalance = 2500000L
         val host = FakeTransferHost(
             getHandler = { path ->
                 when {
                     path.startsWith("/app/pg/v1/transfer-config") -> okJson(TRANSFER_CONFIG_JSON)
-                    path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":2500000,"currency":"INR"}""")
+                    path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":$currentWalletBalance,"currency":"INR"}""")
                     else -> okJson("{}")
                 }
             },
@@ -247,6 +248,7 @@ class PgTransferViewModelTest {
                             errJson(503, "SERVICE_UNAVAILABLE", "Temporary error.")
                         } else {
                             assertTrue(body.contains("\"expectedFinalAmount\":99300"))
+                            currentWalletBalance = 2400700L
                             okJson("""{"recipientId":"rec-1","amount":100000,"customBasisPoints":50,"fixedBasisPoints":20,"fixedCharge":200,"customCharge":500,"finalAmount":99300,"balance":2400700,"id":"intra-1","recipient":{"id":"rec-1","name":"Anil Verma","mobile":"9811111111","zone":"DL"},"status":"success","createdAt":"2026-12-15T10:00:00Z","message":"Intra FT done."}""")
                         }
                     }
@@ -314,6 +316,45 @@ class PgTransferViewModelTest {
         assertEquals(2, seenKeys.size)
         assertEquals(seenKeys[0], seenKeys[1])
         assertEquals(2, host.tpinCalls.size)
+    }
+
+    @Test
+    fun intraFtReceiptRefreshesPostTransferBalanceAndOmitsBlankZone() = runTest {
+        var walletBalance = 199500L
+        val host = FakeTransferHost(
+            getHandler = { path ->
+                when {
+                    path.startsWith("/app/pg/v1/transfer-config") -> okJson(TRANSFER_CONFIG_JSON)
+                    path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":$walletBalance,"currency":"INR"}""")
+                    else -> okJson("{}")
+                }
+            },
+            postHandler = { path, _, _ ->
+                when (path) {
+                    "/app/pg/v1/intra-ft/recipient" ->
+                        okJson("""{"id":"rec-1","name":"Asha Fictional","mobile":"9999000006","zone":""}""")
+                    "/app/pg/v1/intra-ft/quote" ->
+                        okJson("""{"recipientId":"rec-1","amount":10000,"customBasisPoints":0,"fixedBasisPoints":20,"fixedCharge":20,"customCharge":0,"finalAmount":9980,"balance":199500}""")
+                    "/app/pg/v1/intra-ft/transfers" -> {
+                        walletBalance = 189520L
+                        okJson("""{"recipientId":"rec-1","amount":10000,"customBasisPoints":0,"fixedBasisPoints":20,"fixedCharge":20,"customCharge":0,"finalAmount":9980,"balance":199500,"id":"intra-3","recipient":{"id":"rec-1","name":"Asha Fictional","mobile":"9999000006","zone":""},"status":"success","createdAt":"2026-12-16T10:00:00Z","message":"Intra FT done."}""")
+                    }
+                    else -> okJson("{}")
+                }
+            },
+        )
+        val vm = PgFundTransferViewModel(host)
+        vm.loadIntraInitial()
+        vm.updateIntraMobile("9999000006")
+        vm.lookupIntraRecipient()
+        vm.updateIntraAmount("100")
+        vm.quoteIntraTransfer()
+        vm.submitIntraTransfer()
+
+        val receipt = vm.intraState.value.receipt!!
+        assertEquals(189520L, vm.intraState.value.walletBalancePaise)
+        assertEquals("₹1,895.20", receipt.rows.first { it.labelKey == "balance" }.value)
+        assertNull(receipt.rows.firstOrNull { it.labelKey == "zone" })
     }
 
     @Test
@@ -390,6 +431,34 @@ class PgTransferViewModelTest {
         vm.onTopUpReturn(extracted)
         assertEquals(AppGetPgTopUpResponseStatus.SUCCESS, vm.addFundsState.value.topUpStatus?.status)
         assertEquals(2600000L, syncedBalance)
+    }
+
+    @Test
+    fun topUpRejectedUrlShowsOutcomeDialogWithRequestId() = runTest {
+        val host = FakeTransferHost(
+            getHandler = { path ->
+                when {
+                    path.startsWith("/app/pg/v1/transfer-config") -> okJson(TRANSFER_CONFIG_JSON)
+                    path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":2500000,"currency":"INR"}""")
+                    else -> okJson("{}")
+                }
+            },
+            postHandler = { path, _, _ ->
+                if (path == "/app/pg/v1/add-funds/sessions") {
+                    okJson("""{"id":"topup-http","amount":50000,"status":"pending","redirectUrl":"http://127.0.0.1:3201/_sim/pg/top-up/tok","expiresAt":"2026-12-15T12:00:00Z","createdAt":"2026-12-15T10:00:00Z","completedAt":null,"requestId":"req-topup-1"}""", 201)
+                } else okJson("{}")
+            },
+        )
+        val vm = PgTopUpCreditViewModel(host) {}
+        vm.loadAddFundsInitial()
+        vm.updateAddFundsAmount("500")
+        vm.startTopUp()
+        vm.onTopUpHostedRejected(PgStrings.en.blockedUrlHttpsOnly, PgStrings.en)
+        val dlg = vm.addFundsState.value.outcomeDialog
+        assertNotNull(dlg)
+        assertEquals(PgStrings.en.blockedUrlTitle, dlg?.title)
+        assertEquals(PgStrings.en.blockedUrlHttpsOnly, dlg?.message)
+        assertEquals("req-1", dlg?.requestId)
     }
 
     @Test

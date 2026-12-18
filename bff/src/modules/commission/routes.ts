@@ -65,7 +65,7 @@ export async function registerCommissionRoutes(
         result.items.some(({ service }) => !services.includes(service)) ||
         result.earned !== result.items.reduce((total, item) => total + item.earned, 0)
       )
-        throw reportUnavailable();
+        throw reportUnavailable("COMMISSION_EARNINGS_RESPONSE_MISMATCH");
       return result;
     },
   );

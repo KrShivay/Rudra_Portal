@@ -29,7 +29,7 @@ export {
   type ServicePaymentResultProps,
 } from "./ServicePaymentResult";
 export { TodayHistory, type TodayHistoryProps } from "./TodayHistory";
-export { istRange, istToday, type IstPeriod } from "./dates";
+export { istRange, istToday, useIstToday, type IstPeriod } from "./dates";
 export { ServiceContextPanel, type ServiceContextPanelProps } from "./ServiceContextPanel";
 export { ServicePageLayout, type ServicePageLayoutProps } from "./ServicePageLayout";
 export { SortSelect, type SortDirection } from "./SortSelect";

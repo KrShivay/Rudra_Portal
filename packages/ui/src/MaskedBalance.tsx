@@ -15,6 +15,7 @@ export type MaskedBalanceProps = {
   refreshLabel?: string;
   maskedText?: string;
   compact?: boolean;
+  testId?: string;
 };
 
 const iconSvg = (d: string, spin = false) => (
@@ -58,6 +59,7 @@ export function MaskedBalance({
   refreshLabel = "Refresh balance",
   maskedText = "₹ ••••",
   compact = false,
+  testId,
 }: MaskedBalanceProps) {
   const iconSize = variant === "hero" ? "medium" : "small";
   const buttonSx = compact ? { p: 0.25, color: "inherit" } : { p: 0.5, color: "inherit" };
@@ -68,10 +70,13 @@ export function MaskedBalance({
       alignItems="center"
       gap={0.5}
       component="span"
+      data-testid={testId}
       sx={{ display: "inline-flex" }}
     >
       {revealed && amount !== undefined ? (
-        <Amount value={amount / 100} variant={variant === "hero" ? "hero" : "default"} />
+        <Box component="span" data-testid={testId ? `${testId}-amount` : undefined}>
+          <Amount value={amount / 100} variant={variant === "hero" ? "hero" : "default"} />
+        </Box>
       ) : (
         <Box component="span" sx={{ ...tabularNumerals, fontWeight: 600, whiteSpace: "nowrap" }}>
           {maskedText}
@@ -82,6 +87,7 @@ export function MaskedBalance({
         size={iconSize}
         aria-label={revealed ? hideLabel : showLabel}
         aria-pressed={revealed}
+        data-testid={testId ? `${testId}-toggle` : undefined}
         onClick={onToggle}
         sx={buttonSx}
       >
@@ -93,6 +99,7 @@ export function MaskedBalance({
           size={iconSize}
           aria-label={refreshLabel}
           disabled={refreshing}
+          data-testid={testId ? `${testId}-refresh` : undefined}
           onClick={onRefresh}
           sx={buttonSx}
         >

@@ -20,6 +20,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -149,10 +152,11 @@ fun KitOutcomeDialog(
     occurredAtMillis: Long = System.currentTimeMillis(),
     appVersionLabel: String? = null,
     sdkVersionLabel: String? = null,
-    copyLabel: String = "Copy",
-    copiedLabel: String = "Copied",
+    copyLabel: String = KitUiStrings.copy,
+    copiedLabel: String = KitUiStrings.copied,
     onCopy: ((String) -> Unit)? = null,
     occurredAtLabel: String? = null,
+    detailsLabel: String = KitUiStrings.details,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
@@ -178,8 +182,16 @@ fun KitOutcomeDialog(
             requestId?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Request $it") }
         }
     }
+    val summaryText = remember(supportRef, requestId, footerLines) {
+        val compact = listOfNotNull(
+            supportRef?.trim()?.takeIf { it.isNotEmpty() }?.let { "Ref $it" },
+            requestId?.trim()?.takeIf { it.isNotEmpty() }?.take(8),
+        ).joinToString(" · ")
+        compact.ifEmpty { footerLines.firstOrNull().orEmpty() }
+    }
     val copyText = remember(footerLines) { footerLines.joinToString("\n") }
     var copied by remember(copyText) { mutableStateOf(false) }
+    var detailsExpanded by remember(copyText) { mutableStateOf(false) }
 
     KitScrimDialog(
         onDismissRequest = {},
@@ -242,27 +254,27 @@ fun KitOutcomeDialog(
                         .fillMaxWidth()
                         .testTag("kit-outcome-support-footer"),
                 ) {
-                    val fontScale = LocalDensity.current.fontScale
-                    BoxWithConstraints(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.md),
+                            .padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
                     ) {
-                        val wrapCopyBelow = fontScale >= 1.4f || maxWidth < 300.dp
-                        val metadataBlock: @Composable (Modifier) -> Unit = { m ->
-                            SelectionContainer(modifier = m) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    footerLines.forEach { line ->
-                                        Text(
-                                            text = line,
-                                            style = KitTheme.type.caption,
-                                            color = colors.textSecondary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        val copyButton: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("kit-outcome-support-row"),
+                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = summaryText,
+                                style = KitTheme.type.caption,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                             TextButton(
                                 onClick = {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -270,9 +282,9 @@ fun KitOutcomeDialog(
                                     copied = true
                                     onCopy?.invoke(copyText)
                                 },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
                                     .testTag("kit-outcome-copy"),
                             ) {
                                 Text(
@@ -282,26 +294,43 @@ fun KitOutcomeDialog(
                                     maxLines = 1,
                                 )
                             }
+                            TextButton(
+                                onClick = { detailsExpanded = !detailsExpanded },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                    .testTag("kit-outcome-details-toggle"),
+                            ) {
+                                Text(
+                                    text = detailsLabel,
+                                    style = KitTheme.type.button,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                )
+                                Icon(
+                                    imageVector = if (detailsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
 
-                        if (wrapCopyBelow) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                        if (detailsExpanded) {
+                            SelectionContainer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("kit-outcome-details"),
                             ) {
-                                metadataBlock(Modifier.fillMaxWidth())
-                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                                    copyButton()
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    footerLines.forEach { line ->
+                                        Text(
+                                            text = line,
+                                            style = KitTheme.type.caption,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
                                 }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                metadataBlock(Modifier.weight(1f))
-                                copyButton()
                             }
                         }
                     }

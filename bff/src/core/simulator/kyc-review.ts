@@ -47,8 +47,10 @@ export const reviewReasons = {
     { code: "OTHER", label: "Other (see remark)" },
   ],
 };
-const reviewNotFound = () => new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found");
-const invalid = (message: string) => new ApplicationError(422, "VALIDATION_ERROR", message);
+const reviewNotFound = (reason: string) =>
+  new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found", { reason });
+const invalid = (reason: string, message: string) =>
+  new ApplicationError(422, "VALIDATION_ERROR", message, { reason });
 const sha = (value: string) => createHash("sha256").update(value).digest("hex");
 
 interface ReviewSummaryRow {
@@ -151,12 +153,18 @@ export async function lookupAgent(
       });
     }
   }
-  throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+  throw new ApplicationError(404, "NOT_FOUND", "Agent not found", {
+    reason: "SIM_KYC_REVIEW_FILTER_AGENT_UNKNOWN",
+  });
 }
 
 export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
   const { status, submittedFrom, submittedTo, agentMobile, agentPan, limit } = query;
-  if (agentMobile && agentPan) throw invalid("Supply either agentMobile or agentPan, not both");
+  if (agentMobile && agentPan)
+    throw invalid(
+      "SIM_KYC_REVIEW_MOBILE_AND_PAN_FILTERS_COMBINED",
+      "Supply either agentMobile or agentPan, not both",
+    );
   const normalizedPan = agentPan?.trim().toUpperCase();
   let cursor: [string, string] | undefined;
   if (query.cursor) {
@@ -165,7 +173,7 @@ export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
         JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8")),
       );
     } catch {
-      throw invalid("Invalid review cursor");
+      throw invalid("SIM_KYC_REVIEW_CURSOR_DECODE_FAILED", "Invalid review cursor");
     }
   }
   const from = submittedFrom ? new Date(submittedFrom) : undefined;
@@ -195,7 +203,7 @@ export async function getKycReview(sql: Sql, reviewId: string) {
     select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
            captured, documents, decision, correction, capture_context, jsonb_array_length(documents) as document_count
     from kyc_reviews where review_id=${reviewId}`;
-  if (!row) throw reviewNotFound();
+  if (!row) throw reviewNotFound("SIM_KYC_REVIEW_DETAIL_ROW_MISSING");
   const captured = maskCapturedGstins(row.captured);
   const rawEntryMode = captured
     .find((item) => item.key === "address")
@@ -216,11 +224,16 @@ export async function getKycReview(sql: Sql, reviewId: string) {
 export async function getKycReviewDocument(sql: Sql, reviewId: string, documentId: string) {
   const [row] = await sql`
     select files -> ${documentId}::text as file from kyc_reviews where review_id=${reviewId}`;
-  if (!row) throw reviewNotFound();
-  if (!row.file) throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found");
+  if (!row) throw reviewNotFound("SIM_KYC_REVIEW_DOCUMENT_REVIEW_UNKNOWN");
+  if (!row.file)
+    throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found", {
+      reason: "SIM_KYC_REVIEW_DOCUMENT_FILE_MISSING",
+    });
   const file = kycDocumentFileSchema.safeParse(row.file);
   if (!file.success || file.data.documentId !== documentId || !verifiedKycDocumentBytes(file.data))
-    throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Review document is unavailable");
+    throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Review document is unavailable", {
+      reason: "SIM_KYC_REVIEW_DOCUMENT_CONTENT_INVALID",
+    });
   return file.data;
 }
 
@@ -233,26 +246,36 @@ async function writeReview<T extends KycReviewClassification | ReturnType<typeof
   write: (tx: Tx, row: OpenReviewRow) => Promise<T>,
 ): Promise<T> {
   const clientRef = body.clientRef.toLowerCase();
-  if (idempotencyKey !== body.clientRef) throw invalid("Idempotency key must match clientRef");
+  if (idempotencyKey !== body.clientRef)
+    throw invalid(
+      "SIM_KYC_REVIEW_WRITE_IDEMPOTENCY_KEY_MISMATCH",
+      "Idempotency key must match clientRef",
+    );
   const hash = sha(JSON.stringify([action, body]));
   const { response } = await sql.begin(async (tx) => {
     const [row] = await tx<OpenReviewRow[]>`
       select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
              documents, jsonb_array_length(documents) as document_count
       from kyc_reviews where review_id=${reviewId} for update`;
-    if (!row) throw reviewNotFound();
+    if (!row) throw reviewNotFound("SIM_KYC_REVIEW_WRITE_TARGET_UNKNOWN");
     const [saved] = await tx<{ request_hash: string; response: T }[]>`
       select request_hash, response from kyc_review_writes
       where review_id=${reviewId} and client_ref=${clientRef}`;
     if (saved) {
       if (saved.request_hash !== hash)
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused", {
+          reason: "SIM_KYC_REVIEW_WRITE_REPLAY_MISMATCH",
+        });
       return { response: saved.response };
     }
     if (row.status !== "pending")
-      throw new ApplicationError(409, "KYC_REVIEW_CLOSED", "Review is already decided");
+      throw new ApplicationError(409, "KYC_REVIEW_CLOSED", "Review is already decided", {
+        reason: "SIM_KYC_REVIEW_WRITE_STATUS_ALREADY_DECIDED",
+      });
     if (body.expectedVersion !== row.version)
-      throw new ApplicationError(409, "KYC_REVIEW_VERSION_MISMATCH", "Review version has changed");
+      throw new ApplicationError(409, "KYC_REVIEW_VERSION_MISMATCH", "Review version has changed", {
+        reason: "SIM_KYC_REVIEW_WRITE_VERSION_CHANGED",
+      });
     const result = await write(tx, row);
     await tx`insert into kyc_review_writes (review_id, client_ref, actor_ref, action, request_hash, response)
       values (${reviewId}, ${clientRef}, ${body.actorRef}, ${action}, ${hash}, ${tx.json(result)})`;
@@ -277,7 +300,9 @@ export function classifyKycReviewDocument(
     async (tx, row) => {
       const document = row.documents.find((doc) => doc.documentId === documentId);
       if (!document)
-        throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found");
+        throw new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found", {
+          reason: "SIM_KYC_REVIEW_DOCUMENT_TYPE_TARGET_MISSING",
+        });
       document.type = body.type;
       const version = row.version + 1;
       await tx`update kyc_reviews set documents=${tx.json(row.documents)}, version=${version}
@@ -289,12 +314,14 @@ export function classifyKycReviewDocument(
 
 function reason(code: string) {
   const found = reviewReasons.items.find((item) => item.code === code);
-  if (!found) throw invalid("Unknown KYC review reason code");
+  if (!found)
+    throw invalid("SIM_KYC_REVIEW_DECISION_REASON_UNKNOWN", "Unknown KYC review reason code");
   return found;
 }
 
 export async function listKycReviewChanges(sql: Sql, { after = "0", limit }: ChangesQuery) {
-  if (!/^\d{1,18}$/.test(after)) throw invalid("Invalid cursor");
+  if (!/^\d{1,18}$/.test(after))
+    throw invalid("SIM_KYC_REVIEW_CHANGE_CURSOR_MALFORMED", "Invalid cursor");
   const rows = await sql<{ seq: string; event: KycReviewDecided }[]>`
     select seq, event from kyc_review_changes where seq > ${after}::bigint order by seq limit ${limit}`;
   return { items: rows.map(({ event }) => event), nextCursor: String(rows.at(-1)?.seq ?? after) };
@@ -351,7 +378,10 @@ export function decideKycReview(
       decisions.size !== row.documents.length ||
       row.documents.some((doc) => !decisions.has(doc.documentId))
     )
-      throw invalid("Supply one decision for every document in this review");
+      throw invalid(
+        "SIM_KYC_REVIEW_DECISION_DOCUMENT_SET_INCOMPLETE",
+        "Supply one decision for every document in this review",
+      );
 
     const approvedTypes = new Set<string>();
     let primaryReason = body.reasonCode ? reason(body.reasonCode) : null;
@@ -367,7 +397,11 @@ export function decideKycReview(
           field: decision.field ?? null,
         };
       }
-      if (approvedTypes.has(doc.type)) throw invalid("Approved documents must have unique types");
+      if (approvedTypes.has(doc.type))
+        throw invalid(
+          "SIM_KYC_REVIEW_APPROVED_DOCUMENT_TYPES_REPEATED",
+          "Approved documents must have unique types",
+        );
       approvedTypes.add(doc.type);
       return { ...doc, status: "approved", reasonCode: null, field: null };
     });
@@ -440,14 +474,18 @@ export function correctKycProfile(
   body: CorrectKycProfile,
   idempotencyKey: unknown,
 ) {
-  if (idempotencyKey !== body.clientRef) throw invalid("Idempotency key must match clientRef");
+  if (idempotencyKey !== body.clientRef)
+    throw invalid(
+      "SIM_KYC_REVIEW_CORRECTION_IDEMPOTENCY_KEY_MISMATCH",
+      "Idempotency key must match clientRef",
+    );
   const hash = sha(JSON.stringify(["correct-profile", body]));
   return sql.begin(async (tx) => {
     const [source] = await tx<ReviewDetailRow[]>`
       select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at,
              version, captured, documents, files
       from kyc_reviews where review_id=${reviewId} for update`;
-    if (!source) throw reviewNotFound();
+    if (!source) throw reviewNotFound("SIM_KYC_REVIEW_CORRECTION_SOURCE_UNKNOWN");
     const [saved] = await tx<
       { request_hash: string; response: ReturnType<typeof kycCorrectionResultSchema.parse> }[]
     >`
@@ -455,7 +493,9 @@ export function correctKycProfile(
       where review_id=${reviewId} and client_ref=${body.clientRef}`;
     if (saved) {
       if (saved.request_hash !== hash)
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused", {
+          reason: "SIM_KYC_PROFILE_CORRECTION_REPLAY_MISMATCH",
+        });
       return saved.response;
     }
 
@@ -467,6 +507,7 @@ export function correctKycProfile(
         409,
         "KYC_REVIEW_OPEN",
         "The agent already has a pending KYC review",
+        { reason: "SIM_KYC_REVIEW_CORRECTION_PENDING_REVIEW_EXISTS" },
       );
     const [latest] = await tx<{ review_id: string }[]>`select review_id from kyc_reviews
       where agent_id=${source.agent_id} order by submitted_at desc, review_id desc limit 1`;
@@ -475,6 +516,7 @@ export function correctKycProfile(
         409,
         "KYC_REVIEW_VERSION_MISMATCH",
         "Use the latest completed KYC review version",
+        { reason: "SIM_KYC_REVIEW_CORRECTION_SOURCE_STALE" },
       );
 
     reason(body.reasonCode);
@@ -483,7 +525,10 @@ export function correctKycProfile(
     const adultYear = String(now.getUTCFullYear() - 18).padStart(4, "0");
     const adultDate = adultYear + now.toISOString().slice(4, 10);
     if (body.fields.dob && body.fields.dob > adultDate)
-      throw invalid("The agent must be at least 18 years old");
+      throw invalid(
+        "SIM_KYC_REVIEW_CORRECTION_AGENT_UNDERAGE",
+        "The agent must be at least 18 years old",
+      );
 
     const files = { ...source.files };
     const replacements = new Map<string, KycDocumentFile>();
@@ -493,10 +538,16 @@ export function correctKycProfile(
         !source.documents.some((doc) => doc.documentId === file.documentId) ||
         replacements.has(file.documentId)
       )
-        throw invalid("Each replacement must target a distinct document in the source review");
+        throw invalid(
+          "SIM_KYC_REVIEW_CORRECTION_REPLACEMENT_TARGET_INVALID",
+          "Each replacement must target a distinct document in the source review",
+        );
       replacementBytes += file.sizeBytes;
       if (replacementBytes > 10 * 1024 * 1024 || !verifiedKycDocumentBytes(file))
-        throw invalid("Replacement document content is invalid or exceeds the upload limit");
+        throw invalid(
+          "SIM_KYC_REVIEW_CORRECTION_FILE_INVALID_OR_OVERSIZED",
+          "Replacement document content is invalid or exceeds the upload limit",
+        );
       replacements.set(file.documentId, file);
     }
     const documents = source.documents.map((doc): KycReviewDocument => {
@@ -534,6 +585,7 @@ export function correctKycProfile(
         409,
         "KYC_REVIEW_OPEN",
         "The agent already has a pending KYC review",
+        { reason: "SIM_KYC_REVIEW_CORRECTION_INSERT_CONFLICT" },
       );
     const result = kycCorrectionResultSchema.parse(summary(rows[0]));
     await tx`insert into kyc_review_writes (review_id, client_ref, actor_ref, action, request_hash, response)
@@ -549,6 +601,7 @@ export const kycReviewSeedSchema = z.strictObject({
         agentId: z.uuid(),
         mobile: z.string().regex(/^999900000[1-6]$/),
         pan: panSchema.optional(),
+        status: z.enum(["pending", "approved"]).default("pending"),
       }),
     )
     .min(1)
@@ -557,7 +610,7 @@ export const kycReviewSeedSchema = z.strictObject({
 
 export async function seedKycReviews(sql: Sql, { agents }: z.infer<typeof kycReviewSeedSchema>) {
   const today = new Date().setUTCHours(0, 0, 0, 0);
-  for (const { agentId, mobile, pan } of agents) {
+  for (const { agentId, mobile, pan, status } of agents) {
     const agentPan = (pan ?? `ABCDE123${mobile.at(-1)}F`).toUpperCase();
     const reviewId = `kr_${sha(`kyc-review:${agentId.toLowerCase()}`).slice(0, 24)}`;
     const submittedAt = new Date(today - (Number(mobile.at(-1)) - 1) * dayMs);
@@ -586,9 +639,17 @@ export async function seedKycReviews(sql: Sql, { agents }: z.infer<typeof kycRev
       const file = await getAgentKycDocument(sql, agentId, record.documents[index]!.documentId);
       files[doc.documentId] = { ...file, documentId: doc.documentId };
     }
-    await sql`insert into kyc_reviews (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files)
-      values (${reviewId}, ${agentId}, ${mobile}, ${agentPan}, ${name}, ${submittedAt}, ${sql.json(captured)},
-              ${sql.json(documents)}, ${sql.json(files)}) on conflict do nothing`;
+    const decidedAt = status === "approved" ? submittedAt : null;
+    if (status === "approved") {
+      await sql`insert into kyc_reviews (review_id, agent_id, agent_mobile, agent_pan, agent_name, status, submitted_at, decided_at, captured, documents, files)
+        values (${reviewId}, ${agentId}, ${mobile}, ${agentPan}, ${name}, 'approved', ${submittedAt}, ${decidedAt}, ${sql.json(captured)},
+                ${sql.json(documents)}, ${sql.json(files)})
+        on conflict (review_id) do update set status = 'approved', decided_at = excluded.decided_at`;
+    } else {
+      await sql`insert into kyc_reviews (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files)
+        values (${reviewId}, ${agentId}, ${mobile}, ${agentPan}, ${name}, ${submittedAt}, ${sql.json(captured)},
+                ${sql.json(documents)}, ${sql.json(files)}) on conflict do nothing`;
+    }
   }
 }
 

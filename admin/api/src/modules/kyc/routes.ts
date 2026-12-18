@@ -179,7 +179,9 @@ export function registerKycRoutes(
         request.query;
       const after = decodeCursor(cursor);
       if (after && sort.startsWith("status_") && !after.status)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"]);
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"], {
+          reason: "STAFF_KYC_REVIEW_LIST_STATUS_CURSOR_MISSING_STATUS",
+        });
       const resolved = await resolveReviewFilter({ agentMobile, agentPan, agentCode }, request.id);
       const syncPending = await service.sync(request.id);
       if (resolved.empty) return { items: [], nextCursor: null, syncPending };
@@ -220,7 +222,9 @@ export function registerKycRoutes(
       const { limit, cursor, officerId, unassigned, sort } = request.query;
       const after = decodeCursor(cursor);
       if (after && sort.startsWith("status_") && !after.status)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"]);
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid status cursor", ["cursor"], {
+          reason: "STAFF_KYC_OPEN_CASE_STATUS_CURSOR_MISSING_STATUS",
+        });
       const syncPending = await service.sync(request.id);
       return page(
         await repository.openCases(
@@ -283,7 +287,7 @@ export function registerKycRoutes(
       const { reviewId, documentId } = request.params;
       const file = await service.document(context, reviewId, documentId);
       const bytes = verifiedDocument(file);
-      if (!bytes) throw coreUnavailable();
+      if (!bytes) throw coreUnavailable("STAFF_KYC_REVIEW_DOCUMENT_CONTENT_INVALID");
       await repository.auditDocument(context, `${reviewId}/${documentId}`);
       return sendDocument(reply, file.contentType, bytes);
     },
@@ -427,6 +431,8 @@ export function registerKycRoutes(
           503,
           "KYC_SYNC_PENDING",
           "Review sync is in progress. Retry the export.",
+          undefined,
+          { reason: "STAFF_KYC_EXPORT_REVIEW_SYNC_INCOMPLETE" },
         );
       const resolved = await resolveReviewFilter(request.body, request.id);
       const rows = resolved.empty
@@ -442,6 +448,8 @@ export function registerKycRoutes(
           422,
           "KYC_EXPORT_LIMIT",
           "Narrow the filters to export at most 10,000 rows",
+          undefined,
+          { reason: "STAFF_KYC_EXPORT_ROW_CAP_EXCEEDED" },
         );
       const csv = reportCsv(
         rows.map((row) => [
@@ -521,7 +529,13 @@ export function registerKycRoutes(
       review.agentMobile !== agentMobile ||
       review.reviewId !== reviewId
     )
-      throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found for this agent");
+      throw new ApplicationError(
+        404,
+        "KYC_REVIEW_NOT_FOUND",
+        "Review not found for this agent",
+        undefined,
+        { reason: "STAFF_KYC_AGENT_REVIEW_ID_MISMATCH" },
+      );
   }
 
   api.post(
@@ -550,7 +564,13 @@ export function registerKycRoutes(
         (review) => review.agentId === agent.id && review.agentMobile === agentMobile,
       );
       if (!latest)
-        throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "This agent has no KYC review");
+        throw new ApplicationError(
+          404,
+          "KYC_REVIEW_NOT_FOUND",
+          "This agent has no KYC review",
+          undefined,
+          { reason: "STAFF_KYC_PROFILE_LOOKUP_LATEST_REVIEW_MISSING" },
+        );
       const [review, reasons] = await Promise.all([
         core.detail(latest.reviewId, request.id),
         core.reasons(request.id),
@@ -560,7 +580,7 @@ export function registerKycRoutes(
         review.agentId !== agent.id ||
         review.agentMobile !== agentMobile
       )
-        throw coreUnavailable();
+        throw coreUnavailable("STAFF_KYC_AGENT_REFERENCE_INVALID");
       return { ...review, fields: editableFields(review), reasons: reasons.items };
     },
   );
@@ -581,9 +601,10 @@ export function registerKycRoutes(
       const review = await core.detail(reviewId, request.id);
       await requireProfileReview(review.agentMobile, reviewId, review);
       const file = await core.document(reviewId, documentId, request.id);
-      if (file.documentId !== documentId) throw coreUnavailable();
+      if (file.documentId !== documentId)
+        throw coreUnavailable("STAFF_KYC_AGENT_DOCUMENT_ID_MISMATCH");
       const bytes = verifiedDocument(file);
-      if (!bytes) throw coreUnavailable();
+      if (!bytes) throw coreUnavailable("STAFF_KYC_AGENT_DOCUMENT_CONTENT_INVALID");
       await repository.auditDocument(
         auditContext(request, request.staff!.user),
         `${reviewId}/${documentId}`,
@@ -614,6 +635,8 @@ export function registerKycRoutes(
             422,
             "VALIDATION_ERROR",
             "Invalid replacement document or upload limit exceeded",
+            undefined,
+            { reason: "STAFF_KYC_PROFILE_REPLACEMENTS_INVALID_OR_OVERSIZED" },
           );
       }
       const review = await core.detail(reviewId, request.id);
@@ -626,7 +649,7 @@ export function registerKycRoutes(
         pending.agentId !== review.agentId ||
         pending.agentMobile !== agentMobile
       )
-        throw coreUnavailable();
+        throw coreUnavailable("STAFF_KYC_PROFILE_CORRECTION_RESULT_MISMATCH");
       await appendAudit(db, context, "kyc.profile.corrected", pending.reviewId, reason);
       return pending;
     },
@@ -654,7 +677,10 @@ export function registerKycRoutes(
           "VALIDATION_ERROR",
           kycFieldMessages.invalidImageFile.en,
           ["file"],
-          { fieldErrors: { file: kycFieldMessages.invalidImageFile[lang] } },
+          {
+            reason: "STAFF_KYC_QUICK_IMAGE_CONTENT_UNVERIFIED",
+            fieldErrors: { file: kycFieldMessages.invalidImageFile[lang] },
+          },
         );
       let agent: Awaited<ReturnType<typeof repository.agentProfile>>;
       try {
@@ -666,7 +692,10 @@ export function registerKycRoutes(
             "NOT_FOUND",
             kycFieldMessages.mobileNotFound.en,
             ["agentMobile"],
-            { fieldErrors: { agentMobile: kycFieldMessages.mobileNotFound[lang] } },
+            {
+              reason: "STAFF_KYC_QUICK_IMAGE_MOBILE_LOOKUP_EMPTY",
+              fieldErrors: { agentMobile: kycFieldMessages.mobileNotFound[lang] },
+            },
           );
         throw error;
       }
@@ -675,14 +704,20 @@ export function registerKycRoutes(
         (review) => review.agentId === agent.id && review.agentMobile === agentMobile,
       );
       if (!latest)
-        throw new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "This agent has no KYC review");
+        throw new ApplicationError(
+          404,
+          "KYC_REVIEW_NOT_FOUND",
+          "This agent has no KYC review",
+          undefined,
+          { reason: "STAFF_KYC_QUICK_IMAGE_LATEST_REVIEW_MISSING" },
+        );
       const review = await core.detail(latest.reviewId, request.id);
       if (
         review.reviewId !== latest.reviewId ||
         review.agentId !== agent.id ||
         review.agentMobile !== agentMobile
       )
-        throw coreUnavailable();
+        throw coreUnavailable("STAFF_KYC_REVIEW_FILTER_RESULT_INVALID");
       const targetDoc = review.documents.find((doc) => doc.type === imageType);
       if (!targetDoc)
         throw new ApplicationError(
@@ -690,7 +725,10 @@ export function registerKycRoutes(
           "VALIDATION_ERROR",
           kycFieldMessages.documentTypeMissing.en,
           ["imageType"],
-          { fieldErrors: { imageType: kycFieldMessages.documentTypeMissing[lang] } },
+          {
+            reason: "STAFF_KYC_QUICK_IMAGE_TARGET_TYPE_MISSING",
+            fieldErrors: { imageType: kycFieldMessages.documentTypeMissing[lang] },
+          },
         );
       const reason = `QUICK_UPLOAD (${imageType}): ${remarks}`;
       await appendAudit(
@@ -718,7 +756,7 @@ export function registerKycRoutes(
         pending.agentId !== review.agentId ||
         pending.agentMobile !== agentMobile
       )
-        throw coreUnavailable();
+        throw coreUnavailable("STAFF_KYC_IMAGE_CORRECTION_RESULT_MISMATCH");
       await appendAudit(
         db,
         context,

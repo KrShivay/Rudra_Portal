@@ -1,6 +1,12 @@
 import { useLanguage } from "@rd/platform";
 import { upiMessages } from "./messages";
-import { brandName, KeyValueList, receiptShareText, ServicePaymentReceipt } from "@rd/ui";
+import {
+  brandName,
+  KeyValueList,
+  receiptShareText,
+  ServicePaymentReceipt,
+  usePaymentReceiptTitle,
+} from "@rd/ui";
 import { amountLabel, type Collection } from "./upi";
 
 export function UpiReceipt({
@@ -14,48 +20,35 @@ export function UpiReceipt({
 }) {
   const { language } = useLanguage();
   const msg = upiMessages[language];
-  const title = merchant ? msg.dynamic : "UPI cash withdrawal";
+  const title = usePaymentReceiptTitle();
   if (collection.status !== "success") return null;
+  const reference = collection.utr && collection.utr !== collection.id ? collection.utr : undefined;
+  const rows: [string, string][] = [];
+  if (!merchant) rows.push([msg.customerMobile, collection.customerMobile]);
+  if (collection.fee)
+    rows.push([merchant ? msg.merchantFee : msg.customerFee, amountLabel(collection.fee)]);
+  rows.push([msg.paidByCustomer, amountLabel(collection.payable)]);
   return (
     <ServicePaymentReceipt
       open
       onClose={onClose}
-      title={title}
       status="success"
       amount={collection.amount}
       id={collection.id}
       timestamp={collection.completedAt ?? collection.updatedAt}
-      reference={collection.utr ? { label: "UPI reference", value: collection.utr } : undefined}
+      reference={reference ? { label: msg.upiReference, value: reference } : undefined}
       customerCollection={false}
       shareText={receiptShareText({
         brand: brandName,
         title,
         amount: collection.amount,
-        rows: [
-          ...(!merchant ? [["Customer mobile", collection.customerMobile] as const] : []),
-          [merchant ? msg.merchantFee : "Customer fee", amountLabel(collection.fee)],
-          ["Paid by customer", amountLabel(collection.payable)],
-          ...(collection.utr ? ([["UPI reference", collection.utr]] as const) : []),
-        ],
+        rows: reference ? [...rows, [msg.upiReference, reference]] : rows,
         reference: collection.id,
         completedAt: collection.completedAt ?? collection.updatedAt,
       })}
       wide
     >
-      <KeyValueList
-        rows={[
-          ...(!merchant ? [{ label: "Customer mobile", value: collection.customerMobile }] : []),
-          {
-            label: merchant ? msg.merchantFee : "Customer fee",
-            value: amountLabel(collection.fee),
-          },
-          { label: "Paid by customer", value: amountLabel(collection.payable) },
-          ...(!merchant
-            ? [{ label: "Commission", value: amountLabel(collection.commission) }]
-            : []),
-          { label: "Wallet credit", value: amountLabel(collection.walletCredit ?? 0) },
-        ]}
-      />
+      <KeyValueList rows={rows.map(([label, value]) => ({ label, value }))} />
     </ServicePaymentReceipt>
   );
 }

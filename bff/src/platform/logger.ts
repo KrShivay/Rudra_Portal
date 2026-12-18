@@ -131,6 +131,7 @@ export type ActorKind = "agent" | "applicant" | "anonymous";
 type RequestContextState = {
   actorKind: ActorKind;
   actorId?: string;
+  deviceId?: string;
   client?: string;
 };
 
@@ -151,21 +152,55 @@ export function setRequestActor(
   kind: Exclude<ActorKind, "anonymous">,
   actorId: string,
   request?: FastifyRequest,
+  options?: { deviceId?: string },
 ) {
   const state = request ? contextStates.get(request) : contextStorage.getStore();
   if (!state) return;
   state.actorKind = kind;
   if (uuidPattern.test(actorId)) state.actorId = actorId;
+  if (options?.deviceId && uuidPattern.test(options.deviceId)) {
+    state.deviceId = options.deviceId;
+  }
 }
 
 function getRequestActor(request: FastifyRequest): {
   actorKind: ActorKind;
   actorId?: string;
+  deviceId?: string;
 } {
   const state = contextStates.get(request);
   return state
-    ? { actorKind: state.actorKind, actorId: state.actorId }
+    ? { actorKind: state.actorKind, actorId: state.actorId, deviceId: state.deviceId }
     : { actorKind: "anonymous" };
+}
+
+function hasIdempotencyHeaderSchema(headersSchema: unknown): boolean {
+  if (!headersSchema || typeof headersSchema !== "object") return false;
+  if (
+    "shape" in headersSchema &&
+    headersSchema.shape &&
+    typeof headersSchema.shape === "object" &&
+    "idempotency-key" in headersSchema.shape
+  ) {
+    return true;
+  }
+  if (
+    "properties" in headersSchema &&
+    headersSchema.properties &&
+    typeof headersSchema.properties === "object" &&
+    "idempotency-key" in headersSchema.properties
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function getRequestIdempotencyKey(request: FastifyRequest): string | undefined {
+  if (!hasIdempotencyHeaderSchema(request.routeOptions.schema?.headers)) return undefined;
+  const raw = request.headers["idempotency-key"];
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().toLowerCase();
+  return uuidPattern.test(trimmed) ? trimmed : undefined;
 }
 
 export function getRequestClient(request?: FastifyRequest): string | undefined {
@@ -179,7 +214,9 @@ class RequestLogController extends LogController {
     reply: FastifyReply,
   ) {
     if (this.isLogDisabled(request)) return;
-    const { actorKind, actorId } = getRequestActor(request);
+    const { actorKind, actorId, deviceId } = getRequestActor(request);
+    const agentId = actorKind === "agent" ? actorId : undefined;
+    const idempotencyKey = getRequestIdempotencyKey(request);
     const client = getRequestClient(request) ?? parseClientHeader(request.headers["x-client"]);
     const fields = {
       res: reply,
@@ -190,6 +227,9 @@ class RequestLogController extends LogController {
       responseTime: reply.elapsedTime,
       actorKind,
       ...(actorId ? { actorId } : {}),
+      ...(agentId ? { agentId } : {}),
+      ...(deviceId ? { deviceId } : {}),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
       ...(client ? { client } : {}),
       requestId: request.id,
     };
@@ -202,7 +242,8 @@ class RequestLogController extends LogController {
 
   override routeNotFound(request: FastifyRequest) {
     if (this.isLogDisabled(request)) return;
-    const { actorKind, actorId } = getRequestActor(request);
+    const { actorKind, actorId, deviceId } = getRequestActor(request);
+    const agentId = actorKind === "agent" ? actorId : undefined;
     const client = getRequestClient(request) ?? parseClientHeader(request.headers["x-client"]);
     request.log.info(
       {
@@ -210,6 +251,8 @@ class RequestLogController extends LogController {
         route: "unmatched",
         actorKind,
         ...(actorId ? { actorId } : {}),
+        ...(agentId ? { agentId } : {}),
+        ...(deviceId ? { deviceId } : {}),
         ...(client ? { client } : {}),
         requestId: request.id,
       },

@@ -10,8 +10,10 @@ import com.application.rdagent.common.net.appProblem
 import com.application.rdagent.common.net.decodeProblemIssues
 import com.application.rdagent.common.net.extractFieldErrors
 import com.application.rdagent.common.session.AppAuthException
+import com.application.rdagent.common.ui.AgentStrings
 import dev.rd.kit.core.KitError
 import dev.rd.kit.core.http.RawHttpResponse
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.serialization.KSerializer
@@ -67,6 +69,7 @@ class MoneySubmitter(
     private val pending: PendingMoneyStore,
     private val clock: () -> Long = System::currentTimeMillis,
     private val newKey: () -> String = { UUID.randomUUID().toString() },
+    private val localeProvider: () -> Locale = { Locale.getDefault() },
 ) {
     /** Unfinished payments of one service that can still be resumed (TPIN already stripped). */
     fun pendingRecords(serviceId: String): List<PendingMoneyRecord> =
@@ -172,7 +175,7 @@ class MoneySubmitter(
                     }
                     pin = next
                 }
-                "OUTCOME_UNKNOWN" -> return MoneyOutcome.Pending(null, attempt.detail ?: UNKNOWN_MESSAGE, attempt.requestId)
+                "OUTCOME_UNKNOWN" -> return MoneyOutcome.Pending(null, attempt.detail ?: unknownMessage(), attempt.requestId)
                 "IDEMPOTENCY_CONFLICT", "REQUEST_IN_PROGRESS" -> {
                     possiblySubmitted = true
                     if (conflictRetries++ >= CONFLICT_RETRIES) return unknown(attempt.requestId)
@@ -245,11 +248,13 @@ class MoneySubmitter(
     private fun AppProblem.sessionExpired(): Boolean =
         status == 401L || code == "SESSION_EXPIRED" || code == "WAITING_FOR_SIGN_IN"
 
+    private fun unknownMessage(): String =
+        AgentStrings.forLocale(localeProvider()).moneyOutcomeUnknown
+
     private fun unknown(requestId: String?): MoneyOutcome.Pending<Nothing> =
-        MoneyOutcome.Pending(null, UNKNOWN_MESSAGE, requestId)
+        MoneyOutcome.Pending(null, unknownMessage(), requestId)
 
     private companion object {
-        const val UNKNOWN_MESSAGE = "money.outcome_unknown"
         const val NETWORK_RETRIES = 2
         const val CONFLICT_RETRIES = 3
         const val CONFLICT_DELAY_MS = 2_000L

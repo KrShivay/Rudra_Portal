@@ -43,15 +43,24 @@ const l1Attributes = { iCount: "", iType: "", pCount: "", pType: "", otp: "", po
 const demoAndCustomOptions = "<Demo/><CustOpts/>";
 const demoCustomAndBios = `${demoAndCustomOptions}<Bios/>`;
 
+const mantraFingerprint = {
+  ...defaultPaths,
+  buildPidOptions: pidOptionsBuilder(
+    inactiveBiometrics,
+    '<CustOpts><Param name="mantrakey" value="undefined"/></CustOpts>',
+  ),
+};
+const startekFingerprint = {
+  ...defaultPaths,
+  buildPidOptions: pidOptionsBuilder(
+    { ...inactiveBiometrics, otp: "" },
+    '<Demo/><CustOpts><Param name="ValidationKey" value=""/></CustOpts>',
+  ),
+};
+
 export const BIOMETRIC_DEVICES = {
-  "mantra-l0": {
-    name: "Mantra L0",
-    ...defaultPaths,
-    buildPidOptions: pidOptionsBuilder(
-      inactiveBiometrics,
-      '<CustOpts><Param name="mantrakey" value="undefined"/></CustOpts>',
-    ),
-  },
+  "mantra-l0": { name: "Mantra L0", ...mantraFingerprint },
+  "mantra-l1": { name: "Mantra L1", ...mantraFingerprint },
   "morpho-l0": {
     name: "Morpho L0",
     infoPath: "/getDeviceInfo",
@@ -66,14 +75,8 @@ export const BIOMETRIC_DEVICES = {
     ...defaultPaths,
     buildPidOptions: pidOptionsBuilder(l1Attributes),
   },
-  "startek-l0": {
-    name: "Startek L0",
-    ...defaultPaths,
-    buildPidOptions: pidOptionsBuilder(
-      { ...inactiveBiometrics, otp: "" },
-      '<Demo/><CustOpts><Param name="ValidationKey" value=""/></CustOpts>',
-    ),
-  },
+  "startek-l0": { name: "Startek L0", ...startekFingerprint },
+  "startek-l1": { name: "Startek L1", ...startekFingerprint },
   aratek: {
     name: "Aratek",
     ...defaultPaths,
@@ -108,13 +111,17 @@ export type BiometricDeviceId = keyof typeof BIOMETRIC_DEVICES;
 
 const serviceNames: ReadonlyArray<readonly [BiometricDeviceId, RegExp]> = [
   ["mantra-iris", /mantra.*iris/],
+  ["mantra-l1", /\bmfs110\b|mantra[\s._-]*l1\b/],
   ["mantra-l0", /mantra authentication vendor device manager|mantra[\s_-]+l0\b/],
   ["morpho-l1", /idemia_l1_rdservice|(?:morpho|idemia)[\s_-]+l1\b/],
   ["morpho-l0", /morpho/],
-  ["startek-l0", /startek(?![\s_-]*l1\b)/],
+  ["startek-l1", /startek[\s._-]*l1\b/],
+  ["startek-l0", /startek/],
   ["aratek", /aratek|integra/],
   ["precision", /precision/],
-  ["next", /\bnext\b|rd service for l1 provided by access computech/],
+  ["next", /\bnext\b/],
+  // Legacy Startek L1 advertises this banner without a model name.
+  ["startek-l1", /rd service for l1 provided by access computech/],
   ["visiontech", /visionte(?:ch|k)|vtk\.l1/],
 ];
 

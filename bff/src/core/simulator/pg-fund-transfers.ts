@@ -32,7 +32,10 @@ function directory(sql: PgSql) {
 }
 
 function partyView(row: postgres.Row | undefined): Party {
-  if (!row) throw new ApplicationError(422, "PG_RECIPIENT_INVALID", "Agent unavailable");
+  if (!row)
+    throw new ApplicationError(422, "PG_RECIPIENT_INVALID", "Agent unavailable", {
+      reason: "SIM_PG_FUND_TRANSFER_AGENT_ROW_MISSING",
+    });
   return { id: row.id, mobile: row.mobile, name: row.name, zone: row.zone };
 }
 
@@ -40,13 +43,17 @@ export async function lookupPgIntraRecipient(sql: PgSql, agentId: string, mobile
   const [row] = await sql`select * from (${directory(sql)}) agents where mobile=${mobile} limit 1`;
   const party = partyView(row);
   if (party.id === agentId)
-    throw new ApplicationError(422, "PG_SELF_TRANSFER", "Choose a different agent");
+    throw new ApplicationError(422, "PG_SELF_TRANSFER", "Choose a different agent", {
+      reason: "SIM_PG_INTRA_SEARCH_MATCHED_SENDER",
+    });
   return party;
 }
 
 async function recipient(sql: PgSql, agentId: string, id: string) {
   if (agentId === id.toLowerCase())
-    throw new ApplicationError(422, "PG_SELF_TRANSFER", "Choose a different agent");
+    throw new ApplicationError(422, "PG_SELF_TRANSFER", "Choose a different agent", {
+      reason: "SIM_PG_INTRA_RECIPIENT_MATCHED_SENDER",
+    });
   const [row] = await sql`select * from (${directory(sql)}) agents where id=${id}`;
   return partyView(row);
 }
@@ -63,10 +70,14 @@ async function intraQuote(
   const customCharge = pgFee(amount, customBasisPoints);
   const finalAmount = amount - fixedCharge - customCharge;
   if (finalAmount <= 0)
-    throw new ApplicationError(422, "PG_CUSTOM_CHARGE_INVALID", "Fees leave no transfer amount");
+    throw new ApplicationError(422, "PG_CUSTOM_CHARGE_INVALID", "Fees leave no transfer amount", {
+      reason: "SIM_PG_INTRA_FEES_EXHAUST_PRINCIPAL",
+    });
   const { balance } = await getPgWallet(sql, agentId);
   if (finalAmount > balance)
-    throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "Insufficient PG balance");
+    throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "Insufficient PG balance", {
+      reason: "SIM_PG_INTRA_NET_AMOUNT_EXCEEDS_BALANCE",
+    });
   return {
     recipientId,
     amount,
@@ -112,7 +123,9 @@ export function createPgIntraTransfer(
       await lockWalletPair(tx, agentId, target.id);
       const quote = await intraQuote(tx, agentId, input, config);
       if (quote.finalAmount !== input.expectedFinalAmount)
-        throw new ApplicationError(422, "QUOTE_INVALID", "Review the current net amount");
+        throw new ApplicationError(422, "QUOTE_INVALID", "Review the current net amount", {
+          reason: "SIM_PG_INTRA_SUBMISSION_NET_AMOUNT_CHANGED",
+        });
       await pgDebit(tx, agentId, quote.finalAmount, "PG Intra FT");
       await pgCredit(tx, target.id, quote.finalAmount, "PG Intra FT");
       return {
@@ -154,7 +167,10 @@ export async function listPgInterAgents(sql: PgSql, agentId: string) {
 
 export async function searchPgInterAgent(sql: PgSql, agentId: string, mobile: string) {
   const [target] = await mappedAgents(sql, agentId, { mobile });
-  if (!target) throw new ApplicationError(422, "PG_RECIPIENT_INVALID", "Mapped agent unavailable");
+  if (!target)
+    throw new ApplicationError(422, "PG_RECIPIENT_INVALID", "Mapped agent unavailable", {
+      reason: "SIM_PG_INTER_SEARCH_NO_MAPPED_AGENT",
+    });
   return target;
 }
 
@@ -179,6 +195,7 @@ export function createPgInterTransfer(
           422,
           "PG_RECIPIENT_INVALID",
           "Mapped agent unavailable for this transfer",
+          { reason: "SIM_PG_INTER_COUNTERPARTY_INELIGIBLE" },
         );
       let remaining: number | null = mode === "push" ? amount : null;
       if (mode === "pull") {
@@ -191,6 +208,7 @@ export function createPgInterTransfer(
             422,
             "PG_ORIGINAL_TRANSFER_INVALID",
             "Original push unavailable",
+            { reason: "SIM_PG_INTER_PULL_ORIGINAL_PUSH_NOT_VISIBLE" },
           );
         const [total] = await tx`select coalesce(sum((receipt->>'amount')::bigint),0) as pulled
         from pg_transfer_writes where operation='createPgInterTransfer'
@@ -201,6 +219,7 @@ export function createPgInterTransfer(
             422,
             "AMOUNT_OUT_OF_RANGE",
             "Amount exceeds the remaining push principal",
+            { reason: "SIM_PG_INTER_PULL_EXCEEDS_REMAINING_PRINCIPAL" },
           );
       }
       const [from, to] = mode === "push" ? [agentId, target.id] : [target.id, agentId];
@@ -243,7 +262,10 @@ async function resolveTopUp(
   row: postgres.Row | undefined,
   confirm: boolean,
 ) {
-  if (!row) throw new ApplicationError(404, "PG_PAYMENT_NOT_FOUND", "Top-up unavailable");
+  if (!row)
+    throw new ApplicationError(404, "PG_PAYMENT_NOT_FOUND", "Top-up unavailable", {
+      reason: "SIM_PG_TOPUP_SESSION_LOOKUP_EMPTY",
+    });
   if (row.status !== "pending") return row;
   const now = new Date();
   const status = row.expires_at <= now ? "expired" : confirm ? "success" : "pending";

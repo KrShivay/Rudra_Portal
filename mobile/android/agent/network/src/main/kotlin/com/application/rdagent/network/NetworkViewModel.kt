@@ -619,7 +619,7 @@ class NetworkViewModel(
                 _lastNavEvent.value = NetworkNavEvent.OpenReceipt(outcome.response.id)
             }
             is MoneyOutcome.Pending -> {
-                val msg = outcome.message?.takeUnless { it == "money.outcome_unknown" }
+                val msg = outcome.message
                     ?: "The transfer is processing. Check status before trying again."
                 _state.update {
                     it.copy(

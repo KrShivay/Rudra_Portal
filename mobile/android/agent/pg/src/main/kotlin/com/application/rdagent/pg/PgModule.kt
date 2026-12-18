@@ -138,14 +138,14 @@ object PgModule : AgentModule {
                         vm.consumeNavEvent()
                         val url = state.hostedUrl
                         if (url != null && tryLaunchCustomTab(context, url)) {
-                            host.navigator.openService(id, PgRoutes.STATUS)
+                            host.navigator.openServicePopUpTo(id, PgRoutes.STATUS, PgRoutes.HOME)
                         } else {
                             host.navigator.openService(id, PgRoutes.HOSTED)
                         }
                     }
                     PgNavEvent.OpenStatus -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, PgRoutes.STATUS)
+                        host.navigator.openServicePopUpTo(id, PgRoutes.STATUS, PgRoutes.HOME)
                     }
                     else -> if (navEvent != null) vm.consumeNavEvent()
                 }
@@ -173,12 +173,12 @@ object PgModule : AgentModule {
                 when (navEvent) {
                     PgNavEvent.OpenStatus -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, PgRoutes.STATUS)
+                        host.navigator.openServicePopUpTo(id, PgRoutes.STATUS, PgRoutes.HOME)
                     }
                     PgNavEvent.CloseHostedToHome -> {
                         vm.consumeNavEvent()
                         host.navigator.back()
-                        vm.checkCustomerKycStatus(strings = strings)
+                        host.scope.launch { vm.checkCustomerKycStatus(strings = strings) }
                     }
                     else -> if (navEvent != null) vm.consumeNavEvent()
                 }
@@ -592,18 +592,22 @@ object PgModule : AgentModule {
             val vm = remember(host) { holdersFor(host).topUpCreditVm }
             val state by vm.addFundsState.collectAsState()
             val scope = rememberCoroutineScope()
+            val strings = rememberPgStrings()
             PgHostedWebViewScreen(
                 hostedKind = PgHostedKind.TOPUP,
                 url = state.hostedUrl,
                 paymentId = state.activeTopUpId,
                 customerId = null,
                 onReturnDetected = { topUpId, _ ->
-                    scope.launch { vm.onTopUpReturn(topUpId) }
+                    host.scope.launch { vm.onTopUpReturn(topUpId) }
                     host.navigator.back()
                 },
-                onRejectedUrl = { _ -> host.navigator.back() },
+                onRejectedUrl = { msg ->
+                    vm.onTopUpHostedRejected(msg, strings)
+                    host.navigator.back()
+                },
                 onCancel = {
-                    scope.launch { vm.onTopUpReturn(state.activeTopUpId) }
+                    host.scope.launch { vm.onTopUpReturn(state.activeTopUpId) }
                     host.navigator.back()
                 },
             )

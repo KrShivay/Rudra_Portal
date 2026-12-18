@@ -121,8 +121,16 @@ async function paymentQuote(card = true) {
     fill("First six digits of the card", "400000");
     fill("Last four digits of the card", "1234");
   }
-  fireEvent.click(screen.getByRole("button", { name: /^Travel/ }));
-  fireEvent.click(button("₹1,000.00"));
+  const category = screen.getByTestId("pg-collect-category");
+  fireEvent.change(category, { target: { value: "Trav" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Travel" }));
+  expect(category).toHaveValue("Travel");
+  expect(category).toHaveAccessibleDescription(/₹.*–.*₹|between ₹/);
+  const quickAmount = within(screen.getByTestId("pg-collect-quick-amounts")).getByRole("button", {
+    name: "₹1,000",
+  });
+  fireEvent.click(quickAmount);
+  expect(quickAmount).toHaveAttribute("aria-pressed", "true");
   fireEvent.click(button("Get quote"));
   expect(await screen.findByText("Gateway fee (MDR)")).toBeVisible();
 }
@@ -183,7 +191,7 @@ it("settles now through onboarding OTP, hosted KYC return, email, customer penny
     }),
   ]);
   fireEvent.click(button("View receipt"));
-  const receipt = await screen.findByRole("dialog", { name: "Card payments receipt" });
+  const receipt = await screen.findByRole("dialog", { name: "Payment receipt" });
   expect(within(receipt).getByText("AB1234567890")).toBeVisible();
   expect(within(receipt).getByText("9876543210")).toBeVisible();
 }, 15_000);
@@ -534,7 +542,7 @@ it("polls hosted payment status using id, ignores URL status and shows a receipt
     await screen.findByRole("dialog", { name: "Payment successful" }, { timeout: 5000 }),
   ).toBeVisible();
   fireEvent.click(button("View receipt"));
-  expect(await screen.findByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Payment receipt" })).toBeVisible();
 }, 9000);
 
 it("guards a dirty form during tab navigation and keeps its input when staying", async () => {
@@ -577,7 +585,7 @@ it("lists successful payments in Today and opens their receipts", async () => {
   expect(await screen.findByText(sampleId)).toBeVisible();
   expect(screen.queryByText("fictional-failed-id")).not.toBeInTheDocument();
   fireEvent.click(button("View receipt"));
-  expect(await screen.findByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Payment receipt" })).toBeVisible();
 });
 
 async function seedPgFunds() {
@@ -626,7 +634,7 @@ async function payImps(merchant = false) {
   await verifyImpsOtp(merchant ? "654321" : "123456");
   fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
   await confirm();
-  return screen.findByRole("dialog", { name: "IMPS receipt" });
+  return screen.findByRole("dialog", { name: "Payment receipt" });
 }
 
 it("runs DMP for a found sender, refreshes wallet/history and opens the report invoice", async () => {
@@ -656,7 +664,7 @@ it("runs DMP for a found sender, refreshes wallet/history and opens the report i
   fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
   fireEvent.click(await screen.findByRole("button", { name: "Invoice" }));
   await waitFor(() => {
-    const invoice = screen.getByRole("dialog", { name: "IMPS receipt" });
+    const invoice = screen.getByRole("dialog", { name: "Payment receipt" });
     expect(within(invoice).getByText("Bank-verified name")).toBeVisible();
   });
 });
@@ -755,7 +763,7 @@ it("maps penny-drop field errors, verifies a beneficiary and shows a decline rec
   await verifyImpsOtp();
   fireEvent.click(await screen.findByRole("button", { name: "Transfer" }));
   await confirm();
-  const result = await screen.findByRole("dialog", { name: "IMPS receipt" });
+  const result = await screen.findByRole("dialog", { name: "Payment receipt" });
   expect(within(result).getByText("Failed")).toBeVisible();
   expect(await checks[1]).toMatchObject({
     accountNumber: "1234501",

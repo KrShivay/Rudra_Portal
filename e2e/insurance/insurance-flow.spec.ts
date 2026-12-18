@@ -3,6 +3,7 @@ import { fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { openServicesMenu } from "../support/navigation";
 import { credential, signInAgent, type Credentials } from "../support/session";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 // Needs the `ready` fixture agent (entitlement `insurance`, enabled by deploy/local/fixtures.sh),
 // its wallet, and the Core simulator. The simulator picks the outcome from the policy number
@@ -17,21 +18,10 @@ const test = base.extend<{}, { credentials: Credentials }>({
 
 const main = (page: Page) => page.getByRole("main");
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const next = (page: Page) => main(page).getByRole("button", { name: "Next", exact: true });
 const policyNumber = (suffix: string) => `${Date.now()}${suffix}`;
 const PREMIUM = 125_000;
 const FEE = 500;
-
-async function readBalance(page: Page) {
-  await expect(balanceChip(page)).toBeVisible(outcomeTimeout);
-  const label = await balanceChip(page).getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error("Unexpected wallet balance label");
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
 
 async function openInsurance(page: Page, tab?: string) {
   await page.goto(tab ? `/insurance?tab=${tab}` : "/insurance");
@@ -144,11 +134,7 @@ test("pays a LIC premium and shows the invoice and wallet debit", async ({ page,
   await payWithTpin(page, credentials);
   const result = page.getByRole("dialog", { name: "LIC premium payment" });
   await expect(result.getByRole("status")).toContainText("Success", outcomeTimeout);
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before - PREMIUM - FEE)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before - PREMIUM - FEE);
   await result.getByRole("button", { name: "Invoice" }).click();
   const receipt = page.getByRole("dialog", { name: "LIC premium receipt" });
   await expect(receipt).toBeVisible();
@@ -215,11 +201,7 @@ test("a pending LIC payment resolves to success and debits once", async ({ page,
   await expect(result.getByText("Payment is processing.")).toBeVisible(outcomeTimeout);
   // The available balance may already reflect the hold; assert the settled debit.
   await expect(result.getByRole("status")).toContainText("Success", { timeout: 45_000 });
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before - PREMIUM - FEE)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before - PREMIUM - FEE);
   await result.getByRole("button", { name: "Done" }).click();
 
   // The same policy cannot be paid again.

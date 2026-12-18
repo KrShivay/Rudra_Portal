@@ -53,6 +53,7 @@ import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.amountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -1328,14 +1329,16 @@ fun BbpsReceiptScreen(
                     }
                     val occurredMillis = runCatching { Instant.parse(txn.createdAt).toEpochMilli() }
                         .getOrElse { System.currentTimeMillis() }
+                    val agentStrings = rememberAgentStrings()
                     val rows = buildList {
+                        add(ReceiptRow("service", "Service", "Bill payment"))
                         r?.billerName?.let { add(ReceiptRow("billerName", "Biller", it)) }
                         r?.customerName?.let { add(ReceiptRow("customerName", "Customer", it)) }
                         r?.billNumber?.let { add(ReceiptRow("billNumber", "Bill number", it)) }
                         r?.card?.let { add(ReceiptRow("card", "Card", "${it.network.name} · ••••${it.last4}")) }
                     }
                     val receiptModel = ReceiptModel(
-                        title = strings.receiptTitle,
+                        title = agentStrings.receiptNeutralTitle,
                         status = status,
                         amountPaise = txn.amount,
                         reference = r?.bbpsRef ?: txn.partnerRef ?: txn.id,
@@ -1346,10 +1349,11 @@ fun BbpsReceiptScreen(
                     Column(modifier = Modifier.fillMaxSize()) {
                         ReceiptScreen(
                             receipt = receiptModel,
+                            strings = agentStrings,
                             onShare = {
                                 scope.launch {
-                                    val uri = createReceiptImageUri(context, receiptModel)
-                                    shareReceipt(context, uri)
+                                    val uri = createReceiptImageUri(context, receiptModel, strings = agentStrings)
+                                    shareReceipt(context, uri, chooserTitle = agentStrings.shareReceiptChooser)
                                 }
                             },
                             onDone = onBack,

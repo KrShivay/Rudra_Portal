@@ -53,7 +53,9 @@ export function rejectSdkTokensOutsideSdk(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
     const path = request.url.split("?")[0] ?? "";
     if (sdkAuthorization.test(request.headers.authorization ?? "") && !path.startsWith("/sdk/")) {
-      throw new ApplicationError(401, "SDK_TOKEN_WRONG_SURFACE", "Wrong credential type");
+      throw new ApplicationError(401, "SDK_TOKEN_WRONG_SURFACE", "Wrong credential type", {
+        reason: "SDK_BEARER_WRONG_SURFACE",
+      });
     }
   });
 }
@@ -65,7 +67,9 @@ export interface SdkClientRepository {
 
 export function createSdkClientRepository(db?: Database["db"]): SdkClientRepository {
   const unavailable = () => {
-    throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+    throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+      reason: "SDK_CLIENT_DATABASE_MISSING",
+    });
   };
   return {
     async findByClientId(clientId: string) {
@@ -123,7 +127,9 @@ export function createSdkAuth(options: {
       await redis.eval(quotaScript, 1, `rl:sdk:partner:${clientId}`, rateLimitWindowSeconds),
     );
     if (count > rateLimitMax) {
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "SDK_CLIENT_AUTH_QUOTA_EXCEEDED",
+      });
     }
   }
 
@@ -138,7 +144,9 @@ export function createSdkAuth(options: {
     const creds = parseBasicAuthHeader(params.authHeader);
     if (!creds) {
       await verifyPassword(await dummyPasswordHash, "invalid");
-      throw new ApplicationError(401, "SDK_CLIENT_AUTH_FAILED", "Client authentication failed");
+      throw new ApplicationError(401, "SDK_CLIENT_AUTH_FAILED", "Client authentication failed", {
+        reason: "SDK_CLIENT_AUTH_HEADER_INVALID",
+      });
     }
 
     await enforcePartnerRateLimit(creds.clientId);
@@ -153,7 +161,9 @@ export function createSdkAuth(options: {
         action: "sdk.session.denied",
         meta: { clientId: creds.clientId, reason: "invalid_credentials" },
       });
-      throw new ApplicationError(401, "SDK_CLIENT_AUTH_FAILED", "Client authentication failed");
+      throw new ApplicationError(401, "SDK_CLIENT_AUTH_FAILED", "Client authentication failed", {
+        reason: "SDK_CLIENT_CREDENTIALS_REJECTED",
+      });
     }
 
     if (client.status !== "active") {
@@ -163,7 +173,9 @@ export function createSdkAuth(options: {
         action: "sdk.session.denied",
         meta: { clientId: client.clientId, reason: "client_disabled" },
       });
-      throw new ApplicationError(401, "SDK_CLIENT_DISABLED", "This SDK client is disabled");
+      throw new ApplicationError(401, "SDK_CLIENT_DISABLED", "This SDK client is disabled", {
+        reason: "SDK_CLIENT_AUTH_DISABLED",
+      });
     }
 
     const requestedJourneys = params.journeys ?? client.allowedJourneys;
@@ -180,6 +192,7 @@ export function createSdkAuth(options: {
         403,
         "SDK_JOURNEY_FORBIDDEN",
         "Requested journeys exceed client scope",
+        { reason: "SDK_TOKEN_REQUEST_SCOPE_EXCEEDED" },
       );
     }
 
@@ -227,23 +240,40 @@ export function createSdkAuth(options: {
   async function authorize(request: FastifyRequest) {
     const match = tokenPattern.exec(request.headers.authorization ?? "");
     if (!match) {
-      throw new ApplicationError(401, "SDK_TOKEN_REQUIRED", "A valid SDK bearer token is required");
+      throw new ApplicationError(
+        401,
+        "SDK_TOKEN_REQUIRED",
+        "A valid SDK bearer token is required",
+        { reason: "SDK_BEARER_HEADER_INVALID" },
+      );
     }
     const token = match[1]!;
     const key = tokenKey(token);
     const raw = await redis.get(key);
     if (!raw) {
-      throw new ApplicationError(401, "SDK_TOKEN_REQUIRED", "A valid SDK bearer token is required");
+      throw new ApplicationError(
+        401,
+        "SDK_TOKEN_REQUIRED",
+        "A valid SDK bearer token is required",
+        { reason: "SDK_TOKEN_RECORD_MISSING" },
+      );
     }
     const parsed = sdkSessionSchema.safeParse(JSON.parse(raw));
     if (!parsed.success || parsed.data.expiresAt <= now()) {
       await redis.del(key);
-      throw new ApplicationError(401, "SDK_TOKEN_REQUIRED", "A valid SDK bearer token is required");
+      throw new ApplicationError(
+        401,
+        "SDK_TOKEN_REQUIRED",
+        "A valid SDK bearer token is required",
+        { reason: "SDK_TOKEN_RECORD_INVALID_OR_EXPIRED" },
+      );
     }
     const active = await clients.isActive(parsed.data.clientDbId);
     if (!active) {
       await redis.del(key);
-      throw new ApplicationError(401, "SDK_CLIENT_DISABLED", "This SDK client is disabled");
+      throw new ApplicationError(401, "SDK_CLIENT_DISABLED", "This SDK client is disabled", {
+        reason: "SDK_TOKEN_CLIENT_DISABLED",
+      });
     }
     requests.set(request, parsed.data);
   }
@@ -251,7 +281,12 @@ export function createSdkAuth(options: {
   function session(request: FastifyRequest): SdkSession {
     const current = requests.get(request);
     if (!current) {
-      throw new ApplicationError(401, "SDK_TOKEN_REQUIRED", "A valid SDK bearer token is required");
+      throw new ApplicationError(
+        401,
+        "SDK_TOKEN_REQUIRED",
+        "A valid SDK bearer token is required",
+        { reason: "SDK_REQUEST_SESSION_MISSING" },
+      );
     }
     return current;
   }

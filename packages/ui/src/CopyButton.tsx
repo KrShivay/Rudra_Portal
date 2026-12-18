@@ -4,11 +4,13 @@ import CheckOutlined from "@mui/icons-material/CheckOutlined";
 import ContentCopyOutlined from "@mui/icons-material/ContentCopyOutlined";
 import { visuallyHidden } from "@mui/utils";
 import { useOptionalToast } from "./ToastProvider";
+import { useUiMessages } from "./messages";
 
-export type CopyButtonProps = { text: string; label?: string };
+export type CopyButtonProps = { text: string; label?: string; testId?: string };
 
 /** Copy text to the clipboard and announce the outcome. */
-export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
+export function CopyButton({ text, label, testId }: CopyButtonProps) {
+  const msg = useUiMessages();
   const notify = useOptionalToast();
   const [feedback, setFeedback] = useState<{ message: string }>();
   const [visible, setVisible] = useState(false);
@@ -18,7 +20,7 @@ export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy() {
-    let message = "Copied to clipboard";
+    let message = msg.copiedToClipboard;
     let severity: "success" | "error" = "success";
     try {
       await navigator.clipboard.writeText(text);
@@ -26,7 +28,7 @@ export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 1800);
     } catch {
-      message = "Could not copy to clipboard";
+      message = msg.copyFailed;
       severity = "error";
     }
     if (notify) {
@@ -39,10 +41,11 @@ export function CopyButton({ text, label = "Copy" }: CopyButtonProps) {
 
   return (
     <>
-      <Tooltip title={copied ? "Copied" : label}>
+      <Tooltip title={copied ? msg.copied : (label ?? msg.copy)}>
         <IconButton
           size="small"
-          aria-label={label}
+          aria-label={label ?? msg.copy}
+          data-testid={testId}
           onClick={() => void copy()}
           sx={{
             flexShrink: 0,

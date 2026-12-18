@@ -79,15 +79,26 @@ async function coreSubAgentCall<T>(load: () => Promise<T>, reply?: FastifyReply)
       reply.header("Retry-After", String(error.retryAfterSeconds));
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      if (message && error.code === "IDEMPOTENCY_CONFLICT")
+        throw new ApplicationError(error.status, "IDEMPOTENCY_CONFLICT", message, {
+          reason: "CORE_SUBAGENT_IDEMPOTENCY_CONFLICT",
+        });
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "SUBAGENTS_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+        reason: "SUBAGENTS_CORE_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+        reason: "CORE_SUBAGENT_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -131,6 +142,7 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
         403,
         "SUBAGENT_NOT_MANAGER",
         coreMessages.get("SUBAGENT_NOT_MANAGER")!,
+        { reason: "SUBAGENTS_MANAGER_ROLE_REQUIRED" },
       );
     if (write && profile.required.length) {
       const only = profile.required.every((item) => item === "tpin_setup");
@@ -138,14 +150,16 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
         403,
         only ? "TPIN_SETUP_REQUIRED" : "SETUP_REQUIRED",
         "Account setup required",
-        { required: profile.required },
+        { reason: "SUBAGENTS_ACCOUNT_SETUP_INCOMPLETE", required: profile.required },
       );
     }
     const key = `rl:subagents:${write ? "write" : "read"}:${session.agentId}`;
     const count = Number(await redis.eval(rate, 1, key, windowSeconds));
     if (count > (write ? writeLimit : readLimit)) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "SUBAGENTS_ROUTE_QUOTA_EXCEEDED",
+      });
     }
     access.set(request, { agentId: session.agentId, session });
   });
@@ -178,7 +192,9 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
     const token = await idem.acquire(agentId, key);
     if (!token) {
       reply.header("Retry-After", "1");
-      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
+      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+        reason: "SUBAGENT_REQUEST_IDEMPOTENCY_LOCK_HELD",
+      });
     }
     const creates = spec.resourceId === undefined;
     try {
@@ -191,7 +207,9 @@ export async function registerSubAgentRoutes(app: FastifyInstance, deps: Deps) {
           existing.requestHash !== hash ||
           !existing.resourceId
         )
-          throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+          throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict", {
+            reason: "SUBAGENT_REQUEST_REPLAY_MISMATCH",
+          });
         clientRef = existing.resourceId;
         replayed = true;
       } else {

@@ -35,16 +35,14 @@ export async function registerSlipUpload(
     save: (request: FastifyRequest, type: SlipType, data: Buffer) => Promise<{ slipId: string }>;
   },
 ) {
-  const unsupported = (status: 415 | 422) =>
+  const unsupported = (reason: string, status: 415 | 422) =>
     new ApplicationError(
       status,
       options.unsupported?.code === "PG_CREDIT_UNSUPPORTED_FILE"
         ? "PG_CREDIT_UNSUPPORTED_FILE"
         : "UNSUPPORTED_FILE",
       "Unsupported slip file",
-      {
-        fieldErrors: { slipId: options.unsupported?.field ?? "FIELD_SLIP_FILE" },
-      },
+      { reason, fieldErrors: { slipId: options.unsupported?.field ?? "FIELD_SLIP_FILE" } },
     );
   const types = options.contentTypes ?? slipContentTypes;
   const config: FastifyContextConfig & { limit: { bucket: string; max: number } } = {
@@ -62,9 +60,11 @@ export async function registerSlipUpload(
         errorHandler(error) {
           if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE")
             throw new ApplicationError(413, "FILE_TOO_LARGE", "Slip is larger than 1 MiB", {
+              reason: "CREDIT_SLIP_UPLOAD_TOO_LARGE",
               fieldErrors: { slipId: "FIELD_SLIP_SIZE" },
             });
-          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE") throw unsupported(415);
+          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE")
+            throw unsupported("CREDIT_SLIP_PARSER_MEDIA_TYPE_INVALID", 415);
           throw error;
         },
         schema: {
@@ -75,8 +75,9 @@ export async function registerSlipUpload(
       async (r, reply) => {
         const contentType = r.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
         const type = types.find((value) => value === contentType);
-        if (!type) throw unsupported(415);
-        if (!Buffer.isBuffer(r.body) || !inspectSlip(type, r.body)) throw unsupported(422);
+        if (!type) throw unsupported("CREDIT_SLIP_CONTENT_TYPE_UNSUPPORTED", 415);
+        if (!Buffer.isBuffer(r.body) || !inspectSlip(type, r.body))
+          throw unsupported("CREDIT_SLIP_BYTES_INVALID", 422);
         return reply.code(201).send(await options.save(r, type, r.body));
       },
     );

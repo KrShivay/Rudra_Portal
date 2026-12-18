@@ -34,6 +34,7 @@ export async function listTransactionHistory(
       422,
       "VALIDATION_ERROR",
       "Select an IST date range of up to 31 days",
+      { reason: "TRANSACTIONS_HISTORY_DATE_RANGE_INVALID" },
     );
 
   let before;
@@ -44,7 +45,9 @@ export async function listTransactionHistory(
       );
       before = sql`(${transactions.createdAt}, ${transactions.id}) < (${at}::timestamptz, ${id}::uuid)`;
     } catch {
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", {
+        reason: "TRANSACTIONS_HISTORY_CURSOR_INVALID",
+      });
     }
   }
   const rows = await database.db

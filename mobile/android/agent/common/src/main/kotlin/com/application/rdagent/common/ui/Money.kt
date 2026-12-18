@@ -66,6 +66,18 @@ fun formatRupees(paise: Long): String {
     return "$prefix$grouped.$fraction"
 }
 
+/**
+ * Formats whole-rupee amounts in Indian rupee notation with no decimal places
+ * (e.g. `1000L` -> `"₹1,000"`).
+ */
+fun formatWholeRupees(rupees: Long): String {
+    val negative = rupees < 0L
+    val absRupees = BigInteger.valueOf(rupees).abs().toString()
+    val grouped = groupIndianDigits(absRupees)
+    val prefix = if (negative) "-₹" else "₹"
+    return "$prefix$grouped"
+}
+
 private fun groupIndianDigits(digits: String): String {
     if (digits.length <= 3) return digits
     val lastThree = digits.takeLast(3)

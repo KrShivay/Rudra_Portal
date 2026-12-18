@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import type { ReactNode } from "react";
 import {
   Box,
@@ -62,6 +63,7 @@ export function ServiceContextPanel({
   recentLimit = 5,
   payment,
 }: ServiceContextPanelProps) {
+  const msg = useHistoryMessages();
   const mobile = useMediaQuery(useTheme().breakpoints.down("md"));
   const to = useIstToday();
   const from = new Date(Date.parse(to) - 30 * 86_400_000).toISOString().slice(0, 10);
@@ -93,7 +95,7 @@ export function ServiceContextPanel({
       {!!rules?.length && (
         <Stack spacing={0.5}>
           <Typography component="h3" variant="subtitle2">
-            Rules and limits
+            {msg.rulesAndLimits}
           </Typography>
           <KeyValueList rows={rules.map(([label, value]) => ({ label, value }))} />
         </Stack>
@@ -101,12 +103,12 @@ export function ServiceContextPanel({
       {todayTotals && (
         <Stack spacing={0.5}>
           <Typography component="h3" variant="subtitle2">
-            Today's totals
+            {msg.todayTotals}
           </Typography>
           <KeyValueList
             rows={[
-              { label: "Volume", value: amountLabel(todayTotals.volume) },
-              { label: "Transactions", value: counts.format(todayTotals.count) },
+              { label: msg.volume, value: amountLabel(todayTotals.volume) },
+              { label: msg.transactions, value: counts.format(todayTotals.count) },
             ]}
           />
         </Stack>
@@ -114,26 +116,26 @@ export function ServiceContextPanel({
       {size > 0 && (
         <Stack spacing={0.5}>
           <Typography component="h3" variant="subtitle2">
-            {activity ? "Recent today" : "Recent transactions"}
+            {activity ? msg.recentToday : msg.recentTransactions}
           </Typography>
           {loading ? (
-            <Box role="status" aria-label="Loading recent transactions">
+            <Box role="status" aria-label={msg.loadingRecentTransactions}>
               <Skeleton variant="rounded" sx={{ height: 44, mb: 0.5 }} />
               <Skeleton variant="rounded" sx={{ height: 44 }} />
             </Box>
           ) : failed ? (
             <Stack alignItems="center">
-              <EmptyState title="Recent transactions unavailable" />
+              <EmptyState title={msg.recentTransactionsUnavailable} />
               <Button
                 size="small"
                 variant="outlined"
                 onClick={activity?.retry ?? (() => void query.refetch())}
               >
-                Retry
+                {msg.retry}
               </Button>
             </Stack>
           ) : !rows.length ? (
-            <EmptyState title="No recent transactions" />
+            <EmptyState title={msg.noRecentTransactions} />
           ) : (
             <Stack component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
               {rows.map((row) => (
@@ -176,18 +178,18 @@ export function ServiceContextPanel({
 
   return (
     <Panel
-      title="Service overview"
+      title={msg.serviceOverview}
       dense
       actions={
         activity?.href || service ? (
-          <Link href={activity?.href ?? "/reports?service=" + service}>View all</Link>
+          <Link href={activity?.href ?? "/reports?service=" + service}>{msg.viewAll}</Link>
         ) : undefined
       }
     >
       {mobile ? (
         <Box component="details">
           <Typography component="summary" variant="body2" sx={{ mb: 1, cursor: "pointer" }}>
-            Service details
+            {msg.serviceDetails}
           </Typography>
           {content}
         </Box>

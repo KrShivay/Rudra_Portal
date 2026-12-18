@@ -22,6 +22,7 @@ export default (_, argv) => {
     // Keep common async vendors below maxAssetSize and load Zod with the onboarding editor.
     config.optimization = {
       ...config.optimization,
+      mangleExports: "size",
       splitChunks: {
         chunks: "async",
         cacheGroups: {

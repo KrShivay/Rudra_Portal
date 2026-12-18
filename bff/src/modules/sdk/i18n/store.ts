@@ -67,7 +67,9 @@ export function createSdkI18nStore(options: {
     }
 
     if (!db) {
-      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+        reason: "SDK_I18N_LOCALES_DATABASE_MISSING",
+      });
     }
 
     const rows = await db
@@ -112,7 +114,9 @@ export function createSdkI18nStore(options: {
     }
 
     if (!db) {
-      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+        reason: "SDK_I18N_PACKS_DATABASE_MISSING",
+      });
     }
 
     const [localeRow] = await db
@@ -122,7 +126,9 @@ export function createSdkI18nStore(options: {
       .limit(1);
 
     if (!localeRow || localeRow.status !== "enabled") {
-      throw new ApplicationError(404, "NOT_FOUND", "Locale is not available");
+      throw new ApplicationError(404, "NOT_FOUND", "Locale is not available", {
+        reason: "SDK_I18N_LOCALE_UNAVAILABLE",
+      });
     }
 
     const rows = await db
@@ -171,7 +177,9 @@ export function createSdkI18nStore(options: {
 
     if (selected.length === 0) {
       logger.debug({ locale, namespaces: requested }, "No published i18n packs found");
-      throw new ApplicationError(404, "NOT_FOUND", "Published language pack not found");
+      throw new ApplicationError(404, "NOT_FOUND", "Published language pack not found", {
+        reason: "SDK_I18N_PUBLISHED_PACK_MISSING",
+      });
     }
 
     const merged: Record<string, string> = {};

@@ -48,7 +48,8 @@ export async function getDmtChunk(sql: Sql, agentId: string, clientRef: string, 
   const chunk = (row?.result?.chunks as unknown[] | undefined)?.find(
     (item) => (item as { id?: string }).id === chunkId,
   );
-  if (!chunk) return fail(404, "NOT_FOUND", "Transfer chunk not found");
+  if (!chunk)
+    return fail("SIM_DMT_TRANSFER_CHUNK_ID_UNKNOWN", 404, "NOT_FOUND", "Transfer chunk not found");
   return dmtChunkSchema.parse(chunk);
 }
 
@@ -62,15 +63,15 @@ const ifscTable: Record<string, { bank: string; branch: string }> = {
   DEMO0000001: { bank: "Demo Bank of India", branch: "Market Road Branch" },
 };
 
-const fail = (status: number, code: string, message: string): never => {
-  throw new ApplicationError(status, code, message);
+const fail = (reason: string, status: number, code: string, message: string): never => {
+  throw new ApplicationError(status, code, message, { reason });
 };
 const iso = (value: unknown) => new Date(value as string).toISOString();
 const hashAccount = (account: string) => createHash("sha256").update(account).digest("hex");
 
 export function lookupIfsc(ifsc: string): DmtIfscInfo {
   const entry = ifscTable[ifsc];
-  if (!entry) return fail(404, "NOT_FOUND", "IFSC not found");
+  if (!entry) return fail("SIM_DMT_IFSC_DIRECTORY_MISS", 404, "NOT_FOUND", "IFSC not found");
   return { ifsc, ...entry };
 }
 
@@ -91,12 +92,13 @@ async function senderView(sql: Sql, row: Row): Promise<DmtSender> {
 
 async function findSender(sql: Sql, mobile: string): Promise<Row> {
   const [row] = await sql`select * from dmt_senders where mobile=${mobile}`;
-  return row ?? fail(404, "SENDER_NOT_FOUND", "Sender not found");
+  return row ?? fail("SIM_DMT_SENDER_MOBILE_UNKNOWN", 404, "SENDER_NOT_FOUND", "Sender not found");
 }
 
 async function activeSender(sql: Sql, mobile: string): Promise<Row> {
   const row = await findSender(sql, mobile);
-  if (row.status !== "active") return fail(409, "SENDER_NOT_ACTIVE", "Sender is not active");
+  if (row.status !== "active")
+    return fail("SIM_DMT_SENDER_NOT_ACTIVATED", 409, "SENDER_NOT_ACTIVE", "Sender is not active");
   return row;
 }
 
@@ -107,11 +109,12 @@ async function issueOtp(sql: Sql, mobile: string, purpose: string, aadhaarMasked
 }
 
 async function consumeOtp(sql: Sql, ref: string, mobile: string, purpose: string, otp: string) {
-  if (otp !== validOtp) return fail(422, "OTP_INVALID", "Invalid OTP");
+  if (otp !== validOtp)
+    return fail("SIM_DMT_OTP_VALUE_MISMATCH", 422, "OTP_INVALID", "Invalid OTP");
   const [row] = await sql`update dmt_otp_requests set expires_at=clock_timestamp()
     where ref=${ref} and mobile=${mobile} and purpose=${purpose} and expires_at > clock_timestamp()
     returning *`;
-  return row ?? fail(422, "OTP_INVALID", "Invalid OTP");
+  return row ?? fail("SIM_DMT_OTP_CHALLENGE_UNUSABLE", 422, "OTP_INVALID", "Invalid OTP");
 }
 
 export async function getSender(sql: Sql, mobile: string) {
@@ -126,9 +129,20 @@ export async function registerSender(
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtextextended(${`dmt-sender:${body.mobile}`}, 0))`;
     const [existing] = await tx`select status from dmt_senders where mobile=${body.mobile}`;
-    if (existing?.status === "active") return fail(409, "SENDER_EXISTS", "Sender already exists");
+    if (existing?.status === "active")
+      return fail(
+        "SIM_DMT_REGISTER_SENDER_ALREADY_ACTIVE",
+        409,
+        "SENDER_EXISTS",
+        "Sender already exists",
+      );
     if (config.requiredSenderFields.some((field) => !body[field]))
-      return fail(422, "VALIDATION_ERROR", "Sender registration fields are required");
+      return fail(
+        "SIM_DMT_REGISTER_REQUIRED_FIELDS_MISSING",
+        422,
+        "VALIDATION_ERROR",
+        "Sender registration fields are required",
+      );
     await tx`insert into dmt_senders (mobile,agent_id,name,status,address,date_of_birth,pincode)
       values (${body.mobile},${body.agentId},${body.name},'otp_pending',${body.address ?? null},
         ${body.dateOfBirth ?? null},${body.pincode ?? null})
@@ -177,7 +191,12 @@ export async function submitKycBiometric(
 ) {
   await activeSender(sql, mobile);
   if (!pidQualityAccepted(body.pidData))
-    return fail(422, "KYC_FAILED", "Biometric verification failed");
+    return fail(
+      "SIM_DMT_KYC_BIOMETRIC_REJECTED",
+      422,
+      "KYC_FAILED",
+      "Biometric verification failed",
+    );
   await sql`update dmt_senders set kyc='verified', aadhaar_masked=${maskAadhaar(body.aadhaar)} where mobile=${mobile}`;
   return getSender(sql, mobile);
 }
@@ -221,10 +240,16 @@ export async function addBeneficiary(
             and verification_used_at is null returning verified_name`
         : [];
       if (!verification?.verified_name)
-        return fail(422, "VERIFICATION_INVALID", "Account verification is invalid or has expired");
+        return fail(
+          "SIM_DMT_ADD_BENEFICIARY_VERIFICATION_UNUSABLE",
+          422,
+          "VERIFICATION_INVALID",
+          "Account verification is invalid or has expired",
+        );
       verifiedName = verification.verified_name;
     }
-    if (!ifsc) return fail(422, "VALIDATION_ERROR", "Unknown IFSC");
+    if (!ifsc)
+      return fail("SIM_DMT_ADD_BENEFICIARY_IFSC_UNKNOWN", 422, "VALIDATION_ERROR", "Unknown IFSC");
     const [row] = await tx`insert into dmt_beneficiaries
       (id,sender_mobile,name,bank_name,ifsc,account_masked,account_hash,verified_name)
       values (${randomUUID()},${mobile},${verifiedName ?? body.name},${ifsc.bank},${body.ifsc},${accountMasked},${accountHash},${verifiedName})
@@ -234,13 +259,24 @@ export async function addBeneficiary(
       returning *`;
     return row
       ? beneficiaryView(row)
-      : fail(409, "BENEFICIARY_EXISTS", "Beneficiary already exists");
+      : fail(
+          "SIM_DMT_ADD_BENEFICIARY_ALREADY_EXISTS",
+          409,
+          "BENEFICIARY_EXISTS",
+          "Beneficiary already exists",
+        );
   });
 }
 
 export async function deleteBeneficiary(sql: Sql, id: string) {
   const rows = await sql`delete from dmt_beneficiaries where id=${id} returning id`;
-  if (!rows.length) fail(404, "BENEFICIARY_NOT_FOUND", "Beneficiary not found");
+  if (!rows.length)
+    fail(
+      "SIM_DMT_DELETE_BENEFICIARY_NOT_OWNED",
+      404,
+      "BENEFICIARY_NOT_FOUND",
+      "Beneficiary not found",
+    );
 }
 
 export async function createQuote(
@@ -253,7 +289,12 @@ export async function createQuote(
   const chunks = [];
   if (body.kind === "transfer" && config.splitEnabled) {
     if (Math.ceil(amount / config.chunkAmount) > 1000)
-      return fail(422, "AMOUNT_OUT_OF_RANGE", "The transfer exceeds the configured split capacity");
+      return fail(
+        "SIM_DMT_QUOTE_SPLIT_CAPACITY_EXCEEDED",
+        422,
+        "AMOUNT_OUT_OF_RANGE",
+        "The transfer exceeds the configured split capacity",
+      );
     for (let remaining = amount; remaining > 0; remaining -= config.chunkAmount) {
       const principal = Math.min(remaining, config.chunkAmount);
       chunks.push({ amount: principal, fee: bcTransferFee(principal) });
@@ -299,7 +340,13 @@ export async function prepareBc(
   const sender = await activeSender(tx, details.senderMobile);
   if ("account" in details) {
     lookupIfsc(details.account.ifsc);
-    if (amount !== bcVerifyFee) return fail(422, "QUOTE_INVALID", "Amount does not match the fee");
+    if (amount !== bcVerifyFee)
+      return fail(
+        "SIM_DMT_NEW_ACCOUNT_VERIFICATION_FEE_MISMATCH",
+        422,
+        "QUOTE_INVALID",
+        "Amount does not match the fee",
+      );
     const suffix = Number(details.account.accountNumber.slice(-2));
     return {
       details,
@@ -312,9 +359,21 @@ export async function prepareBc(
   }
   const [beneficiary] =
     await tx`select * from dmt_beneficiaries where id=${details.beneficiaryId} and sender_mobile=${details.senderMobile}`;
-  if (!beneficiary) return fail(404, "BENEFICIARY_NOT_FOUND", "Beneficiary not found");
+  if (!beneficiary)
+    return fail(
+      "SIM_DMT_SUBMISSION_BENEFICIARY_NOT_OWNED",
+      404,
+      "BENEFICIARY_NOT_FOUND",
+      "Beneficiary not found",
+    );
   if (details.kind === "verify") {
-    if (amount !== bcVerifyFee) return fail(422, "QUOTE_INVALID", "Amount does not match the fee");
+    if (amount !== bcVerifyFee)
+      return fail(
+        "SIM_DMT_SAVED_ACCOUNT_VERIFICATION_FEE_MISMATCH",
+        422,
+        "QUOTE_INVALID",
+        "Amount does not match the fee",
+      );
     return { details, beneficiary, quoteRef: null, transferAmount: 0, limitExceeded: false };
   }
   const [quote] = await tx`select * from dmt_quotes where ref=${details.quoteRef}`;
@@ -327,7 +386,12 @@ export async function prepareBc(
     new Date(quote.expires_at).getTime() <= Date.now() ||
     Number(quote.amount) + Number(quote.fee) !== amount
   )
-    return fail(422, "QUOTE_INVALID", "Quote is unknown, expired or does not match");
+    return fail(
+      "SIM_DMT_TRANSFER_QUOTE_UNUSABLE",
+      422,
+      "QUOTE_INVALID",
+      "Quote is unknown, expired or does not match",
+    );
   const { limits } = await senderView(tx, sender);
   const transferAmount = Number(quote.amount);
   return {

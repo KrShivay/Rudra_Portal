@@ -14,6 +14,7 @@ export function OtpForm({
   resend,
   resendKey,
   children,
+  testId,
 }: {
   label: string;
   submitLabel: string;
@@ -25,11 +26,13 @@ export function OtpForm({
   resend: ComponentProps<typeof ResendTimer>;
   resendKey?: string;
   children?: ReactNode;
+  testId?: string;
 }) {
   const canSubmit = otp.length === 6 && !busy;
   return (
     <Stack
       component="form"
+      data-testid={testId}
       spacing={2}
       onSubmit={(event) => {
         event.preventDefault();
@@ -39,7 +42,15 @@ export function OtpForm({
     >
       {children}
       <Box sx={{ width: "100%", maxWidth: 420 }}>
-        <OtpInput label={label} value={otp} onChange={onChange} error={error} autoFocus />
+        <OtpInput
+          testId={testId ? `${testId}-input` : undefined}
+          digitTestId={testId}
+          label={label}
+          value={otp}
+          onChange={onChange}
+          error={error}
+          autoFocus
+        />
       </Box>
       <Stack
         direction={{ xs: "column", sm: "row" }}

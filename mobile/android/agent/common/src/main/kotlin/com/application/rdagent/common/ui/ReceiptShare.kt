@@ -137,8 +137,8 @@ internal fun renderReceiptBitmap(
     }
 
     val rows = buildList {
-        receipt.visibleRows().forEach { add(it.label to it.value) }
-        receipt.reference?.takeIf { it.isNotBlank() }?.let { add(strings.receiptReferenceLabel to it) }
+        receipt.customerRows().forEach { add(it.label to it.value) }
+        receipt.displayReference()?.let { add(strings.receiptReferenceLabel to it) }
         add(strings.receiptOccurredLabel to formatIstDateTime(receipt.occurredAtMillis))
     }
 

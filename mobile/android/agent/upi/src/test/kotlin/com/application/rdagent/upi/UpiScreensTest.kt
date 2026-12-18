@@ -71,4 +71,91 @@ class UpiScreensTest {
         rule.onNodeWithTag("upi-review").assertIsDisplayed().performClick()
         assertTrue(reviewClicked)
     }
+
+    @Test
+    fun dynamicQrWaitingBannerShowsCollectionCopy() {
+        val state = UpiUiState(
+            activeCollection = UpiCollectionView(
+                id = "dyn-1",
+                clientRef = "ref-1",
+                customerMobile = "",
+                amount = 50_000L,
+                fee = 500L,
+                payable = 50_500L,
+                commission = 0L,
+                status = "pending",
+                reasonMessage = null,
+                qrPayload = "upi://pay?pa=merchant@bank&am=505.00",
+                expiresAt = "2099-01-01T00:00:00Z",
+                utr = null,
+                walletCredit = null,
+                createdAt = "2026-12-16T00:00:00Z",
+                updatedAt = "2026-12-16T00:00:00Z",
+                completedAt = null,
+                message = null,
+                isDynamicQr = true,
+                kind = "dynamic_qr",
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                UpiQrPanelScreen(
+                    state = state,
+                    onBack = {},
+                    onRefreshStatus = {},
+                    onCancelQr = {},
+                    onViewReceipt = {},
+                    onDone = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("upi-qr-waiting-banner").assertIsDisplayed()
+        rule.onNodeWithText("Waiting for customer payment").assertIsDisplayed()
+        rule.onNodeWithText("Do not hand cash yet").assertDoesNotExist()
+    }
+
+    @Test
+    fun withdrawalQrWaitingBannerShowsCashCopy() {
+        val state = UpiUiState(
+            activeCollection = UpiCollectionView(
+                id = "wd-1",
+                clientRef = "ref-2",
+                customerMobile = "9876543210",
+                amount = 50_000L,
+                fee = 500L,
+                payable = 50_500L,
+                commission = 0L,
+                status = "pending",
+                reasonMessage = null,
+                qrPayload = "upi://pay?pa=agent@bank&am=505.00",
+                expiresAt = "2099-01-01T00:00:00Z",
+                utr = null,
+                walletCredit = null,
+                createdAt = "2026-12-16T00:00:00Z",
+                updatedAt = "2026-12-16T00:00:00Z",
+                completedAt = null,
+                message = null,
+                isDynamicQr = false,
+                kind = "cash_withdrawal",
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                UpiQrPanelScreen(
+                    state = state,
+                    onBack = {},
+                    onRefreshStatus = {},
+                    onCancelQr = {},
+                    onViewReceipt = {},
+                    onDone = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("upi-qr-waiting-banner").assertIsDisplayed()
+        rule.onNodeWithText("Do not hand cash yet").assertIsDisplayed()
+    }
 }

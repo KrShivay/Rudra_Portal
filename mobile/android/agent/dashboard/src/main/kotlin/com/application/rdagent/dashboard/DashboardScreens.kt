@@ -120,7 +120,7 @@ import kotlinx.coroutines.launch
 private fun serviceIcon(code: String): ImageVector = when (code) {
     "recharge" -> Icons.Filled.Phone
     "bbps" -> Icons.AutoMirrored.Filled.List
-    "bc" -> Icons.Filled.Send
+    "bc", "dmt" -> Icons.Filled.Send
     "settlement" -> Icons.Filled.AccountBox
     "aeps" -> Icons.Filled.Person
     "upi" -> Icons.Filled.Star

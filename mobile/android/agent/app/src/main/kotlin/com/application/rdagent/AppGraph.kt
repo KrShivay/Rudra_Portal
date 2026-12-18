@@ -17,6 +17,7 @@ import dev.rd.kit.core.repo.BundledBrand
 import dev.rd.kit.core.store.SecureStore
 import dev.rd.kit.ui.theme.KitAppearance
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,7 +86,7 @@ object AppGraph {
     private val mutableAppearance = MutableStateFlow(KitAppearance.System)
     val appearance: StateFlow<KitAppearance> = mutableAppearance.asStateFlow()
 
-    private val mutableLanguage = MutableStateFlow("en")
+    private val mutableLanguage = MutableStateFlow(resolveInitialLanguage(persisted = null))
     val language: StateFlow<String> = mutableLanguage.asStateFlow()
 
     fun setAppearance(next: KitAppearance) {
@@ -99,7 +100,7 @@ object AppGraph {
     }
 
     fun setLanguage(code: String) {
-        val normalized = if (code == "hi") "hi" else "en"
+        val normalized = normalizeLanguage(code)
         mutableLanguage.value = normalized
         if (::appContext.isInitialized) {
             appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
@@ -130,9 +131,7 @@ object AppGraph {
         uiPrefs.getString(KEY_APPEARANCE, null)?.let { name ->
             runCatching { KitAppearance.valueOf(name) }.getOrNull()?.let { mutableAppearance.value = it }
         }
-        uiPrefs.getString(KEY_LANGUAGE, null)?.let { lang ->
-            mutableLanguage.value = if (lang == "hi") "hi" else "en"
-        }
+        mutableLanguage.value = resolveInitialLanguage(uiPrefs.getString(KEY_LANGUAGE, null))
 
         secureStore = SecureStore(File(appContext.filesDir, "rdagent/session"))
         tokenStore = TokenStore(secureStore)
@@ -180,11 +179,12 @@ object AppGraph {
             session = session,
             tpin = tpinController,
             pending = pendingMoneyStore,
+            localeProvider = { Locale.forLanguageTag(language.value) },
         )
     }
 
     internal fun rebuildSessionGraph() {
-        transport = backendFactory.createTransport()
+        transport = backendFactory.createTransport(localeProvider = { language.value })
         authApi = AppAuthApi(transport)
         session = AgentSessionManager(
             api = authApi,
@@ -195,6 +195,22 @@ object AppGraph {
         rebuildPendingStoreForDevice(tokenStore.deviceId)
         mutableSessionGeneration.value += 1
     }
+}
+
+internal fun normalizeLanguage(code: String?): String {
+    val trimmed = code?.trim()?.lowercase(Locale.ROOT) ?: return "en"
+    return if (trimmed == "hi" || trimmed.startsWith("hi-") || trimmed.startsWith("hi_")) "hi" else "en"
+}
+
+internal fun resolveInitialLanguage(
+    persisted: String?,
+    deviceLocale: Locale = Locale.getDefault(),
+): String = if (persisted != null) {
+    normalizeLanguage(persisted)
+} else if (deviceLocale.language.equals("hi", ignoreCase = true)) {
+    "hi"
+} else {
+    "en"
 }
 
 /** Backend entitlement codes → module ids (as the web shell: `bc` is DMT; wallet top-up needs no entitlement). */

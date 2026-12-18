@@ -7,7 +7,8 @@ import { ApplicationError } from "../../platform/errors.js";
 const { data, ...metadata } = getTableColumns(downloads);
 void data;
 type Values = Omit<typeof downloads.$inferInsert, "id">;
-const notFound = () => new ApplicationError(404, "NOT_FOUND", "Download not found");
+const notFound = (reason: string) =>
+  new ApplicationError(404, "NOT_FOUND", "Download not found", undefined, { reason });
 
 export function createDownloadRepository(db: Database["db"]) {
   return {
@@ -29,7 +30,7 @@ export function createDownloadRepository(db: Database["db"]) {
           .set(values)
           .where(eq(downloads.id, id))
           .returning(metadata);
-        if (!item) throw notFound();
+        if (!item) throw notFound("STAFF_DOWNLOAD_UPDATE_ID_UNKNOWN");
         await appendAudit(tx, context, "download.update", id);
         return item;
       }),
@@ -39,7 +40,7 @@ export function createDownloadRepository(db: Database["db"]) {
           .delete(downloads)
           .where(eq(downloads.id, id))
           .returning({ id: downloads.id });
-        if (!item) throw notFound();
+        if (!item) throw notFound("STAFF_DOWNLOAD_DELETE_ID_UNKNOWN");
         await appendAudit(tx, context, "download.delete", id);
       }),
   };

@@ -48,6 +48,7 @@ import { registerKycRoutes } from "./modules/kyc/routes.js";
 import { createCoreTransport } from "./platform/core.js";
 import type { Config } from "./platform/config.js";
 import type { Database } from "./platform/db.js";
+import { reportSentryError } from "@rd/server-kit/sentry";
 import { banners, notices } from "./platform/db-schema.js";
 import { ApplicationError, mapError, problemSchema } from "./platform/errors.js";
 import { createSealer, SealedIntegrityError } from "./platform/sealed.js";
@@ -108,18 +109,35 @@ export async function buildApp(
       );
   });
   app.setErrorHandler((error, request, reply) => {
+    if (!reply.hasHeader("X-Request-ID")) reply.header("X-Request-ID", request.id);
     const problem = mapError(
       error,
       request.id,
       validationLanguage(request.headers["accept-language"]),
     );
     if (problem.status === 503) reply.header("Retry-After", "1");
-    // Driver messages can contain query values and connection credentials.
-    if (problem.status >= 500) request.log.error({ code: problem.code }, "Request failed");
+    const reason = (error instanceof ApplicationError ? error.reason : problem.reason) ?? null;
+    const fields = {
+      code: problem.code,
+      reason,
+      requestId: request.id,
+      status: problem.status,
+    };
+    if (problem.status >= 500) {
+      request.log.error(fields, "Request failed");
+      reportSentryError(error, {
+        requestId: request.id,
+        code: problem.code,
+        reason: reason ?? undefined,
+        route: request.routeOptions.url ?? "unmatched",
+      });
+    } else request.log.warn(fields, "Request failed");
     void reply.code(problem.status).type("application/problem+json").send(problem);
   });
   app.setNotFoundHandler(() => {
-    throw new ApplicationError(404, "NOT_FOUND", "Not Found");
+    throw new ApplicationError(404, "NOT_FOUND", "Not Found", undefined, {
+      reason: "ROUTE_NOT_FOUND",
+    });
   });
   await app.register(swagger, {
     openapi: {
@@ -177,7 +195,9 @@ export async function buildApp(
   typed.get("/readyz", { schema: { response: { 200: healthy, 503: problemSchema } } }, async () => {
     const checks = await Promise.allSettled([database.ping(), redis.ping()]);
     if (checks.some((check) => check.status === "rejected"))
-      throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+      throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", undefined, {
+        reason: "STAFF_READINESS_DEPENDENCY_PING_FAILED",
+      });
     return { status: "ok" as const };
   });
   const { db } = database;

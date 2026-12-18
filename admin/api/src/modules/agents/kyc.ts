@@ -93,7 +93,7 @@ export function createAgentKycClient(read: CoreTransport): CoreKyc {
         requestId,
       );
       if (Buffer.from(file.contentBase64, "base64").length !== file.sizeBytes)
-        throw coreUnavailable();
+        throw coreUnavailable("STAFF_AGENT_KYC_RECORD_ID_MISMATCH");
       return file;
     },
   };
@@ -108,7 +108,10 @@ export function registerAgentKycRoutes(
   const read = auth.requireRole("manager", "officer");
   async function checked(agentId: string) {
     const [agent] = await db.select({ id: agents.id }).from(agents).where(eq(agents.id, agentId));
-    if (!agent) throw new ApplicationError(404, "NOT_FOUND", "Agent not found");
+    if (!agent)
+      throw new ApplicationError(404, "NOT_FOUND", "Agent not found", undefined, {
+        reason: "STAFF_AGENT_KYC_AGENT_ID_UNKNOWN",
+      });
   }
   // Who looked at which document, never the values or bytes.
   async function audit(

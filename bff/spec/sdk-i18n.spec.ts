@@ -72,7 +72,9 @@ describe("SDK i18n routes (/sdk/i18n/v1/*)", () => {
       })),
       listPublishedJourneys: vi.fn(async () => []),
       getPublishedJourney: vi.fn(async () => {
-        throw new ApplicationError(404, "SDK_JOURNEY_NOT_FOUND", "Not found");
+        throw new ApplicationError(404, "SDK_JOURNEY_NOT_FOUND", "Not found", {
+          reason: "TEST_SDK_JOURNEY_NOT_FOUND",
+        });
       }),
       invalidate: vi.fn(async () => undefined),
     };
@@ -123,7 +125,9 @@ describe("SDK i18n routes (/sdk/i18n/v1/*)", () => {
       sdkConfigStore,
       sdkOptionSource: {
         getOptions: vi.fn(async () => {
-          throw new ApplicationError(404, "SDK_OPTION_SOURCE_NOT_FOUND", "Not found");
+          throw new ApplicationError(404, "SDK_OPTION_SOURCE_NOT_FOUND", "Not found", {
+            reason: "TEST_SDK_OPTION_SOURCE_NOT_FOUND",
+          });
         }),
       } satisfies SdkOptionSource,
       sdkRepository: {} as unknown as SdkRepository,

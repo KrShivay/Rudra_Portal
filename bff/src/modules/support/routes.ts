@@ -71,7 +71,9 @@ export async function registerSupportRoutes(
       );
       if (count > submissionLimit) {
         reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
-        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+          reason: "SUPPORT_ROUTE_QUOTA_EXCEEDED",
+        });
       }
       const ticket = await deps.repository.create(agentId, request.body, {
         requestId: request.id,

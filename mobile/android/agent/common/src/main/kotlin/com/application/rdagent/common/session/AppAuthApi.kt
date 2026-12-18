@@ -15,6 +15,10 @@ class AppAuthException(
     val attemptsLeft: Long? = null,
     val requestId: String? = null,
     val status: Int? = null,
+    /** The call that failed (HTTP method, route template without IDs) and the BFF problem reason; diagnostics only. */
+    val method: String? = null,
+    val route: String? = null,
+    val reason: String? = null,
 ) : Exception(message) {
     // A 401 with a specific code (e.g. INVALID_CREDENTIALS on login) is not a lost session.
     internal val isSessionExpired: Boolean
@@ -86,7 +90,7 @@ class AppAuthApi(private val transport: AppTransport) {
         val response = try {
             send()
         } catch (error: KitError) {
-            throw error.appProblem().toAuthException()
+            throw error.appProblem().toAuthException(error as? KitError.SessionExpired)
         }
         response.appProblem()?.let { throw it.toAuthException() }
         return try {
@@ -101,9 +105,12 @@ class AppAuthApi(private val transport: AppTransport) {
         }
     }
 
-    private fun AppProblem.toAuthException(): AppAuthException {
+    private fun AppProblem.toAuthException(expired: KitError.SessionExpired? = null): AppAuthException {
         val resolvedCode = code ?: "UNKNOWN_ERROR"
-        return AppAuthException(resolvedCode, detail ?: resolvedCode, attemptsLeft, requestId, status?.toInt())
+        return AppAuthException(
+            resolvedCode, detail ?: resolvedCode, attemptsLeft, requestId, status?.toInt(),
+            method = expired?.method, route = expired?.route, reason = expired?.reason ?: reason,
+        )
     }
 }
 

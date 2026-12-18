@@ -27,6 +27,7 @@ export type PageHeaderProps = {
   breadcrumbs?: ReactNode;
   actions?: ReactNode;
   tabs?: ReactNode;
+  testId?: string;
 };
 
 /** Show the page title, navigation context and page-level actions. */
@@ -38,9 +39,10 @@ export function PageHeader({
   breadcrumbs,
   actions,
   tabs,
+  testId,
 }: PageHeaderProps) {
   return (
-    <Stack spacing={{ xs: 0.5, md: 1 }}>
+    <Stack data-testid={testId} spacing={{ xs: 0.5, md: 1 }}>
       {breadcrumbs}
       <Stack
         direction={{ xs: "column", sm: "row" }}

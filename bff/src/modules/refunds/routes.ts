@@ -42,13 +42,16 @@ export async function registerRefundRoutes(
       const { agentId, services, context } = await requireReportAccess(request, deps.factors);
       const { service, ...filters } = request.query;
       if (service && !services.includes(service))
-        throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+        throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+          reason: "REFUNDS_SERVICE_DISABLED",
+        });
       if (!services.length) return { items: [], nextCursor: null };
       const scope = service ? [service] : services;
       const page = await readCoreReport(() =>
         deps.core.listRefunds(agentId, { ...filters, services: scope.join(",") }, context),
       );
-      if (page.items.some((item) => !scope.includes(item.service))) throw reportUnavailable();
+      if (page.items.some((item) => !scope.includes(item.service)))
+        throw reportUnavailable("REFUND_REPORT_RETURNED_OUT_OF_SCOPE_SERVICE");
       return page;
     },
   );
@@ -63,13 +66,14 @@ export async function registerRefundRoutes(
     },
     async (request) => {
       const { agentId, services, context } = await requireReportAccess(request, deps.factors);
-      const notFound = () => new ApplicationError(404, "NOT_FOUND", "Refund not found");
-      if (!services.length) throw notFound();
+      const notFound = (reason: string) =>
+        new ApplicationError(404, "NOT_FOUND", "Refund not found", { reason });
+      if (!services.length) throw notFound("REFUNDS_DETAIL_NO_ALLOWED_SERVICES");
       const detail = await readCoreReport(
         () => deps.core.getRefund(agentId, request.params.id, context),
         "Refund not found",
       );
-      if (!services.includes(detail.service)) throw notFound();
+      if (!services.includes(detail.service)) throw notFound("REFUNDS_DETAIL_SERVICE_OUT_OF_SCOPE");
       return detail;
     },
   );

@@ -9,6 +9,7 @@ import com.application.rdagent.common.money.TpinPrompter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** One service SDK module plugged into the wrapper. `id` equals the backend service code. */
@@ -33,6 +34,7 @@ interface AgentHost {
     val money: MoneySubmitter
     val wallet: StateFlow<WalletBalance?>
     val services: StateFlow<ServiceConfig>
+    val language: StateFlow<String> get() = DEFAULT_AGENT_LANGUAGE
     val navigator: AgentNavigator
     val biometric: AgentBiometric? get() = null
     val rdCaptureProvider: RdCaptureProvider? get() = null
@@ -59,6 +61,8 @@ sealed interface BiometricResult {
 
 /** Process-wide scope behind [AgentHost.scope]. */
 object AgentProcessScope : CoroutineScope by CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+private val DEFAULT_AGENT_LANGUAGE: StateFlow<String> = MutableStateFlow("en")
 interface AgentSession {
     val state: StateFlow<SessionState>
     /** Headers for a BFF request, or null when signed out/locked. */
@@ -74,6 +78,14 @@ data class ServiceConfig(val enabledServices: Set<String> = emptySet())
 interface AgentNavigator {
     /** Opens a destination normally, including historical receipts. */
     fun openService(serviceId: String, route: String? = null)
+
+    /** Opens [route] after popping back to [popUpToRoute] (or [popUpToRoute] itself when [inclusive]). */
+    fun openServicePopUpTo(
+        serviceId: String,
+        route: String,
+        popUpToRoute: String,
+        inclusive: Boolean = false,
+    ) = openService(serviceId, route)
 
     /** Opens a fresh final receipt after removing the completed service branch. */
     fun completeAndOpen(serviceId: String, route: String) = openService(serviceId, route)

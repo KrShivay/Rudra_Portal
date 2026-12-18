@@ -1,9 +1,11 @@
 package com.application.rdagent
 
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -15,13 +17,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -32,6 +37,7 @@ import com.application.rdagent.frame.AppTab
 import com.application.rdagent.signin.BiometricHelper
 import com.application.rdagent.signin.SignInFlowScreen
 import com.application.rdagent.signin.SignInViewModel
+import dev.rd.kit.core.log.Diagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -107,7 +113,8 @@ fun AgentRoot(activity: FragmentActivity? = null) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    ProvideAppLanguage(language = language) {
+        Box(modifier = Modifier.fillMaxSize()) {
         if (!signInState.authenticated) {
             val knownAgentCode = (sessionState as? SessionState.Active)?.agentCode
             SignInFlowScreen(
@@ -167,6 +174,13 @@ fun AgentRoot(activity: FragmentActivity? = null) {
         } else {
             val navController = rememberNavController()
             val host = AppGraph.agentHost
+            DisposableEffect(navController) {
+                val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+                    destination.route?.let(Diagnostics.shared::navigation)
+                }
+                navController.addOnDestinationChangedListener(listener)
+                onDispose { navController.removeOnDestinationChangedListener(listener) }
+            }
             DisposableEffect(navController, signInVm, activity) {
                 host.attach(navController, activity) {
                     signInVm.onSignedOutByApp(AppStrings.sessionExpiredDefault)
@@ -217,5 +231,25 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 onDismiss = { AppGraph.tpinController.dismiss() },
             )
         }
+    }
+    }
+}
+
+@Composable
+internal fun ProvideAppLanguage(
+    language: String,
+    content: @Composable () -> Unit,
+) {
+    val baseConfig = LocalConfiguration.current
+    val appLocale = remember(language) {
+        Locale.forLanguageTag(if (language == "hi") "hi" else "en")
+    }
+    val localizedConfig = remember(baseConfig, appLocale) {
+        Configuration(baseConfig).apply {
+            setLocale(appLocale)
+        }
+    }
+    CompositionLocalProvider(LocalConfiguration provides localizedConfig) {
+        content()
     }
 }

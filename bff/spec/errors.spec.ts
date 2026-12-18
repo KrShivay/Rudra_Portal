@@ -30,6 +30,7 @@ it("maps zod errors to a stable 422 problem", () => {
     type: "about:blank",
     status: 422,
     code: "VALIDATION_ERROR",
+    reason: "SCHEMA_VALIDATION",
     requestId: "req-1",
   });
 });
@@ -103,6 +104,7 @@ it("keeps deliberate field messages when a validation error is attached as the c
     })
     .safeParse({ querystring: { email: "invalid", limit: 10 } });
   const error = new ApplicationError(422, "VALIDATION_ERROR", "Invalid", {
+    reason: "TEST_VALIDATION_ERROR",
     fieldErrors: { email: "FIELD_LATIN_SCRIPT", another: "FIELD_REQUIRED" },
   });
   error.cause = cause;
@@ -179,7 +181,12 @@ it("returns the 503 problem and retry header for ioredis unavailability", async 
 });
 it("keeps deliberate application errors and stable overload codes", () => {
   expect(
-    mapError(new ApplicationError(503, "NOT_READY", "Dependencies are unavailable"), "req-3"),
+    mapError(
+      new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+        reason: "TEST_NOT_READY",
+      }),
+      "req-3",
+    ),
   ).toMatchObject({ status: 503, code: "NOT_READY" });
   expect(mapError({ statusCode: 429, message: "private" }, "req-3")).toMatchObject({
     status: 429,
@@ -192,18 +199,29 @@ it("keeps deliberate application errors and stable overload codes", () => {
 });
 it("emits attemptsLeft and required only when set", () => {
   expect(
-    mapError(new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN", { attemptsLeft: 0 }), "r"),
+    mapError(
+      new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN", {
+        reason: "TEST_TPIN_INVALID",
+        attemptsLeft: 0,
+      }),
+      "r",
+    ),
   ).toMatchObject({ attemptsLeft: 0 });
   const setup = mapError(
-    new ApplicationError(403, "SETUP_REQUIRED", "Setup", { required: ["pin_setup"] }),
+    new ApplicationError(403, "SETUP_REQUIRED", "Setup", {
+      reason: "TEST_SETUP_REQUIRED",
+      required: ["pin_setup"],
+    }),
     "r",
   );
   expect(setup).toMatchObject({ required: ["pin_setup"] });
   expect("attemptsLeft" in setup).toBe(false);
-  expect("required" in mapError(new ApplicationError(403, "X", "x"), "r")).toBe(false);
+  expect(
+    "required" in mapError(new ApplicationError(403, "X", "x", { reason: "TEST_X" }), "r"),
+  ).toBe(false);
 });
 
-it("logs unexpected errors with the route template and preserves application error logging", async () => {
+it("logs reasons and request IDs at the response severity without error text", async () => {
   logs.length = 0;
   const config = testConfig();
   const redis = createRedis(config);
@@ -213,7 +231,20 @@ it("logs unexpected errors with the route template and preserves application err
       throw Object.assign(new Error("fake failure"), { code: "FAKE_CODE" });
     });
     app.get("/test-expected", { config: { rateLimit: false } }, async () => {
-      throw new ApplicationError(503, "NOT_READY", "Expected failure");
+      throw new ApplicationError(503, "NOT_READY", "Expected failure", {
+        reason: "TEST_DEPENDENCY_MISSING",
+      });
+    });
+    app.get("/test-login", { config: { rateLimit: false } }, async () => {
+      throw new ApplicationError(401, "INVALID_CREDENTIALS", "private-login", {
+        reason: "TEST_CREDENTIAL_MISMATCH",
+      });
+    });
+    app.get("/test-device", { config: { rateLimit: false } }, async () => {
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Expired", {
+        reason: "DEVICE_REVOKED",
+        session: { agentId: "agent-id", deviceId: "device-id", revokedReason: "admin" },
+      });
     });
     const response = await app.inject({
       url: "/test-errors/private-id?token=private-query",
@@ -226,24 +257,53 @@ it("logs unexpected errors with the route template and preserves application err
     expect(response.body).not.toContain("fake failure");
     const expected = await app.inject("/test-expected");
     expect(expected.statusCode).toBe(503);
+    const login = await app.inject({
+      url: "/test-login",
+      headers: { "x-request-id": "login-test" },
+    });
+    expect(login.json()).toMatchObject({
+      code: "INVALID_CREDENTIALS",
+      reason: "INVALID_CREDENTIALS",
+    });
+    const device = await app.inject({
+      url: "/test-device",
+      headers: { "x-request-id": "device-test" },
+    });
+    expect(device.json()).toMatchObject({ reason: "DEVICE_REVOKED" });
+    expect(device.json()).not.toHaveProperty("revokedReason");
     const failures = logs
       .map((line) => JSON.parse(line))
       .filter((line) => line.msg === "Request failed");
-    expect(failures).toHaveLength(2);
+    expect(failures).toHaveLength(4);
     expect(failures[0]).toMatchObject({
+      level: 50,
       code: "INTERNAL_ERROR",
+      reason: "UNHANDLED_EXCEPTION",
+      requestId: response.headers["x-request-id"],
       route: "/test-errors/:id",
-      err: {
-        type: "Error",
-        message: "fake failure",
-        code: "FAKE_CODE",
-        stack: expect.stringContaining("Error: fake failure"),
-      },
     });
-    expect(JSON.stringify(failures[0])).not.toMatch(/private-id|private-query|private-cookie/);
-    expect(failures[1]).toMatchObject({ code: "NOT_READY" });
-    expect(failures[1]).not.toHaveProperty("err");
-    expect(failures[1]).not.toHaveProperty("route");
+    expect(failures[1]).toMatchObject({
+      level: 50,
+      code: "NOT_READY",
+      reason: "TEST_DEPENDENCY_MISSING",
+    });
+    expect(failures[2]).toMatchObject({
+      level: 40,
+      code: "INVALID_CREDENTIALS",
+      reason: "TEST_CREDENTIAL_MISMATCH",
+      requestId: "login-test",
+    });
+    expect(failures[3]).toMatchObject({
+      level: 40,
+      reason: "DEVICE_REVOKED",
+      requestId: "device-test",
+      agentId: "agent-id",
+      deviceId: "device-id",
+      revokedReason: "admin",
+    });
+    expect(JSON.stringify(failures)).not.toMatch(
+      /fake failure|Expected failure|private-id|private-query|private-cookie|private-login/,
+    );
   } finally {
     await app.close();
     redis.disconnect();
@@ -304,7 +364,7 @@ it("formats Hindi field errors and cooldowns using catalogue parameters", async 
     ),
   );
   app.get("/test-cooldown", { config: { rateLimit: false } }, async () => {
-    throw new OtpRetryError("OTP_RESEND_COOLDOWN", 17);
+    throw new OtpRetryError("OTP_RESEND_COOLDOWN", 17, "TEST_ERROR");
   });
   try {
     const headers = { "Accept-Language": "hi" };
@@ -328,5 +388,46 @@ it("formats Hindi field errors and cooldowns using catalogue parameters", async 
   } finally {
     await app.close();
     redis.disconnect();
+  }
+});
+
+it("logs the simulator's original 500 stack frames without the exception messages", async () => {
+  const { buildSimulator } = await import("../src/core/simulator/app.js");
+  const { simulatorConfigSchema } = await import("../src/core/simulator/config.js");
+  const simulator = await buildSimulator(
+    simulatorConfigSchema.parse({
+      DEPLOY_ENV: "test",
+      SIM_DATABASE_URL: "postgres://test:test@127.0.0.1:5432/test",
+      SIM_RESOLVE_INTERVAL_MS: 600_000,
+    }),
+  );
+  try {
+    const cause = new TypeError("private simulator cause");
+    simulator.get("/test-simulator-error", async () => {
+      throw new Error("private simulator data", { cause });
+    });
+    const response = await simulator.inject({
+      url: "/test-simulator-error",
+      headers: { "x-request-id": "sim-test-id" },
+    });
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toMatchObject({
+      code: "INTERNAL_ERROR",
+      reason: "UNHANDLED_EXCEPTION",
+    });
+    const failure = logs
+      .map((line) => JSON.parse(line))
+      .find((line) => line.requestId === "sim-test-id");
+    expect(failure).toMatchObject({
+      level: 50,
+      code: "INTERNAL_ERROR",
+      reason: "UNHANDLED_EXCEPTION",
+      requestId: "sim-test-id",
+      stack: expect.arrayContaining([expect.stringContaining("errors.spec.ts")]),
+      causeStack: expect.arrayContaining([expect.stringContaining("errors.spec.ts")]),
+    });
+    expect(JSON.stringify(failure)).not.toContain("private simulator");
+  } finally {
+    await simulator.close();
   }
 });

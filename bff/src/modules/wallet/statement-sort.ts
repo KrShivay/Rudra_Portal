@@ -65,7 +65,9 @@ export async function sortStatement(
       )
         throw new Error("Cursor order mismatch");
     } catch {
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid statement cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid statement cursor", {
+        reason: "WALLET_STATEMENT_CURSOR_INVALID",
+      });
     }
   }
 
@@ -82,7 +84,9 @@ export async function sortStatement(
     next = page.nextCursor ?? undefined;
     if (next !== undefined) {
       if (seen.has(next))
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Statement pagination stalled");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Statement pagination stalled", {
+          reason: "WALLET_STATEMENT_CURSOR_REPEATED",
+        });
       seen.add(next);
     }
   } while (next !== undefined);

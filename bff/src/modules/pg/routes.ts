@@ -112,7 +112,10 @@ async function corePgCall<T>(
             ? { [options.feeField]: "FIELD_PG_FEE_CHANGED" as const }
             : pgErrorFields[error.code];
         if (fieldErrors && error.status === 422)
-          throw new ApplicationError(error.status, error.code, error.code, { fieldErrors });
+          throw new ApplicationError(error.status, error.code, error.code, {
+            reason: "PG_CORE_REQUEST_FIELD_REJECTED",
+            fieldErrors,
+          });
       }
       throw error;
     }
@@ -168,6 +171,7 @@ export async function registerPgRoutes(
         throw new ApplicationError(422, error.code, error.message, {
           ...error.extras,
           fieldErrors: { tpin: "FIELD_PG_TPIN_INVALID" },
+          reason: "PG_TPIN_FIELD_REJECTED",
         });
       throw error;
     }
@@ -380,7 +384,7 @@ export async function registerPgRoutes(
               pgProvider.allowedOrigins,
             )
           )
-            throw outcomeUnknown();
+            throw outcomeUnknown("PG_SESSION_REDIRECT_DISALLOWED_AFTER_CREATE");
           const presented =
             replayed && Date.parse(payment.expiresAt) <= Date.now()
               ? { ...payment, redirectUrl: null }
@@ -424,7 +428,9 @@ export async function registerPgRoutes(
     pgTpin,
     verifyRedirect(url) {
       if (!isAllowedRedirect(url, config.DEPLOY_ENV === "production", pgProvider.allowedOrigins))
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Invalid DigiLocker redirect");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Invalid DigiLocker redirect", {
+          reason: "PG_DIGILOCKER_REDIRECT_DISALLOWED",
+        });
     },
   });
 

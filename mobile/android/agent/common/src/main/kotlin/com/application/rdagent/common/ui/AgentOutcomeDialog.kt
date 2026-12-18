@@ -24,10 +24,12 @@ fun AgentOutcomeDialog(
     message: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    closeLabel: String = AgentStrings.outcomeClose,
+    strings: AgentMessageSet = rememberAgentStrings(),
+    closeLabel: String = strings.outcomeClose,
     support: SupportDetails? = null,
-    copyLabel: String = AgentStrings.copy,
-    copiedLabel: String = AgentStrings.copied,
+    copyLabel: String = strings.copy,
+    copiedLabel: String = strings.copied,
+    detailsLabel: String = strings.outcomeDetails,
     onCopySupport: ((String) -> Unit)? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -58,6 +60,7 @@ fun AgentOutcomeDialog(
         copyLabel = copyLabel,
         copiedLabel = copiedLabel,
         onCopy = onCopySupport,
+        detailsLabel = detailsLabel,
         actions = actions,
     )
 }

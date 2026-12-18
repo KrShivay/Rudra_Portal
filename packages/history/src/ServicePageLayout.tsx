@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import type { ReactNode } from "react";
 import { Box, Skeleton } from "@mui/material";
 import { useGetWalletQuery } from "@rd/api-client";
@@ -64,10 +65,11 @@ function Context({
   recentLimit,
   payment,
 }: Pick<ServicePageLayoutProps, "service" | "activity" | "rules" | "recentLimit" | "payment">) {
+  const msg = useHistoryMessages();
   const wallet = useGetWalletQuery(undefined, { skip: !payment?.preview });
   if (payment?.preview && wallet.isLoading)
     return (
-      <Box role="status" aria-label="Loading service overview">
+      <Box role="status" aria-label={msg.loadingServiceOverview}>
         <Skeleton variant="rounded" sx={{ height: 240 }} />
       </Box>
     );

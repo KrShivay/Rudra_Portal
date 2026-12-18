@@ -5,7 +5,8 @@ import { agentIibfCertificates as certificates, agents } from "../../platform/db
 import { ApplicationError } from "../../platform/errors.js";
 import { pageSize, type CertificateFilters, type DecisionInput } from "./schemas.js";
 
-const notFound = () => new ApplicationError(404, "NOT_FOUND", "Certificate not found");
+const notFound = (reason: string) =>
+  new ApplicationError(404, "NOT_FOUND", "Certificate not found", undefined, { reason });
 const columns = {
   agentId: agents.id,
   agentName: agents.name,
@@ -61,7 +62,7 @@ export function createIibfRepository(db: Database["db"]) {
         .from(certificates)
         .innerJoin(agents, eq(agents.id, certificates.agentId))
         .where(eq(certificates.agentId, agentId));
-      if (!row) throw notFound();
+      if (!row) throw notFound("STAFF_IIBF_CERTIFICATE_DETAIL_AGENT_UNKNOWN");
       return { ...view(row), data: row.data.toString("base64") };
     },
     decide: (context: AuditContext, agentId: string, input: DecisionInput) =>
@@ -81,8 +82,14 @@ export function createIibfRepository(db: Database["db"]) {
             .select({ agentId: certificates.agentId })
             .from(certificates)
             .where(eq(certificates.agentId, agentId));
-          if (!existing) throw notFound();
-          throw new ApplicationError(409, "NOT_PENDING", "Certificate is not pending review");
+          if (!existing) throw notFound("STAFF_IIBF_DECISION_CERTIFICATE_ROW_MISSING");
+          throw new ApplicationError(
+            409,
+            "NOT_PENDING",
+            "Certificate is not pending review",
+            undefined,
+            { reason: "STAFF_IIBF_DECISION_CERTIFICATE_NO_LONGER_PENDING" },
+          );
         }
         await appendAudit(
           tx,

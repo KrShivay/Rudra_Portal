@@ -83,7 +83,10 @@ async function setup({ enabled = true, role = "distributor" } = {}) {
       profile: { role, required: [], entitlements: [{ serviceCode: "network", enabled }] },
     }),
     verifyTpin: vi.fn(async (_session: unknown, supplied: string | undefined) => {
-      if (!supplied) throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required");
+      if (!supplied)
+        throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", {
+          reason: "TEST_TPIN_REQUIRED",
+        });
     }),
   };
   const redis = {

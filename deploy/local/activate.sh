@@ -250,6 +250,12 @@ EOF
     if ! grep -Eq '^SIM_ONBOARDING_HOSTED_ORIGIN=[^[:space:]]' "$work/new-core-sim.env"; then
         printf 'SIM_ONBOARDING_HOSTED_ORIGIN=%s\n' "$API_ORIGIN" >> "$work/new-core-sim.env"
     fi
+    if ! grep -Eq '^SIM_PUBLIC_ORIGIN=[^[:space:]]' "$work/new-core-sim.env"; then
+        printf 'SIM_PUBLIC_ORIGIN=%s\n' "$API_ORIGIN" >> "$work/new-core-sim.env"
+    fi
+    if ! grep -Eq '^SIM_DMT_CONFIG=[^[:space:]]' "$work/new-core-sim.env"; then
+        printf 'SIM_DMT_CONFIG={"splitEnabled":true,"chunkAmount":500000,"requiredSenderFields":["address","dateOfBirth","pincode"]}\n' >> "$work/new-core-sim.env"
+    fi
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/sim-migrator.env.enc" > "$work/new-sim-migrator.env"
 fi
 for entry in "$base/$RELEASE" "$SRV/portal/dashboard/$target_dashboard" "$SRV/portal/shell/$target_shell"; do
@@ -326,6 +332,26 @@ fi
 # Render public inputs and launchd agents; templates contain no secret values.
 printf 'PORTAL_DOMAIN=%s\nAPI_DOMAIN=%s\nDASHBOARD_DOMAIN=%s\nCREDIT_DOMAIN=%s\nRECHARGE_DOMAIN=%s\nBBPS_DOMAIN=%s\nDMT_DOMAIN=%s\nAEPS_DOMAIN=%s\nSETTLEMENT_DOMAIN=%s\nUPI_DOMAIN=%s\nPG_DOMAIN=%s\nINSURANCE_DOMAIN=%s\nCMS_DOMAIN=%s\nNETWORK_DOMAIN=%s\nADMIN_DOMAIN=%s\nADMIN_API_DOMAIN=%s\nKYC_DOMAIN=%s\nTLS_CERTIFICATE=%s\nTLS_CERTIFICATE_KEY=%s\n' "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$CA_DIR/v2.localhost.pem" "$CA_DIR/v2.localhost.key.pem" > "$work/domains.env"
 NGINX_RELEASE_ROOT=$SRV/portal NGINX_ADMIN_RELEASE_ROOT=$admin_web NGINX_KYC_RELEASE_ROOT=$kyc_web NGINX_INCLUDE_DIR=$NGINX_DIR/portal NGINX_API_ACCESS_LOG=$NGINX_DIR/logs/access.log NGINX_HTTP_LISTEN=127.0.0.1:$HTTP_PORT NGINX_HTTPS_LISTEN=127.0.0.1:$HTTPS_PORT NGINX_HTTPS_PUBLIC_PORT=$HTTPS_PORT bash "$ROOT/deploy/scripts/render-nginx.sh" "$work/domains.env" "$work/rendered"
+python3 - "$work/rendered/api.conf" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+sim_block = """    location ^~ /_sim/pg/ {
+        proxy_pass http://127.0.0.1:3201;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_buffering off;
+    }
+"""
+marker = "    location / {\n"
+if marker not in text:
+    raise SystemExit("api.conf missing location / block")
+path.write_text(text.replace(marker, sim_block + marker, 1))
+PY
 if [[ -z $target_admin_api ]]; then rm -f "$work/rendered/admin.conf" "$work/rendered/admin-api.conf" "$work/rendered/kyc.conf"; fi
 # launchd agents cannot read ~/Documents (macOS privacy protection): install the wrapper and
 # its sourced files under the local root, as the server installs scripts outside the checkout.

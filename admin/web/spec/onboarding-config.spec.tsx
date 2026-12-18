@@ -206,9 +206,12 @@ it("shows the current diff and sends the reviewed version and checksum on publis
   const outcomeDialog = await screen.findByRole("alertdialog");
   expect(outcomeDialog).toHaveTextContent("Configuration published");
   expect(outcomeDialog).toHaveTextContent("Version 2 published.");
+  expect(
+    within(outcomeDialog).getByText(/^Ref fictional@backoffice\.example · [a-f0-9]{8}$/),
+  ).toBeVisible();
+  fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Details" }));
   expect(outcomeDialog).toHaveTextContent("Staff fictional@backoffice.example");
   expect(outcomeDialog).toHaveTextContent(/IST/);
-  expect(outcomeDialog).toHaveTextContent(/Ref /);
   fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Close" }));
   expect(await screen.findByText("Version 2 published.")).toBeVisible();
   expect(publish).toHaveBeenCalledExactlyOnceWith({

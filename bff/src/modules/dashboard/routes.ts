@@ -92,7 +92,9 @@ export async function registerDashboardRoutes(
     async (request) => {
       const { profile } = await currentFor(request, true);
       if (!service.summary)
-        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+          reason: "DASHBOARD_SUMMARY_DEPENDENCY_MISSING",
+        });
       return service.summary(profile.id);
     },
   );

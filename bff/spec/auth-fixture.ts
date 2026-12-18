@@ -27,7 +27,32 @@ export function memoryRedis(config: Config, now = Date.now) {
     return Promise.resolve(value);
   });
   vi.spyOn(redis, "eval").mockImplementation((...args: unknown[]) => {
-    const [script, , key, timestamp, idle] = args as [string, number, string, number, number];
+    const [script, , key, timestamp, idle, grace] = args as [
+      string,
+      number,
+      string,
+      number,
+      number,
+      number,
+    ];
+    if (script.includes("session-rotate")) {
+      const [, , prior, marker, at, window, duration] = args as [
+        string,
+        number,
+        string,
+        string,
+        number,
+        number,
+        number,
+      ];
+      const raw = read(prior);
+      rows.delete(prior);
+      if (!raw) return Promise.resolve(null);
+      const { agentId, deviceId, expiresAt, lastSeen } = JSON.parse(raw);
+      if (at >= Math.min(expiresAt, lastSeen + window)) return Promise.resolve("expired");
+      rows.set(marker, { value: JSON.stringify({ agentId, deviceId }), expires: at + duration });
+      return Promise.resolve(raw);
+    }
     if (script.includes("session-index-create")) {
       const [, , sessionKey, indexKey, value, ttl] = args as [
         string,
@@ -58,14 +83,25 @@ export function memoryRedis(config: Config, now = Date.now) {
     }
     const raw = read(key);
     if (!raw) return Promise.resolve(null);
-    const session = JSON.parse(raw) as { expiresAt: number; lastSeen: number };
+    const session = JSON.parse(raw) as {
+      expiresAt: number;
+      lastSeen: number;
+      agentId: string;
+      deviceId?: string;
+    };
     if (timestamp >= session.expiresAt || timestamp - session.lastSeen >= idle) {
-      rows.delete(key);
-      return Promise.resolve(null);
+      return Promise.resolve([
+        session.expiresAt <= session.lastSeen + idle ? "absolute" : "idle",
+        session.agentId,
+        session.deviceId ?? "",
+      ]);
     }
     session.lastSeen = timestamp;
     const value = JSON.stringify(session);
-    rows.set(key, { value, expires: timestamp + Math.min(idle, session.expiresAt - timestamp) });
+    rows.set(key, {
+      value,
+      expires: timestamp + Math.min(idle, session.expiresAt - timestamp) + grace,
+    });
     return Promise.resolve(value);
   });
   Object.assign(redis, {

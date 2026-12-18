@@ -21,14 +21,13 @@ export function PaymentResult({
       tag="Insurance"
       useGetQuery={useGetLicPaymentQuery}
       paymentTitle="LIC premium payment"
-      receiptTitle="LIC premium receipt"
       referenceLabel="LIC reference"
       declinedMessage="LIC declined this payment."
       support={support(initial.completedAt ?? initial.createdAt)}
       receiptRows={(payment) => [
         { label: "Policy number", value: payment.policyNumber },
         { label: "Premium", value: money(payment.amount) },
-        { label: "Service fee", value: money(payment.fee) },
+        ...(payment.fee ? [{ label: "Service fee", value: money(payment.fee) }] : []),
       ]}
     />
   );

@@ -110,4 +110,53 @@ class AgentNavigationTest {
         rule.onNodeWithText("Back").performClick()
         assertEquals(2, leaves)
     }
+
+    @Test
+    fun openServicePopUpToPopsIntermediateHostedAndConfirmRoutes() {
+        lateinit var nav: NavController
+        rule.setContent {
+            val controller = rememberNavController()
+            nav = controller
+            NavHost(controller, startDestination = "frame") {
+                composable("frame") {}
+                composable("pg/home") {}
+                composable("pg/confirm") {}
+                composable("pg/hosted") {}
+                composable("pg/status") {}
+            }
+        }
+        val navigator = object : AgentNavigator {
+            override fun openService(serviceId: String, route: String?) {
+                nav.navigate(route ?: "$serviceId/home")
+            }
+
+            override fun openServicePopUpTo(
+                serviceId: String,
+                route: String,
+                popUpToRoute: String,
+                inclusive: Boolean,
+            ) {
+                nav.navigate(route) {
+                    popUpTo(popUpToRoute) { this.inclusive = inclusive }
+                }
+            }
+
+            override fun back() {
+                nav.popBackStack()
+            }
+
+            override fun sessionExpired() = Unit
+            override suspend fun signOut() = Unit
+        }
+        rule.runOnIdle {
+            navigator.openService("pg", "pg/home")
+            navigator.openService("pg", "pg/confirm")
+            navigator.openService("pg", "pg/hosted")
+            navigator.openServicePopUpTo("pg", "pg/status", "pg/home")
+            assertEquals("pg/status", nav.currentDestination?.route)
+
+            navigator.back()
+            assertEquals("pg/home", nav.currentDestination?.route)
+        }
+    }
 }

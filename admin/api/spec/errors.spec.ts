@@ -36,6 +36,7 @@ it("maps Zod issues to localized field messages and keeps the legacy field ident
   expect(problemSchema.parse(mapError(error, "r"))).toMatchObject({
     status: 422,
     code: "VALIDATION_ERROR",
+    reason: "SCHEMA_VALIDATION",
     detail: "Check the entered fields and try again.",
     invalidFields: ["querystring"],
   });
@@ -70,11 +71,24 @@ it("keeps deliberate field messages when a validation error is attached as the c
     .object({ email: z.email(), limit: z.number().int() })
     .safeParse({ email: "invalid", limit: 2.5 });
   const error = new ApplicationError(422, "VALIDATION_ERROR", "Invalid", ["email"], {
+    reason: "TEST_STAFF_EMAIL_VALIDATION_FAILED",
     fieldErrors: { email: "Use your work email" },
   });
   error.cause = cause;
   expect(mapError(error, "r")).toMatchObject({
     invalidFields: ["email"],
     fieldErrors: { email: "Use your work email", limit: "Enter a whole number" },
+  });
+});
+
+it("keeps the precise credentials reason on the error and a generic reason in the response", () => {
+  const error = new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", undefined, {
+    reason: "TEST_STAFF_PASSWORD_MISMATCH",
+  });
+  expect(error.reason).toBe("TEST_STAFF_PASSWORD_MISMATCH");
+  expect(problemSchema.parse(mapError(error, "login-test"))).toMatchObject({
+    status: 401,
+    code: "INVALID_CREDENTIALS",
+    reason: "INVALID_CREDENTIALS",
   });
 });

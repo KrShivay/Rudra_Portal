@@ -72,7 +72,9 @@ export async function getCredit(
       ),
     );
   if (!record)
-    throw new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Credit request not found");
+    throw new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Credit request not found", {
+      reason: "CREDIT_DETAIL_REQUEST_MISSING",
+    });
   return creditView(record);
 }
 
@@ -86,6 +88,7 @@ export async function listCredits(db: CreditDb, agentId: string, query: CreditLi
       422,
       "VALIDATION_ERROR",
       "Select an IST date range of up to 31 days",
+      { reason: "CREDIT_LIST_DATE_RANGE_INVALID" },
     );
 
   let before;
@@ -96,7 +99,9 @@ export async function listCredits(db: CreditDb, agentId: string, query: CreditLi
       );
       before = sql`(${creditRequests.createdAt}, ${creditRequests.id}) < (${at}::timestamptz, ${id}::uuid)`;
     } catch {
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", {
+        reason: "CREDIT_LIST_CURSOR_INVALID",
+      });
     }
   }
   const rows = await db
@@ -150,8 +155,9 @@ export const slipUnattached = (db: CreditDb | CreditTx, currentRequestId?: strin
     ),
   );
 
-export const invalidSlip = () =>
+export const invalidSlip = (reason: string) =>
   new ApplicationError(422, "INVALID_SLIP", "Slip cannot be attached", {
+    reason,
     fieldErrors: { slipId: "FIELD_SLIP_REQUIRED" },
   });
 
@@ -172,20 +178,22 @@ export async function ensureCreditSlip(
     .from(creditSlips)
     .where(owned)
     .for("update");
-  if (!locked) throw invalidSlip();
+  if (!locked) throw invalidSlip("CREDIT_SLIP_RECORD_NOT_OWNED");
   if (wallet === "pg" && locked.contentType !== "image/jpeg" && locked.contentType !== "image/png")
     throw new ApplicationError(422, "PG_CREDIT_UNSUPPORTED_FILE", "Unsupported slip file", {
+      reason: "CREDIT_PG_SLIP_CONTENT_TYPE_INVALID",
       fieldErrors: { slipId: "FIELD_PG_CREDIT_SLIP" },
     });
   const [unused] = await tx
     .select({ id: creditSlips.id })
     .from(creditSlips)
     .where(and(owned, slipUnattached(tx, currentRequestId)));
-  if (!unused) throw invalidSlip();
+  if (!unused) throw invalidSlip("CREDIT_SLIP_ALREADY_ATTACHED");
 }
 
-export const duplicateUtr = () =>
+export const duplicateUtr = (reason: string) =>
   new ApplicationError(409, "DUPLICATE_UTR", "Reference already used for this account", {
+    reason,
     fieldErrors: { utr: "FIELD_DUPLICATE_UTR" },
   });
 
@@ -224,5 +232,5 @@ export async function ensureCreditUtr(
       ),
     )
     .limit(1);
-  if (existing) throw duplicateUtr();
+  if (existing) throw duplicateUtr("CREDIT_DEPOSIT_UTR_DUPLICATE");
 }

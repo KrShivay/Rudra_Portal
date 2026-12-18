@@ -67,6 +67,7 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
         403,
         "BBPS_CONSENT_REQUIRED",
         "Accept BBPS terms before making bill payments",
+        { reason: "BBPS_TERMS_NOT_ACCEPTED" },
       );
     }
   }
@@ -81,6 +82,7 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
     const biller = page.items.find((item) => item.id === id);
     if (!biller)
       throw new ApplicationError(422, "VALIDATION_ERROR", "Choose a valid biller", {
+        reason: "BBPS_BILLER_NOT_IN_CATALOGUE",
         fieldErrors: { "details.billerId": "FIELD_BILLER" },
       });
     return biller;
@@ -91,6 +93,7 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
   ) {
     if (!validBbpsParams(biller, params))
       throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid account details", {
+        reason: "BBPS_ACCOUNT_PARAMS_INVALID",
         fieldErrors: { "details.params": "FIELD_BILLER_DETAILS" },
       });
   }
@@ -130,7 +133,9 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
       const biller = await findBiller(input.billerId, context);
       validateParams(biller, input.params);
       if (!biller.fetchRequired)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "This biller supports quick pay");
+        throw new ApplicationError(422, "VALIDATION_ERROR", "This biller supports quick pay", {
+          reason: "BBPS_FETCH_FOR_QUICK_PAY_BILLER",
+        });
       const bill = await core.fetchBbpsBill(input, context);
       const remaining = Date.parse(bill.expiresAt) - now();
       if (remaining > 0) {
@@ -142,8 +147,9 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
     async quotePayment(agentId: string, input: BbpsQuoteRequest, context: CoreCallContext) {
       await requireConsent(agentId, context);
       const { billerId, params, fetchRef, billAmount } = input;
-      const fetchError = () =>
+      const fetchError = (reason: string) =>
         new ApplicationError(422, "VALIDATION_ERROR", "Fetch the current bill before paying", {
+          reason,
           fieldErrors: { "details.fetchRef": "FIELD_CURRENT_BILL" },
         });
       const raw = fetchRef ? await redis.get(key(agentId, fetchRef)) : null;
@@ -155,18 +161,19 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
           snapshot.paramsHash !== requestHash(params) ||
           Date.parse(snapshot.bill.expiresAt) <= now())
       )
-        throw fetchError();
+        throw fetchError("BBPS_FETCH_SNAPSHOT_UNUSABLE");
 
       const biller = snapshot?.biller ?? (await findBiller(billerId, context));
       validateParams(biller, params);
       const bill = snapshot?.bill;
-      if (biller.fetchRequired && !bill) throw fetchError();
+      if (biller.fetchRequired && !bill) throw fetchError("BBPS_FETCH_REQUIRED_FOR_BILLER");
       if (!allowedBbpsAmount(biller, billAmount, bill))
         throw new ApplicationError(
           422,
           "AMOUNT_NOT_ALLOWED",
           "Amount does not follow the biller's payment rule",
           {
+            reason: "BBPS_BILL_AMOUNT_RULE_VIOLATED",
             fieldErrors: { billAmount: "FIELD_BILL_AMOUNT" },
           },
         );
@@ -210,10 +217,12 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
         ) <= now()
       )
         throw new ApplicationError(422, "VALIDATION_ERROR", "Get a current payment quote", {
+          reason: "BBPS_PAYMENT_QUOTE_UNUSABLE",
           fieldErrors: { "details.quoteRef": "FIELD_CURRENT_QUOTE" },
         });
       if (amount !== snapshot.quote.total)
         throw new ApplicationError(422, "AMOUNT_NOT_ALLOWED", "Pay the quoted total", {
+          reason: "BBPS_PAYMENT_QUOTED_TOTAL_MISMATCH",
           fieldErrors: { "details.quoteRef": "FIELD_CORRECT_TOTAL" },
         });
       if (Boolean(payer) !== snapshot.quote.payerRequired) {
@@ -221,6 +230,7 @@ export function createBbpsCatalogue(redis: Redis, core: CoreClient, now = Date.n
           ? "Enter the payer details required for this payment"
           : "Remove payer details for this payment";
         throw new ApplicationError(422, "VALIDATION_ERROR", message, {
+          reason: "BBPS_PAYER_DETAILS_MISMATCH",
           fieldErrors: {
             "details.payer": snapshot.quote.payerRequired
               ? "FIELD_PAYER_REQUIRED"

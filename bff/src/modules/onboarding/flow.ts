@@ -58,6 +58,7 @@ export function hostedUrl(
       502,
       "ONBOARDING_REDIRECT_FORBIDDEN",
       "Hosted session origin is unavailable",
+      { reason: "ONBOARDING_HOSTED_SESSION_ORIGIN_MISSING" },
     );
   return url;
 }
@@ -65,7 +66,9 @@ export function hostedUrl(
 function expectedReturnOrigin(config: Pick<Config, "DEPLOY_ENV" | "PORTAL_ORIGIN">): string {
   if (config.PORTAL_ORIGIN.startsWith("https://")) return config.PORTAL_ORIGIN;
   if (config.DEPLOY_ENV === "production") {
-    throw new ApplicationError(500, "CONFIG_INVALID", "HTTPS PORTAL_ORIGIN is required");
+    throw new ApplicationError(500, "CONFIG_INVALID", "HTTPS PORTAL_ORIGIN is required", {
+      reason: "ONBOARDING_PORTAL_ORIGIN_REQUIRES_HTTPS",
+    });
   }
   return onboardingReturnFallbackOrigin;
 }
@@ -91,6 +94,7 @@ export function validateHostedReturnUrl(
       422,
       "VALIDATION_ERROR",
       "Hosted return URL does not match the configured BFF return origin",
+      { reason: "ONBOARDING_HOSTED_RETURN_ORIGIN_MISMATCH" },
     );
   }
   return parsed.href;
@@ -120,14 +124,16 @@ export function hostedAttemptView<T extends { redirectUrl: string; openInBrowser
   };
 }
 
-export const stepUnavailable = () =>
+export const stepUnavailable = (reason: string) =>
   new ApplicationError(
     409,
     "ONBOARDING_STEP_UNAVAILABLE",
     "This step is unavailable for the application",
+    { reason },
   );
-export const incomplete = (step: Step) =>
+export const incomplete = (reason: string, step: Step) =>
   new ApplicationError(422, "ONBOARDING_INCOMPLETE", "Complete the required onboarding steps", {
+    reason,
     required: [step],
   });
 
@@ -466,7 +472,7 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
   const decision = review.decisionHistory[0];
   const add = (candidate: object) => {
     const parsed = correctionSchema.safeParse(candidate);
-    if (!parsed.success) throw stepUnavailable();
+    if (!parsed.success) throw stepUnavailable("ONBOARDING_CORRECTION_FIELD_INVALID");
     const { kind, key } = parsed.data;
     corrections.set(`${kind}:${key}`, parsed.data);
   };
@@ -532,6 +538,7 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
         remark: decision.remark,
       });
   }
-  if (!corrections.size || corrections.size > 15) throw stepUnavailable();
+  if (!corrections.size || corrections.size > 15)
+    throw stepUnavailable("ONBOARDING_CORRECTION_COUNT_INVALID");
   return [...corrections.values()];
 }

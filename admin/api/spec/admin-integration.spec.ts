@@ -851,6 +851,64 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     ).toHaveLength(1);
   });
 
+  it("looks up audit events and recent device revocations by requestId as admin_app", async () => {
+    const { id: agentId } = await agent();
+    const actor = await staff("support");
+    const cookie = cookieOf(await login(actor.email));
+    const deviceId = randomUUID();
+    const targetRequestId = `app-req-${randomUUID().slice(0, 8)}`;
+    const boundAt = new Date("2026-12-01T08:00:00.000Z");
+    const lastSeenAt = new Date("2026-12-01T09:00:00.000Z");
+    const revokedAt = new Date("2026-12-01T09:05:00.000Z");
+
+    await portal`
+      insert into app_devices
+        (id, agent_id, install_id, model, app_version, public_key, status, bound_at, last_seen_at, revoked_at, revoked_reason)
+      values
+        (${deviceId}, ${agentId}, 'fixture-install-lookup', 'Pixel', '1.2.3', 'fixture-key', 'revoked', ${boundAt}, ${lastSeenAt}, ${revokedAt}, 'replaced')
+    `;
+    await portal`
+      insert into audit_log (actor_id, action, target, request_id, meta)
+      values (${agentId}, 'app.auth.session.rejected', ${deviceId}, ${targetRequestId}, '{"reason":"DEVICE_REVOKED"}'::jsonb)
+    `;
+
+    const lookup = await call("GET", `/support/requests/${targetRequestId}`, cookie);
+    expect(lookup.statusCode).toBe(200);
+    expect(lookup.json()).toMatchObject({
+      requestId: targetRequestId,
+      auditEvents: [
+        {
+          actorId: agentId,
+          action: "app.auth.session.rejected",
+          target: deviceId,
+          requestId: targetRequestId,
+          meta: { reason: "DEVICE_REVOKED" },
+        },
+      ],
+      recentDeviceRevocations: [
+        {
+          id: deviceId,
+          agentId,
+          status: "revoked",
+          revokedAt: revokedAt.toISOString(),
+          revokedReason: "replaced",
+        },
+      ],
+    });
+    await expectAudit(lookup, "support.request_lookup", actor.id, actor.role, targetRequestId);
+
+    const empty = await call("GET", `/support/requests/missing-req-1234`, cookie);
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json()).toEqual({
+      requestId: "missing-req-1234",
+      auditEvents: [],
+      recentDeviceRevocations: [],
+    });
+
+    const invalid = await call("GET", `/support/requests/bad!id`, cookie);
+    expect(invalid.statusCode).toBe(422);
+  });
+
   it("resets agent credentials and cooldown with generation bumps and preserves TPIN history", async () => {
     const actor = await staff("support");
     const cookie = cookieOf(await login(actor.email));

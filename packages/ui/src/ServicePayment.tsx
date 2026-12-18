@@ -200,8 +200,9 @@ export function PaymentAmountField({
   label = "Amount (₹)",
   available,
   balanceSlot,
+  testId,
   ...props
-}: TextFieldProps & { available?: number; balanceSlot?: ReactNode }) {
+}: TextFieldProps & { available?: number; balanceSlot?: ReactNode; testId?: string }) {
   const [revealed, setRevealed] = useState(false);
   const input = typeof value === "string" ? value.trim() : "";
   const words = /^\d+(\.\d{1,2})?$/.test(input)
@@ -215,7 +216,11 @@ export function PaymentAmountField({
         fullWidth
         label={label}
         autoComplete="off"
-        inputProps={{ inputMode: "decimal", ...inputProps }}
+        inputProps={{
+          inputMode: "decimal",
+          ...inputProps,
+          "data-testid": testId ?? inputProps?.["data-testid"],
+        }}
         InputProps={{
           startAdornment: (
             <InputAdornment

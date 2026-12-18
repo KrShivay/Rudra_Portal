@@ -62,7 +62,9 @@ async function senderLimit(sql: postgres.Sql, agentId: string) {
     { limit: string }[]
   >`select "limit" from subagent_managers where agent_id=${agentId}`;
   if (!manager)
-    throw new ApplicationError(403, "NETWORK_NOT_SENDER", "Account cannot send transfers");
+    throw new ApplicationError(403, "NETWORK_NOT_SENDER", "Account cannot send transfers", {
+      reason: "SIM_NETWORK_SENDER_MANAGER_RECORD_MISSING",
+    });
   return Math.min(maxAmount, Number(manager.limit));
 }
 
@@ -84,11 +86,17 @@ async function checkRecipient(
   kind: NetworkQuote["kind"],
 ) {
   if (!row || row.id === sender || (row.manager_agent_id === sender) !== (kind === "credit"))
-    throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found");
+    throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found", {
+      reason: "SIM_NETWORK_QUOTE_RECIPIENT_OUTSIDE_SCOPE",
+    });
   if (row.status !== "active")
-    throw new ApplicationError(409, "NETWORK_RECIPIENT_INACTIVE", "Recipient is inactive");
+    throw new ApplicationError(409, "NETWORK_RECIPIENT_INACTIVE", "Recipient is inactive", {
+      reason: "SIM_NETWORK_QUOTE_RECIPIENT_NOT_ACTIVE",
+    });
   if (kind === "credit" && !(await consent(sql, row))?.accepted)
-    throw new ApplicationError(409, "NETWORK_NOT_CONSENTED", "Recipient has not consented");
+    throw new ApplicationError(409, "NETWORK_NOT_CONSENTED", "Recipient has not consented", {
+      reason: "SIM_NETWORK_CREDIT_RECIPIENT_CONSENT_MISSING",
+    });
   return row;
 }
 
@@ -101,7 +109,10 @@ export async function listNetworkMembers(
   if (query.cursor) {
     const [after] =
       await sql`select 1 from sub_agents where manager_agent_id=${sender} and id=${query.cursor}`;
-    if (!after) throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid member cursor");
+    if (!after)
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid member cursor", {
+        reason: "SIM_NETWORK_MEMBER_CURSOR_OUTSIDE_SCOPE",
+      });
   }
   const search = "%" + (query.search ?? "").replace(/[\\%_]/g, "\\$&") + "%";
   const rows = await sql<
@@ -130,7 +141,9 @@ export async function lookupNetworkRecipient(
     identifier.length === 10 ? sql`mobile=${identifier}` : sql`id=${identifier}`
   }`;
   if (!row || row.id === sender || row.manager_agent_id === sender)
-    throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found");
+    throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found", {
+      reason: "SIM_NETWORK_SEARCH_RECIPIENT_OUTSIDE_SCOPE",
+    });
   // Inter-network lookup does not disclose consent given to another distributor.
   return { ...party(row), status: row.status, consented: false };
 }
@@ -141,6 +154,7 @@ function checkLimit(amount: number, max: number) {
       422,
       "NETWORK_LIMIT_EXCEEDED",
       "Amount is outside the transfer limit",
+      { reason: "SIM_NETWORK_AMOUNT_OUTSIDE_SENDER_LIMIT" },
     );
 }
 
@@ -252,7 +266,9 @@ export async function createNetworkTransfer(
         Number(existing.amount) + Number(existing.fee) !== input.expectedTotal ||
         existing.remarks !== remarks
       )
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Transfer details changed");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Transfer details changed", {
+          reason: "SIM_NETWORK_TRANSFER_REPLAY_MISMATCH",
+        });
       return { transfer: view(existing, sender), replayed: true };
     }
     const max = await senderLimit(tx, sender);
@@ -260,7 +276,9 @@ export async function createNetworkTransfer(
       and sender_id=${sender} and expires_at > now() for update`;
     const [used] = await tx`select 1 from network_transfers where quote_id=${input.quoteId}`;
     if (!quote || used || Number(quote.amount) + Number(quote.fee) !== input.expectedTotal)
-      throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote");
+      throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote", {
+        reason: "SIM_NETWORK_SUBMISSION_QUOTE_MISMATCH_OR_USED",
+      });
     const [row] = await tx<
       Recipient[]
     >`select * from sub_agents where id=${quote.recipient_id} for update`;
@@ -270,7 +288,9 @@ export async function createNetworkTransfer(
     const wallet = await lockWallets(tx, sender, recipient.id);
     const now = new Date();
     if (quote.expires_at <= now)
-      throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote");
+      throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote", {
+        reason: "SIM_NETWORK_SUBMISSION_QUOTE_EXPIRED",
+      });
     const reason =
       Number(wallet.balance) - Number(wallet.held) < input.expectedTotal
         ? "INSUFFICIENT_BALANCE"
@@ -327,7 +347,10 @@ export async function getNetworkTransfer(sql: postgres.Sql, agentId: string, id:
   const [row] = await sql<
     Transfer[]
   >`select * from network_transfers where id=${id} and ${visible(sql, agentId)}`;
-  if (!row) throw new ApplicationError(404, "NETWORK_TRANSFER_NOT_FOUND", "Transfer not found");
+  if (!row)
+    throw new ApplicationError(404, "NETWORK_TRANSFER_NOT_FOUND", "Transfer not found", {
+      reason: "SIM_NETWORK_TRANSFER_ID_NOT_VISIBLE",
+    });
   return view(row, agentId.toLowerCase());
 }
 
@@ -335,7 +358,10 @@ export async function findNetworkTransfer(sql: postgres.Sql, agentId: string, cl
   const [row] = await sql<
     Transfer[]
   >`select * from network_transfers where client_ref=${clientRef.toLowerCase()} and ${visible(sql, agentId)}`;
-  if (!row) throw new ApplicationError(404, "NETWORK_TRANSFER_NOT_FOUND", "Transfer not found");
+  if (!row)
+    throw new ApplicationError(404, "NETWORK_TRANSFER_NOT_FOUND", "Transfer not found", {
+      reason: "SIM_NETWORK_TRANSFER_CLIENT_REF_NOT_VISIBLE",
+    });
   return view(row, agentId.toLowerCase());
 }
 
@@ -354,7 +380,9 @@ export async function listNetworkTransfers(
     ? await sql<Transfer[]>`select * from network_transfers where id=${cursor} and ${rowsInView}`
     : [];
   if (cursor && !after)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid transfer cursor");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid transfer cursor", {
+      reason: "SIM_NETWORK_TRANSFER_CURSOR_NOT_VISIBLE",
+    });
   const rows = await sql<Transfer[]>`select * from network_transfers where ${rowsInView}
     ${after ? sql`and (created_at,id) < (${after.created_at},${after.id})` : sql``}
     order by created_at desc,id desc limit ${limit + 1}`;
@@ -393,6 +421,7 @@ export async function setNetworkConsent(
         409,
         "NETWORK_CONSENT_CHANGED",
         "Review the current network consent terms",
+        { reason: "SIM_NETWORK_CONSENT_TERMS_MISMATCH" },
       );
     await tx`insert into network_consents (agent_id,manager_id,terms_version,accepted,updated_at)
       values (${agentId},${row.manager_agent_id},${termsVersion},${input.accepted},now())

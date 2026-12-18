@@ -106,7 +106,9 @@ it("audits sealed-data failures and OTP limits that lack a dedicated factor audi
       unseal(createKeyring(config), `1.${Buffer.alloc(28).toString("base64")}`),
     );
     app.get("/v1/test-otp-limit", async () => {
-      throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached");
+      throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached", {
+        reason: "TEST_OTP_LIMIT_REACHED",
+      });
     });
     const unsealResponse = await app.inject("/v1/test-unseal");
     expect(unsealResponse.statusCode).toBe(500);

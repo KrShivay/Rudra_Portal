@@ -1,6 +1,7 @@
 package dev.rd.kit.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsModifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.VisualTransformation
@@ -53,6 +57,7 @@ fun KitTextField(
     prefix: String? = null,
     suffix: String? = null,
     maxLength: Int? = null,
+    showCounter: Boolean = maxLength != null,
     enabled: Boolean = true,
     readOnly: Boolean = false,
     singleLine: Boolean = true,
@@ -113,7 +118,8 @@ fun KitTextField(
                 cursorColor = colors.primary,
             ),
         )
-        if (hasError || !helperText.isNullOrBlank() || maxLength != null) {
+        val showCounterRow = showCounter && maxLength != null
+        if (hasError || !helperText.isNullOrBlank() || showCounterRow) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -128,7 +134,7 @@ fun KitTextField(
                     color = if (hasError) colors.error else colors.textSecondary,
                     modifier = Modifier.weight(1f),
                 )
-                if (maxLength != null) {
+                if (showCounterRow) {
                     Text(
                         text = "${value.length}/$maxLength",
                         style = KitTheme.type.caption,
@@ -152,6 +158,7 @@ fun <T> KitSelect(
     error: String? = null,
     helperText: String? = null,
     enabled: Boolean = true,
+    optionSubtitle: ((T) -> String?)? = null,
 ) {
     KitSearchSelect(
         label = label,
@@ -165,6 +172,7 @@ fun <T> KitSelect(
         helperText = helperText,
         enabled = enabled,
         searchable = false,
+        optionSubtitle = optionSubtitle,
     )
 }
 
@@ -184,13 +192,31 @@ fun <T> KitSearchSelect(
     helperText: String? = null,
     enabled: Boolean = true,
     searchable: Boolean = true,
+    optionSubtitle: ((T) -> String?)? = null,
+    pinnedOptions: List<T> = emptyList(),
+    recentLabel: String = KitUiStrings.recent,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val colors = KitTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
+    val hasCallerTestTag = remember(modifier) {
+        modifier.foldIn(false) { acc, element ->
+            acc || (element is SemanticsModifier && element.semanticsConfiguration.contains(SemanticsProperties.TestTag))
+        }
+    }
 
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (hasCallerTestTag) Modifier else Modifier.testTag("kit-select-trigger"))
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { open = true },
+            ),
+    ) {
         KitTextField(
             value = selected?.let(optionLabel).orEmpty(),
             onValueChange = {},
@@ -211,13 +237,11 @@ fun <T> KitSearchSelect(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .clickable(
-                    enabled = enabled,
-                    interactionSource = interactionSource,
-                    indication = null,
-                    onClick = { open = true },
-                )
-                .testTag("kit-select-trigger"),
+                .pointerInput(enabled) {
+                    if (enabled) {
+                        detectTapGestures { open = true }
+                    }
+                },
         )
     }
 
@@ -255,12 +279,21 @@ fun <T> KitSearchSelect(
                 )
             }
 
-            val filtered = remember(options, query) {
+            val (filteredPinned, filteredRest) = remember(options, pinnedOptions, query) {
                 val q = query.trim()
-                if (q.isEmpty()) options else options.filter { optionLabel(it).contains(q, ignoreCase = true) }
+                val matchesQuery: (T) -> Boolean = { item ->
+                    q.isEmpty() ||
+                        optionLabel(item).contains(q, ignoreCase = true) ||
+                        optionSubtitle?.invoke(item)?.contains(q, ignoreCase = true) == true
+                }
+                val pinnedDistinct = pinnedOptions.distinct()
+                val pinnedSet = pinnedDistinct.toSet()
+                val pinned = pinnedDistinct.filter(matchesQuery)
+                val rest = options.filter { it !in pinnedSet && matchesQuery(it) }
+                pinned to rest
             }
 
-            if (filtered.isEmpty()) {
+            if (filteredPinned.isEmpty() && filteredRest.isEmpty()) {
                 KitEmptyState(
                     title = emptyText,
                     modifier = Modifier.padding(vertical = KitTheme.spacing.lg),
@@ -272,37 +305,97 @@ fun <T> KitSearchSelect(
                         .heightIn(max = 360.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    items(filtered) { item ->
-                        val isSelected = item == selected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable {
+                    if (filteredPinned.isNotEmpty()) {
+                        item(key = "kit-search-select-recent-header") {
+                            Text(
+                                text = recentLabel,
+                                style = KitTheme.type.caption,
+                                color = colors.textSecondary,
+                                modifier = Modifier
+                                    .padding(horizontal = KitTheme.spacing.md, vertical = KitTheme.spacing.xs)
+                                    .testTag("kit-search-select-recent-header"),
+                            )
+                        }
+                        items(filteredPinned) { item ->
+                            SearchSelectRow(
+                                item = item,
+                                isSelected = item == selected,
+                                optionLabel = optionLabel,
+                                optionSubtitle = optionSubtitle,
+                                onSelect = {
                                     onSelect(item)
                                     open = false
                                     query = ""
-                                }
-                                .padding(horizontal = KitTheme.spacing.md, vertical = KitTheme.spacing.sm),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = optionLabel(item),
-                                style = if (isSelected) KitTheme.type.bodyMedium else KitTheme.type.body,
-                                color = if (isSelected) colors.primary else colors.textPrimary,
+                                },
                             )
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                )
+                        }
+                        if (filteredRest.isNotEmpty()) {
+                            item(key = "kit-search-select-pinned-divider") {
+                                KitDivider(modifier = Modifier.padding(vertical = KitTheme.spacing.xs))
                             }
                         }
                     }
+                    items(filteredRest) { item ->
+                        SearchSelectRow(
+                            item = item,
+                            isSelected = item == selected,
+                            optionLabel = optionLabel,
+                            optionSubtitle = optionSubtitle,
+                            onSelect = {
+                                onSelect(item)
+                                open = false
+                                query = ""
+                            },
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun <T> SearchSelectRow(
+    item: T,
+    isSelected: Boolean,
+    optionLabel: (T) -> String,
+    optionSubtitle: ((T) -> String?)?,
+    onSelect: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val subtitle = optionSubtitle?.invoke(item)?.takeIf { it.isNotBlank() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(onClick = onSelect)
+            .padding(horizontal = KitTheme.spacing.md, vertical = KitTheme.spacing.sm),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = optionLabel(item),
+                style = if (isSelected) KitTheme.type.bodyMedium else KitTheme.type.body,
+                color = if (isSelected) colors.primary else colors.textPrimary,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = KitTheme.type.caption,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                tint = colors.primary,
+            )
         }
     }
 }

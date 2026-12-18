@@ -161,7 +161,7 @@ describe("device routes", () => {
     expect((await post({ ...body, quantity: 0 })).statusCode).toBe(422);
     expect((await post({ ...body, extra: 1 })).statusCode).toBe(422);
     factors.verifyTpin.mockRejectedValueOnce(
-      new ApplicationError(422, "TPIN_REQUIRED", "TPIN required"),
+      new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", { reason: "TEST_TPIN_REQUIRED" }),
     );
     expect((await post({ ...body, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
     expect(core.createDeviceBooking).not.toHaveBeenCalled();

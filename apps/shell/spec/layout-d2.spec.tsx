@@ -74,6 +74,19 @@ it("uses a growing content area with the footer after the final page action", ()
   expect(footer.previousElementSibling).toBe(lastAction);
 });
 
+it.each([false, true])("localizes the signed-in navigation and wallet (mobile: %s)", (mobile) => {
+  show(mobile);
+  const select = screen.getByTestId("shell-language-select");
+  fireEvent.change(select, { target: { value: "hi" } });
+  try {
+    expect(screen.getByRole("link", { name: "रिपोर्ट" })).toBeVisible();
+    if (mobile) fireEvent.click(screen.getByRole("button", { name: "खाता" }));
+    expect(screen.getByTestId("shell-wallet-balance-toggle")).toHaveAccessibleName("बैलेंस दिखाएँ");
+  } finally {
+    fireEvent.change(select, { target: { value: "en" } });
+  }
+});
+
 it("reserves measured mobile navigation clearance and restores it on unmount", () => {
   const disconnect = vi.fn();
   vi.stubGlobal(

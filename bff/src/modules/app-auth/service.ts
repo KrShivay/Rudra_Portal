@@ -28,8 +28,8 @@ const nonceSeconds = 60;
 const simSeconds = 60;
 const mask = (mobile: string) => `******${mobile.slice(-4)}`;
 const lastTen = (phone: string) => phone.replace(/\D/g, "").slice(-10);
-const badChallenge = () =>
-  new ApplicationError(422, "APP_CHALLENGE_INVALID", "APP_CHALLENGE_INVALID");
+const badChallenge = (reason: string) =>
+  new ApplicationError(422, "APP_CHALLENGE_INVALID", "APP_CHALLENGE_INVALID", { reason });
 
 export type DevicePurpose = "unlock" | "refresh" | "biometric";
 type Signed = { nonceId: string; signature: string };
@@ -61,7 +61,10 @@ export function createAppAuthService({
   const delivery = createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS);
   const failures = createFailureLimiter(redis, config.AUTH_WINDOW_SECONDS);
   const appRepo = () => {
-    if (!repository) throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE");
+    if (!repository)
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "SERVICE_UNAVAILABLE", {
+        reason: "APP_AUTH_REPOSITORY_UNAVAILABLE",
+      });
     return repository;
   };
 
@@ -91,7 +94,10 @@ export function createAppAuthService({
         key,
         config.AUTH_WINDOW_SECONDS,
       );
-      if (Number(count) > max) throw new ApplicationError(429, "RATE_LIMITED", "RATE_LIMITED");
+      if (Number(count) > max)
+        throw new ApplicationError(429, "RATE_LIMITED", "RATE_LIMITED", {
+          reason: "APP_AUTH_REQUEST_QUOTA_EXCEEDED",
+        });
     }
   }
 
@@ -99,12 +105,13 @@ export function createAppAuthService({
     const record = await challenges.read(id);
     const challenge = record?.challenge;
     if (!challenge || challenge.method !== "sms_otp" || challenge.status !== "pending")
-      throw badChallenge();
+      throw badChallenge("APP_AUTH_OTP_ISSUE_CHALLENGE_INVALID");
     await limit("otp-send-agent", context.ip, challenge.agentId);
-    if (!sms.available()) throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+    if (!sms.available())
+      throw new SmsDeliveryError("PROVIDER_UNAVAILABLE", "APP_AUTH_OTP_SMS_UNAVAILABLE");
     const issued = await otp.issue(`app:login:${id}`, id);
     if (!(await challenges.replace(id, record.raw, { ...challenge, otpId: issued.id })))
-      throw badChallenge();
+      throw badChallenge("APP_AUTH_OTP_ISSUE_CHALLENGE_CHANGED");
     await sms.send(challenge.mobile, issued.code, issued.id);
     await event(context, "otp.sent", challenge.agentId);
     const { expiresIn, resendIn, sendsLeft } = issued;
@@ -113,7 +120,13 @@ export function createAppAuthService({
 
   async function getDevice(deviceId: string) {
     const device = await appRepo().device(deviceId);
-    if (!device) throw sessionExpired();
+    if (!device) throw sessionExpired("APP_DEVICE_RECORD_MISSING", { deviceId });
+    if (device.status !== "active") {
+      const details = { agentId: device.agentId, deviceId, revokedReason: device.revokedReason };
+      if (device.revokedReason === "replaced")
+        throw sessionExpired("APP_DEVICE_LOOKUP_REPLACED", details);
+      throw sessionExpired("APP_DEVICE_LOOKUP_REVOKED", details);
+    }
     return device;
   }
 
@@ -124,14 +137,16 @@ export function createAppAuthService({
     key: string | null = device.publicKey,
   ) {
     const nonce = await redis.getdel(`app:nonce:${input.nonceId}`);
-    if (!nonce || !key) throw proofInvalid();
+    const ids = { agentId: device.agentId, deviceId: device.id };
+    if (!key) throw proofInvalid("BIOMETRIC_KEY_INVALID", ids);
+    if (!nonce) throw proofInvalid("APP_DEVICE_NONCE_MISSING", ids);
     const stored = JSON.parse(nonce) as { deviceId: string; purpose: DevicePurpose; value: string };
     if (
       stored.deviceId !== device.id ||
       stored.purpose !== purpose ||
       !verifyDevice(key, `${stored.value}.${device.id}.${purpose}`, input.signature)
     )
-      throw proofInvalid();
+      throw proofInvalid("APP_DEVICE_SIGNATURE_OR_BINDING_INVALID", ids);
   }
 
   const newRefresh = () => `apr_${opaque()}`;
@@ -166,12 +181,17 @@ export function createAppAuthService({
         await alerts.send(device.agentId, "factor_locked");
       await event(context, "unlock.denied", device.agentId, { status: result.status });
       if (result.status === "locked")
-        throw new ApplicationError(423, "APP_PIN_LOCKED", "APP_PIN_LOCKED");
+        throw new ApplicationError(423, "APP_PIN_LOCKED", "APP_PIN_LOCKED", {
+          reason: "APP_AUTH_UNLOCK_PIN_LOCKED",
+        });
       throw new ApplicationError(422, "APP_PIN_INVALID", "APP_PIN_INVALID", {
+        reason: "APP_AUTH_UNLOCK_PIN_MISMATCH",
         attemptsLeft: result.attemptsLeft,
       });
     }
-    if (result.status !== "ok") throw sessionExpired();
+    const ids = { agentId: device.agentId, deviceId: device.id };
+    if (result.status === "biometric_stale") throw sessionExpired("APP_BIOMETRIC_KEY_CHANGED", ids);
+    if (result.status !== "ok") throw sessionExpired("APP_UNLOCK_STATE_CHANGED", ids);
     await event(context, biometric ? "unlock.biometric" : "unlock.pin", device.agentId);
     return tokens(result, refreshToken);
   }
@@ -217,7 +237,9 @@ export function createAppAuthService({
       const mobile = { name: "login-mobile", value: input.mobile, max: config.AUTH_MOBILE_LIMIT };
       await failures.check([ip]);
       if (!(await captcha.consume(input.captcha.id, input.captcha.answer)))
-        throw new ApplicationError(422, "CAPTCHA_INVALID", "CAPTCHA_INVALID");
+        throw new ApplicationError(422, "CAPTCHA_INVALID", "CAPTCHA_INVALID", {
+          reason: "APP_LOGIN_CAPTCHA_FAILED",
+        });
       await failures.check([mobile]);
       const identity = await auth.authenticate(input.mobile, input.password);
       if ("reason" in identity) {
@@ -232,8 +254,19 @@ export function createAppAuthService({
             401,
             "TEMPORARY_PASSWORD_EXPIRED",
             "TEMPORARY_PASSWORD_EXPIRED",
+            { reason: "APP_TEMPORARY_CREDENTIAL_EXPIRED" },
           );
-        throw new ApplicationError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
+        if (identity.reason === "ACCOUNT_LOCKED")
+          throw new ApplicationError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS", {
+            reason: "APP_LOGIN_CREDENTIAL_LOCKED",
+          });
+        if (identity.reason === "ACCOUNT_DISABLED")
+          throw new ApplicationError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS", {
+            reason: "APP_LOGIN_AGENT_DISABLED",
+          });
+        throw new ApplicationError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS", {
+          reason: "APP_CREDENTIAL_VERIFICATION_FAILED",
+        });
       }
       const challengeId = randomUUID();
       const challenge = {
@@ -254,6 +287,7 @@ export function createAppAuthService({
             503,
             "APP_SIM_BINDING_UNAVAILABLE",
             "APP_SIM_BINDING_UNAVAILABLE",
+            { reason: "APP_AUTH_SIM_BINDING_CONFIG_UNAVAILABLE" },
           );
         await limit("sim-issue", context.ip, identity.agentId);
         const code = simCode();
@@ -264,6 +298,7 @@ export function createAppAuthService({
             503,
             "APP_SIM_BINDING_UNAVAILABLE",
             "APP_SIM_BINDING_UNAVAILABLE",
+            { reason: "APP_AUTH_SIM_BINDING_CODE_RESERVATION_FAILED" },
           );
         await event(context, "sim.issued", identity.agentId);
         return {
@@ -293,16 +328,19 @@ export function createAppAuthService({
         challenge.status !== "pending" ||
         !challenge.otpId
       )
-        throw badChallenge();
+        throw badChallenge("APP_AUTH_OTP_VERIFY_CHALLENGE_INVALID");
       await limit("otp-verify-agent", context.ip, challenge.agentId);
       const smsStatus = await delivery.get(challenge.otpId);
       switch (smsStatus?.reason) {
         case "DELIVERY_FAILED":
-          throw new SmsDeliveryError("DELIVERY_FAILED");
+          throw new SmsDeliveryError("DELIVERY_FAILED", "APP_AUTH_OTP_DELIVERY_FAILED");
         case "PROVIDER_UNAVAILABLE":
-          throw new SmsDeliveryError("PROVIDER_UNAVAILABLE");
+          throw new SmsDeliveryError(
+            "PROVIDER_UNAVAILABLE",
+            "APP_AUTH_OTP_DELIVERY_PROVIDER_UNAVAILABLE",
+          );
         case "TEST_MODE_NUMBER":
-          throw new SmsDeliveryError("TEST_MODE_NUMBER");
+          throw new SmsDeliveryError("TEST_MODE_NUMBER", "APP_AUTH_OTP_DELIVERY_FIXTURE_REJECTED");
       }
       try {
         await otp.consume(challenge.otpId, code, `app:login:${id}`);
@@ -315,7 +353,7 @@ export function createAppAuthService({
         throw error;
       }
       if (!(await challenges.replace(id, record.raw, { ...challenge, status: "verified" })))
-        throw badChallenge();
+        throw badChallenge("APP_AUTH_OTP_VERIFY_CHALLENGE_CHANGED");
       await event(context, "otp.verified", challenge.agentId);
       return { status: "verified" as const };
     },
@@ -359,11 +397,12 @@ export function createAppAuthService({
       const record = await challenges.read(challengeId);
       const challenge = record?.challenge;
       if (!challenge || challenge.status !== "verified" || challenge.installId !== input.installId)
-        throw badChallenge();
-      if (!(await challenges.replace(challengeId, record.raw))) throw badChallenge();
+        throw badChallenge("APP_AUTH_BIND_CHALLENGE_INVALID");
+      if (!(await challenges.replace(challengeId, record.raw)))
+        throw badChallenge("APP_AUTH_BIND_CHALLENGE_CLAIM_FAILED");
       const { agentId, generation } = challenge;
       const result = await appRepo().bind({ ...device, publicKey: key, agentId, generation });
-      if (!result) throw badChallenge();
+      if (!result) throw badChallenge("APP_AUTH_BIND_IDENTITY_CHANGED");
       if (result.pin === "setup")
         await challenges.create(
           challengeId,
@@ -386,13 +425,18 @@ export function createAppAuthService({
       await limit("pin-setup", context.ip, input.deviceId);
       const challenge = (await challenges.read(input.challengeId))?.challenge;
       if (challenge?.method !== "pin_setup" || challenge.deviceId !== input.deviceId)
-        throw badChallenge();
-      if (isWeakPin(input.pin)) throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN_TOO_WEAK");
+        throw badChallenge("APP_AUTH_PIN_SETUP_CHALLENGE_INVALID");
+      if (isWeakPin(input.pin))
+        throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN_TOO_WEAK", {
+          reason: "APP_AUTH_SETUP_PIN_TOO_WEAK",
+        });
       const refreshToken = newRefresh();
       const result = await appRepo().setupPin(challenge, input.pin, hash(refreshToken));
       if (result.status === "same")
-        throw new ApplicationError(422, "APP_PIN_SAME_AS_TPIN", "APP_PIN_SAME_AS_TPIN");
-      if (result.status !== "ok") throw badChallenge();
+        throw new ApplicationError(422, "APP_PIN_SAME_AS_TPIN", "APP_PIN_SAME_AS_TPIN", {
+          reason: "APP_AUTH_SETUP_PIN_MATCHES_TPIN",
+        });
+      if (result.status !== "ok") throw badChallenge("APP_AUTH_PIN_SETUP_STATE_CHANGED");
       await redis.del(`app:challenge:${input.challengeId}`);
       await event(context, "pin.setup", challenge.agentId);
       return tokens({ ...result, biometricOffer: true }, refreshToken);
@@ -415,7 +459,18 @@ export function createAppAuthService({
     async refresh(input: Signed & { refreshToken: string }, context: AuthContext) {
       await limit("refresh", context.ip);
       const prior = await appRepo().findRefresh(hash(input.refreshToken));
-      if (!prior || prior.status === "revoked") throw sessionExpired();
+      if (!prior) throw sessionExpired("APP_REFRESH_TOKEN_MISSING");
+      const ids = { agentId: prior.agentId, deviceId: prior.deviceId };
+      if (prior.status === "revoked") {
+        const details = { ...ids, revokedReason: prior.revokedReason };
+        if (prior.revokedReason === "reuse")
+          throw sessionExpired("APP_REFRESH_ALREADY_REUSED", details);
+        if (prior.revokedReason === "replaced")
+          throw sessionExpired("APP_REFRESH_SESSION_REPLACED", details);
+        if (prior.revokedReason === "admin" || prior.revokedReason === "user")
+          throw sessionExpired("APP_REFRESH_DEVICE_REVOKED", details);
+        throw sessionExpired("APP_REFRESH_TOKEN_REVOKED", details);
+      }
       await limit("refresh-device", context.ip, prior.deviceId);
       // Reuse includes a retransmission with the original, already consumed nonce.
       // Only a current token with a fresh device proof can receive a replacement.
@@ -429,8 +484,12 @@ export function createAppAuthService({
       if (result.status === "reuse") {
         await alerts.send(prior.agentId, "factor_locked");
         await event(context, "refresh.reuse", prior.agentId);
+        throw sessionExpired("APP_REFRESH_REUSE_DETECTED", { ...ids, revokedReason: "reuse" });
       }
-      if (result.status !== "ok") throw sessionExpired();
+      if (result.status === "credentials_changed")
+        throw sessionExpired("APP_REFRESH_CREDENTIAL_CHANGED", ids);
+      if (result.status === "expired") throw sessionExpired("APP_REFRESH_TOKEN_EXPIRED", ids);
+      if (result.status !== "ok") throw sessionExpired("APP_REFRESH_STATE_CHANGED", ids);
       await event(context, "refresh.rotated", prior.agentId);
       return tokens(result, refreshToken);
     },
@@ -444,10 +503,17 @@ export function createAppAuthService({
         const device = await getDevice(app.deviceId);
         key = requirePublicKey(input.publicKey);
         if (key === device.publicKey)
-          throw new ApplicationError(422, "APP_KEY_INVALID", "APP_KEY_INVALID");
+          throw new ApplicationError(422, "APP_KEY_INVALID", "APP_KEY_INVALID", {
+            reason: "APP_BIOMETRIC_KEY_MATCHES_DEVICE_KEY",
+            session: { agentId: app.agentId, deviceId: app.deviceId },
+          });
         await proof(device, "biometric", input);
       }
-      if (!(await appRepo().biometric(app, key))) throw sessionExpired();
+      if (!(await appRepo().biometric(app, key)))
+        throw sessionExpired("APP_BIOMETRIC_SESSION_CHANGED", {
+          agentId: app.agentId,
+          deviceId: app.deviceId,
+        });
       await event(context, key ? "biometric.enabled" : "biometric.disabled", app.agentId);
       return { status: "ok" as const };
     },
@@ -457,10 +523,14 @@ export function createAppAuthService({
       return { status: "ok" as const };
     },
     async session(app: AppSession, context: AuthContext) {
-      const identity = await appRepo().liveSession(app);
-      if (!identity) throw sessionExpired();
+      const live = await appRepo().liveSession(app);
+      if ("error" in live) throw live.error;
+      const { identity } = live;
       const profile = await auth.profile(app.agentId);
-      if (!profile || (profile.generation ?? 0) !== app.generation) throw sessionExpired();
+      const ids = { agentId: app.agentId, deviceId: app.deviceId };
+      if (!profile) throw sessionExpired("APP_SESSION_PROFILE_MISSING", ids);
+      if ((profile.generation ?? 0) !== app.generation)
+        throw sessionExpired("APP_SESSION_PROFILE_GENERATION_CHANGED", ids);
       await event(context, "session.accepted", app.agentId);
       return {
         agentCode: identity.agentCode,

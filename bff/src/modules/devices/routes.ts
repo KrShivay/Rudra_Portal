@@ -51,15 +51,22 @@ async function coreDeviceCall<T>(load: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "DEVICES_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+        reason: "DEVICES_CORE_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+        reason: "CORE_DEVICE_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -93,28 +100,34 @@ export async function registerDeviceRoutes(
     const write = request.method === "POST";
     const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
     if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "aeps"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "DEVICES_AEPS_SERVICE_DISABLED",
+      });
     if (write && profile.required.length) {
       const only = profile.required.every((item) => item === "tpin_setup");
       throw new ApplicationError(
         403,
         only ? "TPIN_SETUP_REQUIRED" : "SETUP_REQUIRED",
         "Account setup required",
-        { required: profile.required },
+        { reason: "DEVICES_ACCOUNT_SETUP_INCOMPLETE", required: profile.required },
       );
     }
     const key = write ? `rl:money:${session.agentId}` : `rl:devices:read:${session.agentId}`;
     const count = Number(await redis.eval(rate, 1, key, write ? config.MONEY_WINDOW_SECONDS : 60));
     if (count > (write ? config.MONEY_AGENT_LIMIT : 120)) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "DEVICES_ROUTE_QUOTA_EXCEEDED",
+      });
     }
     if (write && profile.moneyBlockedUntil && profile.moneyBlockedUntil.getTime() > Date.now()) {
       reply.header(
         "Retry-After",
         String(Math.ceil((profile.moneyBlockedUntil.getTime() - Date.now()) / 1000)),
       );
-      throw new ApplicationError(403, "MONEY_COOLDOWN", "Money transactions temporarily blocked");
+      throw new ApplicationError(403, "MONEY_COOLDOWN", "Money transactions temporarily blocked", {
+        reason: "DEVICES_MONEY_COOLDOWN_ACTIVE",
+      });
     }
     access.set(request, { agentId: session.agentId, session });
   });

@@ -126,14 +126,22 @@ object UpiValidation {
         else -> KitStatus.Neutral
     }
 
-    fun outcomeTitle(status: String, amountPaise: Long): String? = when (status.lowercase()) {
-        "success" -> "Payment received. Give ${formatRupees(amountPaise)} cash to the customer."
-        "failed" -> "Payment failed. Do not give cash."
-        "expired" -> "The QR expired. Do not give cash."
-        "cancelled" -> "The QR was cancelled."
-        "late_refunded" -> "Paid after the QR expired. Do not give cash."
-        "late_credited" -> "Paid after the QR expired."
-        else -> null
+    fun outcomeTitle(
+        status: String,
+        amountPaise: Long,
+        isDynamicQr: Boolean = false,
+        strings: UpiMessageSet = UpiStrings.en,
+    ): String? {
+        val amount = formatRupees(amountPaise)
+        return when (status.lowercase()) {
+            "success" -> if (isDynamicQr) strings.dynamicSuccessTitle(amount) else strings.withdrawalSuccessTitle(amount)
+            "failed" -> if (isDynamicQr) strings.dynamicFailedTitle else strings.withdrawalFailedTitle
+            "expired" -> if (isDynamicQr) strings.dynamicExpiredTitle else strings.withdrawalExpiredTitle
+            "cancelled" -> strings.cancelledTitle
+            "late_refunded" -> if (isDynamicQr) strings.dynamicLateRefundedTitle else strings.withdrawalLateRefundedTitle
+            "late_credited" -> strings.lateCreditedTitle
+            else -> null
+        }
     }
 
     fun outcomeDetail(
@@ -142,14 +150,19 @@ object UpiValidation {
         payablePaise: Long,
         reasonMessage: String?,
         backendMessage: String?,
+        isDynamicQr: Boolean = false,
+        strings: UpiMessageSet = UpiStrings.en,
     ): String? {
         if (!backendMessage.isNullOrBlank()) return backendMessage
         return when (status.lowercase()) {
-            "success" -> "${formatRupees(walletCreditPaise ?: 0L)} is credited to your wallet."
+            "success" -> strings.walletCreditedDetail(formatRupees(walletCreditPaise ?: 0L))
             "failed" -> reasonMessage
-            "cancelled" -> "Nothing was collected."
-            "late_refunded" -> "The payment is refunded to the customer."
-            "late_credited" -> "${formatRupees(walletCreditPaise ?: payablePaise)} is credited to your wallet. Check with the customer before giving cash."
+            "cancelled" -> strings.cancelledDetail
+            "late_refunded" -> strings.lateRefundedDetail
+            "late_credited" -> {
+                val credited = formatRupees(walletCreditPaise ?: payablePaise)
+                if (isDynamicQr) strings.dynamicLateCreditedDetail(credited) else strings.withdrawalLateCreditedDetail(credited)
+            }
             else -> null
         }
     }

@@ -11,14 +11,19 @@ type ContentValues = Omit<Banner & Partial<Notice>, "id" | "updatedAt" | "update
 
 function checkRange(startsAt: Date, endsAt: Date | null | undefined) {
   if (endsAt && endsAt <= startsAt)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "End time must be after start time", [
-      "endsAt",
-    ]);
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      "End time must be after start time",
+      ["endsAt"],
+      { reason: "STAFF_CONTENT_END_NOT_AFTER_START" },
+    );
 }
 
 export function createContentRepository(db: Database["db"], table: ContentTable) {
   const area = table === banners ? "banner" : "notice";
-  const notFound = () => new ApplicationError(404, "NOT_FOUND", "Content not found");
+  const notFound = (reason: string) =>
+    new ApplicationError(404, "NOT_FOUND", "Content not found", undefined, { reason });
   return {
     list: () =>
       db
@@ -53,7 +58,7 @@ export function createContentRepository(db: Database["db"], table: ContentTable)
           .from(table)
           .where(eq(table.id, id))
           .for("update");
-        if (!prior) throw notFound();
+        if (!prior) throw notFound("STAFF_CONTENT_UPDATE_ID_UNKNOWN");
         checkRange(
           values.startsAt ?? prior.startsAt,
           values.endsAt === undefined ? prior.endsAt : values.endsAt,
@@ -70,7 +75,7 @@ export function createContentRepository(db: Database["db"], table: ContentTable)
     async remove(context: AuditContext, id: string) {
       await db.transaction(async (tx) => {
         const [row] = await tx.delete(table).where(eq(table.id, id)).returning({ id: table.id });
-        if (!row) throw notFound();
+        if (!row) throw notFound("STAFF_CONTENT_DELETE_ID_UNKNOWN");
         await appendAudit(tx, context, `${area}.delete`, id);
       });
     },

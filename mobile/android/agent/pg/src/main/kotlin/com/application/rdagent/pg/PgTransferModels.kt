@@ -52,6 +52,8 @@ import com.application.rdagent.common.api.generated.AppVerifyPgImpsBeneficiaryRe
 import com.application.rdagent.common.api.generated.AppVerifyPgImpsBeneficiaryResponse
 import com.application.rdagent.common.api.generated.AppVerifyPgImpsOtpRequest
 import com.application.rdagent.common.api.generated.AppVerifyPgImpsOtpRequestService
+import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptStatus
@@ -355,6 +357,7 @@ data class PgAddFundsUiState(
     val submitting: Boolean = false,
     val idempotencyKey: String? = null,
     val activeTopUpId: String? = null,
+    val activeTopUpRequestId: String? = null,
     val hostedUrl: String? = null,
     val topUpStatus: AppGetPgTopUpResponse? = null,
     val pollingStatus: Boolean = false,
@@ -844,7 +847,7 @@ internal fun AppSearchPgInterAgentResponse.toInterParty(): PgInterParty = PgInte
 )
 
 internal fun AppCreatePgImpsTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = if (service.name == "VENDOR_TRANSFER") "Vendor IMPS receipt" else "DMP IMPS receipt",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = if (status == AppCreatePgImpsTransferResponseStatus.SUCCESS) ReceiptStatus.SUCCESS else ReceiptStatus.FAILED,
     amountPaise = amount,
     rows = listOfNotNull(
@@ -859,8 +862,8 @@ internal fun AppCreatePgImpsTransferResponse.toReceiptModel(): ReceiptModel = Re
         ReceiptRow("fee", "Fee", formatRupees(fee)),
         ReceiptRow("gst", "GST", formatRupees(gst)),
         ReceiptRow("total_charges", "Total charges", formatRupees(totalCharges)),
-        ReceiptRow("debit", "Wallet debit", formatRupees(debitAmount)),
-        ReceiptRow("remaining_daily", "Remaining daily limit", formatRupees(remainingDailyLimit)),
+        ReceiptRow("debit", "Wallet debit", formatRupees(debitAmount), audience = ReceiptAudience.Agent),
+        ReceiptRow("remaining_daily", "Remaining daily limit", formatRupees(remainingDailyLimit), audience = ReceiptAudience.Agent),
         reason?.let { ReceiptRow("reason", "Reason", it) },
     ),
     reference = id,
@@ -869,7 +872,7 @@ internal fun AppCreatePgImpsTransferResponse.toReceiptModel(): ReceiptModel = Re
 )
 
 internal fun AppGetPgImpsTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = if (service.name == "VENDOR_TRANSFER") "Vendor IMPS receipt" else "DMP IMPS receipt",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = if (status == AppGetPgImpsTransferResponseStatus.SUCCESS) ReceiptStatus.SUCCESS else ReceiptStatus.FAILED,
     amountPaise = amount,
     rows = listOfNotNull(
@@ -884,7 +887,7 @@ internal fun AppGetPgImpsTransferResponse.toReceiptModel(): ReceiptModel = Recei
         ReceiptRow("fee", "Fee", formatRupees(fee)),
         ReceiptRow("gst", "GST", formatRupees(gst)),
         ReceiptRow("total_charges", "Total charges", formatRupees(totalCharges)),
-        ReceiptRow("debit", "Wallet debit", formatRupees(debitAmount)),
+        ReceiptRow("debit", "Wallet debit", formatRupees(debitAmount), audience = ReceiptAudience.Agent),
         reason?.let { ReceiptRow("reason", "Reason", it) },
     ),
     reference = id,
@@ -892,37 +895,43 @@ internal fun AppGetPgImpsTransferResponse.toReceiptModel(): ReceiptModel = Recei
     message = message,
 )
 
-internal fun AppCreatePgIntraTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = "Intra FT receipt",
-    status = ReceiptStatus.SUCCESS,
-    amountPaise = finalAmount,
-    rows = listOf(
-        ReceiptRow("transfer_id", "Transfer ID", id),
-        ReceiptRow("recipient", "Recipient", "${recipient.name} (${recipient.mobile})"),
-        ReceiptRow("zone", "Zone", recipient.zone),
-        ReceiptRow("entered_amount", "Entered amount", formatRupees(amount)),
-        ReceiptRow("fixed_charge", "Fixed charge", formatRupees(fixedCharge)),
-        ReceiptRow("custom_charge", "Custom charge", formatRupees(customCharge)),
-        ReceiptRow("final_amount", "Net transferred", formatRupees(finalAmount)),
-        ReceiptRow("balance", "PG wallet balance", formatRupees(balance)),
-    ),
-    reference = id,
-    occurredAtMillis = parseIsoMillis(createdAt),
-    message = message,
-)
+internal fun AppCreatePgIntraTransferResponse.toReceiptModel(
+    balancePaise: Long = balance,
+    fallbackZone: String? = null,
+): ReceiptModel {
+    val resolvedZone = recipient.zone.ifBlank { fallbackZone.orEmpty() }
+    return ReceiptModel(
+        title = AgentStrings.forLocale().receiptNeutralTitle,
+        status = ReceiptStatus.SUCCESS,
+        amountPaise = finalAmount,
+        rows = listOfNotNull(
+            ReceiptRow("transfer_id", "Transfer ID", id),
+            ReceiptRow("recipient", "Recipient", "${recipient.name} (${recipient.mobile})"),
+            resolvedZone.takeIf { it.isNotBlank() }?.let { ReceiptRow("zone", "Zone", it) },
+            ReceiptRow("entered_amount", "Entered amount", formatRupees(amount)),
+            ReceiptRow("fixed_charge", "Fixed charge", formatRupees(fixedCharge)),
+            ReceiptRow("custom_charge", "Custom charge", formatRupees(customCharge)),
+            ReceiptRow("final_amount", "Net transferred", formatRupees(finalAmount)),
+            ReceiptRow("balance", "PG wallet balance", formatRupees(balancePaise), audience = ReceiptAudience.Agent),
+        ),
+        reference = id,
+        occurredAtMillis = parseIsoMillis(createdAt),
+        message = message,
+    )
+}
 
 internal fun AppCreatePgInterTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = "Inter FT receipt",
+    title = AgentStrings.forLocale().receiptNeutralTitle,
     status = ReceiptStatus.SUCCESS,
     amountPaise = amount,
     rows = listOfNotNull(
         ReceiptRow("transfer_id", "Transfer ID", id),
         ReceiptRow("mode", "Mode", mode.name.lowercase().replace('_', ' ')),
         ReceiptRow("counterparty", "Counterparty", "${counterparty.name} (${counterparty.mobile})"),
-        ReceiptRow("zone", "Zone", counterparty.zone),
+        counterparty.zone.takeIf { it.isNotBlank() }?.let { ReceiptRow("zone", "Zone", it) },
         ReceiptRow("amount", "Amount", formatRupees(amount)),
         originalTransferId?.let { ReceiptRow("orig_id", "Original transfer ID", it) },
-        remaining?.let { ReceiptRow("remaining", "Remaining to pull", formatRupees(it)) },
+        remaining?.let { ReceiptRow("remaining", "Remaining to pull", formatRupees(it), audience = ReceiptAudience.Agent) },
     ),
     reference = id,
     occurredAtMillis = parseIsoMillis(createdAt),
@@ -948,7 +957,14 @@ internal suspend fun <Res> AgentHost.callIdempotent(
     responseSerializer: KSerializer<Res>,
     jsonBody: String,
     idempotencyKey: String,
-): Res {
+): Res = callIdempotentWithRequestId(route, responseSerializer, jsonBody, idempotencyKey).first
+
+internal suspend fun <Res> AgentHost.callIdempotentWithRequestId(
+    route: AppRoute,
+    responseSerializer: KSerializer<Res>,
+    jsonBody: String,
+    idempotencyKey: String,
+): Pair<Res, String?> {
     val headers = session.authHeaders()
         ?: throw AgentCallException("SESSION_EXPIRED", "Session expired", null, 401)
     val response = try {
@@ -983,7 +999,7 @@ internal suspend fun <Res> AgentHost.callIdempotent(
         )
     }
     return try {
-        AppJson.decodeFromString(responseSerializer, response.bodyText)
+        AppJson.decodeFromString(responseSerializer, response.bodyText) to response.requestId
     } catch (_: SerializationException) {
         throw AgentCallException("UNEXPECTED_RESPONSE", "Unexpected response", response.requestId, response.status)
     }

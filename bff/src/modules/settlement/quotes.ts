@@ -19,8 +19,10 @@ export type PayoutDetails = Extract<SettlementDetails, { kind: "payout" }>;
 
 const snapshotSchema = z.object({ request: settlementQuoteBody, quote: settlementQuoteSchema });
 const key = (agentId: string, quoteRef: string) => `settlement:quote:${agentId}:${quoteRef}`;
-export const invalidSettlementQuote = () =>
-  new ApplicationError(422, "QUOTE_INVALID", "Get a new settlement quote before paying");
+export const invalidSettlementQuote = (reason: string) =>
+  new ApplicationError(422, "QUOTE_INVALID", "Get a new settlement quote before paying", {
+    reason,
+  });
 
 export function checkSettlementAmount(
   limits: SettlementLimits,
@@ -33,6 +35,7 @@ export function checkSettlementAmount(
       422,
       "AMOUNT_OUT_OF_RANGE",
       "Transfer amount is outside the mode limits",
+      { reason: "SETTLEMENT_PAYOUT_AMOUNT_OUTSIDE_LIMITS" },
     );
 }
 
@@ -51,7 +54,7 @@ export function createSettlementQuotes(redis: Redis, now = Date.now) {
     async validatePayout(agentId: string, details: PayoutDetails, total: number) {
       const raw = await redis.get(key(agentId, details.quoteRef));
       const result = raw ? snapshotSchema.safeParse(JSON.parse(raw)) : undefined;
-      if (!result?.success) throw invalidSettlementQuote();
+      if (!result?.success) throw invalidSettlementQuote("SETTLEMENT_PAYOUT_QUOTE_RECORD_INVALID");
       const { request, quote } = result.data;
       if (
         request.kind !== "payout" ||
@@ -62,7 +65,7 @@ export function createSettlementQuotes(redis: Redis, now = Date.now) {
         quote.total !== total ||
         Date.parse(quote.expiresAt) <= now()
       )
-        throw invalidSettlementQuote();
+        throw invalidSettlementQuote("SETTLEMENT_PAYOUT_QUOTE_MISMATCH_OR_EXPIRED");
       return quote;
     },
   };

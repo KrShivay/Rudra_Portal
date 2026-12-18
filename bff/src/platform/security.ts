@@ -45,7 +45,12 @@ export async function registerSecurity(
   const strictCors = {
     origin: (origin: string | undefined, done: (err: Error | null, allow: boolean) => void) => {
       if (origin && origin !== config.PORTAL_ORIGIN) {
-        done(new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden"), false);
+        done(
+          new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden", {
+            reason: "PLATFORM_CORS_ORIGIN_MISMATCH",
+          }),
+          false,
+        );
       } else done(null, origin === config.PORTAL_ORIGIN);
     },
     credentials: true,
@@ -91,7 +96,9 @@ export async function registerSecurity(
       (request.headers.origin !== config.PORTAL_ORIGIN ||
         request.headers["x-requested-with"] !== "portal")
     ) {
-      throw new ApplicationError(403, "CSRF_INVALID", "Request verification failed");
+      throw new ApplicationError(403, "CSRF_INVALID", "Request verification failed", {
+        reason: "PLATFORM_CSRF_TOKEN_MISMATCH",
+      });
     }
   });
   await app.register(rateLimit, {
@@ -102,7 +109,10 @@ export async function registerSecurity(
     skipOnError: false,
     allowList: (request) => ["/healthz", "/readyz"].includes(request.routeOptions.url ?? ""),
     onExceeded: onRateLimitExceeded,
-    errorResponseBuilder: () => new ApplicationError(429, "RATE_LIMITED", "Too Many Requests"),
+    errorResponseBuilder: () =>
+      new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "PLATFORM_GLOBAL_RATE_LIMIT_EXCEEDED",
+      }),
   });
   await app.register(underPressure, {
     maxEventLoopDelay: config.MAX_EVENT_LOOP_DELAY_MS,

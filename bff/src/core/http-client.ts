@@ -46,6 +46,7 @@ export function createHttpCoreClient(
     now?: () => number;
     logger?: {
       info?(obj: object, msg: string): void;
+      error?(obj: object, msg: string): void;
       warn(obj: object, msg: string): void;
     };
   } = {},
@@ -169,13 +170,21 @@ export function createHttpCoreClient(
           if (!result?.success) throw new CoreOutcomeUnknownError("invalid_response");
           return { value: result.data, status: response.status };
         }
+        if (
+          typeof normalized === "object" &&
+          normalized !== null &&
+          "reason" in normalized &&
+          !coreProblemSchema.shape.reason.safeParse(normalized.reason).success
+        )
+          delete (normalized as { reason?: unknown }).reason;
         const problem = coreProblemSchema.safeParse(normalized);
         if (!problem.success || response.status < 400 || response.status >= 600)
           throw new CoreOutcomeUnknownError("invalid_response");
         const retryHeader = response.headers.get("retry-after");
         const retryAfter =
           retryHeader && /^\d+$/.test(retryHeader.trim()) ? Number(retryHeader) : undefined;
-        if (response.status === 503) throw new CoreUnavailableError("upstream_503", retryAfter);
+        if (response.status === 503)
+          throw new CoreUnavailableError("upstream_503", retryAfter, problem.data.reason);
         if (
           response.status === 404 &&
           ((id === "findTransaction" && problem.data.code === "TRANSACTION_NOT_FOUND") ||
@@ -183,13 +192,26 @@ export function createHttpCoreClient(
             (id === "findCmsPayment" && problem.data.code === "CMS_PAYMENT_NOT_FOUND") ||
             (id === "findLicPayment" && problem.data.code === "LIC_PAYMENT_NOT_FOUND") ||
             (id === "findPgPayment" && problem.data.code === "PG_PAYMENT_NOT_FOUND"))
-        )
+        ) {
+          if (problem.data.reason) {
+            options.logger?.warn(
+              {
+                code: problem.data.code,
+                reason: problem.data.reason,
+                requestId: context.requestId,
+                status: 404,
+              },
+              "Core lookup found no match",
+            );
+          }
           return { value: null, status: response.status };
+        }
         throw new CoreProblemError(
           response.status,
           problem.data.code,
           retryAfter,
           problem.data.availableAt,
+          problem.data.reason,
         );
       } catch (error) {
         if (context.signal?.aborted && signal.reason === context.signal.reason) {
@@ -241,21 +263,32 @@ export function createHttpCoreClient(
           : error instanceof CoreUnavailableError || error instanceof CoreOutcomeUnknownError
             ? error.reason
             : "caller_abort";
-      options.logger?.warn(
-        {
-          method: operation.method,
-          route: operation.path,
-          ...(error instanceof CoreProblemError ? { status: error.status } : {}),
-          ...(error instanceof CoreUnavailableError && error.reason === "upstream_503"
-            ? { status: 503 }
-            : {}),
-          ms: Math.max(0, Math.round((now() - callStarted) * 100) / 100),
-          requestId: context.requestId,
-          retries,
-          code,
-        },
-        "Core call failed",
-      );
+      const upstreamProblem = error instanceof CoreProblemError;
+      const upstreamUnavailable =
+        error instanceof CoreUnavailableError && error.reason === "upstream_503";
+      const fields = {
+        method: operation.method,
+        route: operation.path,
+        ...(error instanceof CoreProblemError ? { status: error.status } : {}),
+        ...(error instanceof CoreUnavailableError && error.reason === "upstream_503"
+          ? { status: 503 }
+          : {}),
+        ms: Math.max(0, Math.round((now() - callStarted) * 100) / 100),
+        requestId: context.requestId,
+        retries,
+        code,
+        reason: upstreamProblem
+          ? (error.reason ?? null)
+          : upstreamUnavailable
+            ? (error.coreReason ?? null)
+            : null,
+      };
+      if (
+        (upstreamUnavailable || (upstreamProblem && error.status >= 500)) &&
+        options.logger?.error
+      )
+        options.logger.error(fields, "Core call failed");
+      else options.logger?.warn(fields, "Core call failed");
     };
     const logSuccess = (result: { value: unknown; status: number }) => {
       options.logger?.info?.(

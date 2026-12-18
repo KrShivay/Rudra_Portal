@@ -25,12 +25,19 @@ import {
 
 const dayMs = 86_400_000;
 const pageSize = 50;
-const notFound = () => new ApplicationError(404, "NOT_FOUND", "Credit request not found");
+const notFound = () =>
+  new ApplicationError(404, "NOT_FOUND", "Credit request not found", undefined, {
+    reason: "STAFF_CREDIT_REQUEST_ID_UNKNOWN",
+  });
 function checkDepositAccount(row: typeof creditAccounts.$inferSelect) {
   if (row.depositDetails && !row.depositDetails.accountNumber.endsWith(row.accountLast4))
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Company account numbers do not match", [
-      "depositDetails.accountNumber",
-    ]);
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      "Company account numbers do not match",
+      ["depositDetails.accountNumber"],
+      { reason: "STAFF_CREDIT_DEPOSIT_ACCOUNT_SUFFIX_MISMATCH" },
+    );
 }
 type CreditDb = Database["db"];
 type CreditTx = Parameters<Parameters<CreditDb["transaction"]>[0]>[0];
@@ -89,7 +96,9 @@ function cursorCondition(cursor: string) {
     const [at, id] = requestCursor.parse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
     return sql`(${creditRequests.createdAt}, ${creditRequests.id}) < (${at}::timestamptz, ${id}::uuid)`;
   } catch {
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"]);
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"], {
+      reason: "STAFF_CREDIT_REQUEST_CURSOR_DECODE_FAILED",
+    });
   }
 }
 
@@ -104,7 +113,9 @@ function accountCursorCondition(cursor: string) {
     const [name, id] = accountCursor.parse(JSON.parse(Buffer.from(cursor, "base64url").toString()));
     return sql`(${creditAccounts.bankName}, ${creditAccounts.id}) > (${name}, ${id}::uuid)`;
   } catch {
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"]);
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", ["cursor"], {
+      reason: "STAFF_CREDIT_ACCOUNT_CURSOR_DECODE_FAILED",
+    });
   }
 }
 
@@ -149,7 +160,13 @@ export function createCreditRepository(db: CreditDb, sealer: Pick<Sealer, "unsea
           .onConflictDoNothing({ target: creditAccounts.accountRef })
           .returning();
         if (!row)
-          throw new ApplicationError(409, "ACCOUNT_REF_EXISTS", "Account reference already exists");
+          throw new ApplicationError(
+            409,
+            "ACCOUNT_REF_EXISTS",
+            "Account reference already exists",
+            undefined,
+            { reason: "STAFF_CREDIT_ACCOUNT_CREATE_REFERENCE_TAKEN" },
+          );
         checkDepositAccount(row);
         await appendAudit(tx, context, "credit_account.create", row.id);
         return row;
@@ -162,7 +179,10 @@ export function createCreditRepository(db: CreditDb, sealer: Pick<Sealer, "unsea
           .set({ ...values, updatedAt: new Date() })
           .where(eq(creditAccounts.id, id))
           .returning();
-        if (!row) throw new ApplicationError(404, "NOT_FOUND", "Bank account not found");
+        if (!row)
+          throw new ApplicationError(404, "NOT_FOUND", "Bank account not found", undefined, {
+            reason: "STAFF_CREDIT_ACCOUNT_UPDATE_ID_UNKNOWN",
+          });
         checkDepositAccount(row);
         await appendAudit(tx, context, "credit_account.update", id);
         return row;
@@ -177,6 +197,7 @@ export function createCreditRepository(db: CreditDb, sealer: Pick<Sealer, "unsea
           "VALIDATION_ERROR",
           "Select an IST date range of up to 31 days",
           ["from", "to"],
+          { reason: "STAFF_CREDIT_REPORT_IST_DATE_WINDOW_INVALID" },
         );
       const rows = await requestRows(db)
         .where(
@@ -226,8 +247,20 @@ export function createCreditRepository(db: CreditDb, sealer: Pick<Sealer, "unsea
         const request = await getRequest(tx, id);
         if (!inserted) {
           if (request.state !== "pending")
-            throw new ApplicationError(409, "NOT_PENDING", "Credit request is no longer pending");
-          throw new ApplicationError(409, "ALREADY_DECIDED", "A decision already exists");
+            throw new ApplicationError(
+              409,
+              "NOT_PENDING",
+              "Credit request is no longer pending",
+              undefined,
+              { reason: "STAFF_CREDIT_DECISION_REQUEST_NO_LONGER_PENDING" },
+            );
+          throw new ApplicationError(
+            409,
+            "ALREADY_DECIDED",
+            "A decision already exists",
+            undefined,
+            { reason: "STAFF_CREDIT_DECISION_INSERT_CONFLICT" },
+          );
         }
         await appendAudit(tx, context, `credit.${input.decision}`, id, reason ?? undefined, {
           amount: request.amount,
@@ -272,6 +305,8 @@ export function createCreditRepository(db: CreditDb, sealer: Pick<Sealer, "unsea
           500,
           "SLIP_INTEGRITY_ERROR",
           "Deposit slip could not be verified",
+          undefined,
+          { reason: "STAFF_CREDIT_DEPOSIT_SLIP_VERIFICATION_FAILED" },
         );
       }
 

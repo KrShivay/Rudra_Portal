@@ -23,8 +23,15 @@ if (origin.protocol !== "https:" || origin.origin !== config.apiUrl)
 if (Object.values(config.flags ?? {}).some((value) => typeof value !== "boolean"))
   throw new Error("Flags must be boolean");
 if (config.flags?.mockApi) throw new Error("Production mockApi must be false");
-if (Object.keys(config).some((k) => !["apiUrl", "remotes", "flags", "brand"].includes(k)))
+if (
+  Object.keys(config).some(
+    (k) => !["apiUrl", "remotes", "flags", "brand", "sentryDsn", "sentryEnvironment"].includes(k),
+  )
+)
   throw new Error("Unexpected public config key");
+for (const key of ["sentryDsn", "sentryEnvironment"])
+  if (config[key] !== undefined && typeof config[key] !== "string")
+    throw new Error(`Invalid public config field: ${key}`);
 function publicFields(value, keys) {
   return (
     value &&

@@ -17,6 +17,7 @@ import com.application.rdagent.common.api.generated.AppListReportResponseItemsIt
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemService
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
+import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptStatus
@@ -206,7 +207,7 @@ private fun addSafeRow(rows: MutableList<ReceiptRow>, key: String, label: String
 fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
     val status = state.toReceiptStatus()
     val rows = mutableListOf<ReceiptRow>()
-    var title = "${DashboardServiceLabels.label(service.serviceCode())} receipt"
+    val serviceLabel = DashboardServiceLabels.label(service.serviceCode())
     var amountPaise: Long? = amount
     var ref: String? = partnerRef
     var occurredIso: String = completedAt ?: updatedAt.ifBlank { createdAt }
@@ -214,7 +215,7 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
     when (service) {
         AppGetTransactionResponseService.RECHARGE -> {
             val r = receipt
-            title = "Recharge receipt"
+            addSafeRow(rows, "service", "Service", serviceLabel)
             if (r != null) {
                 amountPaise = r.amount
                 ref = r.operatorRef
@@ -239,7 +240,7 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
         }
         AppGetTransactionResponseService.BBPS -> {
             val r = bbpsReceipt
-            title = "Bill payment receipt"
+            addSafeRow(rows, "service", "Service", serviceLabel)
             if (r != null) {
                 amountPaise = r.amount
                 ref = r.bbpsRef
@@ -263,10 +264,10 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
         }
         AppGetTransactionResponseService.BC -> {
             val r = dmtReceipt
+            addSafeRow(rows, "service", "Service", serviceLabel)
             if (r != null) {
                 val transfer = r.kind == AppGetTransactionResponseDmtReceiptKind.TRANSFER
                 val total = r.amount + r.fee
-                title = if (transfer) "Money transfer receipt" else "Account verification receipt"
                 amountPaise = total
                 ref = r.bankRef
                 occurredIso = r.completedAt
@@ -283,21 +284,20 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
                 addSafeRow(rows, "total", "Total", formatRupees(total))
                 addSafeRow(rows, "bankRef", "Bank reference", r.bankRef)
                 addSafeRow(rows, "utr", "UTR", r.utr)
-            } else {
-                title = "Money transfer receipt"
             }
         }
         AppGetTransactionResponseService.AEPS -> {
             val r = aepsReceipt
+            addSafeRow(rows, "service", "Service", serviceLabel)
             if (r != null) {
                 val kindLabel = when (r.kind) {
-                    AppGetTransactionResponseAepsReceiptKind.WITHDRAWAL -> "cash withdrawal"
-                    AppGetTransactionResponseAepsReceiptKind.AADHAAR_PAY -> "payment"
-                    AppGetTransactionResponseAepsReceiptKind.BALANCE -> "balance enquiry"
-                    AppGetTransactionResponseAepsReceiptKind.MINI_STATEMENT -> "mini statement"
-                    AppGetTransactionResponseAepsReceiptKind.CASH_DEPOSIT -> "cash deposit"
+                    AppGetTransactionResponseAepsReceiptKind.WITHDRAWAL -> "Cash withdrawal"
+                    AppGetTransactionResponseAepsReceiptKind.AADHAAR_PAY -> "Aadhaar Pay"
+                    AppGetTransactionResponseAepsReceiptKind.BALANCE -> "Balance enquiry"
+                    AppGetTransactionResponseAepsReceiptKind.MINI_STATEMENT -> "Mini statement"
+                    AppGetTransactionResponseAepsReceiptKind.CASH_DEPOSIT -> "Cash deposit"
                 }
-                title = "AePS $kindLabel receipt"
+                addSafeRow(rows, "kind", "Type", kindLabel)
                 amountPaise = r.amount
                 ref = r.rrn
                 occurredIso = r.completedAt
@@ -314,15 +314,13 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
                         "${item.date} · ${item.narration} · ${item.direction.name.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }} · ${formatRupees(item.amount)}",
                     )
                 }
-            } else {
-                title = "AePS receipt"
             }
         }
         AppGetTransactionResponseService.SETTLEMENT -> {
             val r = settlementReceipt
+            addSafeRow(rows, "service", "Service", serviceLabel)
             if (r != null) {
                 val isPayout = r.kind == AppGetTransactionResponseSettlementReceiptKind.PAYOUT
-                title = if (isPayout) "Settlement payout receipt" else "Settlement verification receipt"
                 amountPaise = r.total
                 ref = r.bankRef
                 occurredIso = r.completedAt
@@ -339,14 +337,11 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
                 addSafeRow(rows, "total", "Total", formatRupees(r.total))
                 addSafeRow(rows, "bankRef", "Bank reference", r.bankRef)
                 addSafeRow(rows, "utr", "UTR", r.utr)
-            } else {
-                title = "Settlement receipt"
             }
         }
     }
 
-    if (rows.isEmpty()) {
-        addSafeRow(rows, "service", "Service", DashboardServiceLabels.label(service.serviceCode()))
+    if (rows.none { it.labelKey != "service" }) {
         addSafeRow(rows, "state", "Status", state.name.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() })
         addSafeRow(rows, "transactionId", "Transaction ID", id)
     }
@@ -354,7 +349,7 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
     addSafeRow(rows, "reasonCode", "Reason", reason?.code?.name)
 
     return ReceiptModel(
-        title = title,
+        title = AgentStrings.forLocale().receiptNeutralTitle,
         status = status,
         amountPaise = amountPaise,
         rows = rows,
@@ -468,7 +463,7 @@ fun AppListReportResponseItemsItem.toReceiptModel(): ReceiptModel {
     addSafeRow(rows, "reasonCode", "Reason", reasonCode)
 
     return ReceiptModel(
-        title = "$svcLabel invoice",
+        title = AgentStrings.forLocale().receiptNeutralTitle,
         status = state.toReceiptStatus(),
         amountPaise = total.takeIf { it > 0L } ?: amount,
         rows = rows,

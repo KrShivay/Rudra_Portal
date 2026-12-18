@@ -153,6 +153,12 @@ fun PgAddFundsScreen(
             val topUp = state.topUpStatus
             if (topUp != null) {
                 item {
+                    val (pillStatus, statusLabel) = when (topUp.status) {
+                        AppGetPgTopUpResponseStatus.SUCCESS -> KitStatus.Success to tStrings.statusSuccess
+                        AppGetPgTopUpResponseStatus.PENDING -> KitStatus.Pending to tStrings.statusPending
+                        AppGetPgTopUpResponseStatus.FAILED -> KitStatus.Failed to tStrings.statusFailed
+                        AppGetPgTopUpResponseStatus.EXPIRED -> KitStatus.Failed to tStrings.statusExpired
+                    }
                     KitCard(modifier = Modifier.fillMaxWidth().testTag("pg-add-funds-status-card")) {
                         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                             Row(
@@ -161,14 +167,7 @@ fun PgAddFundsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(text = tStrings.topUpStatusTitle, style = KitTheme.type.sectionTitle, color = colors.textPrimary)
-                                val pillStatus = when (topUp.status) {
-                                    AppGetPgTopUpResponseStatus.SUCCESS -> KitStatus.Success
-                                    AppGetPgTopUpResponseStatus.PENDING -> KitStatus.Pending
-                                    AppGetPgTopUpResponseStatus.FAILED,
-                                    AppGetPgTopUpResponseStatus.EXPIRED,
-                                    -> KitStatus.Failed
-                                }
-                                KitStatusPill(label = topUp.status.name, status = pillStatus)
+                                KitStatusPill(label = statusLabel, status = pillStatus)
                             }
                             KitKeyValueList(
                                 rows = listOf(
@@ -182,7 +181,7 @@ fun PgAddFundsScreen(
                                     AppGetPgTopUpResponseStatus.PENDING -> KitAlertSeverity.Info
                                     else -> KitAlertSeverity.Error
                                 }
-                                KitAlertBanner(severity = severity, title = topUp.status.name, message = msg)
+                                KitAlertBanner(severity = severity, title = statusLabel, message = msg)
                             }
                             KitButton(
                                 label = strings.checkStatus,

@@ -1,4 +1,13 @@
-import { useId, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  Children,
+  Fragment,
+  cloneElement,
+  isValidElement,
+  useId,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import MoreVert from "@mui/icons-material/MoreVert";
 import {
   Alert,
@@ -106,6 +115,8 @@ export function DataTableRowActions({
 
 export type DataTableProps = {
   title: string;
+  /** Keyed body rows use their keys as ID suffixes. Use stable kebab-case keys without user data. */
+  testId?: string;
   columns: readonly DataTableColumn[];
   toolbar?: ReactNode;
   actions?: ReactNode;
@@ -126,9 +137,23 @@ export type DataTableProps = {
   children?: ReactNode;
 };
 
+function tagRows(children: ReactNode, testId: string): ReactNode {
+  return Children.map(children, (child) => {
+    if (!isValidElement<{ children?: ReactNode; "data-testid"?: string }>(child)) return child;
+    if (child.type === Fragment) {
+      return cloneElement(child, {}, tagRows(child.props.children, testId));
+    }
+    if (child.key === null || (child.type !== TableRow && child.type !== "tr")) return child;
+    return cloneElement(child, {
+      "data-testid": child.props["data-testid"] ?? `${testId}-row-${child.key}`,
+    });
+  });
+}
+
 /** Unified back-office data table with sticky header, horizontal scroll, states, and aligned pagination. */
 export function DataTable({
   title,
+  testId,
   columns,
   toolbar,
   actions,
@@ -262,6 +287,7 @@ export function DataTable({
       >
         <Table
           stickyHeader
+          data-testid={testId}
           aria-label={title}
           size={compact ? "small" : "medium"}
           sx={{
@@ -338,7 +364,7 @@ export function DataTable({
             </TableRow>
           </TableHead>
           <TableBody>
-            {children}
+            {testId ? tagRows(children, testId) : children}
             {loading && (
               <TableRow>
                 <TableCell colSpan={columns.length}>

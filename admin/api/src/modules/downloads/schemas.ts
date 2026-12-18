@@ -41,9 +41,13 @@ export const updateDownloadBody = createDownloadBody
 export function decodeDownloadFile(input: z.infer<typeof file>) {
   const data = Buffer.from(input.data, "base64");
   if (data.length > maxFileSize)
-    throw new ApplicationError(413, "PAYLOAD_TOO_LARGE", "File exceeds 750 KiB", ["file"]);
+    throw new ApplicationError(413, "PAYLOAD_TOO_LARGE", "File exceeds 750 KiB", ["file"], {
+      reason: "STAFF_DOWNLOAD_FILE_SIZE_LIMIT_EXCEEDED",
+    });
   const signature = signatures[input.contentType];
   if (!data.subarray(0, signature.length).equals(signature))
-    throw new ApplicationError(422, "VALIDATION_ERROR", "File does not match its type", ["file"]);
+    throw new ApplicationError(422, "VALIDATION_ERROR", "File does not match its type", ["file"], {
+      reason: "STAFF_DOWNLOAD_FILE_SIGNATURE_MISMATCH",
+    });
   return { contentType: input.contentType, size: data.length, data };
 }

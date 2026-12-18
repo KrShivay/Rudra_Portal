@@ -1,6 +1,7 @@
 package dev.rd.kit.core.http
 
 import dev.rd.kit.core.KitError
+import dev.rd.kit.core.log.Redactor
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.InetAddress
@@ -55,6 +56,7 @@ internal data class ProblemDto(
     val detail: String? = null,
     val message: String? = null,
     val code: String? = null,
+    val reason: String? = null,
     val requestId: String? = null,
     val fields: Map<String, List<String>>? = null,
     val fieldErrors: Map<String, String>? = null,
@@ -341,6 +343,8 @@ class KitHttpClient internal constructor(
         bodyText: String,
         retryAfterSeconds: Int?,
         requestId: String,
+        method: String? = null,
+        routeTemplate: String? = null,
     ): KitError {
         val problem = runCatching { problemJson.decodeFromString(ProblemDto.serializer(), bodyText) }.getOrNull()
         val resolvedRequestId = problem?.requestId?.takeIf { it.isNotBlank() } ?: requestId
@@ -357,6 +361,9 @@ class KitHttpClient internal constructor(
                 requestId = resolvedRequestId,
                 problemStatus = status,
                 problemBody = bodyText,
+                method = method,
+                route = routeTemplate?.let(Redactor::routeTemplate),
+                reason = problem?.reason?.takeIf { it.isNotBlank() },
             )
             status == 429 -> KitError.RateLimited(
                 retryAfterSeconds = retryAfterSeconds,
@@ -390,6 +397,10 @@ class KitHttpClient internal constructor(
         }
     }
 
+    private fun problemReasonOf(bodyText: String): String? =
+        runCatching { problemJson.decodeFromString(ProblemDto.serializer(), bodyText) }.getOrNull()
+            ?.reason?.takeIf { it.isNotBlank() }
+
     private fun emitLog(
         method: String,
         routeTemplate: String,
@@ -397,6 +408,7 @@ class KitHttpClient internal constructor(
         startedAt: Long,
         requestId: String,
         failureCode: String?,
+        reason: String? = null,
     ) {
         val elapsed = (nowMillis() - startedAt).coerceAtLeast(0L)
         runCatching {
@@ -408,6 +420,7 @@ class KitHttpClient internal constructor(
                     durationMs = elapsed,
                     requestId = requestId,
                     failureCode = failureCode,
+                    reason = reason,
                 ),
             )
         }
@@ -465,6 +478,9 @@ class KitHttpClient internal constructor(
             throw KitError.SessionExpired(
                 message = "Waiting for sign-in",
                 waitingForAuth = true,
+                method = method,
+                route = Redactor.routeTemplate(ApiPaths.routeTemplateOf(target.encodedPath)),
+                reason = "NO_AUTH_HEADERS",
             )
         }
 
@@ -511,8 +527,9 @@ class KitHttpClient internal constructor(
             return result.toRaw()
         }
 
-        val error = mapError(result.status, result.bodyText, result.retryAfterSeconds, result.requestId)
-        emitLog(method, routeTemplate, result.status, startedAt, error.requestId ?: result.requestId, error.code)
+        val error = mapError(result.status, result.bodyText, result.retryAfterSeconds, result.requestId, method, routeTemplate)
+        val reason = (error as? KitError.SessionExpired)?.reason ?: problemReasonOf(result.bodyText)
+        emitLog(method, routeTemplate, result.status, startedAt, error.requestId ?: result.requestId, error.code, reason)
         throw error
     }
 

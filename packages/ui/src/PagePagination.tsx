@@ -18,6 +18,7 @@ type BasePagePaginationProps = {
   nextLabel?: string;
   rowsLabel?: string;
   rowsPerPageLabel?: string;
+  testId?: string;
 };
 
 export type PagePaginationProps = BasePagePaginationProps &
@@ -55,6 +56,7 @@ export function PagePagination({
   nextLabel,
   rowsLabel,
   rowsPerPageLabel,
+  testId,
 }: PagePaginationProps) {
   const currentPage = cursor ? cursor.number : page;
   const hasNext = cursor ? Boolean(nextCursor) : Boolean(hasMore);
@@ -73,7 +75,7 @@ export function PagePagination({
   };
 
   return (
-    <Box sx={{ px: 1.5 }}>
+    <Box data-testid={testId} sx={{ px: 1.5 }}>
       <PaginationBar
         page={currentPage - 1}
         rowsPerPage={rowsPerPage}

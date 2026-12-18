@@ -28,6 +28,7 @@ export function validateTransactionDetails(service: keyof typeof detailsSchemas,
     ]),
   );
   throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid transaction details", {
+    reason: "TRANSACTIONS_DETAILS_SCHEMA_INVALID",
     fieldErrors,
   });
 }

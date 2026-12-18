@@ -14,14 +14,17 @@ export const smsDeliverySchema = z.object({
 });
 
 export class SmsDeliveryError extends ApplicationError {
-  constructor(readonly reason: SmsDeliveryReason) {
-    super(503, reason, userMessage(reason, "en"));
+  constructor(
+    readonly deliveryReason: SmsDeliveryReason,
+    reason: string,
+  ) {
+    super(503, deliveryReason, userMessage(deliveryReason, "en"), { reason });
   }
 }
 
 export function classifySmsFailure(error: unknown, testAuthEnabled: boolean): SmsDeliveryReason {
   if (error instanceof SmsDeliveryError) {
-    if (error.reason !== "TEST_MODE_NUMBER" || testAuthEnabled) return error.reason;
+    if (error.deliveryReason !== "TEST_MODE_NUMBER" || testAuthEnabled) return error.deliveryReason;
   }
   return "DELIVERY_FAILED";
 }

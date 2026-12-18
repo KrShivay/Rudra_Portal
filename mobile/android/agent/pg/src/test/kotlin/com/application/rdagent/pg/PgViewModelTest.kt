@@ -293,7 +293,8 @@ class PgViewModelTest {
         assertEquals(sentKeys[0], sentKeys[1])
         assertEquals(199_705L, vm.state.value.pgWalletBalancePaise)
         assertEquals(PgNavEvent.OpenReceipt, vm.lastNavEvent.value)
-        assertEquals("PG wallet settlement", vm.state.value.receipt?.title)
+        assertEquals("Payment receipt", vm.state.value.receipt?.title)
+        assertTrue(vm.state.value.receipt!!.rows.any { it.labelKey == "service" && it.value == "PG wallet settlement" })
     }
 
     @Test

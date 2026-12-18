@@ -130,6 +130,8 @@ describe("admin i18n routes (/admin/i18n/v1/*)", () => {
         422,
         "VALIDATION_ERROR",
         "Locale completeness (40%) is below minCompleteness (80%).",
+        undefined,
+        { reason: "STAFF_I18N_LOCALE_COMPLETENESS_BELOW_THRESHOLD" },
       ),
     );
     const res = await inject("PATCH", "/locales/mr", { status: "enabled" });

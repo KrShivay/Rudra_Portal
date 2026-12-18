@@ -17,7 +17,6 @@ export function ImpsReceipt({
   return (
     <ServicePaymentReceipt
       open
-      title={msg.transferReceipt}
       status={receipt.status}
       amount={receipt.amount}
       id={receipt.id}
@@ -35,9 +34,11 @@ export function ImpsReceipt({
           { label: msg.bank, value: receipt.beneficiary.bankName },
           { label: msg.accountNumber, value: receipt.beneficiary.accountNumber },
           { label: msg.ifsc, value: receipt.beneficiary.ifsc },
-          { label: msg.serviceFee, value: money(receipt.fee) },
-          { label: msg.gst, value: money(receipt.gst) },
-          { label: msg.charges, value: money(receipt.totalCharges) },
+          ...(receipt.fee ? [{ label: msg.serviceFee, value: money(receipt.fee) }] : []),
+          ...(receipt.gst ? [{ label: msg.gst, value: money(receipt.gst) }] : []),
+          ...(receipt.totalCharges
+            ? [{ label: msg.charges, value: money(receipt.totalCharges) }]
+            : []),
         ]}
       />
     </ServicePaymentReceipt>

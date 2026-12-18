@@ -1,0 +1,4510 @@
+[
+  {
+    "reason": "AEPS_CORE_AGENT_BIOMETRIC_REJECTED",
+    "code": "AGENT_AUTH_FAILED",
+    "meaning": "Core reported failed agent biometric authentication."
+  },
+  {
+    "reason": "AEPS_CORE_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "Core rejected the amount under the AePS bank limits."
+  },
+  {
+    "reason": "AEPS_CORE_CUSTOMER_OTP_INVALID",
+    "code": "OTP_INVALID",
+    "meaning": "Core rejected the customer OTP."
+  },
+  {
+    "reason": "AEPS_CORE_INTENT_OR_KYC_REJECTED",
+    "code": ["AEPS_INTENT_REQUIRED", "KYC_FAILED"],
+    "meaning": "Core requires an AePS intent or reported that KYC failed."
+  },
+  {
+    "reason": "AEPS_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the AePS request with an unrecognized client error."
+  },
+  {
+    "reason": "AEPS_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "An AePS operation exceeded its request quota."
+  },
+  {
+    "reason": "AEPS_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have AePS enabled."
+  },
+  {
+    "reason": "AGENTS_PUSH_DEVICE_LIMIT_REACHED",
+    "code": "RATE_LIMITED",
+    "meaning": "The agent already has the maximum number of push device registrations."
+  },
+  {
+    "reason": "APP_AUTH_BIND_CHALLENGE_CLAIM_FAILED",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "The verified challenge could not be consumed for device binding."
+  },
+  {
+    "reason": "APP_AUTH_BIND_CHALLENGE_INVALID",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "Device binding requires a verified challenge for the current installation."
+  },
+  {
+    "reason": "APP_AUTH_BIND_IDENTITY_CHANGED",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "The app identity changed before the device could be bound."
+  },
+  {
+    "reason": "APP_AUTH_INBOUND_SMS_SIGNATURE_INVALID",
+    "code": "APP_SMS_SIGNATURE_INVALID",
+    "meaning": "The incoming SIM binding SMS signature did not verify."
+  },
+  {
+    "reason": "APP_AUTH_OTP_DELIVERY_FAILED",
+    "code": "DELIVERY_FAILED",
+    "meaning": "The recorded app OTP delivery failed."
+  },
+  {
+    "reason": "APP_AUTH_OTP_DELIVERY_FIXTURE_REJECTED",
+    "code": "TEST_MODE_NUMBER",
+    "meaning": "The recorded app OTP delivery was rejected in test mode."
+  },
+  {
+    "reason": "APP_AUTH_OTP_DELIVERY_PROVIDER_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The recorded app OTP delivery has an unavailable provider."
+  },
+  {
+    "reason": "APP_AUTH_OTP_ISSUE_CHALLENGE_CHANGED",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "The SMS challenge changed while issuing the OTP."
+  },
+  {
+    "reason": "APP_AUTH_OTP_ISSUE_CHALLENGE_INVALID",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "OTP issuance requires a pending SMS challenge."
+  },
+  {
+    "reason": "APP_AUTH_OTP_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The SMS sender is unavailable when issuing an app OTP."
+  },
+  {
+    "reason": "APP_AUTH_OTP_VERIFY_CHALLENGE_CHANGED",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "The SMS challenge changed while recording verification."
+  },
+  {
+    "reason": "APP_AUTH_OTP_VERIFY_CHALLENGE_INVALID",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "OTP verification requires a pending SMS challenge with an issued OTP."
+  },
+  {
+    "reason": "APP_AUTH_PIN_SETUP_CHALLENGE_INVALID",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "PIN setup requires a setup challenge for the current device."
+  },
+  {
+    "reason": "APP_AUTH_PIN_SETUP_STATE_CHANGED",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "The device or credential state no longer permits PIN setup."
+  },
+  {
+    "reason": "APP_AUTH_PUBLIC_KEY_INVALID",
+    "code": "APP_KEY_INVALID",
+    "meaning": "The supplied public key could not be parsed or was unsupported."
+  },
+  {
+    "reason": "APP_AUTH_REPOSITORY_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "App auth repository unavailable."
+  },
+  {
+    "reason": "APP_AUTH_REQUEST_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "An app authentication operation exceeded its request quota."
+  },
+  {
+    "reason": "APP_AUTH_SETUP_PIN_MATCHES_TPIN",
+    "code": "APP_PIN_SAME_AS_TPIN",
+    "meaning": "The proposed app PIN matches the transaction PIN."
+  },
+  {
+    "reason": "APP_AUTH_SETUP_PIN_TOO_WEAK",
+    "code": "PIN_TOO_WEAK",
+    "meaning": "The proposed app PIN fails the strength policy."
+  },
+  {
+    "reason": "APP_AUTH_SIM_BINDING_CODE_RESERVATION_FAILED",
+    "code": "APP_SIM_BINDING_UNAVAILABLE",
+    "meaning": "The SIM binding code could not be reserved."
+  },
+  {
+    "reason": "APP_AUTH_SIM_BINDING_CONFIG_UNAVAILABLE",
+    "code": "APP_SIM_BINDING_UNAVAILABLE",
+    "meaning": "SIM binding lacks a destination or usable inbound verifier."
+  },
+  {
+    "reason": "APP_AUTH_TOKEN_WRONG_SURFACE",
+    "code": "APP_TOKEN_WRONG_SURFACE",
+    "meaning": "An app bearer token was sent to a non-app route."
+  },
+  {
+    "reason": "APP_AUTH_UNLOCK_PIN_LOCKED",
+    "code": "APP_PIN_LOCKED",
+    "meaning": "The device PIN is locked."
+  },
+  {
+    "reason": "APP_AUTH_UNLOCK_PIN_MISMATCH",
+    "code": "APP_PIN_INVALID",
+    "meaning": "The device PIN did not verify."
+  },
+  {
+    "reason": "APP_BIOMETRIC_KEY_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The biometric key changed between proof validation and the locked unlock check."
+  },
+  {
+    "reason": "APP_BIOMETRIC_KEY_MATCHES_DEVICE_KEY",
+    "code": "APP_KEY_INVALID",
+    "meaning": "App biometric key matches device key."
+  },
+  {
+    "reason": "APP_BIOMETRIC_SESSION_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App biometric session changed."
+  },
+  {
+    "reason": "APP_CREDENTIAL_VERIFICATION_FAILED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "App credential verification failed."
+  },
+  {
+    "reason": "APP_DEVICE_LOOKUP_REPLACED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App device lookup replaced."
+  },
+  {
+    "reason": "APP_DEVICE_LOOKUP_REVOKED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App device lookup revoked."
+  },
+  {
+    "reason": "APP_DEVICE_NONCE_MISSING",
+    "code": "APP_DEVICE_PROOF_INVALID",
+    "meaning": "App device nonce missing."
+  },
+  {
+    "reason": "APP_DEVICE_RECORD_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App device record missing."
+  },
+  {
+    "reason": "APP_DEVICE_SIGNATURE_OR_BINDING_INVALID",
+    "code": "APP_DEVICE_PROOF_INVALID",
+    "meaning": "App device signature or binding invalid."
+  },
+  {
+    "reason": "APP_LOGIN_AGENT_DISABLED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "App login agent disabled."
+  },
+  {
+    "reason": "APP_LOGIN_CAPTCHA_FAILED",
+    "code": "CAPTCHA_INVALID",
+    "meaning": "App login captcha failed."
+  },
+  {
+    "reason": "APP_LOGIN_CREDENTIAL_LOCKED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "App login credential locked."
+  },
+  {
+    "reason": "APP_REFRESH_ALREADY_REUSED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh already reused."
+  },
+  {
+    "reason": "APP_REFRESH_CREDENTIAL_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh credential changed."
+  },
+  {
+    "reason": "APP_REFRESH_DEVICE_REVOKED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh device revoked."
+  },
+  {
+    "reason": "APP_REFRESH_FAMILY_EXPIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh family expired."
+  },
+  {
+    "reason": "APP_REFRESH_FAMILY_INACTIVE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh family inactive."
+  },
+  {
+    "reason": "APP_REFRESH_REUSE_DETECTED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh reuse detected."
+  },
+  {
+    "reason": "APP_REFRESH_SESSION_REPLACED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh session replaced."
+  },
+  {
+    "reason": "APP_REFRESH_STATE_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh state changed."
+  },
+  {
+    "reason": "APP_REFRESH_TOKEN_EXPIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh token expired."
+  },
+  {
+    "reason": "APP_REFRESH_TOKEN_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh token missing."
+  },
+  {
+    "reason": "APP_REFRESH_TOKEN_REVOKED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App refresh token revoked."
+  },
+  {
+    "reason": "APP_SESSION_AGENT_INACTIVE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App session agent inactive."
+  },
+  {
+    "reason": "APP_SESSION_IDENTITY_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App session identity missing."
+  },
+  {
+    "reason": "APP_SESSION_PROFILE_GENERATION_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App session profile generation changed."
+  },
+  {
+    "reason": "APP_SESSION_PROFILE_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App session profile missing."
+  },
+  {
+    "reason": "APP_SESSION_REPOSITORY_UNAVAILABLE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App session repository unavailable."
+  },
+  {
+    "reason": "APP_TEMPORARY_CREDENTIAL_EXPIRED",
+    "code": "TEMPORARY_PASSWORD_EXPIRED",
+    "meaning": "App temporary credential expired."
+  },
+  {
+    "reason": "APP_UNLOCK_STATE_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App unlock state changed."
+  },
+  {
+    "reason": "AUTH_ACTIVE_SESSION_SECOND_FACTOR_PENDING",
+    "code": "TWO_FACTOR_REQUIRED",
+    "meaning": "The session is awaiting its second factor."
+  },
+  {
+    "reason": "AUTH_AUDIT_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Auth audit database missing."
+  },
+  {
+    "reason": "AUTH_CURRENT_PASSWORD_REJECTED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "The current password check failed during password change."
+  },
+  {
+    "reason": "AUTH_FACTOR_LOCKED",
+    "code": ["PIN_LOCKED", "TPIN_LOCKED"],
+    "meaning": "The requested PIN or TPIN is locked."
+  },
+  {
+    "reason": "AUTH_FACTOR_PROFILE_SETUP_REQUIRED",
+    "code": "SETUP_REQUIRED",
+    "meaning": "Required account setup blocks the factor operation."
+  },
+  {
+    "reason": "AUTH_FACTOR_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A factor operation exceeded its request quota."
+  },
+  {
+    "reason": "AUTH_FACTOR_SESSION_ALREADY_ACTIVE",
+    "code": "ALREADY_ACTIVE",
+    "meaning": "The factor endpoint requires a pending second-factor session."
+  },
+  {
+    "reason": "AUTH_FACTOR_SETUP_ALREADY_COMPLETED",
+    "code": "ALREADY_SET",
+    "meaning": "The requested PIN or TPIN is already set."
+  },
+  {
+    "reason": "AUTH_FACTOR_SETUP_MATCHES_OTHER_FACTOR",
+    "code": "TPIN_SAME_AS_PIN",
+    "meaning": "The PIN or TPIN proposed for setup matches the other factor."
+  },
+  {
+    "reason": "AUTH_FACTOR_SETUP_PASSWORD_CHANGE_REQUIRED",
+    "code": "SETUP_REQUIRED",
+    "meaning": "The password must change before PIN or TPIN setup."
+  },
+  {
+    "reason": "AUTH_FACTOR_SETUP_PIN_TOO_WEAK",
+    "code": "PIN_TOO_WEAK",
+    "meaning": "The PIN or TPIN proposed for setup fails the strength policy."
+  },
+  {
+    "reason": "AUTH_FACTOR_UNSET",
+    "code": ["PIN_INVALID", "TPIN_SETUP_REQUIRED"],
+    "meaning": "The requested PIN or TPIN is unset."
+  },
+  {
+    "reason": "AUTH_FACTOR_VALUE_MISMATCH",
+    "code": ["PIN_INVALID", "TPIN_INVALID"],
+    "meaning": "The supplied PIN or TPIN did not match."
+  },
+  {
+    "reason": "AUTH_FAILURE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A factor failure scope exceeded its allowed attempts."
+  },
+  {
+    "reason": "AUTH_LOGIN_COMPLETION_STALE",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "The pending login could no longer be completed."
+  },
+  {
+    "reason": "AUTH_LOGIN_FINISH_SECOND_FACTOR_PENDING",
+    "code": "TWO_FACTOR_REQUIRED",
+    "meaning": "The sign-in route still requires a second factor."
+  },
+  {
+    "reason": "AUTH_LOGIN_HISTORY_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "Reading or revoking login history exceeded its request quota."
+  },
+  {
+    "reason": "AUTH_NEW_PIN_TOO_WEAK",
+    "code": "PIN_TOO_WEAK",
+    "meaning": "The proposed replacement PIN or TPIN fails the strength policy."
+  },
+  {
+    "reason": "AUTH_OTP_CONSUME_LIMIT_EXHAUSTED",
+    "code": "OTP_LIMIT_REACHED",
+    "meaning": "The OTP flow exhausted its verification attempts."
+  },
+  {
+    "reason": "AUTH_OTP_CONSUME_REJECTED",
+    "code": ["OTP_EXPIRED", "OTP_INVALID"],
+    "meaning": "The OTP store rejected an invalid or expired verification code."
+  },
+  {
+    "reason": "AUTH_OTP_FALLBACK_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The fallback OTP sender is unavailable."
+  },
+  {
+    "reason": "AUTH_OTP_ISSUE_LIMIT_EXHAUSTED",
+    "code": "OTP_LIMIT_REACHED",
+    "meaning": "The OTP flow exhausted its issuance limit."
+  },
+  {
+    "reason": "AUTH_OTP_RESEND_COOLDOWN_ACTIVE",
+    "code": "OTP_RESEND_COOLDOWN",
+    "meaning": "The OTP store rejected issuance during the resend cooldown."
+  },
+  {
+    "reason": "AUTH_PASSWORD_CHANGE_POLICY_REJECTED",
+    "code": "WEAK_PASSWORD",
+    "meaning": "The password change failed the password strength policy."
+  },
+  {
+    "reason": "AUTH_PASSWORD_RESET_IDENTITY_CHANGED",
+    "code": "OTP_EXPIRED",
+    "meaning": "The identity is missing or changed after password recovery started."
+  },
+  {
+    "reason": "AUTH_PASSWORD_RESET_POLICY_REJECTED",
+    "code": "WEAK_PASSWORD",
+    "meaning": "The recovery password failed the password strength policy."
+  },
+  {
+    "reason": "AUTH_PENDING_FACTOR_SESSION_REQUIRED",
+    "code": "TWO_FACTOR_REQUIRED",
+    "meaning": "The current session is outside the pending second-factor flow."
+  },
+  {
+    "reason": "AUTH_PIN_CHANGE_MATCHES_TPIN",
+    "code": "TPIN_SAME_AS_PIN",
+    "meaning": "The replacement PIN matches the TPIN."
+  },
+  {
+    "reason": "AUTH_PIN_RECOVERY_BODY_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The PIN recovery request contains unexpected fields."
+  },
+  {
+    "reason": "AUTH_PIN_RESET_MATCHES_TPIN",
+    "code": "TPIN_SAME_AS_PIN",
+    "meaning": "The recovery PIN matches the TPIN."
+  },
+  {
+    "reason": "AUTH_PIN_RESET_SESSION_MISMATCH",
+    "code": "OTP_EXPIRED",
+    "meaning": "The PIN recovery token does not match the current session or identity."
+  },
+  {
+    "reason": "AUTH_RECOVERY_CAPTCHA_REJECTED",
+    "code": "CAPTCHA_INVALID",
+    "meaning": "The recovery CAPTCHA is invalid or expired."
+  },
+  {
+    "reason": "AUTH_RECOVERY_DAILY_SMS_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "Password recovery reached its daily SMS quota."
+  },
+  {
+    "reason": "AUTH_RECOVERY_PROOF_ATTEMPTS_EXHAUSTED",
+    "code": "OTP_LIMIT_REACHED",
+    "meaning": "No recovery attempts remain after verifying the supplied proof."
+  },
+  {
+    "reason": "AUTH_RECOVERY_PROOF_MISMATCH",
+    "code": "PROOF_INVALID",
+    "meaning": "The recovery proof did not match and attempts remain."
+  },
+  {
+    "reason": "AUTH_RECOVERY_PROOF_STATE_EXPIRED",
+    "code": "OTP_EXPIRED",
+    "meaning": "The recovery state expired while recording a failed proof."
+  },
+  {
+    "reason": "AUTH_RECOVERY_RESET_CLAIM_EXHAUSTED",
+    "code": "OTP_LIMIT_REACHED",
+    "meaning": "The reset token could not be claimed because recovery attempts were exhausted."
+  },
+  {
+    "reason": "AUTH_RECOVERY_RESET_CLAIM_OR_UPDATE_FAILED",
+    "code": "OTP_EXPIRED",
+    "meaning": "The reset token could not be claimed or the credential changed before update."
+  },
+  {
+    "reason": "AUTH_RECOVERY_RESET_STORAGE_EXPIRED",
+    "code": "OTP_EXPIRED",
+    "meaning": "The recovery state expired before a reset token could be stored."
+  },
+  {
+    "reason": "AUTH_RECOVERY_RESET_TOKEN_BINDING_INVALID",
+    "code": "OTP_EXPIRED",
+    "meaning": "The reset token has the wrong recovery kind or lacks a binding."
+  },
+  {
+    "reason": "AUTH_RECOVERY_RESET_TOKEN_MISSING",
+    "code": "OTP_EXPIRED",
+    "meaning": "The recovery reset token is missing or expired."
+  },
+  {
+    "reason": "AUTH_RECOVERY_VERIFICATION_ATTEMPTS_EXHAUSTED",
+    "code": "OTP_LIMIT_REACHED",
+    "meaning": "No recovery attempts remain when storing the verified reset."
+  },
+  {
+    "reason": "AUTH_SIGN_IN_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A sign-in or CAPTCHA operation exceeded its request quota."
+  },
+  {
+    "reason": "AUTH_TPIN_CHANGE_MATCHES_PIN",
+    "code": "TPIN_SAME_AS_PIN",
+    "meaning": "The replacement TPIN matches the PIN."
+  },
+  {
+    "reason": "AUTH_TRANSACTION_TPIN_MISSING",
+    "code": "TPIN_REQUIRED",
+    "meaning": "No TPIN was supplied for the transaction."
+  },
+  {
+    "reason": "BBPS_ACCOUNT_PARAMS_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The supplied account fields do not satisfy the biller's rules."
+  },
+  {
+    "reason": "BBPS_BILLER_NOT_IN_CATALOGUE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "No biller matches the supplied catalogue identifier."
+  },
+  {
+    "reason": "BBPS_BILL_AMOUNT_RULE_VIOLATED",
+    "code": "AMOUNT_NOT_ALLOWED",
+    "meaning": "The proposed amount does not satisfy the biller's payment rule."
+  },
+  {
+    "reason": "BBPS_CORE_BILL_MISSING",
+    "code": "BILL_NOT_FOUND",
+    "meaning": "Core reported a missing BBPS bill."
+  },
+  {
+    "reason": "BBPS_CORE_COMPLAINT_ALREADY_FILED",
+    "code": "COMPLAINT_ALREADY_EXISTS",
+    "meaning": "Core already has a complaint for the transaction."
+  },
+  {
+    "reason": "BBPS_CORE_COMPLAINT_TRANSACTION_INELIGIBLE",
+    "code": "COMPLAINT_NOT_ALLOWED",
+    "meaning": "Core denied a complaint for an ineligible transaction."
+  },
+  {
+    "reason": "BBPS_CORE_REQUEST_VALIDATION_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the BBPS request as invalid."
+  },
+  {
+    "reason": "BBPS_CORE_TRANSACTION_MISSING",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "Core reported that the BBPS transaction was not found."
+  },
+  {
+    "reason": "BBPS_FETCH_FOR_QUICK_PAY_BILLER",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The biller accepts quick pay and does not support bill fetch."
+  },
+  {
+    "reason": "BBPS_FETCH_REQUIRED_FOR_BILLER",
+    "code": "VALIDATION_ERROR",
+    "meaning": "This biller requires a fetched bill before payment."
+  },
+  {
+    "reason": "BBPS_FETCH_SNAPSHOT_UNUSABLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The bill snapshot is missing, expired or does not match the requested bill."
+  },
+  {
+    "reason": "BBPS_PAYER_DETAILS_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Payer details were omitted when required or supplied when disallowed."
+  },
+  {
+    "reason": "BBPS_PAYMENT_QUOTED_TOTAL_MISMATCH",
+    "code": "AMOUNT_NOT_ALLOWED",
+    "meaning": "The requested amount does not match the quote total."
+  },
+  {
+    "reason": "BBPS_PAYMENT_QUOTE_UNUSABLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The payment quote is missing, stale or does not match the request."
+  },
+  {
+    "reason": "BBPS_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A BBPS operation exceeded its request quota."
+  },
+  {
+    "reason": "BBPS_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have BBPS enabled."
+  },
+  {
+    "reason": "BBPS_TERMS_NOT_ACCEPTED",
+    "code": "BBPS_CONSENT_REQUIRED",
+    "meaning": "The agent has not accepted the current BBPS terms."
+  },
+  {
+    "reason": "BILL_COLLECT_ACCOUNT_SETUP_INCOMPLETE",
+    "code": "SETUP_REQUIRED",
+    "meaning": "An account setup requirement blocks the collection operation."
+  },
+  {
+    "reason": "BILL_COLLECT_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "AMOUNT_OUT_OF_RANGE",
+      "BANK_IFSC_MISMATCH",
+      "BENEFICIARY_EXISTS",
+      "BENEFICIARY_NOT_FOUND",
+      "CMS_ALREADY_PAID",
+      "CMS_AMOUNT_MISMATCH",
+      "CMS_BILLER_NOT_FOUND",
+      "CMS_PAYMENT_IN_PROGRESS",
+      "CMS_PAYMENT_NOT_FOUND",
+      "CMS_REFERENCE_NOT_FOUND",
+      "INSUFFICIENT_BALANCE",
+      "LIC_ALREADY_PAID",
+      "LIC_PAYMENT_IN_PROGRESS",
+      "LIC_PAYMENT_NOT_FOUND",
+      "LIC_POLICY_NOT_FOUND",
+      "OTP_INVALID",
+      "PG_ACCOUNT_LIMIT",
+      "PG_ACCOUNT_NOT_ACTIVE",
+      "PG_ACCOUNT_NOT_FOUND",
+      "PG_BIN_UNSUPPORTED",
+      "PG_CATEGORY_UNAVAILABLE",
+      "PG_CUSTOMER_NOT_FOUND",
+      "PG_CUSTOMER_STATE",
+      "PG_CUSTOM_CHARGE_INVALID",
+      "PG_EMAIL_REQUIRED",
+      "PG_IFSC_NOT_FOUND",
+      "PG_IMPS_AGE",
+      "PG_METHOD_UNAVAILABLE",
+      "PG_ORIGINAL_TRANSFER_INVALID",
+      "PG_OTP_COOLDOWN",
+      "PG_OTP_EXPIRED",
+      "PG_OTP_LIMIT",
+      "PG_OTP_REQUIRED",
+      "PG_PAYMENT_NOT_FOUND",
+      "PG_PENNY_DROP_FAILED",
+      "PG_PINCODE_NOT_FOUND",
+      "PG_RECIPIENT_INVALID",
+      "PG_REPORT_CURSOR_INVALID",
+      "PG_REPORT_EXPORT_LIMIT",
+      "PG_REPORT_NOT_FOUND",
+      "PG_REPORT_SEARCH_INVALID",
+      "PG_SELF_TRANSFER",
+      "PG_VERIFICATION_EXPIRED",
+      "QUOTE_INVALID",
+      "RENEWAL_NOT_FOUND",
+      "SENDER_NOT_FOUND",
+      "TRANSACTION_NOT_FOUND",
+      "VALIDATION_ERROR"
+    ],
+    "meaning": "Core returned a recognized CMS, insurance or PG problem."
+  },
+  {
+    "reason": "BILL_COLLECT_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected a collection request with an unrecognized client error."
+  },
+  {
+    "reason": "BILL_COLLECT_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A collection operation exceeded its request quota."
+  },
+  {
+    "reason": "BILL_COLLECT_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have the requested collection service enabled."
+  },
+  {
+    "reason": "BIOMETRIC_KEY_INVALID",
+    "code": "APP_DEVICE_PROOF_INVALID",
+    "meaning": "A biometric unlock has no registered signing key."
+  },
+  {
+    "reason": "COMMISSION_EARNINGS_RESPONSE_MISMATCH",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Commission earnings response mismatch."
+  },
+  {
+    "reason": "CORE_AEPS_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core AEPS call unavailable."
+  },
+  {
+    "reason": "CORE_BBPS_READ_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core BBPS read unavailable."
+  },
+  {
+    "reason": "CORE_CREDIT_EDIT_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core credit edit idempotency conflict."
+  },
+  {
+    "reason": "CORE_DEVICE_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core device call unavailable."
+  },
+  {
+    "reason": "CORE_DMT_READ_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core DMT read unavailable."
+  },
+  {
+    "reason": "CORE_KYC_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core KYC call unavailable."
+  },
+  {
+    "reason": "CORE_MAPPED_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core mapped call unavailable."
+  },
+  {
+    "reason": "CORE_MAPPED_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core mapped idempotency conflict."
+  },
+  {
+    "reason": "CORE_NETWORK_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core network call unavailable."
+  },
+  {
+    "reason": "CORE_NETWORK_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core network idempotency conflict."
+  },
+  {
+    "reason": "CORE_ONBOARDING_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core onboarding call unavailable."
+  },
+  {
+    "reason": "CORE_ONBOARDING_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core onboarding idempotency conflict."
+  },
+  {
+    "reason": "CORE_ONBOARDING_STATE_CONFLICT",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Core rejected an operation in the current onboarding state."
+  },
+  {
+    "reason": "CORE_ONBOARDING_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core onboarding unmapped problem."
+  },
+  {
+    "reason": "CORE_RECHARGE_READ_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core recharge read unavailable."
+  },
+  {
+    "reason": "CORE_REPORT_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core report call unavailable."
+  },
+  {
+    "reason": "CORE_SETTLEMENT_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core settlement call unavailable."
+  },
+  {
+    "reason": "CORE_SETTLEMENT_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core settlement idempotency conflict."
+  },
+  {
+    "reason": "CORE_SUBAGENT_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core subagent call unavailable."
+  },
+  {
+    "reason": "CORE_SUBAGENT_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core subagent idempotency conflict."
+  },
+  {
+    "reason": "CORE_TRANSACTION_CREATE_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core transaction create unavailable."
+  },
+  {
+    "reason": "CORE_TRANSACTION_READ_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core transaction read unavailable."
+  },
+  {
+    "reason": "CORE_UPI_CALL_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core UPI call unavailable."
+  },
+  {
+    "reason": "CORE_UPI_IDEMPOTENCY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Core UPI idempotency conflict."
+  },
+  {
+    "reason": "CORE_WALLET_READ_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Core wallet read unavailable."
+  },
+  {
+    "reason": "CREDENTIAL_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The current credential or refresh generation differs from the app access record."
+  },
+  {
+    "reason": "CREDIT_ACCOUNT_LOCKED",
+    "code": "ACCOUNT_LOCKED",
+    "meaning": "The agent's PIN or password lock blocks the operation."
+  },
+  {
+    "reason": "CREDIT_ACCOUNT_SETUP_INCOMPLETE",
+    "code": "SETUP_REQUIRED",
+    "meaning": "Account setup is required before submitting credit."
+  },
+  {
+    "reason": "CREDIT_CANCEL_DECISION_CONFLICT",
+    "code": "NOT_CANCELLABLE",
+    "meaning": "The existing decision does not match the cancellation request."
+  },
+  {
+    "reason": "CREDIT_CANCEL_REQUEST_MISSING",
+    "code": "CREDIT_REQUEST_NOT_FOUND",
+    "meaning": "The credit request targeted for cancellation was not found."
+  },
+  {
+    "reason": "CREDIT_CANCEL_REQUEST_NOT_PENDING",
+    "code": "NOT_CANCELLABLE",
+    "meaning": "The credit request is outside the pending state."
+  },
+  {
+    "reason": "CREDIT_CASH_DEPOSIT_ACCOUNT_UNAVAILABLE",
+    "code": "NOT_FOUND",
+    "meaning": "The selected deposit account is unavailable for cash."
+  },
+  {
+    "reason": "CREDIT_CORE_EDIT_REQUEST_NOT_PENDING",
+    "code": "CREDIT_EDIT_NOT_PENDING",
+    "meaning": "Core reported that the transaction is missing or already decided."
+  },
+  {
+    "reason": "CREDIT_CORE_EDIT_UTR_DUPLICATE",
+    "code": "DUPLICATE_UTR",
+    "meaning": "Core rejected the replacement reference as a duplicate."
+  },
+  {
+    "reason": "CREDIT_CORE_EDIT_VALIDATION_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the credit edit as invalid."
+  },
+  {
+    "reason": "CREDIT_DEPOSIT_ACCOUNT_OR_MODE_UNAVAILABLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The selected account is missing or does not support the payment mode."
+  },
+  {
+    "reason": "CREDIT_DEPOSIT_DATE_OUTSIDE_WINDOW",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The deposit date is outside the allowed window."
+  },
+  {
+    "reason": "CREDIT_DEPOSIT_UTR_CONSTRAINT_REJECTED",
+    "code": "DUPLICATE_UTR",
+    "meaning": "Storing the credit request violated the account-reference uniqueness constraint."
+  },
+  {
+    "reason": "CREDIT_DEPOSIT_UTR_DUPLICATE",
+    "code": "DUPLICATE_UTR",
+    "meaning": "The deposit account already has a request using this reference."
+  },
+  {
+    "reason": "CREDIT_DETAIL_REQUEST_MISSING",
+    "code": "CREDIT_REQUEST_NOT_FOUND",
+    "meaning": "The requested credit record was not found."
+  },
+  {
+    "reason": "CREDIT_EDIT_ALREADY_QUEUED",
+    "code": "CREDIT_EDIT_PENDING",
+    "meaning": "A queued edit already exists for the credit request."
+  },
+  {
+    "reason": "CREDIT_EDIT_CORE_REFERENCE_MISSING",
+    "code": "CREDIT_EDIT_PENDING",
+    "meaning": "The pending credit request has no Core identifier yet."
+  },
+  {
+    "reason": "CREDIT_EDIT_DECISION_ALREADY_RECORDED",
+    "code": "CREDIT_EDIT_NOT_PENDING",
+    "meaning": "A decision already exists for the credit request."
+  },
+  {
+    "reason": "CREDIT_EDIT_FIELDS_INCOMPLETE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The credit edit is missing required or valid fields."
+  },
+  {
+    "reason": "CREDIT_EDIT_LOCK_BUSY",
+    "code": "CREDIT_EDIT_PENDING",
+    "meaning": "An edit already holds the idempotency lock."
+  },
+  {
+    "reason": "CREDIT_EDIT_NO_FIELDS",
+    "code": "CREDIT_EDIT_EMPTY",
+    "meaning": "No editable fields were supplied."
+  },
+  {
+    "reason": "CREDIT_EDIT_PROCESSING_INCOMPLETE",
+    "code": "CREDIT_EDIT_PENDING",
+    "meaning": "The edit has no result or is still queued after processing."
+  },
+  {
+    "reason": "CREDIT_EDIT_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Credit edit replay mismatch."
+  },
+  {
+    "reason": "CREDIT_EDIT_REQUEST_MISSING",
+    "code": "CREDIT_REQUEST_NOT_FOUND",
+    "meaning": "The request targeted for editing was not found."
+  },
+  {
+    "reason": "CREDIT_EDIT_REQUEST_NOT_PENDING",
+    "code": "CREDIT_EDIT_NOT_PENDING",
+    "meaning": "The stored credit request is outside the pending state."
+  },
+  {
+    "reason": "CREDIT_LIST_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The credit list cursor could not be decoded."
+  },
+  {
+    "reason": "CREDIT_LIST_DATE_RANGE_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The credit list date range is reversed or exceeds 31 days."
+  },
+  {
+    "reason": "CREDIT_PG_DEPOSIT_MODE_UNAVAILABLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The requested mode is unavailable for the selected PG deposit account."
+  },
+  {
+    "reason": "CREDIT_PG_SLIP_CONTENT_TYPE_INVALID",
+    "code": "PG_CREDIT_UNSUPPORTED_FILE",
+    "meaning": "The PG wallet deposit slip is neither JPEG nor PNG."
+  },
+  {
+    "reason": "CREDIT_REQUEST_IDEMPOTENCY_LOCK_HELD",
+    "code": "REQUEST_IN_PROGRESS",
+    "meaning": "Credit request idempotency lock held."
+  },
+  {
+    "reason": "CREDIT_REQUEST_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Credit request replay mismatch."
+  },
+  {
+    "reason": "CREDIT_SLIP_ALREADY_ATTACHED",
+    "code": "INVALID_SLIP",
+    "meaning": "The slip is already attached to a different request."
+  },
+  {
+    "reason": "CREDIT_SLIP_BYTES_INVALID",
+    "code": ["PG_CREDIT_UNSUPPORTED_FILE", "UNSUPPORTED_FILE"],
+    "meaning": "The slip body does not match its declared file type."
+  },
+  {
+    "reason": "CREDIT_SLIP_CONSTRAINT_REJECTED",
+    "code": "INVALID_SLIP",
+    "meaning": "Storing the credit request failed a slip association constraint."
+  },
+  {
+    "reason": "CREDIT_SLIP_CONTENT_TYPE_UNSUPPORTED",
+    "code": ["PG_CREDIT_UNSUPPORTED_FILE", "UNSUPPORTED_FILE"],
+    "meaning": "The slip content type is outside the accepted list."
+  },
+  {
+    "reason": "CREDIT_SLIP_PARSER_MEDIA_TYPE_INVALID",
+    "code": ["PG_CREDIT_UNSUPPORTED_FILE", "UNSUPPORTED_FILE"],
+    "meaning": "The server cannot parse the requested slip media type."
+  },
+  {
+    "reason": "CREDIT_SLIP_RECORD_NOT_OWNED",
+    "code": "INVALID_SLIP",
+    "meaning": "No slip record owned by the agent could be locked for attachment."
+  },
+  {
+    "reason": "CREDIT_SLIP_UPLOAD_TOO_LARGE",
+    "code": "FILE_TOO_LARGE",
+    "meaning": "The slip upload exceeds the 1 MiB limit."
+  },
+  {
+    "reason": "CREDIT_SUBMISSION_AMOUNT_OUTSIDE_LIMITS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The proposed credit amount is outside the configured limits."
+  },
+  {
+    "reason": "CREDIT_SUBMISSION_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "The credit request quota was exceeded."
+  },
+  {
+    "reason": "DASHBOARD_SUMMARY_DEPENDENCY_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Dashboard summary dependency missing."
+  },
+  {
+    "reason": "DEVICES_ACCOUNT_SETUP_INCOMPLETE",
+    "code": ["SETUP_REQUIRED", "TPIN_SETUP_REQUIRED"],
+    "meaning": "An account setup requirement blocks device booking."
+  },
+  {
+    "reason": "DEVICES_AEPS_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "Device booking requires AePS to be enabled for the agent."
+  },
+  {
+    "reason": "DEVICES_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "DEVICE_BOOKING_NOT_FOUND",
+      "DEVICE_NOT_FOUND",
+      "DEVICE_PRICE_CHANGED",
+      "DEVICE_UNAVAILABLE"
+    ],
+    "meaning": "Core returned a recognized device catalogue or booking problem."
+  },
+  {
+    "reason": "DEVICES_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the device request with an unrecognized client error."
+  },
+  {
+    "reason": "DEVICES_MONEY_COOLDOWN_ACTIVE",
+    "code": "MONEY_COOLDOWN",
+    "meaning": "An account cooldown temporarily blocks device booking."
+  },
+  {
+    "reason": "DEVICES_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A device operation exceeded its request quota."
+  },
+  {
+    "reason": "DEVICE_REVOKED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The app access record refers to a revoked device."
+  },
+  {
+    "reason": "DMT_CORE_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "Core rejected the amount as outside the allowed limits."
+  },
+  {
+    "reason": "DMT_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "BENEFICIARY_EXISTS",
+      "BENEFICIARY_NOT_FOUND",
+      "KYC_FAILED",
+      "NOT_FOUND",
+      "OTP_INVALID",
+      "QUOTE_INVALID",
+      "SENDER_EXISTS",
+      "SENDER_NOT_ACTIVE",
+      "SENDER_NOT_FOUND",
+      "VALIDATION_ERROR",
+      "VERIFICATION_INVALID"
+    ],
+    "meaning": "Core returned a recognized DMT problem."
+  },
+  {
+    "reason": "DMT_CORE_UNMAPPED_PROBLEM",
+    "code": ["CONFLICT", "NOT_FOUND", "VALIDATION_ERROR"],
+    "meaning": "Core rejected the request with an unrecognized client error."
+  },
+  {
+    "reason": "DMT_QUOTE_UNUSABLE",
+    "code": "QUOTE_INVALID",
+    "meaning": "The DMT quote is missing, stale or does not match the payment."
+  },
+  {
+    "reason": "DMT_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A DMT operation exceeded its request quota."
+  },
+  {
+    "reason": "DMT_SENDER_REGISTRATION_FIELDS_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Required sender registration fields are missing."
+  },
+  {
+    "reason": "DMT_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have DMT enabled."
+  },
+  {
+    "reason": "DOWNLOADS_FILE_NOT_AVAILABLE",
+    "code": "NOT_FOUND",
+    "meaning": "The requested file is unavailable to this agent."
+  },
+  {
+    "reason": "FRAMEWORK_BAD_REQUEST",
+    "code": "BAD_REQUEST",
+    "meaning": "Framework bad request."
+  },
+  {
+    "reason": "FRAMEWORK_BODY_TOO_LARGE",
+    "code": "PAYLOAD_TOO_LARGE",
+    "meaning": "Framework body too large."
+  },
+  {
+    "reason": "FRAMEWORK_MEDIA_TYPE_UNSUPPORTED",
+    "code": "UNSUPPORTED_MEDIA_TYPE",
+    "meaning": "Framework media type unsupported."
+  },
+  {
+    "reason": "FRAMEWORK_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Framework not found."
+  },
+  {
+    "reason": "FRAMEWORK_RATE_LIMITED",
+    "code": "RATE_LIMITED",
+    "meaning": "Framework rate limited."
+  },
+  {
+    "reason": "FRAMEWORK_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Framework unavailable."
+  },
+  {
+    "reason": "KYC_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "KYC_AADHAAR_INVALID",
+      "KYC_ALREADY_VERIFIED",
+      "KYC_BIOMETRIC_MISMATCH",
+      "KYC_DEVICE_NOT_REGISTERED",
+      "KYC_DOCUMENT_NOT_FOUND",
+      "KYC_OTP_COOLDOWN",
+      "KYC_OTP_EXPIRED",
+      "KYC_OTP_INVALID",
+      "KYC_OTP_LIMIT",
+      "KYC_PARTNER_NOT_ALLOWED",
+      "KYC_RECORD_NOT_FOUND",
+      "KYC_SESSION_NOT_FOUND",
+      "KYC_SESSION_STATE"
+    ],
+    "meaning": "Core returned a recognized KYC problem."
+  },
+  {
+    "reason": "KYC_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the KYC request with an unrecognized client error."
+  },
+  {
+    "reason": "KYC_DOCUMENT_PAYLOAD_INVALID",
+    "code": "UPSTREAM_INVALID",
+    "meaning": "The upstream KYC document could not be decoded."
+  },
+  {
+    "reason": "KYC_PARTNER_DOCUMENT_ROLE_REQUIRED",
+    "code": "KYC_PARTNER_NOT_ALLOWED",
+    "meaning": "Reading a partner KYC document requires the distributor role."
+  },
+  {
+    "reason": "KYC_PARTNER_RECORD_ROLE_REQUIRED",
+    "code": "KYC_PARTNER_NOT_ALLOWED",
+    "meaning": "Reading a partner KYC record requires the distributor role."
+  },
+  {
+    "reason": "KYC_REQUEST_IDEMPOTENCY_LOCK_HELD",
+    "code": "REQUEST_IN_PROGRESS",
+    "meaning": "KYC request idempotency lock held."
+  },
+  {
+    "reason": "KYC_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A KYC operation exceeded its request quota."
+  },
+  {
+    "reason": "MONEY_CORE_UNAVAILABLE_WITH_PRIOR_REQUEST",
+    "code": "OUTCOME_UNKNOWN",
+    "meaning": "Money Core unavailable with prior request."
+  },
+  {
+    "reason": "MONEY_IDEMPOTENCY_LOCK_HELD",
+    "code": "REQUEST_IN_PROGRESS",
+    "meaning": "Money idempotency lock held."
+  },
+  {
+    "reason": "MONEY_LOCK_UNAVAILABLE_WITH_PRIOR_REQUEST",
+    "code": "OUTCOME_UNKNOWN",
+    "meaning": "Money lock unavailable with prior request."
+  },
+  {
+    "reason": "MONEY_REPLAY_REQUEST_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Money replay request mismatch."
+  },
+  {
+    "reason": "MONEY_REPLAY_RESPONSE_INVALID",
+    "code": "OUTCOME_UNKNOWN",
+    "meaning": "Money replay response invalid."
+  },
+  {
+    "reason": "MONEY_SUBMIT_OUTCOME_UNCONFIRMED",
+    "code": "OUTCOME_UNKNOWN",
+    "meaning": "Money submit outcome unconfirmed."
+  },
+  {
+    "reason": "NETWORK_ACCOUNT_SETUP_INCOMPLETE",
+    "code": "SETUP_REQUIRED",
+    "meaning": "An account setup requirement blocks transfer creation or consent."
+  },
+  {
+    "reason": "NETWORK_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "NETWORK_CONSENT_CHANGED",
+      "NETWORK_LIMIT_EXCEEDED",
+      "NETWORK_NOT_CONSENTED",
+      "NETWORK_NOT_SENDER",
+      "NETWORK_RECIPIENT_INACTIVE",
+      "NETWORK_RECIPIENT_NOT_FOUND",
+      "NETWORK_TRANSFER_NOT_FOUND",
+      "QUOTE_INVALID"
+    ],
+    "meaning": "Core returned a recognized network transfer or consent problem."
+  },
+  {
+    "reason": "NETWORK_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the network request with an unrecognized client error."
+  },
+  {
+    "reason": "NETWORK_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A network operation exceeded its request quota."
+  },
+  {
+    "reason": "NETWORK_SENDER_ROLE_REQUIRED",
+    "code": "NETWORK_NOT_SENDER",
+    "meaning": "Sending a network transfer requires the distributor role."
+  },
+  {
+    "reason": "NETWORK_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have network transfers enabled."
+  },
+  {
+    "reason": "NOTIFICATIONS_SMS_IN_PROCESS_DELIVERY_FAILED",
+    "code": ["DELIVERY_FAILED", "PROVIDER_UNAVAILABLE", "TEST_MODE_NUMBER"],
+    "meaning": "In-process SMS delivery failed and the delivery result was recorded."
+  },
+  {
+    "reason": "NOTIFICATIONS_SMS_IN_PROCESS_PROVIDER_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The SMS sender was unavailable before in-process delivery."
+  },
+  {
+    "reason": "NOTIFICATIONS_SMS_QUEUE_ENQUEUE_FAILED",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "Adding the SMS queue job failed and the delivery was marked unavailable."
+  },
+  {
+    "reason": "NOTIFICATIONS_SMS_QUEUE_PROVIDER_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "SMS delivery was unavailable before adding the queue job."
+  },
+  {
+    "reason": "NOTIFICATIONS_SMS_WORKER_PROVIDER_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The SMS worker found the sender unavailable."
+  },
+  {
+    "reason": "ONBOARDING_AGREEMENT_INHERITED",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The application already inherited an agreement from an earlier review."
+  },
+  {
+    "reason": "ONBOARDING_APPLICANT_HEADER_INVALID",
+    "code": "APPLICANT_REQUIRED",
+    "meaning": "The authorization header lacks a valid applicant credential."
+  },
+  {
+    "reason": "ONBOARDING_APPLICANT_SESSION_MISSING",
+    "code": "APPLICANT_REQUIRED",
+    "meaning": "The applicant credential has no live session."
+  },
+  {
+    "reason": "ONBOARDING_APPLICANT_TOKEN_WRONG_SURFACE",
+    "code": "APPLICANT_TOKEN_NOT_ACCEPTED",
+    "meaning": "An applicant credential was sent to a route that does not accept it."
+  },
+  {
+    "reason": "ONBOARDING_APPLICATION_BEARER_REQUIRED",
+    "code": "APPLICANT_REQUIRED",
+    "meaning": "The credential does not identify an onboarding application."
+  },
+  {
+    "reason": "ONBOARDING_APP_CONTEXT_TOO_LONG",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The app context exceeds the allowed serialized length."
+  },
+  {
+    "reason": "ONBOARDING_APP_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The app header lacks valid package, version or SDK data."
+  },
+  {
+    "reason": "ONBOARDING_BUSINESS_PROOF_SUBTYPE_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The business proof subtype is outside the allowed options."
+  },
+  {
+    "reason": "ONBOARDING_CONFIG_FIELDS_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "One or more onboarding configuration fields failed validation."
+  },
+  {
+    "reason": "ONBOARDING_CONFIG_PUBLISH_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Onboarding config publish database missing."
+  },
+  {
+    "reason": "ONBOARDING_CONFIG_VERSION_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Onboarding config version database missing."
+  },
+  {
+    "reason": "ONBOARDING_CONFIG_VERSION_MISSING",
+    "code": "ONBOARDING_CONFIG_MISSING",
+    "meaning": "The requested version of onboarding configuration is missing."
+  },
+  {
+    "reason": "ONBOARDING_CONSENT_TIMESTAMP_OUTSIDE_WINDOW",
+    "code": "CONSENT_TIMESTAMP_INVALID",
+    "meaning": "Consent time is outside the allowed window."
+  },
+  {
+    "reason": "ONBOARDING_CONTACT_EMAIL_UNVERIFIED",
+    "code": "EMAIL_NOT_VERIFIED",
+    "meaning": "The current email address has not been verified."
+  },
+  {
+    "reason": "ONBOARDING_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "KYC_AADHAAR_INVALID",
+      "KYC_DOCUMENT_NOT_FOUND",
+      "KYC_OTP_COOLDOWN",
+      "KYC_OTP_EXPIRED",
+      "KYC_OTP_INVALID",
+      "KYC_OTP_LIMIT",
+      "KYC_REVIEW_NOT_FOUND",
+      "KYC_SESSION_NOT_FOUND",
+      "NOT_FOUND",
+      "ONBOARDING_INCOMPLETE",
+      "ONBOARDING_NOT_FOUND",
+      "ONBOARDING_VERSION_MISMATCH"
+    ],
+    "meaning": "Core returned a recognized onboarding problem."
+  },
+  {
+    "reason": "ONBOARDING_CORRECTION_COUNT_INVALID",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The correction request has no changes or exceeds 15 changes."
+  },
+  {
+    "reason": "ONBOARDING_CORRECTION_FIELD_INVALID",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "A proposed correction could not be parsed."
+  },
+  {
+    "reason": "ONBOARDING_DEVICE_CONTEXT_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A percent-encoded device context header could not be decoded."
+  },
+  {
+    "reason": "ONBOARDING_DEVICE_CONTEXT_ENCODING_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A header contains characters outside the allowed URI component format."
+  },
+  {
+    "reason": "ONBOARDING_DEVICE_CONTEXT_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A device context header has an invalid format or length."
+  },
+  {
+    "reason": "ONBOARDING_DEVICE_CONTEXT_SCHEMA_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A device context value did not satisfy its schema."
+  },
+  {
+    "reason": "ONBOARDING_DEVICE_CONTEXT_VALUES_DISAGREE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The same device context value differs between headers and the body."
+  },
+  {
+    "reason": "ONBOARDING_DEVICE_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The device header does not contain the expected components."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_BYTES_INVALID",
+    "code": "UNSUPPORTED_FILE",
+    "meaning": "The document body does not match its declared file type."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_CONTENT_TYPE_UNSUPPORTED",
+    "code": "UNSUPPORTED_FILE",
+    "meaning": "The document content type is outside the accepted list."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_INTEGRITY_MISMATCH",
+    "code": "UPSTREAM_INVALID",
+    "meaning": "The decrypted document size or checksum differs from its metadata."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_OR_ENVELOPE_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "The application document or its stored envelope is missing."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_PARSER_MEDIA_TYPE_INVALID",
+    "code": "UNSUPPORTED_FILE",
+    "meaning": "The server cannot parse the requested document media type."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_SUBTYPE_FORBIDDEN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A subtype was supplied for a document other than business proof."
+  },
+  {
+    "reason": "ONBOARDING_DOCUMENT_UPLOAD_TOO_LARGE",
+    "code": "FILE_TOO_LARGE",
+    "meaning": "The document upload exceeds 5 MiB."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_IDENTIFIER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The entry identifier is neither a mobile number nor a PAN."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_OTP_PAYLOAD_MISMATCH",
+    "code": "OTP_EXPIRED",
+    "meaning": "The consumed OTP payload does not match the entry challenge."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_PAN_OWNERSHIP_CONFLICT",
+    "code": "ONBOARDING_PAN_IN_USE",
+    "meaning": "The verified PAN is reserved for another entry or linked to a different mobile."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_PAN_RESERVATION_FAILED",
+    "code": "ONBOARDING_PAN_IN_USE",
+    "meaning": "The verified PAN could not be reserved for this entry."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "An onboarding entry operation exceeded its request quota."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_RESERVED_PAN_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The entry's reserved PAN does not match the verified identity."
+  },
+  {
+    "reason": "ONBOARDING_ENTRY_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The SMS sender is unavailable while starting an application."
+  },
+  {
+    "reason": "ONBOARDING_ESIGN_PREREQUISITES_MISSING",
+    "code": "ONBOARDING_INCOMPLETE",
+    "meaning": "Onboarding esign prerequisites missing."
+  },
+  {
+    "reason": "ONBOARDING_FLOW_TRANSITION_UNAVAILABLE",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The requested transition is unavailable in the current state."
+  },
+  {
+    "reason": "ONBOARDING_GEO_HEADER_BODY_CONFLICT",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The request supplies a location header and explicitly clears body location."
+  },
+  {
+    "reason": "ONBOARDING_GEO_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The location header is malformed or its timestamp exceeds the valid range."
+  },
+  {
+    "reason": "ONBOARDING_HOSTED_RETURN_ORIGIN_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The hosted return URL does not match the configured BFF origin."
+  },
+  {
+    "reason": "ONBOARDING_HOSTED_SESSION_ORIGIN_MISSING",
+    "code": "ONBOARDING_REDIRECT_FORBIDDEN",
+    "meaning": "The hosted session has no usable origin."
+  },
+  {
+    "reason": "ONBOARDING_KYC_REVIEW_IDENTITY_MISMATCH",
+    "code": "UPSTREAM_INVALID",
+    "meaning": "The returned KYC review does not match the current application."
+  },
+  {
+    "reason": "ONBOARDING_MOCK_LOCATION_BLOCKED",
+    "code": "MOCK_LOCATION_BLOCKED",
+    "meaning": "The application request reported mock location."
+  },
+  {
+    "reason": "ONBOARDING_NETWORK_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The network header has missing or unexpected components."
+  },
+  {
+    "reason": "ONBOARDING_OPEN_APPLICATION_CORE_IDENTITY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "Core returned an application for a different mobile or PAN."
+  },
+  {
+    "reason": "ONBOARDING_OPEN_APPLICATION_ENTRY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The saved application entry does not match the verified mobile and PAN."
+  },
+  {
+    "reason": "ONBOARDING_OPEN_APPLICATION_PAN_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The saved binding has a different PAN from the verified identity."
+  },
+  {
+    "reason": "ONBOARDING_OS_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The OS header has missing or unexpected components."
+  },
+  {
+    "reason": "ONBOARDING_OTP_CHALLENGE_MISSING",
+    "code": "OTP_EXPIRED",
+    "meaning": "The stored onboarding OTP challenge is missing or expired."
+  },
+  {
+    "reason": "ONBOARDING_OTP_DELIVERY_STATUS_EXPIRED",
+    "code": "OTP_EXPIRED",
+    "meaning": "Neither a delivery record nor a live OTP challenge exists."
+  },
+  {
+    "reason": "ONBOARDING_OTP_DELIVERY_UNAVAILABLE",
+    "code": "NOT_READY",
+    "meaning": "Onboarding OTP delivery unavailable."
+  },
+  {
+    "reason": "ONBOARDING_PORTAL_ORIGIN_REQUIRES_HTTPS",
+    "code": "CONFIG_INVALID",
+    "meaning": "Production configuration lacks an HTTPS portal origin."
+  },
+  {
+    "reason": "ONBOARDING_PREREQUISITE_STEP_MISSING",
+    "code": "ONBOARDING_INCOMPLETE",
+    "meaning": "Onboarding prerequisite step missing."
+  },
+  {
+    "reason": "ONBOARDING_PUBLISHED_CONFIG_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Onboarding published config missing."
+  },
+  {
+    "reason": "ONBOARDING_REKYC_APPLICATION_OWNER_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The re-KYC application belongs to a different registered agent."
+  },
+  {
+    "reason": "ONBOARDING_REKYC_APPLICATION_PAN_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The re-KYC application's masked PAN differs from the requested PAN."
+  },
+  {
+    "reason": "ONBOARDING_REKYC_ENTRY_RESERVATION_FAILED",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The re-KYC entry could not be reserved."
+  },
+  {
+    "reason": "ONBOARDING_REKYC_ENTRY_STATE_INELIGIBLE",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The agent or latest review cannot start a re-KYC entry."
+  },
+  {
+    "reason": "ONBOARDING_REKYC_REVIEW_STATE_INELIGIBLE",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The latest KYC review cannot be used to start a replacement application."
+  },
+  {
+    "reason": "ONBOARDING_REPOSITORY_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Onboarding repository database missing."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_APPLICATION_OWNER_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The returned application does not belong to the registered agent."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_APPLICATION_PAN_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The returned application's masked PAN differs from the requested PAN."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_BINDING_SCOPE_INVALID",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The saved resume binding has an unexpected scope."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_BOUND_REVIEW_IDENTITY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The latest review does not match the resume binding."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_ENTRY_AGENT_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The local agent and saved entry identify different agents."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_ENTRY_OWNER_UNUSABLE",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The saved application has no verified owner or belongs to another agent."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_ENTRY_REVIEW_IDENTITY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The latest review does not match the verified entry identity."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_ENTRY_STATE_UNAVAILABLE",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The entry does not resolve to a resumable application or review."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_OTP_PAYLOAD_MISMATCH",
+    "code": "OTP_EXPIRED",
+    "meaning": "The consumed OTP payload does not match the resume challenge."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_PAN_AGENT_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The agent lookup returned a different masked PAN."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_PAN_AGENT_MISSING",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "No agent was found for the supplied PAN."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_PAN_AGENT_REGISTRATION_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The local registration does not match the agent returned for the PAN."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_PAN_REVIEW_IDENTITY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The latest review does not match the agent returned for the PAN."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_PAN_REVIEW_MISSING",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "No review was found for the verified PAN."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_PAN_REVIEW_NOT_REJECTED",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The latest review for the PAN is outside the rejected state."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The SMS sender is unavailable while resuming an application."
+  },
+  {
+    "reason": "ONBOARDING_RESUME_UNBOUND_NON_PAN",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "Resume without a saved binding requires a PAN."
+  },
+  {
+    "reason": "ONBOARDING_REVIEW_DOCUMENT_DATA_MISSING",
+    "code": "UPSTREAM_INVALID",
+    "meaning": "The KYC review document payload could not be loaded."
+  },
+  {
+    "reason": "ONBOARDING_START_APPLICATION_NOT_DRAFT",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The saved application has already moved out of draft."
+  },
+  {
+    "reason": "ONBOARDING_START_ENTRY_ALREADY_REGISTERED",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "A new entry is unavailable for an already registered agent without a saved entry."
+  },
+  {
+    "reason": "ONBOARDING_SUBMIT_STEP_MISSING",
+    "code": "ONBOARDING_INCOMPLETE",
+    "meaning": "Onboarding submit step missing."
+  },
+  {
+    "reason": "ONBOARDING_TEST_EMAIL_SENDER_DISABLED",
+    "code": "NOT_READY",
+    "meaning": "Onboarding test email sender disabled."
+  },
+  {
+    "reason": "ONBOARDING_VERIFIED_ENTRY_REQUIRED",
+    "code": "APPLICANT_REQUIRED",
+    "meaning": "The credential lacks verified entry data."
+  },
+  {
+    "reason": "ONBOARDING_VERIFY_REKYC_MOBILE_REVIEW_MISSING",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "No review was found for the verified mobile."
+  },
+  {
+    "reason": "ONBOARDING_VERIFY_REKYC_MOBILE_REVIEW_NOT_REJECTED",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "The latest review for the mobile is outside the rejected state."
+  },
+  {
+    "reason": "ONBOARDING_VERIFY_REKYC_REGISTRATION_MISSING",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The verified mobile has no registered agent for re-KYC."
+  },
+  {
+    "reason": "ONBOARDING_VERIFY_REKYC_REVIEW_IDENTITY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The latest review does not match the verified mobile and registered agent."
+  },
+  {
+    "reason": "PG_CORE_REQUEST_FIELD_REJECTED",
+    "code": [
+      "AMOUNT_OUT_OF_RANGE",
+      "INSUFFICIENT_BALANCE",
+      "OTP_INVALID",
+      "PG_BIN_UNSUPPORTED",
+      "PG_CATEGORY_UNAVAILABLE",
+      "PG_IFSC_NOT_FOUND",
+      "PG_METHOD_UNAVAILABLE",
+      "PG_PENNY_DROP_FAILED",
+      "PG_REPORT_CURSOR_INVALID",
+      "PG_REPORT_EXPORT_LIMIT",
+      "PG_REPORT_SEARCH_INVALID",
+      "QUOTE_INVALID"
+    ],
+    "meaning": "Core rejected a PG field with a known field error mapping."
+  },
+  {
+    "reason": "PG_CORE_TRANSFER_FIELD_REJECTED",
+    "code": [
+      "AMOUNT_OUT_OF_RANGE",
+      "BANK_IFSC_MISMATCH",
+      "INSUFFICIENT_BALANCE",
+      "OTP_INVALID",
+      "PG_CUSTOM_CHARGE_INVALID",
+      "PG_IFSC_NOT_FOUND",
+      "PG_IMPS_AGE",
+      "PG_ORIGINAL_TRANSFER_INVALID",
+      "PG_OTP_REQUIRED",
+      "PG_PENNY_DROP_FAILED",
+      "PG_PINCODE_NOT_FOUND",
+      "PG_RECIPIENT_INVALID",
+      "PG_SELF_TRANSFER",
+      "QUOTE_INVALID"
+    ],
+    "meaning": "Core rejected a PG transfer field with a known field error mapping."
+  },
+  {
+    "reason": "PG_DIGILOCKER_REDIRECT_DISALLOWED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "PG DigiLocker redirect disallowed."
+  },
+  {
+    "reason": "PG_ORIGINAL_PUSH_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The selected operation requires an original push transfer."
+  },
+  {
+    "reason": "PG_SESSION_REDIRECT_DISALLOWED_AFTER_CREATE",
+    "code": "OUTCOME_UNKNOWN",
+    "meaning": "PG session redirect disallowed after create."
+  },
+  {
+    "reason": "PG_TPIN_FIELD_REJECTED",
+    "code": "TPIN_INVALID",
+    "meaning": "The invalid TPIN is reported against the PG TPIN input."
+  },
+  {
+    "reason": "PG_TRANSFER_REDIRECT_DISALLOWED_AFTER_CREATE",
+    "code": "OUTCOME_UNKNOWN",
+    "meaning": "PG transfer redirect disallowed after create."
+  },
+  {
+    "reason": "PLATFORM_CORS_ORIGIN_MISMATCH",
+    "code": "ORIGIN_FORBIDDEN",
+    "meaning": "The request origin does not match the configured portal origin."
+  },
+  {
+    "reason": "PLATFORM_CSRF_TOKEN_MISMATCH",
+    "code": "CSRF_INVALID",
+    "meaning": "The request's CSRF proof did not match the session."
+  },
+  {
+    "reason": "PLATFORM_GLOBAL_RATE_LIMIT_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "Fastify rejected the request under the global rate limit."
+  },
+  {
+    "reason": "PROFILE_AGENT_RECORD_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "The agent profile record was not found."
+  },
+  {
+    "reason": "PROFILE_IIBF_BYTES_INVALID",
+    "code": "UNSUPPORTED_FILE",
+    "meaning": "The certificate body does not match its declared file type."
+  },
+  {
+    "reason": "PROFILE_IIBF_CERTIFICATE_ALREADY_APPROVED",
+    "code": "IIBF_APPROVED",
+    "meaning": "An approved IIBF certificate cannot be replaced."
+  },
+  {
+    "reason": "PROFILE_IIBF_CONTENT_TYPE_UNSUPPORTED",
+    "code": "UNSUPPORTED_FILE",
+    "meaning": "The certificate content type is outside the accepted list."
+  },
+  {
+    "reason": "PROFILE_IIBF_FILE_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "The agent's IIBF certificate file was not found."
+  },
+  {
+    "reason": "PROFILE_IIBF_PARSER_MEDIA_TYPE_INVALID",
+    "code": "UNSUPPORTED_FILE",
+    "meaning": "The server cannot parse the requested certificate media type."
+  },
+  {
+    "reason": "PROFILE_IIBF_UPLOAD_TOO_LARGE",
+    "code": "FILE_TOO_LARGE",
+    "meaning": "The certificate upload exceeds 1 MiB."
+  },
+  {
+    "reason": "PROFILE_POSTAL_OFFICES_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "No post offices are available for the requested PIN code."
+  },
+  {
+    "reason": "PROFILE_POST_OFFICE_INVALID",
+    "code": "INVALID_POSTAL",
+    "meaning": "The chosen post office does not belong to the PIN code."
+  },
+  {
+    "reason": "PROFILE_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A profile operation exceeded its request quota."
+  },
+  {
+    "reason": "PROFILE_TERMS_VERSION_STALE",
+    "code": "TERMS_VERSION_CHANGED",
+    "meaning": "The submitted terms version is no longer current."
+  },
+  {
+    "reason": "READINESS_DEPENDENCY_PING_FAILED",
+    "code": "NOT_READY",
+    "meaning": "Readiness dependency ping failed."
+  },
+  {
+    "reason": "RECHARGE_CORE_REQUEST_VALIDATION_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the recharge request as invalid."
+  },
+  {
+    "reason": "RECHARGE_CORE_SUBSCRIBER_OR_OPERATOR_MISSING",
+    "code": ["CUSTOMER_NOT_FOUND", "NOT_FOUND"],
+    "meaning": "Core could not find the subscriber or operator."
+  },
+  {
+    "reason": "RECHARGE_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A recharge operation exceeded its request quota."
+  },
+  {
+    "reason": "RECHARGE_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have recharge enabled."
+  },
+  {
+    "reason": "RECHARGE_SUGGESTIONS_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Recharge suggestions unavailable."
+  },
+  {
+    "reason": "REDIS_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Redis unavailable."
+  },
+  {
+    "reason": "REFRESH_REUSED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Refresh-token reuse revoked the family behind the app access record."
+  },
+  {
+    "reason": "REFUNDS_CORE_FILTER_OR_CURSOR_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the refund report filters or cursor."
+  },
+  {
+    "reason": "REFUNDS_CORE_REPORT_RECORD_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "Core could not find the requested refund report record."
+  },
+  {
+    "reason": "REFUNDS_DETAIL_NO_ALLOWED_SERVICES",
+    "code": "NOT_FOUND",
+    "meaning": "The agent has no enabled services eligible for refund details."
+  },
+  {
+    "reason": "REFUNDS_DETAIL_SERVICE_OUT_OF_SCOPE",
+    "code": "NOT_FOUND",
+    "meaning": "The refund belongs to a service outside the agent's allowed scope."
+  },
+  {
+    "reason": "REFUNDS_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The requested service is outside the agent's allowed refund services."
+  },
+  {
+    "reason": "REFUND_REPORT_RETURNED_OUT_OF_SCOPE_SERVICE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Refund report returned out of scope service."
+  },
+  {
+    "reason": "REFUND_REPORT_SOURCE_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Refund report source unavailable."
+  },
+  {
+    "reason": "REPORTS_CORE_FILTER_OR_CURSOR_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the report filters or cursor."
+  },
+  {
+    "reason": "REPORTS_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The report cursor could not be decoded or did not match the requested order."
+  },
+  {
+    "reason": "REPORTS_DATE_RANGE_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The report date range is reversed or exceeds 31 days."
+  },
+  {
+    "reason": "REPORTS_MERGED_EXPORT_ROW_LIMIT_EXCEEDED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The merged report rows exceeded the CSV export limit."
+  },
+  {
+    "reason": "REPORTS_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have the service for this report enabled."
+  },
+  {
+    "reason": "REPORTS_SOURCE_EXPORT_ROW_LIMIT_EXCEEDED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Report source rows exceeded the CSV export limit."
+  },
+  {
+    "reason": "REPORT_EXPORT_CORE_CLIENT_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Report export Core client missing."
+  },
+  {
+    "reason": "REPORT_LIST_CORE_CLIENT_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Report list Core client missing."
+  },
+  {
+    "reason": "REPORT_ROUTE_EXPORT_CORE_CLIENT_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Report route export Core client missing."
+  },
+  {
+    "reason": "REPORT_ROUTE_EXPORT_DEPENDENCY_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Report route export dependency missing."
+  },
+  {
+    "reason": "REPORT_ROUTE_LIST_CORE_CLIENT_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Report route list Core client missing."
+  },
+  {
+    "reason": "REPORT_ROUTE_LIST_DEPENDENCY_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Report route list dependency missing."
+  },
+  {
+    "reason": "ROUTE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "The HTTP router did not match a route."
+  },
+  {
+    "reason": "SCHEMA_VALIDATION",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Framework or Zod validation rejected the request."
+  },
+  {
+    "reason": "SDK_BEARER_HEADER_INVALID",
+    "code": "SDK_TOKEN_REQUIRED",
+    "meaning": "The request lacks an authorization header in the SDK bearer format."
+  },
+  {
+    "reason": "SDK_BEARER_WRONG_SURFACE",
+    "code": "SDK_TOKEN_WRONG_SURFACE",
+    "meaning": "An SDK bearer token was sent to a non-SDK route."
+  },
+  {
+    "reason": "SDK_BRAND_CONFIG_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK brand config database missing."
+  },
+  {
+    "reason": "SDK_CLIENT_AUTH_DISABLED",
+    "code": "SDK_CLIENT_DISABLED",
+    "meaning": "The authenticating SDK client is disabled."
+  },
+  {
+    "reason": "SDK_CLIENT_AUTH_HEADER_INVALID",
+    "code": "SDK_CLIENT_AUTH_FAILED",
+    "meaning": "The request lacks a valid SDK client authorization header."
+  },
+  {
+    "reason": "SDK_CLIENT_AUTH_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "SDK client authentication exceeded its request quota."
+  },
+  {
+    "reason": "SDK_CLIENT_CREDENTIALS_REJECTED",
+    "code": "SDK_CLIENT_AUTH_FAILED",
+    "meaning": "The SDK client was not found or its secret did not verify."
+  },
+  {
+    "reason": "SDK_CLIENT_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK client database missing."
+  },
+  {
+    "reason": "SDK_CONFIG_BRAND_MISSING",
+    "code": "SDK_BRAND_NOT_FOUND",
+    "meaning": "No stored configuration exists for the requested brand."
+  },
+  {
+    "reason": "SDK_CONFIG_JOURNEY_MISSING",
+    "code": "SDK_JOURNEY_NOT_FOUND",
+    "meaning": "No stored configuration exists for the requested journey."
+  },
+  {
+    "reason": "SDK_CONFIG_ROW_INVALID",
+    "code": "SDK_CONFIG_CORRUPT",
+    "meaning": "The stored SDK configuration failed validation."
+  },
+  {
+    "reason": "SDK_FORM_FIELD_VALIDATION_FAILED",
+    "code": "SDK_VALIDATION_FAILED",
+    "meaning": "SDK form field validation failed."
+  },
+  {
+    "reason": "SDK_FORM_VERSION_STALE",
+    "code": "CONFIG_VERSION_STALE",
+    "meaning": "SDK form version stale."
+  },
+  {
+    "reason": "SDK_I18N_LOCALES_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK i18n locales database missing."
+  },
+  {
+    "reason": "SDK_I18N_LOCALE_UNAVAILABLE",
+    "code": "NOT_FOUND",
+    "meaning": "The requested locale is missing or disabled."
+  },
+  {
+    "reason": "SDK_I18N_PACKS_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK i18n packs database missing."
+  },
+  {
+    "reason": "SDK_I18N_PUBLISHED_PACK_MISSING",
+    "code": "NOT_FOUND",
+    "meaning": "No published pack matched the requested language and namespaces."
+  },
+  {
+    "reason": "SDK_JOURNEYS_LIST_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK journeys list database missing."
+  },
+  {
+    "reason": "SDK_JOURNEY_CONFIG_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK journey config database missing."
+  },
+  {
+    "reason": "SDK_JOURNEY_READ_SCOPE_EXCEEDED",
+    "code": "SDK_JOURNEY_FORBIDDEN",
+    "meaning": "The requested journey is outside the SDK bearer scope."
+  },
+  {
+    "reason": "SDK_LOCATION_FIX_TIME_INVALID",
+    "code": "SDK_TRAIL_INVALID",
+    "meaning": "A location point has an invalid timestamp or lies too far in the future."
+  },
+  {
+    "reason": "SDK_OPTIONS_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK options database missing."
+  },
+  {
+    "reason": "SDK_OPTION_SOURCE_MISSING",
+    "code": "SDK_OPTION_SOURCE_NOT_FOUND",
+    "meaning": "No option source matched the request."
+  },
+  {
+    "reason": "SDK_REPOSITORY_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "SDK repository database missing."
+  },
+  {
+    "reason": "SDK_REQUEST_SESSION_MISSING",
+    "code": "SDK_TOKEN_REQUIRED",
+    "meaning": "No SDK session was associated with the current request."
+  },
+  {
+    "reason": "SDK_RUN_REPLAY_MISMATCH",
+    "code": "SDK_IDEMPOTENCY_CONFLICT",
+    "meaning": "SDK run replay mismatch."
+  },
+  {
+    "reason": "SDK_SUBMISSION_FILE_CLAIM_FAILED",
+    "code": "SDK_FILE_INVALID",
+    "meaning": "An attachment could not be claimed for the submission."
+  },
+  {
+    "reason": "SDK_SUBMISSION_FILE_KEY_UNKNOWN",
+    "code": "SDK_FILE_INVALID",
+    "meaning": "An attachment key does not match a capture or file field."
+  },
+  {
+    "reason": "SDK_SUBMISSION_FILE_VALIDATION_FAILED",
+    "code": "SDK_FILE_INVALID",
+    "meaning": "An attachment reference is invalid or already used."
+  },
+  {
+    "reason": "SDK_SUBMISSION_INSERT_MISSING",
+    "code": "INTERNAL_ERROR",
+    "meaning": "Storing the SDK submission returned no inserted record."
+  },
+  {
+    "reason": "SDK_SUBMISSION_JOURNEY_SCOPE_EXCEEDED",
+    "code": "SDK_JOURNEY_FORBIDDEN",
+    "meaning": "The submitted journey is outside the SDK bearer scope."
+  },
+  {
+    "reason": "SDK_SUBMISSION_LOCK_BUSY",
+    "code": "CONFLICT",
+    "meaning": "A request with the same submission key is already in progress."
+  },
+  {
+    "reason": "SDK_SUBMISSION_VALUE_FILE_REF_UNLISTED",
+    "code": "SDK_FILE_INVALID",
+    "meaning": "A submitted field refers to an attachment absent from the list."
+  },
+  {
+    "reason": "SDK_TOKEN_CLIENT_DISABLED",
+    "code": "SDK_CLIENT_DISABLED",
+    "meaning": "The SDK bearer token belongs to a disabled client."
+  },
+  {
+    "reason": "SDK_TOKEN_RECORD_INVALID_OR_EXPIRED",
+    "code": "SDK_TOKEN_REQUIRED",
+    "meaning": "The stored SDK session failed validation or expired."
+  },
+  {
+    "reason": "SDK_TOKEN_RECORD_MISSING",
+    "code": "SDK_TOKEN_REQUIRED",
+    "meaning": "No SDK session record exists for the bearer token."
+  },
+  {
+    "reason": "SDK_TOKEN_REQUEST_SCOPE_EXCEEDED",
+    "code": "SDK_JOURNEY_FORBIDDEN",
+    "meaning": "Requested journeys exceed the SDK client's scope."
+  },
+  {
+    "reason": "SDK_UPLOAD_BYTES_INVALID",
+    "code": "SDK_FILE_UNSUPPORTED",
+    "meaning": "The upload body does not match its declared file type."
+  },
+  {
+    "reason": "SDK_UPLOAD_CONTENT_TYPE_UNSUPPORTED",
+    "code": "SDK_FILE_UNSUPPORTED",
+    "meaning": "The upload content type is outside the accepted list."
+  },
+  {
+    "reason": "SDK_UPLOAD_FILE_TOO_LARGE",
+    "code": "SDK_FILE_TOO_LARGE",
+    "meaning": "The SDK upload exceeds 5 MiB."
+  },
+  {
+    "reason": "SDK_UPLOAD_PARSER_MEDIA_TYPE_INVALID",
+    "code": "SDK_FILE_UNSUPPORTED",
+    "meaning": "The server cannot parse the requested upload media type."
+  },
+  {
+    "reason": "SESSION_REPLACED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "A new device binding replaced the device in the app access record."
+  },
+  {
+    "reason": "SETTLEMENT_CORE_BANK_IFSC_MISMATCH",
+    "code": "BANK_IFSC_MISMATCH",
+    "meaning": "Core reported that the IFSC does not belong to the selected bank."
+  },
+  {
+    "reason": "SETTLEMENT_CORE_PAYOUT_ACCOUNT_NOT_READY",
+    "code": "ACCOUNT_NOT_READY",
+    "meaning": "Core reported that the account cannot yet accept payouts."
+  },
+  {
+    "reason": "SETTLEMENT_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "ACCOUNT_EXISTS",
+      "ACCOUNT_LIMIT",
+      "ACCOUNT_NOT_FOUND",
+      "AMOUNT_OUT_OF_RANGE",
+      "IDEMPOTENCY_CONFLICT",
+      "NOT_FOUND",
+      "QUOTE_INVALID",
+      "VALIDATION_ERROR",
+      "VERIFICATION_INVALID"
+    ],
+    "meaning": "Core returned a recognized settlement problem."
+  },
+  {
+    "reason": "SETTLEMENT_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected a settlement request with an unrecognized client error."
+  },
+  {
+    "reason": "SETTLEMENT_OTP_FIELD_REJECTED",
+    "code": "OTP_INVALID",
+    "meaning": "The invalid OTP is reported against the settlement OTP input."
+  },
+  {
+    "reason": "SETTLEMENT_OTP_PAYLOAD_MISMATCH",
+    "code": "OTP_INVALID",
+    "meaning": "The OTP payload did not match the settlement challenge."
+  },
+  {
+    "reason": "SETTLEMENT_PAYOUT_ACCOUNT_MISSING",
+    "code": "ACCOUNT_NOT_FOUND",
+    "meaning": "The target settlement account was not found."
+  },
+  {
+    "reason": "SETTLEMENT_PAYOUT_ACCOUNT_NOT_READY",
+    "code": "ACCOUNT_NOT_READY",
+    "meaning": "The settlement account is inactive or within its payout waiting period."
+  },
+  {
+    "reason": "SETTLEMENT_PAYOUT_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "The payout amount is outside the selected mode's limits."
+  },
+  {
+    "reason": "SETTLEMENT_PAYOUT_QUOTE_MISMATCH_OR_EXPIRED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The payout details no longer match the quote or it has expired."
+  },
+  {
+    "reason": "SETTLEMENT_PAYOUT_QUOTE_RECORD_INVALID",
+    "code": "QUOTE_INVALID",
+    "meaning": "The stored payout quote is missing or invalid."
+  },
+  {
+    "reason": "SETTLEMENT_REGISTERED_MOBILE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Settlement registered mobile missing."
+  },
+  {
+    "reason": "SETTLEMENT_REQUEST_IDEMPOTENCY_LOCK_HELD",
+    "code": "REQUEST_IN_PROGRESS",
+    "meaning": "Settlement request idempotency lock held."
+  },
+  {
+    "reason": "SETTLEMENT_REQUEST_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Settlement request replay mismatch."
+  },
+  {
+    "reason": "SETTLEMENT_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A settlement operation exceeded its request quota."
+  },
+  {
+    "reason": "SETTLEMENT_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The settlement service is disabled for the agent."
+  },
+  {
+    "reason": "SETTLEMENT_SLIP_MISSING",
+    "code": "INVALID_SLIP",
+    "meaning": "The requested settlement deposit slip could not be attached."
+  },
+  {
+    "reason": "SETTLEMENT_SMS_SENDER_UNAVAILABLE",
+    "code": "NOT_READY",
+    "meaning": "Settlement SMS sender unavailable."
+  },
+  {
+    "reason": "SETTLEMENT_VERIFICATION_QUOTE_ALREADY_USED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The verification quote already has a receipt."
+  },
+  {
+    "reason": "SETTLEMENT_VERIFICATION_QUOTE_AMOUNT_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The verification amount no longer matches the settlement quote."
+  },
+  {
+    "reason": "SETTLEMENT_VERIFICATION_QUOTE_EXPIRED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The verification quote expired before the receipt could be stored."
+  },
+  {
+    "reason": "SIM_AEPS_AMOUNT_OUTSIDE_BANK_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "AePS amount outside bank limits."
+  },
+  {
+    "reason": "SIM_AEPS_AUTH_PID_QUALITY_REJECTED",
+    "code": "AGENT_AUTH_FAILED",
+    "meaning": "The biometric sample failed the agent authentication quality check."
+  },
+  {
+    "reason": "SIM_AEPS_BANK_IIN_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "AePS bank IIN unknown."
+  },
+  {
+    "reason": "SIM_AEPS_CUSTOMER_OTP_NOT_ACCEPTED",
+    "code": "OTP_INVALID",
+    "meaning": "AePS customer OTP not accepted."
+  },
+  {
+    "reason": "SIM_AEPS_EKYC_BANK_UNSUPPORTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "AePS eKYC bank unsupported."
+  },
+  {
+    "reason": "SIM_AEPS_EKYC_PID_QUALITY_REJECTED",
+    "code": "KYC_FAILED",
+    "meaning": "AePS eKYC PID quality rejected."
+  },
+  {
+    "reason": "SIM_AEPS_INTENT_OTP_NOT_NEEDED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "AePS intent OTP not needed."
+  },
+  {
+    "reason": "SIM_AEPS_PROOF_INTENT_UNAVAILABLE",
+    "code": "AEPS_INTENT_REQUIRED",
+    "meaning": "No unexpired, unused intent matched the proof request and agent."
+  },
+  {
+    "reason": "SIM_AEPS_SUBMISSION_AGENT_EKYC_INCOMPLETE",
+    "code": "AEPS_EKYC_REQUIRED",
+    "meaning": "AePS submission agent eKYC incomplete."
+  },
+  {
+    "reason": "SIM_AEPS_SUBMISSION_AGENT_UNAUTHENTICATED",
+    "code": "AGENT_AUTH_REQUIRED",
+    "meaning": "AePS submission agent unauthenticated."
+  },
+  {
+    "reason": "SIM_AEPS_SUBMISSION_CAPTURE_UNACCEPTED",
+    "code": "AEPS_AGENT_CAPTURE_REQUIRED",
+    "meaning": "AePS submission capture unaccepted."
+  },
+  {
+    "reason": "SIM_AEPS_SUBMISSION_CUSTOMER_OTP_UNVERIFIED",
+    "code": "AEPS_OTP_REQUIRED",
+    "meaning": "AePS submission customer OTP unverified."
+  },
+  {
+    "reason": "SIM_AEPS_SUBMISSION_INTENT_MISMATCH",
+    "code": "AEPS_INTENT_REQUIRED",
+    "meaning": "AePS submission intent mismatch."
+  },
+  {
+    "reason": "SIM_AGENT_REPORTS_SEED_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator agent reports seed unavailable."
+  },
+  {
+    "reason": "SIM_BBPS_BILLER_CURSOR_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "BBPS biller cursor unknown."
+  },
+  {
+    "reason": "SIM_BBPS_COMPLAINT_CURSOR_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "BBPS complaint cursor unknown."
+  },
+  {
+    "reason": "SIM_BBPS_COMPLAINT_DISPOSITION_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "BBPS complaint disposition unknown."
+  },
+  {
+    "reason": "SIM_BBPS_COMPLAINT_TRANSACTION_ALREADY_REPORTED",
+    "code": "COMPLAINT_ALREADY_EXISTS",
+    "meaning": "BBPS complaint transaction already reported."
+  },
+  {
+    "reason": "SIM_BBPS_COMPLAINT_TRANSACTION_MISSING",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "BBPS complaint transaction missing."
+  },
+  {
+    "reason": "SIM_BBPS_COMPLAINT_TRANSACTION_NOT_SUCCESSFUL",
+    "code": "COMPLAINT_NOT_ALLOWED",
+    "meaning": "BBPS complaint transaction not successful."
+  },
+  {
+    "reason": "SIM_BBPS_FETCH_ACCOUNT_HAS_NO_BILL",
+    "code": "BILL_NOT_FOUND",
+    "meaning": "BBPS fetch account has no bill."
+  },
+  {
+    "reason": "SIM_BBPS_FETCH_BILLER_OR_PARAMETERS_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "BBPS fetch biller or parameters invalid."
+  },
+  {
+    "reason": "SIM_BBPS_QUOTE_BILLER_OR_PARAMETERS_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "BBPS quote biller or parameters invalid."
+  },
+  {
+    "reason": "SIM_BBPS_QUOTE_FETCH_OR_AMOUNT_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The fetch reference was unusable or the biller rejected the requested amount."
+  },
+  {
+    "reason": "SIM_BBPS_QUOTE_TOTAL_ABOVE_LIMIT",
+    "code": "VALIDATION_ERROR",
+    "meaning": "BBPS quote total above limit."
+  },
+  {
+    "reason": "SIM_CMS_BILLER_ID_UNKNOWN",
+    "code": "CMS_BILLER_NOT_FOUND",
+    "meaning": "CMS biller ID unknown."
+  },
+  {
+    "reason": "SIM_CMS_FETCH_NOT_CURRENT",
+    "code": "QUOTE_INVALID",
+    "meaning": "No unexpired reference fetch matched the agent and fetch ID."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_CLIENT_REF_UNKNOWN",
+    "code": "CMS_PAYMENT_NOT_FOUND",
+    "meaning": "CMS payment client reference unknown."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_CURSOR_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "CMS payment cursor unknown."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_FETCH_ALREADY_USED",
+    "code": "QUOTE_INVALID",
+    "meaning": "CMS payment fetch already used."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_FETCH_EXPIRED",
+    "code": "QUOTE_INVALID",
+    "meaning": "CMS payment fetch expired."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "CMS payment idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_ID_UNKNOWN",
+    "code": "CMS_PAYMENT_NOT_FOUND",
+    "meaning": "CMS payment ID unknown."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator CMS payment replay mismatch."
+  },
+  {
+    "reason": "SIM_CMS_PAYMENT_TOTAL_CHANGED",
+    "code": "CMS_AMOUNT_MISMATCH",
+    "meaning": "CMS payment total changed."
+  },
+  {
+    "reason": "SIM_CMS_QUOTE_AMOUNT_RULE_MISMATCH",
+    "code": "CMS_AMOUNT_MISMATCH",
+    "meaning": "CMS quote amount rule mismatch."
+  },
+  {
+    "reason": "SIM_CMS_REFERENCE_FIELDS_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "CMS reference fields invalid."
+  },
+  {
+    "reason": "SIM_CMS_REFERENCE_HAS_PENDING_PAYMENT",
+    "code": "CMS_PAYMENT_IN_PROGRESS",
+    "meaning": "CMS reference has pending payment."
+  },
+  {
+    "reason": "SIM_CMS_REFERENCE_HAS_SUCCESSFUL_PAYMENT",
+    "code": "CMS_ALREADY_PAID",
+    "meaning": "CMS reference has successful payment."
+  },
+  {
+    "reason": "SIM_CMS_REFERENCE_LOOKUP_EMPTY",
+    "code": "CMS_REFERENCE_NOT_FOUND",
+    "meaning": "CMS reference lookup empty."
+  },
+  {
+    "reason": "SIM_CONTROL_DISABLED",
+    "code": "NOT_FOUND",
+    "meaning": "A simulator control route was called in production mode."
+  },
+  {
+    "reason": "SIM_CREDIT_DECISION_BANK_UTR_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit decision bank UTR missing."
+  },
+  {
+    "reason": "SIM_CREDIT_DECISION_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit decision idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_CREDIT_DECISION_REPLAY_REQUEST_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Credit decision replay request mismatch."
+  },
+  {
+    "reason": "SIM_CREDIT_DECISION_REQUEST_ID_UNKNOWN",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "Credit decision request ID unknown."
+  },
+  {
+    "reason": "SIM_CREDIT_DECISION_REQUEST_STATE_FINAL",
+    "code": "ALREADY_DECIDED",
+    "meaning": "Credit decision request state final."
+  },
+  {
+    "reason": "SIM_CREDIT_DECISION_UTR_ALREADY_USED",
+    "code": "DUPLICATE_UTR",
+    "meaning": "Credit decision UTR already used."
+  },
+  {
+    "reason": "SIM_CREDIT_UPDATE_REQUEST_STATE_FINAL",
+    "code": "ALREADY_DECIDED",
+    "meaning": "Credit update request state final."
+  },
+  {
+    "reason": "SIM_CREDIT_UPDATE_TRANSACTION_ID_UNKNOWN",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "Credit update transaction ID unknown."
+  },
+  {
+    "reason": "SIM_CREDIT_UPDATE_TRANSACTION_WRONG_SERVICE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Credit update transaction wrong service."
+  },
+  {
+    "reason": "SIM_DATABASE_RESET_ENVIRONMENT_DENIED",
+    "code": "NOT_FOUND",
+    "meaning": "Database reset environment denied."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Device booking cursor decode failed."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Device booking idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_MODEL_NOT_ORDERABLE",
+    "code": "DEVICE_UNAVAILABLE",
+    "meaning": "Device booking model not orderable."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_MODEL_UNKNOWN",
+    "code": "DEVICE_NOT_FOUND",
+    "meaning": "Device booking model unknown."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_NOT_SHIPPABLE",
+    "code": "DEVICE_BOOKING_NOT_FOUND",
+    "meaning": "Device booking not shippable."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_TOTAL_MISMATCH",
+    "code": "DEVICE_PRICE_CHANGED",
+    "meaning": "Device booking total mismatch."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_TRANSACTION_UNKNOWN",
+    "code": "DEVICE_BOOKING_NOT_FOUND",
+    "meaning": "Device booking transaction unknown."
+  },
+  {
+    "reason": "SIM_DEVICE_BOOKING_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator device booking unavailable."
+  },
+  {
+    "reason": "SIM_DMT_ADD_BENEFICIARY_ALREADY_EXISTS",
+    "code": "BENEFICIARY_EXISTS",
+    "meaning": "DMT add beneficiary already exists."
+  },
+  {
+    "reason": "SIM_DMT_ADD_BENEFICIARY_IFSC_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "DMT add beneficiary IFSC unknown."
+  },
+  {
+    "reason": "SIM_DMT_ADD_BENEFICIARY_VERIFICATION_UNUSABLE",
+    "code": "VERIFICATION_INVALID",
+    "meaning": "DMT add beneficiary verification unusable."
+  },
+  {
+    "reason": "SIM_DMT_DELETE_BENEFICIARY_NOT_OWNED",
+    "code": "BENEFICIARY_NOT_FOUND",
+    "meaning": "DMT delete beneficiary not owned."
+  },
+  {
+    "reason": "SIM_DMT_IFSC_DIRECTORY_MISS",
+    "code": "NOT_FOUND",
+    "meaning": "DMT IFSC directory miss."
+  },
+  {
+    "reason": "SIM_DMT_KYC_BIOMETRIC_REJECTED",
+    "code": "KYC_FAILED",
+    "meaning": "DMT KYC biometric rejected."
+  },
+  {
+    "reason": "SIM_DMT_NEW_ACCOUNT_VERIFICATION_FEE_MISMATCH",
+    "code": "QUOTE_INVALID",
+    "meaning": "DMT new account verification fee mismatch."
+  },
+  {
+    "reason": "SIM_DMT_OTP_CHALLENGE_UNUSABLE",
+    "code": "OTP_INVALID",
+    "meaning": "DMT OTP challenge unusable."
+  },
+  {
+    "reason": "SIM_DMT_OTP_VALUE_MISMATCH",
+    "code": "OTP_INVALID",
+    "meaning": "DMT OTP value mismatch."
+  },
+  {
+    "reason": "SIM_DMT_QUOTE_SPLIT_CAPACITY_EXCEEDED",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "DMT quote split capacity exceeded."
+  },
+  {
+    "reason": "SIM_DMT_REGISTER_REQUIRED_FIELDS_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "DMT register required fields missing."
+  },
+  {
+    "reason": "SIM_DMT_REGISTER_SENDER_ALREADY_ACTIVE",
+    "code": "SENDER_EXISTS",
+    "meaning": "DMT register sender already active."
+  },
+  {
+    "reason": "SIM_DMT_SAVED_ACCOUNT_VERIFICATION_FEE_MISMATCH",
+    "code": "QUOTE_INVALID",
+    "meaning": "DMT saved account verification fee mismatch."
+  },
+  {
+    "reason": "SIM_DMT_SENDER_MOBILE_UNKNOWN",
+    "code": "SENDER_NOT_FOUND",
+    "meaning": "DMT sender mobile unknown."
+  },
+  {
+    "reason": "SIM_DMT_SENDER_NOT_ACTIVATED",
+    "code": "SENDER_NOT_ACTIVE",
+    "meaning": "DMT sender not activated."
+  },
+  {
+    "reason": "SIM_DMT_SUBMISSION_BENEFICIARY_NOT_OWNED",
+    "code": "BENEFICIARY_NOT_FOUND",
+    "meaning": "DMT submission beneficiary not owned."
+  },
+  {
+    "reason": "SIM_DMT_TRANSFER_CHUNK_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "DMT transfer chunk ID unknown."
+  },
+  {
+    "reason": "SIM_DMT_TRANSFER_QUOTE_UNUSABLE",
+    "code": "QUOTE_INVALID",
+    "meaning": "DMT transfer quote unusable."
+  },
+  {
+    "reason": "SIM_DYNAMIC_QR_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Dynamic QR idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_FIXTURE_RESET_ENVIRONMENT_DENIED",
+    "code": "NOT_FOUND",
+    "meaning": "Fixture reset environment denied."
+  },
+  {
+    "reason": "SIM_HOSTED_ATTEMPT_COMPLETION_MISSING",
+    "code": "ONBOARDING_NOT_FOUND",
+    "meaning": "Simulator hosted attempt completion missing."
+  },
+  {
+    "reason": "SIM_HOSTED_ATTEMPT_READ_MISSING",
+    "code": "ONBOARDING_NOT_FOUND",
+    "meaning": "Simulator hosted attempt read missing."
+  },
+  {
+    "reason": "SIM_INSURANCE_RENEWAL_CURSOR_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Insurance renewal cursor unknown."
+  },
+  {
+    "reason": "SIM_INSURANCE_RENEWAL_ID_UNKNOWN",
+    "code": "RENEWAL_NOT_FOUND",
+    "meaning": "Insurance renewal ID unknown."
+  },
+  {
+    "reason": "SIM_KYC_AADHAAR_ALREADY_ENROLLED",
+    "code": "KYC_ALREADY_VERIFIED",
+    "meaning": "KYC aadhaar already enrolled."
+  },
+  {
+    "reason": "SIM_KYC_AADHAAR_LOOKUP_EMPTY",
+    "code": "KYC_AADHAAR_INVALID",
+    "meaning": "KYC aadhaar lookup empty."
+  },
+  {
+    "reason": "SIM_KYC_AADHAAR_PROVIDER_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "KYC aadhaar provider unavailable."
+  },
+  {
+    "reason": "SIM_KYC_BIOMETRIC_DEVICE_UNKNOWN",
+    "code": "KYC_DEVICE_NOT_REGISTERED",
+    "meaning": "KYC biometric device unknown."
+  },
+  {
+    "reason": "SIM_KYC_BIOMETRIC_OTP_STEP_INCOMPLETE",
+    "code": "KYC_SESSION_STATE",
+    "meaning": "KYC biometric OTP step incomplete."
+  },
+  {
+    "reason": "SIM_KYC_BIOMETRIC_PROVIDER_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "KYC biometric provider unavailable."
+  },
+  {
+    "reason": "SIM_KYC_BIOMETRIC_SAMPLE_REJECTED",
+    "code": "KYC_BIOMETRIC_MISMATCH",
+    "meaning": "KYC biometric sample rejected."
+  },
+  {
+    "reason": "SIM_KYC_DOCUMENT_CONTENT_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator KYC document content invalid."
+  },
+  {
+    "reason": "SIM_KYC_OTP_ATTEMPTS_EXHAUSTED",
+    "code": "KYC_OTP_LIMIT",
+    "meaning": "KYC OTP attempts exhausted."
+  },
+  {
+    "reason": "SIM_KYC_OTP_CHALLENGE_TIMED_OUT",
+    "code": "KYC_OTP_EXPIRED",
+    "meaning": "KYC OTP challenge timed out."
+  },
+  {
+    "reason": "SIM_KYC_OTP_RESEND_AFTER_VERIFICATION",
+    "code": "KYC_SESSION_STATE",
+    "meaning": "KYC OTP resend after verification."
+  },
+  {
+    "reason": "SIM_KYC_OTP_RESEND_LIMIT_REACHED",
+    "code": "KYC_OTP_LIMIT",
+    "meaning": "KYC OTP resend limit reached."
+  },
+  {
+    "reason": "SIM_KYC_OTP_RESEND_TOO_SOON",
+    "code": "KYC_OTP_COOLDOWN",
+    "meaning": "KYC OTP resend too soon."
+  },
+  {
+    "reason": "SIM_KYC_OTP_VALUE_MISMATCH",
+    "code": "KYC_OTP_INVALID",
+    "meaning": "KYC OTP value mismatch."
+  },
+  {
+    "reason": "SIM_KYC_OTP_VERIFY_STEP_ALREADY_COMPLETE",
+    "code": "KYC_SESSION_STATE",
+    "meaning": "KYC OTP verify step already complete."
+  },
+  {
+    "reason": "SIM_KYC_PARTNER_AGENT_NOT_MANAGED",
+    "code": "KYC_PARTNER_NOT_ALLOWED",
+    "meaning": "KYC partner agent not managed."
+  },
+  {
+    "reason": "SIM_KYC_PARTNER_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC partner cursor decode failed."
+  },
+  {
+    "reason": "SIM_KYC_PARTNER_MANAGER_RECORD_MISSING",
+    "code": "KYC_PARTNER_NOT_ALLOWED",
+    "meaning": "KYC partner manager record missing."
+  },
+  {
+    "reason": "SIM_KYC_PROFILE_CORRECTION_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator KYC profile correction replay mismatch."
+  },
+  {
+    "reason": "SIM_KYC_RECORD_CORRECTION_FILE_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "KYC record correction file missing."
+  },
+  {
+    "reason": "SIM_KYC_RECORD_DOCUMENT_SPEC_UNKNOWN",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "KYC record document spec unknown."
+  },
+  {
+    "reason": "SIM_KYC_RECORD_INSERT_FAILED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator KYC record insert failed."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_APPROVED_DOCUMENT_TYPES_REPEATED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review approved document types repeated."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CHANGE_CURSOR_MALFORMED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review change cursor malformed."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_AGENT_UNDERAGE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review correction agent underage."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_FILE_INVALID_OR_OVERSIZED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review correction file invalid or oversized."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review correction idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_INSERT_CONFLICT",
+    "code": "KYC_REVIEW_OPEN",
+    "meaning": "KYC review correction insert conflict."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_PENDING_REVIEW_EXISTS",
+    "code": "KYC_REVIEW_OPEN",
+    "meaning": "KYC review correction pending review exists."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_REPLACEMENT_TARGET_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review correction replacement target invalid."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_SOURCE_STALE",
+    "code": "KYC_REVIEW_VERSION_MISMATCH",
+    "meaning": "The correction source version changed or a newer review superseded it."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CORRECTION_SOURCE_UNKNOWN",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC review correction source unknown."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review cursor decode failed."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DECISION_DOCUMENT_SET_INCOMPLETE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review decision document set incomplete."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DECISION_REASON_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review decision reason unknown."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DETAIL_ROW_MISSING",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC review detail row missing."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DOCUMENT_CONTENT_INVALID",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator KYC review document content invalid."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DOCUMENT_FILE_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "KYC review document file missing."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DOCUMENT_REVIEW_UNKNOWN",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC review document review unknown."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DOCUMENT_TYPE_TARGET_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "KYC review document type target missing."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_FILTER_AGENT_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "KYC review filter agent unknown."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_FIXTURE_SEED_ENVIRONMENT_DENIED",
+    "code": "NOT_FOUND",
+    "meaning": "KYC review fixture seed environment denied."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_MOBILE_AND_PAN_FILTERS_COMBINED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review mobile and PAN filters combined."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_WRITE_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "KYC review write idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_WRITE_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator KYC review write replay mismatch."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_WRITE_STATUS_ALREADY_DECIDED",
+    "code": "KYC_REVIEW_CLOSED",
+    "meaning": "KYC review write status already decided."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_WRITE_TARGET_UNKNOWN",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "KYC review write target unknown."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_WRITE_VERSION_CHANGED",
+    "code": "KYC_REVIEW_VERSION_MISMATCH",
+    "meaning": "KYC review write version changed."
+  },
+  {
+    "reason": "SIM_KYC_SESSION_REF_NOT_OWNED",
+    "code": "KYC_SESSION_NOT_FOUND",
+    "meaning": "KYC session reference not owned."
+  },
+  {
+    "reason": "SIM_LIC_FETCH_NOT_CURRENT",
+    "code": "QUOTE_INVALID",
+    "meaning": "LIC fetch not current."
+  },
+  {
+    "reason": "SIM_LIC_PAYMENT_CLIENT_REF_UNKNOWN",
+    "code": "LIC_PAYMENT_NOT_FOUND",
+    "meaning": "LIC payment client reference unknown."
+  },
+  {
+    "reason": "SIM_LIC_PAYMENT_CURSOR_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "LIC payment cursor unknown."
+  },
+  {
+    "reason": "SIM_LIC_PAYMENT_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "LIC payment idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_LIC_PAYMENT_ID_UNKNOWN",
+    "code": "LIC_PAYMENT_NOT_FOUND",
+    "meaning": "LIC payment ID unknown."
+  },
+  {
+    "reason": "SIM_LIC_PAYMENT_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator LIC payment replay mismatch."
+  },
+  {
+    "reason": "SIM_LIC_PAYMENT_TOTAL_CHANGED_OR_QUOTE_EXPIRED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The LIC payment total changed or the quote expired before submission."
+  },
+  {
+    "reason": "SIM_LIC_POLICY_HAS_PENDING_PAYMENT",
+    "code": "LIC_PAYMENT_IN_PROGRESS",
+    "meaning": "LIC policy has pending payment."
+  },
+  {
+    "reason": "SIM_LIC_POLICY_HAS_SUCCESSFUL_PAYMENT",
+    "code": "LIC_ALREADY_PAID",
+    "meaning": "LIC policy has successful payment."
+  },
+  {
+    "reason": "SIM_LIC_POLICY_LOOKUP_EMPTY",
+    "code": "LIC_POLICY_NOT_FOUND",
+    "meaning": "LIC policy lookup empty."
+  },
+  {
+    "reason": "SIM_NETWORK_AMOUNT_OUTSIDE_SENDER_LIMIT",
+    "code": "NETWORK_LIMIT_EXCEEDED",
+    "meaning": "Network amount outside sender limit."
+  },
+  {
+    "reason": "SIM_NETWORK_CONSENT_TERMS_MISMATCH",
+    "code": "NETWORK_CONSENT_CHANGED",
+    "meaning": "Network consent terms mismatch."
+  },
+  {
+    "reason": "SIM_NETWORK_CREDIT_RECIPIENT_CONSENT_MISSING",
+    "code": "NETWORK_NOT_CONSENTED",
+    "meaning": "Network credit recipient consent missing."
+  },
+  {
+    "reason": "SIM_NETWORK_MEMBER_CURSOR_OUTSIDE_SCOPE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Network member cursor outside scope."
+  },
+  {
+    "reason": "SIM_NETWORK_QUOTE_RECIPIENT_NOT_ACTIVE",
+    "code": "NETWORK_RECIPIENT_INACTIVE",
+    "meaning": "Network quote recipient not active."
+  },
+  {
+    "reason": "SIM_NETWORK_QUOTE_RECIPIENT_OUTSIDE_SCOPE",
+    "code": "NETWORK_RECIPIENT_NOT_FOUND",
+    "meaning": "Network quote recipient outside scope."
+  },
+  {
+    "reason": "SIM_NETWORK_SEARCH_RECIPIENT_OUTSIDE_SCOPE",
+    "code": "NETWORK_RECIPIENT_NOT_FOUND",
+    "meaning": "Network search recipient outside scope."
+  },
+  {
+    "reason": "SIM_NETWORK_SENDER_MANAGER_RECORD_MISSING",
+    "code": "NETWORK_NOT_SENDER",
+    "meaning": "Network sender manager record missing."
+  },
+  {
+    "reason": "SIM_NETWORK_SUBMISSION_QUOTE_EXPIRED",
+    "code": "QUOTE_INVALID",
+    "meaning": "Network submission quote expired."
+  },
+  {
+    "reason": "SIM_NETWORK_SUBMISSION_QUOTE_MISMATCH_OR_USED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The transfer quote was missing, already used, or had a different total."
+  },
+  {
+    "reason": "SIM_NETWORK_TRANSFER_CLIENT_REF_NOT_VISIBLE",
+    "code": "NETWORK_TRANSFER_NOT_FOUND",
+    "meaning": "Network transfer client reference not visible."
+  },
+  {
+    "reason": "SIM_NETWORK_TRANSFER_CURSOR_NOT_VISIBLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Network transfer cursor not visible."
+  },
+  {
+    "reason": "SIM_NETWORK_TRANSFER_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Network transfer idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_NETWORK_TRANSFER_ID_NOT_VISIBLE",
+    "code": "NETWORK_TRANSFER_NOT_FOUND",
+    "meaning": "Network transfer ID not visible."
+  },
+  {
+    "reason": "SIM_NETWORK_TRANSFER_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator network transfer replay mismatch."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_LOOKUP_FAILED",
+    "code": "KYC_AADHAAR_INVALID",
+    "meaning": "Simulator onboarding Aadhaar lookup failed."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_ACTIVE",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding Aadhaar OTP active."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_ATTEMPTS_EXHAUSTED",
+    "code": "KYC_OTP_LIMIT",
+    "meaning": "Simulator onboarding Aadhaar OTP attempts exhausted."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_EXPIRED",
+    "code": "KYC_OTP_EXPIRED",
+    "meaning": "Simulator onboarding Aadhaar OTP expired."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_MISMATCH",
+    "code": "KYC_OTP_INVALID",
+    "meaning": "Simulator onboarding Aadhaar OTP mismatch."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_PROVIDER_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator onboarding Aadhaar OTP provider unavailable."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_RESEND_TOO_EARLY",
+    "code": "KYC_OTP_COOLDOWN",
+    "meaning": "Simulator onboarding Aadhaar OTP resend too early."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_SEND_LIMIT",
+    "code": "KYC_OTP_LIMIT",
+    "meaning": "Simulator onboarding Aadhaar OTP send limit."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_OTP_SESSION_MISSING",
+    "code": "KYC_SESSION_NOT_FOUND",
+    "meaning": "Simulator onboarding Aadhaar OTP session missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AADHAAR_VERIFICATION_REJECTED",
+    "code": "KYC_FAILED",
+    "meaning": "Simulator onboarding Aadhaar verification rejected."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ADDRESS_DISTRICT_OR_TEHSIL_FORMAT_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding address district or tehsil format invalid."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ADDRESS_PINCODE_HIERARCHY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The state, district or tehsil did not match the pincode directory."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ADDRESS_STATE_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding address state unknown."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AGREEMENT_CONSENT_MISSING",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding agreement consent missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AGREEMENT_DOCUMENT_ID_MISMATCH",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Onboarding agreement document ID mismatch."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AGREEMENT_EXISTS",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding agreement exists."
+  },
+  {
+    "reason": "SIM_ONBOARDING_AGREEMENT_FILE_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Onboarding agreement file missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_APPLICATION_EXISTS",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding application exists."
+  },
+  {
+    "reason": "SIM_ONBOARDING_APPLICATION_MISSING",
+    "code": "ONBOARDING_NOT_FOUND",
+    "meaning": "Simulator onboarding application missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_APPLICATION_SUBMITTED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding application submitted."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ATTEMPT_POLL_MISSING",
+    "code": "ONBOARDING_NOT_FOUND",
+    "meaning": "Simulator onboarding attempt poll missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_BANK_IFSC_DIRECTORY_MISS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding bank IFSC directory miss."
+  },
+  {
+    "reason": "SIM_ONBOARDING_BANK_MISMATCH_REQUIRED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding bank mismatch required."
+  },
+  {
+    "reason": "SIM_ONBOARDING_BIRTH_DATE_IN_FUTURE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding birth date in future."
+  },
+  {
+    "reason": "SIM_ONBOARDING_BUSINESS_GSTIN_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding business GSTIN missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_CONSENT_AGREEMENT_INHERITED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding consent agreement inherited."
+  },
+  {
+    "reason": "SIM_ONBOARDING_CONSENT_REQUIREMENTS_MISSING",
+    "code": "ONBOARDING_INCOMPLETE",
+    "meaning": "Simulator onboarding consent requirements missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_CORRECTED_PAN_DIFFERS_FROM_APPLICATION",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding corrected PAN differs from application."
+  },
+  {
+    "reason": "SIM_ONBOARDING_CORRECTION_REJECTED_DOCUMENTS_OMITTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding correction rejected documents omitted."
+  },
+  {
+    "reason": "SIM_ONBOARDING_DECLARED_NAME_NOT_IN_PAN_CHECK",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding declared name not in PAN check."
+  },
+  {
+    "reason": "SIM_ONBOARDING_DOCUMENT_FILE_INTEGRITY_CHECK_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding document file integrity check failed."
+  },
+  {
+    "reason": "SIM_ONBOARDING_DOCUMENT_ID_NOT_IN_APPLICATION",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Onboarding document ID not in application."
+  },
+  {
+    "reason": "SIM_ONBOARDING_DOCUMENT_IMAGE_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding document image required."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ESIGN_AGREEMENT_INHERITED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding esign agreement inherited."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ESIGN_AGREEMENT_MISSING",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding esign agreement missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_ESIGN_IN_PROGRESS_OR_COMPLETE",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding esign in progress or complete."
+  },
+  {
+    "reason": "SIM_ONBOARDING_GENERATE_AGREEMENT_INHERITED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding generate agreement inherited."
+  },
+  {
+    "reason": "SIM_ONBOARDING_IMPORTED_PAN_DIFFERS_FROM_APPLICATION",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding imported PAN differs from application."
+  },
+  {
+    "reason": "SIM_ONBOARDING_IMPORTED_REVIEW_DOCUMENT_FILE_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Onboarding imported review document file missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_IMPORTED_REVIEW_PAN_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding imported review PAN missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_OTP_AADHAAR_ALREADY_VERIFIED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding OTP Aadhaar already verified."
+  },
+  {
+    "reason": "SIM_ONBOARDING_OTP_WALLET_PENDING",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding OTP wallet pending."
+  },
+  {
+    "reason": "SIM_ONBOARDING_PAN_NAME_MISMATCH_REQUIRED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding pan name mismatch required."
+  },
+  {
+    "reason": "SIM_ONBOARDING_PENNY_DROP_PENDING",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding penny drop pending."
+  },
+  {
+    "reason": "SIM_ONBOARDING_PINCODE_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Simulator onboarding pincode unknown."
+  },
+  {
+    "reason": "SIM_ONBOARDING_REVIEW_ALREADY_PENDING",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding review already pending."
+  },
+  {
+    "reason": "SIM_ONBOARDING_REVIEW_REASON_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding review reason unknown."
+  },
+  {
+    "reason": "SIM_ONBOARDING_SIGNING_ACTIVE",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding signing active."
+  },
+  {
+    "reason": "SIM_ONBOARDING_SUBMIT_APPLICATION_DOCUMENT_FILE_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Onboarding submit application document file missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_SUBMIT_INHERITED_DOCUMENT_FILE_MISSING",
+    "code": "KYC_DOCUMENT_NOT_FOUND",
+    "meaning": "Onboarding submit inherited document file missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_SUBMIT_REQUIREMENTS_MISSING",
+    "code": "ONBOARDING_INCOMPLETE",
+    "meaning": "Simulator onboarding submit requirements missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_WALLET_UNAVAILABLE_IN_STATE",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator onboarding wallet unavailable in state."
+  },
+  {
+    "reason": "SIM_ONBOARDING_WRITE_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding write idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_ONBOARDING_WRITE_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator onboarding write replay mismatch."
+  },
+  {
+    "reason": "SIM_ONBOARDING_WRITE_REQUEST_ID_MISSING",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding write request ID missing."
+  },
+  {
+    "reason": "SIM_ONBOARDING_WRITE_VERSION_CHANGED",
+    "code": "ONBOARDING_VERSION_MISMATCH",
+    "meaning": "Simulator onboarding write version changed."
+  },
+  {
+    "reason": "SIM_PG_BANK_BENEFICIARY_COUNT_AT_LIMIT",
+    "code": "PG_ACCOUNT_LIMIT",
+    "meaning": "PG bank beneficiary count at limit."
+  },
+  {
+    "reason": "SIM_PG_BANK_BENEFICIARY_OTP_ATTEMPTS_EXHAUSTED",
+    "code": "PG_OTP_LIMIT",
+    "meaning": "PG bank beneficiary OTP attempts exhausted."
+  },
+  {
+    "reason": "SIM_PG_BANK_BENEFICIARY_OTP_TIMED_OUT",
+    "code": "PG_OTP_EXPIRED",
+    "meaning": "PG bank beneficiary OTP timed out."
+  },
+  {
+    "reason": "SIM_PG_BANK_BENEFICIARY_OTP_VALUE_MISMATCH",
+    "code": "OTP_INVALID",
+    "meaning": "PG bank beneficiary OTP value mismatch."
+  },
+  {
+    "reason": "SIM_PG_BANK_BENEFICIARY_VERIFICATION_UNKNOWN",
+    "code": "PG_ACCOUNT_NOT_FOUND",
+    "meaning": "PG bank beneficiary verification unknown."
+  },
+  {
+    "reason": "SIM_PG_BANK_IFSC_DIRECTORY_MISS",
+    "code": "PG_IFSC_NOT_FOUND",
+    "meaning": "PG bank IFSC directory miss."
+  },
+  {
+    "reason": "SIM_PG_BANK_OTP_BENEFICIARY_NOT_OWNED",
+    "code": "PG_ACCOUNT_NOT_FOUND",
+    "meaning": "PG bank OTP beneficiary not owned."
+  },
+  {
+    "reason": "SIM_PG_BANK_PAYOUT_BENEFICIARY_NOT_OWNED",
+    "code": "PG_ACCOUNT_NOT_FOUND",
+    "meaning": "PG bank payout beneficiary not owned."
+  },
+  {
+    "reason": "SIM_PG_BANK_PAYOUT_BENEFICIARY_NOT_VERIFIED",
+    "code": "PG_ACCOUNT_NOT_ACTIVE",
+    "meaning": "PG bank payout beneficiary not verified."
+  },
+  {
+    "reason": "SIM_PG_BANK_PENNY_DROP_ACCOUNT_UNVERIFIED",
+    "code": "PG_PENNY_DROP_FAILED",
+    "meaning": "PG bank penny drop account unverified."
+  },
+  {
+    "reason": "SIM_PG_BANK_STATUS_CHANGE_BENEFICIARY_NOT_OWNED",
+    "code": "PG_ACCOUNT_NOT_FOUND",
+    "meaning": "PG bank status change beneficiary not owned."
+  },
+  {
+    "reason": "SIM_PG_BANK_STATUS_CHANGE_BENEFICIARY_PENDING",
+    "code": "PG_ACCOUNT_NOT_ACTIVE",
+    "meaning": "PG bank status change beneficiary pending."
+  },
+  {
+    "reason": "SIM_PG_BANK_VERIFICATION_TIMED_OUT",
+    "code": "PG_VERIFICATION_EXPIRED",
+    "meaning": "PG bank verification timed out."
+  },
+  {
+    "reason": "SIM_PG_CARD_BIN_UNRECOGNIZED",
+    "code": "PG_BIN_UNSUPPORTED",
+    "meaning": "PG card bin unrecognized."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_DIGILOCKER_STATE_INVALID",
+    "code": "PG_CUSTOMER_STATE",
+    "meaning": "DigiLocker requires a verified mobile and pending customer KYC."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_ID_NOT_OWNED",
+    "code": "PG_CUSTOMER_NOT_FOUND",
+    "meaning": "PG customer ID not owned."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_KYC_NOT_VERIFIED",
+    "code": "PG_CUSTOMER_STATE",
+    "meaning": "PG customer KYC not verified."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_KYC_SESSION_UNKNOWN",
+    "code": "PG_CUSTOMER_NOT_FOUND",
+    "meaning": "PG customer KYC session unknown."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_OTP_ATTEMPTS_EXHAUSTED",
+    "code": "PG_OTP_LIMIT",
+    "meaning": "PG customer OTP attempts exhausted."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_OTP_CHALLENGE_UNUSABLE",
+    "code": "PG_OTP_EXPIRED",
+    "meaning": "PG customer OTP challenge unusable."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_OTP_PURPOSE_STATE_MISMATCH",
+    "code": "PG_CUSTOMER_STATE",
+    "meaning": "An onboarding OTP targeted a verified mobile, or a payment OTP targeted an unverified KYC profile."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_OTP_RESEND_TOO_SOON",
+    "code": "PG_OTP_COOLDOWN",
+    "meaning": "PG customer OTP resend too soon."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_OTP_SEND_LIMIT_REACHED",
+    "code": "PG_OTP_LIMIT",
+    "meaning": "PG customer OTP send limit reached."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_OTP_VALUE_MISMATCH",
+    "code": "OTP_INVALID",
+    "meaning": "PG customer OTP value mismatch."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_PAYMENT_INTENT_NOT_VERIFIED",
+    "code": "PG_OTP_REQUIRED",
+    "meaning": "PG customer payment intent not verified."
+  },
+  {
+    "reason": "SIM_PG_CUSTOMER_PAYMENT_OTP_EMAIL_MISSING",
+    "code": "PG_EMAIL_REQUIRED",
+    "meaning": "PG customer payment OTP email missing."
+  },
+  {
+    "reason": "SIM_PG_FUND_TRANSFER_AGENT_ROW_MISSING",
+    "code": "PG_RECIPIENT_INVALID",
+    "meaning": "PG fund transfer agent row missing."
+  },
+  {
+    "reason": "SIM_PG_IMPS_BENEFICIARY_VERIFICATION_TIMED_OUT",
+    "code": "PG_VERIFICATION_EXPIRED",
+    "meaning": "PG IMPS beneficiary verification timed out."
+  },
+  {
+    "reason": "SIM_PG_IMPS_BENEFICIARY_VERIFICATION_UNKNOWN",
+    "code": "PG_VERIFICATION_EXPIRED",
+    "meaning": "PG IMPS beneficiary verification unknown."
+  },
+  {
+    "reason": "SIM_PG_IMPS_DEACTIVATE_BENEFICIARY_NOT_FOUND",
+    "code": "BENEFICIARY_NOT_FOUND",
+    "meaning": "PG IMPS deactivate beneficiary not found."
+  },
+  {
+    "reason": "SIM_PG_IMPS_OTP_ATTEMPTS_EXHAUSTED",
+    "code": "PG_OTP_LIMIT",
+    "meaning": "PG IMPS OTP attempts exhausted."
+  },
+  {
+    "reason": "SIM_PG_IMPS_OTP_CHALLENGE_UNUSABLE",
+    "code": "PG_OTP_EXPIRED",
+    "meaning": "PG IMPS OTP challenge unusable."
+  },
+  {
+    "reason": "SIM_PG_IMPS_OTP_RESEND_TOO_SOON",
+    "code": "PG_OTP_COOLDOWN",
+    "meaning": "PG IMPS OTP resend too soon."
+  },
+  {
+    "reason": "SIM_PG_IMPS_OTP_SENDER_UNKNOWN",
+    "code": "SENDER_NOT_FOUND",
+    "meaning": "PG IMPS OTP sender unknown."
+  },
+  {
+    "reason": "SIM_PG_IMPS_OTP_SEND_LIMIT_REACHED",
+    "code": "PG_OTP_LIMIT",
+    "meaning": "PG IMPS OTP send limit reached."
+  },
+  {
+    "reason": "SIM_PG_IMPS_OTP_VALUE_MISMATCH",
+    "code": "OTP_INVALID",
+    "meaning": "PG IMPS OTP value mismatch."
+  },
+  {
+    "reason": "SIM_PG_IMPS_PENNY_DROP_ACCOUNT_UNVERIFIED",
+    "code": "PG_PENNY_DROP_FAILED",
+    "meaning": "PG IMPS penny drop account unverified."
+  },
+  {
+    "reason": "SIM_PG_IMPS_PENNY_DROP_BANK_IFSC_MISMATCH",
+    "code": "BANK_IFSC_MISMATCH",
+    "meaning": "PG IMPS penny drop bank IFSC mismatch."
+  },
+  {
+    "reason": "SIM_PG_IMPS_PENNY_DROP_BENEFICIARY_ALREADY_ACTIVE",
+    "code": "BENEFICIARY_EXISTS",
+    "meaning": "PG IMPS penny drop beneficiary already active."
+  },
+  {
+    "reason": "SIM_PG_IMPS_QUOTED_CHARGES_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "PG IMPS quoted charges changed."
+  },
+  {
+    "reason": "SIM_PG_IMPS_QUOTE_DEBIT_EXCEEDS_BALANCE",
+    "code": "INSUFFICIENT_BALANCE",
+    "meaning": "PG IMPS quote debit exceeds balance."
+  },
+  {
+    "reason": "SIM_PG_IMPS_RECEIPT_ID_UNKNOWN",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "PG IMPS receipt ID unknown."
+  },
+  {
+    "reason": "SIM_PG_IMPS_SAVE_BENEFICIARY_ALREADY_ACTIVE",
+    "code": "BENEFICIARY_EXISTS",
+    "meaning": "PG IMPS save beneficiary already active."
+  },
+  {
+    "reason": "SIM_PG_IMPS_SENDER_AGE_OUT_OF_RANGE",
+    "code": "PG_IMPS_AGE",
+    "meaning": "PG IMPS sender age out of range."
+  },
+  {
+    "reason": "SIM_PG_IMPS_SENDER_NOT_ALLOWED",
+    "code": "SENDER_NOT_FOUND",
+    "meaning": "PG IMPS sender not allowed."
+  },
+  {
+    "reason": "SIM_PG_IMPS_TRANSFER_ACTIVE_BENEFICIARY_MISSING",
+    "code": "BENEFICIARY_NOT_FOUND",
+    "meaning": "PG IMPS transfer active beneficiary missing."
+  },
+  {
+    "reason": "SIM_PG_IMPS_TRANSFER_OTP_INTENT_MISMATCH",
+    "code": "PG_OTP_REQUIRED",
+    "meaning": "PG IMPS transfer OTP intent mismatch."
+  },
+  {
+    "reason": "SIM_PG_INTER_COUNTERPARTY_INELIGIBLE",
+    "code": "PG_RECIPIENT_INVALID",
+    "meaning": "PG inter counterparty ineligible."
+  },
+  {
+    "reason": "SIM_PG_INTER_PULL_EXCEEDS_REMAINING_PRINCIPAL",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "PG inter pull exceeds remaining principal."
+  },
+  {
+    "reason": "SIM_PG_INTER_PULL_ORIGINAL_PUSH_NOT_VISIBLE",
+    "code": "PG_ORIGINAL_TRANSFER_INVALID",
+    "meaning": "PG inter pull original push not visible."
+  },
+  {
+    "reason": "SIM_PG_INTER_SEARCH_NO_MAPPED_AGENT",
+    "code": "PG_RECIPIENT_INVALID",
+    "meaning": "PG inter search no mapped agent."
+  },
+  {
+    "reason": "SIM_PG_INTRA_FEES_EXHAUST_PRINCIPAL",
+    "code": "PG_CUSTOM_CHARGE_INVALID",
+    "meaning": "PG intra fees exhaust principal."
+  },
+  {
+    "reason": "SIM_PG_INTRA_NET_AMOUNT_EXCEEDS_BALANCE",
+    "code": "INSUFFICIENT_BALANCE",
+    "meaning": "PG intra net amount exceeds balance."
+  },
+  {
+    "reason": "SIM_PG_INTRA_RECIPIENT_MATCHED_SENDER",
+    "code": "PG_SELF_TRANSFER",
+    "meaning": "PG intra recipient matched sender."
+  },
+  {
+    "reason": "SIM_PG_INTRA_SEARCH_MATCHED_SENDER",
+    "code": "PG_SELF_TRANSFER",
+    "meaning": "PG intra search matched sender."
+  },
+  {
+    "reason": "SIM_PG_INTRA_SUBMISSION_NET_AMOUNT_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "PG intra submission net amount changed."
+  },
+  {
+    "reason": "SIM_PG_PAYMENT_CASHIER_TOKEN_UNKNOWN",
+    "code": "PG_PAYMENT_NOT_FOUND",
+    "meaning": "PG payment cashier token unknown."
+  },
+  {
+    "reason": "SIM_PG_PAYMENT_CLIENT_REF_NOT_OWNED",
+    "code": "PG_PAYMENT_NOT_FOUND",
+    "meaning": "PG payment client reference not owned."
+  },
+  {
+    "reason": "SIM_PG_PAYMENT_CURSOR_NOT_IN_RESULTS",
+    "code": "PG_REPORT_CURSOR_INVALID",
+    "meaning": "PG payment cursor not in results."
+  },
+  {
+    "reason": "SIM_PG_PAYMENT_CUSTOMER_EMAIL_MISSING",
+    "code": "PG_EMAIL_REQUIRED",
+    "meaning": "PG payment customer email missing."
+  },
+  {
+    "reason": "SIM_PG_PAYMENT_ID_NOT_OWNED",
+    "code": "PG_PAYMENT_NOT_FOUND",
+    "meaning": "PG payment ID not owned."
+  },
+  {
+    "reason": "SIM_PG_PAYMENT_SUBMISSION_FEE_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "PG payment submission fee changed."
+  },
+  {
+    "reason": "SIM_PG_QUOTE_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "PG quote amount outside limits."
+  },
+  {
+    "reason": "SIM_PG_QUOTE_CATEGORY_NOT_CONFIGURED",
+    "code": "PG_CATEGORY_UNAVAILABLE",
+    "meaning": "PG quote category not configured."
+  },
+  {
+    "reason": "SIM_PG_QUOTE_FEE_SLAB_MISSING",
+    "code": "PG_METHOD_UNAVAILABLE",
+    "meaning": "PG quote fee slab missing."
+  },
+  {
+    "reason": "SIM_PG_REPORT_CURSOR_NOT_IN_RESULTS",
+    "code": "PG_REPORT_CURSOR_INVALID",
+    "meaning": "PG report cursor not in results."
+  },
+  {
+    "reason": "SIM_PG_REPORT_CURSOR_WITHOUT_SOURCE",
+    "code": "PG_REPORT_CURSOR_INVALID",
+    "meaning": "PG report cursor without source."
+  },
+  {
+    "reason": "SIM_PG_REPORT_DEFINITION_UNKNOWN",
+    "code": "PG_REPORT_NOT_FOUND",
+    "meaning": "PG report definition unknown."
+  },
+  {
+    "reason": "SIM_PG_REPORT_EXPORT_ROW_CAP_EXCEEDED",
+    "code": "PG_REPORT_EXPORT_LIMIT",
+    "meaning": "PG report export row cap exceeded."
+  },
+  {
+    "reason": "SIM_PG_REPORT_SEARCH_FIELD_OR_VALUE_INVALID",
+    "code": "PG_REPORT_SEARCH_INVALID",
+    "meaning": "PG report search field or value invalid."
+  },
+  {
+    "reason": "SIM_PG_SENDER_PINCODE_DIRECTORY_MISS",
+    "code": "PG_PINCODE_NOT_FOUND",
+    "meaning": "PG sender pincode directory miss."
+  },
+  {
+    "reason": "SIM_PG_SESSION_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "PG session idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_PG_SESSION_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator PG session replay mismatch."
+  },
+  {
+    "reason": "SIM_PG_SETTLEMENT_AMOUNT_OUTSIDE_PAYOUT_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "PG settlement amount outside payout limits."
+  },
+  {
+    "reason": "SIM_PG_SETTLEMENT_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "PG settlement idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_PG_SETTLEMENT_QUOTE_DEBIT_EXCEEDS_BALANCE",
+    "code": "INSUFFICIENT_BALANCE",
+    "meaning": "PG settlement quote debit exceeds balance."
+  },
+  {
+    "reason": "SIM_PG_SETTLEMENT_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator PG settlement replay mismatch."
+  },
+  {
+    "reason": "SIM_PG_SETTLEMENT_SUBMISSION_CHARGES_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "PG settlement submission charges changed."
+  },
+  {
+    "reason": "SIM_PG_SETTLEMENT_SUBMISSION_DEBIT_EXCEEDS_BALANCE",
+    "code": "INSUFFICIENT_BALANCE",
+    "meaning": "PG settlement submission debit exceeds balance."
+  },
+  {
+    "reason": "SIM_PG_TOPUP_SESSION_LOOKUP_EMPTY",
+    "code": "PG_PAYMENT_NOT_FOUND",
+    "meaning": "PG topup session lookup empty."
+  },
+  {
+    "reason": "SIM_PG_TRANSFER_AMOUNT_OUTSIDE_CONFIGURED_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "PG transfer amount outside configured limits."
+  },
+  {
+    "reason": "SIM_PG_TRANSFER_DEBIT_EXCEEDS_BALANCE",
+    "code": "INSUFFICIENT_BALANCE",
+    "meaning": "PG transfer debit exceeds balance."
+  },
+  {
+    "reason": "SIM_PG_TRANSFER_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Simulator PG transfer replay mismatch."
+  },
+  {
+    "reason": "SIM_PG_TRANSFER_ROUTE_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "PG transfer route idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_RECHARGE_DTH_OPERATOR_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Recharge DTH operator unknown."
+  },
+  {
+    "reason": "SIM_RECHARGE_DTH_SUBSCRIBER_LOOKUP_EMPTY",
+    "code": "CUSTOMER_NOT_FOUND",
+    "meaning": "Recharge DTH subscriber lookup empty."
+  },
+  {
+    "reason": "SIM_RECHARGE_MOBILE_OPERATOR_LOOKUP_EMPTY",
+    "code": "NOT_FOUND",
+    "meaning": "Recharge mobile operator lookup empty."
+  },
+  {
+    "reason": "SIM_REFUND_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Refund cursor decode failed."
+  },
+  {
+    "reason": "SIM_REFUND_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Refund ID unknown."
+  },
+  {
+    "reason": "SIM_REKYC_BANK_OCR_NOT_REQUESTED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator rekyc bank ocr not requested."
+  },
+  {
+    "reason": "SIM_REKYC_CORRECTION_NOT_LISTED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Simulator rekyc correction not listed."
+  },
+  {
+    "reason": "SIM_REKYC_SOURCE_PENDING",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "The selected source review has no final decision."
+  },
+  {
+    "reason": "SIM_REKYC_SOURCE_REVIEW_MISSING",
+    "code": "KYC_REVIEW_NOT_FOUND",
+    "meaning": "Simulator rekyc source review missing."
+  },
+  {
+    "reason": "SIM_REKYC_SOURCE_SUPERSEDED",
+    "code": "ONBOARDING_STATE_CONFLICT",
+    "meaning": "Another review is newer than the selected source."
+  },
+  {
+    "reason": "SIM_REPORT_FIXTURE_SEED_ENVIRONMENT_DENIED",
+    "code": "NOT_FOUND",
+    "meaning": "Report fixture seed environment denied."
+  },
+  {
+    "reason": "SIM_ROUTE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "The Core simulator router did not match a route."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_ACCOUNT_ALREADY_LINKED",
+    "code": "ACCOUNT_EXISTS",
+    "meaning": "Settlement account already linked."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_ACCOUNT_DELETE_TARGET_NOT_ACTIVE",
+    "code": "ACCOUNT_NOT_FOUND",
+    "meaning": "Settlement account delete target not active."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_ACCOUNT_REVIEW_TARGET_NOT_PENDING",
+    "code": "ALREADY_DECIDED",
+    "meaning": "Settlement account review target not pending."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_ACCOUNT_REVIEW_TARGET_UNKNOWN",
+    "code": "ACCOUNT_NOT_FOUND",
+    "meaning": "Settlement account review target unknown."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_ACCOUNT_VERIFICATION_ALREADY_USED",
+    "code": "VERIFICATION_INVALID",
+    "meaning": "Settlement account verification already used."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_ACCOUNT_VERIFICATION_UNUSABLE",
+    "code": "VERIFICATION_INVALID",
+    "meaning": "Settlement account verification unusable."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_IFSC_BANK_MISMATCH",
+    "code": "BANK_IFSC_MISMATCH",
+    "meaning": "Settlement IFSC bank mismatch."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_NAME_MISMATCH_OTP_UNVERIFIED",
+    "code": "VERIFICATION_INVALID",
+    "meaning": "Settlement name mismatch OTP unverified."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_OPEN_ACCOUNT_COUNT_AT_LIMIT",
+    "code": "ACCOUNT_LIMIT",
+    "meaning": "Settlement open account count at limit."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_PAYOUT_ACCOUNT_NOT_ACTIVE",
+    "code": "ACCOUNT_NOT_READY",
+    "meaning": "Settlement payout account not active."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_PAYOUT_ACCOUNT_NOT_OWNED",
+    "code": "ACCOUNT_NOT_FOUND",
+    "meaning": "Settlement payout account not owned."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_PAYOUT_AMOUNT_OUTSIDE_MODE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "Settlement payout amount outside mode limits."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_PAYOUT_QUOTE_UNUSABLE",
+    "code": "QUOTE_INVALID",
+    "meaning": "Settlement payout quote unusable."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_SLIP_INSERT_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Settlement slip insert conflict."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_SLIP_REPLAY_ACCOUNT_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Settlement slip replay account mismatch."
+  },
+  {
+    "reason": "SIM_SETTLEMENT_VERIFICATION_FEE_MISMATCH",
+    "code": "QUOTE_INVALID",
+    "meaning": "Settlement verification fee mismatch."
+  },
+  {
+    "reason": "SIM_SUBAGENT_ADDRESS_PINCODE_UNKNOWN",
+    "code": "SUBAGENT_PIN_INVALID",
+    "meaning": "Subagent address pincode unknown."
+  },
+  {
+    "reason": "SIM_SUBAGENT_ADDRESS_STATE_UNKNOWN",
+    "code": "SUBAGENT_STATE_INVALID",
+    "meaning": "Subagent address state unknown."
+  },
+  {
+    "reason": "SIM_SUBAGENT_CREATE_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Subagent create idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_SUBAGENT_CREATE_MOBILE_ALREADY_REGISTERED",
+    "code": "SUBAGENT_MOBILE_REGISTERED",
+    "meaning": "Subagent create mobile already registered."
+  },
+  {
+    "reason": "SIM_SUBAGENT_CREATE_MOBILE_INSERT_CONFLICT",
+    "code": "SUBAGENT_MOBILE_REGISTERED",
+    "meaning": "Subagent create mobile insert conflict."
+  },
+  {
+    "reason": "SIM_SUBAGENT_CREATE_REPLAY_REQUEST_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Subagent create replay request mismatch."
+  },
+  {
+    "reason": "SIM_SUBAGENT_ID_NOT_MANAGED",
+    "code": "SUBAGENT_NOT_FOUND",
+    "meaning": "Subagent ID not managed."
+  },
+  {
+    "reason": "SIM_SUBAGENT_LIMIT_ABOVE_MANAGER_LIMIT",
+    "code": "SUBAGENT_LIMIT_TOO_HIGH",
+    "meaning": "Subagent limit above manager limit."
+  },
+  {
+    "reason": "SIM_SUBAGENT_LIST_CURSOR_OUTSIDE_SCOPE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Subagent list cursor outside scope."
+  },
+  {
+    "reason": "SIM_SUBAGENT_MANAGER_RECORD_MISSING",
+    "code": "SUBAGENT_NOT_MANAGER",
+    "meaning": "Subagent manager record missing."
+  },
+  {
+    "reason": "SIM_SUBAGENT_SERVICE_MANAGER_ENTITLEMENT_MISSING",
+    "code": "SUBAGENT_SERVICE_NOT_ALLOWED",
+    "meaning": "Subagent service manager entitlement missing."
+  },
+  {
+    "reason": "SIM_SUBAGENT_STATUS_CHANGE_TARGET_PENDING",
+    "code": "SUBAGENT_STATUS_LOCKED",
+    "meaning": "Subagent status change target pending."
+  },
+  {
+    "reason": "SIM_TRANSACTION_CHANGES_CURSOR_MALFORMED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Transaction changes cursor malformed."
+  },
+  {
+    "reason": "SIM_TRANSACTION_CREATE_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Transaction create idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_TRANSACTION_CREATE_REPLAY_REQUEST_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Transaction create replay request mismatch."
+  },
+  {
+    "reason": "SIM_TRANSACTION_CREATE_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Simulator transaction create unavailable."
+  },
+  {
+    "reason": "SIM_TRANSACTION_DETAIL_ID_NOT_OWNED",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "Transaction detail ID not owned."
+  },
+  {
+    "reason": "SIM_TRANSACTION_LIST_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Transaction list cursor decode failed."
+  },
+  {
+    "reason": "SIM_TRANSACTION_LIST_DATE_WINDOW_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Transaction list date window invalid."
+  },
+  {
+    "reason": "SIM_UPI_CANCEL_COLLECTION_ID_NOT_OWNED",
+    "code": "UPI_COLLECTION_NOT_FOUND",
+    "meaning": "UPI cancel collection ID not owned."
+  },
+  {
+    "reason": "SIM_UPI_CANCEL_COLLECTION_QR_TIMED_OUT",
+    "code": "UPI_QR_EXPIRED",
+    "meaning": "UPI cancel collection QR timed out."
+  },
+  {
+    "reason": "SIM_UPI_CANCEL_COLLECTION_STATE_FINAL",
+    "code": "UPI_STATE_INVALID",
+    "meaning": "UPI cancel collection state final."
+  },
+  {
+    "reason": "SIM_UPI_COLLECTION_CURSOR_NOT_IN_RESULTS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "UPI collection cursor not in results."
+  },
+  {
+    "reason": "SIM_UPI_COLLECTION_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "UPI collection idempotency key mismatch."
+  },
+  {
+    "reason": "SIM_UPI_COLLECTION_LOOKUP_EMPTY",
+    "code": "UPI_COLLECTION_NOT_FOUND",
+    "meaning": "UPI collection lookup empty."
+  },
+  {
+    "reason": "SIM_UPI_COLLECTION_REPLAY_REQUEST_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "UPI collection replay request mismatch."
+  },
+  {
+    "reason": "SIM_UPI_COLLECTION_SUBMISSION_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "UPI collection submission amount outside limits."
+  },
+  {
+    "reason": "SIM_UPI_COLLECTION_SUBMISSION_FEE_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "UPI collection submission fee changed."
+  },
+  {
+    "reason": "SIM_UPI_CONTROL_PENDING_COLLECTION_MISSING",
+    "code": "UPI_COLLECTION_NOT_FOUND",
+    "meaning": "UPI control pending collection missing."
+  },
+  {
+    "reason": "SIM_UPI_WITHDRAWAL_AGENT_NOT_ENABLED",
+    "code": "UPI_SERVICE_DISABLED",
+    "meaning": "UPI withdrawal agent not enabled."
+  },
+  {
+    "reason": "SIM_UPI_WITHDRAWAL_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "UPI withdrawal amount outside limits."
+  },
+  {
+    "reason": "SIM_UPI_WITHDRAWAL_CUSTOMER_AMOUNT_PENDING",
+    "code": "UPI_DUPLICATE_COLLECTION",
+    "meaning": "UPI withdrawal customer amount pending."
+  },
+  {
+    "reason": "SIM_UPI_WITHDRAWAL_CUSTOMER_MOBILE_INVALID",
+    "code": "UPI_MOBILE_INVALID",
+    "meaning": "UPI withdrawal customer mobile invalid."
+  },
+  {
+    "reason": "SIM_UPI_WITHDRAWAL_DAILY_CAP_EXCEEDED",
+    "code": "UPI_LIMIT_EXCEEDED",
+    "meaning": "UPI withdrawal daily cap exceeded."
+  },
+  {
+    "reason": "SIM_WALLET_AGENT_ROW_MISSING",
+    "code": "WALLET_NOT_FOUND",
+    "meaning": "Wallet agent row missing."
+  },
+  {
+    "reason": "SIM_WALLET_BALANCE_BELOW_HELD_FUNDS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Wallet balance below held funds."
+  },
+  {
+    "reason": "SIM_WALLET_STATEMENT_CURSOR_DECODE_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Wallet statement cursor decode failed."
+  },
+  {
+    "reason": "SIM_WALLET_STATEMENT_DATE_WINDOW_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Wallet statement date window invalid."
+  },
+  {
+    "reason": "SUBAGENTS_ACCOUNT_SETUP_INCOMPLETE",
+    "code": ["SETUP_REQUIRED", "TPIN_SETUP_REQUIRED"],
+    "meaning": "An account setup requirement blocks changing sub-agent details."
+  },
+  {
+    "reason": "SUBAGENTS_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "SUBAGENT_LIMIT_TOO_HIGH",
+      "SUBAGENT_MOBILE_REGISTERED",
+      "SUBAGENT_NOT_FOUND",
+      "SUBAGENT_NOT_MANAGER",
+      "SUBAGENT_PIN_INVALID",
+      "SUBAGENT_SERVICE_NOT_ALLOWED",
+      "SUBAGENT_STATE_INVALID",
+      "SUBAGENT_STATUS_LOCKED"
+    ],
+    "meaning": "Core returned a recognized sub-agent management problem."
+  },
+  {
+    "reason": "SUBAGENTS_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the sub-agent request with an unrecognized client error."
+  },
+  {
+    "reason": "SUBAGENTS_MANAGER_ROLE_REQUIRED",
+    "code": "SUBAGENT_NOT_MANAGER",
+    "meaning": "Sub-agent management requires the distributor role."
+  },
+  {
+    "reason": "SUBAGENTS_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A sub-agent operation exceeded its request quota."
+  },
+  {
+    "reason": "SUBAGENT_REQUEST_IDEMPOTENCY_LOCK_HELD",
+    "code": "REQUEST_IN_PROGRESS",
+    "meaning": "Subagent request idempotency lock held."
+  },
+  {
+    "reason": "SUBAGENT_REQUEST_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Subagent request replay mismatch."
+  },
+  {
+    "reason": "SUPPORT_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A support operation exceeded its request quota."
+  },
+  {
+    "reason": "TEST_AUTH_EMAIL_SENDER_UNAVAILABLE",
+    "code": "NOT_READY",
+    "meaning": "Test auth email sender unavailable."
+  },
+  {
+    "reason": "TEST_AUTH_SMS_MOBILE_NOT_FIXTURE",
+    "code": "TEST_MODE_NUMBER",
+    "meaning": "The test SMS sender rejected a non-fixture mobile number."
+  },
+  {
+    "reason": "TOKEN_EXPIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Redis no longer has the presented app access record."
+  },
+  {
+    "reason": "TOKEN_MALFORMED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The Authorization header is not a valid app bearer credential."
+  },
+  {
+    "reason": "TOKEN_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The app request has no Authorization header."
+  },
+  {
+    "reason": "TRANSACTIONS_ACCOUNT_SETUP_INCOMPLETE",
+    "code": ["SETUP_REQUIRED", "TPIN_SETUP_REQUIRED"],
+    "meaning": "The requested transaction requires outstanding account setup."
+  },
+  {
+    "reason": "TRANSACTIONS_AEPS_AGENT_AUTH_MISSING",
+    "code": "AGENT_AUTH_REQUIRED",
+    "meaning": "The AePS transaction lacks current agent biometric authentication."
+  },
+  {
+    "reason": "TRANSACTIONS_CORE_AEPS_AGENT_CAPTURE_REQUIRED",
+    "code": "AEPS_AGENT_CAPTURE_REQUIRED",
+    "meaning": "Core requires agent biometric capture for the AePS transaction."
+  },
+  {
+    "reason": "TRANSACTIONS_CORE_AEPS_EKYC_REQUIRED",
+    "code": "AEPS_EKYC_REQUIRED",
+    "meaning": "Core requires eKYC before the AePS transaction."
+  },
+  {
+    "reason": "TRANSACTIONS_CORE_AEPS_INTENT_REQUIRED",
+    "code": "AEPS_INTENT_REQUIRED",
+    "meaning": "Core requires an AePS intent for the transaction."
+  },
+  {
+    "reason": "TRANSACTIONS_CORE_AEPS_OTP_REQUIRED",
+    "code": "AEPS_OTP_REQUIRED",
+    "meaning": "Core requires an OTP before the AePS transaction."
+  },
+  {
+    "reason": "TRANSACTIONS_CORE_AMOUNT_OUTSIDE_LIMITS",
+    "code": "AMOUNT_OUT_OF_RANGE",
+    "meaning": "Core rejected the amount as outside the supported range."
+  },
+  {
+    "reason": "TRANSACTIONS_DETAILS_SCHEMA_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The details failed validation for the selected transaction service."
+  },
+  {
+    "reason": "TRANSACTIONS_DETAIL_NOT_FOUND",
+    "code": "TRANSACTION_NOT_FOUND",
+    "meaning": "The requested transaction was not found."
+  },
+  {
+    "reason": "TRANSACTIONS_HISTORY_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The transaction history cursor could not be decoded."
+  },
+  {
+    "reason": "TRANSACTIONS_HISTORY_DATE_RANGE_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The transaction history date range is reversed or exceeds 31 days."
+  },
+  {
+    "reason": "TRANSACTIONS_MONEY_COOLDOWN_ACTIVE",
+    "code": "MONEY_COOLDOWN",
+    "meaning": "An account cooldown temporarily blocks money transactions."
+  },
+  {
+    "reason": "TRANSACTIONS_REQUEST_BODY_TOO_LARGE",
+    "code": "PAYLOAD_TOO_LARGE",
+    "meaning": "The transaction request body exceeds 16 KiB."
+  },
+  {
+    "reason": "TRANSACTIONS_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The selected transaction service is disabled for the agent."
+  },
+  {
+    "reason": "TRANSACTIONS_SSE_STREAM_LIMIT_REACHED",
+    "code": "RATE_LIMITED",
+    "meaning": "The agent already has the maximum number of event streams."
+  },
+  {
+    "reason": "TRANSACTIONS_SUBMISSION_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "The transaction request quota was exceeded."
+  },
+  {
+    "reason": "TRANSACTION_REQUEST_IDEMPOTENCY_LOCK_HELD",
+    "code": "REQUEST_IN_PROGRESS",
+    "meaning": "Transaction request idempotency lock held."
+  },
+  {
+    "reason": "TRANSACTION_REQUEST_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Transaction request replay mismatch."
+  },
+  {
+    "reason": "UNHANDLED_EXCEPTION",
+    "code": "INTERNAL_ERROR",
+    "meaning": "An exception fell through to the generic internal error response."
+  },
+  {
+    "reason": "UPI_ACCOUNT_SETUP_INCOMPLETE",
+    "code": "SETUP_REQUIRED",
+    "meaning": "An account setup requirement blocks the UPI write."
+  },
+  {
+    "reason": "UPI_CORE_AMOUNT_OR_MOBILE_REJECTED",
+    "code": ["AMOUNT_OUT_OF_RANGE", "UPI_MOBILE_INVALID"],
+    "meaning": "Core rejected the withdrawal amount or customer mobile number."
+  },
+  {
+    "reason": "UPI_CORE_RECOGNIZED_PROBLEM",
+    "code": [
+      "IDEMPOTENCY_CONFLICT",
+      "QUOTE_INVALID",
+      "UPI_COLLECTION_NOT_FOUND",
+      "UPI_DUPLICATE_COLLECTION",
+      "UPI_LIMIT_EXCEEDED",
+      "UPI_QR_EXPIRED",
+      "UPI_SERVICE_DISABLED",
+      "UPI_STATE_INVALID"
+    ],
+    "meaning": "Core returned a recognized UPI cash withdrawal problem."
+  },
+  {
+    "reason": "UPI_CORE_UNMAPPED_PROBLEM",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the UPI request with an unrecognized client error."
+  },
+  {
+    "reason": "UPI_MONEY_COOLDOWN_ACTIVE",
+    "code": "MONEY_COOLDOWN",
+    "meaning": "An account cooldown temporarily blocks UPI cash withdrawal."
+  },
+  {
+    "reason": "UPI_ROUTE_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "A UPI operation exceeded its request quota."
+  },
+  {
+    "reason": "UPI_SERVICE_DISABLED",
+    "code": "SERVICE_NOT_ENABLED",
+    "meaning": "The agent does not have UPI cash withdrawal enabled."
+  },
+  {
+    "reason": "WALLET_CORE_STATEMENT_REQUEST_REJECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core rejected the wallet request as invalid."
+  },
+  {
+    "reason": "WALLET_CORE_WALLET_MISSING",
+    "code": "WALLET_NOT_FOUND",
+    "meaning": "Core could not find the requested wallet."
+  },
+  {
+    "reason": "WALLET_STATEMENT_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The wallet statement sort cursor could not be decoded."
+  },
+  {
+    "reason": "WALLET_STATEMENT_CURSOR_REPEATED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Wallet statement cursor repeated."
+  },
+  {
+    "reason": "WEB_CREDENTIAL_VERIFICATION_FAILED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "Web credential verification failed."
+  },
+  {
+    "reason": "WEB_FACTOR_CHECK_STALE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web factor check stale."
+  },
+  {
+    "reason": "WEB_FACTOR_IDENTITY_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web factor identity changed."
+  },
+  {
+    "reason": "WEB_FACTOR_REQUIRES_COOKIE_SESSION",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web factor requires cookie session."
+  },
+  {
+    "reason": "WEB_FACTOR_SETUP_STALE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web factor setup stale."
+  },
+  {
+    "reason": "WEB_FACTOR_SMS_UNAVAILABLE",
+    "code": "NOT_READY",
+    "meaning": "Web factor SMS unavailable."
+  },
+  {
+    "reason": "WEB_LOGIN_AGENT_DISABLED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "Web login agent disabled."
+  },
+  {
+    "reason": "WEB_LOGIN_CAPTCHA_FAILED",
+    "code": "CAPTCHA_INVALID",
+    "meaning": "Web login captcha failed."
+  },
+  {
+    "reason": "WEB_LOGIN_CREDENTIAL_LOCKED",
+    "code": "INVALID_CREDENTIALS",
+    "meaning": "Web login credential locked."
+  },
+  {
+    "reason": "WEB_PASSWORD_CHANGE_STALE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web password change stale."
+  },
+  {
+    "reason": "WEB_PROFILE_OR_GENERATION_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web profile or generation changed."
+  },
+  {
+    "reason": "WEB_SESSION_ABSOLUTE_EXPIRY",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The session touch found an elapsed absolute deadline."
+  },
+  {
+    "reason": "WEB_SESSION_COOKIE_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web session cookie missing."
+  },
+  {
+    "reason": "WEB_SESSION_IDLE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "The session touch found an elapsed idle deadline."
+  },
+  {
+    "reason": "WEB_SESSION_RECORD_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Redis has no current web session for the supplied cookie."
+  },
+  {
+    "reason": "WEB_SESSION_REPLACED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web session replaced."
+  },
+  {
+    "reason": "WEB_SESSION_REPLACED_DURING_ROTATION",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web session replaced during rotation."
+  },
+  {
+    "reason": "WEB_SESSION_REVOKED_DURING_REVOKE_OTHERS",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web session revoked during revoke others."
+  },
+  {
+    "reason": "WEB_SESSION_ROTATION_LOST",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Web session rotation lost."
+  },
+  {
+    "reason": "WEB_TEMPORARY_CREDENTIAL_EXPIRED",
+    "code": "TEMPORARY_PASSWORD_EXPIRED",
+    "meaning": "Web temporary credential expired."
+  }
+]

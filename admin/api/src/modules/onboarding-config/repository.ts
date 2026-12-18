@@ -43,12 +43,15 @@ function serialize<T extends Pick<Row, "createdAt" | "publishedAt">>(row: T) {
 }
 
 function found<T>(row: T | undefined): T {
-  if (!row) throw new ApplicationError(404, "CONFIG_NOT_FOUND", "Onboarding version not found");
+  if (!row)
+    throw new ApplicationError(404, "CONFIG_NOT_FOUND", "Onboarding version not found", undefined, {
+      reason: "STAFF_ONBOARDING_CONFIG_VERSION_ID_UNKNOWN",
+    });
   return row;
 }
 
-function conflict(message: string): never {
-  throw new ApplicationError(409, "CONFIG_CONFLICT", message);
+function conflict(reason: string, message: string): never {
+  throw new ApplicationError(409, "CONFIG_CONFLICT", message, undefined, { reason });
 }
 
 async function get(tx: Pick<DB, "select">, id: string) {
@@ -89,7 +92,10 @@ async function insertDraft(tx: Tx, body: OnboardingConfig, actor: string) {
 async function publish(tx: Tx, draft: Row, expectedCurrentVersion: number | null) {
   const [previous] = await tx.select().from(configs).where(eq(configs.status, "published"));
   if ((previous?.version ?? null) !== expectedCurrentVersion) {
-    conflict("The published version changed. Review the latest version and try again.");
+    conflict(
+      "STAFF_ONBOARDING_CONFIG_PUBLISHED_VERSION_CHANGED",
+      "The published version changed. Review the latest version and try again.",
+    );
   }
   onboardingConfigSchema.parse(draft.body);
   if (previous) {
@@ -161,9 +167,13 @@ export function createOnboardingConfigRepository(db: DB) {
     update(context: ActorContext, id: string, body: OnboardingConfig, expectedChecksum?: string) {
       return write(async (tx) => {
         const draft = await get(tx, id);
-        if (draft.status !== "draft") conflict("Only drafts can be edited.");
+        if (draft.status !== "draft")
+          conflict("STAFF_ONBOARDING_CONFIG_EDIT_TARGET_NOT_DRAFT", "Only drafts can be edited.");
         if (expectedChecksum && draft.checksum !== expectedChecksum) {
-          conflict("The draft changed. Reopen it before editing.");
+          conflict(
+            "STAFF_ONBOARDING_CONFIG_EDIT_DRAFT_CHECKSUM_CHANGED",
+            "The draft changed. Reopen it before editing.",
+          );
         }
         const [updated] = await tx
           .update(configs)
@@ -177,8 +187,16 @@ export function createOnboardingConfigRepository(db: DB) {
     publish(context: ActorContext, id: string, current: number | null, checksum: string) {
       return write(async (tx) => {
         const draft = await get(tx, id);
-        if (draft.status !== "draft") conflict("Only drafts can be published.");
-        if (draft.checksum !== checksum) conflict("The draft changed. Review the latest diff.");
+        if (draft.status !== "draft")
+          conflict(
+            "STAFF_ONBOARDING_CONFIG_PUBLISH_TARGET_NOT_DRAFT",
+            "Only drafts can be published.",
+          );
+        if (draft.checksum !== checksum)
+          conflict(
+            "STAFF_ONBOARDING_CONFIG_PUBLISH_DRAFT_CHECKSUM_CHANGED",
+            "The draft changed. Review the latest diff.",
+          );
         const row = await publish(tx, draft, current);
         await appendAudit(
           tx,
@@ -193,7 +211,11 @@ export function createOnboardingConfigRepository(db: DB) {
     rollback(context: ActorContext, id: string, current: number | null) {
       return write(async (tx) => {
         const source = await get(tx, id);
-        if (source.status !== "retired") conflict("Only retired versions can be restored.");
+        if (source.status !== "retired")
+          conflict(
+            "STAFF_ONBOARDING_CONFIG_RESTORE_SOURCE_NOT_RETIRED",
+            "Only retired versions can be restored.",
+          );
         const draft = await insertDraft(
           tx,
           onboardingConfigSchema.parse(source.body),

@@ -84,20 +84,32 @@ async function coreUpiCall<T>(load: () => Promise<T>): Promise<T> {
       const message = coreMessages.get(error.code);
       if (error.code === "AMOUNT_OUT_OF_RANGE" || error.code === "UPI_MOBILE_INVALID")
         throw new ApplicationError(error.status, error.code, message ?? error.code, {
+          reason: "UPI_CORE_AMOUNT_OR_MOBILE_REJECTED",
           fieldErrors:
             error.code === "AMOUNT_OUT_OF_RANGE"
               ? { amount: "FIELD_PG_AMOUNT_RANGE" }
               : { customerMobile: "FIELD_CUSTOMER_MOBILE" },
         });
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      if (message && error.code === "IDEMPOTENCY_CONFLICT")
+        throw new ApplicationError(error.status, "IDEMPOTENCY_CONFLICT", message, {
+          reason: "CORE_UPI_IDEMPOTENCY_CONFLICT",
+        });
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "UPI_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+        reason: "UPI_CORE_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+        reason: "CORE_UPI_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -139,27 +151,36 @@ export async function registerUpiRoutes(
     const write = request.method === "POST";
     const { session, profile } = await currentFor(request, true);
     if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "upi"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "UPI_SERVICE_DISABLED",
+      });
     const operation = request.routeOptions.schema?.operationId;
     const money = operation === "createUpiCollection" || operation === "createDynamicQr";
     const required = money
       ? profile.required
       : profile.required.filter((item) => item !== "tpin_setup");
     if (write && required.length)
-      throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", { required });
+      throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
+        reason: "UPI_ACCOUNT_SETUP_INCOMPLETE",
+        required,
+      });
     if (money && profile.moneyBlockedUntil && profile.moneyBlockedUntil.getTime() > Date.now()) {
       reply.header(
         "Retry-After",
         String(Math.ceil((profile.moneyBlockedUntil.getTime() - Date.now()) / 1000)),
       );
-      throw new ApplicationError(403, "MONEY_COOLDOWN", "Money transactions temporarily blocked");
+      throw new ApplicationError(403, "MONEY_COOLDOWN", "Money transactions temporarily blocked", {
+        reason: "UPI_MONEY_COOLDOWN_ACTIVE",
+      });
     }
     const bucket = write ? "write" : "read";
     const key = `rl:upi:${bucket}:${session.agentId}`;
     const count = Number(await redis.eval(rate, 1, key, 60));
     if (count > (write ? config.MONEY_AGENT_LIMIT : 240)) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "UPI_ROUTE_QUOTA_EXCEEDED",
+      });
     }
     access.set(request, session);
   });

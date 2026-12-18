@@ -1,3 +1,4 @@
+import type { HistoryMessages } from "./i18n";
 import { formatInr, statusLabel } from "@rd/ui";
 import type { ReportRow, ReportState } from "./reportColumns";
 
@@ -10,42 +11,46 @@ export const statuses = {
   reversed: { label: statusLabel("reversed"), color: "default" },
 } as const satisfies Record<ReportState, { label: string; color: string }>;
 
-export const kindLabels = {
-  prepaid: "Prepaid",
-  postpaid: "Postpaid",
-  dth: "DTH",
-  ott: "OTT subscription",
-  transfer: "Money transfer",
-  verify: "Account verification",
-  payout: "Payout",
-  withdrawal: "Cash withdrawal",
-  balance: "Balance enquiry",
-  mini_statement: "Mini statement",
-  aadhaar_pay: "Aadhaar Pay",
-  cash_deposit: "Cash deposit",
-  dynamic_qr: "Dynamic QR",
-  card: "Card",
-  net_banking: "Net banking",
-  credit: "Credit to network",
-  inter_network: "Inter-network transfer",
-} satisfies Record<NonNullable<ReportRow["kind"]>, string>;
+export const kindLabels = (msg: HistoryMessages) =>
+  ({
+    prepaid: msg.prepaid,
+    postpaid: msg.postpaid,
+    dth: msg.dth,
+    ott: msg.ott,
+    transfer: msg.moneyTransfer,
+    verify: msg.accountVerification,
+    payout: msg.payout,
+    withdrawal: msg.cashWithdrawal,
+    balance: msg.balanceEnquiry,
+    mini_statement: msg.miniStatement,
+    aadhaar_pay: msg.aadhaarPay,
+    cash_deposit: msg.cashDeposit,
+    dynamic_qr: msg.dynamicQr,
+    card: msg.card,
+    net_banking: msg.netBanking,
+    credit: msg.networkCredit,
+    inter_network: msg.interNetwork,
+  }) satisfies Record<NonNullable<ReportRow["kind"]>, string>;
 
-export const directionLabels = {
-  sent: "Sent",
-  received: "Received",
-} satisfies Record<NonNullable<ReportRow["transferDirection"]>, string>;
+export const directionLabels = (msg: HistoryMessages) =>
+  ({
+    sent: msg.sent,
+    received: msg.received,
+  }) satisfies Record<NonNullable<ReportRow["transferDirection"]>, string>;
 
-export const cardTypeLabels = {
-  debit: "Debit card",
-  credit: "Credit card",
-} satisfies Record<NonNullable<ReportRow["cardType"]>, string>;
+export const cardTypeLabels = (msg: HistoryMessages) =>
+  ({
+    debit: msg.debitCard,
+    credit: msg.creditCard,
+  }) satisfies Record<NonNullable<ReportRow["cardType"]>, string>;
 
-export const modeLabels = {
-  neft: "NEFT",
-  rtgs: "RTGS",
-  imps: "IMPS",
-  cash: "Cash deposit",
-} satisfies Record<NonNullable<ReportRow["mode"]>, string>;
+export const modeLabels = (msg: HistoryMessages) =>
+  ({
+    neft: msg.neft,
+    rtgs: msg.rtgs,
+    imps: msg.imps,
+    cash: msg.cashDeposit,
+  }) satisfies Record<NonNullable<ReportRow["mode"]>, string>;
 
 export const fieldLabel = (name: string) =>
   name

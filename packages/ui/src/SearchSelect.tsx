@@ -29,6 +29,7 @@ export type SearchSelectProps<T> = {
   renderOption?: (option: T) => SearchSelectOption;
   groupBy?: (option: T) => string;
   loading?: boolean;
+  disabled?: boolean;
   noOptionsText?: ReactNode;
   placeholder?: string;
   error?: boolean;
@@ -41,6 +42,7 @@ export type SearchSelectProps<T> = {
   onSearch?: (text: string) => void;
   minChars?: number;
   showOptionsBelowMinChars?: boolean;
+  testId?: string;
 };
 
 export function SearchSelect<T>({
@@ -54,6 +56,7 @@ export function SearchSelect<T>({
   renderOption,
   groupBy,
   loading = false,
+  disabled,
   noOptionsText = "No results",
   placeholder,
   error,
@@ -66,6 +69,7 @@ export function SearchSelect<T>({
   onSearch,
   minChars = 2,
   showOptionsBelowMinChars = false,
+  testId,
 }: SearchSelectProps<T>) {
   const [input, setInput] = useState(() => ({
     displayed: value === null ? "" : getOptionLabel(value),
@@ -97,6 +101,7 @@ export function SearchSelect<T>({
   return (
     <Autocomplete<T>
       fullWidth
+      disabled={disabled}
       openOnFocus
       autoHighlight
       clearOnBlur={!asyncSearch || value !== null || input.typed === ""}
@@ -123,8 +128,17 @@ export function SearchSelect<T>({
           ? (items) => items
           : createFilterOptions({ trim: true, stringify: getOptionSearchText })
       }
-      ListboxProps={{ style: { maxHeight: 300 } }}
-      componentsProps={{ clearIndicator: { sx: { visibility: "visible" } } }}
+      ListboxProps={{
+        style: { maxHeight: 300 },
+        ...(testId && { "data-testid": `${testId}-options` }),
+      }}
+      componentsProps={{
+        clearIndicator: {
+          sx: { visibility: "visible" },
+          ...(testId && { "data-testid": `${testId}-clear` }),
+        },
+        popupIndicator: { tabIndex: -1, ...(testId && { "data-testid": `${testId}-open` }) },
+      }}
       sx={{
         [`& .${autocompleteClasses.endAdornment}`]: {
           top: "50%",
@@ -141,7 +155,11 @@ export function SearchSelect<T>({
         delete optionProps.key;
         const content = renderOption?.(option) ?? { primary: getOptionLabel(option) };
         return (
-          <li key={getOptionKey(option)} {...optionProps}>
+          <li
+            key={getOptionKey(option)}
+            {...optionProps}
+            data-testid={testId ? `${testId}-option-${options.indexOf(option) + 1}` : undefined}
+          >
             <Box sx={{ display: "flex", width: "100%", alignItems: "center", gap: 1 }}>
               {content.icon && (
                 <Box sx={{ display: "flex", color: "text.secondary" }}>{content.icon}</Box>
@@ -168,7 +186,12 @@ export function SearchSelect<T>({
           placeholder={placeholder}
           error={error}
           helperText={helperText}
-          inputProps={{ ...params.inputProps, autoComplete: "off", maxLength }}
+          inputProps={{
+            ...params.inputProps,
+            autoComplete: "off",
+            maxLength,
+            "data-testid": testId,
+          }}
           InputProps={{
             ...params.InputProps,
             startAdornment: (
@@ -181,6 +204,7 @@ export function SearchSelect<T>({
                 {hasDraft && (
                   <IconButton
                     aria-label="Clear search"
+                    data-testid={testId ? `${testId}-clear-search` : undefined}
                     tabIndex={-1}
                     onClick={() => updateInput("", "")}
                     sx={{

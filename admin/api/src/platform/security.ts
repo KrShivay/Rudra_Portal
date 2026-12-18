@@ -55,7 +55,12 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
   await app.register(cors, {
     origin: (origin, done) => {
       if (origin && !allowedOrigin(origin))
-        done(new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden"), false);
+        done(
+          new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden", undefined, {
+            reason: "STAFF_CORS_REQUEST_ORIGIN_DENIED",
+          }),
+          false,
+        );
       else done(null, allowedOrigin(origin));
     },
     credentials: true,
@@ -72,13 +77,17 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
       !path.startsWith("/v1/kyc/") &&
       !sharedAuthPaths.has(path)
     )
-      throw new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden");
+      throw new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden", undefined, {
+        reason: "STAFF_SURFACE_REQUEST_ORIGIN_DENIED",
+      });
     if (request.method === "POST" && path === bootstrapPath) return;
     if (
       request.method !== "GET" &&
       (!allowedOrigin(request.headers.origin) || request.headers["x-requested-with"] !== "admin")
     ) {
-      throw new ApplicationError(403, "CSRF_INVALID", "Request verification failed");
+      throw new ApplicationError(403, "CSRF_INVALID", "Request verification failed", undefined, {
+        reason: "STAFF_WRITE_REQUEST_ORIGIN_OR_HEADER_INVALID",
+      });
     }
   });
   await app.register(rateLimit, {
@@ -86,6 +95,9 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
     redis,
     nameSpace: "login:ip:",
     skipOnError: false,
-    errorResponseBuilder: () => new ApplicationError(429, "RATE_LIMITED", "Too Many Requests"),
+    errorResponseBuilder: () =>
+      new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", undefined, {
+        reason: "STAFF_SECURITY_IP_RATE_EXCEEDED",
+      }),
   });
 }

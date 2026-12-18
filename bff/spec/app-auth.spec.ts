@@ -1,3 +1,4 @@
+import { ApplicationError } from "../src/platform/errors.js";
 import {
   createHmac,
   generateKeyPairSync,
@@ -164,11 +165,15 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
       return refreshRows.get(hash);
     },
     async device(id) {
-      const device = deviceRows.get(id);
-      return device?.status === "active" ? device : undefined;
+      return deviceRows.get(id);
     },
     async liveSession(app) {
-      if (app.generation !== undefined && app.generation !== generation) return null;
+      if (app.generation !== undefined && app.generation !== generation)
+        return {
+          error: new ApplicationError(401, "SESSION_EXPIRED", "SESSION_EXPIRED", {
+            reason: "CREDENTIAL_CHANGED",
+          }),
+        };
       const device = await this.device(app.deviceId);
       const active = [...refreshRows.values()].find(
         (row) =>
@@ -179,21 +184,28 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
           row.generation === generation &&
           row.expiresAt.getTime() > time,
       );
-      return device && active
+      return device?.status === "active" && active
         ? {
-            agentCode,
-            name: "App test agent",
-            mobile,
-            tpinSetupRequired: false,
-            biometricEnabled: !!device.biometricPublicKey,
+            identity: {
+              agentCode,
+              name: "App test agent",
+              mobile,
+              tpinSetupRequired: false,
+              biometricEnabled: !!device.biometricPublicKey,
+            },
           }
-        : null;
+        : {
+            error: new ApplicationError(401, "SESSION_EXPIRED", "SESSION_EXPIRED", {
+              reason: "APP_SESSION_IDENTITY_MISSING",
+            }),
+          };
     },
     async bind(input) {
       if (input.generation !== generation) return null;
       for (const previous of deviceRows.values()) {
         if (previous.status !== "active") continue;
         previous.status = "revoked";
+        previous.revokedReason = "replaced";
         revoke((row) => row.deviceId === previous.id, "replaced");
         if (input.installId === previous.installId || locked) pin = undefined;
       }
@@ -216,7 +228,8 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
     },
     async setupPin(app, value, tokenHash) {
       const device = await this.device(app.deviceId);
-      if (pin || !device || app.generation !== generation) return { status: "stale" };
+      if (pin || device?.status !== "active" || app.generation !== generation)
+        return { status: "stale" };
       if (value === tpin) return { status: "same" };
       pin = value;
       locked = false;
@@ -238,7 +251,8 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
     },
     async rotate(prior, hash) {
       const device = await this.device(prior.deviceId);
-      if (!device || prior.generation !== generation) return { status: "stale" };
+      if (device?.status !== "active" || prior.generation !== generation)
+        return { status: "stale" };
       if (prior.status === "rotated") {
         revoke((row) => row.familyId === prior.familyId, "reuse");
         return { status: "reuse" };
@@ -252,7 +266,7 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
     },
     async biometric(app, key) {
       const device = await this.device(app.deviceId);
-      if (!device) return false;
+      if (device?.status !== "active") return false;
       device.biometricPublicKey = key;
       return true;
     },

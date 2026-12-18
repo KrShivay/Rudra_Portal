@@ -3,13 +3,23 @@ import { SpanKind } from "@opentelemetry/api";
 import { loadConfig } from "./platform/config.js";
 import { createLogger, startupDiagnostic } from "./platform/logger.js";
 import { installShutdown } from "@rd/server-kit/shutdown";
+import { initSentry, reportSentryError } from "@rd/server-kit/sentry";
+import { packageVersion } from "./platform/package-version.js";
 import { startTracing, traceOperation } from "./platform/tracing.js";
 import { closeWorker } from "./platform/worker-shutdown.js";
 
 let tracing: ReturnType<typeof startTracing>;
+let sentry: Awaited<ReturnType<typeof initSentry>>;
 async function main() {
   const config = loadConfig();
   tracing = startTracing("rd-worker");
+  sentry = await initSentry({
+    service: "rd-worker",
+    version: packageVersion,
+    dsn: config.SENTRY_DSN,
+    environment: config.SENTRY_ENVIRONMENT ?? config.DEPLOY_ENV,
+    tracesSampleRate: config.SENTRY_TRACES_SAMPLE_RATE,
+  });
   const [
     { Worker },
     { Redis },
@@ -116,7 +126,10 @@ async function main() {
       },
     );
     metrics.observe(worker);
-    worker.on("error", () => logger.error("Outbox worker failed"));
+    worker.on("error", (error) => {
+      logger.error("Outbox worker failed");
+      reportSentryError(error, { code: "WORKER_ERROR", reason: "OUTBOX_WORKER_ERROR" });
+    });
     const push = createPushWorker(
       connection,
       config,
@@ -124,8 +137,14 @@ async function main() {
       createPushSender(config, (event) => logger.info({ event }, "Fake push requested")),
     );
     metrics.observe(push);
-    push.on("error", () => logger.error("Push worker failed"));
-    push.on("failed", () => logger.error("Push job failed"));
+    push.on("error", (error) => {
+      logger.error("Push worker failed");
+      reportSentryError(error, { code: "WORKER_ERROR", reason: "PUSH_WORKER_ERROR" });
+    });
+    push.on("failed", (_job, error) => {
+      logger.error("Push job failed");
+      reportSentryError(error, { code: "WORKER_JOB_FAILED", reason: "PUSH_JOB_FAILED" });
+    });
     const smsSender = (testInboxTtl: number) =>
       createSmsSender(config, {
         log: (maskedMobile) => logger.info({ maskedMobile }, "Fake SMS requested"),
@@ -142,8 +161,14 @@ async function main() {
       createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS),
     );
     metrics.observe(sms);
-    sms.on("error", () => logger.error("SMS worker failed"));
-    sms.on("failed", () => logger.error("SMS job failed"));
+    sms.on("error", (error) => {
+      logger.error("SMS worker failed");
+      reportSentryError(error, { code: "WORKER_ERROR", reason: "SMS_WORKER_ERROR" });
+    });
+    sms.on("failed", (_job, error) => {
+      logger.error("SMS job failed");
+      reportSentryError(error, { code: "WORKER_JOB_FAILED", reason: "SMS_JOB_FAILED" });
+    });
     const events = createTransactionEvents(connection, redis, config);
     const keyring = createKeyring(config);
     const emailSender =
@@ -159,8 +184,14 @@ async function main() {
         : emailSender,
     );
     metrics.observe(email);
-    email.on("error", () => logger.error("Email worker failed"));
-    email.on("failed", () => logger.error("Email job failed"));
+    email.on("error", (error) => {
+      logger.error("Email worker failed");
+      reportSentryError(error, { code: "WORKER_ERROR", reason: "EMAIL_WORKER_ERROR" });
+    });
+    email.on("failed", (_job, error) => {
+      logger.error("Email job failed");
+      reportSentryError(error, { code: "WORKER_JOB_FAILED", reason: "EMAIL_JOB_FAILED" });
+    });
     const transactionCore = withSettlementResults(
       withDmtVerificationResults(core, database, keyring),
       database,
@@ -200,8 +231,14 @@ async function main() {
       tracedStandalone,
     );
     metrics.observe(status);
-    status.on("error", () => logger.error("Transaction status worker failed"));
-    status.on("failed", () => logger.error("Transaction status job failed"));
+    status.on("error", (error) => {
+      logger.error("Transaction status worker failed");
+      reportSentryError(error, { code: "WORKER_ERROR", reason: "TXN_STATUS_WORKER_ERROR" });
+    });
+    status.on("failed", (_job, error) => {
+      logger.error("Transaction status job failed");
+      reportSentryError(error, { code: "WORKER_JOB_FAILED", reason: "TXN_STATUS_JOB_FAILED" });
+    });
     const credit = createCreditService({
       database,
       redis,
@@ -219,7 +256,10 @@ async function main() {
       () => logger.warn("Transaction feed unavailable"),
       tracedStandalone,
     );
-    maintenance.worker.on("error", () => logger.error("Transaction maintenance worker failed"));
+    maintenance.worker.on("error", (error) => {
+      logger.error("Transaction maintenance worker failed");
+      reportSentryError(error, { code: "WORKER_ERROR", reason: "TXN_MAINTENANCE_WORKER_ERROR" });
+    });
     metrics.observe(maintenance.worker);
     const kycFailures = new Counter({
       name: "bff_worker_kyc_decision_retries_exhausted_total",
@@ -238,7 +278,10 @@ async function main() {
       }),
       (worker) => {
         metrics.observe(worker);
-        worker.on("error", () => logger.error("KYC decision worker failed"));
+        worker.on("error", (error) => {
+          logger.error("KYC decision worker failed");
+          reportSentryError(error, { code: "WORKER_ERROR", reason: "KYC_DECISION_WORKER_ERROR" });
+        });
       },
       () => {
         kycFailures.inc();
@@ -263,6 +306,7 @@ async function main() {
           redis,
           connection,
           tracing,
+          sentry,
           logger,
         }),
       config.SHUTDOWN_TIMEOUT_MS,
@@ -291,6 +335,7 @@ async function main() {
   }
 }
 void main().catch(async (error: unknown) => {
+  await sentry?.close().catch(() => {});
   await tracing?.shutdown().catch(() => {});
   process.stderr.write(`Worker startup failed: ${startupDiagnostic(error)}\n`);
   process.exitCode = 1;

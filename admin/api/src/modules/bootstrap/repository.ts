@@ -16,11 +16,18 @@ export function bootstrapFirstAdmin(
       // Reserved for first-admin provisioning across all API processes.
       await tx.execute(sql`select pg_advisory_xact_lock(331001)`);
       const [existing] = await tx.select({ id: backofficeUsers.id }).from(backofficeUsers).limit(1);
-      if (existing) throw new ApplicationError(404, "NOT_FOUND", "Not Found");
+      if (existing)
+        throw new ApplicationError(404, "NOT_FOUND", "Not Found", undefined, {
+          reason: "STAFF_BOOTSTRAP_STAFF_ALREADY_EXISTS",
+        });
       if (passwordProblem(password, { name }))
-        throw new ApplicationError(422, "WEAK_PASSWORD", "Choose a less predictable password.", [
-          "password",
-        ]);
+        throw new ApplicationError(
+          422,
+          "WEAK_PASSWORD",
+          "Choose a less predictable password.",
+          ["password"],
+          { reason: "STAFF_BOOTSTRAP_PASSWORD_PREDICTABILITY_CHECK_FAILED" },
+        );
       const [user] = await tx
         .insert(backofficeUsers)
         .values({

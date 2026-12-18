@@ -39,6 +39,7 @@ import com.application.rdagent.common.api.generated.AppListNetworkTransfersRespo
 import com.application.rdagent.common.api.generated.AppListNetworkTransfersResponseItemsItemStatus
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
+import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -667,7 +668,7 @@ fun NetworkReceiptScreen(
 
 private fun buildNetworkReceiptModel(transfer: AppGetNetworkTransferResponse): ReceiptModel {
     val sent = transfer.direction == AppGetNetworkTransferResponseDirection.SENT
-    val title = if (transfer.kind == AppGetNetworkTransferResponseKind.CREDIT) {
+    val serviceLabel = if (transfer.kind == AppGetNetworkTransferResponseKind.CREDIT) {
         "Credit to network"
     } else {
         "Inter-network transfer"
@@ -678,6 +679,7 @@ private fun buildNetworkReceiptModel(transfer: AppGetNetworkTransferResponse): R
         AppGetNetworkTransferResponseStatus.FAILED -> ReceiptStatus.FAILED
     }
     val rows = buildList {
+        add(ReceiptRow("service", "Service", serviceLabel))
         add(
             ReceiptRow(
                 "counterpartyName",
@@ -700,7 +702,7 @@ private fun buildNetworkReceiptModel(transfer: AppGetNetworkTransferResponse): R
     val occurredMs = NetworkValidation.parseIsoMillis(transfer.completedAt ?: transfer.createdAt)
         ?: System.currentTimeMillis()
     return ReceiptModel(
-        title = title,
+        title = AgentStrings.forLocale().receiptNeutralTitle,
         status = status,
         amountPaise = transfer.total,
         rows = rows,

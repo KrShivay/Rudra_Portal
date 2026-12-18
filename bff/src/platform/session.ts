@@ -48,6 +48,9 @@ const recordSchema = z.object({
 });
 export type Session = z.infer<typeof recordSchema>;
 
+// Keep expired records briefly so a subsequent guard can identify the elapsed deadline.
+const expiryDiagnosticMs = 60_000;
+
 // Atomic read/touch prevents an in-flight request from resurrecting a revoked ID.
 const touchScript = `
 local raw = redis.call('GET', KEYS[1])
@@ -55,13 +58,27 @@ if not raw then return nil end
 local s = cjson.decode(raw)
 local now = tonumber(ARGV[1])
 local idle = tonumber(ARGV[2])
-if now >= s.expiresAt or now - s.lastSeen >= idle then
-  redis.call('DEL', KEYS[1]); return nil
+if now >= math.min(s.expiresAt, s.lastSeen + idle) then
+  local kind = s.expiresAt <= s.lastSeen + idle and 'absolute' or 'idle'
+  return {kind, s.agentId, s.deviceId or ''}
 end
 s.lastSeen = now
 local ttl = math.min(idle, s.expiresAt - now)
-redis.call('SET', KEYS[1], cjson.encode(s), 'PX', ttl)
+redis.call('SET', KEYS[1], cjson.encode(s), 'PX', ttl + tonumber(ARGV[3]))
 return cjson.encode(s)`;
+
+// Consume the old credential and record its replacement together.
+const rotateScript = `
+-- session-rotate
+local raw = redis.call('GETDEL', KEYS[1])
+if not raw then return nil end
+local session = cjson.decode(raw)
+if tonumber(ARGV[1]) >= math.min(session.expiresAt, session.lastSeen + tonumber(ARGV[2])) then
+  return 'expired'
+end
+redis.call('SET', KEYS[2], cjson.encode({agentId=session.agentId, deviceId=session.deviceId}),
+  'PX', ARGV[3])
+return raw`;
 
 export function createSessionStore(redis: Redis, config: Config, now = Date.now) {
   const keyring = createKeyring(config);
@@ -105,19 +122,43 @@ return 1`,
       keyring.sessionKeys(id)[0]!,
       `agent:${agentId}:sessions`,
       JSON.stringify(session),
-      ttl,
+      ttl + expiryDiagnosticMs,
       timestamp,
       expiresAt,
     );
     return { id, session };
   }
-  async function read(id: string | undefined): Promise<Session | null> {
-    if (!id) return null;
-    for (const key of keys(id)) {
-      const raw = await redis.eval(touchScript, 1, key, now(), config.SESSION_IDLE_SECONDS * 1000);
-      if (typeof raw === "string") return recordSchema.parse(JSON.parse(raw));
+  async function readWithExpiry(id: string | undefined) {
+    let expiry:
+      { kind: "idle" | "absolute" | "replaced"; agentId: string; deviceId?: string } | undefined;
+    if (id) {
+      for (const key of keys(id)) {
+        const raw = await redis.eval(
+          touchScript,
+          1,
+          key,
+          now(),
+          config.SESSION_IDLE_SECONDS * 1000,
+          expiryDiagnosticMs,
+        );
+        if (typeof raw === "string") return { session: recordSchema.parse(JSON.parse(raw)) };
+        if (Array.isArray(raw) && (raw[0] === "idle" || raw[0] === "absolute"))
+          expiry ??= { kind: raw[0], agentId: raw[1], deviceId: raw[2] || undefined };
+        else if (raw === null) {
+          const replaced = await redis.get(`${key}:replaced`);
+          if (replaced) {
+            const previous = recordSchema
+              .pick({ agentId: true, deviceId: true })
+              .parse(JSON.parse(replaced));
+            expiry ??= { kind: "replaced", ...previous };
+          }
+        }
+      }
     }
-    return null;
+    return { expiry };
+  }
+  async function read(id: string | undefined): Promise<Session | null> {
+    return (await readWithExpiry(id)).session ?? null;
   }
   async function peek(id: string | undefined): Promise<Session | null> {
     if (!id) return null;
@@ -137,6 +178,7 @@ return 1`,
   return {
     create,
     read,
+    readWithExpiry,
     peek,
     revoke,
     async list(agentId: string, generation: number, currentId: string) {
@@ -201,7 +243,15 @@ redis.call('SET', KEYS[2], ARGV[3] .. string.char(10) .. kept, 'PX', ARGV[6])
 local revoked = 0
 for _, key in ipairs(members) do
   if key ~= kept then
-    revoked = revoked + redis.call('DEL', key)
+    local raw = redis.call('GET', key)
+    if raw then
+      local session = cjson.decode(raw)
+      if session.expiresAt > tonumber(ARGV[4]) and
+         tonumber(ARGV[4]) - session.lastSeen < tonumber(ARGV[5]) then
+        revoked = revoked + 1
+      end
+      redis.call('DEL', key)
+    end
     redis.call('ZREM', KEYS[1], key)
   end
 end
@@ -236,14 +286,18 @@ return #members`,
       evidence: Partial<Pick<Session, "generation" | "mfaAt">> = {},
     ) {
       for (const key of keys(id)) {
-        const raw = await redis.getdel(key);
-        if (!raw) continue;
+        const raw = await redis.eval(
+          rotateScript,
+          2,
+          key,
+          `${key}:replaced`,
+          now(),
+          config.SESSION_IDLE_SECONDS * 1000,
+          expiryDiagnosticMs,
+        );
+        if (raw === "expired") return null;
+        if (typeof raw !== "string") continue;
         const prior = recordSchema.parse(JSON.parse(raw));
-        if (
-          now() >= prior.expiresAt ||
-          now() - prior.lastSeen >= config.SESSION_IDLE_SECONDS * 1000
-        )
-          return null;
         return create(prior.agentId, state, prior.expiresAt, {
           generation: prior.generation,
           mfaAt: prior.mfaAt,

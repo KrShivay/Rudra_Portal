@@ -208,7 +208,7 @@ describe("sub-agent routes", () => {
     expect((await put("services", { ...services, services: [] })).statusCode).toBe(422);
     expect((await put("services", { ...services, limit: -5 })).statusCode).toBe(422);
     factors.verifyTpin.mockRejectedValueOnce(
-      new ApplicationError(422, "TPIN_REQUIRED", "TPIN required"),
+      new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", { reason: "TEST_TPIN_REQUIRED" }),
     );
     expect((await post({ ...create, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
     expect(core.createSubAgent).not.toHaveBeenCalled();

@@ -76,10 +76,15 @@ export async function registerCreditRoutes(
   async function authorize(r: FastifyRequest) {
     const { session, profile, identity } = await currentFor(r, true, true);
     if (identity.pinLocked || (await service.isPasswordLocked(session.agentId)))
-      throw new ApplicationError(403, "ACCOUNT_LOCKED", "Account locked");
+      throw new ApplicationError(403, "ACCOUNT_LOCKED", "Account locked", {
+        reason: "CREDIT_ACCOUNT_LOCKED",
+      });
     const { required } = profile;
     if (required.length)
-      throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", { required });
+      throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
+        reason: "CREDIT_ACCOUNT_SETUP_INCOMPLETE",
+        required,
+      });
     authorized.set(r, session);
   }
 
@@ -97,7 +102,9 @@ export async function registerCreditRoutes(
       );
       if (count > max) {
         reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+          reason: "CREDIT_SUBMISSION_QUOTA_EXCEEDED",
+        });
       }
     };
   }
@@ -236,7 +243,9 @@ export async function registerCreditRoutes(
       const session = authorized.get(r)!;
       const { tpin, ...input } = r.body;
       if (Object.keys(input).length === 0)
-        throw new ApplicationError(422, "CREDIT_EDIT_EMPTY", "Enter a credit request change");
+        throw new ApplicationError(422, "CREDIT_EDIT_EMPTY", "Enter a credit request change", {
+          reason: "CREDIT_EDIT_NO_FIELDS",
+        });
       const idempotencyKey = normalizeIdempotencyKey(r.headers["idempotency-key"]);
       await factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, idempotencyKey);
       try {

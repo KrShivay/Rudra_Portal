@@ -1,9 +1,7 @@
-import { useId } from "react";
 import {
   Button,
   DialogActions,
   DialogContent,
-  DialogTitle,
   GlobalStyles,
   useMediaQuery,
   useTheme,
@@ -13,6 +11,7 @@ import { Dialog } from "./Dialog";
 import { ReceiptCard } from "./ReceiptCard";
 import { formatDateTime } from "./format";
 import { formatInr } from "./home";
+import { usePaymentReceiptTitle } from "./messages";
 
 type ReceiptCardProps = Parameters<typeof ReceiptCard>[0];
 
@@ -60,8 +59,14 @@ async function share(text: string) {
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
 }
 
-export function ReceiptDialog({ open, onClose, shareText, ...card }: ReceiptDialogProps) {
-  const titleId = useId();
+export function ReceiptDialog({
+  open,
+  onClose,
+  shareText,
+  testId = "payment-receipt",
+  ...card
+}: ReceiptDialogProps) {
+  const title = usePaymentReceiptTitle();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
 
   return (
@@ -71,7 +76,8 @@ export function ReceiptDialog({ open, onClose, shareText, ...card }: ReceiptDial
       fullScreen={fullScreen}
       fullWidth
       maxWidth="sm"
-      aria-labelledby={titleId}
+      testId={`${testId}-dialog`}
+      PaperProps={{ "aria-label": title }}
       className="rd-receipt-dialog"
     >
       {open && (
@@ -96,20 +102,22 @@ export function ReceiptDialog({ open, onClose, shareText, ...card }: ReceiptDial
                 backgroundColor: "white !important",
                 color: "black !important",
               },
-              ".rd-receipt-dialog .MuiDialogTitle-root": { display: "none !important" },
               ".rd-receipt-dialog .MuiDialogContent-root": { overflow: "visible !important" },
             },
           }}
         />
       )}
-      <DialogTitle id={titleId}>Receipt</DialogTitle>
       <DialogContent>
-        <ReceiptCard {...card} />
+        <ReceiptCard {...card} testId={testId} />
       </DialogContent>
       <DialogActions data-receipt-actions>
-        <Button onClick={() => window.print()}>Print</Button>
-        <Button onClick={() => void share(shareText)}>Share on WhatsApp</Button>
-        <Button variant="contained" onClick={onClose}>
+        <Button data-testid={`${testId}-print`} onClick={() => window.print()}>
+          Print
+        </Button>
+        <Button data-testid={`${testId}-share`} onClick={() => void share(shareText)}>
+          Share on WhatsApp
+        </Button>
+        <Button data-testid={`${testId}-close`} variant="contained" onClick={onClose}>
           Close
         </Button>
       </DialogActions>

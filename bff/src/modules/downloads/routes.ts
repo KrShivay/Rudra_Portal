@@ -73,7 +73,10 @@ export async function registerDownloadRoutes(
     async (request, reply) => {
       const { profile } = await current(request.cookies[sessionCookie]);
       const file = await repository.file(profile.id, request.params.id);
-      if (!file) throw new ApplicationError(404, "NOT_FOUND", "Download not found");
+      if (!file)
+        throw new ApplicationError(404, "NOT_FOUND", "Download not found", {
+          reason: "DOWNLOADS_FILE_NOT_AVAILABLE",
+        });
       return reply
         .type(file.contentType)
         .header("Content-Length", file.data.length)

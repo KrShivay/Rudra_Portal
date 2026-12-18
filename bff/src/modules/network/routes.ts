@@ -73,15 +73,26 @@ async function coreNetworkCall<T>(load: () => Promise<T>): Promise<T> {
   } catch (error) {
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      if (message && error.code === "IDEMPOTENCY_CONFLICT")
+        throw new ApplicationError(error.status, "IDEMPOTENCY_CONFLICT", message, {
+          reason: "CORE_NETWORK_IDEMPOTENCY_CONFLICT",
+        });
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "NETWORK_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+        reason: "NETWORK_CORE_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+        reason: "CORE_NETWORK_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -125,7 +136,9 @@ export async function registerNetworkRoutes(
   api.addHook("preValidation", async (r, reply) => {
     const { session, profile } = await currentFor(r, true);
     if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === "network"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "NETWORK_SERVICE_DISABLED",
+      });
     const { networkBucket = "read", networkSender } = r.routeOptions.config as {
       networkBucket?: "lookup" | "quote" | "create" | "consent";
       networkSender?: boolean;
@@ -135,9 +148,11 @@ export async function registerNetworkRoutes(
         403,
         "NETWORK_NOT_SENDER",
         "This account cannot send network transfers",
+        { reason: "NETWORK_SENDER_ROLE_REQUIRED" },
       );
     if ((networkBucket === "create" || networkBucket === "consent") && profile.required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {
+        reason: "NETWORK_ACCOUNT_SETUP_INCOMPLETE",
         required: profile.required,
       });
     const limit = {
@@ -157,7 +172,9 @@ export async function registerNetworkRoutes(
     );
     if (count > limit) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "NETWORK_ROUTE_QUOTA_EXCEEDED",
+      });
     }
     sessions.set(r, session);
   });

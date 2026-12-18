@@ -3,6 +3,7 @@ import { fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { openServicesMenu } from "../support/navigation";
 import { credential, signInAgent, type Credentials } from "../support/session";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 // Needs the `ready` fixture agent (entitlement `cms`, enabled by deploy/local/fixtures.sh),
 // its wallet, and the Core simulator. The simulator picks the outcome from the reference
@@ -17,9 +18,6 @@ const test = base.extend<{}, { credentials: Credentials }>({
 
 const main = (page: Page) => page.getByRole("main");
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const next = (page: Page) => main(page).getByRole("button", { name: "Next", exact: true });
 const loanRef = (suffix: string) => `LN${Date.now()}${suffix}`;
 const mobileRef = (suffix: string) =>
@@ -27,14 +25,6 @@ const mobileRef = (suffix: string) =>
 const LOAN = 125_000;
 const LOAN_FEE = 500;
 const COMPANY_FEE = 200;
-
-async function readBalance(page: Page) {
-  await expect(balanceChip(page)).toBeVisible(outcomeTimeout);
-  const label = await balanceChip(page).getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error("Unexpected wallet balance label");
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
 
 async function openCms(page: Page, tab?: string) {
   await page.goto(tab ? `/cms?tab=${tab}` : "/cms");
@@ -154,11 +144,7 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
   await confirmWithTpin(page, credentials);
   const result = resultDialog(page);
   await expect(result.getByRole("status")).toContainText("Success", outcomeTimeout);
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before - LOAN - LOAN_FEE)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before - LOAN - LOAN_FEE);
   await result.getByRole("button", { name: "Invoice" }).click();
   const receipt = page.getByRole("dialog", { name: "Cash collection receipt" });
   await expect(receipt).toBeVisible();
@@ -242,11 +228,7 @@ test("a range biller accepts only in-range amounts and debits amount plus fee", 
   await expect(main(page).getByText("₹302.00", { exact: true })).toBeVisible();
   await confirmWithTpin(page, credentials);
   await expect(resultDialog(page).getByRole("status")).toContainText("Success", outcomeTimeout);
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before - 30_000 - COMPANY_FEE)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before - 30_000 - COMPANY_FEE);
   await resultDialog(page).getByRole("button", { name: "Done" }).click();
 
   await openCms(page, "today");
@@ -270,11 +252,7 @@ test("a pending collection resolves to success and debits once", async ({ page, 
   // Core may hold the amount while pending (the chip shows the available balance), so only
   // the settled result is asserted: exactly one debit of amount + fee.
   await expect(result.getByRole("status")).toContainText("Success", { timeout: 45_000 });
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before - LOAN - LOAN_FEE)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before - LOAN - LOAN_FEE);
   await result.getByRole("button", { name: "Done" }).click();
 });
 

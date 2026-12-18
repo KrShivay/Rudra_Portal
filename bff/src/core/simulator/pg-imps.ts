@@ -30,7 +30,9 @@ async function senderRow(sql: PgSql, agentId: string, { service, mobile }: Sende
 
 async function requireSender(sql: PgSql, agentId: string, sender: Sender) {
   if (!(await senderRow(sql, agentId, sender))?.allowed)
-    throw new ApplicationError(404, "SENDER_NOT_FOUND", "PG sender unavailable");
+    throw new ApplicationError(404, "SENDER_NOT_FOUND", "PG sender unavailable", {
+      reason: "SIM_PG_IMPS_SENDER_NOT_ALLOWED",
+    });
 }
 
 async function remaining(sql: PgSql, sender: Sender, config: PgTransferConfig) {
@@ -79,7 +81,9 @@ export async function registerPgImpsSender(
   const age =
     Number(today.slice(0, 4)) - Number(dob.slice(0, 4)) - Number(today.slice(5) < dob.slice(5));
   if (age < 18 || age > 120)
-    throw new ApplicationError(422, "PG_IMPS_AGE", "Sender must be 18 to 120");
+    throw new ApplicationError(422, "PG_IMPS_AGE", "Sender must be 18 to 120", {
+      reason: "SIM_PG_IMPS_SENDER_AGE_OUT_OF_RANGE",
+    });
   await sql.begin(async (tx) => {
     await pgLock(tx, senderKey(input));
     if (await senderRow(tx, agentId, input)) return;
@@ -119,7 +123,9 @@ export async function sendPgImpsOtp(
   return sql.begin(async (tx) => {
     await pgLock(tx, senderKey(input));
     if (!(await senderRow(tx, agentId, input)))
-      throw new ApplicationError(404, "SENDER_NOT_FOUND", "Sender not found");
+      throw new ApplicationError(404, "SENDER_NOT_FOUND", "Sender not found", {
+        reason: "SIM_PG_IMPS_OTP_SENDER_UNKNOWN",
+      });
     if (input.purpose === "transfer") {
       const quote = await quotePgImpsTransfer(tx, agentId, input, config);
       checkCharges(quote.totalCharges, input.expectedCharges);
@@ -129,9 +135,13 @@ export async function sendPgImpsOtp(
       and service=${input.service} and mobile=${input.mobile} and purpose=${input.purpose}
       and created_at > ${new Date(now.getTime() - 600_000)} order by created_at desc limit 3`;
     if (recent.length === 3)
-      throw new ApplicationError(429, "PG_OTP_LIMIT", "OTP send limit reached");
+      throw new ApplicationError(429, "PG_OTP_LIMIT", "OTP send limit reached", {
+        reason: "SIM_PG_IMPS_OTP_SEND_LIMIT_REACHED",
+      });
     if (recent[0] && now.getTime() - recent[0].created_at.getTime() < 30_000)
-      throw new ApplicationError(429, "PG_OTP_COOLDOWN", "Wait before asking for another OTP");
+      throw new ApplicationError(429, "PG_OTP_COOLDOWN", "Wait before asking for another OTP", {
+        reason: "SIM_PG_IMPS_OTP_RESEND_TOO_SOON",
+      });
     await tx`update pg_imps_otps set closed_at=${now} where agent_id=${agentId}
       and service=${input.service} and mobile=${input.mobile} and purpose=${input.purpose} and closed_at is null`;
     const otpRef = randomUUID();
@@ -155,9 +165,14 @@ async function openOtp(
 ) {
   const [row] = await tx`select * from pg_imps_otps where id=${input.otpRef} and agent_id=${agentId}
     and service=${input.service} and mobile=${input.mobile} and closed_at is null and expires_at>now() for update`;
-  if (!row) throw new ApplicationError(409, "PG_OTP_EXPIRED", "Request a new OTP");
+  if (!row)
+    throw new ApplicationError(409, "PG_OTP_EXPIRED", "Request a new OTP", {
+      reason: "SIM_PG_IMPS_OTP_CHALLENGE_UNUSABLE",
+    });
   if (row.attempts >= 3)
-    throw new ApplicationError(429, "PG_OTP_LIMIT", "OTP attempt limit reached");
+    throw new ApplicationError(429, "PG_OTP_LIMIT", "OTP attempt limit reached", {
+      reason: "SIM_PG_IMPS_OTP_ATTEMPTS_EXHAUSTED",
+    });
   return row;
 }
 
@@ -179,7 +194,10 @@ export async function verifyPgImpsOtp(
         (${agentId},${input.service},${input.mobile}) on conflict do nothing`;
     return { otpRef: input.otpRef, purpose: row.purpose };
   });
-  if (!result) throw new ApplicationError(422, "OTP_INVALID", "Invalid OTP");
+  if (!result)
+    throw new ApplicationError(422, "OTP_INVALID", "Invalid OTP", {
+      reason: "SIM_PG_IMPS_OTP_VALUE_MISMATCH",
+    });
   return result;
 }
 
@@ -189,7 +207,10 @@ function charges(fee: number, config: PgTransferConfig) {
 }
 
 function checkCharges(charges: number, expected: number) {
-  if (charges !== expected) throw new ApplicationError(422, "QUOTE_INVALID", "Charges changed");
+  if (charges !== expected)
+    throw new ApplicationError(422, "QUOTE_INVALID", "Charges changed", {
+      reason: "SIM_PG_IMPS_QUOTED_CHARGES_CHANGED",
+    });
 }
 
 export async function quotePgImpsPennyDrop(
@@ -215,13 +236,19 @@ export function verifyPgImpsBeneficiary(
       and service=${input.service} and mobile=${input.mobile} and active
       and details->>'accountNumber'=${input.accountNumber} and details->>'ifsc'=${input.ifsc}`;
     if (duplicate)
-      throw new ApplicationError(409, "BENEFICIARY_EXISTS", "Beneficiary already active");
+      throw new ApplicationError(409, "BENEFICIARY_EXISTS", "Beneficiary already active", {
+        reason: "SIM_PG_IMPS_PENNY_DROP_BENEFICIARY_ALREADY_ACTIVE",
+      });
     checkCharges(quote.totalCharges, input.expectedCharges);
     const { bankName } = lookupPgIfsc(input.ifsc);
     if (bankName !== input.bankName)
-      throw new ApplicationError(422, "BANK_IFSC_MISMATCH", "Bank and IFSC do not match");
+      throw new ApplicationError(422, "BANK_IFSC_MISMATCH", "Bank and IFSC do not match", {
+        reason: "SIM_PG_IMPS_PENNY_DROP_BANK_IFSC_MISMATCH",
+      });
     if (input.accountNumber.endsWith("00"))
-      throw new ApplicationError(422, "PG_PENNY_DROP_FAILED", "Bank verification failed");
+      throw new ApplicationError(422, "PG_PENNY_DROP_FAILED", "Bank verification failed", {
+        reason: "SIM_PG_IMPS_PENNY_DROP_ACCOUNT_UNVERIFIED",
+      });
     const expires = new Date(Date.now() + 300_000);
     const { accountNumber, ifsc, nickname } = input;
     const names = ["ASHA FICTIONAL", "RAVI FICTIONAL", "MEERA FICTIONAL"];
@@ -256,20 +283,26 @@ export async function confirmPgImpsBeneficiary(
     const [row] = await tx`select * from pg_imps_verifications where id=${input.verificationId}
       and agent_id=${agentId} and service=${input.service} and mobile=${input.mobile} for update`;
     if (!row)
-      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Verification unavailable");
+      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Verification unavailable", {
+        reason: "SIM_PG_IMPS_BENEFICIARY_VERIFICATION_UNKNOWN",
+      });
     if (row.beneficiary_id) {
       const [saved] =
         await tx`select details,active from pg_imps_beneficiaries where id=${row.beneficiary_id}`;
       return { ...saved!.details, status: saved!.active ? "active" : "inactive" };
     }
     if (row.expires_at <= new Date())
-      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Verification expired");
+      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Verification expired", {
+        reason: "SIM_PG_IMPS_BENEFICIARY_VERIFICATION_TIMED_OUT",
+      });
     const { accountNumber, ifsc, holderName, bankName, nickname } = row.details;
     const [duplicate] = await tx`select 1 from pg_imps_beneficiaries where agent_id=${agentId}
       and service=${input.service} and mobile=${input.mobile} and active
       and details->>'accountNumber'=${accountNumber} and details->>'ifsc'=${ifsc}`;
     if (duplicate)
-      throw new ApplicationError(409, "BENEFICIARY_EXISTS", "Beneficiary already active");
+      throw new ApplicationError(409, "BENEFICIARY_EXISTS", "Beneficiary already active", {
+        reason: "SIM_PG_IMPS_SAVE_BENEFICIARY_ALREADY_ACTIVE",
+      });
     const id = randomUUID();
     const result = { id, accountNumber, ifsc, holderName, bankName, nickname, status: "active" };
     await tx`insert into pg_imps_beneficiaries (id,agent_id,service,mobile,details)
@@ -279,8 +312,8 @@ export async function confirmPgImpsBeneficiary(
   });
 }
 
-function beneficiaryMissing(): never {
-  throw new ApplicationError(404, "BENEFICIARY_NOT_FOUND", "Beneficiary unavailable");
+function beneficiaryMissing(reason: string): never {
+  throw new ApplicationError(404, "BENEFICIARY_NOT_FOUND", "Beneficiary unavailable", { reason });
 }
 
 export async function deactivatePgImpsBeneficiary(
@@ -291,7 +324,7 @@ export async function deactivatePgImpsBeneficiary(
   const [row] =
     await sql`update pg_imps_beneficiaries set active=false where id=${input.beneficiaryId}
     and agent_id=${agentId} and service=${input.service} and mobile=${input.mobile} returning details`;
-  if (!row) return beneficiaryMissing();
+  if (!row) return beneficiaryMissing("SIM_PG_IMPS_DEACTIVATE_BENEFICIARY_NOT_FOUND");
   return { ...row.details, status: "inactive" };
 }
 
@@ -304,7 +337,9 @@ async function activeBeneficiary(
   const [row] = await sql`select details from pg_imps_beneficiaries where id=${input.beneficiaryId}
     and agent_id=${agentId} and mobile=${input.mobile} and service=${input.service} and active
     ${lock ? sql`for update` : sql``}`;
-  return row ? (row.details as Beneficiary) : beneficiaryMissing();
+  return row
+    ? (row.details as Beneficiary)
+    : beneficiaryMissing("SIM_PG_IMPS_TRANSFER_ACTIVE_BENEFICIARY_MISSING");
 }
 
 async function transferQuote(
@@ -322,7 +357,9 @@ async function transferQuote(
   const fees = charges(pgFee(amount, config.imps.feeBasisPoints), config);
   const debitAmount = amount + fees.totalCharges;
   if (debitAmount > (await getPgWallet(sql, agentId)).balance)
-    throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "Insufficient PG balance");
+    throw new ApplicationError(422, "INSUFFICIENT_BALANCE", "Insufficient PG balance", {
+      reason: "SIM_PG_IMPS_QUOTE_DEBIT_EXCEEDS_BALANCE",
+    });
   return { ...fees, amount, debitAmount, remainingDailyLimit };
 }
 
@@ -357,6 +394,7 @@ export function createPgImpsTransfer(
         422,
         "PG_OTP_REQUIRED",
         "Verify an OTP for these transfer details",
+        { reason: "SIM_PG_IMPS_TRANSFER_OTP_INTENT_MISMATCH" },
       );
     await tx`update pg_imps_otps set closed_at=now() where id=${challenge.id}`;
     const failed = beneficiary.accountNumber.endsWith("01");
@@ -393,6 +431,9 @@ export async function listPgImpsTransfers(sql: PgSql, agentId: string, service: 
 export async function getPgImpsTransfer(sql: PgSql, agentId: string, id: string) {
   const [row] = await sql`select receipt from pg_transfer_writes where agent_id=${agentId}
     and operation='createPgImpsTransfer' and id=${id}`;
-  if (!row) throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "PG IMPS receipt unavailable");
+  if (!row)
+    throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "PG IMPS receipt unavailable", {
+      reason: "SIM_PG_IMPS_RECEIPT_ID_UNKNOWN",
+    });
   return row.receipt;
 }

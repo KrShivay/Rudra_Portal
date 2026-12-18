@@ -25,7 +25,8 @@ import {
 } from "./schemas.js";
 
 const slipTtl = 300;
-const slipNotFound = () => new ApplicationError(404, "NOT_FOUND", "Deposit slip not found");
+const slipNotFound = (reason: string) =>
+  new ApplicationError(404, "NOT_FOUND", "Deposit slip not found", undefined, { reason });
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const slipKey = (token: string) => `credit:slip:${digest(token)}`;
 const slipGrant = z.object({ slipId: z.uuid(), staffId: z.uuid(), sessionDigest: z.string() });
@@ -141,7 +142,7 @@ export function registerCreditRoutes(
     },
     async (request) => {
       const slipId = await repository.findSlipId(request.params.id);
-      if (!slipId) throw slipNotFound();
+      if (!slipId) throw slipNotFound("STAFF_CREDIT_SLIP_GRANT_REQUEST_HAS_NO_SLIP");
       const token = randomBytes(32).toString("base64url");
       const expiresAt = new Date(Date.now() + slipTtl * 1000).toISOString();
       await redis.set(
@@ -201,16 +202,16 @@ export function registerCreditRoutes(
     async (request, reply) => {
       const { grant: token } = request.body;
       const value = await redis.get(slipKey(token));
-      if (!value) throw slipNotFound();
+      if (!value) throw slipNotFound("STAFF_CREDIT_SLIP_GRANT_CACHE_MISS");
       const grant = slipGrant.parse(JSON.parse(value));
       const staff = request.staff!.user;
       if (
         grant.staffId !== staff.id ||
         grant.sessionDigest !== digest(request.cookies[sessionCookie]!)
       )
-        throw slipNotFound();
+        throw slipNotFound("STAFF_CREDIT_SLIP_GRANT_STAFF_OR_SESSION_MISMATCH");
       const slip = await repository.readSlip(auditContext(request, staff), grant.slipId);
-      if (!slip) throw slipNotFound();
+      if (!slip) throw slipNotFound("STAFF_CREDIT_SLIP_GRANT_FILE_MISSING");
       return reply
         .code(200)
         .type(slip.contentType)

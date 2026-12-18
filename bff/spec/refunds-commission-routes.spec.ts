@@ -147,10 +147,16 @@ describe("agent report routes", () => {
 
   it("requires an active session and rejects invalid IST windows before calling Core", async () => {
     const { current, core } = await setup();
-    current.mockRejectedValueOnce(new ApplicationError(401, "SESSION_EXPIRED", "Session expired"));
+    current.mockRejectedValueOnce(
+      new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "TEST_SESSION_EXPIRED",
+      }),
+    );
     expect((await app.inject("/v1/commission/plan")).statusCode).toBe(401);
     current.mockRejectedValueOnce(
-      new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Second factor required"),
+      new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Second factor required", {
+        reason: "TEST_TWO_FACTOR_REQUIRED",
+      }),
     );
     expect((await app.inject(`/v1/refunds?${window}`)).statusCode).toBe(403);
     expect((await app.inject(`/v1/refunds?${window}&limit=101`)).statusCode).toBe(422);

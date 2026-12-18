@@ -45,6 +45,9 @@ it("creates hashed sessions, rotates on privilege change and revokes", async () 
     expect(second?.id).not.toBe(first.id);
     expect(second?.session.expiresAt).toBe(first.session.expiresAt);
     expect(await store.read(first.id)).toBeNull();
+    expect(await store.readWithExpiry(first.id)).toMatchObject({
+      expiry: { kind: "replaced", agentId: first.session.agentId },
+    });
     expect(await store.read(second!.id)).toMatchObject({ state: "active" });
     await store.revoke(second!.id);
     expect(await store.read(second!.id)).toBeNull();
@@ -65,6 +68,11 @@ it("slides idle TTL, expires at idle and never extends the absolute deadline", a
     expect(await store.read(first.id)).not.toBeNull();
     time += 900_000;
     expect(await store.read(first.id)).toBeNull();
+    expect(await store.readWithExpiry(first.id)).toEqual({
+      expiry: { kind: "idle", agentId: first.session.agentId },
+    });
+    time += 60_000;
+    expect(await store.readWithExpiry(first.id)).toEqual({ expiry: undefined });
     const second = await store.create(randomUUID(), "active");
     while (time + 899_000 < second.session.expiresAt) {
       time += 899_000;
@@ -72,6 +80,9 @@ it("slides idle TTL, expires at idle and never extends the absolute deadline", a
     }
     time = second.session.expiresAt;
     expect(await store.read(second.id)).toBeNull();
+    expect(await store.readWithExpiry(second.id)).toEqual({
+      expiry: { kind: "absolute", agentId: second.session.agentId },
+    });
   } finally {
     redis.disconnect();
   }

@@ -629,7 +629,7 @@ class RechargeViewModel(
                 _lastNavEvent.value = RechargeNavEvent.OpenReceipt(outcome.response.id)
             }
             is MoneyOutcome.Pending -> {
-                val msg = outcome.message?.takeUnless { it == "money.outcome_unknown" }
+                val msg = outcome.message
                     ?: "The recharge status is pending. Check status before trying again."
                 _state.update {
                     it.copy(

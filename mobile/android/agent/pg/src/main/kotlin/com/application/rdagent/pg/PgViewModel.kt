@@ -451,6 +451,7 @@ class PgViewModel(
                     startingKyc = false,
                     hostedKind = PgHostedKind.DIGILOCKER,
                     hostedUrl = res.redirectUrl,
+                    hostedRequestId = null,
                 )
             }
             _lastNavEvent.value = PgNavEvent.OpenHosted
@@ -860,6 +861,7 @@ class PgViewModel(
                         activePaymentId = res.id,
                         hostedKind = PgHostedKind.PAYMENT,
                         hostedUrl = url,
+                        hostedRequestId = outcome.requestId,
                         paymentStatus = null,
                         statusError = null,
                         binInput = "",
@@ -881,6 +883,7 @@ class PgViewModel(
                         activePaymentId = res?.id,
                         hostedKind = PgHostedKind.PAYMENT,
                         hostedUrl = res?.redirectUrl,
+                        hostedRequestId = outcome.requestId,
                         statusError = null,
                     )
                 }
@@ -931,6 +934,7 @@ class PgViewModel(
                     status = ReceiptStatus.FAILED,
                     title = strings.blockedUrlTitle,
                     message = message,
+                    requestId = it.hostedRequestId,
                 ),
             )
         }

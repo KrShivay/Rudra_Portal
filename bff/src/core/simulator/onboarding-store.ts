@@ -55,17 +55,21 @@ function applicationResponse(app: Draft): OnboardingApplication {
   };
 }
 
-export const invalid = (message: string) => new ApplicationError(422, "VALIDATION_ERROR", message);
-export const conflict = (message: string) =>
-  new ApplicationError(409, "ONBOARDING_STATE_CONFLICT", message);
-const missing = () => new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Application not found");
+export const invalid = (reason: string, message: string) =>
+  new ApplicationError(422, "VALIDATION_ERROR", message, { reason });
+export const conflict = (reason: string, message: string) =>
+  new ApplicationError(409, "ONBOARDING_STATE_CONFLICT", message, { reason });
+const missing = () =>
+  new ApplicationError(404, "ONBOARDING_NOT_FOUND", "Application not found", {
+    reason: "SIM_ONBOARDING_APPLICATION_MISSING",
+  });
 
 export function reviewDocument(
   { documentId, label, contentType, sizeBytes, uploadedAt }: KycReviewDocument,
   type: OnboardingDocumentType,
   file?: KycDocumentFile,
 ) {
-  if (!file) throw missingFile();
+  if (!file) throw missingFile("SIM_ONBOARDING_IMPORTED_REVIEW_DOCUMENT_FILE_MISSING");
   const sha256 = sha(Buffer.from(file.contentBase64, "base64"));
   return {
     documentId,
@@ -197,7 +201,9 @@ export async function getApplication(sql: Sql, id: string) {
 interface WriteKey {
   clientRef: string;
 }
-type Receipt = { app: Draft } | { error: { status: number; code: string; detail: string } };
+// Older stored error receipts predate reason identifiers.
+type Receipt =
+  { app: Draft } | { error: { status: number; code: string; detail: string; reason?: string } };
 
 async function write(
   sql: Sql,
@@ -208,8 +214,13 @@ async function write(
   requestId: unknown,
   perform: (tx: Tx) => Promise<{ applicationId: string; receipt: Receipt }>,
 ) {
-  if (typeof requestId !== "string" || !requestId.trim()) throw invalid("X-Request-ID is required");
-  if (key !== body.clientRef) throw invalid("Idempotency key must match clientRef");
+  if (typeof requestId !== "string" || !requestId.trim())
+    throw invalid("SIM_ONBOARDING_WRITE_REQUEST_ID_MISSING", "X-Request-ID is required");
+  if (key !== body.clientRef)
+    throw invalid(
+      "SIM_ONBOARDING_WRITE_IDEMPOTENCY_KEY_MISMATCH",
+      "Idempotency key must match clientRef",
+    );
   const ref = body.clientRef.toLowerCase();
   const fingerprintBody = Object.fromEntries(
     Object.entries(body).filter(([field]) => field !== "captureContext"),
@@ -222,7 +233,9 @@ async function write(
       select request_hash, receipt from onboarding_writes where client_ref=${ref}`;
     if (saved) {
       if (saved.request_hash !== hash)
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused", {
+          reason: "SIM_ONBOARDING_WRITE_REPLAY_MISMATCH",
+        });
       return { receipt: saved.receipt, replayed: true };
     }
     const result = await perform(tx);
@@ -231,8 +244,8 @@ async function write(
     return { ...result, replayed: false };
   });
   if ("error" in receipt) {
-    const { status, code, detail } = receipt.error;
-    throw new ApplicationError(status, code, detail);
+    const { status, code, detail, reason } = receipt.error;
+    throw new ApplicationError(status, code, detail, { reason });
   }
   return { app: applicationResponse(receipt.app), replayed };
 }
@@ -256,7 +269,11 @@ export function createApplication(
       (application_id, agent_id, mobile, source_review_id, state)
       values (${app.applicationId}, ${app.agentId}, ${app.mobile}, ${app.sourceReviewId}, ${tx.json(state)})
       on conflict do nothing returning application_id`;
-    if (!rows.length) throw conflict("An application already exists for this applicant or review");
+    if (!rows.length)
+      throw conflict(
+        "SIM_ONBOARDING_APPLICATION_EXISTS",
+        "An application already exists for this applicant or review",
+      );
     return { applicationId: app.applicationId, receipt: { app: applicationResponse(app) } };
   });
 }
@@ -271,18 +288,27 @@ export async function changeApplication(
 ) {
   const { app } = await write(sql, action, id, body, key, requestId, async (tx) => {
     const state = await lockApplication(tx, id);
-    if (state.app.status !== "draft") throw conflict("Application is already submitted");
+    if (state.app.status !== "draft")
+      throw conflict("SIM_ONBOARDING_APPLICATION_SUBMITTED", "Application is already submitted");
     if (state.app.version !== body.expectedVersion)
       throw new ApplicationError(
         409,
         "ONBOARDING_VERSION_MISMATCH",
         "Application version has changed",
+        { reason: "SIM_ONBOARDING_WRITE_VERSION_CHANGED" },
       );
     const error = await mutate(tx, state);
     if (!error) state.app.version += 1;
     await saveApplication(tx, state);
     const receipt: Receipt = error
-      ? { error: { status: error.status, code: error.code, detail: error.message } }
+      ? {
+          error: {
+            status: error.status,
+            code: error.code,
+            detail: error.message,
+            ...(error.reason ? { reason: error.reason } : {}),
+          },
+        }
       : { app: applicationResponse(state.app) };
     return { applicationId: id, receipt };
   });
@@ -302,8 +328,8 @@ export async function findFile(sql: Sql | Tx, documentId: string) {
   return row?.file;
 }
 
-export const missingFile = () =>
-  new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found");
+export const missingFile = (reason: string) =>
+  new ApplicationError(404, "KYC_DOCUMENT_NOT_FOUND", "Document not found", { reason });
 
 export async function resetOnboarding(tx: Tx, agentIds?: string[]) {
   if (!agentIds) await tx`delete from onboarding_applications`;
@@ -313,7 +339,10 @@ export async function resetOnboarding(tx: Tx, agentIds?: string[]) {
 
 export function allowCorrection({ app }: State, kind: "section" | "document", key: string) {
   if (app.sourceReviewId && !app.corrections.some((item) => item.kind === kind && item.key === key))
-    throw conflict("Only listed corrections may be changed on a re-KYC application");
+    throw conflict(
+      "SIM_REKYC_CORRECTION_NOT_LISTED",
+      "Only listed corrections may be changed on a re-KYC application",
+    );
 }
 
 export function markCorrected({ app }: State, key: Draft["correctedSections"][number]) {
@@ -323,7 +352,8 @@ export function markCorrected({ app }: State, key: Draft["correctedSections"][nu
 export function invalidateSigning(state: State) {
   const { app } = state;
   if (hasInheritedAgreement(app)) return;
-  if (app.esign?.status === "pending") throw conflict("Wait for the active signing session");
+  if (app.esign?.status === "pending")
+    throw conflict("SIM_ONBOARDING_SIGNING_ACTIVE", "Wait for the active signing session");
   app.agreementConsent = null;
   app.agreement = null;
   app.esign = null;

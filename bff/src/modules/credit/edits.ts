@@ -27,16 +27,21 @@ import type { CreditView, EditCredit } from "./types.js";
 
 type EditContext = CoreCallContext & { agentId: string; idempotencyKey: string; ip: string };
 const operation = "credit.edit";
-const pending = () => new ApplicationError(409, "CREDIT_EDIT_PENDING", "Credit edit is processing");
-const notPending = () =>
-  new ApplicationError(409, "CREDIT_EDIT_NOT_PENDING", "Credit request is not pending");
-const conflict = () => new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+const pending = (reason: string) =>
+  new ApplicationError(409, "CREDIT_EDIT_PENDING", "Credit edit is processing", { reason });
+const notPending = (reason: string) =>
+  new ApplicationError(409, "CREDIT_EDIT_NOT_PENDING", "Credit request is not pending", { reason });
+const conflict = (reason: string) =>
+  new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict", { reason });
 
 function rejection(code: string | null): ApplicationError {
-  if (code === "DUPLICATE_UTR") return duplicateUtr();
-  if (code === "ALREADY_DECIDED" || code === "TRANSACTION_NOT_FOUND") return notPending();
-  if (code === "IDEMPOTENCY_CONFLICT") return conflict();
-  return new ApplicationError(422, "VALIDATION_ERROR", "Credit edit rejected");
+  if (code === "DUPLICATE_UTR") return duplicateUtr("CREDIT_CORE_EDIT_UTR_DUPLICATE");
+  if (code === "ALREADY_DECIDED" || code === "TRANSACTION_NOT_FOUND")
+    return notPending("CREDIT_CORE_EDIT_REQUEST_NOT_PENDING");
+  if (code === "IDEMPOTENCY_CONFLICT") return conflict("CORE_CREDIT_EDIT_IDEMPOTENCY_CONFLICT");
+  return new ApplicationError(422, "VALIDATION_ERROR", "Credit edit rejected", {
+    reason: "CREDIT_CORE_EDIT_VALIDATION_REJECTED",
+  });
 }
 
 export function createCreditEdits({
@@ -132,7 +137,7 @@ export function createCreditEdits({
       const { agentId, idempotencyKey, ip, requestId, traceparent } = context;
       const hash = requestHash({ id, input });
       const token = await idem.acquire(agentId, idempotencyKey);
-      if (!token) throw pending();
+      if (!token) throw pending("CREDIT_EDIT_LOCK_BUSY");
       try {
         const editId = await db.transaction(async (tx) => {
           const existing = await idem.find(agentId, idempotencyKey, tx);
@@ -142,7 +147,7 @@ export function createCreditEdits({
               existing.requestHash !== hash ||
               !existing.resourceId
             )
-              throw conflict();
+              throw conflict("CREDIT_EDIT_REPLAY_MISMATCH");
             return existing.resourceId;
           }
 
@@ -152,19 +157,24 @@ export function createCreditEdits({
             .where(and(eq(creditRequests.id, id), eq(creditRequests.agentId, agentId)))
             .for("update");
           if (!row)
-            throw new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Credit request not found");
-          if (row.state !== "pending") throw notPending();
-          if (!row.coreId) throw pending();
+            throw new ApplicationError(
+              404,
+              "CREDIT_REQUEST_NOT_FOUND",
+              "Credit request not found",
+              { reason: "CREDIT_EDIT_REQUEST_MISSING" },
+            );
+          if (row.state !== "pending") throw notPending("CREDIT_EDIT_REQUEST_NOT_PENDING");
+          if (!row.coreId) throw pending("CREDIT_EDIT_CORE_REFERENCE_MISSING");
           const [decision] = await tx
             .select({ id: creditDecisions.id })
             .from(creditDecisions)
             .where(eq(creditDecisions.requestId, id));
-          if (decision) throw notPending();
+          if (decision) throw notPending("CREDIT_EDIT_DECISION_ALREADY_RECORDED");
           const [active] = await tx
             .select({ id: creditEdits.id })
             .from(creditEdits)
             .where(and(eq(creditEdits.requestId, id), eq(creditEdits.status, "queued")));
-          if (active) throw pending();
+          if (active) throw pending("CREDIT_EDIT_ALREADY_QUEUED");
 
           const at = new Date();
           const depositDate = input.depositDate ?? row.depositDate;
@@ -185,7 +195,7 @@ export function createCreditEdits({
               422,
               "VALIDATION_ERROR",
               "Complete the credit request fields",
-              { fieldErrors },
+              { reason: "CREDIT_EDIT_FIELDS_INCOMPLETE", fieldErrors },
             );
           if (slipId !== row.slipId) await ensureCreditSlip(tx, agentId, slipId, row.id);
           if (utr) await ensureCreditUtr(tx, row.accountId, utr, row.id);
@@ -230,7 +240,7 @@ export function createCreditEdits({
           return edit!.id;
         });
         const edit = await processEdit(editId, { requestId, traceparent });
-        if (!edit || edit.status === "queued") throw pending();
+        if (!edit || edit.status === "queued") throw pending("CREDIT_EDIT_PROCESSING_INCOMPLETE");
         if (edit.status === "rejected") throw rejection(edit.errorCode);
         return await getCredit(db, agentId, id);
       } finally {

@@ -13,6 +13,9 @@ import com.application.rdagent.common.api.generated.AppRefreshRequest
 import com.application.rdagent.common.api.generated.AppRegisterBiometricRequest
 import com.application.rdagent.common.api.generated.AppSetupPinResponse
 import com.application.rdagent.common.api.generated.AppUnlockRequest
+import dev.rd.kit.core.log.Diagnostics
+import dev.rd.kit.core.log.LogLevel
+import dev.rd.kit.core.log.SessionEndInfo
 import java.security.Signature
 import java.util.Base64
 import java.util.Locale
@@ -58,7 +61,7 @@ class AgentSessionManager(
             val bound = binding()
             val refresh = tokens.refreshToken
             if (bound == null || refresh == null) {
-                lockLocal()
+                lockLocal(if (bound == null) "no_device_binding" else "no_refresh_token")
                 return null
             }
             bound to refresh
@@ -81,12 +84,15 @@ class AgentSessionManager(
                         error.isSessionExpired || error.status == null ||
                             error.status >= 500 || error.code == "INVALID_RESPONSE"
                     )
-                ) lockLocal()
+                ) {
+                    lockLocal("refresh_failed:${error.code}:${error.status ?: "none"}", error.requestId)
+                    if (error.isSessionExpired) Diagnostics.shared.sessionEnded(error.toSessionEnd("refresh_401"))
+                }
             }
             if (error.isSessionExpired) return null
             throw error
         } catch (error: CancellationException) {
-            synchronized(localState) { if (isCurrent(binding)) lockLocal() }
+            synchronized(localState) { if (isCurrent(binding)) lockLocal("refresh_cancelled") }
             throw error
         }
         return synchronized(localState) {
@@ -163,12 +169,12 @@ class AgentSessionManager(
         } catch (_: AppAuthException) {
             // The local lock also applies when logout cannot reach the server.
         } finally {
-            synchronized(localState) { lockLocal() }
+            synchronized(localState) { lockLocal("logout") }
         }
     }
 
     suspend fun forgetDevice() = operations.withLock {
-        synchronized(localState) { clearBinding() }
+        synchronized(localState) { clearBinding("forget_device") }
     }
 
     fun onBackground(nowMillis: Long = clock()) = synchronized(localState) {
@@ -179,7 +185,7 @@ class AgentSessionManager(
         val startedAt = backgroundedAt
         backgroundedAt = null
         if (startedAt != null && nowMillis - startedAt >= unlockIdleSeconds * 1_000) {
-            lockLocal()
+            lockLocal("idle_timeout")
         }
     }
 
@@ -192,7 +198,12 @@ class AgentSessionManager(
             return request()
         } catch (error: AppAuthException) {
             if (error.isSessionExpired) {
-                synchronized(localState) { if (isCurrent(binding)) clearBinding() }
+                synchronized(localState) {
+                    if (isCurrent(binding)) {
+                        clearBinding("session_lost:${error.code}:${error.status ?: "none"}", error.requestId)
+                        Diagnostics.shared.sessionEnded(error.toSessionEnd("session_lost_401"))
+                    }
+                }
             }
             throw error
         }
@@ -214,16 +225,22 @@ class AgentSessionManager(
     private fun lockedState(): SessionState =
         if (tokens.deviceId == null) SessionState.SignedOut else SessionState.Locked
 
-    private fun lockLocal() {
+    private fun lockLocal(cause: String, requestId: String? = null) {
+        Diagnostics.shared.breadcrumb(
+            "session",
+            "session locked ($cause)",
+            LogLevel.INFO,
+            buildMap { requestId?.let { put("requestId", it) } },
+        )
         generation += 1
         access = null
         mutableState.value = lockedState()
         tokens.refreshToken = null
     }
 
-    private fun clearBinding() {
+    private fun clearBinding(cause: String, requestId: String? = null) {
         tokens.deviceId = null
-        lockLocal()
+        lockLocal(cause, requestId)
         tokens.biometricEnabled = false
         keys.deleteBiometricKey()
     }
@@ -240,3 +257,13 @@ class AgentSessionManager(
     }
 }
 
+
+private fun AppAuthException.toSessionEnd(source: String) = SessionEndInfo(
+    source = source,
+    method = method,
+    route = route,
+    status = status,
+    requestId = requestId,
+    code = code,
+    reason = reason,
+)

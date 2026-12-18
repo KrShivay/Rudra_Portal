@@ -5,6 +5,7 @@ import type { OutcomeSupport } from "./SupportStrip";
 
 export type ApiOutcomeDialogProps = {
   open: boolean;
+  testId?: string;
   severity: "error" | "pending" | "success";
   title: string;
   message: string;
@@ -17,6 +18,7 @@ export type ApiOutcomeDialogProps = {
 
 export function ApiOutcomeDialog({
   open,
+  testId,
   severity,
   title,
   message,
@@ -32,17 +34,22 @@ export function ApiOutcomeDialog({
   return (
     <ResultDialog
       open={open}
+      testId={testId}
       status={severity === "error" ? "failed" : severity}
       title={title}
       message={message}
       support={support}
       alert
       actions={[
-        ...(onRetry && remaining === 0 ? [{ label: retryLabel, onClick: onRetry }] : []),
-        ...actions,
-        { label: "Close", onClick: onClose },
+        ...(onRetry && remaining === 0
+          ? [{ id: "retry", label: retryLabel, onClick: onRetry }]
+          : []),
+        ...(testId
+          ? actions.map((action, index) => ({ ...action, id: action.id ?? `action-${index}` }))
+          : actions),
+        { id: "close", label: "Close", onClick: onClose },
         ...(onRetry && remaining > 0
-          ? [{ label: retryLabel, onClick: onRetry, disabled: true }]
+          ? [{ id: "retry", label: retryLabel, onClick: onRetry, disabled: true }]
           : []),
       ]}
       onClose={onClose}

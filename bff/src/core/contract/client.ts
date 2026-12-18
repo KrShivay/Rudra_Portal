@@ -986,6 +986,7 @@ export class CoreProblemError extends Error {
     public readonly code: CoreErrorCode,
     public readonly retryAfterSeconds?: number,
     public readonly availableAt?: string,
+    public readonly reason?: string,
   ) {
     super(`Core returned ${status} ${code}`);
     this.name = "CoreProblemError";
@@ -998,6 +999,7 @@ export class CoreUnavailableError extends Error {
   constructor(
     public readonly reason: "circuit_open" | "bulkhead_full" | "connect_failed" | "upstream_503",
     public readonly retryAfterSeconds?: number,
+    public readonly coreReason?: string,
   ) {
     super(`Core unavailable: ${reason}`);
     this.name = "CoreUnavailableError";

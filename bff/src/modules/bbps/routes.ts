@@ -50,7 +50,9 @@ export async function registerBbpsRoutes(
       .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "bbps")))
       .limit(1);
     if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "BBPS_SERVICE_DISABLED",
+      });
     agentIds.set(request, session.agentId);
     const limiter = request.routeOptions.url?.endsWith("/payments/quote")
       ? "quote"
@@ -68,7 +70,9 @@ export async function registerBbpsRoutes(
     );
     if (count > (limiter === "catalogue" ? 120 : 30)) {
       reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "BBPS_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   });
 
@@ -78,8 +82,12 @@ export async function registerBbpsRoutes(
     } catch (error) {
       if (error instanceof CoreProblemError && error.status === 404) {
         if (error.code === "TRANSACTION_NOT_FOUND")
-          throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "BBPS transaction not found");
-        throw new ApplicationError(404, "BILL_NOT_FOUND", "Bill not found");
+          throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "BBPS transaction not found", {
+            reason: "BBPS_CORE_TRANSACTION_MISSING",
+          });
+        throw new ApplicationError(404, "BILL_NOT_FOUND", "Bill not found", {
+          reason: "BBPS_CORE_BILL_MISSING",
+        });
       }
       if (error instanceof CoreProblemError && error.status === 409) {
         if (error.code === "COMPLAINT_ALREADY_EXISTS")
@@ -87,16 +95,20 @@ export async function registerBbpsRoutes(
             409,
             "COMPLAINT_ALREADY_EXISTS",
             "A complaint has already been raised for this transaction",
+            { reason: "BBPS_CORE_COMPLAINT_ALREADY_FILED" },
           );
         if (error.code === "COMPLAINT_NOT_ALLOWED")
           throw new ApplicationError(
             409,
             "COMPLAINT_NOT_ALLOWED",
             "Complaints can only be raised for successful BBPS transactions",
+            { reason: "BBPS_CORE_COMPLAINT_TRANSACTION_INELIGIBLE" },
           );
       }
       if (error instanceof CoreProblemError && error.status === 422)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content");
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content", {
+          reason: "BBPS_CORE_REQUEST_VALIDATION_REJECTED",
+        });
       if (
         error instanceof CoreUnavailableError ||
         error instanceof CoreOutcomeUnknownError ||
@@ -106,7 +118,9 @@ export async function registerBbpsRoutes(
         // Throw rather than send here: a handler that sends and then resolves undefined is
         // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
         reply.header("Retry-After", String(retry));
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "CORE_BBPS_READ_UNAVAILABLE",
+        });
       }
       throw error;
     }

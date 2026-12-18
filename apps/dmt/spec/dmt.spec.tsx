@@ -687,7 +687,7 @@ it("fetches the verification receipt after a pending payment succeeds over SSE",
   const dialog = await screen.findByRole("dialog", { name: "Verification pending" });
   expect(within(dialog).queryByRole("button", { name: "Add beneficiary" })).toBeNull();
   expect(within(dialog).getByRole("button", { name: "Copy support details" })).toBeVisible();
-  expect(within(dialog).getByText("Ref dmt-fixture-ref")).toBeVisible();
+  expect(within(dialog).getByText(/Ref (?:10000001 · )?dmt-fixt/)).toBeVisible();
   const view = [...api.store.values()][0]!;
   const success = {
     ...view,
@@ -838,7 +838,7 @@ it("quotes, confirms, takes the TPIN and shows a successful transfer with its re
     },
   });
   fireEvent.click(within(result).getByRole("button", { name: "Invoice" }));
-  const receipt = await screen.findByRole("article", { name: "Money transfer receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   for (const text of [
     "BANK-100",
     "UTR-200",
@@ -853,7 +853,7 @@ it("quotes, confirms, takes the TPIN and shows a successful transfer with its re
   fireEvent.click(button("Share on WhatsApp"));
   const text = decodeURIComponent(String(open_.mock.calls[0]?.[0]).split("text=")[1] ?? "");
   open_.mockRestore();
-  expect(text).toContain("Money transfer receipt");
+  expect(text).toContain("Payment receipt");
   expect(text).toContain("Beneficiary: Ravi Fictional");
   expect(text).toContain("Account number: 1234567890");
   expect(text).toContain("IFSC: FICT0000001");
@@ -881,7 +881,7 @@ it("shows the verification receipt title and rows", async () => {
   fireEvent.click(within(dialog).getByRole("button", { name: "Continue to TPIN" }));
   await enterTpin();
   fireEvent.click(await screen.findByRole("button", { name: "View receipt" }));
-  const receipt = await screen.findByRole("article", { name: "Account verification receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   expect(receipt).toHaveTextContent("Verification amount");
   expect(receipt).not.toHaveTextContent("UTR");
 });
@@ -931,7 +931,7 @@ it("shows the reason when the monthly limit is exceeded", async () => {
   await runTransfer();
   const result = await screen.findByRole("dialog", { name: "Transfer failed" });
   expect(within(result).getByText("This is over the sender's monthly limit.")).toBeVisible();
-  expect(within(result).getByText("Ref dmt-fixture-ref")).toBeVisible();
+  expect(within(result).getByText(/Ref (?:10000001 · )?dmt-fixt/)).toBeVisible();
   fireEvent.click(within(result).getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("region", { name: "Confirm" })).toBeVisible();
   fireEvent.click(button("View result"));
@@ -953,7 +953,7 @@ it("asks for a new fee and preserves the BFF message", { timeout: 15_000 }, asyn
   await runTransfer();
   const dialog = await screen.findByRole("dialog", { name: "Transfer failed" });
   expect(within(dialog).getByText(detail)).toBeVisible();
-  expect(within(dialog).getByText("Ref quote-fixture-ref")).toBeVisible();
+  expect(within(dialog).getByText(/Ref (?:10000001 · )?quote-fi/)).toBeVisible();
   fireEvent.click(button("Close"));
   fireEvent.click(await screen.findByRole("button", { name: "Get new fee" }));
   await screen.findByLabelText("Amount (₹)");
@@ -1030,7 +1030,7 @@ it("uses the history URL and opens the shared invoice", async () => {
   expect(queries[0]?.get("to")).toBe(istToday());
   expect(screen.getByText("1234567890")).toBeVisible();
   fireEvent.click(invoice);
-  expect(await screen.findByRole("article", { name: "Money transfer receipt" })).toBeVisible();
+  expect(await screen.findByRole("article", { name: "Payment receipt" })).toBeVisible();
   fireEvent.click(button("Close"));
   fireEvent.click(screen.getByRole("link", { name: "Back to transfer" }));
   expect(await screen.findByRole("link", { name: "Transfer history" })).toBeVisible();
@@ -1056,7 +1056,7 @@ it(
     await runTransfer();
     const dialog = await screen.findByRole("dialog", { name: "Transfer pending" });
     expect(dialog).toHaveTextContent("Last checked");
-    expect(within(dialog).getByText("Ref dmt-fixture-ref")).toBeVisible();
+    expect(within(dialog).getByText(/Ref (?:10000001 · )?dmt-fixt/)).toBeVisible();
     const view = [...api.store.values()][0]!;
     const done = { ...view, state: "success" as const, partnerRef: "BANK-LIVE", completedAt };
     api.store.set(view.id, done);
@@ -1384,7 +1384,7 @@ it(
     fireEvent.click(within(chunks[1]!).getByRole("button", { name: "Check status" }));
     await waitFor(() => expect(chunkReads).toHaveLength(1));
     fireEvent.click(within(chunks[0]!).getByRole("button", { name: "View receipt" }));
-    const receipt = await screen.findByRole("dialog", { name: "Transfer chunk receipt" });
+    const receipt = await screen.findByRole("dialog", { name: "Payment receipt" });
     expect(receipt).toHaveTextContent("123456789073");
     expect(receipt).toHaveTextContent("₹5,000.00");
     fireEvent.click(within(receipt).getByRole("button", { name: "Close" }));

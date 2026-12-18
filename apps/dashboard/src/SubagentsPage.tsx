@@ -18,6 +18,7 @@ import {
   statusLabel,
   useToast,
 } from "@rd/ui";
+import { useLanguage } from "@rd/platform";
 import { serviceLabel } from "./service-labels";
 import { SubagentCreate } from "./SubagentCreate";
 
@@ -31,6 +32,7 @@ const pageSize = 10;
 const errorCode = (error: unknown) => (error as { data?: { code?: string } })?.data?.code;
 
 function Row({ item }: { item: Item }) {
+  const { language } = useLanguage();
   const [tone, label] = subAgentStatus[item.status];
   return (
     <Paper variant="outlined" sx={{ p: 2 }} component="li">
@@ -51,7 +53,7 @@ function Row({ item }: { item: Item }) {
           <Stack direction="row" gap={0.5} flexWrap="wrap" sx={{ mt: 1 }}>
             {item.enabledServices.length ? (
               item.enabledServices.map((code) => (
-                <Chip key={code} size="small" label={serviceLabel(code)} />
+                <Chip key={code} size="small" label={serviceLabel(code, undefined, language)} />
               ))
             ) : (
               <Typography variant="caption" color="text.secondary">

@@ -17,8 +17,10 @@ import {
   ServiceIcon,
   Stack,
   ThemeModeSwitch,
+  useLanguage,
   Typography,
 } from "@rd/ui";
+import { chromeText } from "./messages";
 import {
   activeTint,
   downloadsPage,
@@ -79,6 +81,8 @@ export function MobileNavigation({
   showSubagents?: boolean;
   onLogout: () => void;
 }) {
+  const { language } = useLanguage();
+  const text = (label: string) => chromeText(label, language);
   const navigation = useRef<HTMLElement>(null);
   const servicesMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -108,7 +112,7 @@ export function MobileNavigation({
     }
   }, [open, sheet]);
   const titleId = useId();
-  const title = sheet === "services" ? "Services" : "Account";
+  const title = text(sheet === "services" ? "Services" : "Account");
   const accountCurrent = ["/profile", "/statement", downloadsPage.path, "/subagents", "/kyc"].some(
     (path) => matchPath({ path, end: false }, pathname),
   );
@@ -149,7 +153,7 @@ export function MobileNavigation({
         component="nav"
         ref={navigation}
         data-portal-chrome
-        aria-label="Bottom navigation"
+        aria-label={text("Bottom navigation")}
         direction="row"
         sx={{
           position: "fixed",
@@ -167,7 +171,7 @@ export function MobileNavigation({
       >
         <Button component={NavLink} to="/dashboard" end sx={navItem}>
           <HomeOutlined />
-          Home
+          {text("Home")}
         </Button>
         <Button
           data-home-services-trigger
@@ -178,15 +182,15 @@ export function MobileNavigation({
           sx={navItem}
         >
           <GridViewOutlined />
-          Services
+          {text("Services")}
         </Button>
         <Button aria-haspopup="dialog" onClick={onSearch} sx={navItem}>
           <SearchOutlined />
-          Search
+          {text("Search")}
         </Button>
         <Button component={NavLink} to="/reports" sx={navItem}>
           <BarChartOutlined />
-          Reports
+          {text("Reports")}
         </Button>
         <Button
           aria-haspopup="dialog"
@@ -196,7 +200,7 @@ export function MobileNavigation({
           sx={navItem}
         >
           <PersonOutline />
-          Account
+          {text("Account")}
         </Button>
       </Stack>
       <Dialog
@@ -379,7 +383,7 @@ export function MobileNavigation({
                 onClick={close}
                 sx={{ "&[aria-current=page]": activeTint }}
               >
-                {label}
+                {text(label)}
               </MenuItem>
             ))}
             <MenuItem
@@ -388,7 +392,7 @@ export function MobileNavigation({
                 onLogout();
               }}
             >
-              Sign out
+              {text("Sign out")}
             </MenuItem>
           </MenuList>
         )}

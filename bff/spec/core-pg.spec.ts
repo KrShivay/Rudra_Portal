@@ -8,6 +8,7 @@ import {
   pgPaymentRequestSchema,
 } from "../src/core/contract/pg.js";
 import { getPgConfig, pgScenario, quotePg } from "../src/core/simulator/pg.js";
+import { loadSimulatorConfig } from "../src/core/simulator/config.js";
 
 it("accepts only a six-to-eight digit BIN and confines it to card requests", () => {
   for (const bin of ["400000", "40000000"])
@@ -126,4 +127,19 @@ it("sends PG wallet creates with one Core reference through the PG adapter", asy
   expect(new Headers(options?.headers).get("idempotency-key")).toBe(clientRef);
   expect(JSON.parse(options?.body as string)).toEqual(request);
   await client.close();
+});
+
+it("validates SIM_PUBLIC_ORIGIN as an explicit HTTPS origin without a default", () => {
+  const base = { SIM_DATABASE_URL: "postgres://user:pass@127.0.0.1:5432/coresim" };
+  expect(loadSimulatorConfig(base).SIM_PUBLIC_ORIGIN).toBeUndefined();
+  expect(
+    loadSimulatorConfig({ ...base, SIM_PUBLIC_ORIGIN: "https://api.v2.localhost:8443" })
+      .SIM_PUBLIC_ORIGIN,
+  ).toBe("https://api.v2.localhost:8443");
+  expect(() =>
+    loadSimulatorConfig({ ...base, SIM_PUBLIC_ORIGIN: "http://api.v2.localhost:8443" }),
+  ).toThrow(/SIM_PUBLIC_ORIGIN/);
+  expect(() =>
+    loadSimulatorConfig({ ...base, SIM_PUBLIC_ORIGIN: "https://api.v2.localhost:8443/path" }),
+  ).toThrow(/SIM_PUBLIC_ORIGIN/);
 });

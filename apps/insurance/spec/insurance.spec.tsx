@@ -102,8 +102,8 @@ it("fetches a premium, shows the fee, checks TPIN and opens the receipt in Today
   fireEvent.click(button("Done"));
   fireEvent.click(screen.getByRole("tab", { name: "Today" }));
   fireEvent.click(await screen.findByRole("button", { name: "Invoice" }));
-  expect(await screen.findByRole("dialog", { name: "LIC premium receipt" })).toBeVisible();
-  expect(screen.getByText("LIC premium receipt")).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+  expect(screen.getByText("Payment receipt")).toBeVisible();
   expect(screen.getAllByText("123456780").length).toBeGreaterThan(0);
 });
 

@@ -1,13 +1,17 @@
-import { and, desc, eq, gte, ilike, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
-import { agents, supportTickets } from "../../platform/db-schema.js";
+import { agents, auditLog, supportTickets } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import type { Sealer } from "../../platform/sealed.js";
+import { appDevices } from "../agents/app-device-schema.js";
 import { pageSize, type StatusInput, type TicketFilters } from "./schemas.js";
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const dayMs = 86_400_000;
-const notFound = () => new ApplicationError(404, "NOT_FOUND", "Support ticket not found");
+const notFound = (reason: string) =>
+  new ApplicationError(404, "NOT_FOUND", "Support ticket not found", undefined, { reason });
 const columns = {
   id: supportTickets.id,
   subjectEnc: supportTickets.subjectEnc,
@@ -43,7 +47,7 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
   });
   async function get(id: string) {
     const [row] = await select().where(eq(supportTickets.id, id));
-    if (!row) throw notFound();
+    if (!row) throw notFound("STAFF_SUPPORT_TICKET_DETAIL_ID_UNKNOWN");
     return {
       ...summary(row),
       description: sealer.unseal(row.descriptionEnc),
@@ -57,10 +61,13 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
       const start = from ? new Date(`${from}T00:00:00+05:30`) : undefined;
       const end = to ? new Date(Date.parse(`${to}T00:00:00+05:30`) + dayMs) : undefined;
       if (start && end && end <= start)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Select a valid date range", [
-          "from",
-          "to",
-        ]);
+        throw new ApplicationError(
+          422,
+          "VALIDATION_ERROR",
+          "Select a valid date range",
+          ["from", "to"],
+          { reason: "STAFF_SUPPORT_TICKET_DATE_WINDOW_REVERSED" },
+        );
       const rows = await select()
         .where(
           and(
@@ -92,12 +99,14 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
             .from(supportTickets)
             .where(eq(supportTickets.id, id))
             .for("update");
-          if (!current) throw notFound();
+          if (!current) throw notFound("STAFF_SUPPORT_TICKET_STATUS_CHANGE_ID_UNKNOWN");
           if (!(next[current.status] as readonly string[]).includes(input.status))
             throw new ApplicationError(
               409,
               "INVALID_TRANSITION",
               "Ticket cannot move to this status",
+              undefined,
+              { reason: "STAFF_SUPPORT_TICKET_STATUS_CHANGE_DISALLOWED" },
             );
           await tx
             .update(supportTickets)
@@ -112,5 +121,82 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
           await appendAudit(tx, context, `support.ticket.${input.status}`, id, undefined);
         })
         .then(() => get(id)),
+    async lookupRequest(context: AuditContext, requestId: string) {
+      const rows = await db
+        .select({
+          id: auditLog.id,
+          actorId: auditLog.actorId,
+          action: auditLog.action,
+          target: auditLog.target,
+          requestId: auditLog.requestId,
+          meta: auditLog.meta,
+          at: auditLog.at,
+        })
+        .from(auditLog)
+        .where(eq(auditLog.requestId, requestId))
+        .orderBy(desc(auditLog.at))
+        .limit(100);
+
+      const agentCandidates = new Set<string>();
+      for (const row of rows) {
+        if (row.actorId && uuidPattern.test(row.actorId)) agentCandidates.add(row.actorId);
+        if (row.target && uuidPattern.test(row.target)) agentCandidates.add(row.target);
+        const metaAgentId = row.meta?.agentId;
+        if (typeof metaAgentId === "string" && uuidPattern.test(metaAgentId)) {
+          agentCandidates.add(metaAgentId);
+        }
+      }
+
+      const revocations =
+        agentCandidates.size > 0
+          ? await db
+              .select({
+                id: appDevices.id,
+                agentId: appDevices.agentId,
+                model: appDevices.model,
+                appVersion: appDevices.appVersion,
+                status: appDevices.status,
+                boundAt: appDevices.boundAt,
+                lastSeenAt: appDevices.lastSeenAt,
+                revokedAt: appDevices.revokedAt,
+                revokedReason: appDevices.revokedReason,
+              })
+              .from(appDevices)
+              .where(
+                and(
+                  inArray(appDevices.agentId, [...agentCandidates]),
+                  isNotNull(appDevices.revokedAt),
+                ),
+              )
+              .orderBy(desc(appDevices.revokedAt))
+              .limit(20)
+          : [];
+
+      await appendAudit(db, context, "support.request_lookup", requestId);
+
+      return {
+        requestId,
+        auditEvents: rows.map((row) => ({
+          id: row.id,
+          actorId: row.actorId,
+          action: row.action,
+          target: row.target,
+          requestId: row.requestId,
+          meta: row.meta,
+          at: row.at.toISOString(),
+        })),
+        recentDeviceRevocations: revocations.map((row) => ({
+          id: row.id,
+          agentId: row.agentId,
+          model: row.model,
+          appVersion: row.appVersion,
+          status: row.status,
+          boundAt: row.boundAt.toISOString(),
+          lastSeenAt: row.lastSeenAt.toISOString(),
+          revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
+          revokedReason: row.revokedReason,
+        })),
+      };
+    },
   };
 }

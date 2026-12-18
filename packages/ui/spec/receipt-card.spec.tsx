@@ -8,7 +8,6 @@ it("renders an inline brand mark, payment details and the completion time in IST
   render(
     <ThemeProvider>
       <ReceiptCard
-        title="Payment receipt"
         amountPaise={12550}
         rows={[
           { label: "Mobile number", value: "••••3210" },

@@ -49,12 +49,13 @@ export class KycRetryError extends ApplicationError {
     code: string,
     message: string,
     public readonly retryAfter: number,
+    reason: string,
   ) {
-    super(status, code, message);
+    super(status, code, message, { reason });
   }
 }
-const fail = (status: number, code: string, message: string): never => {
-  throw new ApplicationError(status, code, message);
+const fail = (reason: string, status: number, code: string, message: string): never => {
+  throw new ApplicationError(status, code, message, { reason });
 };
 const iso = (value: unknown) => (value as Date).toISOString();
 
@@ -120,17 +121,35 @@ export async function getAgentKyc(sql: Sql, agentId: string): Promise<AgentKyc> 
 async function findSession(sql: Sql, agentId: string, ref: string) {
   const [row] =
     await sql`select * from agent_kyc_sessions where ref=${ref} and agent_id=${agentId}`;
-  return row ?? fail(404, "KYC_SESSION_NOT_FOUND", "eKYC session not found");
+  return (
+    row ??
+    fail("SIM_KYC_SESSION_REF_NOT_OWNED", 404, "KYC_SESSION_NOT_FOUND", "eKYC session not found")
+  );
 }
 
 export async function startAgentKyc(sql: Sql, agentId: string, body: { aadhaar: string }) {
   const current = await getAgentKyc(sql, agentId);
   if (current.status === "verified")
-    return fail(409, "KYC_ALREADY_VERIFIED", "KYC is already verified");
+    return fail(
+      "SIM_KYC_AADHAAR_ALREADY_ENROLLED",
+      409,
+      "KYC_ALREADY_VERIFIED",
+      "KYC is already verified",
+    );
   if (body.aadhaar === kycTestAadhaar.notFound)
-    return fail(422, "KYC_AADHAAR_INVALID", "Aadhaar number not found");
+    return fail(
+      "SIM_KYC_AADHAAR_LOOKUP_EMPTY",
+      422,
+      "KYC_AADHAAR_INVALID",
+      "Aadhaar number not found",
+    );
   if (body.aadhaar === kycTestAadhaar.bankDownOtp)
-    return fail(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+    return fail(
+      "SIM_KYC_AADHAAR_PROVIDER_UNAVAILABLE",
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Service unavailable",
+    );
   const now = new Date();
   const ref = randomUUID();
   await sql.begin(async (tx) => {
@@ -146,7 +165,13 @@ export async function startAgentKyc(sql: Sql, agentId: string, body: { aadhaar: 
 
 export async function resendAgentKyc(sql: Sql, agentId: string, body: { sessionRef: string }) {
   const row = await findSession(sql, agentId, body.sessionRef);
-  if (row.step !== "otp") return fail(409, "KYC_SESSION_STATE", "The OTP is already verified");
+  if (row.step !== "otp")
+    return fail(
+      "SIM_KYC_OTP_RESEND_AFTER_VERIFICATION",
+      409,
+      "KYC_SESSION_STATE",
+      "The OTP is already verified",
+    );
   const now = new Date();
   const wait = (row.sent_at as Date).getTime() + cooldownMs - now.getTime();
   if (wait > 0)
@@ -155,9 +180,15 @@ export async function resendAgentKyc(sql: Sql, agentId: string, body: { sessionR
       "KYC_OTP_COOLDOWN",
       "Wait before requesting another OTP",
       Math.ceil(wait / 1000),
+      "SIM_KYC_OTP_RESEND_TOO_SOON",
     );
   if (Number(row.sends) >= maxSends)
-    return fail(429, "KYC_OTP_LIMIT", "OTP limit reached. Start again later");
+    return fail(
+      "SIM_KYC_OTP_RESEND_LIMIT_REACHED",
+      429,
+      "KYC_OTP_LIMIT",
+      "OTP limit reached. Start again later",
+    );
   await sql`update agent_kyc_sessions set sends=sends+1, attempts=0, sent_at=${now},
     expires_at=${new Date(now.getTime() + otpTtlMs)} where ref=${row.ref}`;
   return sessionView(await findSession(sql, agentId, body.sessionRef), now);
@@ -169,15 +200,31 @@ export async function verifyAgentKyc(
   body: { sessionRef: string; otp: string },
 ) {
   const row = await findSession(sql, agentId, body.sessionRef);
-  if (row.step !== "otp") return fail(409, "KYC_SESSION_STATE", "The OTP is already verified");
+  if (row.step !== "otp")
+    return fail(
+      "SIM_KYC_OTP_VERIFY_STEP_ALREADY_COMPLETE",
+      409,
+      "KYC_SESSION_STATE",
+      "The OTP is already verified",
+    );
   const now = new Date();
   if ((row.expires_at as Date) <= now)
-    return fail(422, "KYC_OTP_EXPIRED", "The OTP has expired. Request a new one");
+    return fail(
+      "SIM_KYC_OTP_CHALLENGE_TIMED_OUT",
+      422,
+      "KYC_OTP_EXPIRED",
+      "The OTP has expired. Request a new one",
+    );
   if (Number(row.attempts) >= maxAttempts)
-    return fail(429, "KYC_OTP_LIMIT", "Too many wrong OTPs. Request a new one");
+    return fail(
+      "SIM_KYC_OTP_ATTEMPTS_EXHAUSTED",
+      429,
+      "KYC_OTP_LIMIT",
+      "Too many wrong OTPs. Request a new one",
+    );
   if (body.otp !== validOtp) {
     await sql`update agent_kyc_sessions set attempts=attempts+1 where ref=${row.ref}`;
-    return fail(422, "KYC_OTP_INVALID", "Invalid OTP");
+    return fail("SIM_KYC_OTP_VALUE_MISMATCH", 422, "KYC_OTP_INVALID", "Invalid OTP");
   }
   await sql`update agent_kyc_sessions set step='biometric', attempts=0 where ref=${row.ref}`;
   return sessionView(await findSession(sql, agentId, body.sessionRef), now);
@@ -187,13 +234,33 @@ export async function verifyAgentKyc(
 export async function submitAgentKyc(sql: Sql, agentId: string, body: KycBiometric) {
   const row = await findSession(sql, agentId, body.sessionRef);
   if (row.step !== "biometric")
-    return fail(409, "KYC_SESSION_STATE", "Verify the Aadhaar OTP first");
+    return fail(
+      "SIM_KYC_BIOMETRIC_OTP_STEP_INCOMPLETE",
+      409,
+      "KYC_SESSION_STATE",
+      "Verify the Aadhaar OTP first",
+    );
   if (body.deviceInfo.dc.startsWith("UNREG") || row.outcome === "unregistered")
-    return fail(422, "KYC_DEVICE_NOT_REGISTERED", "The biometric device is not registered");
+    return fail(
+      "SIM_KYC_BIOMETRIC_DEVICE_UNKNOWN",
+      422,
+      "KYC_DEVICE_NOT_REGISTERED",
+      "The biometric device is not registered",
+    );
   if (row.outcome === "bank_down_biometric")
-    return fail(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+    return fail(
+      "SIM_KYC_BIOMETRIC_PROVIDER_UNAVAILABLE",
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Service unavailable",
+    );
   if (row.outcome === "mismatch" || !pidQualityAccepted(body.pidData))
-    return fail(422, "KYC_BIOMETRIC_MISMATCH", "The fingerprint did not match");
+    return fail(
+      "SIM_KYC_BIOMETRIC_SAMPLE_REJECTED",
+      422,
+      "KYC_BIOMETRIC_MISMATCH",
+      "The fingerprint did not match",
+    );
   const now = new Date();
   const rejected = row.outcome === "rejected";
   const due = new Date(now);
@@ -218,7 +285,13 @@ export async function listPartnerKyc(
   query: PartnerKycQuery,
 ): Promise<PartnerKycPage> {
   const [any] = await sql`select 1 from partner_kyc_items where agent_id=${agentId} limit 1`;
-  if (!any) return fail(403, "KYC_PARTNER_NOT_ALLOWED", "This agent does not manage partner KYC");
+  if (!any)
+    return fail(
+      "SIM_KYC_PARTNER_MANAGER_RECORD_MISSING",
+      403,
+      "KYC_PARTNER_NOT_ALLOWED",
+      "This agent does not manage partner KYC",
+    );
   let after: z.infer<typeof cursorSchema> | undefined;
   if (query.cursor) {
     try {
@@ -226,7 +299,12 @@ export async function listPartnerKyc(
         JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8")),
       );
     } catch {
-      return fail(422, "VALIDATION_ERROR", "Invalid partner cursor");
+      return fail(
+        "SIM_KYC_PARTNER_CURSOR_DECODE_FAILED",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid partner cursor",
+      );
     }
   }
   const rows = await sql`select * from partner_kyc_items where agent_id=${agentId}

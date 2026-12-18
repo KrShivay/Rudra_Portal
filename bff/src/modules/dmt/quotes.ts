@@ -22,6 +22,7 @@ type Snapshot = z.infer<typeof snapshotSchema>;
 const key = (agentId: string, quoteRef: string) => `dmt:quote:${agentId}:${quoteRef}`;
 const invalid = () =>
   new ApplicationError(422, "QUOTE_INVALID", "Get a new quote before paying", {
+    reason: "DMT_QUOTE_UNUSABLE",
     fieldErrors: { "details.quoteRef": "FIELD_NEW_QUOTE" },
   });
 

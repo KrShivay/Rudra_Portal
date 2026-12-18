@@ -72,6 +72,7 @@ export async function registerAuthRoutes(
           403,
           "TWO_FACTOR_REQUIRED",
           "Two factor authentication required",
+          { reason: "AUTH_LOGIN_FINISH_SECOND_FACTOR_PENDING" },
         );
       return { state: "active" as const };
     },

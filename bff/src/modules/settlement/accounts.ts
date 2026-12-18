@@ -19,8 +19,11 @@ export const settlementAccountNotReadyProblem = problemSchema.extend({
 });
 
 export class SettlementAccountNotReady extends ApplicationError {
-  constructor(public readonly availableAt?: string) {
-    super(409, "ACCOUNT_NOT_READY", "Settlement account is not available for payouts");
+  constructor(
+    public readonly availableAt: string | undefined,
+    reason: string,
+  ) {
+    super(409, "ACCOUNT_NOT_READY", "Settlement account is not available for payouts", { reason });
   }
 }
 
@@ -41,22 +44,37 @@ export async function settlementCoreCall<T>(load: () => Promise<T>): Promise<T> 
     return await load();
   } catch (error) {
     if (error instanceof CoreProblemError && error.code === "ACCOUNT_NOT_READY")
-      throw new SettlementAccountNotReady(error.availableAt);
+      throw new SettlementAccountNotReady(
+        error.availableAt,
+        "SETTLEMENT_CORE_PAYOUT_ACCOUNT_NOT_READY",
+      );
     if (error instanceof CoreProblemError && error.code === "BANK_IFSC_MISMATCH")
       throw new ApplicationError(422, error.code, "IFSC does not belong to the selected bank", {
+        reason: "SETTLEMENT_CORE_BANK_IFSC_MISMATCH",
         fieldErrors: { ifsc: "FIELD_SETTLEMENT_BANK_IFSC" },
       });
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      if (message && error.code === "IDEMPOTENCY_CONFLICT")
+        throw new ApplicationError(error.status, "IDEMPOTENCY_CONFLICT", message, {
+          reason: "CORE_SETTLEMENT_IDEMPOTENCY_CONFLICT",
+        });
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "SETTLEMENT_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+        reason: "SETTLEMENT_CORE_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+        reason: "CORE_SETTLEMENT_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -70,7 +88,9 @@ export async function readySettlementAccount(
   const { items } = await settlementCoreCall(() => core.listSettlementAccounts(agentId, context));
   const account = items.find(({ id }) => id === accountId);
   if (!account)
-    throw new ApplicationError(404, "ACCOUNT_NOT_FOUND", "Settlement account not found");
+    throw new ApplicationError(404, "ACCOUNT_NOT_FOUND", "Settlement account not found", {
+      reason: "SETTLEMENT_PAYOUT_ACCOUNT_MISSING",
+    });
   if (
     account.status !== "active" ||
     !account.payoutAllowedAt ||
@@ -78,6 +98,7 @@ export async function readySettlementAccount(
   )
     throw new SettlementAccountNotReady(
       account.status === "active" ? (account.payoutAllowedAt ?? undefined) : undefined,
+      "SETTLEMENT_PAYOUT_ACCOUNT_NOT_READY",
     );
   return account;
 }

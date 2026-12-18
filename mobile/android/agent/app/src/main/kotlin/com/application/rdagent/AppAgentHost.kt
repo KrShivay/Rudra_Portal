@@ -17,6 +17,8 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.money.MoneySubmitter
 import com.application.rdagent.common.money.TpinPrompter
 import kotlinx.coroutines.flow.MutableStateFlow
+import dev.rd.kit.core.log.Diagnostics
+import dev.rd.kit.core.log.SessionEndInfo
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -77,10 +79,24 @@ class AppAgentHost(
     override val services: StateFlow<ServiceConfig>
         get() = graph.services
 
+    override val language: StateFlow<String>
+        get() = graph.language
+
     override val navigator: AgentNavigator = object : AgentNavigator {
         override fun openService(serviceId: String, route: String?) {
             val target = route ?: allAgentModules.firstOrNull { it.id == serviceId }?.startRoute ?: return
             navController?.navigate(target)
+        }
+
+        override fun openServicePopUpTo(
+            serviceId: String,
+            route: String,
+            popUpToRoute: String,
+            inclusive: Boolean,
+        ) {
+            navController?.navigate(route) {
+                popUpTo(popUpToRoute) { this.inclusive = inclusive }
+            }
         }
 
         override fun completeAndOpen(serviceId: String, route: String) {
@@ -109,6 +125,7 @@ class AppAgentHost(
         }
 
         override fun sessionExpired() {
+            Diagnostics.shared.sessionEnded(SessionEndInfo(source = "module_call"))
             graph.setSessionNotice(AppStrings.sessionExpiredDefault)
             onSessionExpired()
         }

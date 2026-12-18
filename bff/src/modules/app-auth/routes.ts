@@ -285,7 +285,9 @@ export function registerAppSmsInbound(app: FastifyInstance, config: Config, serv
         )
       )
         return done(
-          new ApplicationError(401, "APP_SMS_SIGNATURE_INVALID", "APP_SMS_SIGNATURE_INVALID"),
+          new ApplicationError(401, "APP_SMS_SIGNATURE_INVALID", "APP_SMS_SIGNATURE_INVALID", {
+            reason: "APP_AUTH_INBOUND_SMS_SIGNATURE_INVALID",
+          }),
         );
       parseJson(request, body.toString("utf8"), done);
     },

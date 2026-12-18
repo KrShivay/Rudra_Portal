@@ -67,7 +67,9 @@ export async function registerRechargeRoutes(
       )
       .limit(1);
     if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "RECHARGE_SERVICE_DISABLED",
+      });
     const lookup =
       request.routeOptions.url?.endsWith("/lookup") ||
       request.routeOptions.url?.endsWith("/dth/customer-info");
@@ -82,7 +84,9 @@ export async function registerRechargeRoutes(
     );
     if (count > (lookup ? 30 : 120)) {
       reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "RECHARGE_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   });
 
@@ -97,9 +101,12 @@ export async function registerRechargeRoutes(
           error.code === "CUSTOMER_NOT_FOUND"
             ? "Subscriber details not found"
             : "Operator not found",
+          { reason: "RECHARGE_CORE_SUBSCRIBER_OR_OPERATOR_MISSING" },
         );
       if (error instanceof CoreProblemError && error.status === 422)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content");
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content", {
+          reason: "RECHARGE_CORE_REQUEST_VALIDATION_REJECTED",
+        });
       if (
         error instanceof CoreUnavailableError ||
         error instanceof CoreOutcomeUnknownError ||
@@ -109,7 +116,9 @@ export async function registerRechargeRoutes(
         // Throw rather than send here: a handler that sends and then resolves undefined is
         // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
         reply.header("Retry-After", String(retry));
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "CORE_RECHARGE_READ_UNAVAILABLE",
+        });
       }
       throw error;
     }
@@ -167,7 +176,9 @@ export async function registerRechargeRoutes(
     },
     async (r) => {
       if (!suggestionsReader) {
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "RECHARGE_SUGGESTIONS_UNAVAILABLE",
+        });
       }
       const { session } = await currentFor(r, true);
       return suggestionsReader(session.agentId, r.query, context(r));

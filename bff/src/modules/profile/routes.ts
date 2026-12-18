@@ -32,8 +32,8 @@ const errors = {
   429: problemSchema,
   503: problemSchema,
 };
-const unsupportedFile = (status: 415 | 422) =>
-  new ApplicationError(status, "UNSUPPORTED_FILE", "Upload a PNG, JPEG or PDF file");
+const unsupportedFile = (reason: string, status: 415 | 422) =>
+  new ApplicationError(status, "UNSUPPORTED_FILE", "Upload a PNG, JPEG or PDF file", { reason });
 const fileExtensions = { "image/png": "png", "image/jpeg": "jpg", "application/pdf": "pdf" };
 
 export async function registerProfileRoutes(
@@ -73,7 +73,9 @@ export async function registerProfileRoutes(
     );
     if (count > max) {
       reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "PROFILE_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   }
   const context = (request: FastifyRequest) => ({ requestId: request.id, ip: request.ip });
@@ -116,7 +118,10 @@ export async function registerProfileRoutes(
     async (request, reply) => {
       await limit(request, reply, "postal", 60, 60);
       const offices = await deps.repository.postalOffices(request.params.pinCode);
-      if (!offices.length) throw new ApplicationError(404, "NOT_FOUND", "PIN code not found");
+      if (!offices.length)
+        throw new ApplicationError(404, "NOT_FOUND", "PIN code not found", {
+          reason: "PROFILE_POSTAL_OFFICES_MISSING",
+        });
       return { pinCode: request.params.pinCode, offices: offices as [(typeof offices)[0]] };
     },
   );
@@ -163,7 +168,10 @@ export async function registerProfileRoutes(
     },
     async (request, reply) => {
       const file = await deps.repository.iibfFile(agents.get(request)!);
-      if (!file) throw new ApplicationError(404, "NOT_FOUND", "Certificate not found");
+      if (!file)
+        throw new ApplicationError(404, "NOT_FOUND", "Certificate not found", {
+          reason: "PROFILE_IIBF_FILE_MISSING",
+        });
       return reply
         .type(file.contentType)
         .header("Content-Length", file.data.length)
@@ -189,8 +197,11 @@ export async function registerProfileRoutes(
         bodyLimit: IIBF_MAX_BYTES,
         errorHandler(error) {
           if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE")
-            throw new ApplicationError(413, "FILE_TOO_LARGE", "Certificate is larger than 1 MiB");
-          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE") throw unsupportedFile(415);
+            throw new ApplicationError(413, "FILE_TOO_LARGE", "Certificate is larger than 1 MiB", {
+              reason: "PROFILE_IIBF_UPLOAD_TOO_LARGE",
+            });
+          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE")
+            throw unsupportedFile("PROFILE_IIBF_PARSER_MEDIA_TYPE_INVALID", 415);
           throw error;
         },
         schema: {
@@ -202,13 +213,13 @@ export async function registerProfileRoutes(
         await limit(request, reply, "iibf", 5, 600);
         const contentType = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
         const type = iibfContentTypes.find((value) => value === contentType);
-        if (!type) throw unsupportedFile(415);
+        if (!type) throw unsupportedFile("PROFILE_IIBF_CONTENT_TYPE_UNSUPPORTED", 415);
         const signature = iibfSignatures[type];
         if (
           !Buffer.isBuffer(request.body) ||
           !request.body.subarray(0, signature.length).equals(signature)
         )
-          throw unsupportedFile(422);
+          throw unsupportedFile("PROFILE_IIBF_BYTES_INVALID", 422);
         const agentId = agents.get(request)!;
         await deps.repository.saveIibf(agentId, type, request.body, context(request));
         return reply.code(201).send(await deps.repository.iibf(agentId));

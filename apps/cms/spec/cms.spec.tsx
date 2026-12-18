@@ -97,7 +97,7 @@ it("renders loan and mobile fields from Core, then collects a fixed due and open
   fireEvent.click(button("Done"));
   fireEvent.click(screen.getByRole("tab", { name: "Today" }));
   fireEvent.click(await screen.findByRole("button", { name: "Invoice" }));
-  expect(await screen.findByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
+  expect(await screen.findByRole("dialog", { name: "Payment receipt" })).toBeVisible();
   expect(screen.getAllByText("LOAN1000").length).toBeGreaterThan(0);
 });
 

@@ -16,13 +16,18 @@ export type IncidentUpsertValues = {
 
 function checkRange(startsAt: Date, endsAt: Date | null) {
   if (endsAt && endsAt <= startsAt)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "End time must be after start time", [
-      "endsAt",
-    ]);
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      "End time must be after start time",
+      ["endsAt"],
+      { reason: "STAFF_INCIDENT_END_NOT_AFTER_START" },
+    );
 }
 
 export function createIncidentRepository(db: Database["db"]) {
-  const notFound = () => new ApplicationError(404, "NOT_FOUND", "Service not found");
+  const notFound = (reason: string) =>
+    new ApplicationError(404, "NOT_FOUND", "Service not found", undefined, { reason });
 
   return {
     list: () =>
@@ -49,7 +54,7 @@ export function createIncidentRepository(db: Database["db"]) {
           .select({ code: serviceCatalogue.code })
           .from(serviceCatalogue)
           .where(eq(serviceCatalogue.code, serviceCode as ServiceCode));
-        if (!service) throw notFound();
+        if (!service) throw notFound("STAFF_INCIDENT_UPSERT_SERVICE_CODE_UNKNOWN");
         const [existing] = await tx
           .select({ startsAt: serviceIncidents.startsAt })
           .from(serviceIncidents)
@@ -92,7 +97,7 @@ export function createIncidentRepository(db: Database["db"]) {
           .select({ code: serviceCatalogue.code })
           .from(serviceCatalogue)
           .where(eq(serviceCatalogue.code, serviceCode as ServiceCode));
-        if (!service) throw notFound();
+        if (!service) throw notFound("STAFF_INCIDENT_DELETE_SERVICE_CODE_UNKNOWN");
         await tx.delete(serviceIncidents).where(eq(serviceIncidents.serviceCode, service.code));
         await appendAudit(tx, context, "incident.delete", service.code);
       });

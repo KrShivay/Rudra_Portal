@@ -1,3 +1,4 @@
+import { usePlatformMessages } from "./i18n";
 import { useContext, useEffect, useId, useSyncExternalStore, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
 import { Box, Button, Dialog, Stack, Typography } from "@rd/ui";
@@ -77,11 +78,12 @@ export function LeaveGuardDialog({
   open,
   title,
   message,
-  stayLabel = "Stay",
-  leaveLabel = "Leave",
+  stayLabel,
+  leaveLabel,
   onStay,
   onLeave,
 }: LeaveGuardDialogProps) {
+  const msg = usePlatformMessages();
   const titleId = useId();
   const messageId = useId();
 
@@ -109,10 +111,10 @@ export function LeaveGuardDialog({
           </Typography>
           <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ pt: 1 }}>
             <Button variant="outlined" onClick={onStay}>
-              {stayLabel}
+              {stayLabel ?? msg.stay}
             </Button>
             <Button variant="contained" color="error" onClick={onLeave}>
-              {leaveLabel}
+              {leaveLabel ?? msg.leave}
             </Button>
           </Stack>
         </Stack>
@@ -168,11 +170,12 @@ function LeaveGuardBlocker({
  * Render the returned node anywhere inside the guarded component.
  */
 export function useLeaveGuard(active: boolean, options: LeaveGuardOptions = {}): ReactNode {
+  const msg = usePlatformMessages();
   const inDataRouter = Boolean(useContext(UNSAFE_DataRouterContext));
-  const title = options.title ?? "Leave this page?";
-  const message = options.message ?? "Your progress on this page may be lost if you leave now.";
-  const stayLabel = options.stayLabel ?? "Stay";
-  const leaveLabel = options.leaveLabel ?? "Leave";
+  const title = options.title ?? msg.leavePage;
+  const message = options.message ?? msg.leavePageWarning;
+  const stayLabel = options.stayLabel ?? msg.stay;
+  const leaveLabel = options.leaveLabel ?? msg.leave;
   const blockSearch = options.blockSearch ?? false;
 
   useEffect(() => {

@@ -114,7 +114,10 @@ export async function registerLoginHistoryRoutes(
         config.AUTH_WINDOW_SECONDS,
       ),
     );
-    if (count > max) throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+    if (count > max)
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "AUTH_LOGIN_HISTORY_QUOTA_EXCEEDED",
+      });
   }
 
   api.get(
@@ -226,7 +229,11 @@ export async function registerLoginHistoryRoutes(
       });
       await audit({ ...event, action: "auth.sessions.revoke.requested" });
       const revoked = await sessions.revokeOthers(session.agentId, id!, scope === "others");
-      if (revoked < 0) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+      if (revoked < 0)
+        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+          reason: "WEB_SESSION_REVOKED_DURING_REVOKE_OTHERS",
+          session: { agentId: session.agentId },
+        });
       if (scope === "all") reply.clearCookie(sessionCookie, sessionCookieOptions);
       await audit({ ...event, action: "auth.sessions.revoked", meta: { ...event.meta, revoked } });
       return { revoked };

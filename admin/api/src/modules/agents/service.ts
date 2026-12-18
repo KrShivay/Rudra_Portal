@@ -62,7 +62,7 @@ export function createAgentService(
     async findByMobileOrPan(query: string, requestId: string) {
       if (/^\d{10}$/.test(query)) return (await repository.findByMobile(query)).map(mask);
       if (/^\d{8}$/.test(query)) return (await repository.findByAgentCode(BigInt(query))).map(mask);
-      if (!core) throw coreUnavailable();
+      if (!core) throw coreUnavailable("STAFF_AGENT_CORE_CLIENT_MISSING");
       let resolved: { agentId: string; mobile: string };
       try {
         resolved = await core.lookupAgent({ pan: query.trim().toUpperCase() }, requestId);
@@ -117,7 +117,13 @@ export function createAgentService(
       return repository.mutate(context, id, "activate", async (tx, agent, credential) => {
         if (agent.status === "active") return;
         if (agent.status !== "approved")
-          throw new ApplicationError(409, "INVALID_AGENT_STATUS", "Agent must be approved");
+          throw new ApplicationError(
+            409,
+            "INVALID_AGENT_STATUS",
+            "Agent must be approved",
+            undefined,
+            { reason: "STAFF_AGENT_ACTIVATION_APPROVAL_MISSING" },
+          );
         await tx
           .update(agents)
           .set({ status: "active", updatedAt: new Date() })

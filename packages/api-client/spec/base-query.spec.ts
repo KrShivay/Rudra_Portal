@@ -23,9 +23,37 @@ it("uses generated endpoints with credentials, request IDs and the CSRF prefligh
   expect(request?.headers.get("X-Request-ID")).toMatch(/^[a-f0-9-]{36}$/);
   expect(request?.headers.get("X-Requested-With")).toBe("portal");
   expect(request?.headers.get("X-Client")).toBe("portal@0.0.0");
+  expect(request?.headers.get("Accept-Language")).toBe("en");
   query.unsubscribe();
   store.dispatch(api.util.resetApiState());
 });
+it("reads the active document language for each request and only sends supported codes", async () => {
+  const languages: (string | null)[] = [];
+  server.use(
+    http.get(apiUrl + "/healthz", ({ request }) => {
+      languages.push(request.headers.get("Accept-Language"));
+      return HttpResponse.json({ status: "ok" });
+    }),
+  );
+  const store = createApiStore({ apiUrl, onUnauthorized: vi.fn() });
+  const documentElement = { lang: "fr" };
+  vi.stubGlobal("document", { documentElement });
+  try {
+    await store.dispatch(api.endpoints.getHealthz.initiate(undefined, { subscribe: false }));
+    documentElement.lang = "hi";
+    await store.dispatch(
+      api.endpoints.getHealthz.initiate(undefined, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
+    );
+    expect(languages).toEqual(["en", "hi"]);
+  } finally {
+    vi.unstubAllGlobals();
+    store.dispatch(api.util.resetApiState());
+  }
+});
+
 it("clears cached API data and redirects to login after a 401", async () => {
   const onUnauthorized = vi.fn();
   const store = createApiStore({ apiUrl, onUnauthorized });

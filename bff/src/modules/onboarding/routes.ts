@@ -173,7 +173,9 @@ export function rejectApplicantTokensOutsideOnboarding(app: FastifyInstance) {
       applicantAuthorization.test(request.headers.authorization ?? "") &&
       !path.startsWith("/v1/onboarding/")
     )
-      throw new ApplicationError(401, "APPLICANT_TOKEN_NOT_ACCEPTED", "Wrong credential type");
+      throw new ApplicationError(401, "APPLICANT_TOKEN_NOT_ACCEPTED", "Wrong credential type", {
+        reason: "ONBOARDING_APPLICANT_TOKEN_WRONG_SURFACE",
+      });
   });
 }
 
@@ -213,6 +215,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         401,
         "APPLICANT_REQUIRED",
         "An application bearer token is required",
+        { reason: "ONBOARDING_APPLICATION_BEARER_REQUIRED" },
       );
     link(request, { applicationId: session.applicationId });
     setRequestActor("applicant", session.applicationId, request);
@@ -255,7 +258,9 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     }).catch(() => {
       app.log.warn("Onboarding mock-location denial audit failed");
     });
-    throw new ApplicationError(403, mockLocationBlocked, "Mock location is blocked");
+    throw new ApplicationError(403, mockLocationBlocked, "Mock location is blocked", {
+      reason: "ONBOARDING_MOCK_LOCATION_BLOCKED",
+    });
   }
   api.addHook("onRequest", async (request) => {
     if (request.params && typeof request.params === "object" && "id" in request.params)
@@ -390,11 +395,13 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   const allow =
     (
       check: (state: State) => boolean,
-      missing?: (state: State) => Parameters<typeof incomplete>[0],
+      missing?: (state: State) => Parameters<typeof incomplete>[1],
     ) =>
     (state: State) => {
       if (check(state)) return;
-      throw missing ? incomplete(missing(state)) : stepUnavailable();
+      throw missing
+        ? incomplete("ONBOARDING_PREREQUISITE_STEP_MISSING", missing(state))
+        : stepUnavailable("ONBOARDING_FLOW_TRANSITION_UNAVAILABLE");
     };
   const writeSchema = <const T extends object>(operationId: string, extra: T) => ({
     operationId,
@@ -630,7 +637,12 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     async (request, reply) => {
       const session = await auth.authorize(request.headers.authorization);
       if (!("entryEnc" in session)) {
-        throw new ApplicationError(401, "APPLICANT_REQUIRED", "A verified entry token is required");
+        throw new ApplicationError(
+          401,
+          "APPLICANT_REQUIRED",
+          "A verified entry token is required",
+          { reason: "ONBOARDING_VERIFIED_ENTRY_REQUIRED" },
+        );
       }
       await auth.requestQuota(session.mobileKey);
       const current = await callCore(reply, () =>
@@ -696,6 +708,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
             502,
             "UPSTREAM_INVALID",
             "KYC review did not match the application",
+            { reason: "ONBOARDING_KYC_REVIEW_IDENTITY_MISMATCH" },
           );
         return applicationStatus(current, false, review.decisionHistory[0], support);
       }
@@ -738,7 +751,9 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
               isOnboardingStepActive(onboardingConfig, "email", current.agentType) &&
               email !== body.data.email
             )
-              throw new ApplicationError(422, "EMAIL_NOT_VERIFIED", "Verify this email first");
+              throw new ApplicationError(422, "EMAIL_NOT_VERIFIED", "Verify this email first", {
+                reason: "ONBOARDING_CONTACT_EMAIL_UNVERIFIED",
+              });
           }
           if (body.section === "address") {
             body.data = { ...body.data, entryMode: body.data.entryMode ?? "lookup" };
@@ -1126,7 +1141,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   );
   const review = (state: State) => {
     readyForAgreement(state);
-    if (state.inheritedAgreement) throw stepUnavailable();
+    if (state.inheritedAgreement) throw stepUnavailable("ONBOARDING_AGREEMENT_INHERITED");
   };
   api.post(
     "/application/agreement-consent",
@@ -1188,7 +1203,9 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       );
       const data = verifiedKycDocumentBytes(file);
       if (!data)
-        throw new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded");
+        throw new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded", {
+          reason: "ONBOARDING_REVIEW_DOCUMENT_DATA_MISSING",
+        });
       await record(request, "agreement.downloaded", applicant(request).applicationId);
       return sendFile(reply, file.contentType, data, "agreement.pdf");
     },
@@ -1206,7 +1223,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         bucket: ["esign", 10, 600],
         gate: (state, current) => {
           review(state);
-          if (!current.agreementConsent || !current.agreement) throw incomplete("review");
+          if (!current.agreementConsent || !current.agreement)
+            throw incomplete("ONBOARDING_ESIGN_PREREQUISITES_MISSING", "review");
         },
         run: (current, clientRef) =>
           core.startOnboardingEsign(
@@ -1253,8 +1271,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       .header("Content-Security-Policy", "default-src 'none'; sandbox")
       .send(Readable.from([data]));
   }
-  const unsupportedFile = (status: 415 | 422) =>
-    new ApplicationError(status, "UNSUPPORTED_FILE", "Upload a PNG, JPEG or PDF file");
+  const unsupportedFile = (reason: string, status: 415 | 422) =>
+    new ApplicationError(status, "UNSUPPORTED_FILE", "Upload a PNG, JPEG or PDF file", { reason });
   await api.register(async (upload) => {
     // Keep raw file parsers out of the JSON endpoints.
     upload.removeAllContentTypeParsers();
@@ -1268,8 +1286,11 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         onRequest: authorize,
         errorHandler(error) {
           if (error.code === "FST_ERR_CTP_BODY_TOO_LARGE")
-            throw new ApplicationError(413, "FILE_TOO_LARGE", "File is larger than 5 MiB");
-          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE") throw unsupportedFile(415);
+            throw new ApplicationError(413, "FILE_TOO_LARGE", "File is larger than 5 MiB", {
+              reason: "ONBOARDING_DOCUMENT_UPLOAD_TOO_LARGE",
+            });
+          if (error.code === "FST_ERR_CTP_INVALID_MEDIA_TYPE")
+            throw unsupportedFile("ONBOARDING_DOCUMENT_PARSER_MEDIA_TYPE_INVALID", 415);
           throw error;
         },
         schema: {
@@ -1283,9 +1304,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       async (request, reply) => {
         const contentType = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
         const type = slipContentTypes.find((value) => value === contentType);
-        if (!type) throw unsupportedFile(415);
+        if (!type) throw unsupportedFile("ONBOARDING_DOCUMENT_CONTENT_TYPE_UNSUPPORTED", 415);
         const bytes = request.body;
-        if (!Buffer.isBuffer(bytes) || !inspectSlip(type, bytes)) throw unsupportedFile(422);
+        if (!Buffer.isBuffer(bytes) || !inspectSlip(type, bytes))
+          throw unsupportedFile("ONBOARDING_DOCUMENT_BYTES_INVALID", 422);
         const { type: documentType, expectedVersion, subtype } = request.query;
         return mutate(request, reply, {
           event: "document.uploaded",
@@ -1299,7 +1321,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
                   422,
                   "VALIDATION_ERROR",
                   "The request does not match the expected schema.",
-                  { fieldErrors: { subtype: "FIELD_DISABLED" } },
+                  {
+                    reason: "ONBOARDING_DOCUMENT_SUBTYPE_FORBIDDEN",
+                    fieldErrors: { subtype: "FIELD_DISABLED" },
+                  },
                 );
               }
               const allowedSubtypes = new Set(
@@ -1310,7 +1335,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
                   422,
                   "VALIDATION_ERROR",
                   "The request does not match the expected schema.",
-                  { fieldErrors: { subtype: "FIELD_OPTION" } },
+                  {
+                    reason: "ONBOARDING_BUSINESS_PROOF_SUBTYPE_INVALID",
+                    fieldErrors: { subtype: "FIELD_OPTION" },
+                  },
                 );
               }
             }
@@ -1365,10 +1393,14 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         document &&
         (await repository.document(current.applicationId, document.type, document.sha256));
       if (!document || !envelope)
-        throw new ApplicationError(404, "NOT_FOUND", "Resource not found");
+        throw new ApplicationError(404, "NOT_FOUND", "Resource not found", {
+          reason: "ONBOARDING_DOCUMENT_OR_ENVELOPE_MISSING",
+        });
       const data = Buffer.from(unseal(keyring, envelope), "base64");
       if (data.length !== document.sizeBytes || sha256(data) !== document.sha256)
-        throw new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded");
+        throw new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded", {
+          reason: "ONBOARDING_DOCUMENT_INTEGRITY_MISMATCH",
+        });
       await record(request, "document.downloaded", current.applicationId, { type: document.type });
       return sendFile(
         reply,
@@ -1391,7 +1423,12 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       const stamp = Date.parse(request.body.consentTimestamp);
       const now = Date.now();
       if (!(stamp >= now - consentWindowMs.past && stamp <= now + consentWindowMs.future))
-        throw new ApplicationError(422, "CONSENT_TIMESTAMP_INVALID", "Consent time is not current");
+        throw new ApplicationError(
+          422,
+          "CONSENT_TIMESTAMP_INVALID",
+          "Consent time is not current",
+          { reason: "ONBOARDING_CONSENT_TIMESTAMP_OUTSIDE_WINDOW" },
+        );
       const { current, email, onboardingConfig } = await load(request, reply);
       // A retry after a lost response reads the committed result.
       if (current.status === "submitted")
@@ -1402,7 +1439,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         meta: { consentTimestamp },
         gate: (state) => {
           if (state.readyToSubmit) return;
-          throw incomplete(state.currentStep === "submitted" ? "submit" : state.currentStep);
+          throw incomplete(
+            "ONBOARDING_SUBMIT_STEP_MISSING",
+            state.currentStep === "submitted" ? "submit" : state.currentStep,
+          );
         },
         run: (_current, clientRef) =>
           core.submitOnboardingApplication(

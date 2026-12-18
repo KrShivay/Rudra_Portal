@@ -172,8 +172,8 @@ it("searches billers, pays the exact fetched amount, and opens a printable recei
   const result = await resultDialog("Bill payment successful");
   expect(result.getByText(/^BBPS-/)).toBeVisible();
   fireEvent.click(result.getByRole("button", { name: "View receipt" }));
-  const receipt = await screen.findByRole("article", { name: "Bill payment receipt" });
-  const invoice = within(screen.getByRole("dialog", { name: "Receipt" }));
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
+  const invoice = within(screen.getByRole("dialog", { name: "Payment receipt" }));
   expect(receipt).toHaveTextContent("Cedar Power");
   expect(receipt).toHaveTextContent("Convenience fee");
   expect(receipt).toHaveTextContent("₹5.00");
@@ -249,8 +249,8 @@ it("requires payer details only when quoted and validates them before showing TP
   await enterTpin();
   const paid = await resultDialog("Bill payment successful");
   fireEvent.click(paid.getByRole("button", { name: "View receipt" }));
-  const receipt = await screen.findByRole("article", { name: "Bill payment receipt" });
-  expect(receipt).toHaveTextContent("••••234A");
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
+  expect(receipt).not.toHaveTextContent("••••234A");
   expect(receipt).not.toHaveTextContent("AAAAA1234A");
 });
 
@@ -363,7 +363,7 @@ it("updates a pending quick payment to failure", async () => {
       exact: false,
     }),
   ).toBeVisible();
-  expect(within(dialog).getByText("Agent code 10000001")).toBeVisible();
+  expect(within(dialog).getByText(/^Ref 10000001/)).toBeVisible();
   expect(within(dialog).queryByRole("button", { name: "View receipt" })).toBeNull();
 }, 8000);
 
@@ -388,11 +388,11 @@ it("redirects old history URLs to Today and opens the invoice for today's report
       to: istToday(),
     });
     fireEvent.click(row.getByRole("button", { name: "Invoice" }));
-    expect(await screen.findByRole("article", { name: "Bill payment receipt" })).toHaveTextContent(
+    expect(await screen.findByRole("article", { name: "Payment receipt" })).toHaveTextContent(
       "1200345678",
     );
     fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Receipt" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Payment receipt" })).getByRole("button", {
         name: "Close",
       }),
     );
@@ -542,16 +542,17 @@ it("shows a pending dialog after the shared hook exhausts processing retries", a
   const request = vi.fn(() =>
     HttpResponse.json(
       { code: "REQUEST_IN_PROGRESS" },
-      { status: 409, headers: { "Retry-After": "1" } },
+      { status: 409, headers: { "Retry-After": "0" } },
     ),
   );
   await open({ handlers: [http.post(transactionsUrl, request)] });
   await choose("Broadband", /^Spruce Fibre/);
   fill("Amount (₹)", "35.00");
   await submit();
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 1; attempt < 4; attempt++) {
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(attempt));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Confirm with TPIN" })).toBeNull(),
+      expect(screen.getByLabelText("TPIN", { exact: true })).not.toHaveAttribute("readonly"),
     );
     await enterTpin();
   }

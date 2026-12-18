@@ -70,6 +70,19 @@ const configSchema = z.object({
   ),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   ...logFileConfig,
+  SENTRY_DSN: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    urlWithProtocol(["http:", "https:"]).optional(),
+  ),
+  SENTRY_ENVIRONMENT: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().trim().min(1).max(64).optional(),
+  ),
+  SENTRY_TRACES_SAMPLE_RATE: z.preprocess(
+    (value) =>
+      value === "" ? undefined : typeof value === "string" && !value.trim() ? NaN : value,
+    z.coerce.number().min(0).max(1).default(0),
+  ),
 });
 export type Config = z.infer<typeof configSchema>;
 

@@ -45,7 +45,9 @@ export function createDepositDirectory(db: CreditDb) {
         .from(creditAccounts)
         .where(and(eq(id, accountId), eq(active, true)));
       if (!account?.modes.includes("cash"))
-        throw new ApplicationError(404, "NOT_FOUND", "Cash deposit account unavailable");
+        throw new ApplicationError(404, "NOT_FOUND", "Cash deposit account unavailable", {
+          reason: "CREDIT_CASH_DEPOSIT_ACCOUNT_UNAVAILABLE",
+        });
 
       const term = search.toLowerCase();
       const matches = account.cashBranches.filter((branch) =>

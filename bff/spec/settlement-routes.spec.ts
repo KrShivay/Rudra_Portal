@@ -293,7 +293,10 @@ async function settlementFixture() {
   }));
   const quote = vi.fn();
   const verifyTpin = vi.fn(async (_session: unknown, pin: string) => {
-    if (pin !== "482619") throw new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN");
+    if (pin !== "482619")
+      throw new ApplicationError(422, "TPIN_INVALID", "Invalid TPIN", {
+        reason: "TEST_TPIN_INVALID",
+      });
   });
   const sms = vi.fn();
   const challenges = new Map<string, string>();

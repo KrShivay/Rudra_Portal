@@ -12,7 +12,9 @@ export function createBootstrapService(db: Database["db"], token: string) {
     authorize(authorization = "") {
       const presented = authorization.replace(/^bearer /i, "Bearer ");
       if (!timingSafeEqual(digest(presented), expected))
-        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", undefined, {
+          reason: "STAFF_BOOTSTRAP_BEARER_MISMATCH",
+        });
     },
     create: (context: AuditContext, input: Parameters<typeof bootstrapFirstAdmin>[2]) =>
       bootstrapFirstAdmin(db, context, input),

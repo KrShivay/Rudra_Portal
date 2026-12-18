@@ -3,6 +3,7 @@ import { apiUrl, baseUrl, fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { openServicesMenu } from "../support/navigation";
 import { agentId, credential, signInAgent, simPost, type Credentials } from "../support/session";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 // Needs the `distributor` fixture (sender, four FOS sub-agents, entitlement `network`) and the
 // `ready` fixture (a consenting-capable network member, mobile 9999000002), plus the Core
@@ -18,9 +19,6 @@ const test = base.extend<{}, { credentials: Credentials }>({
 
 const main = (page: Page) => page.getByRole("main");
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const next = (page: Page) => main(page).getByRole("button", { name: "Next", exact: true });
 const table = (page: Page) => main(page).getByRole("table", { name: "Network transfers" });
 
@@ -32,14 +30,6 @@ const otherMobile = (index: number) =>
 const otherMember = { id: "00000a00-0000-4000-8000-0000000000a2", mobile: "9876501234" };
 const asha = () => otherMobile(0); // ends 01: declined
 const bharat = () => otherMobile(1); // ends 02: pending then success
-
-async function readBalance(page: Page) {
-  await expect(balanceChip(page)).toBeVisible(outcomeTimeout);
-  const label = await balanceChip(page).getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error("Unexpected wallet balance label");
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
 
 async function newAgentPage(browser: Browser, credentials: Credentials, mobile: string) {
   const context = await browser.newContext({
@@ -171,11 +161,7 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
   await confirm(page, credentials);
   const done = result(page, credit);
   await expect(done.getByRole("status")).toContainText("Success", outcomeTimeout);
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(before - 10_000)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, before - 10_000);
   await done.getByRole("button", { name: "Invoice" }).click();
   const receipt = page.getByRole("dialog", { name: /receipt/i });
   await expect(receipt).toBeVisible();
@@ -288,11 +274,7 @@ test("credit shows declined, insufficient balance and pending outcomes", async (
   ).toBeVisible(outcomeTimeout);
   await expect(pending.getByRole("status")).toContainText("Success", { timeout: 45_000 });
   await pending.getByRole("button", { name: "Done" }).click();
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(1_000_000 - 9_902)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, 1_000_000 - 9_902);
   await expect(async () => {
     await ready.page.goto("/");
     expect(await readBalance(ready.page)).toBe(readyBefore + 9_902);
@@ -333,11 +315,7 @@ test("an inter-network transfer shows the fee and covers success, declined and p
   await confirm(page, credentials);
   const done = result(page, inter);
   await expect(done.getByRole("status")).toContainText("Success", outcomeTimeout);
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(1_000_000 - 25_200)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, 1_000_000 - 25_200);
   await done.getByRole("button", { name: "Invoice" }).click();
   const receipt = page.getByRole("dialog", { name: /receipt/i });
   await expect(receipt.getByText("₹2.00")).toBeVisible();
@@ -365,11 +343,7 @@ test("an inter-network transfer shows the fee and covers success, declined and p
   ).toBeVisible(outcomeTimeout);
   await expect(pending.getByRole("status")).toContainText("Success", { timeout: 45_000 });
   await pending.getByRole("button", { name: "Done" }).click();
-  await expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(1_000_000 - 25_200 - 10_200)}`,
-    outcomeTimeout,
-  );
+  await expectBalance(page, 1_000_000 - 25_200 - 10_200);
 
   // History lists the inter-network transfers as sent.
   await openNetwork(page, "inter_network");

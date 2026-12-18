@@ -15,7 +15,17 @@ import {
   isUnresolvedMoneyError,
   useLeaveGuard,
 } from "@rd/platform";
-import { Box, Button, KeyValueList, Panel, Stack, TpinDialog, Typography } from "@rd/ui";
+import {
+  Box,
+  Button,
+  KeyValueList,
+  Panel,
+  QuickAmounts,
+  SearchSelect,
+  Stack,
+  TpinDialog,
+  Typography,
+} from "@rd/ui";
 import { CustomerOtp } from "./CustomerOtp";
 import { amountError, PgField, PgProblem, usePgForm, usePgMessages } from "./PgForm";
 import {
@@ -219,11 +229,12 @@ export function Collect({
   }
 
   return (
-    <Panel title={msg.paymentDetails}>
+    <Panel title={msg.paymentDetails} testId="pg-collect-panel">
       <Stack spacing={2}>
         {!quote ? (
           <Stack
             component="form"
+            data-testid="pg-collect-form"
             noValidate
             autoComplete="off"
             ref={form.formRef}
@@ -244,7 +255,11 @@ export function Collect({
                   label={msg.payerMobile}
                   value={mobile}
                   disabled={busy}
-                  inputProps={{ inputMode: "tel", maxLength: 10 }}
+                  inputProps={{
+                    inputMode: "tel",
+                    maxLength: 10,
+                    "data-testid": "pg-collect-mobile",
+                  }}
                   feedback={form.helperFor("customerMobile")}
                   onChange={(event) => {
                     setMobile(event.target.value);
@@ -253,6 +268,7 @@ export function Collect({
                 />
                 <PgField
                   select
+                  data-testid="pg-collect-method-field"
                   name="method"
                   label={msg.method}
                   value={method}
@@ -265,8 +281,12 @@ export function Collect({
                     form.clearAll();
                   }}
                 >
-                  <MenuItem value="card">{msg.card}</MenuItem>
-                  <MenuItem value="net_banking">{msg.netBanking}</MenuItem>
+                  <MenuItem value="card" data-testid="pg-collect-method-card">
+                    {msg.card}
+                  </MenuItem>
+                  <MenuItem value="net_banking" data-testid="pg-collect-method-net-banking">
+                    {msg.netBanking}
+                  </MenuItem>
                 </PgField>
               </Box>
             )}
@@ -280,7 +300,11 @@ export function Collect({
                   value={bin}
                   disabled={busy}
                   feedback={form.helperFor("bin")}
-                  inputProps={{ inputMode: "numeric", maxLength: 6 }}
+                  inputProps={{
+                    inputMode: "numeric",
+                    maxLength: 6,
+                    "data-testid": "pg-collect-bin",
+                  }}
                   onChange={(event) => {
                     setBin(event.target.value.replace(/\D/g, ""));
                     form.clearError("bin");
@@ -292,7 +316,11 @@ export function Collect({
                   value={last4}
                   disabled={busy}
                   feedback={form.helperFor("last4")}
-                  inputProps={{ inputMode: "numeric", maxLength: 4 }}
+                  inputProps={{
+                    inputMode: "numeric",
+                    maxLength: 4,
+                    "data-testid": "pg-collect-last-four",
+                  }}
                   onChange={(event) => {
                     setLast4(event.target.value.replace(/\D/g, ""));
                     form.clearError("last4");
@@ -300,58 +328,35 @@ export function Collect({
                 />
               </Box>
             )}
-            <Box
-              component="fieldset"
-              sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}
-              aria-invalid={form.errorFor("category") || undefined}
-              aria-describedby={form.errorFor("category") ? "pg-category-error" : undefined}
-            >
-              <Typography component="legend" variant="subtitle2">
-                {msg.category}
-              </Typography>
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
-                  gap: 1,
-                  mt: 1,
-                }}
-              >
-                {config.categories.map((item) => (
-                  <Button
-                    key={item.id}
-                    data-field="category"
-                    aria-pressed={categoryId === item.id}
-                    aria-describedby={form.errorFor("category") ? "pg-category-error" : undefined}
-                    color={form.errorFor("category") ? "error" : "primary"}
-                    variant={categoryId === item.id ? "contained" : "outlined"}
-                    disabled={busy}
-                    onClick={() => {
-                      setCategoryId(item.id);
-                      form.clearError("category");
-                    }}
-                  >
-                    <Stack>
-                      <span>{msg.categories[item.id] ?? item.id}</span>
-                      <Typography component="span" variant="caption">
-                        {money(item.minAmount)} – {money(item.maxAmount)}
-                      </Typography>
-                    </Stack>
-                  </Button>
-                ))}
-              </Box>
-              {form.helperFor("category") && (
-                <Typography id="pg-category-error" color="error" variant="caption">
-                  {form.helperFor("category")}
-                </Typography>
+            <SearchSelect
+              key={msg.category}
+              name="category"
+              testId="pg-collect-category"
+              label={msg.category}
+              value={category ?? null}
+              options={config.categories}
+              getOptionKey={(item) => item.id}
+              getOptionLabel={(item) => msg.categories[item.id] ?? item.id}
+              noOptionsText={msg.noCategories}
+              disabled={busy}
+              error={form.errorFor("category")}
+              helperText={form.helperFor(
+                "category",
+                category
+                  ? `${money(category.minAmount)} – ${money(category.maxAmount)}`
+                  : undefined,
               )}
-            </Box>
+              onChange={(item) => {
+                setCategoryId(item?.id ?? "");
+                form.clearError("category");
+              }}
+            />
             <PgField
               name="amount"
               label={msg.amount}
               value={amount}
               disabled={busy}
-              inputProps={{ inputMode: "decimal" }}
+              inputProps={{ inputMode: "decimal", "data-testid": "pg-collect-amount" }}
               feedback={form.helperFor("amount") ?? form.helperFor("expectedFee")}
               onChange={(event) => {
                 setAmount(event.target.value);
@@ -360,30 +365,26 @@ export function Collect({
               }}
             />
             {category && (
-              <Stack direction="row" flexWrap="wrap" gap={1}>
-                {category.suggestedAmounts.map((value) => (
-                  <Button
-                    key={value}
-                    size="small"
-                    variant="outlined"
-                    disabled={busy}
-                    onClick={() => {
-                      setAmount(String(value / 100));
-                      form.clearError("amount");
-                    }}
-                  >
-                    {money(value)}
-                  </Button>
-                ))}
-              </Stack>
+              <QuickAmounts
+                amounts={category.suggestedAmounts}
+                value={parsePaise(amount)}
+                max={category.maxAmount}
+                disabled={busy}
+                testId="pg-collect-quick-amounts"
+                onChange={(value) => {
+                  setAmount(String(value / 100));
+                  form.clearError("amount");
+                  form.clearError("expectedFee");
+                }}
+              />
             )}
             <Stack direction="row" gap={1}>
               {onBack && (
-                <Button onClick={onBack} disabled={busy}>
+                <Button onClick={onBack} disabled={busy} testId="pg-collect-back">
                   {msg.back}
                 </Button>
               )}
-              <Button type="submit" variant="contained" disabled={busy}>
+              <Button type="submit" variant="contained" disabled={busy} testId="pg-collect-review">
                 {msg.review}
               </Button>
             </Stack>
@@ -419,6 +420,7 @@ export function Collect({
             ) : (
               <Button
                 variant="contained"
+                testId="pg-collect-checkout"
                 disabled={busy || !!target}
                 onClick={() => {
                   setPinError(undefined);
@@ -429,7 +431,7 @@ export function Collect({
               </Button>
             )}
             {!unresolved && (
-              <Button disabled={busy || !!target} onClick={edit}>
+              <Button testId="pg-collect-edit" disabled={busy || !!target} onClick={edit}>
                 {msg.edit}
               </Button>
             )}

@@ -533,7 +533,12 @@ describe("HTTP Core client", () => {
       .mockResolvedValueOnce(response({ items: [], nextCursor: null }))
       .mockRejectedValueOnce(new Error("failed", { cause: { code: "ECONNREFUSED" } }))
       .mockResolvedValueOnce(response(wallet))
-      .mockResolvedValueOnce(response(problem(409, "IDEMPOTENCY_CONFLICT"), 409));
+      .mockResolvedValueOnce(
+        response(
+          { ...problem(409, "IDEMPOTENCY_CONFLICT"), reason: "CORE_PAYMENT_REPLAY_MISMATCH" },
+          409,
+        ),
+      );
     const api = createHttpCoreClient(testConfig(), {
       fetch: fetcher,
       logger: { info, warn },
@@ -548,6 +553,7 @@ describe("HTTP Core client", () => {
     await expect(api.createTransaction(input, context)).rejects.toMatchObject({
       status: 409,
       code: "IDEMPOTENCY_CONFLICT",
+      reason: "CORE_PAYMENT_REPLAY_MISMATCH",
     });
 
     expect(info).toHaveBeenCalledTimes(2);
@@ -584,6 +590,7 @@ describe("HTTP Core client", () => {
         requestId: context.requestId,
         retries: 0,
         code: "IDEMPOTENCY_CONFLICT",
+        reason: "CORE_PAYMENT_REPLAY_MISMATCH",
       },
       "Core call failed",
     );

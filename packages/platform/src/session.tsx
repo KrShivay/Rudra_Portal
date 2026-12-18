@@ -1,3 +1,4 @@
+import { usePlatformMessages } from "./i18n";
 import {
   createContext,
   useCallback,
@@ -192,11 +193,12 @@ export function useSessionActions(): Actions {
   return actions;
 }
 function Guard({ children, allow }: PropsWithChildren<{ allow: Session["status"] }>) {
+  const msg = usePlatformMessages();
   const session = useSession();
   if (session.status === "loading")
     return (
       <p role="status" aria-busy="true">
-        Loading session…
+        {msg.loadingSession}
       </p>
     );
   if (session.status === allow) return <>{children}</>;

@@ -54,10 +54,18 @@ export const simulatorDeviceCatalogue = { items };
 
 export function prepareDeviceBooking({ modelId, quantity, total }: CreateDeviceBooking) {
   const model = items.find(({ id }) => id === modelId);
-  if (!model) throw new ApplicationError(404, "DEVICE_NOT_FOUND", "Device model not found");
-  if (!model.available) throw new ApplicationError(409, "DEVICE_UNAVAILABLE", "Device unavailable");
+  if (!model)
+    throw new ApplicationError(404, "DEVICE_NOT_FOUND", "Device model not found", {
+      reason: "SIM_DEVICE_BOOKING_MODEL_UNKNOWN",
+    });
+  if (!model.available)
+    throw new ApplicationError(409, "DEVICE_UNAVAILABLE", "Device unavailable", {
+      reason: "SIM_DEVICE_BOOKING_MODEL_NOT_ORDERABLE",
+    });
   if (model.total * quantity !== total)
-    throw new ApplicationError(409, "DEVICE_PRICE_CHANGED", "Device price changed");
+    throw new ApplicationError(409, "DEVICE_PRICE_CHANGED", "Device price changed", {
+      reason: "SIM_DEVICE_BOOKING_TOTAL_MISMATCH",
+    });
   return model;
 }
 
@@ -134,7 +142,10 @@ const columns = "t.*, b.details, b.dispatched_at, b.delivered_at";
 export async function getDeviceBooking(sql: postgres.Sql, agentId: string, id: string) {
   const [row] = await sql`select ${sql.unsafe(columns)} from device_bookings b
     join transactions t on t.id=b.transaction_id where t.agent_id=${agentId} and t.id=${id}`;
-  if (!row) throw new ApplicationError(404, "DEVICE_BOOKING_NOT_FOUND", "Booking not found");
+  if (!row)
+    throw new ApplicationError(404, "DEVICE_BOOKING_NOT_FOUND", "Booking not found", {
+      reason: "SIM_DEVICE_BOOKING_TRANSACTION_UNKNOWN",
+    });
   return deviceBookingDetailSchema.parse(bookingView(row, new Date()));
 }
 
@@ -150,7 +161,9 @@ export async function listDeviceBookings(
     try {
       after = cursorSchema.parse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
     } catch {
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid booking cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid booking cursor", {
+        reason: "SIM_DEVICE_BOOKING_CURSOR_DECODE_FAILED",
+      });
     }
   }
   const rows = await sql`select ${sql.unsafe(columns)} from device_bookings b
@@ -185,5 +198,7 @@ export async function advanceDeviceDispatch(
     and t.agent_id=${agentId} and t.state='success' and t.scenario <> 'reversal'
     returning b.transaction_id`;
   if (!rows.length)
-    throw new ApplicationError(404, "DEVICE_BOOKING_NOT_FOUND", "Shippable booking not found");
+    throw new ApplicationError(404, "DEVICE_BOOKING_NOT_FOUND", "Shippable booking not found", {
+      reason: "SIM_DEVICE_BOOKING_NOT_SHIPPABLE",
+    });
 }

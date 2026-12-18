@@ -32,8 +32,8 @@ import {
   settlementResult,
 } from "./settlement.js";
 
-const fail = (status: number, code: string, message: string): never => {
-  throw new ApplicationError(status, code, message);
+const fail = (reason: string, status: number, code: string, message: string): never => {
+  throw new ApplicationError(status, code, message, { reason });
 };
 type Row = postgres.Row;
 const paymentDirection = (service: string, amount: number, aepsKind?: string) =>
@@ -89,7 +89,8 @@ export function createSimulatorStore(config: SimulatorConfig) {
     if (config.SIM_AUTO_WALLETS)
       await tx`insert into wallets (agent_id,balance) values (${agentId},${config.SIM_OPENING_BALANCE}) on conflict do nothing`;
     const [row] = await tx`select * from wallets where agent_id=${agentId} for update`;
-    if (!row) return fail(404, "WALLET_NOT_FOUND", "Wallet not found");
+    if (!row)
+      return fail("SIM_WALLET_AGENT_ROW_MISSING", 404, "WALLET_NOT_FOUND", "Wallet not found");
     return row;
   }
   async function ledger(tx: postgres.TransactionSql, row: Row, balance: number, reverse = false) {
@@ -266,7 +267,12 @@ export function createSimulatorStore(config: SimulatorConfig) {
         : input.agentId;
     const replay = (r: Row) => {
       if (r.request_hash !== hash || r.agent_id !== agentId)
-        return fail(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+        return fail(
+          "SIM_TRANSACTION_CREATE_REPLAY_REQUEST_MISMATCH",
+          409,
+          "IDEMPOTENCY_CONFLICT",
+          "Idempotency conflict",
+        );
       return { transaction: view(r), replayed: true, latencyMs: 0 };
     };
     try {
@@ -333,6 +339,9 @@ export function createSimulatorStore(config: SimulatorConfig) {
           payoutLimitExceeded ||
           (settlement?.kind === "verify" && settlement.declined) ||
           selected.scenario === "failure" ||
+          (input.service === "aeps" &&
+            input.details.kind === "withdrawal" &&
+            input.details.aadhaar.endsWith("0013")) ||
           (input.service === "recharge" && mismatchedRechargePlan(input.details, input.amount)) ||
           (input.service === "bbps" && !bbps);
         const pending =
@@ -396,22 +405,49 @@ export function createSimulatorStore(config: SimulatorConfig) {
         where agent_id=${agentId} and client_ref=${clientRef}`;
       if (edit) {
         if (edit.transaction_id !== id || edit.request_hash !== hash)
-          fail(409, "IDEMPOTENCY_CONFLICT", "Idempotency conflict");
+          fail(
+            "SIM_CREDIT_DECISION_REPLAY_REQUEST_MISMATCH",
+            409,
+            "IDEMPOTENCY_CONFLICT",
+            "Idempotency conflict",
+          );
         return;
       }
 
       const [row] = await tx`select * from transactions
         where id=${id} and agent_id=${agentId} and service='credit' for update`;
-      if (!row) return fail(404, "TRANSACTION_NOT_FOUND", "Credit request not found");
+      if (!row)
+        return fail(
+          "SIM_CREDIT_DECISION_REQUEST_ID_UNKNOWN",
+          404,
+          "TRANSACTION_NOT_FOUND",
+          "Credit request not found",
+        );
       if (row.state !== "pending")
-        return fail(409, "ALREADY_DECIDED", "Credit request already decided");
+        return fail(
+          "SIM_CREDIT_DECISION_REQUEST_STATE_FINAL",
+          409,
+          "ALREADY_DECIDED",
+          "Credit request already decided",
+        );
       if (utr === null && row.scenario !== "credit_cash")
-        return fail(422, "VALIDATION_ERROR", "Bank transfers require a UTR");
+        return fail(
+          "SIM_CREDIT_DECISION_BANK_UTR_MISSING",
+          422,
+          "VALIDATION_ERROR",
+          "Bank transfers require a UTR",
+        );
       if (utr !== null) {
         const [duplicate] = await tx`select 1 from transactions where service='credit'
           and credit_account_ref=${row.credit_account_ref} and credit_utr=${utr}
           and id<>${id} and state in ('pending','success') limit 1`;
-        if (duplicate) return fail(409, "DUPLICATE_UTR", "Reference already used for this account");
+        if (duplicate)
+          return fail(
+            "SIM_CREDIT_DECISION_UTR_ALREADY_USED",
+            409,
+            "DUPLICATE_UTR",
+            "Reference already used for this account",
+          );
       }
 
       await tx`insert into credit_request_edits
@@ -427,9 +463,20 @@ export function createSimulatorStore(config: SimulatorConfig) {
       // Use the same lock order as create: feed, transaction, then wallet.
       await tx`select pg_advisory_xact_lock(726115402)`;
       const [row] = await tx`select * from transactions where id=${id} for update`;
-      if (!row) return fail(404, "TRANSACTION_NOT_FOUND", "Transaction not found");
+      if (!row)
+        return fail(
+          "SIM_CREDIT_UPDATE_TRANSACTION_ID_UNKNOWN",
+          404,
+          "TRANSACTION_NOT_FOUND",
+          "Transaction not found",
+        );
       if (row.service !== "credit")
-        return fail(422, "VALIDATION_ERROR", "Only credit requests can be decided");
+        return fail(
+          "SIM_CREDIT_UPDATE_TRANSACTION_WRONG_SERVICE",
+          422,
+          "VALIDATION_ERROR",
+          "Only credit requests can be decided",
+        );
 
       const approved = input.decision === "approve";
       const state = approved ? "success" : "failed";
@@ -437,7 +484,12 @@ export function createSimulatorStore(config: SimulatorConfig) {
       if (row.state !== "pending") {
         if (row.decided_by !== null && row.state === state && row.reason_code === reason)
           return view(row);
-        return fail(409, "ALREADY_DECIDED", "Credit request already decided");
+        return fail(
+          "SIM_CREDIT_UPDATE_REQUEST_STATE_FINAL",
+          409,
+          "ALREADY_DECIDED",
+          "Credit request already decided",
+        );
       }
 
       const now = new Date();
@@ -460,7 +512,12 @@ export function createSimulatorStore(config: SimulatorConfig) {
     const { service, updatedFrom, updatedTo, limit } = query;
     const window = Date.parse(updatedTo) - Date.parse(updatedFrom);
     if (window < 0 || window > 31 * 86_400_000)
-      return fail(422, "VALIDATION_ERROR", "Invalid transaction window");
+      return fail(
+        "SIM_TRANSACTION_LIST_DATE_WINDOW_INVALID",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid transaction window",
+      );
 
     let cursor: z.infer<typeof listCursorSchema> | undefined;
     try {
@@ -469,7 +526,12 @@ export function createSimulatorStore(config: SimulatorConfig) {
           JSON.parse(Buffer.from(query.cursor, "base64url").toString("utf8")),
         );
     } catch {
-      return fail(422, "VALIDATION_ERROR", "Invalid cursor");
+      return fail(
+        "SIM_TRANSACTION_LIST_CURSOR_DECODE_FAILED",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid cursor",
+      );
     }
     const rows =
       await sql`select * from transactions where service=${service} and dmt_parent_id is null and updated_at >= ${updatedFrom}::timestamptz and updated_at <= ${updatedTo}::timestamptz ${cursor ? sql`and (updated_at,id) > (${cursor[0]}::timestamptz,${cursor[1]})` : sql``} order by updated_at,id limit ${limit + 1}`;
@@ -538,12 +600,22 @@ export function createSimulatorStore(config: SimulatorConfig) {
     const from = new Date(query.from),
       to = new Date(query.to);
     if (from > to || to.getTime() - from.getTime() > 93 * 86400000)
-      return fail(422, "VALIDATION_ERROR", "Invalid statement window");
+      return fail(
+        "SIM_WALLET_STATEMENT_DATE_WINDOW_INVALID",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid statement window",
+      );
     let cursor: [string, string] | undefined;
     try {
       cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
     } catch {
-      return fail(422, "VALIDATION_ERROR", "Invalid cursor");
+      return fail(
+        "SIM_WALLET_STATEMENT_CURSOR_DECODE_FAILED",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid cursor",
+      );
     }
     await getWallet(agentId);
     const rows =
@@ -568,12 +640,24 @@ export function createSimulatorStore(config: SimulatorConfig) {
   }
   async function lookup(field: "id" | "client_ref", value: string) {
     const [r] = await sql`select * from transactions where ${sql(field)}=${value}`;
-    if (!r) return fail(404, "TRANSACTION_NOT_FOUND", "Transaction not found");
+    if (!r)
+      return fail(
+        "SIM_TRANSACTION_DETAIL_ID_NOT_OWNED",
+        404,
+        "TRANSACTION_NOT_FOUND",
+        "Transaction not found",
+      );
     return view(r);
   }
   async function changes(after: string | undefined, limit: number) {
     const cursor = after ?? "0";
-    if (!/^\d{1,18}$/.test(cursor)) return fail(422, "VALIDATION_ERROR", "Invalid cursor");
+    if (!/^\d{1,18}$/.test(cursor))
+      return fail(
+        "SIM_TRANSACTION_CHANGES_CURSOR_MALFORMED",
+        422,
+        "VALIDATION_ERROR",
+        "Invalid cursor",
+      );
     const rows =
       await sql`select t.*,c.seq from changes c join transactions t on t.id=c.transaction_id where c.seq > ${cursor}::bigint order by c.seq limit ${limit}`;
     return {
@@ -587,7 +671,12 @@ export function createSimulatorStore(config: SimulatorConfig) {
       const [w] = await tx`select * from wallets where agent_id=${agentId} for update`;
       if (!w) throw new Error("Missing wallet");
       if (balance < Number(w.held))
-        return fail(422, "VALIDATION_ERROR", "Balance below held funds");
+        return fail(
+          "SIM_WALLET_BALANCE_BELOW_HELD_FUNDS",
+          422,
+          "VALIDATION_ERROR",
+          "Balance below held funds",
+        );
       const delta = balance - Number(w.balance);
       if (delta)
         await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at) values (${"wallet:" + agentId},${delta > 0 ? "credit" : "debit"},${Math.abs(delta)},${balance},'Adjustment',${new Date()})`;

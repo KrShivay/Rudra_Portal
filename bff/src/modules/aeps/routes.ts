@@ -57,7 +57,9 @@ export async function registerAepsRoutes(
       .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "aeps")))
       .limit(1);
     if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled");
+      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
+        reason: "AEPS_SERVICE_DISABLED",
+      });
 
     agentIds.set(request, session.agentId);
     const authenticate = request.method === "POST";
@@ -73,7 +75,9 @@ export async function registerAepsRoutes(
     );
     if (count > (authenticate ? 5 : 120)) {
       reply.header("Retry-After", String(Math.max(1, await deps.redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "AEPS_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   });
 
@@ -84,17 +88,25 @@ export async function registerAepsRoutes(
       if (error instanceof CoreProblemError && error.status === 422) {
         if (error.code === "AMOUNT_OUT_OF_RANGE")
           throw new ApplicationError(422, error.code, "Amount is outside AePS bank limits", {
+            reason: "AEPS_CORE_AMOUNT_OUTSIDE_LIMITS",
             fieldErrors: { amount: "FIELD_PG_AMOUNT_RANGE" },
           });
         if (error.code === "OTP_INVALID")
           throw new ApplicationError(422, error.code, "Invalid customer OTP", {
+            reason: "AEPS_CORE_CUSTOMER_OTP_INVALID",
             fieldErrors: { otp: "FIELD_PG_OTP_INVALID" },
           });
         if (error.code === "AEPS_INTENT_REQUIRED" || error.code === "KYC_FAILED")
-          throw new ApplicationError(422, error.code, error.code);
+          throw new ApplicationError(422, error.code, error.code, {
+            reason: "AEPS_CORE_INTENT_OR_KYC_REJECTED",
+          });
         if (error.code === "AGENT_AUTH_FAILED")
-          throw new ApplicationError(422, error.code, "Agent biometric authentication failed");
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+          throw new ApplicationError(422, error.code, "Agent biometric authentication failed", {
+            reason: "AEPS_CORE_AGENT_BIOMETRIC_REJECTED",
+          });
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+          reason: "AEPS_CORE_UNMAPPED_PROBLEM",
+        });
       }
       if (
         error instanceof CoreUnavailableError ||
@@ -105,7 +117,9 @@ export async function registerAepsRoutes(
         // Throw rather than send here: a handler that sends and then resolves undefined is
         // replied to twice by Fastify while async onSend hooks run. The error handler keeps this header.
         reply.header("Retry-After", String(retry));
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "CORE_AEPS_CALL_UNAVAILABLE",
+        });
       }
       throw error;
     }

@@ -76,7 +76,9 @@ export async function listRefunds(
       if (!/^[\w-]+$/.test(query.cursor)) throw new Error("Malformed cursor");
       cursor = cursorSchema.parse(JSON.parse(Buffer.from(query.cursor, "base64url").toString()));
     } catch {
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid refund cursor");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid refund cursor", {
+        reason: "SIM_REFUND_CURSOR_DECODE_FAILED",
+      });
     }
   }
   const { limit, status, services } = query;
@@ -109,7 +111,10 @@ export async function getRefund(
       and credit.direction = 'credit' and credit.narration = 'Reversal'
     where refund.id = ${id}
   `;
-  if (!row) throw new ApplicationError(404, "NOT_FOUND", "Refund not found");
+  if (!row)
+    throw new ApplicationError(404, "NOT_FOUND", "Refund not found", {
+      reason: "SIM_REFUND_ID_UNKNOWN",
+    });
 
   const reason =
     row.status === "reversed"
@@ -347,6 +352,8 @@ export async function seedAgentReports(
     } as CreateTransaction;
     const result = await store.create(input);
     if ("unavailable" in result)
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable", {
+        reason: "SIM_AGENT_REPORTS_SEED_UNAVAILABLE",
+      });
   }
 }

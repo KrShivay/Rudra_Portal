@@ -392,7 +392,7 @@ it.each([
     expect(within(table).getByText("Debit")).toBeVisible();
     expect(within(table).getByText("₹500.00")).toBeVisible();
     fireEvent.click(button("View receipt"));
-    const receipt = await screen.findByRole("article", { name: "AePS mini statement receipt" });
+    const receipt = await screen.findByRole("article", { name: "Payment receipt" });
     expect(receipt).toHaveTextContent("ATM withdrawal · Debit · ₹500.00");
     fireEvent.click(button("Close"));
     await screen.findByRole("dialog", { name: "Mini statement successful" });
@@ -522,7 +522,7 @@ it("shows a failure reason without asking the agent to pay cash", async () => {
   await pay();
   const result = await screen.findByRole("dialog", { name: "Cash withdrawal failed" });
   expect(result).toHaveTextContent("The partner bank or operator declined this request.");
-  expect(result).toHaveTextContent("Agent code 10000001");
+  expect(result).toHaveTextContent("Ref 10000001");
   expect(
     within(screen.getByRole("main", { hidden: true })).queryByText(/bank declined/),
   ).toBeNull();
@@ -548,7 +548,7 @@ it("polls a pending withdrawal until the bank declines it", { timeout: 15_000 },
     { timeout: 4500 },
   );
   expect(result).toHaveTextContent("The partner bank or operator declined this request.");
-  expect(result).toHaveTextContent("Agent code 10000001");
+  expect(result).toHaveTextContent("Ref 10000001");
 });
 
 it("checks the exact pending withdrawal after close and updates the cash instruction", async () => {
@@ -612,13 +612,13 @@ it("checks the exact pending withdrawal after close and updates the cash instruc
   expect(checked.every((ref) => ref === id)).toBe(true);
 });
 
-it("shows the full mobile and masked Aadhaar in the receipt and WhatsApp text", async () => {
+it("shows the full mobile while omitting Aadhaar from the receipt and WhatsApp text", async () => {
   await open();
   await fillCustomer("100");
   await pay();
   fireEvent.click(await screen.findByRole("button", { name: "View receipt" }));
-  const receipt = await screen.findByRole("article", { name: "AePS cash withdrawal receipt" });
-  for (const text of ["Acorn Bank", mobile, "XXXX XXXX 0124", "RRN", "RRN-", "₹100.00"])
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
+  for (const text of ["Acorn Bank", mobile, "RRN", "RRN-", "₹100.00"])
     expect(receipt).toHaveTextContent(text);
   expect(receipt).not.toHaveTextContent(aadhaar);
   expect(receipt).not.toHaveTextContent("fake-pid-data");
@@ -629,7 +629,7 @@ it("shows the full mobile and masked Aadhaar in the receipt and WhatsApp text", 
   fireEvent.click(button("Share on WhatsApp"));
   const message = decodeURIComponent(String(openWindow.mock.calls[0]?.[0]).split("text=")[1] ?? "");
   expect(message).toContain(mobile);
-  expect(message).toContain("XXXX XXXX 0124");
+  expect(message).not.toMatch(/Aadhaar|XXXX XXXX 0124/);
   expect(message).not.toContain(aadhaar);
   expect(message).not.toContain("Transaction ID");
 }, 15_000);
@@ -814,7 +814,7 @@ it("redirects old history, requests today's IST report and opens an invoice", as
   expect(queries[0]?.get("from")).toBe(istToday());
   expect(queries[0]?.get("to")).toBe(istToday());
   fireEvent.click(within(row).getByRole("button", { name: "Invoice" }));
-  const invoice = await screen.findByRole("article", { name: "AePS cash withdrawal receipt" });
+  const invoice = await screen.findByRole("article", { name: "Payment receipt" });
   expect(invoice).toHaveTextContent("9999004321");
   fireEvent.click(button("Close"));
   fireEvent.click(await screen.findByRole("tab", { name: "Cash withdrawal" }));

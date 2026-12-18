@@ -49,7 +49,9 @@ export async function authenticateAepsAgent(
   body: z.infer<typeof aepsAuthenticateSchema>,
 ) {
   if (!pidQualityAccepted(body.pidData))
-    throw new ApplicationError(422, "AGENT_AUTH_FAILED", "Agent biometric authentication failed");
+    throw new ApplicationError(422, "AGENT_AUTH_FAILED", "Agent biometric authentication failed", {
+      reason: "SIM_AEPS_AUTH_PID_QUALITY_REJECTED",
+    });
   const [row] = await sql`
     insert into aeps_agent_auth (agent_id, valid_until)
     values (${agentId}, (date_trunc('day', clock_timestamp() at time zone 'Asia/Kolkata') + interval '1 day')
@@ -97,12 +99,17 @@ function validateAmount(amount: number, iin: string, limits: AepsConfig["limits"
     amount > limits.maxAmount ||
     amount % (limits.bankSteps[iin] ?? limits.step) !== 0
   )
-    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount is outside AePS bank limits");
+    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount is outside AePS bank limits", {
+      reason: "SIM_AEPS_AMOUNT_OUTSIDE_BANK_LIMITS",
+    });
 }
 
 function bankFor(iin: string) {
   const bank = aepsBanks.items.find((item) => item.iin === iin);
-  if (!bank) throw new ApplicationError(422, "VALIDATION_ERROR", "Unknown AePS bank");
+  if (!bank)
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Unknown AePS bank", {
+      reason: "SIM_AEPS_BANK_IIN_UNKNOWN",
+    });
   return bank;
 }
 
@@ -125,7 +132,10 @@ export async function startAepsIntent(
 async function findIntent(tx: postgres.TransactionSql, agentId: string, id: string) {
   const [row] = await tx`select * from aeps_intents
     where id=${id} and agent_id=${agentId} and expires_at > clock_timestamp() and used_by is null for update`;
-  if (!row) throw new ApplicationError(422, "AEPS_INTENT_REQUIRED", "Start a new AePS intent");
+  if (!row)
+    throw new ApplicationError(422, "AEPS_INTENT_REQUIRED", "Start a new AePS intent", {
+      reason: "SIM_AEPS_PROOF_INTENT_UNAVAILABLE",
+    });
   return row;
 }
 
@@ -141,15 +151,21 @@ export async function proveAepsIntent(
     const flags = await requirements(tx, agentId, row.kind, row.iin, config);
     if (input.action === "ekyc") {
       if (!config.ekycBanks.includes(row.iin))
-        throw new ApplicationError(422, "VALIDATION_ERROR", "eKYC is unavailable for this intent");
+        throw new ApplicationError(422, "VALIDATION_ERROR", "eKYC is unavailable for this intent", {
+          reason: "SIM_AEPS_EKYC_BANK_UNSUPPORTED",
+        });
       if (!pidQualityAccepted(input.pidData))
-        throw new ApplicationError(422, "KYC_FAILED", "Agent eKYC failed");
+        throw new ApplicationError(422, "KYC_FAILED", "Agent eKYC failed", {
+          reason: "SIM_AEPS_EKYC_PID_QUALITY_REJECTED",
+        });
       await tx`insert into aeps_agent_ekyc (agent_id,verified_at)
         values (${agentId},clock_timestamp()) on conflict (agent_id) do nothing`;
       return true;
     }
     if (!flags.customerOtpRequired)
-      throw new ApplicationError(422, "VALIDATION_ERROR", "OTP is not required for this intent");
+      throw new ApplicationError(422, "VALIDATION_ERROR", "OTP is not required for this intent", {
+        reason: "SIM_AEPS_INTENT_OTP_NOT_NEEDED",
+      });
     if (input.action === "send_otp") {
       // The timestamp represents SMS dispatch in the simulator. Repeated sends reuse the challenge.
       if (!row.otp_sent_at)
@@ -164,7 +180,10 @@ export async function proveAepsIntent(
     await tx`update aeps_intents set otp_verified_at=coalesce(otp_verified_at,clock_timestamp()) where id=${id}`;
     return true;
   });
-  if (!accepted) throw new ApplicationError(422, "OTP_INVALID", "Customer OTP is invalid");
+  if (!accepted)
+    throw new ApplicationError(422, "OTP_INVALID", "Customer OTP is invalid", {
+      reason: "SIM_AEPS_CUSTOMER_OTP_NOT_ACCEPTED",
+    });
   return { accepted: true as const };
 }
 
@@ -175,7 +194,9 @@ export async function prepareAeps(
 ) {
   const { agentId, details, amount, clientRef } = input;
   if (!(await getAepsAuthentication(tx, agentId)).authenticated)
-    throw new ApplicationError(409, "AGENT_AUTH_REQUIRED", "Authenticate the agent for AePS");
+    throw new ApplicationError(409, "AGENT_AUTH_REQUIRED", "Authenticate the agent for AePS", {
+      reason: "SIM_AEPS_SUBMISSION_AGENT_UNAUTHENTICATED",
+    });
   const bank = bankFor(details.iin);
   if (!amount) return bank.name;
   validateAmount(amount, details.iin, config.limits);
@@ -189,17 +210,24 @@ export async function prepareAeps(
       row.customer_mobile !== details.customerMobile ||
       Number(row.amount) !== amount)
   )
-    throw new ApplicationError(422, "AEPS_INTENT_REQUIRED", "Start a new AePS intent");
+    throw new ApplicationError(422, "AEPS_INTENT_REQUIRED", "Start a new AePS intent", {
+      reason: "SIM_AEPS_SUBMISSION_INTENT_MISMATCH",
+    });
   if (flags.ekycRequired)
-    throw new ApplicationError(422, "AEPS_EKYC_REQUIRED", "Complete agent eKYC");
+    throw new ApplicationError(422, "AEPS_EKYC_REQUIRED", "Complete agent eKYC", {
+      reason: "SIM_AEPS_SUBMISSION_AGENT_EKYC_INCOMPLETE",
+    });
   if (flags.customerOtpRequired && !row?.otp_verified_at)
-    throw new ApplicationError(422, "AEPS_OTP_REQUIRED", "Verify the customer's OTP");
+    throw new ApplicationError(422, "AEPS_OTP_REQUIRED", "Verify the customer's OTP", {
+      reason: "SIM_AEPS_SUBMISSION_CUSTOMER_OTP_UNVERIFIED",
+    });
   const capture = "agentCapture" in details ? details.agentCapture : undefined;
   if (flags.perTxn2faRequired && (!row || !capture || !pidQualityAccepted(capture.pidData)))
     throw new ApplicationError(
       422,
       "AEPS_AGENT_CAPTURE_REQUIRED",
       "Capture the agent's fingerprint",
+      { reason: "SIM_AEPS_SUBMISSION_CAPTURE_UNACCEPTED" },
     );
   if (intentId) await tx`update aeps_intents set used_by=${clientRef} where id=${intentId}`;
   return bank.name;

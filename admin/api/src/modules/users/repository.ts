@@ -37,7 +37,10 @@ export function createUserRepository(db: Database["db"]) {
           .values({ ...values, grants: [...new Set(values.grants)] })
           .onConflictDoNothing()
           .returning(userColumns);
-        if (!user) throw new ApplicationError(409, "EMAIL_EXISTS", "Email already exists");
+        if (!user)
+          throw new ApplicationError(409, "EMAIL_EXISTS", "Email already exists", undefined, {
+            reason: "STAFF_USER_CREATE_EMAIL_ALREADY_ASSIGNED",
+          });
         await appendAudit(tx, context, "user.create", user.id);
         return user;
       });
@@ -58,7 +61,10 @@ export function createUserRepository(db: Database["db"]) {
           .from(backofficeUsers)
           .where(eq(backofficeUsers.id, id))
           .for("update");
-        if (!prior) throw new ApplicationError(404, "NOT_FOUND", "User not found");
+        if (!prior)
+          throw new ApplicationError(404, "NOT_FOUND", "User not found", undefined, {
+            reason: "STAFF_USER_UPDATE_ID_UNKNOWN",
+          });
         const roleChanged = values.role !== undefined && values.role !== prior.role;
         const grants = values.grants && [...new Set(values.grants)];
         const grantsChanged =
@@ -66,7 +72,13 @@ export function createUserRepository(db: Database["db"]) {
           (grants.length !== prior.grants.length ||
             grants.some((grant) => !prior.grants.includes(grant)));
         if (id === context.actor?.id && (roleChanged || values.disabled))
-          throw new ApplicationError(403, "FORBIDDEN", "Cannot disable or demote your own account");
+          throw new ApplicationError(
+            403,
+            "FORBIDDEN",
+            "Cannot disable or demote your own account",
+            undefined,
+            { reason: "STAFF_USER_SELF_DISABLE_OR_DEMOTION_DENIED" },
+          );
         const updatedAt = new Date();
         const [user] = await tx
           .update(backofficeUsers)

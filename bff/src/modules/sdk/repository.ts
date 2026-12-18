@@ -74,7 +74,10 @@ export interface SdkRepository {
 
 export function createSdkRepository(db?: Database["db"]): SdkRepository {
   const database = () => {
-    if (!db) throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+    if (!db)
+      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+        reason: "SDK_REPOSITORY_DATABASE_MISSING",
+      });
     return db;
   };
 
@@ -174,6 +177,7 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
                 422,
                 "SDK_FILE_INVALID",
                 "Attached file reference is invalid or already used",
+                { reason: "SDK_SUBMISSION_FILE_CLAIM_FAILED" },
               );
             }
           }
@@ -200,7 +204,9 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
           .returning({ id: sdkSubmissions.id, reference: sdkSubmissions.reference });
 
         if (!inserted) {
-          throw new ApplicationError(500, "INTERNAL_ERROR", "Failed to store submission");
+          throw new ApplicationError(500, "INTERNAL_ERROR", "Failed to store submission", {
+            reason: "SDK_SUBMISSION_INSERT_MISSING",
+          });
         }
         return inserted;
       });

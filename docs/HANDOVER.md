@@ -308,19 +308,25 @@ Passwords, PIN and TPIN are generated during `deploy:local:up` and stored encryp
 pnpm deploy:local:credentials
 ```
 
-| Account                                                                                                | Kind  | State                                                                                           |
-| ------------------------------------------------------------------------------------------------------ | ----- | ----------------------------------------------------------------------------------------------- |
-| `9999000001`                                                                                           | Agent | First login: must change password and set PIN and TPIN                                          |
-| `9999000002`                                                                                           | Agent | Ready: use this one for normal testing                                                          |
-| `9999000003`                                                                                           | Agent | PIN locked                                                                                      |
-| `9999000004`                                                                                           | Agent | TPIN cooldown (money blocked for a while)                                                       |
-| `9999000005`                                                                                           | Agent | Disabled                                                                                        |
-| `9999000006`                                                                                           | Agent | Distributor with seeded sub-agents: use for sub-agent, network transfer and partner KYC screens |
-| `admin@backoffice.example`                                                                             | Staff | Admin                                                                                           |
-| `manager@backoffice.example`, `officer@backoffice.example`, `support@backoffice.example`               | Staff | Back-office roles                                                                               |
-| `kyc_officer@backoffice.example`, `kyc_officer_2@backoffice.example`, `kyc_manager@backoffice.example` | Staff | KYC web roles                                                                                   |
+| Account                                                                                                | Kind  | State                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `9999000001`                                                                                           | Agent | First login: must change password and set PIN and TPIN                                                                         |
+| `9999000002`                                                                                           | Agent | Ready: use this one for normal testing (₹50,000 opening balance; PG Intra FT recipient: `9999000006`)                          |
+| `9999000003`                                                                                           | Agent | PIN locked                                                                                                                     |
+| `9999000004`                                                                                           | Agent | TPIN cooldown (money blocked for a while)                                                                                      |
+| `9999000005`                                                                                           | Agent | Disabled                                                                                                                       |
+| `9999000006`                                                                                           | Agent | Distributor with seeded sub-agents & approved KYC: use for sub-agent, network transfer, partner KYC, and PG Intra FT recipient |
+| `admin@backoffice.example`                                                                             | Staff | Admin                                                                                                                          |
+| `manager@backoffice.example`, `officer@backoffice.example`, `support@backoffice.example`               | Staff | Back-office roles                                                                                                              |
+| `kyc_officer@backoffice.example`, `kyc_officer_2@backoffice.example`, `kyc_manager@backoffice.example` | Staff | KYC web roles                                                                                                                  |
 
 Agents use `TEST_FIXTURE_PASSWORD`, `TEST_FIXTURE_PIN` and `TEST_FIXTURE_TPIN`. All staff share `ADMIN_FIXTURE_PASSWORD`.
+
+**Money-flow test triggers (local deploy).**
+
+- **PG hosted checkout & Add Funds**: served over HTTPS at `https://api.v2.localhost:8443/_sim/pg/...` via `SIM_PUBLIC_ORIGIN`.
+- **DMT**: `SIM_DMT_CONFIG` requires `address`, `dateOfBirth` and `pincode` on sender registration; beneficiary accounts ending in `73` trigger a split batch (`pending` → `success` + `failure`).
+- **AePS**: `Dawn Bank` (`900004`) requires customer OTP (`123456`), per-transaction agent capture and eKYC; a withdrawal with Aadhaar ending in `0013` (e.g. `999900000013`) declines (`PARTNER_DECLINED`) and returns the UPI cash-withdrawal handoff.
 
 **Getting an OTP.** The local deployment does not send real SMS. OTPs for fixture mobiles go to a private test inbox in Redis. Request the OTP in the portal first, then:
 

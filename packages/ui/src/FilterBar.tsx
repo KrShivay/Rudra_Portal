@@ -10,6 +10,7 @@ export type FilterBarProps = PropsWithChildren<{
   hasActiveFilters?: boolean;
   compact?: boolean;
   label?: string;
+  testId?: string;
 }>;
 
 /** Consistent back-office filter toolbar with aligned 36px controls, wrapping, and right-aligned actions. */
@@ -21,12 +22,14 @@ export function FilterBar({
   hasActiveFilters = false,
   compact = false,
   label = "Filters",
+  testId,
 }: FilterBarProps) {
   const showClear = Boolean(onClear && hasActiveFilters);
 
   return (
     <Box
       role="search"
+      data-testid={testId}
       aria-label={label}
       sx={{
         display: "flex",

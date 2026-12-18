@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterEach, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
+import { setLanguage } from "@rd/ui";
 import { apiUrl, open } from "./harness";
 import { Component as ProfilePage } from "../src/ProfilePage";
 import { Component as DetailsPage } from "../src/ProfileDetailsPage";
@@ -63,6 +64,19 @@ it("blocks saving incomplete details with field messages", async () => {
   expect(await screen.findByText("Enter at least 2 characters.")).toBeVisible();
   expect(screen.getByText("Enter a 6 digit PIN code.")).toBeVisible();
   expect(screen.queryByText("Details saved.")).toBeNull();
+});
+
+it("uses the dashboard Hindi catalogue after changing the portal language", async () => {
+  await open(DetailsPage, { url: "/profile/details", requireActive: true });
+  const save = await screen.findByRole("button", { name: "Save details" });
+  act(() => setLanguage("hi"));
+  try {
+    fireEvent.click(save);
+    expect(await screen.findByText("कम से कम 2 अक्षर दर्ज करें।")).toBeVisible();
+    expect(screen.getByText("6 अंकों का पिन कोड दर्ज करें।")).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
 });
 
 it("checks the certificate file, uploads it and previews it", async () => {

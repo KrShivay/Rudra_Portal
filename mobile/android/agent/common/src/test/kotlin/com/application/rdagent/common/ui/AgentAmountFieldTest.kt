@@ -1,8 +1,17 @@
 package com.application.rdagent.common.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.rd.kit.ui.theme.KitTheme
 import java.time.Instant
 import java.util.Locale
@@ -27,6 +36,37 @@ class AgentAmountFieldTest {
         }
         rule.onNodeWithText("₹", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithText("Minimum is 100").assertIsDisplayed()
+    }
+
+    @Test
+    fun amountFieldSuppressesCounterAndPresetsDisableAboveMax() {
+        var amount by mutableStateOf("")
+        var lastPreset: Long? = null
+        rule.setContent {
+            KitTheme {
+                AgentAmountFieldWithPresets(
+                    value = amount,
+                    onValueChange = { amount = it },
+                    label = "Amount",
+                    maxLength = 10,
+                    maxPaise = 1500_00L,
+                    onPresetSelected = { lastPreset = it },
+                )
+            }
+        }
+
+        rule.onNodeWithText("0/10").assertDoesNotExist()
+        rule.onNodeWithText("₹100").assertIsDisplayed()
+        rule.onNodeWithText("₹1,000").assertIsDisplayed()
+        rule.onNodeWithText("₹100.00").assertDoesNotExist()
+        rule.onNodeWithTag("amount-preset-1000").assertIsEnabled()
+        rule.onNodeWithTag("amount-preset-2000").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("amount-preset-5000").performScrollTo().assertIsNotEnabled()
+
+        rule.onNodeWithTag("amount-preset-1000").performScrollTo().performClick()
+        assertEquals("1000", amount)
+        assertEquals(1000L, lastPreset)
+        rule.onNodeWithTag("amount-preset-1000").assertIsSelected()
     }
 }
 

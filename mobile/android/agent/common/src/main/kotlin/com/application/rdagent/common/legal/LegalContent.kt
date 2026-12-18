@@ -134,7 +134,7 @@ private val privacySections = listOf(
             "Biometric unlock: if you turn on fingerprint or face unlock, your phone checks it through Android BiometricPrompt. The app only receives a yes or no result. Your fingerprint or face data stays on the phone and is never sent to us.",
             "AePS fingerprint: when you take a customer fingerprint for AePS, an external fingerprint device service (RD service) installed on your phone captures it and encrypts it. The app passes the encrypted data on to complete the transaction and does not store it.",
             "Files you choose: when you upload a deposit proof in Credit, you pick a photo or document with the Android file picker. Only the file you pick is uploaded; the app cannot browse your photos or files. Receipts you share are saved briefly in the app's private storage and removed after a day.",
-            "Diagnostics: the app does not include a crash reporting or analytics service. Our servers keep request logs (for example device details, time and error codes) to run and secure the service.",
+            "Diagnostics: when error tracking is enabled for your build, the app may send diagnostic logs and crash reports to our error-tracking service. They are redacted: they contain no personal data and never include PINs, OTPs, passwords or tokens. They hold technical details such as the screen, the failed request, error codes and the app and phone version. The app has no analytics or advertising service. Our servers keep request logs (for example device details, time and error codes) to run and secure the service.",
         ),
     ),
     LegalSection(

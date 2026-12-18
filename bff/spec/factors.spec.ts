@@ -288,7 +288,8 @@ it.each([false, true])("password recovery stays neutral when delivery fails=%s",
     claimReset: vi.fn(),
   });
   const f = await serviceFixture();
-  if (fails) f.sms.send.mockRejectedValueOnce(new SmsDeliveryError("DELIVERY_FAILED"));
+  if (fails)
+    f.sms.send.mockRejectedValueOnce(new SmsDeliveryError("DELIVERY_FAILED", "TEST_ERROR"));
   const captcha = { id: randomUUID(), answer: "1" };
   const known = await f.service.recoverPassword("9000000001", captcha, context);
   f.repository.findMobile.mockResolvedValueOnce(null);

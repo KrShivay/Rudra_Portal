@@ -32,7 +32,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_incidents TO admin_app;
 -- Version history is retained. Version numbers are allocated in the write transaction.
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_configs TO admin_app;
 -- Agent app device: read the bound device and revoke it with its refresh tokens (P10). Rows are never deleted.
-GRANT SELECT (id, agent_id, model, app_version, biometric_public_key, status, bound_at, last_seen_at)
+GRANT SELECT (id, agent_id, model, app_version, biometric_public_key, status, bound_at, last_seen_at, revoked_at, revoked_reason)
   ON public.app_devices TO admin_app;
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_devices TO admin_app;
 GRANT SELECT (device_id, status) ON public.app_refresh_tokens TO admin_app;

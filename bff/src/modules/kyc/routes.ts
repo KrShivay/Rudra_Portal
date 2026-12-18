@@ -78,7 +78,9 @@ const fileExtensions = {
   "image/webp": "webp",
 } as const;
 const badDocument = () =>
-  new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded");
+  new ApplicationError(502, "UPSTREAM_INVALID", "The document could not be loaded", {
+    reason: "KYC_DOCUMENT_PAYLOAD_INVALID",
+  });
 // Decode and check a Core document. Never log the bytes or the Core filename.
 function decodeKycDocument(file: KycDocumentFile) {
   const data = verifiedKycDocumentBytes(file);
@@ -143,15 +145,22 @@ async function coreKycCall<T>(load: () => Promise<T>, reply?: Reply): Promise<T>
       reply.header("Retry-After", String(error.retryAfterSeconds));
     if (error instanceof CoreProblemError && error.status < 500) {
       const message = coreMessages.get(error.code);
-      if (message) throw new ApplicationError(error.status, error.code, message);
-      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected");
+      if (message)
+        throw new ApplicationError(error.status, error.code, message, {
+          reason: "KYC_CORE_RECOGNIZED_PROBLEM",
+        });
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Request rejected", {
+        reason: "KYC_CORE_UNMAPPED_PROBLEM",
+      });
     }
     if (
       error instanceof CoreUnavailableError ||
       error instanceof CoreOutcomeUnknownError ||
       error instanceof CoreProblemError
     )
-      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+      throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+        reason: "CORE_KYC_CALL_UNAVAILABLE",
+      });
     throw error;
   }
 }
@@ -193,7 +202,9 @@ export async function registerKycRoutes(
     const count = Number(await redis.eval(rate, 1, key, window));
     if (count > max) {
       reply.header("Retry-After", String(Math.max(1, await redis.ttl(key))));
-      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+      throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+        reason: "KYC_ROUTE_QUOTA_EXCEEDED",
+      });
     }
   }
 
@@ -213,7 +224,9 @@ export async function registerKycRoutes(
     const token = randomUUID();
     if ((await redis.set(lock, token, "PX", lockTtlMs, "NX")) !== "OK") {
       reply.header("Retry-After", "1");
-      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
+      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+        reason: "KYC_REQUEST_IDEMPOTENCY_LOCK_HELD",
+      });
     }
     // Audit rows carry the step and outcome only: never Aadhaar, OTP, PID or the session ref.
     const record = (outcome: string, extra: Record<string, unknown> = {}) =>
@@ -358,6 +371,7 @@ export async function registerKycRoutes(
           403,
           "KYC_PARTNER_NOT_ALLOWED",
           coreMessages.get("KYC_PARTNER_NOT_ALLOWED")!,
+          { reason: "KYC_PARTNER_RECORD_ROLE_REQUIRED" },
         );
       return coreKycCall(() => core.listPartnerKyc(agentId, r.query, context(r)), reply);
     },
@@ -369,6 +383,7 @@ export async function registerKycRoutes(
         403,
         "KYC_PARTNER_NOT_ALLOWED",
         coreMessages.get("KYC_PARTNER_NOT_ALLOWED")!,
+        { reason: "KYC_PARTNER_DOCUMENT_ROLE_REQUIRED" },
       );
     return agentId;
   };

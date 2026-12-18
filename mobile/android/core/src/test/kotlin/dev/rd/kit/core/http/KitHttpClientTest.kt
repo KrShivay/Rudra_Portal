@@ -33,6 +33,26 @@ class KitHttpClientTest {
     }
 
     @Test
+    fun session401CarriesMethodRouteAndReason() = runTest {
+        serverA.enqueue(
+            MockResponse().setResponseCode(401).setBody("""{"code":"SESSION_EXPIRED","reason":"REVOKED"}"""),
+        )
+        val client = KitHttpClient(
+            baseUrl = serverA.url("/").toString(),
+            authProvider = { mapOf("Authorization" to "Bearer t") },
+            allowInsecureForTests = true,
+        )
+        try {
+            client.postJson("/app/otp/123456/verify", "{}")
+            fail("Expected SessionExpired")
+        } catch (e: KitError.SessionExpired) {
+            assertEquals("POST", e.method)
+            assertEquals("/app/otp/:id/verify", e.route)
+            assertEquals("REVOKED", e.reason)
+        }
+    }
+
+    @Test
     fun sendsRequiredHeadersAndRedactsLogs() = runTest {
         serverA.enqueue(
             MockResponse()
@@ -243,5 +263,25 @@ class KitHttpClientTest {
         } catch (_: KitError.Network) {
             // expected
         }
+    }
+
+    @Test
+    fun acceptLanguageFollowsLocaleProviderChanges() = runTest {
+        var currentLanguage = "en"
+        serverA.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        serverA.enqueue(MockResponse().setResponseCode(200).setBody("""{"ok":true}"""))
+        val client = KitHttpClient(
+            baseUrl = serverA.url("/").toString(),
+            authProvider = { mapOf("Authorization" to "Bearer test-token") },
+            localeProvider = { currentLanguage },
+            allowInsecureForTests = true,
+        )
+
+        client.get(ApiPaths.CONFIG_JOURNEYS)
+        assertEquals("en", serverA.takeRequest().getHeader("Accept-Language"))
+
+        currentLanguage = "hi"
+        client.get(ApiPaths.CONFIG_JOURNEYS)
+        assertEquals("hi", serverA.takeRequest().getHeader("Accept-Language"))
     }
 }

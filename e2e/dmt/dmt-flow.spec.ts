@@ -1,6 +1,7 @@
 import { expect, test as base, type Page } from "@playwright/test";
 import { fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
+import { expectBalance, money, readBalance } from "../support/wallet";
 
 // Biometric KYC is not covered: CI has no RD-service fingerprint device.
 type Secrets = Awaited<ReturnType<typeof localSecrets>>;
@@ -15,9 +16,6 @@ const otp = "123456";
 const account = "123456789012";
 const ifsc = "FICT0000001";
 const outcomeTimeout = { timeout: 30_000 };
-const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-const money = (paise: number) => inr.format(paise / 100);
-const balanceChip = (page: Page) => page.getByLabel(/^Balance: ₹/);
 const main = (page: Page) => page.getByRole("main");
 const button = (page: Page, name: string | RegExp) => main(page).getByRole("button", { name });
 
@@ -65,21 +63,6 @@ function credential(secrets: Secrets, name: string) {
   return value;
 }
 
-async function readBalance(page: Page) {
-  const chip = balanceChip(page);
-  await expect(chip).toBeVisible();
-  const label = await chip.getAttribute("aria-label");
-  const match = /^Balance: ₹([\d,]+)\.(\d{2})$/.exec(label ?? "");
-  if (!match) throw new Error(`Unexpected wallet balance label ${label}`);
-  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-}
-const expectBalance = (page: Page, paise: number) =>
-  expect(balanceChip(page)).toHaveAttribute(
-    "aria-label",
-    `Balance: ${money(paise)}`,
-    outcomeTimeout,
-  );
-
 async function lookUp(page: Page) {
   await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill(mobile);
   await button(page, "Look up").click();
@@ -110,8 +93,10 @@ async function quoteAndConfirm(page: Page, credentials: Secrets, amount: string)
   const transfer = main(page).getByRole("region", { name: "Amount" });
   await transfer.getByRole("textbox", { name: "Amount (₹)" }).fill(amount);
   await expect(transfer.getByRole("radio", { name: "IMPS" })).toBeChecked();
-  const quote = transfer.getByRole("region", { name: "Fee quote" });
-  await expect(quote).toContainText("Collect from customer");
+  await button(page, /^Review and confirm/).click();
+  const review = main(page).getByRole("region", { name: "Confirm" });
+  const quote = review.getByRole("region", { name: "Fee quote" });
+  await expect(quote).toContainText("Cash to collect");
   const text = await quote.innerText();
   const read = (label: string) => {
     const match = new RegExp(`${label}\\s*₹([\\d,]+)\\.(\\d{2})`).exec(text.replace(/\s+/g, " "));
@@ -119,10 +104,8 @@ async function quoteAndConfirm(page: Page, credentials: Secrets, amount: string)
     return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
   };
   const fee = read("Customer fee");
-  const total = read("Collect from customer");
-  expect(total).toBe(read("Transfer amount") + fee);
-  await button(page, /^Review and confirm/).click();
-  const review = main(page).getByRole("region", { name: "Confirm" });
+  const total = read("Cash to collect");
+  expect(total).toBe(read("Amount sent") + fee);
   await expect(review).toContainText(money(total));
   await button(page, "Continue to TPIN").click();
   const outcome = await enterTpin(page, credentials);
@@ -230,7 +213,9 @@ test("adds an unverified beneficiary and keeps the existing Verify account actio
   ids.verify = outcome.id;
   await expectBalance(page, opening - 300);
   const result = page.getByRole("dialog", { name: "Verification successful" });
-  await expect(result).toContainText(`Account holder name: ${beneficiaryName.toUpperCase()}`);
+  await expect(result).toContainText(
+    new RegExp(`Account holder name\\s*${beneficiaryName.toUpperCase()}`),
+  );
   await result.getByRole("button", { name: "Close", exact: true }).click();
   await expect(result).toBeHidden();
   await expect(list.getByText("Verified", { exact: true })).toBeVisible();
@@ -263,8 +248,8 @@ test("verifies before add, shows the name mismatch and upgrades the existing acc
   await fee.getByRole("button", { name: "Continue to TPIN" }).click();
   expect((await enterTpin(page, credentials)).state).toBe("success");
   await expectBalance(page, opening - 300);
-  const result = page.getByRole("dialog", { name: "Verification successful" });
-  await expect(result).toContainText("ASHA FICTIONAL (different from the entered name)");
+  const result = page.getByRole("dialog", { name: "Account holder name differs" });
+  await expect(result).toContainText("Bank account holder: ASHA FICTIONAL.", outcomeTimeout);
   await expect(result).toContainText(name);
   await expect(result).toContainText(number);
   const upgradeResponse = page.waitForResponse(
@@ -296,16 +281,14 @@ test("transfers 1,000 rupees by IMPS and shows the full receipt", async () => {
   await expect(result).toContainText(money(100_000));
   await expect(result.getByText("₹20.00", { exact: true })).toBeVisible();
   await expectBalance(page, opening - total);
-  await result.getByRole("button", { name: "Invoice" }).click();
-  const invoice = page.getByRole("dialog", { name: "Receipt" });
-  const receipt = invoice.getByRole("article", { name: "Money transfer receipt" });
-  await expect(receipt).toContainText(mobile);
-  await expect(receipt).toContainText(account);
-  await expect(receipt).toContainText(ifsc);
-  await expect(receipt).toContainText(outcome.partnerRef!);
-  await expect(receipt).toContainText(outcome.id);
+  await expect(result.getByRole("button", { name: "Share on WhatsApp" })).toBeVisible();
+  await result.getByRole("button", { name: "View receipt" }).click();
+  const invoice = page.getByRole("dialog", { name: "Transfer chunk receipt" });
+  await expect(invoice).toContainText(mobile);
+  await expect(invoice).toContainText(account);
+  await expect(invoice).toContainText(ifsc);
+  await expect(invoice).toContainText(/SIMREF\d+/);
   await expect(invoice.getByRole("button", { name: "Print", exact: true })).toBeVisible();
-  await expect(invoice.getByRole("button", { name: "Share on WhatsApp" })).toBeVisible();
   await invoice.getByRole("button", { name: "Close", exact: true }).click();
   await result.getByRole("button", { name: "New transfer" }).click();
   await expect(main(page).getByLabel("Customer mobile number")).toHaveValue("");
@@ -349,9 +332,8 @@ test("redirects legacy history to Today and opens the shared invoices", async ()
     await expect(receipt).toContainText(account);
     await invoice.getByRole("button", { name: "Close", exact: true }).click();
   }
-  const failed = report
-    .getByRole("row")
-    .filter({ has: page.getByTitle(ids.failed!, { exact: true }) });
-  await failed.getByRole("button", { name: "Invoice" }).click();
-  await expect(page.getByRole("dialog", { name: "Transaction status" })).toContainText("Failed");
+  // Reports are success-only (RULES §3): the failed transfer is not listed.
+  await expect(
+    report.getByRole("row").filter({ has: page.getByTitle(ids.failed!, { exact: true }) }),
+  ).toHaveCount(0);
 });

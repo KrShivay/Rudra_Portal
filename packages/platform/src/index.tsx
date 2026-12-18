@@ -1,3 +1,4 @@
+import { usePlatformMessages } from "./i18n";
 import {
   createContext,
   useContext,
@@ -19,6 +20,8 @@ export const appConfigSchema = z.strictObject({
     .string()
     .regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/)
     .optional(),
+  sentryDsn: z.string().optional(),
+  sentryEnvironment: z.string().optional(),
   brand: z
     .strictObject({
       name: z.string().trim().min(1).optional(),
@@ -79,8 +82,8 @@ export * from "./money-form";
 export * from "./transaction-events";
 export * from "./notice-read";
 export * from "./service-favourites";
-export { serviceIcons, serviceLabel, serviceLabels } from "./service-catalogue";
-export const useLanguage = () => ({ language: "en" as const });
+export { serviceIcons, serviceLabel, serviceLabels, serviceLabelsFor } from "./service-catalogue";
+export { useLanguage } from "./i18n";
 export async function loadAppConfig(fetcher: typeof fetch = fetch): Promise<AppConfig> {
   const response = await fetcher("/config.json", { cache: "no-store", credentials: "same-origin" });
   if (!response.ok) throw new Error("Cannot load /config.json. Check the server configuration.");
@@ -89,14 +92,12 @@ export async function loadAppConfig(fetcher: typeof fetch = fetch): Promise<AppC
   return result.data;
 }
 export function ConfigErrorScreen() {
+  const msg = usePlatformMessages();
   return (
     <main role="alert">
-      <h1>Portal configuration unavailable</h1>
-      <p>
-        Check /config.json: apiUrl must be an HTTP URL, remotes must map names to manifest URLs, and
-        flags must be booleans.
-      </p>
-      <button onClick={() => window.location.reload()}>Reload portal</button>
+      <h1>{msg.configurationUnavailable}</h1>
+      <p>{msg.configurationHelp}</p>
+      <button onClick={() => window.location.reload()}>{msg.reloadPortal}</button>
     </main>
   );
 }
@@ -107,6 +108,7 @@ export function ConfigGate({
   children: (config: AppConfig) => ReactNode;
   fetcher?: typeof fetch;
 }) {
+  const msg = usePlatformMessages();
   const [state, setState] = useState<{ config?: AppConfig; failed?: boolean }>({});
   useEffect(() => {
     let active = true;
@@ -123,7 +125,7 @@ export function ConfigGate({
     };
   }, [fetcher]);
   if (state.failed) return <ConfigErrorScreen />;
-  if (!state.config) return <p role="status">Loading portal configuration…</p>;
+  if (!state.config) return <p role="status">{msg.loadingConfiguration}</p>;
   return <ConfigProvider config={state.config}>{children(state.config)}</ConfigProvider>;
 }
 export * from "./biometric";

@@ -183,7 +183,7 @@ export function AepsResultDialog({
         {status === "success" && (
           <>
             {takesAmount(kind) && (
-              <Typography>
+              <Typography sx={{ "@media print": { display: "none" } }}>
                 {kind === "cash_deposit"
                   ? msg.deposited(amountLabel(amount))
                   : `${amountLabel(amount)} credited to your wallet.`}

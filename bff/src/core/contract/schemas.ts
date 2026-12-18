@@ -179,6 +179,12 @@ export const coreProblemSchema = z.object({
   title: z.string(),
   status: z.number().int(),
   code: z.enum(coreErrorCodes),
+  reason: z
+    .string()
+    .regex(/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/)
+    .max(100)
+    .describe("Stable diagnostic identifier for the Core check. Never include input values.")
+    .optional(),
   detail: z.string(),
   requestId: z.string(),
   required: z.array(z.string()).optional(),

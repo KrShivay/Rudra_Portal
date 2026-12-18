@@ -119,7 +119,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
     const print = await screen.findByRole("button", { name: "Print" });
     expect(print).toBeEnabled();
     expect(
-      within(screen.getByRole("dialog", { name: "Receipt" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "Payment receipt" })).getByRole("button", {
         name: "Print",
       }),
     ).toBe(print);
@@ -186,7 +186,7 @@ it("masks the number from the IST report row and opens the matching invoice", as
   expect(table.getByText(id)).toBeVisible();
   fireEvent.click(table.getByRole("button", { name: "Invoice" }));
   expect(await screen.findByRole("button", { name: "Print" })).toBeEnabled();
-  const dialog = within(screen.getByRole("dialog", { name: "Receipt" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Payment receipt" }));
   expect(dialog.getByText(number)).toBeVisible();
 });
 

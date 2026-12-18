@@ -10,12 +10,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -104,5 +107,48 @@ class ReceiptScreenTest {
         assertTrue(started)
         rule.runOnIdle { fresh = false }
         rule.onNodeWithText(AgentStrings.receiptDone).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun customerRowsExcludeAgentRowsDuplicateReferenceAndZeroFees() {
+        val receipt = ReceiptModel(
+            title = AgentStrings.forLocale(Locale.ENGLISH).receiptNeutralTitle,
+            status = ReceiptStatus.SUCCESS,
+            amountPaise = 50000L,
+            rows = listOf(
+                ReceiptRow("transfer_id", "Transfer ID", "TXN-999"),
+                ReceiptRow("custom_charge", "Custom charge", "₹0.00"),
+                ReceiptRow("fee", "Fee", "₹5.00"),
+                ReceiptRow("commission", "Commission", "₹2.50", audience = ReceiptAudience.Agent),
+                ReceiptRow("balance", "PG wallet balance", "₹1,000.00", audience = ReceiptAudience.Agent),
+            ),
+            reference = "TXN-999",
+            occurredAtMillis = 1765432200000L,
+            message = null,
+        )
+
+        assertEquals("Payment receipt", AgentStrings.forLocale(Locale.ENGLISH).receiptNeutralTitle)
+        assertEquals("भुगतान रसीद", AgentStrings.forLocale(Locale("hi")).receiptNeutralTitle)
+
+        val customer = receipt.customerRows()
+        assertEquals(listOf("transfer_id", "fee"), customer.map { it.labelKey })
+        assertNull(receipt.displayReference())
+        assertEquals(listOf("commission", "balance"), receipt.agentRows().map { it.labelKey })
+
+        rule.setContent {
+            KitTheme {
+                ReceiptScreen(
+                    receipt = receipt,
+                    onShare = {},
+                    onDone = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("Payment receipt").assertIsDisplayed()
+        rule.onNodeWithText("TXN-999").assertIsDisplayed()
+        rule.onNodeWithText("Custom charge").assertDoesNotExist()
+        rule.onNodeWithTag("receipt-agent-section").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Commission").performScrollTo().assertIsDisplayed()
     }
 }

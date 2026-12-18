@@ -37,3 +37,29 @@ export const messages = {
   passwordRecovery: "Recover password",
   captchaChallenge: "Captcha challenge:",
 };
+
+export const signInMessages = {
+  en: {
+    ...messages,
+    description: "Use your registered mobile number to continue.",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
+  },
+  hi: {
+    login: "साइन इन करें",
+    description: "आगे बढ़ने के लिए अपना पंजीकृत मोबाइल नंबर इस्तेमाल करें।",
+    mobile: "मोबाइल नंबर",
+    password: "पासवर्ड",
+    showPassword: "पासवर्ड दिखाएँ",
+    hidePassword: "पासवर्ड छिपाएँ",
+    captcha: "कैप्चा का जवाब",
+    captchaChallenge: "कैप्चा सवाल:",
+    refreshCaptcha: "कैप्चा रीफ़्रेश करें",
+    reloadQuestion: "सवाल दोबारा लोड करें",
+    forgotPassword: "पासवर्ड भूल गए?",
+    expired: "आपका सत्र समाप्त हो गया है। फिर से साइन इन करें।",
+    pendingTimeout: "साइन इन का समय समाप्त हो गया है। फिर से साइन इन करें।",
+    otpLimit: "इस साइन इन के लिए OTP की सीमा पूरी हो गई है। फिर से साइन इन करें।",
+    loggedOut: "आपने साइन आउट कर लिया है।",
+  },
+} as const;

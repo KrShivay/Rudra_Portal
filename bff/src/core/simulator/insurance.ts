@@ -95,7 +95,9 @@ export function listInsuranceRenewals(agentId: string, query: InsuranceRenewalQu
   );
   const after = query.cursor ? matching.findIndex(({ id }) => id === query.cursor) : -1;
   if (query.cursor && after < 0)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid renewal cursor");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid renewal cursor", {
+      reason: "SIM_INSURANCE_RENEWAL_CURSOR_UNKNOWN",
+    });
   const items = matching.slice(after + 1, after + 1 + query.limit);
   return {
     items,
@@ -108,7 +110,9 @@ export function getInsuranceRenewalRedirect(agentId: string, id: string) {
   const { items } = buildRenewalItems(agentId);
   const item = items.find((row) => row.id === id);
   if (!item) {
-    throw new ApplicationError(404, "RENEWAL_NOT_FOUND", "Insurance renewal not found");
+    throw new ApplicationError(404, "RENEWAL_NOT_FOUND", "Insurance renewal not found", {
+      reason: "SIM_INSURANCE_RENEWAL_ID_UNKNOWN",
+    });
   }
   const partnerInfo = insurancePartners.find((p) => p.code === item.partner)!;
   const url = new URL(`https://sandbox.${item.partner}.example.com/renew`);
@@ -125,19 +129,24 @@ export function getInsuranceRenewalRedirect(agentId: string, id: string) {
 
 function checkUnpaid(policyNumber: string, status?: string) {
   if (policyNumber.endsWith("04") || status === "success")
-    throw new ApplicationError(409, "LIC_ALREADY_PAID", "This LIC premium has already been paid");
+    throw new ApplicationError(409, "LIC_ALREADY_PAID", "This LIC premium has already been paid", {
+      reason: "SIM_LIC_POLICY_HAS_SUCCESSFUL_PAYMENT",
+    });
   if (status === "pending")
     throw new ApplicationError(
       409,
       "LIC_PAYMENT_IN_PROGRESS",
       "A payment is pending for this LIC premium",
+      { reason: "SIM_LIC_POLICY_HAS_PENDING_PAYMENT" },
     );
 }
 
 export async function fetchLicPolicy(sql: postgres.Sql, agentId: string, input: LicFetchRequest) {
   const { policyNumber } = input;
   if (policyNumber.endsWith("03"))
-    throw new ApplicationError(404, "LIC_POLICY_NOT_FOUND", "No LIC policy matches these details");
+    throw new ApplicationError(404, "LIC_POLICY_NOT_FOUND", "No LIC policy matches these details", {
+      reason: "SIM_LIC_POLICY_LOOKUP_EMPTY",
+    });
   const [prior] = await sql`select status from lic_payments where policy_number=${policyNumber}
     and status in ('pending','success')`;
   checkUnpaid(policyNumber, prior?.status);
@@ -161,7 +170,10 @@ export async function fetchLicPolicy(sql: postgres.Sql, agentId: string, input: 
 async function loadQuote(sql: postgres.Sql, agentId: string, fetchRef: string, now: Date) {
   const [fetched] = await sql`select * from lic_fetches where agent_id=${agentId} and id=${fetchRef}
     and expires_at > ${now}`;
-  if (!fetched) throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the premium again");
+  if (!fetched)
+    throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the premium again", {
+      reason: "SIM_LIC_FETCH_NOT_CURRENT",
+    });
   const amount = Number(fetched.amount);
   const fee = 500;
   return {
@@ -237,7 +249,9 @@ export async function payLicPremium(sql: postgres.Sql, agentId: string, input: C
         existing.fetch_ref !== fetchRef ||
         Number(existing.amount) + Number(existing.fee) !== input.expectedTotal
       )
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed", {
+          reason: "SIM_LIC_PAYMENT_REPLAY_MISMATCH",
+        });
       return { payment: view(await resolvePayment(tx, existing, new Date())), replayed: true };
     }
     const { policyNumber, quote } = await loadQuote(tx, owner, fetchRef, new Date());
@@ -248,7 +262,9 @@ export async function payLicPremium(sql: postgres.Sql, agentId: string, input: C
 
     const now = new Date();
     if (quote.total !== input.expectedTotal || Date.parse(quote.expiresAt) <= now.getTime())
-      throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the premium again");
+      throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the premium again", {
+        reason: "SIM_LIC_PAYMENT_TOTAL_CHANGED_OR_QUOTE_EXPIRED",
+      });
 
     await tx`insert into wallets (agent_id,balance) values (${owner},0) on conflict do nothing`;
     const [wallet] = await tx`select balance,held from wallets where agent_id=${owner} for update`;
@@ -275,7 +291,10 @@ export async function getLicPayment(sql: postgres.Sql, agentId: string, id: stri
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from lic_payments where agent_id=${agentId} and id=${id} for update`;
-    if (!row) throw new ApplicationError(404, "LIC_PAYMENT_NOT_FOUND", "Payment not found");
+    if (!row)
+      throw new ApplicationError(404, "LIC_PAYMENT_NOT_FOUND", "Payment not found", {
+        reason: "SIM_LIC_PAYMENT_ID_UNKNOWN",
+      });
     return view(await resolvePayment(tx, row, new Date()));
   });
 }
@@ -284,7 +303,10 @@ export async function findLicPayment(sql: postgres.Sql, agentId: string, clientR
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from lic_payments where agent_id=${agentId.toLowerCase()} and client_ref=${clientRef.toLowerCase()} for update`;
-    if (!row) throw new ApplicationError(404, "LIC_PAYMENT_NOT_FOUND", "Payment not found");
+    if (!row)
+      throw new ApplicationError(404, "LIC_PAYMENT_NOT_FOUND", "Payment not found", {
+        reason: "SIM_LIC_PAYMENT_CLIENT_REF_UNKNOWN",
+      });
     return view(await resolvePayment(tx, row, new Date()));
   });
 }
@@ -295,7 +317,9 @@ export async function listLicPayments(sql: postgres.Sql, agentId: string, query:
     ? await sql`select created_at,id from lic_payments where agent_id=${agentId} and id=${cursor}`
     : [];
   if (cursor && !after)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid payment cursor");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid payment cursor", {
+      reason: "SIM_LIC_PAYMENT_CURSOR_UNKNOWN",
+    });
   const rows = await sql`select * from lic_payments where agent_id=${agentId}
     and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
     and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')

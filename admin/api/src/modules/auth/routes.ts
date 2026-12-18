@@ -41,7 +41,9 @@ export function registerAuthRoutes(app: FastifyInstance, service: AuthService, r
       const retryAfter = await limitLoginEmail(redis, email);
       if (retryAfter) {
         reply.header("Retry-After", retryAfter);
-        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+        throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", undefined, {
+          reason: "STAFF_LOGIN_ATTEMPT_RATE_EXCEEDED",
+        });
       }
       const { id, user } = await service.login(request, email, password);
       reply.setCookie(sessionCookie, id, sessionCookieOptions);

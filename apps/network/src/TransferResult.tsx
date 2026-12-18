@@ -6,7 +6,14 @@ import {
   type GetNetworkTransferApiResponse as Transfer,
 } from "@rd/api-client";
 import { useOutcomeSupport } from "@rd/platform";
-import { brandName, Button, KeyValueList, receiptShareText, ServicePaymentReceipt } from "@rd/ui";
+import {
+  brandName,
+  Button,
+  KeyValueList,
+  receiptShareText,
+  ServicePaymentReceipt,
+  usePaymentReceiptTitle,
+} from "@rd/ui";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 export const money = (paise: number) => currency.format(paise / 100);
@@ -43,6 +50,7 @@ export function TransferResult({
   }, [initial.status, transfer.status, store]);
 
   const title = transfer.kind === "credit" ? "Credit to network" : "Inter-network transfer";
+  const receiptTitle = usePaymentReceiptTitle();
   const sent = transfer.direction === "sent";
   if (showInvoice && transfer.completedAt && transfer.status === "success") {
     const rows: [string, string][] = [
@@ -52,14 +60,13 @@ export function TransferResult({
         ? [["Mobile number", transfer.counterparty.mobile] as [string, string]]
         : []),
       ["Amount", money(transfer.amount)],
-      ...(sent ? [["Service fee", money(transfer.fee)] as [string, string]] : []),
+      ...(sent && transfer.fee ? [["Service fee", money(transfer.fee)] as [string, string]] : []),
       ...(transfer.remarks ? [["Remarks", transfer.remarks] as [string, string]] : []),
     ];
     return (
       <ServicePaymentReceipt
         open
         onClose={onClose}
-        title={title + " receipt"}
         status="success"
         amount={transfer.total}
         id={transfer.id}
@@ -68,7 +75,7 @@ export function TransferResult({
         customerCollection={false}
         shareText={receiptShareText({
           brand: brandName,
-          title,
+          title: receiptTitle,
           rows,
           amount: transfer.total,
           reference: transfer.id,

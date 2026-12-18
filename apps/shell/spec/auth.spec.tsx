@@ -57,6 +57,35 @@ const runtime: RemoteRuntime = {
     },
   }),
 };
+
+it("switches the visible sign-in form between English and Hindi", async () => {
+  start();
+  await screen.findByRole("heading", { name: "Sign in" });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Refresh captcha" })).toBeEnabled(),
+  );
+  const captchaLanguages: (string | null)[] = [];
+  server.use(
+    http.get(`${url}/v1/captcha`, ({ request }) => {
+      captchaLanguages.push(request.headers.get("Accept-Language"));
+      return HttpResponse.json({ challenge: "1 + 2", id: crypto.randomUUID(), expiresIn: 60 });
+    }),
+  );
+  const select = screen.getByTestId("signin-language-select");
+  expect(select).toHaveAccessibleName("Language");
+  fireEvent.change(select, { target: { value: "hi" } });
+  try {
+    expect(screen.getByRole("heading", { name: "साइन इन करें" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /मोबाइल नंबर/ })).toBeVisible();
+    expect(document.documentElement.lang).toBe("hi");
+    fireEvent.click(screen.getByRole("button", { name: "कैप्चा रीफ़्रेश करें" }));
+    await waitFor(() => expect(captchaLanguages).toEqual(["hi"]));
+  } finally {
+    fireEvent.change(select, { target: { value: "en" } });
+  }
+  expect(screen.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
 function start(scenario?: AuthMockScenario, path: string | null = "/") {
   server.use(...createHandlers(url, scenario, undefined, undefined, { persistAuth: true }));
   return render(

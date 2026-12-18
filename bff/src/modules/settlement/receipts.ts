@@ -126,7 +126,8 @@ export function withSettlementReceipts(
         const quote = await settlementCoreCall(() =>
           core.quoteSettlement({ agentId, kind: "verify" }, context),
         );
-        if (quote.total !== amount) throw invalidSettlementQuote();
+        if (quote.total !== amount)
+          throw invalidSettlementQuote("SETTLEMENT_VERIFICATION_QUOTE_AMOUNT_CHANGED");
         const { ifsc, accountNumber } = details.account;
         const bank = await settlementCoreCall(() => core.lookupDmtIfsc(ifsc, context));
         snapshot = {
@@ -156,12 +157,13 @@ export function withSettlementReceipts(
             ),
           )
           .limit(1);
-        if (used) throw invalidSettlementQuote();
+        if (used) throw invalidSettlementQuote("SETTLEMENT_VERIFICATION_QUOTE_ALREADY_USED");
         const quote = await quotes.validatePayout(agentId, details, amount);
         checkSettlementAmount(limits, quote.amount, mode);
         const account = await readySettlementAccount(core, agentId, accountId, context);
         const [stored] = await storedSettlementAccounts(tx, agentId, [accountId]);
-        if (Date.parse(quote.expiresAt) <= Date.now()) throw invalidSettlementQuote();
+        if (Date.parse(quote.expiresAt) <= Date.now())
+          throw invalidSettlementQuote("SETTLEMENT_VERIFICATION_QUOTE_EXPIRED");
         snapshot = {
           kind: "payout",
           accountId,

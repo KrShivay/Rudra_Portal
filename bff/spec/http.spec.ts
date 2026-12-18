@@ -86,7 +86,9 @@ it("allows credentials only for the exact portal origin", async () => {
 it("exposes retry and request ID headers on cross-origin 429 and 503 responses", async () => {
   const { app, redis } = await fixture();
   app.get("/test-retry", { config: { rateLimit: false } }, async () => {
-    throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests");
+    throw new ApplicationError(429, "RATE_LIMITED", "Too Many Requests", {
+      reason: "TEST_RATE_LIMITED",
+    });
   });
   vi.mocked(redis.ping).mockRejectedValue(new Error("unavailable"));
   for (const [url, status] of [

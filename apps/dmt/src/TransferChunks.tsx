@@ -80,7 +80,6 @@ function ChunkResult({
         <ServicePaymentReceipt
           open
           status="success"
-          title={msg.chunkReceipt}
           customerCollection={false}
           amount={receipt.amount}
           id={chunk.id}
@@ -96,7 +95,7 @@ function ChunkResult({
               { label: msg.account, value: receipt.accountNumber },
               { label: msg.ifsc, value: receipt.ifsc },
               { label: msg.mode, value: receipt.mode?.toUpperCase() ?? "—" },
-              { label: msg.transferFee, value: amountLabel(receipt.fee) },
+              ...(receipt.fee ? [{ label: msg.transferFee, value: amountLabel(receipt.fee) }] : []),
             ]}
           />
         </ServicePaymentReceipt>

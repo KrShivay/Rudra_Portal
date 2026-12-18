@@ -11,8 +11,8 @@ import { ApplicationError } from "../../platform/errors.js";
 import { getCredit, type CreditDb, type CreditTx } from "./repository.js";
 import type { CreditView } from "./types.js";
 
-const notCancellable = () =>
-  new ApplicationError(409, "NOT_CANCELLABLE", "Credit request cannot be cancelled");
+const notCancellable = (reason: string) =>
+  new ApplicationError(409, "NOT_CANCELLABLE", "Credit request cannot be cancelled", { reason });
 
 export function createCreditDecisions({
   db,
@@ -144,8 +144,10 @@ export function createCreditDecisions({
           .where(and(eq(creditRequests.id, id), eq(creditRequests.agentId, agentId)))
           .for("update");
         if (!row)
-          throw new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Credit request not found");
-        if (row.state !== "pending") throw notCancellable();
+          throw new ApplicationError(404, "CREDIT_REQUEST_NOT_FOUND", "Credit request not found", {
+            reason: "CREDIT_CANCEL_REQUEST_MISSING",
+          });
+        if (row.state !== "pending") throw notCancellable("CREDIT_CANCEL_REQUEST_NOT_PENDING");
         const [decision] = await tx
           .insert(creditDecisions)
           .values({
@@ -163,7 +165,7 @@ export function createCreditDecisions({
             .from(creditDecisions)
             .where(eq(creditDecisions.requestId, id));
           if (existing?.decision === "cancel" && existing.note === remarks) return existing.id;
-          throw notCancellable();
+          throw notCancellable("CREDIT_CANCEL_DECISION_CONFLICT");
         }
         await tx.insert(auditLog).values({
           ...context,

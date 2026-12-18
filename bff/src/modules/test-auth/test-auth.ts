@@ -92,7 +92,8 @@ export function testInboxSender(
   return {
     available: () => true,
     async send(mobile, code, challengeId) {
-      if (!(await isFixtureMobile(mobile))) throw new SmsDeliveryError("TEST_MODE_NUMBER");
+      if (!(await isFixtureMobile(mobile)))
+        throw new SmsDeliveryError("TEST_MODE_NUMBER", "TEST_AUTH_SMS_MOBILE_NOT_FIXTURE");
       await inbox.deliver(mobile, challengeId, code);
     },
   };
@@ -117,7 +118,9 @@ export function testEmailSender(
     async send(email, code, challengeId, mobile) {
       if (!applicantTestEmail.test(email)) {
         if (fallback) return fallback.send(email, code, challengeId, mobile);
-        throw new ApplicationError(503, "NOT_READY", "OTP delivery unavailable");
+        throw new ApplicationError(503, "NOT_READY", "OTP delivery unavailable", {
+          reason: "TEST_AUTH_EMAIL_SENDER_UNAVAILABLE",
+        });
       }
       await inbox.deliver(`email:${email.toLowerCase()}`, challengeId, code);
     },

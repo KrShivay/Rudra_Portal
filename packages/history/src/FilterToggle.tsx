@@ -1,3 +1,4 @@
+import { useHistoryMessages } from "./i18n";
 import { Button } from "@mui/material";
 import FilterList from "@mui/icons-material/FilterList";
 
@@ -10,6 +11,7 @@ export function FilterToggle({
   controls: string;
   onToggle: () => void;
 }) {
+  const msg = useHistoryMessages();
   return (
     <Button
       variant="outlined"
@@ -18,7 +20,7 @@ export function FilterToggle({
       aria-controls={expanded ? controls : undefined}
       onClick={onToggle}
     >
-      Filter
+      {msg.filter}
     </Button>
   );
 }

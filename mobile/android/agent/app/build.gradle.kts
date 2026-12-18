@@ -20,6 +20,10 @@ val debugHostAddress: String = (project.findProperty("rdagent.debugHostAddress")
     ?.takeIf { it.isNotBlank() } ?: "10.0.2.2"
 val releaseBaseUrlProp: String? = (project.findProperty("rdagent.baseUrl") as String?)
     ?.takeIf { it.isNotBlank() }
+// Diagnostics are opt-in: with no DSN the Sentry SDK is never initialised.
+val sentryDsn: String = (project.findProperty("rdagent.sentryDsn") as String?)?.trim().orEmpty()
+val sentryEnvironment: String? = (project.findProperty("rdagent.sentryEnvironment") as String?)
+    ?.trim()?.takeIf { it.isNotEmpty() }
 val requestedReleaseTask: Boolean = gradle.startParameter.taskNames.any {
     it.contains("release", ignoreCase = true)
 }
@@ -47,10 +51,14 @@ android {
         debug {
             buildConfigField("String", "DEBUG_HOST_ADDRESS", "\"$debugHostAddress\"")
             buildConfigField("String", "DEFAULT_BASE_URL", "\"https://api.v2.localhost:8443\"")
+            buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
+            buildConfigField("String", "SENTRY_ENVIRONMENT", "\"${sentryEnvironment ?: "debug"}\"")
         }
         release {
             isMinifyEnabled = false
             buildConfigField("String", "DEFAULT_BASE_URL", "\"${releaseBaseUrlProp ?: ""}\"")
+            buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
+            buildConfigField("String", "SENTRY_ENVIRONMENT", "\"${sentryEnvironment ?: "production"}\"")
         }
     }
 
@@ -164,6 +172,7 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.ktx)
     implementation(libs.serialization.json)
+    implementation(libs.sentry.android.core)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)

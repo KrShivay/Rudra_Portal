@@ -56,7 +56,10 @@ async function fixture() {
     (api) =>
       registerDownloadRoutes(api, {
         current: async (id) => {
-          if (!id) throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired");
+          if (!id)
+            throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+              reason: "TEST_SESSION_EXPIRED",
+            });
           return { profile: { id } };
         },
         repository,

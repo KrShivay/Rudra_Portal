@@ -80,7 +80,9 @@ export function createSdkConfigStore(options: {
             }))
           : [];
       logger.error({ kind, key, version: row.version, issues }, "Corrupt SDK config row");
-      throw new ApplicationError(503, "SDK_CONFIG_CORRUPT", "SDK configuration is invalid");
+      throw new ApplicationError(503, "SDK_CONFIG_CORRUPT", "SDK configuration is invalid", {
+        reason: "SDK_CONFIG_ROW_INVALID",
+      });
     }
   }
 
@@ -121,7 +123,9 @@ export function createSdkConfigStore(options: {
     if (hit) return hit;
 
     if (!db) {
-      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+        reason: "SDK_BRAND_CONFIG_DATABASE_MISSING",
+      });
     }
 
     const [row] = await db
@@ -137,7 +141,9 @@ export function createSdkConfigStore(options: {
       .limit(1);
 
     if (!row) {
-      throw new ApplicationError(404, "SDK_BRAND_NOT_FOUND", "Brand configuration not found");
+      throw new ApplicationError(404, "SDK_BRAND_NOT_FOUND", "Brand configuration not found", {
+        reason: "SDK_CONFIG_BRAND_MISSING",
+      });
     }
 
     const snapshot = validateRow<BrandConfig>("brand", tenant, row);
@@ -150,7 +156,9 @@ export function createSdkConfigStore(options: {
     if (hit) return hit;
 
     if (!db) {
-      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+        reason: "SDK_JOURNEY_CONFIG_DATABASE_MISSING",
+      });
     }
 
     const [row] = await db
@@ -166,7 +174,9 @@ export function createSdkConfigStore(options: {
       .limit(1);
 
     if (!row) {
-      throw new ApplicationError(404, "SDK_JOURNEY_NOT_FOUND", "Journey configuration not found");
+      throw new ApplicationError(404, "SDK_JOURNEY_NOT_FOUND", "Journey configuration not found", {
+        reason: "SDK_CONFIG_JOURNEY_MISSING",
+      });
     }
 
     const snapshot = validateRow<JourneyConfig>("journey", id, row);
@@ -179,7 +189,9 @@ export function createSdkConfigStore(options: {
   ): Promise<Array<SdkConfigSnapshot<JourneyConfig>>> {
     if (allowedIds.length === 0) return [];
     if (!db) {
-      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable");
+      throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
+        reason: "SDK_JOURNEYS_LIST_DATABASE_MISSING",
+      });
     }
 
     const rows = await db

@@ -1,3 +1,4 @@
+import type { HistoryMessages } from "./i18n";
 import type { GetTransactionApiResponse } from "@rd/api-client";
 import { brandName, formatDate, receiptShareText, type ReceiptDialogProps } from "@rd/ui";
 import { amountLabel, fieldLabel, kindLabels, modeLabels } from "./labels";
@@ -9,7 +10,6 @@ type Content = Omit<ReceiptDialogProps, "open" | "onClose">;
 function content({
   id,
   title,
-  ariaLabel,
   amount,
   rows,
   completedAt,
@@ -18,7 +18,6 @@ function content({
 }: {
   id: string;
   title: string;
-  ariaLabel?: string;
   amount: number;
   rows: Rows;
   completedAt: string;
@@ -26,15 +25,13 @@ function content({
   reference?: string;
 }): Content {
   return {
-    title,
-    ariaLabel,
     amountPaise: amount,
     rows: rows.map(([label, value]) => ({ label, value })),
     transactionId: id,
     completedAt,
     shareText: receiptShareText({
       brand: brandName,
-      title: ariaLabel ?? title,
+      title,
       amount,
       rows: shareRows,
       reference,
@@ -43,55 +40,60 @@ function content({
   };
 }
 
-function rechargeReceiptContent(detail: Detail) {
+function rechargeReceiptContent(detail: Detail, msg: HistoryMessages) {
   const receipt = detail.receipt;
   if (!receipt) return;
   const rows: Rows = [
-    ["Recharge type", kindLabels[receipt.kind]],
-    ["Operator", receipt.operatorName],
+    [msg.rechargeType, kindLabels(msg)[receipt.kind]],
+    [msg.operator, receipt.operatorName],
   ];
-  if (receipt.circleName) rows.push(["Circle", receipt.circleName]);
-  rows.push([receipt.kind === "dth" ? "Subscriber ID" : "Mobile number", receipt.number]);
+  if (receipt.circleName) rows.push([msg.circle, receipt.circleName]);
+  rows.push([receipt.kind === "dth" ? msg.subscriberId : msg.mobileNumber, receipt.number]);
 
   return content({
     id: detail.id,
-    title: "Payment receipt",
-    ariaLabel: "Recharge receipt",
+    title: msg.paymentReceipt,
     amount: receipt.amount,
-    rows: [...rows, ["Operator reference", receipt.operatorRef]],
+    rows:
+      receipt.operatorRef === detail.id
+        ? rows
+        : [...rows, [msg.operatorReference, receipt.operatorRef]],
     shareRows: rows,
     reference: receipt.operatorRef,
     completedAt: receipt.completedAt,
   });
 }
 
-function bbpsReceiptContent(detail: Detail, categoryName?: string) {
+function bbpsReceiptContent(detail: Detail, msg: HistoryMessages, categoryName?: string) {
   const receipt = detail.bbpsReceipt;
   if (!receipt) return;
   const rows: Rows = [
-    ["Biller", receipt.billerName],
-    ["Category", categoryName ?? fieldLabel(receipt.category)],
+    [msg.biller, receipt.billerName],
+    [msg.category, categoryName ?? fieldLabel(receipt.category)],
     ...Object.entries(receipt.params).map(([name, value]): [string, string] => [
       fieldLabel(name),
       value,
     ]),
   ];
-  if (receipt.customerName) rows.push(["Customer", receipt.customerName]);
+  if (receipt.customerName) rows.push([msg.customer, receipt.customerName]);
   if (receipt.card)
-    rows.push(["Card", `${receipt.card.network.toUpperCase()} · ••••${receipt.card.last4}`]);
-  if (receipt.billAmount !== undefined) rows.push(["Bill amount", amountLabel(receipt.billAmount)]);
-  if (receipt.fee !== undefined) rows.push(["Convenience fee", amountLabel(receipt.fee)]);
+    rows.push([msg.card, `${receipt.card.network.toUpperCase()} · ••••${receipt.card.last4}`]);
+  if (receipt.billAmount !== undefined)
+    rows.push([msg.billAmount, amountLabel(receipt.billAmount)]);
+  if (receipt.fee) rows.push([msg.convenienceFee, amountLabel(receipt.fee)]);
   const displayRows = [...rows];
-  if (receipt.payerDocumentMasked)
-    displayRows.push(["Payer ID document", receipt.payerDocumentMasked]);
-  if (receipt.billNumber) displayRows.push(["Bill number", receipt.billNumber]);
-  displayRows.push(["BBPS reference", receipt.bbpsRef]);
-  if (receipt.approvalRef) displayRows.push(["Approval reference", receipt.approvalRef]);
+  if (receipt.billNumber) displayRows.push([msg.billNumber, receipt.billNumber]);
+  if (receipt.bbpsRef !== detail.id) displayRows.push([msg.bbpsReference, receipt.bbpsRef]);
+  if (
+    receipt.approvalRef &&
+    receipt.approvalRef !== receipt.bbpsRef &&
+    receipt.approvalRef !== detail.id
+  )
+    displayRows.push([msg.approvalReference, receipt.approvalRef]);
 
   return content({
     id: detail.id,
-    title: "Payment receipt",
-    ariaLabel: "Bill payment receipt",
+    title: msg.paymentReceipt,
     amount: receipt.amount,
     rows: displayRows,
     shareRows: rows,
@@ -100,92 +102,87 @@ function bbpsReceiptContent(detail: Detail, categoryName?: string) {
   });
 }
 
-function dmtReceiptContent(detail: Detail) {
+function dmtReceiptContent(detail: Detail, msg: HistoryMessages) {
   const receipt = detail.dmtReceipt;
   if (!receipt) return;
   const transfer = receipt.kind === "transfer";
   const total = receipt.amount + receipt.fee;
-  const title = transfer ? "Money transfer receipt" : "Account verification receipt";
   const rows: Rows = [
-    ["Sender mobile", receipt.senderMobile],
-    ["Beneficiary", receipt.beneficiaryName],
-    ["Bank", receipt.bankName],
-    ["Account number", receipt.accountNumber],
-    ["IFSC", receipt.ifsc],
+    [msg.senderMobile, receipt.senderMobile],
+    [msg.beneficiary, receipt.beneficiaryName],
+    [msg.bank, receipt.bankName],
+    [msg.accountNumber, receipt.accountNumber],
+    [msg.ifsc, receipt.ifsc],
   ];
-  if (receipt.mode) rows.push(["Mode", modeLabels[receipt.mode]]);
+  if (receipt.mode) rows.push([msg.mode, modeLabels(msg)[receipt.mode]]);
   rows.push(
-    [transfer ? "Transfer amount" : "Verification amount", amountLabel(receipt.amount)],
-    ["Fee", amountLabel(receipt.fee)],
-    ["Total", amountLabel(total)],
-    ["Bank reference", receipt.bankRef],
+    [transfer ? msg.transferAmount : msg.verificationAmount, amountLabel(receipt.amount)],
+    ...(receipt.fee ? [[msg.fee, amountLabel(receipt.fee)] as [string, string]] : []),
+    [msg.total, amountLabel(total)],
   );
-  if (receipt.utr) rows.push(["UTR", receipt.utr]);
+  if (receipt.bankRef !== receipt.utr && receipt.bankRef !== detail.id)
+    rows.push([msg.bankReference, receipt.bankRef]);
+  if (receipt.utr && receipt.utr !== detail.id) rows.push([msg.utr, receipt.utr]);
 
   return content({
     id: detail.id,
-    title,
-    ariaLabel: title,
+    title: msg.paymentReceipt,
     amount: total,
     rows,
-    reference: receipt.bankRef,
     completedAt: receipt.completedAt,
   });
 }
 
-function aepsReceiptContent(detail: Detail) {
+function aepsReceiptContent(detail: Detail, msg: HistoryMessages) {
   const receipt = detail.aepsReceipt;
   if (!receipt) return;
-  const title = `AePS ${kindLabels[receipt.kind].toLowerCase()} receipt`;
-  const lastFour = receipt.aadhaarMasked.replace(/\D/g, "").slice(-4);
   const rows: Rows = [
-    ["Bank", receipt.bankName],
-    ["Customer mobile", receipt.customerMobile],
-    ["Aadhaar", lastFour.length === 4 ? `XXXX XXXX ${lastFour}` : "XXXX XXXX XXXX"],
-    ["RRN", receipt.rrn],
+    [msg.bank, receipt.bankName],
+    [msg.customerMobile, receipt.customerMobile],
   ];
-  if (receipt.balance !== undefined) rows.push(["Bank balance", amountLabel(receipt.balance)]);
-  if (receipt.miniStatement?.length === 0) rows.push(["Mini statement", "No entries"]);
+  if (receipt.rrn !== detail.id) rows.push([msg.rrn, receipt.rrn]);
+  const shareRows = [...rows];
+  if (receipt.balance !== undefined) rows.push([msg.bankBalance, amountLabel(receipt.balance)]);
+  if (receipt.miniStatement?.length === 0) rows.push([msg.miniStatement, msg.noEntries]);
   receipt.miniStatement?.forEach(({ date, narration, direction, amount }, index) => {
     rows.push([
-      `Statement entry ${index + 1}`,
-      `${formatDate(date)} · ${narration} · ${direction === "credit" ? "Credit" : "Debit"} · ${amountLabel(amount)}`,
+      msg.statementEntry(index + 1),
+      `${formatDate(date)} · ${narration} · ${direction === "credit" ? msg.credit : msg.debit} · ${amountLabel(amount)}`,
     ]);
   });
 
   return content({
     id: detail.id,
-    title,
+    title: msg.paymentReceipt,
     amount: receipt.amount,
     rows,
-    shareRows: rows.slice(0, 4),
+    shareRows,
     completedAt: receipt.completedAt,
   });
 }
 
-function settlementReceiptContent(detail: Detail) {
+function settlementReceiptContent(detail: Detail, msg: HistoryMessages) {
   const receipt = detail.settlementReceipt;
   if (!receipt) return;
-  const title =
-    receipt.kind === "payout" ? "Settlement payout receipt" : "Settlement verification receipt";
   const rows: Rows = [
-    ["Account holder", receipt.verifiedName ?? receipt.holderName],
-    ["Bank", receipt.bankName],
-    ["Account number", receipt.accountNumber],
-    ["IFSC", receipt.ifsc],
+    [msg.accountHolder, receipt.verifiedName ?? receipt.holderName],
+    [msg.bank, receipt.bankName],
+    [msg.accountNumber, receipt.accountNumber],
+    [msg.ifsc, receipt.ifsc],
   ];
-  if (receipt.mode) rows.push(["Mode", modeLabels[receipt.mode]]);
-  if (receipt.kind === "payout") rows.push(["Payout amount", amountLabel(receipt.amount)]);
+  if (receipt.mode) rows.push([msg.mode, modeLabels(msg)[receipt.mode]]);
+  if (receipt.kind === "payout") rows.push([msg.payoutAmount, amountLabel(receipt.amount)]);
   rows.push(
-    ["Fee", amountLabel(receipt.fee)],
-    ["GST", amountLabel(receipt.gst)],
-    ["Total", amountLabel(receipt.total)],
-    ["Bank reference", receipt.bankRef],
+    ...(receipt.fee ? [[msg.fee, amountLabel(receipt.fee)] as [string, string]] : []),
+    ...(receipt.gst ? [[msg.gst, amountLabel(receipt.gst)] as [string, string]] : []),
+    [msg.total, amountLabel(receipt.total)],
   );
-  if (receipt.utr) rows.push(["UTR", receipt.utr]);
+  if (receipt.bankRef !== receipt.utr && receipt.bankRef !== detail.id)
+    rows.push([msg.bankReference, receipt.bankRef]);
+  if (receipt.utr && receipt.utr !== detail.id) rows.push([msg.utr, receipt.utr]);
   return content({
     id: detail.id,
-    title,
+    title: msg.paymentReceipt,
     amount: receipt.total,
     rows,
     completedAt: receipt.completedAt,

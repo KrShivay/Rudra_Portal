@@ -475,10 +475,19 @@ describe.skipIf(!docker)("onboarding simulator", () => {
     draft = await change(draft, "submit");
     const source = await review(draft.reviewId!);
     const sourceReviewId = draft.reviewId!;
+    // Model a source timestamp ahead of the submitter's clock. Review ordering must
+    // still put the newly submitted correction after its source.
+    await store.sql`update kyc_reviews set submitted_at=clock_timestamp() + interval '1 minute'
+      where review_id=${sourceReviewId}`;
     const createCorrection = (id: string, corrections: object[]) =>
       post(`${base}/rekyc`, { clientRef: ref(), sourceReviewId: id, corrections });
     const correction = { kind: "document", key: "bank_proof", reasonCode: "DOCUMENT_UNREADABLE" };
-    expect((await createCorrection(sourceReviewId, [correction])).statusCode).toBe(409);
+    const pendingSource = await createCorrection(sourceReviewId, [correction]);
+    expect(pendingSource.statusCode, pendingSource.body).toBe(409);
+    expect(pendingSource.json()).toMatchObject({
+      code: "ONBOARDING_STATE_CONFLICT",
+      reason: "SIM_REKYC_SOURCE_PENDING",
+    });
     const decide = (
       detail: {
         reviewId: string;
@@ -530,6 +539,9 @@ describe.skipIf(!docker)("onboarding simulator", () => {
     expect(await review(sourceReviewId)).toMatchObject({ status: "rejected" });
     const second = await review(rekyc.reviewId!);
     expect(second).toMatchObject({ status: "pending", agentId: source.agentId });
+    expect(Date.parse(second.submittedAt)).toBeGreaterThan(
+      Date.parse((await review(sourceReviewId)).submittedAt),
+    );
     expect((await decide(second, "approved")).statusCode).toBe(200);
 
     const approved = await createCorrection(rekyc.reviewId!, [

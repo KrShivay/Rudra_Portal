@@ -22,6 +22,8 @@ import {
   StatusBadge,
   Typography,
 } from "@rd/ui";
+import { useLanguage } from "@rd/ui";
+import { chromeText } from "./messages";
 import {
   activeTint,
   downloadsPage,
@@ -123,6 +125,8 @@ export function MobileDrawerNavigation({
   showSubagents?: boolean;
   onClose: () => void;
 }) {
+  const { language } = useLanguage();
+  const text = (label: string) => chromeText(label, language);
   return (
     <Stack sx={{ height: "100%", minHeight: 0, p: 1.5 }}>
       <Stack
@@ -133,25 +137,31 @@ export function MobileDrawerNavigation({
         sx={{ mb: 1.5, px: 0.5 }}
       >
         <PortalBrand />
-        <Tooltip title="Close navigation" placement="bottom">
-          <IconButton aria-label="Close navigation" autoFocus onClick={onClose} size="small">
+        <Tooltip title={text("Close navigation")} placement="bottom">
+          <IconButton
+            aria-label={text("Close navigation")}
+            autoFocus
+            onClick={onClose}
+            size="small"
+          >
             <CloseOutlined />
           </IconButton>
         </Tooltip>
       </Stack>
       <Stack
         component="nav"
-        aria-label="Main navigation"
+        aria-label={text("Main navigation")}
         gap={1.5}
         sx={{ overflowY: "auto", flex: 1, minHeight: 0, p: 0.5 }}
       >
-        <DrawerGroup label="Overview">
+        <DrawerGroup label={text("Overview")}>
           {overviewPages.map((page, index) => {
             const Icon = overviewIcons[index];
             return (
               <DrawerLink
                 key={page.path}
                 {...page}
+                label={text(page.label)}
                 current={page.path !== "/dashboard"}
                 icon={<Icon fontSize="small" />}
                 onClose={onClose}
@@ -159,7 +169,7 @@ export function MobileDrawerNavigation({
             );
           })}
         </DrawerGroup>
-        <DrawerGroup label="Services">
+        <DrawerGroup label={text("Services")}>
           {services.map(({ path, name, icon, availability }) => (
             <DrawerLink
               key={path}
@@ -177,7 +187,7 @@ export function MobileDrawerNavigation({
             </Typography>
           )}
         </DrawerGroup>
-        <DrawerGroup label="Account">
+        <DrawerGroup label={text("Account")}>
           <DrawerLink
             {...profilePage}
             icon={<AccountCircleOutlined fontSize="small" />}
@@ -201,7 +211,7 @@ export function MobileDrawerNavigation({
             />
           )}
           <Box sx={{ mt: 0.5, pl: 1 }}>
-            <DrawerGroup label="Security">
+            <DrawerGroup label={text("Security")}>
               <DrawerLink
                 {...securityPage}
                 icon={<ShieldOutlined fontSize="small" />}
@@ -213,6 +223,7 @@ export function MobileDrawerNavigation({
                   <DrawerLink
                     key={page.path}
                     {...page}
+                    label={text(page.label)}
                     icon={<Icon fontSize="small" />}
                     onClose={onClose}
                   />

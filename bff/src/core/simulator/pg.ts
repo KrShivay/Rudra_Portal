@@ -30,7 +30,9 @@ export function lookupPgBin(bin: string) {
     case "6":
       return { type: "debit", network: "RuPay" } as const;
     default:
-      throw new ApplicationError(422, "PG_BIN_UNSUPPORTED", "This card is not supported");
+      throw new ApplicationError(422, "PG_BIN_UNSUPPORTED", "This card is not supported", {
+        reason: "SIM_PG_CARD_BIN_UNRECOGNIZED",
+      });
   }
 }
 
@@ -41,9 +43,13 @@ export function quotePg(input: PgQuoteRequest, config: PgConfig = defaultPgConfi
     ? config.categories.find(({ id }) => id === input.category)
     : config;
   if (!limits)
-    throw new ApplicationError(422, "PG_CATEGORY_UNAVAILABLE", "Payment category is unavailable");
+    throw new ApplicationError(422, "PG_CATEGORY_UNAVAILABLE", "Payment category is unavailable", {
+      reason: "SIM_PG_QUOTE_CATEGORY_NOT_CONFIGURED",
+    });
   if (amount < limits.minAmount || amount > limits.maxAmount)
-    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount outside PG limits");
+    throw new ApplicationError(422, "AMOUNT_OUT_OF_RANGE", "Amount outside PG limits", {
+      reason: "SIM_PG_QUOTE_AMOUNT_OUTSIDE_LIMITS",
+    });
   const slabs = config.feeSlabs.filter(
     (row) =>
       row.method === method &&
@@ -56,7 +62,10 @@ export function quotePg(input: PgQuoteRequest, config: PgConfig = defaultPgConfi
   const score = (slab: (typeof slabs)[number]) =>
     Number(!!slab.category) * 2 + Number(!!slab.scheme);
   const slab = slabs.sort((a, b) => score(b) - score(a))[0];
-  if (!slab) throw new ApplicationError(422, "PG_METHOD_UNAVAILABLE", "Payment method unavailable");
+  if (!slab)
+    throw new ApplicationError(422, "PG_METHOD_UNAVAILABLE", "Payment method unavailable", {
+      reason: "SIM_PG_QUOTE_FEE_SLAB_MISSING",
+    });
   const fee = Math.round((amount * slab.basisPoints) / 10000);
   return {
     method,
@@ -107,7 +116,9 @@ export function lookupPgIfsc(ifsc: string) {
     return { ifsc, bankName: lookupIfsc(ifsc).bank };
   } catch (error) {
     if (!(error instanceof ApplicationError) || error.status !== 404) throw error;
-    throw new ApplicationError(422, "PG_IFSC_NOT_FOUND", "IFSC not found");
+    throw new ApplicationError(422, "PG_IFSC_NOT_FOUND", "IFSC not found", {
+      reason: "SIM_PG_BANK_IFSC_DIRECTORY_MISS",
+    });
   }
 }
 
@@ -124,6 +135,7 @@ export async function verifyPgBankAccount(
       422,
       "PG_PENNY_DROP_FAILED",
       "The bank could not verify the account",
+      { reason: "SIM_PG_BANK_PENNY_DROP_ACCOUNT_UNVERIFIED" },
     );
   const names = ["ASHA FICTIONAL", "RAVI FICTIONAL", "MEERA FICTIONAL"];
   const nameIndex = parseInt(digest(input.accountNumber).slice(0, 2), 16) % names.length;
@@ -151,13 +163,15 @@ export async function addPgAccount(
     await tx`select pg_advisory_xact_lock(hashtextextended(${"pg-accounts:" + owner},0))`;
     const [verification] = await tx`select * from pg_bank_verifications where id=${verificationId}
       and agent_id=${agentId} and customer_id is not distinct from ${customerId}::uuid for update`;
-    if (!verification) return accountMissing();
+    if (!verification) return accountMissing("SIM_PG_BANK_BENEFICIARY_VERIFICATION_UNKNOWN");
     if (verification.account_id) {
       const [saved] = await tx`select * from pg_accounts where id=${verification.account_id}`;
       return accountView(saved!);
     }
     if (verification.expires_at <= new Date())
-      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Run penny-drop again");
+      throw new ApplicationError(409, "PG_VERIFICATION_EXPIRED", "Run penny-drop again", {
+        reason: "SIM_PG_BANK_VERIFICATION_TIMED_OUT",
+      });
     const { accountNumber, holderName, bankName, ifsc, accountType } =
       pgBankVerificationSchema.parse({
         ...verification.details,
@@ -175,7 +189,9 @@ export async function addPgAccount(
       const [usage] = await tx`select count(*) as count from pg_accounts where agent_id=${agentId}
         and customer_id is not distinct from ${customerId}::uuid`;
       if (Number(usage!.count) >= 10)
-        throw new ApplicationError(409, "PG_ACCOUNT_LIMIT", "Beneficiary limit reached");
+        throw new ApplicationError(409, "PG_ACCOUNT_LIMIT", "Beneficiary limit reached", {
+          reason: "SIM_PG_BANK_BENEFICIARY_COUNT_AT_LIMIT",
+        });
     }
     const accountId = existing?.id ?? randomUUID();
     const [saved] = await tx`insert into pg_accounts
@@ -198,30 +214,35 @@ export async function activePgAccount(
 ) {
   const [account] = await tx`select * from pg_accounts where agent_id=${agentId} and id=${id}
     and customer_id is not distinct from ${customerId}::uuid for share`;
-  if (!account) return accountMissing();
+  if (!account) return accountMissing("SIM_PG_BANK_PAYOUT_BENEFICIARY_NOT_OWNED");
   if (account.status !== "active" || !account.account_number)
     throw new ApplicationError(
       409,
       "PG_ACCOUNT_NOT_ACTIVE",
       "Choose an active penny-drop verified account",
+      { reason: "SIM_PG_BANK_PAYOUT_BENEFICIARY_NOT_VERIFIED" },
     );
   return account;
 }
 
-function accountMissing(): never {
-  throw new ApplicationError(404, "PG_ACCOUNT_NOT_FOUND", "Beneficiary not found");
+function accountMissing(reason: string): never {
+  throw new ApplicationError(404, "PG_ACCOUNT_NOT_FOUND", "Beneficiary not found", { reason });
 }
 
 export async function verifyPgAccount(sql: postgres.Sql, agentId: string, id: string, otp: string) {
   const result = await sql.begin(async (tx) => {
     const [row] =
       await tx`select * from pg_accounts where agent_id=${agentId} and customer_id is null and id=${id} for update`;
-    if (!row) return accountMissing();
+    if (!row) return accountMissing("SIM_PG_BANK_OTP_BENEFICIARY_NOT_OWNED");
     if (row.status !== "pending") return accountView(row);
     if (row.otp_expires_at.getTime() <= Date.now())
-      throw new ApplicationError(409, "PG_OTP_EXPIRED", "The beneficiary OTP expired");
+      throw new ApplicationError(409, "PG_OTP_EXPIRED", "The beneficiary OTP expired", {
+        reason: "SIM_PG_BANK_BENEFICIARY_OTP_TIMED_OUT",
+      });
     if (row.attempts >= 3)
-      throw new ApplicationError(429, "PG_OTP_LIMIT", "Beneficiary OTP attempt limit reached");
+      throw new ApplicationError(429, "PG_OTP_LIMIT", "Beneficiary OTP attempt limit reached", {
+        reason: "SIM_PG_BANK_BENEFICIARY_OTP_ATTEMPTS_EXHAUSTED",
+      });
     if (otp !== "123456") {
       await tx`update pg_accounts set attempts=attempts+1 where id=${id}`;
       return null;
@@ -230,7 +251,10 @@ export async function verifyPgAccount(sql: postgres.Sql, agentId: string, id: st
       where id=${id} returning *`;
     return accountView(verified!);
   });
-  if (!result) throw new ApplicationError(422, "OTP_INVALID", "Incorrect beneficiary OTP");
+  if (!result)
+    throw new ApplicationError(422, "OTP_INVALID", "Incorrect beneficiary OTP", {
+      reason: "SIM_PG_BANK_BENEFICIARY_OTP_VALUE_MISMATCH",
+    });
   return result;
 }
 
@@ -243,9 +267,11 @@ export async function setPgAccountStatus(
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from pg_accounts where agent_id=${agentId} and customer_id is null and id=${id} for update`;
-    if (!row) return accountMissing();
+    if (!row) return accountMissing("SIM_PG_BANK_STATUS_CHANGE_BENEFICIARY_NOT_OWNED");
     if (row.status === "pending")
-      throw new ApplicationError(409, "PG_ACCOUNT_NOT_ACTIVE", "Verify the beneficiary first");
+      throw new ApplicationError(409, "PG_ACCOUNT_NOT_ACTIVE", "Verify the beneficiary first", {
+        reason: "SIM_PG_BANK_STATUS_CHANGE_BENEFICIARY_PENDING",
+      });
     if (row.status === status) return accountView(row);
     const [updated] = await tx`update pg_accounts set status=${status} where id=${id} returning *`;
     return accountView(updated!);
@@ -357,19 +383,25 @@ export async function createPgSession(
     });
     if (existing) {
       if (existing.request_hash !== hash)
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed", {
+          reason: "SIM_PG_SESSION_REPLAY_MISMATCH",
+        });
       return { session: view(await resolvePayment(tx, existing, new Date())), replayed: true };
     }
     const quote = quotePg(input, config);
     if (quote.fee !== input.expectedFee)
-      throw new ApplicationError(422, "QUOTE_INVALID", "The payment fee has changed");
+      throw new ApplicationError(422, "QUOTE_INVALID", "The payment fee has changed", {
+        reason: "SIM_PG_PAYMENT_SUBMISSION_FEE_CHANGED",
+      });
     let last4: string | null = null;
     let destination: ReturnType<typeof pgDestination> | null = null;
     let mobile: string;
     if (input.mode === "settle_now") {
       const customer = await pgVerifiedCustomer(tx, agentId, input.customerId, true);
       if (!customer.email)
-        throw new ApplicationError(409, "PG_EMAIL_REQUIRED", "Add the customer email first");
+        throw new ApplicationError(409, "PG_EMAIL_REQUIRED", "Add the customer email first", {
+          reason: "SIM_PG_PAYMENT_CUSTOMER_EMAIL_MISSING",
+        });
       mobile = customer.mobile;
       const account = await activePgAccount(tx, agentId, input.accountId, input.customerId);
       last4 = account.last4;
@@ -392,15 +424,15 @@ export async function createPgSession(
   });
 }
 
-function paymentMissing(): never {
-  throw new ApplicationError(404, "PG_PAYMENT_NOT_FOUND", "Payment not found");
+function paymentMissing(reason: string): never {
+  throw new ApplicationError(404, "PG_PAYMENT_NOT_FOUND", "Payment not found", { reason });
 }
 
 export async function getPgPayment(sql: postgres.Sql, agentId: string, id: string) {
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from pg_payments where agent_id=${agentId} and id=${id} for update`;
-    if (!row) return paymentMissing();
+    if (!row) return paymentMissing("SIM_PG_PAYMENT_ID_NOT_OWNED");
     return paymentView(await resolvePayment(tx, row, new Date()));
   });
 }
@@ -409,7 +441,7 @@ export async function findPgPayment(sql: postgres.Sql, agentId: string, clientRe
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from pg_payments where agent_id=${agentId} and client_ref=${clientRef.toLowerCase()} for update`;
-    if (!row) return paymentMissing();
+    if (!row) return paymentMissing("SIM_PG_PAYMENT_CLIENT_REF_NOT_OWNED");
     return paymentView(await resolvePayment(tx, row, new Date()));
   });
 }
@@ -426,7 +458,9 @@ export async function listPgPayments(sql: postgres.Sql, agentId: string, query: 
       ? await tx`select created_at,id from pg_payments where agent_id=${agentId} and id=${cursor}`
       : [];
     if (cursor && !after)
-      throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid payment cursor");
+      throw new ApplicationError(422, "PG_REPORT_CURSOR_INVALID", "Invalid payment cursor", {
+        reason: "SIM_PG_PAYMENT_CURSOR_NOT_IN_RESULTS",
+      });
     const rows = await tx`select * from pg_payments where agent_id=${agentId}
       and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
       and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')
@@ -441,7 +475,7 @@ export async function listPgPayments(sql: postgres.Sql, agentId: string, query: 
 export async function hostedPgPayment(sql: postgres.Sql, token: string, confirm: boolean) {
   return sql.begin(async (tx) => {
     const [row] = await tx`select * from pg_payments where checkout_token=${token} for update`;
-    if (!row) return paymentMissing();
+    if (!row) return paymentMissing("SIM_PG_PAYMENT_CASHIER_TOKEN_UNKNOWN");
     const now = new Date();
     if (
       confirm &&

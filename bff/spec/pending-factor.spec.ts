@@ -35,7 +35,11 @@ it.each([
       ? vi
           .fn()
           .mockResolvedValue({ session: { state }, identity: { hasPin: true, pinLocked: false } })
-      : vi.fn().mockRejectedValue(new ApplicationError(401, "SESSION_EXPIRED", "Session expired"));
+      : vi.fn().mockRejectedValue(
+          new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+            reason: "TEST_SESSION_EXPIRED",
+          }),
+        );
   const app = Fastify();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);

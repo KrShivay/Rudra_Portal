@@ -21,7 +21,6 @@ export function PaymentResult({
       tag="Cms"
       useGetQuery={useGetCmsPaymentQuery}
       paymentTitle="Cash collection payment"
-      receiptTitle="Cash collection receipt"
       referenceLabel="Provider reference"
       declinedMessage="The biller declined this payment."
       support={support(initial.completedAt ?? initial.createdAt)}
@@ -29,7 +28,7 @@ export function PaymentResult({
         { label: "Biller", value: payment.billerName },
         { label: "Customer reference", value: payment.reference },
         { label: "Collected amount", value: money(payment.amount) },
-        { label: "Service fee", value: money(payment.fee) },
+        ...(payment.fee ? [{ label: "Service fee", value: money(payment.fee) }] : []),
       ]}
     />
   );

@@ -25,7 +25,9 @@ export function createPushTokenRepository(database: Database) {
           .from(pushTokens)
           .where(eq(pushTokens.agentId, agentId));
         if (total!.value >= 20)
-          throw new ApplicationError(429, "RATE_LIMITED", "Push device limit reached");
+          throw new ApplicationError(429, "RATE_LIMITED", "Push device limit reached", {
+            reason: "AGENTS_PUSH_DEVICE_LIMIT_REACHED",
+          });
         // A shared browser moves to its latest authenticated registrant.
         await tx
           .insert(devices)

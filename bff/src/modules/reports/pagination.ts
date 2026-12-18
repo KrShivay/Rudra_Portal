@@ -20,6 +20,7 @@ export function reportDateRange(fromDay: string, toDay: string) {
       422,
       "VALIDATION_ERROR",
       "Select an IST date range of up to 31 days",
+      { reason: "REPORTS_DATE_RANGE_INVALID" },
     );
   return { from, until };
 }
@@ -55,5 +56,7 @@ export function decodeReportCursor(
   } catch {
     // Invalid JSON is the same validation failure as a malformed cursor tuple.
   }
-  throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor");
+  throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid cursor", {
+    reason: "REPORTS_CURSOR_INVALID",
+  });
 }

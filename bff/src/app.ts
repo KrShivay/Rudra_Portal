@@ -24,12 +24,19 @@ import {
   runWithRequestActor,
 } from "./platform/logger.js";
 import { requestId } from "./platform/request-id.js";
-import { ApplicationError, mapError, mapRequestError, problemSchema } from "./platform/errors.js";
+import {
+  ApplicationError,
+  logRequestFailure,
+  mapError,
+  mapRequestError,
+  problemSchema,
+} from "./platform/errors.js";
 import { selectMessageLanguage } from "./platform/messages/index.js";
 import { registerResponseSecurityHeaders, registerSecurity } from "./platform/security.js";
 import { registerMetrics } from "./platform/metrics.js";
 import { createRedisMetrics } from "./platform/redis-metrics.js";
 import { annotateHttpSpan } from "./platform/tracing.js";
+import { reportSentryError } from "@rd/server-kit/sentry";
 import { appendAudit } from "./platform/audit.js";
 import { SealedIntegrityError } from "./platform/sealed.js";
 import { configureSessionCookie, createSessionStore, sessionCookie } from "./platform/session.js";
@@ -183,7 +190,9 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   app.setValidatorCompiler(withMissingFields(validatorCompiler));
   app.setSerializerCompiler(serializerCompiler);
   const unavailable = async (): Promise<never> => {
-    throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+    throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+      reason: "AUTH_AUDIT_DATABASE_MISSING",
+    });
   };
   const audit: AuditWriter =
     dependencies.authAudit ??
@@ -259,31 +268,20 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     }
   });
   app.setErrorHandler((error, request, reply) => {
+    if (!reply.hasHeader("X-Request-ID")) reply.header("X-Request-ID", request.id);
     const problem = mapRequestError(error, request);
     if (problem.status === 503 && !reply.hasHeader("Retry-After")) reply.header("Retry-After", "1");
     if (error instanceof OtpRetryError) reply.header("Retry-After", String(error.retryAfter));
     if (problem.status === 429 && !reply.hasHeader("Retry-After"))
       reply.header("Retry-After", String(config.AUTH_WINDOW_SECONDS));
-    const route = request.routeOptions.url ?? "";
-    const appRoute = route.startsWith("/app/") || route.startsWith("/partner/sms/");
-    if (problem.status === 500 && appRoute && !(error instanceof ApplicationError)) {
-      // App sign-in errors may carry PINs, tokens or signatures: log the type, never the text.
-      request.log.error(
-        {
-          code: problem.code,
-          errorType: error instanceof Error ? error.name : typeof error,
-          route,
-        },
-        "Request failed",
-      );
-    } else if (problem.status === 500 && !(error instanceof ApplicationError)) {
-      // Error messages and stacks may still contain values.
-      request.log.error(
-        { code: problem.code, err: error, route: request.routeOptions.url },
-        "Request failed",
-      );
-    } else if (problem.status >= 500) {
-      request.log.error({ code: problem.code }, "Request failed");
+    logRequestFailure(request, problem, error instanceof ApplicationError ? error : undefined);
+    if (problem.status >= 500) {
+      reportSentryError(error, {
+        requestId: request.id,
+        code: problem.code,
+        reason: (error instanceof ApplicationError ? error.reason : problem.reason) ?? undefined,
+        route: request.routeOptions.url ?? "unmatched",
+      });
     }
     void reply
       .code(problem.status)
@@ -295,7 +293,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       );
   });
   app.setNotFoundHandler(() => {
-    throw new ApplicationError(404, "NOT_FOUND", "Not Found");
+    throw new ApplicationError(404, "NOT_FOUND", "Not Found", { reason: "ROUTE_NOT_FOUND" });
   });
   await app.register(swagger, {
     openapi: {
@@ -485,7 +483,9 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         dependencies.redis.ping(),
       ]);
       if (checks.some((check) => check.status === "rejected")) {
-        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable");
+        throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
+          reason: "READINESS_DEPENDENCY_PING_FAILED",
+        });
       }
       return { status: "ok" as const };
     },

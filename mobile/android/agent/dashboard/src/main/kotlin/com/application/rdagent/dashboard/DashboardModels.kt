@@ -217,7 +217,7 @@ object DashboardServiceLabels {
     fun label(code: String): String = when (code) {
         "recharge" -> "Recharge"
         "bbps" -> "BBPS"
-        "bc" -> "Money transfer"
+        "bc", "dmt" -> "Money transfer"
         "settlement" -> "Settlement"
         "aeps" -> "AePS"
         "upi" -> "UPI cash"

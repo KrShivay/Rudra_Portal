@@ -44,7 +44,9 @@ class AgentOutcomeDialogTest {
 
         rule.onNodeWithText("Money transfer succeeded.").assertIsDisplayed()
         rule.onNodeWithTag("kit-outcome-support-footer").assertIsDisplayed()
-        rule.onNodeWithText("Ref AG-9001").assertIsDisplayed()
+        rule.onNodeWithTag("kit-outcome-support-row").assertIsDisplayed()
+        rule.onNodeWithText("Ref AG-9001 · req_succ").assertIsDisplayed()
+        rule.onNodeWithTag("kit-outcome-details").assertDoesNotExist()
         rule.onNodeWithTag("kit-outcome-copy").performClick()
         assertTrue(copied.contains("req_success"))
         assertTrue(copied.contains("App 1.0.0"))
@@ -54,7 +56,7 @@ class AgentOutcomeDialogTest {
     }
 
     @Test
-    fun failedOutcomeShowsSupportStripAndVerbatimMessage() {
+    fun failedOutcomeCollapsesDetailsByDefaultAndExpandsOnToggle() {
         rule.setContent {
             KitTheme {
                 AgentOutcomeDialog(
@@ -74,6 +76,12 @@ class AgentOutcomeDialogTest {
 
         rule.onNodeWithText("Upstream bank timeout — please check status.").assertIsDisplayed()
         rule.onNodeWithTag("kit-outcome-support-footer").assertIsDisplayed()
+        rule.onNodeWithText("Ref AG-9001 · req_fail").assertIsDisplayed()
+        rule.onNodeWithTag("kit-outcome-details").assertDoesNotExist()
+        rule.onNodeWithText("Request req_fail_42").assertDoesNotExist()
+
+        rule.onNodeWithTag("kit-outcome-details-toggle").performClick()
+        rule.onNodeWithTag("kit-outcome-details").assertIsDisplayed()
         rule.onNodeWithText("Ref AG-9001").assertIsDisplayed()
         rule.onNodeWithText("Request req_fail_42").assertIsDisplayed()
         rule.onNodeWithText("App 1.0.0 (1)").assertIsDisplayed()

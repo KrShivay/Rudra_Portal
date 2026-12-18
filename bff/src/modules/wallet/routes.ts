@@ -65,16 +65,22 @@ export async function registerWalletRoutes(
         const retry = "retryAfterSeconds" in error ? (error.retryAfterSeconds ?? 1) : 1;
         // Throw rather than send (see bbps/routes.ts); the error handler keeps this header.
         reply.header("Retry-After", String(retry));
-        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable");
+        throw new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "CORE_WALLET_READ_UNAVAILABLE",
+        });
       }
       if (error instanceof CoreProblemError && error.status === 422)
-        throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content");
+        throw new ApplicationError(422, "VALIDATION_ERROR", "Unprocessable Content", {
+          reason: "WALLET_CORE_STATEMENT_REQUEST_REJECTED",
+        });
       if (
         error instanceof CoreProblemError &&
         error.status === 404 &&
         error.code === "WALLET_NOT_FOUND"
       )
-        throw new ApplicationError(404, "WALLET_NOT_FOUND", "Wallet not found");
+        throw new ApplicationError(404, "WALLET_NOT_FOUND", "Wallet not found", {
+          reason: "WALLET_CORE_WALLET_MISSING",
+        });
       throw error;
     }
   }

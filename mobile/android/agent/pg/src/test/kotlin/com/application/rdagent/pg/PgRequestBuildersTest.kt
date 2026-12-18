@@ -105,8 +105,19 @@ class PgRequestBuildersTest {
         )
         assertEquals(
             "44444444-4444-4444-8444-444444444401",
-            PgUrlPolicy.extractReturnCustomerId("https://portal.example.com/pg/return?customerId=44444444-4444-4444-8444-444444444401"),
+            PgUrlPolicy.extractReturnCustomerId("https://portal.v2.localhost:8443/pg/return?customerId=44444444-4444-4444-8444-444444444401"),
         )
+        assertEquals(
+            "55555555-5555-4555-8555-555555555501",
+            PgUrlPolicy.extractReturnTopUpId("https://portal.v2.localhost:8443/pg/return?topUpId=55555555-5555-4555-8555-555555555501"),
+        )
+        assertTrue(PgUrlPolicy.isReturnUrl("https://portal.v2.localhost:8443/pg/return?customerId=cust-1"))
+        assertFalse(PgUrlPolicy.isReturnUrl("http://portal.v2.localhost:8443/pg/return?customerId=cust-1"))
+        assertFalse(PgUrlPolicy.isReturnUrl("https://portal.example.com/other?next=/pg/return&customerId=123"))
+        assertFalse(PgUrlPolicy.isReturnUrl("https://portal.example.com/pg/return/extra?customerId=123"))
         assertNull(PgUrlPolicy.extractReturnPaymentId("https://portal.example.com/other?id=123"))
+        assertNull(PgUrlPolicy.extractReturnCustomerId("http://portal.example.com/pg/return?customerId=123"))
+        assertNull(PgUrlPolicy.extractReturnCustomerId("https://portal.example.com/other?next=/pg/return&customerId=123"))
+        assertNull(PgUrlPolicy.extractReturnTopUpId("http://portal.example.com/pg/return?topUpId=123"))
     }
 }

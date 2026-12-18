@@ -85,7 +85,9 @@ export function listBbpsBillers({ category, q, cursor }: BbpsBillersQuery) {
   matches.sort((a, b) => Number(b.id === term) - Number(a.id === term));
   const offset = cursor === undefined ? 0 : matches.findIndex(({ id }) => id === cursor) + 1;
   if (cursor !== undefined && offset === 0)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid biller cursor");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid biller cursor", {
+      reason: "SIM_BBPS_BILLER_CURSOR_UNKNOWN",
+    });
   const items = matches.slice(offset, offset + 4);
   return { items, nextCursor: offset + items.length < matches.length ? items.at(-1)!.id : null };
 }
@@ -93,10 +95,14 @@ export function listBbpsBillers({ category, q, cursor }: BbpsBillersQuery) {
 export async function fetchBbpsBill(sql: postgres.Sql, input: BbpsFetchRequest) {
   const biller = billers.find(({ id }) => id === input.billerId);
   if (!biller?.fetchRequired || !validBbpsParams(biller, input.params))
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid biller or account details");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid biller or account details", {
+      reason: "SIM_BBPS_FETCH_BILLER_OR_PARAMETERS_INVALID",
+    });
   const accountNumber = input.params.accountNumber!;
   if (accountNumber.endsWith("0000"))
-    throw new ApplicationError(404, "BILL_NOT_FOUND", "Bill not found");
+    throw new ApplicationError(404, "BILL_NOT_FOUND", "Bill not found", {
+      reason: "SIM_BBPS_FETCH_ACCOUNT_HAS_NO_BILL",
+    });
   const now = Date.now();
   const expiry = new Date(accountNumber.endsWith("9999") ? now - 1000 : now + 5 * 60_000);
   const bill = {
@@ -134,7 +140,9 @@ export async function quoteBbpsPayment(sql: postgres.Sql, input: BbpsCoreQuoteRe
   const { billerId, params, fetchRef, billAmount, agentId } = input;
   const biller = billers.find(({ id }) => id === billerId);
   if (!biller || !validBbpsParams(biller, params))
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid biller or account details");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid biller or account details", {
+      reason: "SIM_BBPS_QUOTE_BILLER_OR_PARAMETERS_INVALID",
+    });
 
   const [row] = fetchRef
     ? await sql`select bill from bbps_fetches where ref=${fetchRef} and request_hash=${requestHash({ billerId, params })} and expires_at > now()`
@@ -145,6 +153,7 @@ export async function quoteBbpsPayment(sql: postgres.Sql, input: BbpsCoreQuoteRe
       422,
       "VALIDATION_ERROR",
       "Fetch the current bill and check the amount",
+      { reason: "SIM_BBPS_QUOTE_FETCH_OR_AMOUNT_INVALID" },
     );
 
   const payerRequired = billAmount >= payerThreshold;
@@ -152,7 +161,9 @@ export async function quoteBbpsPayment(sql: postgres.Sql, input: BbpsCoreQuoteRe
   const fee = biller.category === "electricity" && payerRequired ? baseFee + 200 : baseFee;
   const total = billAmount + fee;
   if (total > 100_000_000)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Total exceeds the BBPS payment limit");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Total exceeds the BBPS payment limit", {
+      reason: "SIM_BBPS_QUOTE_TOTAL_ABOVE_LIMIT",
+    });
   const expiry = new Date(
     Math.min(Date.now() + 5 * 60_000, bill ? Date.parse(bill.expiresAt) : Infinity),
   );
@@ -238,18 +249,23 @@ export async function raiseBbpsComplaint(
   input: z.infer<typeof bbpsRaiseComplaintRequestSchema>,
 ) {
   if (!complaintReasons.some((r) => r.code === input.disposition)) {
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid complaint disposition");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid complaint disposition", {
+      reason: "SIM_BBPS_COMPLAINT_DISPOSITION_UNKNOWN",
+    });
   }
   const [txn] =
     await sql`select id, state from transactions where (id=${input.transactionId} or client_ref=${input.transactionId}) and agent_id=${agentId} and service='bbps'`;
   if (!txn) {
-    throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "BBPS transaction not found");
+    throw new ApplicationError(404, "TRANSACTION_NOT_FOUND", "BBPS transaction not found", {
+      reason: "SIM_BBPS_COMPLAINT_TRANSACTION_MISSING",
+    });
   }
   if (txn.state !== "success") {
     throw new ApplicationError(
       409,
       "COMPLAINT_NOT_ALLOWED",
       "Complaints can only be raised for successful BBPS transactions",
+      { reason: "SIM_BBPS_COMPLAINT_TRANSACTION_NOT_SUCCESSFUL" },
     );
   }
   const [existing] =
@@ -259,6 +275,7 @@ export async function raiseBbpsComplaint(
       409,
       "COMPLAINT_ALREADY_EXISTS",
       "A complaint has already been raised for this transaction",
+      { reason: "SIM_BBPS_COMPLAINT_TRANSACTION_ALREADY_REPORTED" },
     );
   }
   const id = randomUUID();
@@ -281,7 +298,9 @@ export async function listBbpsComplaints(
     ? await sql`select created_at, id from bbps_complaints where agent_id=${agentId} and id=${cursor}`
     : [];
   if (cursor && !after) {
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid complaint cursor");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid complaint cursor", {
+      reason: "SIM_BBPS_COMPLAINT_CURSOR_UNKNOWN",
+    });
   }
   const term = search ? `%${search.toLowerCase()}%` : null;
   const rows = await sql`select * from bbps_complaints where agent_id=${agentId}

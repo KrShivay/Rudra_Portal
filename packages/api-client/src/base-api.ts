@@ -60,7 +60,9 @@ export const portalBaseQuery: BaseQueryFn<
       headers.set("X-Request-ID", crypto.randomUUID());
       headers.set("X-Requested-With", "portal");
       headers.set("X-Client", clientHeader);
-      // Set Accept-Language here when the portal offers a language choice.
+      const language =
+        typeof document !== "undefined" && document.documentElement.lang === "hi" ? "hi" : "en";
+      headers.set("Accept-Language", language);
       return headers;
     },
   });

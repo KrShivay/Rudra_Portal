@@ -28,7 +28,7 @@ export async function callMoneySubmit<T>(submit: () => Promise<T>) {
       (error instanceof CoreProblemError && error.status >= 500 && error.status !== 503) ||
       isRedisUnavailable(error)
     )
-      throw outcomeUnknown();
+      throw outcomeUnknown("MONEY_SUBMIT_OUTCOME_UNCONFIRMED");
     throw error;
   }
 }
@@ -77,11 +77,13 @@ export function createMoneySubmitter(
         record &&
         (record.operation !== operation || record.requestHash !== hash || !record.resourceId)
       )
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", conflictMessage);
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", conflictMessage, {
+          reason: "MONEY_REPLAY_REQUEST_MISMATCH",
+        });
     }
     function replay(responseEnc: string) {
       const parsed = schema.safeParse(JSON.parse(unseal(keyring, responseEnc)));
-      if (!parsed.success) throw outcomeUnknown();
+      if (!parsed.success) throw outcomeUnknown("MONEY_REPLAY_RESPONSE_INVALID");
       return reply.code(200).send(present(parsed.data, true));
     }
 
@@ -93,7 +95,7 @@ export function createMoneySubmitter(
       const existing = await idem.find(agentId, key);
       check(existing);
       if (existing?.responseEnc) return replay(existing.responseEnc);
-      if (existing) throw outcomeUnknown();
+      if (existing) throw outcomeUnknown("MONEY_LOCK_UNAVAILABLE_WITH_PRIOR_REQUEST");
       throw error;
     }
     if (!token) {
@@ -102,7 +104,9 @@ export function createMoneySubmitter(
       check(existing);
       if (existing?.responseEnc) return replay(existing.responseEnc);
       reply.header("Retry-After", "1");
-      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress");
+      throw new ApplicationError(409, "REQUEST_IN_PROGRESS", "Request in progress", {
+        reason: "MONEY_IDEMPOTENCY_LOCK_HELD",
+      });
     }
 
     try {
@@ -160,7 +164,7 @@ export function createMoneySubmitter(
           }
         }
         if (error instanceof ApplicationError && error.status === 503) {
-          if (existing) throw outcomeUnknown();
+          if (existing) throw outcomeUnknown("MONEY_CORE_UNAVAILABLE_WITH_PRIOR_REQUEST");
           if (reconcile) {
             const at = new Date();
             await database.db

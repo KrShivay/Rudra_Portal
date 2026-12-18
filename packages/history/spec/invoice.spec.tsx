@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { apiUrl, server, show, signIn } from "./harness";
 import { api, createApiStore, type GetTransactionApiResponse } from "@rd/api-client";
+import { setLanguage } from "@rd/ui";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { InvoiceDialog, type ReportRow } from "../src";
@@ -123,7 +124,7 @@ it("preserves the recharge receipt and its share text", async () => {
   detailResponse(recharge);
   const onClose = vi.fn();
   show(<InvoiceDialog service="recharge" id={id} onClose={onClose} />);
-  const receipt = await screen.findByRole("article", { name: "Recharge receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   for (const value of ["Prepaid", "OP-9", "Example Wireless", "Karnataka", "9876543210"])
     expect(within(receipt).getByText(value)).toBeVisible();
   expect(within(receipt).getByRole("heading", { name: "Payment receipt" })).toBeVisible();
@@ -149,7 +150,7 @@ it("preserves BBPS labels, full consumer number, and references", async () => {
     ),
   );
   show(<InvoiceDialog service="bbps" id={id} onClose={vi.fn()} />);
-  const receipt = await screen.findByRole("article", { name: "Bill payment receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   expect(await within(receipt).findByText("Power bills")).toBeVisible();
   for (const value of [
     "Cedar Power",
@@ -169,7 +170,7 @@ it("preserves BBPS labels, full consumer number, and references", async () => {
 it("preserves the money transfer receipt and share text", async () => {
   detailResponse(transfer);
   show(<InvoiceDialog service="bc" id={id} onClose={vi.fn()} />);
-  const receipt = await screen.findByRole("article", { name: "Money transfer receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   for (const value of [
     "BANK-100",
     "UTR-200",
@@ -192,10 +193,27 @@ it("preserves the money transfer receipt and share text", async () => {
     expect(text).toContain(line);
 });
 
+it("prints a neutral Hindi heading and shows a duplicate bank reference only as UTR", async () => {
+  setLanguage("hi");
+  try {
+    detailResponse({
+      ...transfer,
+      dmtReceipt: { ...transfer.dmtReceipt, bankRef: "UTR-200", fee: 0 },
+    });
+    show(<InvoiceDialog service="bc" id={id} onClose={vi.fn()} />);
+    const receipt = within(await screen.findByRole("article", { name: "भुगतान रसीद" }));
+    expect(receipt.getByRole("heading", { name: "भुगतान रसीद" })).toBeVisible();
+    expect(receipt.getAllByText("UTR-200")).toHaveLength(1);
+    expect(receipt.queryByText("₹0.00")).toBeNull();
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});
+
 it("preserves the settlement receipt values and copies the full UTR", async () => {
   detailResponse(settlement);
   show(<InvoiceDialog service="settlement" id={id} onClose={vi.fn()} />);
-  const receipt = within(await screen.findByRole("article", { name: "Settlement payout receipt" }));
+  const receipt = within(await screen.findByRole("article", { name: "Payment receipt" }));
   for (const value of [
     "Fictional Agent",
     "00001234567890",
@@ -232,20 +250,21 @@ it("uses the account verification receipt title and rows", async () => {
     },
   });
   show(<InvoiceDialog service="bc" id={id} onClose={vi.fn()} />);
-  const receipt = await screen.findByRole("article", { name: "Account verification receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   expect(receipt).toHaveTextContent("Verification amount");
   expect(receipt).not.toHaveTextContent("UTR");
 });
 
-it("shows the full AePS customer mobile and only the masked Aadhaar suffix", async () => {
+it("shows the full AePS customer mobile without Aadhaar", async () => {
   detailResponse(aeps);
   show(<InvoiceDialog service="aeps" id={id} onClose={vi.fn()} />);
-  const receipt = await screen.findByRole("article", { name: "AePS cash withdrawal receipt" });
-  for (const value of ["Acorn Bank", "9999001234", "XXXX XXXX 0124", "RRN-100", "₹100.00"])
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
+  for (const value of ["Acorn Bank", "9999001234", "RRN-100", "₹100.00"])
     expect(receipt).toHaveTextContent(value);
   const text = share();
   expect(text).toContain("Customer mobile: 9999001234");
-  expect(text).toContain("Aadhaar: XXXX XXXX 0124");
+  expect(text).not.toMatch(/Aadhaar|XXXX XXXX 0124/);
+  expect(receipt).not.toHaveTextContent(/Aadhaar|XXXX XXXX 0124/);
 });
 
 it("preserves the AePS mini statement rows", async () => {
@@ -260,9 +279,9 @@ it("preserves the AePS mini statement rows", async () => {
     },
   });
   show(<InvoiceDialog service="aeps" id={id} onClose={vi.fn()} />);
-  expect(
-    await screen.findByRole("article", { name: "AePS mini statement receipt" }),
-  ).toHaveTextContent("ATM withdrawal · Debit · ₹500.00");
+  expect(await screen.findByRole("article", { name: "Payment receipt" })).toHaveTextContent(
+    "ATM withdrawal · Debit · ₹500.00",
+  );
   expect(share()).not.toContain("ATM withdrawal");
 });
 
@@ -310,7 +329,7 @@ it("fetches the receipt when SSE changes an open pending invoice to successful",
       ),
     );
   });
-  expect(await screen.findByRole("article", { name: "Recharge receipt" })).toBeVisible();
+  expect(await screen.findByRole("article", { name: "Payment receipt" })).toBeVisible();
 });
 
 it("prints and shares the credit request slip using the report row", async () => {
@@ -375,7 +394,7 @@ it.each([
       paidAt: completedAt,
       completedAt,
     },
-    title: "UPI cash withdrawal",
+    title: "Payment receipt",
     expected: ["9999002211", "UPI202611190001"],
   },
   {
@@ -397,7 +416,7 @@ it.each([
       expiresAt: completedAt,
       completedAt,
     },
-    title: "Card payments receipt",
+    title: "Payment receipt",
     expected: ["Visa debit", "PG-DEMO-1", "Bank account ending in 3456"],
   },
   {
@@ -415,7 +434,7 @@ it.each([
       createdAt: completedAt,
       completedAt,
     },
-    title: "LIC premium receipt",
+    title: "Payment receipt",
     expected: ["910000101", "LIC-DEMO-1"],
   },
   {
@@ -435,7 +454,7 @@ it.each([
       createdAt: completedAt,
       completedAt,
     },
-    title: "Cash collection receipt",
+    title: "Payment receipt",
     expected: ["Example Finance", "LOAN100234", "CMS-DEMO-1"],
   },
   {
@@ -459,7 +478,7 @@ it.each([
       createdAt: completedAt,
       completedAt,
     },
-    title: "Credit to network receipt",
+    title: "Payment receipt",
     expected: ["Asha", "9000000010", "Stock top-up"],
   },
 ])(
@@ -469,5 +488,6 @@ it.each([
     show(<InvoiceDialog service={service} id={id} onClose={vi.fn()} />);
     const dialog = within(await screen.findByRole("dialog", { name: title }));
     for (const text of expected) expect(dialog.getByText(text)).toBeVisible();
+    expect(dialog.queryByText(/Commission|Wallet credit|Agent wallet|Net settlement/)).toBeNull();
   },
 );

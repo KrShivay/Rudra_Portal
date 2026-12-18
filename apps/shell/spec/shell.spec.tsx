@@ -178,8 +178,9 @@ it("shows remote unavailable in the shell and reloads the failed remote", async 
       .mockResolvedValue({ routes: contract }),
   };
   fixture(runtime);
-  expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
-  expect(screen.getByRole("alert")).toHaveTextContent("Dashboard is unavailable");
+  expect(await screen.findByRole("heading", { name: "This page could not load" })).toBeVisible();
+  expect(screen.getByTestId("shell-remote-error-dashboard")).toHaveTextContent("Reference:");
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Go to home" })).toHaveAttribute("href", "/");
   expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -192,6 +193,38 @@ it("shows remote unavailable in the shell and reloads the failed remote", async 
     [{ name: "dashboard", entry: config.remotes.dashboard }],
     { force: true },
   );
+});
+
+it("catches a crashing remote route and recovers on retry without losing the layout", async () => {
+  const crashing: RemoteRoutes = {
+    ...contract,
+    routes: contract.routes.map((route) =>
+      route.path === "/dashboard"
+        ? {
+            ...route,
+            lazy: async () => ({
+              Component: () => {
+                throw new Error("remote render failed");
+              },
+            }),
+          }
+        : route,
+    ),
+  };
+  const runtime = {
+    register: vi.fn(),
+    load: vi
+      .fn()
+      .mockResolvedValueOnce({ routes: crashing })
+      .mockResolvedValue({ routes: contract }),
+  };
+  fixture(runtime);
+  expect(await screen.findByTestId("shell-remote-error-dashboard")).toHaveTextContent("Reference:");
+  expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+  fireEvent.click(screen.getByTestId("shell-error-retry"));
+  expect(
+    await screen.findByRole("heading", { name: "Remote dashboard placeholder" }),
+  ).toBeVisible();
 });
 
 it("renders a 404 for unknown routes and offers navigation home", async () => {
@@ -253,7 +286,7 @@ it("isolates a lazy route failure inside the shell", async () => {
       },
     }),
   });
-  expect(await screen.findByRole("alert")).toHaveTextContent("Dashboard is unavailable");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This service could not load");
   expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });
 it.each(["/kyc", "/downloads", "/profile/security", "/refunds", "/devices", "/subagents/abc"])(
@@ -264,7 +297,7 @@ it.each(["/kyc", "/downloads", "/profile/security", "/refunds", "/devices", "/su
       { register: vi.fn(), load: vi.fn().mockRejectedValue(new Error("Dashboard unavailable")) },
       path,
     );
-    expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "This page could not load" })).toBeVisible();
   },
 );
 it.each([
@@ -325,7 +358,7 @@ it.each(["/credit", "/credit/requests"])(
     };
     const credit = "https://credit.example.test/mf-manifest.json";
     fixture(runtime, path, { ...config, remotes: { ...config.remotes, credit } });
-    expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "This page could not load" })).toBeVisible();
     expect(screen.getByRole("navigation", { name: "Main navigation" })).toHaveTextContent("Home");
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
       "Wallet top-up",
@@ -800,11 +833,13 @@ it("shows API outcome dialogs with signed-in support details and skips inline er
   const firstAlert = screen.getByRole("alertdialog", { name: "Request failed" });
   expect(within(firstAlert).getByText("Too many requests.")).toBeVisible();
   expect(within(firstAlert).getByText("Try again in 14 s")).toBeVisible();
+  expect(within(firstAlert).getByText("Ref 10000001")).toBeVisible();
+  fireEvent.click(within(firstAlert).getByTestId("support-details-toggle"));
   expect(within(firstAlert).getByText("Agent code 10000001")).toBeVisible();
   expect(within(firstAlert).getByText("Mobile ••••0001")).toBeVisible();
   expect(within(firstAlert).getByText("App 2.3.0 · Build 20261204T070000Z")).toBeVisible();
   expect(firstAlert).not.toHaveTextContent("9000000001");
-  expect(within(firstAlert).queryByText(/^Ref /)).toBeNull();
+  expect(within(firstAlert).getAllByText(/^Ref /)).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   act(() => {
     reportApiError({
@@ -815,6 +850,8 @@ it("shows API outcome dialogs with signed-in support details and skips inline er
   });
   const secondAlert = screen.getByRole("alertdialog", { name: "Request failed" });
   expect(secondAlert).toHaveTextContent("Upstream error.");
+  expect(within(secondAlert).getByText("Ref 10000001 · req-abc-")).toBeVisible();
+  fireEvent.click(within(secondAlert).getByTestId("support-details-toggle"));
   expect(within(secondAlert).getByText("Ref req-abc-123")).toBeVisible();
 });
 
@@ -1048,7 +1085,7 @@ it("shows both service reasons in mobile navigation and search", async () => {
   fireEvent.click(within(nav).getByRole("button", { name: "Search" }));
   expect(screen.getByRole("option", { name: /AePS.*Not enabled for your account/ })).toBeVisible();
   fireEvent.click(screen.getByRole("option", { name: /Wallet top-up.*Temporarily unavailable/ }));
-  expect(await screen.findByRole("heading", { name: "Service unavailable" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "This page could not load" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 

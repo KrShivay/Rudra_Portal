@@ -36,7 +36,9 @@ import {
   getActiveLeaveGuards,
   orderServices,
   releaseLeaveGuards,
+  serviceLabelsFor,
   toggleServiceFavourite,
+  useLanguage,
   useMaskedWalletBalance,
   useServiceFavourites,
   useSession,
@@ -44,6 +46,8 @@ import {
   useSettledServiceMix,
   useTransactionEvents,
 } from "@rd/platform";
+import { LanguageSwitch } from "./LanguageSwitch";
+import { chromeText } from "./messages";
 import { MobileNavigation, mobileNavigationHeight } from "./MobileNavigation";
 import { MobileDrawerNavigation } from "./MobileDrawerNavigation";
 import { DesktopNavigation } from "./DesktopNavigation";
@@ -82,13 +86,15 @@ function AccountMenu({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const { mode, setMode } = useThemeMode();
+  const { language } = useLanguage();
+  const text = (label: string) => chromeText(label, language);
   const id = useId();
   const close = () => setAnchor(null);
   const subheaderSx = { lineHeight: "2rem", bgcolor: "var(--rd-fx-surface)" };
 
   return (
     <>
-      <Tooltip title="Account">
+      <Tooltip title={text("Account")}>
         <IconButton
           aria-label={
             agent.initials
@@ -122,7 +128,7 @@ function AccountMenu({
         onClose={close}
         disableScrollLock
         variant={mobile ? "selectedMenu" : "menu"}
-        MenuListProps={{ id, "aria-label": "Account" }}
+        MenuListProps={{ id, "aria-label": text("Account") }}
         PaperProps={{
           sx: {
             minWidth: 224,
@@ -146,7 +152,7 @@ function AccountMenu({
         )}
         {!mobile && <Divider component="li" />}
         <ListSubheader component="li" sx={subheaderSx}>
-          Account
+          {text("Account")}
         </ListSubheader>
         {(mobile ? [profilePage] : [profilePage, downloadsPage, kycPage]).map(({ path, label }) => (
           <MenuItem
@@ -156,7 +162,7 @@ function AccountMenu({
             onClick={close}
             sx={{ "&[aria-current=page]": activeTint }}
           >
-            {label}
+            {text(label)}
           </MenuItem>
         ))}
         {!mobile && showSubagents && <Divider component="li" />}
@@ -177,7 +183,7 @@ function AccountMenu({
         )}
         <Divider component="li" />
         <ListSubheader component="li" sx={subheaderSx}>
-          {mobile ? "Security" : "Security settings"}
+          {text(mobile ? "Security" : "Security settings")}
         </ListSubheader>
         {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) => (
           <MenuItem
@@ -229,7 +235,7 @@ function AccountMenu({
           }}
           sx={{ color: "error.main" }}
         >
-          Sign out
+          {text("Sign out")}
         </MenuItem>
       </Menu>
     </>
@@ -238,6 +244,8 @@ function AccountMenu({
 
 export function Layout({ remotes, children }: PropsWithChildren<{ remotes: LoadedRemote[] }>) {
   const { pathname } = useLocation();
+  const { language } = useLanguage();
+  const text = (label: string) => chromeText(label, language);
   const mobile = useMediaQuery("(max-width: 1023.95px)");
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [drawer, setDrawer] = useState(false);
@@ -267,8 +275,11 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   const favourites = useServiceFavourites(agent?.id);
   const serviceMix = useSettledServiceMix(agent ? summary : {}, `${pathname}:${agent?.id ?? ""}`);
   const registeredServices = shellServices(remotes, home.currentData?.tiles);
+  const localizedServices: Readonly<Record<string, string>> = serviceLabelsFor(language);
   const services = registeredServices.map((service) => ({
     ...service,
+    name:
+      language === "hi" ? (localizedServices[service.code] ?? text(service.name)) : service.name,
     availability:
       service.entitlement &&
       !agent?.entitlements.some(
@@ -342,7 +353,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           color="text.secondary"
           sx={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}
         >
-          Home
+          {text("Home")}
         </Link>
       )}
       <Typography
@@ -350,13 +361,13 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         variant="h6"
         aria-current="page"
         color="text.primary"
-        title={pageName}
+        title={text(pageName)}
         sx={{
           display: "block",
           ...(mobile && { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
         }}
       >
-        {pageName}
+        {text(pageName)}
       </Typography>
     </Breadcrumbs>
   );
@@ -369,11 +380,17 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
       setView={setSearchView}
     />
   );
+  const walletLabels = {
+    showLabel: text("Show balance"),
+    hideLabel: text("Hide balance"),
+    refreshLabel: text("Refresh balance"),
+  };
+  const languageSwitch = <LanguageSwitch testId="shell-language-select" />;
   const balanceChip = (
     <Tooltip
       title={
         walletState.revealed && walletState.held !== undefined
-          ? `Held: ${formatInr(walletState.held / 100)}`
+          ? `${text("Held")}: ${formatInr(walletState.held / 100)}`
           : ""
       }
       describeChild
@@ -401,8 +418,8 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         <AccountBalanceWalletOutlined sx={{ fontSize: 18 }} />
         {walletState.isError ? (
           <Stack direction="row" alignItems="center" gap={0.5}>
-            <Typography component="span" variant="caption" aria-label="Balance unavailable">
-              Balance unavailable
+            <Typography component="span" variant="caption" aria-label={text("Balance unavailable")}>
+              {text("Balance unavailable")}
             </Typography>
             <MaskedBalance
               revealed={false}
@@ -411,11 +428,13 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
               refreshing={walletState.refreshing}
               maskedText=""
               compact
+              {...walletLabels}
+              testId="shell-wallet-balance"
             />
           </Stack>
         ) : walletState.isLoading ? (
-          <Typography component="span" variant="caption" aria-label="Loading balance">
-            Loading balance
+          <Typography component="span" variant="caption" aria-label={text("Loading balance")}>
+            {text("Loading balance")}
           </Typography>
         ) : (
           <MaskedBalance
@@ -425,6 +444,8 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             onRefresh={walletState.refresh}
             refreshing={walletState.refreshing}
             compact
+            {...walletLabels}
+            testId="shell-wallet-balance"
           />
         )}
       </Stack>
@@ -499,7 +520,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           PaperProps={{
             id: drawerId,
             "aria-modal": true,
-            "aria-label": "Navigation",
+            "aria-label": text("Navigation"),
             sx: {
               m: 0,
               width: 260,
@@ -542,7 +563,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             }}
           >
             <IconButton
-              aria-label="Open navigation"
+              aria-label={text("Open navigation")}
               aria-haspopup="dialog"
               aria-expanded={drawerOpen}
               aria-controls={drawerOpen ? drawerId : undefined}
@@ -554,6 +575,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             <Box sx={{ flex: 1, minWidth: 0 }}>{breadcrumbs}</Box>
             {search}
             {notifications}
+            {languageSwitch}
             {account}
           </Toolbar>
         </AppBar>
@@ -612,6 +634,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
               {search}
               {notifications}
               {balanceChip}
+              {languageSwitch}
               {account}
             </Stack>
           </Toolbar>

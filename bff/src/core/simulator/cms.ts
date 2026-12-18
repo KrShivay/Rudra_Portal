@@ -74,7 +74,10 @@ export function listCmsBillers() {
 
 function getBiller(id: string) {
   const biller = billers.find((item) => item.id === id);
-  if (!biller) throw new ApplicationError(404, "CMS_BILLER_NOT_FOUND", "Biller not found");
+  if (!biller)
+    throw new ApplicationError(404, "CMS_BILLER_NOT_FOUND", "Biller not found", {
+      reason: "SIM_CMS_BILLER_ID_UNKNOWN",
+    });
   return biller;
 }
 
@@ -91,7 +94,9 @@ function checkFields(biller: Biller, fields: CmsFetchRequest["fields"]) {
       );
     })
   )
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Check the biller's required fields");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Check the biller's required fields", {
+      reason: "SIM_CMS_REFERENCE_FIELDS_INVALID",
+    });
   return fields[biller.referenceField]!.toUpperCase();
 }
 
@@ -101,9 +106,13 @@ async function checkPayable(sql: postgres.Sql, biller: Biller, reference: string
     and (status='pending' or ${biller.amountRule.kind === "fixed"})
     order by status limit 1`;
   if (prior?.status === "pending")
-    throw new ApplicationError(409, "CMS_PAYMENT_IN_PROGRESS", "A payment is pending");
+    throw new ApplicationError(409, "CMS_PAYMENT_IN_PROGRESS", "A payment is pending", {
+      reason: "SIM_CMS_REFERENCE_HAS_PENDING_PAYMENT",
+    });
   if (prior?.status === "success")
-    throw new ApplicationError(409, "CMS_ALREADY_PAID", "This collection has already been paid");
+    throw new ApplicationError(409, "CMS_ALREADY_PAID", "This collection has already been paid", {
+      reason: "SIM_CMS_REFERENCE_HAS_SUCCESSFUL_PAYMENT",
+    });
 }
 
 export async function fetchCmsReference(
@@ -114,7 +123,9 @@ export async function fetchCmsReference(
   const biller = getBiller(input.billerId);
   const reference = checkFields(biller, input.fields);
   if (reference.endsWith("03"))
-    throw new ApplicationError(404, "CMS_REFERENCE_NOT_FOUND", "Customer reference not found");
+    throw new ApplicationError(404, "CMS_REFERENCE_NOT_FOUND", "Customer reference not found", {
+      reason: "SIM_CMS_REFERENCE_LOOKUP_EMPTY",
+    });
   await checkPayable(sql, biller, reference);
 
   const now = Date.now();
@@ -142,7 +153,10 @@ export async function fetchCmsReference(
 async function loadFetch(sql: postgres.Sql, agentId: string, fetchRef: string) {
   const [row] = await sql`select biller_id,reference,expires_at from cms_fetches
     where agent_id=${agentId} and id=${fetchRef} and expires_at > now()`;
-  if (!row) throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the reference again");
+  if (!row)
+    throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the reference again", {
+      reason: "SIM_CMS_FETCH_NOT_CURRENT",
+    });
   return {
     biller: getBiller(row.biller_id),
     reference: row.reference as string,
@@ -162,6 +176,7 @@ function makeQuote(input: CmsQuoteRequest, fetched: Awaited<ReturnType<typeof lo
       422,
       "CMS_AMOUNT_MISMATCH",
       "Amount does not match the biller's rules",
+      { reason: "SIM_CMS_QUOTE_AMOUNT_RULE_MISMATCH" },
     );
   return {
     fetchRef: input.fetchRef,
@@ -236,7 +251,9 @@ export async function payCms(sql: postgres.Sql, agentId: string, input: CoreCmsP
         Number(existing.amount) !== input.amount ||
         Number(existing.amount) + Number(existing.fee) !== input.expectedTotal
       )
-        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed");
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Payment details changed", {
+          reason: "SIM_CMS_PAYMENT_REPLAY_MISMATCH",
+        });
       return { payment: view(await resolvePayment(tx, existing, new Date())), replayed: true };
     }
 
@@ -245,13 +262,20 @@ export async function payCms(sql: postgres.Sql, agentId: string, input: CoreCmsP
     await tx`select pg_advisory_xact_lock(hashtextextended(${`cms-due:${biller.id}:${reference}`},0))`;
     await checkPayable(tx, biller, reference);
     const [used] = await tx`select id from cms_payments where fetch_ref=${fetchRef}`;
-    if (used) throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the reference again");
+    if (used)
+      throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the reference again", {
+        reason: "SIM_CMS_PAYMENT_FETCH_ALREADY_USED",
+      });
     const quote = makeQuote(input, fetched);
     const now = new Date();
     if (Date.parse(fetched.expiresAt) <= now.getTime())
-      throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the reference again");
+      throw new ApplicationError(422, "QUOTE_INVALID", "Fetch the reference again", {
+        reason: "SIM_CMS_PAYMENT_FETCH_EXPIRED",
+      });
     if (quote.total !== input.expectedTotal)
-      throw new ApplicationError(422, "CMS_AMOUNT_MISMATCH", "The quoted total has changed");
+      throw new ApplicationError(422, "CMS_AMOUNT_MISMATCH", "The quoted total has changed", {
+        reason: "SIM_CMS_PAYMENT_TOTAL_CHANGED",
+      });
 
     await tx`insert into wallets (agent_id,balance) values (${owner},0) on conflict do nothing`;
     const [wallet] = await tx`select balance,held from wallets where agent_id=${owner} for update`;
@@ -279,7 +303,10 @@ export async function getCmsPayment(sql: postgres.Sql, agentId: string, id: stri
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from cms_payments where agent_id=${agentId} and id=${id} for update`;
-    if (!row) throw new ApplicationError(404, "CMS_PAYMENT_NOT_FOUND", "Payment not found");
+    if (!row)
+      throw new ApplicationError(404, "CMS_PAYMENT_NOT_FOUND", "Payment not found", {
+        reason: "SIM_CMS_PAYMENT_ID_UNKNOWN",
+      });
     return view(await resolvePayment(tx, row, new Date()));
   });
 }
@@ -288,7 +315,10 @@ export async function findCmsPayment(sql: postgres.Sql, agentId: string, clientR
   return sql.begin(async (tx) => {
     const [row] =
       await tx`select * from cms_payments where agent_id=${agentId.toLowerCase()} and client_ref=${clientRef.toLowerCase()} for update`;
-    if (!row) throw new ApplicationError(404, "CMS_PAYMENT_NOT_FOUND", "Payment not found");
+    if (!row)
+      throw new ApplicationError(404, "CMS_PAYMENT_NOT_FOUND", "Payment not found", {
+        reason: "SIM_CMS_PAYMENT_CLIENT_REF_UNKNOWN",
+      });
     return view(await resolvePayment(tx, row, new Date()));
   });
 }
@@ -299,7 +329,9 @@ export async function listCmsPayments(sql: postgres.Sql, agentId: string, query:
     ? await sql`select created_at,id from cms_payments where agent_id=${agentId} and id=${cursor}`
     : [];
   if (cursor && !after)
-    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid payment cursor");
+    throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid payment cursor", {
+      reason: "SIM_CMS_PAYMENT_CURSOR_UNKNOWN",
+    });
   const rows = await sql`select * from cms_payments where agent_id=${agentId}
     and created_at >= (${from}::date)::timestamp at time zone 'Asia/Kolkata'
     and created_at < ((${to}::date + 1)::timestamp at time zone 'Asia/Kolkata')

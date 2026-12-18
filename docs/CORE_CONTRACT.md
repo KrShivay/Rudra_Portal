@@ -558,6 +558,10 @@ Re-KYC and other decisions leave existing portal credentials intact.
 
 Errors use RFC 9457 `application/problem+json` with `type`, `title`, integer `status`,
 `code`, `detail`, and `requestId`. The operation table defines response statuses.
+An optional `reason` is a stable SCREAMING_SNAKE identifier for the check that produced
+the error. Use one identifier per check and keep it free of request values or private
+data. The BFF logs the Core identifier with the request ID and uses its own catalogue
+for the client-facing problem.
 
 | Code                        | HTTP status | Meaning                                                                                 |
 | --------------------------- | ----------- | --------------------------------------------------------------------------------------- |
@@ -1487,6 +1491,8 @@ A balance below the total fails with `INSUFFICIENT_BALANCE`.
 | `VALIDATION_ERROR`            |  422 | Omit a required field or supply an invalid date range.               |
 
 ## Questions for the Java team
+
+Can Java Core populate `problem.reason` with a stable identifier at each throw site?
 
 1. Which certificate authorities, identities and rotation process will we use for mTLS?
 2. Are callbacks or webhooks available in addition to the change feed?

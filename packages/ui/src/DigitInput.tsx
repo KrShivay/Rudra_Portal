@@ -19,6 +19,7 @@ type DigitInputProps = {
   autoFocus?: boolean;
   readOnly?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  testId?: string;
 };
 
 const length = 6;
@@ -32,10 +33,17 @@ function DigitInput({
   autoFocus,
   readOnly,
   inputRef,
+  testId,
+  digitTestId = testId,
   pin = false,
   transaction = false,
   trailing,
-}: DigitInputProps & { pin?: boolean; transaction?: boolean; trailing?: ReactNode }) {
+}: DigitInputProps & {
+  digitTestId?: string;
+  pin?: boolean;
+  transaction?: boolean;
+  trailing?: ReactNode;
+}) {
   const id = useId();
   const [visible, setVisible] = useState(false);
   const [selection, setSelection] = useState<{ start: number; end: number }>();
@@ -100,6 +108,7 @@ function DigitInput({
             return (
               <Box
                 key={index}
+                data-testid={digitTestId ? `${digitTestId}-${index}` : undefined}
                 sx={(theme) => ({
                   display: "grid",
                   placeItems: "center",
@@ -120,6 +129,7 @@ function DigitInput({
         </Box>
         <Box
           component="input"
+          data-testid={testId}
           ref={inputRef}
           id={id}
           type={masked ? "password" : "text"}
@@ -199,7 +209,7 @@ function DigitInput({
   );
 }
 
-export function OtpInput(props: DigitInputProps) {
+export function OtpInput(props: DigitInputProps & { digitTestId?: string }) {
   return <DigitInput {...props} />;
 }
 

@@ -271,8 +271,8 @@ it("handles incorrect TPIN, shows success, and prints a receipt with the full nu
   await enterTpin("135790");
   expect(await screen.findByRole("dialog", { name: "Recharge successful" })).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "View receipt" }));
-  const receipt = await screen.findByRole("article", { name: "Recharge receipt" });
-  expect(await screen.findByRole("dialog", { name: "Receipt" })).toBeVisible();
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
+  expect(await screen.findByRole("dialog", { name: "Payment receipt" })).toBeVisible();
   expect(within(receipt).getByText("9876543210")).toBeVisible();
   expect(within(receipt).getByText("Example Wireless")).toBeVisible();
   expect(within(receipt).getByText("Karnataka")).toBeVisible();
@@ -347,7 +347,7 @@ it("shows an operator decline and can close it or start a new transaction", asyn
       exact: false,
     }),
   ).toBeVisible();
-  expect(within(dialog).getByText("Agent code 10000001")).toBeVisible();
+  expect(within(dialog).getByText(/^Ref 10000001/)).toBeVisible();
   expect(within(dialog).queryByRole("button", { name: "View receipt" })).toBeNull();
   fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
   expect(await screen.findByRole("heading", { name: "Confirm" })).toBeVisible();
@@ -409,10 +409,10 @@ it("redirects history, requests today's IST report and opens an invoice", async 
   const row = screen.getByRole("row", { name: /Example Wireless/ });
   expect(within(row).getByText(item.number)).toBeVisible();
   fireEvent.click(invoice);
-  const receipt = await screen.findByRole("article", { name: "Recharge receipt" });
+  const receipt = await screen.findByRole("article", { name: "Payment receipt" });
   expect(within(receipt).getByText(item.reference)).toBeVisible();
   const opened = vi.spyOn(window, "open").mockImplementation(() => null);
-  const dialog = screen.getByRole("dialog", { name: "Receipt" });
+  const dialog = screen.getByRole("dialog", { name: "Payment receipt" });
   fireEvent.click(within(dialog).getByRole("button", { name: "Share on WhatsApp" }));
   const text = decodeURIComponent(String(opened.mock.calls[0][0]).split("?text=")[1]);
   expect(text).toContain(item.number);
