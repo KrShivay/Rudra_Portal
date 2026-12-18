@@ -25,6 +25,7 @@ export function CategoryIcon({ code }: { code: string }) {
   return (
     <Box
       aria-hidden="true"
+      data-testid="bbps-category-icon"
       sx={{ color: "var(--rd-primary)", "& > svg": { fontSize: "var(--rd-font-size-xl)" } }}
     >
       {Icon ? <Icon /> : <ServiceIcon name={serviceIcons.get(code) ?? "receipt"} />}

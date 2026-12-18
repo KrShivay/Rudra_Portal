@@ -84,3 +84,21 @@ it("omits group headers when rendering unlabelled sections", () => {
   expect(screen.getByRole("button", { name: /^Recharge/ })).toBeVisible();
   expect(screen.getByRole("button", { name: /^Bill payments/ })).toBeVisible();
 });
+
+it("shows a tagged hint as a chip with a test ID and keeps it as the description", () => {
+  render(
+    <ThemeProvider>
+      <ServiceShortcuts
+        idPrefix="svc"
+        onAll={vi.fn()}
+        items={[
+          makeItem("pg", "Payment gateway", { disabled: true, tag: true, hint: "Not enabled" }),
+        ]}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByTestId("service-shortcut-tag-pg")).toHaveTextContent("Not enabled");
+  expect(screen.getByRole("button", { name: /Payment gateway/ })).toHaveAccessibleDescription(
+    "Not enabled",
+  );
+});

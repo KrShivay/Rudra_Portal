@@ -7,6 +7,7 @@ export type SegmentedTabsProps<Value extends string = string> = {
   onChange: (value: Value) => void;
   /** Reveal overflow controls and wrap labels without changing existing callers. */
   revealOptions?: boolean;
+  testId?: string;
   tabs: readonly {
     value: Value;
     label: ReactNode;
@@ -24,11 +25,13 @@ export function SegmentedTabs<Value extends string>({
   onChange,
   tabs,
   revealOptions = false,
+  testId,
 }: SegmentedTabsProps<Value>) {
   return (
     <Tabs
       aria-label={label}
       className="rd-segmented-tabs"
+      data-testid={testId}
       value={value}
       onChange={(_event, next: Value) => onChange(next)}
       variant="scrollable"
@@ -59,6 +62,7 @@ export function SegmentedTabs<Value extends string>({
           id={tab.id}
           aria-controls={tab.panelId}
           disabled={tab.disabled}
+          data-testid={testId ? `${testId}-tab-${tab.value}` : undefined}
         />
       ))}
     </Tabs>

@@ -17,6 +17,7 @@ export type TpinDialogProps = {
   amountLabel?: string;
   summary?: ReactNode;
   forgotTpinLink?: ReactNode;
+  testId?: string;
 };
 
 export function TpinDialog({
@@ -30,6 +31,7 @@ export function TpinDialog({
   amountLabel,
   summary,
   forgotTpinLink,
+  testId,
 }: TpinDialogProps) {
   const msg = useUiPaymentMessages();
   const titleId = useId();
@@ -63,6 +65,7 @@ export function TpinDialog({
   return (
     <Dialog
       open={open}
+      testId={testId}
       onClose={cancel}
       aria-labelledby={titleId}
       fullWidth
@@ -122,6 +125,7 @@ export function TpinDialog({
             value={value}
             onChange={setValue}
             inputRef={input}
+            testId={testId ? `${testId}-input` : undefined}
             autoFocus
             readOnly={busy}
             error={error ? feedback : undefined}
@@ -141,6 +145,7 @@ export function TpinDialog({
             variant="outlined"
             onClick={cancel}
             disabled={busy}
+            data-testid={testId ? `${testId}-cancel` : undefined}
             sx={{ flex: 1, color: cssVar("fx-foreground") }}
           >
             {msg.cancel}
@@ -148,6 +153,7 @@ export function TpinDialog({
           <Button
             type="submit"
             variant="contained"
+            data-testid={testId ? `${testId}-confirm` : undefined}
             disabled={busy || value.length !== 6}
             aria-busy={busy || undefined}
             sx={{

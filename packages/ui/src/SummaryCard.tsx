@@ -15,6 +15,7 @@ export type SummaryCardProps = {
   changeDisabled?: boolean;
   verified?: boolean;
   verifiedLabel?: string;
+  testId?: string;
 };
 
 export function SummaryCard({
@@ -28,12 +29,14 @@ export function SummaryCard({
   changeDisabled,
   verified,
   verifiedLabel = "Verified",
+  testId,
 }: SummaryCardProps) {
   const titleId = useId();
   return (
     <Stack
       component="section"
       aria-labelledby={titleId}
+      data-testid={testId}
       sx={{
         gap: { xs: 0.5, sm: "10px" },
         padding: { xs: cssVar("fx-space-1"), sm: "14px 16px" },
@@ -58,6 +61,7 @@ export function SummaryCard({
           aria-label={`Change ${title}`}
           disabled={changeDisabled}
           onClick={onChange}
+          data-testid={testId ? `${testId}-change` : undefined}
           sx={{ minWidth: 0, minHeight: 24, padding: 0, fontSize: cssVar("fx-type-caption") }}
         >
           Change

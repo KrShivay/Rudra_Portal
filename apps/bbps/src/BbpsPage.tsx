@@ -28,14 +28,16 @@ function BillPayments() {
   const consentPending = consent.currentData?.status === "pending";
 
   return (
-    <Stack spacing={2} sx={{ minWidth: 0 }}>
+    <Stack spacing={2} sx={{ minWidth: 0 }} data-testid="bbps-page">
       <ServicePaymentHeader
+        testId="bbps-header"
         icon={<ServiceIcon name="receipt" />}
         title="Bill payments"
         description="Pay electricity, water, gas and broadband bills."
         navigation={
           <SegmentedTabs
             revealOptions
+            testId="bbps-tabs"
             label="Bill payments"
             value={tab}
             onChange={(nextTab) => {
@@ -59,6 +61,7 @@ function BillPayments() {
       />
       {consent.isError ? (
         <EmptyState
+          testId="bbps-consent-status-error"
           title="BBPS unavailable"
           description="Could not verify BBPS consent status."
           actionLabel="Retry"
@@ -76,13 +79,18 @@ function BillPayments() {
           <Box
             hidden={tab !== "pay"}
             id="bbps-pay-panel"
+            data-testid="bbps-pay-panel"
             role="tabpanel"
             aria-labelledby="bbps-pay"
           >
             {consent.isLoading && !consent.currentData ? (
-              <Typography role="status">Checking BBPS consent…</Typography>
+              <Typography role="status" data-testid="bbps-consent-loading">
+                Checking BBPS consent…
+              </Typography>
             ) : !consented ? (
-              <Alert severity="info">Accept BBPS terms to make bill payments.</Alert>
+              <Alert severity="info" data-testid="bbps-consent-required">
+                Accept BBPS terms to make bill payments.
+              </Alert>
             ) : (
               <PaymentForm active={tab === "pay" && consented} />
             )}
@@ -90,6 +98,7 @@ function BillPayments() {
           <Box
             hidden={tab !== "today"}
             id="bbps-today-panel"
+            data-testid="bbps-today-panel"
             role="tabpanel"
             aria-labelledby="bbps-today"
           >
@@ -101,6 +110,7 @@ function BillPayments() {
                     {account && (
                       <Typography
                         variant="caption"
+                        data-testid={`bbps-today-account-${id}`}
                         sx={{
                           display: { sm: "none" },
                           order: -1,
@@ -111,7 +121,12 @@ function BillPayments() {
                         Account/consumer no. {account}
                       </Typography>
                     )}
-                    <Button size="small" variant="outlined" onClick={() => setComplaintTxnId(id)}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => setComplaintTxnId(id)}
+                      testId={`bbps-raise-complaint-${id}`}
+                    >
                       Raise complaint
                     </Button>
                   </>
@@ -122,6 +137,7 @@ function BillPayments() {
           <Box
             hidden={tab !== "complaints"}
             id="bbps-complaints-panel"
+            data-testid="bbps-complaints-panel"
             role="tabpanel"
             aria-labelledby="bbps-complaints"
           >

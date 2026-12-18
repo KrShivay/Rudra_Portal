@@ -27,7 +27,6 @@ import {
   Button,
   focusFirstError,
   formatDateTime,
-  fieldWidth,
   maskPaymentAccount,
   monoSx,
   Paper,
@@ -428,7 +427,6 @@ export function AepsTransactionForm({
                   error={Boolean(errors.mobile)}
                   helperText={errors.mobile}
                   inputProps={{ inputMode: "numeric", autoComplete: "off" }}
-                  sx={{ maxWidth: fieldWidth.mobile }}
                 />
                 <BankField
                   bank={bank}
@@ -443,7 +441,6 @@ export function AepsTransactionForm({
                     onChange={(event) => change("rupees", event.target.value)}
                     error={Boolean(errors.rupees)}
                     helperText={errors.rupees ?? (bounds && msg.amountLimits(...bounds))}
-                    sx={{ maxWidth: fieldWidth.amount }}
                   />
                 )}
                 <Box sx={{ gridColumn: "1 / -1" }}>

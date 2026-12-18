@@ -32,7 +32,6 @@ import {
   Button,
   Chip,
   EmptyState,
-  fieldWidth,
   focusFirstError,
   formatDate,
   maskPaymentAccount,
@@ -432,9 +431,11 @@ function RechargeForm({
 
   return (
     <ServicePaymentLayout
+      testId="recharge-layout"
       context={
         active && (
           <PaymentOverview
+            testId="recharge-overview"
             amount={sent ? undefined : payment?.amount}
             balance={wallet.currentData}
             reportHref="/reports?service=recharge"
@@ -446,6 +447,7 @@ function RechargeForm({
         <>
           <Paper
             variant="outlined"
+            data-testid="recharge-form"
             sx={{ p: { xs: 2, sm: 3 }, minWidth: 0, borderRadius: "var(--rd-fx-radius-card)" }}
           >
             <Box
@@ -454,6 +456,7 @@ function RechargeForm({
               }}
             >
               <StepperForm
+                testId="recharge-stepper"
                 activeStep={step}
                 onStepChange={setStep}
                 onSubmit={pay}
@@ -471,6 +474,7 @@ function RechargeForm({
                       }}
                     >
                       <SummaryCard
+                        testId="recharge-summary-recipient"
                         title={mobile ? "Recharge number" : "DTH account"}
                         name={kinds[kind]}
                         avatar={<ServiceIcon name="smartphone" />}
@@ -488,6 +492,7 @@ function RechargeForm({
                       />
                       {step > 1 && payment && (
                         <SummaryCard
+                          testId="recharge-summary-amount"
                           title="Selected amount"
                           name={amountLabel(payment.amount)}
                           detail={plan?.description}
@@ -519,8 +524,9 @@ function RechargeForm({
                             : ["number", "operatorCode"],
                       ),
                     content: (
-                      <Box ref={formRef}>
+                      <Box ref={formRef} data-testid="recharge-step-number">
                         <SegmentedTabs
+                          testId="recharge-kind-tabs"
                           label="Recharge type"
                           value={kind}
                           onChange={onKindChange}
@@ -531,11 +537,13 @@ function RechargeForm({
                         />
                         {catalogueMissing ? (
                           <EmptyState
+                            testId="recharge-catalogue-error"
                             title="Recharge options unavailable"
                             description="Could not load operators or circles. Try again."
                             action={
                               <Button
                                 variant="outlined"
+                                testId="recharge-catalogue-retry-button"
                                 onClick={() => {
                                   if (operators.isError) void operators.refetch();
                                   if (circles.isError) void circles.refetch();
@@ -561,8 +569,8 @@ function RechargeForm({
                               inputProps={{
                                 inputMode: mobile ? "numeric" : "text",
                                 maxLength: mobile ? 10 : 16,
+                                "data-testid": "recharge-number-input",
                               }}
-                              sx={{ maxWidth: mobile ? fieldWidth.mobile : fieldWidth.name }}
                               value={draft.number}
                               error={Boolean(errors.number)}
                               helperText={
@@ -587,6 +595,7 @@ function RechargeForm({
                               helperText={errors.operatorCode?.message}
                               InputLabelProps={{ shrink: true }}
                               SelectProps={{ native: true }}
+                              inputProps={{ "data-testid": "recharge-operator-select" }}
                               onChange={(event) => update("operatorCode", event.target.value)}
                             >
                               <option value="" disabled>
@@ -612,6 +621,7 @@ function RechargeForm({
                                 helperText={errors.circleCode?.message}
                                 InputLabelProps={{ shrink: true }}
                                 SelectProps={{ native: true }}
+                                inputProps={{ "data-testid": "recharge-circle-select" }}
                                 onChange={(event) => update("circleCode", event.target.value)}
                               >
                                 <option value="" disabled>
@@ -632,8 +642,10 @@ function RechargeForm({
                                 fullWidth
                                 required
                                 autoComplete="off"
-                                inputProps={{ maxLength: 100 }}
-                                sx={{ maxWidth: fieldWidth.name }}
+                                inputProps={{
+                                  maxLength: 100,
+                                  "data-testid": "recharge-email-input",
+                                }}
                                 value={draft.email}
                                 error={Boolean(errors.email)}
                                 helperText={errors.email?.message}
@@ -644,6 +656,7 @@ function RechargeForm({
                               <Stack spacing={1} alignItems="flex-start">
                                 <Button
                                   variant="outlined"
+                                  testId="recharge-dth-info-button"
                                   disabled={
                                     dthInfo.isLoading ||
                                     !operatorCode ||
@@ -658,12 +671,16 @@ function RechargeForm({
                                   {dthInfo.isLoading ? "Checking…" : "Check subscriber info"}
                                 </Button>
                                 {dthInfo.isError && (
-                                  <Alert severity="warning">
+                                  <Alert severity="warning" data-testid="recharge-dth-info-error">
                                     Could not fetch subscriber info for this VC number.
                                   </Alert>
                                 )}
                                 {dthInfo.data && (
-                                  <Paper variant="outlined" sx={{ p: 1.5, width: "100%" }}>
+                                  <Paper
+                                    variant="outlined"
+                                    sx={{ p: 1.5, width: "100%" }}
+                                    data-testid="recharge-dth-info"
+                                  >
                                     <Stack spacing={0.5}>
                                       <Typography variant="subtitle2">
                                         {dthInfo.data.customerName}
@@ -689,7 +706,11 @@ function RechargeForm({
                     label: "Amount",
                     validate: () => validateStep(["amount"]),
                     content: (
-                      <Stack ref={formRef} spacing={{ xs: 1.5, sm: 1 }}>
+                      <Stack
+                        ref={formRef}
+                        spacing={{ xs: 1.5, sm: 1 }}
+                        data-testid="recharge-step-amount"
+                      >
                         <Box
                           sx={{
                             ...formColumnSx,
@@ -700,12 +721,12 @@ function RechargeForm({
                           <PaymentAmountField
                             balanceSlot={<WalletBalance skip={!active} />}
                             id="recharge-amount"
+                            testId="recharge-amount-input"
                             required={!plan}
                             disabled={planOnly}
                             value={
                               planOnly ? (plan ? (plan.amount / 100).toFixed(2) : "") : draft.amount
                             }
-                            sx={{ maxWidth: fieldWidth.amount }}
                             error={Boolean(errors.amount)}
                             helperText={
                               errors.amount?.message ||
@@ -723,6 +744,7 @@ function RechargeForm({
                           {planOnly && (
                             <Button
                               variant="outlined"
+                              testId="recharge-browse-plans-button"
                               onClick={() => setShowPlans(true)}
                               sx={{ justifySelf: { md: "start" } }}
                             >
@@ -737,6 +759,7 @@ function RechargeForm({
                             alignItems="center"
                             gap={0.75}
                             aria-label="Suggested amounts"
+                            data-testid="recharge-suggestions"
                           >
                             {lastSuggestion && (
                               <Typography variant="body2" color="text.secondary">
@@ -756,6 +779,7 @@ function RechargeForm({
                               return (
                                 <Chip
                                   key={suggested}
+                                  data-testid={`recharge-suggestion-${suggested}`}
                                   label={amountLabel(suggested)}
                                   variant="outlined"
                                   color={selected ? "primary" : "default"}
@@ -776,7 +800,11 @@ function RechargeForm({
                           </Stack>
                         )}
                         {plan && (
-                          <Paper variant="outlined" sx={{ px: 1.5, py: { xs: 1, sm: 0.75 } }}>
+                          <Paper
+                            variant="outlined"
+                            sx={{ px: 1.5, py: { xs: 1, sm: 0.75 } }}
+                            data-testid="recharge-selected-plan"
+                          >
                             <Stack
                               direction="row"
                               alignItems="baseline"
@@ -798,14 +826,16 @@ function RechargeForm({
                   },
                   {
                     label: "Confirm",
-                    content: payment && <PaymentBreakdown amount={payment.amount} />,
+                    content: payment && (
+                      <PaymentBreakdown testId="recharge-breakdown" amount={payment.amount} />
+                    ),
                   },
                 ]}
               />
               {step === 2 && sent && (
-                <Stack spacing={1.5} sx={{ mt: 2 }}>
+                <Stack spacing={1.5} sx={{ mt: 2 }} data-testid="recharge-submitted">
                   {!outcome && unknownSubmission && (
-                    <Alert severity="warning">
+                    <Alert severity="warning" data-testid="recharge-unknown-status">
                       The recharge status is unknown and no transaction ID was returned. Do not pay
                       again — check Today or Reports before trying again, or retry the same recharge
                       with a fresh TPIN.
@@ -817,12 +847,17 @@ function RechargeForm({
                         <Button
                           variant={outcome.status === "pending" ? "contained" : "outlined"}
                           aria-keyshortcuts="Enter"
+                          testId="recharge-view-result-button"
                           onClick={() => setResultClosed(false)}
                         >
                           View result
                         </Button>
                         {outcome.status !== "pending" && (
-                          <Button variant="contained" onClick={startNew}>
+                          <Button
+                            variant="contained"
+                            onClick={startNew}
+                            testId="recharge-new-button"
+                          >
                             New transaction
                           </Button>
                         )}
@@ -831,6 +866,7 @@ function RechargeForm({
                       <Button
                         variant="contained"
                         onClick={pay}
+                        testId="recharge-retry-pay-button"
                         aria-keyshortcuts="Enter"
                         disabled={money.pending || money.dialogProps.open}
                       >
@@ -855,6 +891,7 @@ function RechargeForm({
                 />
               )}
               <TpinDialog
+                testId="recharge-tpin"
                 {...money.dialogProps}
                 open={active && money.dialogProps.open}
                 onCancel={cancelTpin}
@@ -871,6 +908,7 @@ function RechargeForm({
               />
               {outcome && payment && (
                 <ServicePaymentReceipt
+                  testId="recharge-receipt"
                   open={active && !resultClosed}
                   {...outcome}
                   support={
@@ -906,6 +944,7 @@ function RechargeForm({
                       <Button
                         variant="contained"
                         disabled={current.isFetching}
+                        testId="recharge-check-status-button"
                         onClick={() => void current.refetch()}
                         sx={{ flexBasis: "100%" }}
                       >
@@ -915,7 +954,7 @@ function RechargeForm({
                   }
                 >
                   {outcome.status === "pending" && current.isError && (
-                    <Typography role="alert" variant="body2">
+                    <Typography role="alert" variant="body2" data-testid="recharge-status-error">
                       Couldn&apos;t get the latest status. Check again before retrying.
                     </Typography>
                   )}
@@ -943,14 +982,16 @@ function Recharge() {
   const today = params.get("tab") === "today";
   const tab = today ? "today" : "flow";
   return (
-    <Stack spacing={2} sx={{ minWidth: 0 }}>
+    <Stack spacing={2} sx={{ minWidth: 0 }} data-testid="recharge-page">
       <ServicePaymentHeader
+        testId="recharge-header"
         icon={<ServiceIcon name="smartphone" />}
         title="Recharge"
         description="Recharge prepaid and postpaid mobiles, DTH and OTT subscriptions."
         navigation={
           <SegmentedTabs
             revealOptions
+            testId="recharge-tabs"
             label="Recharge"
             value={tab}
             onChange={(value) => {
@@ -978,6 +1019,7 @@ function Recharge() {
       />
       <Box
         id="recharge-panel-flow"
+        data-testid="recharge-panel-flow"
         role="tabpanel"
         aria-labelledby="recharge-tab-flow"
         hidden={today}
@@ -986,6 +1028,7 @@ function Recharge() {
       </Box>
       <Box
         id="recharge-panel-today"
+        data-testid="recharge-panel-today"
         role="tabpanel"
         aria-labelledby="recharge-tab-today"
         hidden={!today}

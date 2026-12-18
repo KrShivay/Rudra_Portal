@@ -1576,9 +1576,9 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       const otherBeneficiary = await addBeneficiary(otherNumber);
       await bad({ senderMobile: otherNumber, beneficiaryId: otherBeneficiary.id });
       expect(
-        await quote({ senderMobile: number, kind: "transfer", amount: 100, mode: "neft" }),
+        await quote({ senderMobile: number, kind: "transfer", amount: 10_000, mode: "neft" }),
       ).toMatchObject({
-        fee: 1001,
+        fee: 1100,
       });
       expect(
         await quote({ senderMobile: number, kind: "transfer", amount: 9_000_000, mode: "neft" }),
@@ -1630,7 +1630,7 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       const expiring = await quote({
         senderMobile: number,
         kind: "transfer",
-        amount: 5000,
+        amount: 10_000,
         mode: "neft",
       });
       await editDatabase(
@@ -1691,7 +1691,7 @@ describe.skipIf(!runtimeAvailable)("Core HTTP contract", () => {
       const late = await quote({
         senderMobile: number,
         kind: "transfer",
-        amount: 5000,
+        amount: 10_000,
         mode: "neft",
       });
       expect(

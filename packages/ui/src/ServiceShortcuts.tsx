@@ -22,6 +22,8 @@ export type ServiceShortcut = {
   id: string;
   label: string;
   hint: string;
+  /** Show the hint as a tag chip (for example "Not enabled"). */
+  tag?: boolean;
   icon: Parameters<typeof ServiceIcon>[0]["name"];
   disabled: boolean;
   shortcut?: string;
@@ -38,7 +40,7 @@ export type ServiceShortcutSection = {
 const gridSx = {
   display: "grid",
   gap: "12px",
-  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))",
+  gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
   [mobile]: { gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "12px 4px" },
 } as const;
 
@@ -90,6 +92,7 @@ export function ServiceShortcuts({
                   id,
                   label,
                   hint,
+                  tag,
                   icon,
                   disabled,
                   shortcut,
@@ -166,7 +169,21 @@ export function ServiceShortcuts({
                             variant="caption"
                             color="text.secondary"
                             display="block"
-                            sx={disabled ? undefined : { [mobile]: { display: "none" } }}
+                            data-testid={tag ? `service-shortcut-tag-${id}` : undefined}
+                            sx={
+                              tag
+                                ? {
+                                    width: "fit-content",
+                                    mt: 0.25,
+                                    px: 0.75,
+                                    border: 1,
+                                    borderColor: "divider",
+                                    borderRadius: 999,
+                                  }
+                                : disabled
+                                  ? undefined
+                                  : { [mobile]: { display: "none" } }
+                            }
                           >
                             {hint}
                           </Typography>

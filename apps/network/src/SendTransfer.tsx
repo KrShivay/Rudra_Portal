@@ -282,7 +282,7 @@ export function SendTransfer({
             validate: confirmRecipient,
             content: credit ? (
               <Stack ref={formRef} spacing={1}>
-                <Box sx={{ width: "100%", maxWidth: fieldWidth.name }}>
+                <Box sx={{ width: "100%" }}>
                   <SearchSelect
                     name="recipient"
                     label="Network agent"
@@ -341,7 +341,6 @@ export function SendTransfer({
                   value={identifier}
                   autoComplete="off"
                   fullWidth
-                  sx={{ maxWidth: fieldWidth.name }}
                   onChange={(event) => {
                     setIdentifier(event.target.value);
                     clearError("identifier");
@@ -364,7 +363,6 @@ export function SendTransfer({
                   name="amount"
                   balanceSlot={<WalletBalance />}
                   value={amount}
-                  sx={{ maxWidth: fieldWidth.amount }}
                   inputProps={{ maxLength: 10 }}
                   disabled={busy}
                   error={errorFor("amount")}
@@ -380,7 +378,6 @@ export function SendTransfer({
                   label="Remarks (optional)"
                   autoComplete="off"
                   value={remarks}
-                  sx={{ maxWidth: fieldWidth.name }}
                   inputProps={{ maxLength: 140 }}
                   disabled={busy}
                   error={errorFor("remarks")}

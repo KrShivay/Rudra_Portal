@@ -24,7 +24,6 @@ import {
   Alert,
   Box,
   Button,
-  fieldWidth,
   formatDate,
   KeyValueList,
   monoSx,
@@ -38,6 +37,7 @@ import {
   StepperForm,
   SummaryCard,
   useFieldErrors,
+  fieldWidth,
 } from "@rd/ui";
 import { cmsMessages } from "./messages";
 import { money, type Payment } from "./payment";
@@ -327,7 +327,7 @@ export function Collect() {
                           Billers are unavailable.
                         </Alert>
                       )}
-                      <Box sx={{ width: "100%", maxWidth: fieldWidth.name }}>
+                      <Box sx={{ width: "100%" }}>
                         <SearchSelect
                           name="biller"
                           label="Biller"
@@ -359,9 +359,6 @@ export function Collect() {
                             value={value}
                             disabled={busy}
                             autoComplete="off"
-                            sx={{
-                              maxWidth: field.maxLength <= 10 ? fieldWidth.mobile : fieldWidth.name,
-                            }}
                             inputProps={{
                               inputMode: field.format === "alphanumeric" ? "text" : "numeric",
                               maxLength: field.maxLength,
@@ -416,7 +413,6 @@ export function Collect() {
                           label="Cash collected (₹)"
                           value={amountInput}
                           disabled={busy}
-                          sx={{ maxWidth: fieldWidth.amount }}
                           inputProps={{ maxLength: 10 }}
                           error={errorFor("amount")}
                           helperText={helperFor(

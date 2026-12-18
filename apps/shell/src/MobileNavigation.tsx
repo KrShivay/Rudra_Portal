@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { IconButton, MenuItem, MenuList } from "@mui/material";
+import { IconButton, ListSubheader, MenuItem, MenuList } from "@mui/material";
 import PersonOutline from "@mui/icons-material/PersonOutline";
 import BarChartOutlined from "@mui/icons-material/BarChartOutlined";
 import CloseOutlined from "@mui/icons-material/CloseOutlined";
@@ -20,7 +20,8 @@ import {
   useLanguage,
   Typography,
 } from "@rd/ui";
-import { chromeText } from "./messages";
+import { languageMenuItems } from "./LanguageSwitch";
+import { chromeText, languageSwitchMessages } from "./messages";
 import {
   activeTint,
   downloadsPage,
@@ -386,6 +387,8 @@ export function MobileNavigation({
                 {text(label)}
               </MenuItem>
             ))}
+            <ListSubheader component="li">{languageSwitchMessages.label[language]}</ListSubheader>
+            {languageMenuItems("shell-language", language, close)}
             <MenuItem
               onClick={() => {
                 close();

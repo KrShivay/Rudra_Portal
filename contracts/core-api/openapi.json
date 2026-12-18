@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Core API",
-    "version": "1.0.0-draft.40"
+    "version": "1.0.0-draft.41"
   },
   "paths": {
     "/v1/dmt/config": {
@@ -23521,8 +23521,9 @@
               },
               "amount": {
                 "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 99000000
+                "minimum": 10000,
+                "maximum": 99000000,
+                "description": "Transfer amount in paise; minimum ₹100 (10,000 paise)"
               },
               "mode": {
                 "type": "string",

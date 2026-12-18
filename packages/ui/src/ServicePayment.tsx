@@ -21,16 +21,19 @@ export function ServicePaymentHeader({
   description,
   navigation,
   wrapNavigation,
+  testId,
 }: {
   icon: ReactNode;
   title: string;
   description: string;
   navigation: ReactNode;
   wrapNavigation?: boolean;
+  testId?: string;
 }) {
   return (
     <Stack
       component="header"
+      data-testid={testId}
       direction={{ xs: "column", sm: "row" }}
       justifyContent="space-between"
       alignItems={{ xs: "flex-start", sm: "center" }}
@@ -64,6 +67,7 @@ export function ServicePaymentHeader({
         <Box sx={{ minWidth: { xs: 0, md: "auto" } }}>
           <Typography
             component="h1"
+            data-testid={testId ? `${testId}-title` : undefined}
             variant="h1"
             sx={(theme) => ({
               [theme.breakpoints.down("md")]: {
@@ -135,9 +139,18 @@ function paymentShortcut(event: KeyboardEvent<HTMLDivElement>) {
   }
 }
 
-export function ServicePaymentLayout({ form, context }: { form: ReactNode; context?: ReactNode }) {
+export function ServicePaymentLayout({
+  form,
+  context,
+  testId,
+}: {
+  form: ReactNode;
+  context?: ReactNode;
+  testId?: string;
+}) {
   return (
     <Box
+      data-testid={testId}
       onKeyDown={paymentShortcut}
       sx={(theme) => ({
         display: "grid",
@@ -165,15 +178,23 @@ export function ServicePaymentLayout({ form, context }: { form: ReactNode; conte
 export function PaymentOverview({
   reportHref,
   children,
+  testId,
 }: {
   amount?: number;
   balance?: { available: number; held: number };
   reportHref: string;
   loading: boolean;
   children?: ReactNode;
+  testId?: string;
 }) {
   return (
-    <Stack component="section" aria-label="Service overview" spacing={2} sx={{ minWidth: 0 }}>
+    <Stack
+      component="section"
+      aria-label="Service overview"
+      data-testid={testId}
+      spacing={2}
+      sx={{ minWidth: 0 }}
+    >
       <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
         <Typography component="h2" variant="subtitle2">
           Overview
@@ -181,6 +202,7 @@ export function PaymentOverview({
         <Button
           component="a"
           href={reportHref}
+          data-testid={testId ? `${testId}-reports` : undefined}
           variant="text"
           size="small"
           endIcon={<ArrowForwardOutlined fontSize="small" />}
@@ -269,10 +291,12 @@ export function PaymentBreakdown({
   amount,
   fee,
   total = amount,
+  testId,
 }: {
   amount: number;
   fee?: number;
   total?: number;
+  testId?: string;
 }) {
   const rows = [
     { label: fee === undefined ? "Amount" : "Bill amount", value: amount },
@@ -284,6 +308,7 @@ export function PaymentBreakdown({
     <Paper
       component="section"
       aria-label="Payment breakdown"
+      data-testid={testId}
       variant="outlined"
       sx={{ overflow: "hidden" }}
     >

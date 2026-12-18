@@ -7,10 +7,16 @@ import type { Biller, Category } from "./bbps";
 function CatalogueRetry({ title, retry }: { title: string; retry: () => void }) {
   return (
     <EmptyState
+      testId="bbps-catalogue-error"
       title={title}
       description="Could not load this list. Try again."
       action={
-        <Button size="small" variant="outlined" onClick={retry}>
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={retry}
+          testId="bbps-catalogue-retry-button"
+        >
           Retry
         </Button>
       }
@@ -28,14 +34,25 @@ export function Categories({
   const query = useListBbpsCategoriesQuery(undefined, { skip: !active });
   if (query.isError)
     return <CatalogueRetry title="No categories to display" retry={() => void query.refetch()} />;
-  if (!query.data) return <Typography role="status">Loading bill categories…</Typography>;
+  if (!query.data)
+    return (
+      <Typography role="status" data-testid="bbps-categories-loading">
+        Loading bill categories…
+      </Typography>
+    );
   if (!query.data.items.length)
     return (
       <EmptyState
+        testId="bbps-categories-empty"
         title="No bill categories available"
         description="Refresh to check again."
         action={
-          <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => void query.refetch()}
+            testId="bbps-categories-refresh-button"
+          >
             Refresh
           </Button>
         }
@@ -43,6 +60,7 @@ export function Categories({
     );
   return (
     <Box
+      data-testid="bbps-categories"
       sx={{
         display: "grid",
         gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", sm: "repeat(4, minmax(0, 1fr))" },
@@ -58,6 +76,7 @@ export function Categories({
             key={category.code}
             variant="outlined"
             onClick={() => select(category)}
+            testId={`bbps-category-${category.code}`}
             sx={{ flexDirection: "column", gap: 1, minHeight: 96, overflowWrap: "anywhere" }}
           >
             <CategoryIcon code={category.code} />
@@ -98,12 +117,13 @@ export function BillerPicker({
   const popular = useSearch ? [] : (query.currentData?.items.slice(0, 3) ?? []);
 
   return (
-    <Stack spacing={1.5}>
+    <Stack spacing={1.5} data-testid="bbps-biller-picker">
       <Stack direction="row" alignItems="center" gap={1}>
         <CategoryIcon code={category.code} />
         <Typography color="text.secondary">{category.name}</Typography>
       </Stack>
       <SearchSelect
+        testId="bbps-biller-search"
         label="Search billers"
         value={null}
         onChange={(biller) => {
@@ -131,6 +151,7 @@ export function BillerPicker({
           direction="row"
           alignItems="center"
           gap={1}
+          data-testid="bbps-popular-billers"
           sx={{
             display: "none",
             "@media (min-width: 1024px) and (min-height: 850px)": { display: "flex" },
@@ -142,6 +163,7 @@ export function BillerPicker({
           {popular.map((biller) => (
             <Chip
               key={biller.id}
+              data-testid={`bbps-popular-biller-${biller.id}`}
               label={biller.name}
               size="small"
               variant="outlined"

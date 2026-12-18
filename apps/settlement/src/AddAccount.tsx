@@ -17,7 +17,6 @@ import {
   SegmentedTabs,
   useRemainingSeconds,
   Button,
-  fieldWidth,
   SensitiveInput,
   Stack,
   StepperForm,
@@ -417,7 +416,6 @@ export function AddAccount({
                       clearError("ifsc");
                     }}
                     inputProps={{ maxLength: 11 }}
-                    sx={{ maxWidth: fieldWidth.ifsc }}
                     error={errorFor("ifsc") || Boolean(ifscLookupError)}
                     helperText={
                       helperFor("ifsc", ifscLookupError) ??
@@ -439,7 +437,6 @@ export function AddAccount({
                     clearError("accountNumber");
                   }}
                   inputProps={{ maxLength: 25 }}
-                  sx={{ maxWidth: fieldWidth.name }}
                   error={errorFor("accountNumber")}
                   helperText={helperFor("accountNumber")}
                 />
@@ -454,7 +451,6 @@ export function AddAccount({
                   }}
                   onPaste={(event) => event.preventDefault()}
                   inputProps={{ maxLength: 25 }}
-                  sx={{ maxWidth: fieldWidth.name }}
                   error={errorFor("confirm")}
                   helperText={helperFor("confirm")}
                 />

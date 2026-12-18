@@ -20,8 +20,8 @@ import {
   Stack,
   StepperForm,
   Typography,
-  fieldWidth,
   focusFirstError,
+  formColumnSx,
   monoSx,
   useRemainingSeconds,
 } from "@rd/ui";
@@ -352,7 +352,7 @@ function MoneyTransfer({
       direction="column"
       spacing={2}
       alignItems={{ sm: "flex-start" }}
-      sx={{ width: "100%" }}
+      sx={{ width: "100%", maxWidth: formColumnSx.maxWidth }}
     >
       <TextField
         label="Customer mobile number"
@@ -363,7 +363,6 @@ function MoneyTransfer({
         }}
         error={Boolean(errors.mobile)}
         helperText={errors.mobile?.message ?? "10-digit mobile starting with 6–9"}
-        sx={{ maxWidth: fieldWidth.mobile }}
         inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 10 }}
         fullWidth
       />

@@ -49,20 +49,17 @@ const fields = [
     label: "Policy number",
     type: "text",
     maxLength: 20,
-    width: fieldWidth.search,
   },
   {
     name: "email",
     label: "Policyholder email",
     type: "email",
     maxLength: 50,
-    width: fieldWidth.email,
   },
   {
     name: "dateOfBirth",
     label: "Policyholder date of birth",
     type: "date",
-    width: fieldWidth.mobile,
   },
 ] as const;
 
@@ -280,7 +277,7 @@ export function LicPremium() {
                   validate: lookup,
                   content: (
                     <Stack ref={formRef} spacing={2}>
-                      {fields.map(({ name, label, type, width, ...input }) => (
+                      {fields.map(({ name, label, type, ...input }) => (
                         <TextField
                           key={name}
                           name={name}
@@ -289,7 +286,6 @@ export function LicPremium() {
                           value={values[name]}
                           disabled={busy}
                           autoComplete="off"
-                          sx={{ maxWidth: width }}
                           InputLabelProps={type === "date" ? { shrink: true } : undefined}
                           inputProps={{
                             ...input,

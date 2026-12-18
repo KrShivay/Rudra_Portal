@@ -18,7 +18,6 @@ import {
   CommandPalette,
   Dialog,
   Skeleton,
-  fieldWidth,
   formatInr,
   useCommandShortcut,
   type CommandItem,
@@ -76,7 +75,6 @@ function FindTransaction({
           <TextField
             autoFocus
             fullWidth
-            sx={{ maxWidth: fieldWidth.search }}
             margin="dense"
             label="Transaction ID"
             value={draft}

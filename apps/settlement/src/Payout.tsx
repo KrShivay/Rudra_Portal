@@ -12,7 +12,6 @@ import {
   BankMark,
   Box,
   Button,
-  fieldWidth,
   KeyValueList,
   maskPaymentAccount,
   monoSx,
@@ -315,7 +314,6 @@ export function Payout({
                       clearError("amount");
                     }}
                     inputProps={{ maxLength: 12 }}
-                    sx={{ maxWidth: fieldWidth.amount }}
                     error={errorFor("amount")}
                     helperText={helperFor(
                       "amount",

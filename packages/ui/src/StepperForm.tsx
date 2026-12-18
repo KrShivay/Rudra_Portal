@@ -18,6 +18,7 @@ export type StepperFormProps = {
   completedSteps?: ReactNode;
   actionHint?: ReactNode;
   keyboardShortcuts?: boolean;
+  testId?: string;
 };
 
 export function StepperForm({
@@ -35,6 +36,7 @@ export function StepperForm({
   completedSteps,
   actionHint,
   keyboardShortcuts,
+  testId,
 }: StepperFormProps) {
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -80,7 +82,7 @@ export function StepperForm({
 
   if (!step) return null;
   return (
-    <Stack className="rd-stepper-form" spacing={{ xs: 1.5, sm: 2 }}>
+    <Stack className="rd-stepper-form" data-testid={testId} spacing={{ xs: 1.5, sm: 2 }}>
       {progress ?? <FlowStepper steps={steps.map(({ label }) => label)} activeStep={activeStep} />}
       {completedSteps}
       <Stack
@@ -90,7 +92,14 @@ export function StepperForm({
         sx={{ ...formColumnSx, display: "flex" }}
         spacing={{ xs: 1.5, sm: 2 }}
       >
-        <Typography id={titleId} ref={heading} tabIndex={-1} component="h2" variant="h3">
+        <Typography
+          id={titleId}
+          ref={heading}
+          tabIndex={-1}
+          component="h2"
+          variant="h3"
+          data-testid={testId ? `${testId}-heading` : undefined}
+        >
           {step.label}
         </Typography>
         {step.content}
@@ -108,6 +117,7 @@ export function StepperForm({
             <Button
               aria-keyshortcuts={keyboardShortcuts ? "Escape" : undefined}
               disabled={busy || validating}
+              data-testid={testId ? `${testId}-back` : undefined}
               onClick={() => onStepChange(activeStep - 1)}
             >
               Back
@@ -117,6 +127,7 @@ export function StepperForm({
             aria-keyshortcuts={keyboardShortcuts ? "Enter" : undefined}
             aria-busy={showBusy || undefined}
             variant="contained"
+            data-testid={testId ? `${testId}-${last ? "submit" : "next"}` : undefined}
             disabled={isBusy || (last && submitDisabled)}
             onClick={() => void advance()}
           >

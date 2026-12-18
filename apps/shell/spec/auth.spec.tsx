@@ -73,7 +73,11 @@ it("switches the visible sign-in form between English and Hindi", async () => {
   );
   const select = screen.getByTestId("signin-language-select");
   expect(select).toHaveAccessibleName("Language");
-  fireEvent.change(select, { target: { value: "hi" } });
+  const choose = (code: "en" | "hi") => {
+    fireEvent.click(screen.getByTestId("signin-language-select"));
+    fireEvent.click(screen.getByTestId(`signin-language-select-${code}`));
+  };
+  choose("hi");
   try {
     expect(screen.getByRole("heading", { name: "साइन इन करें" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: /मोबाइल नंबर/ })).toBeVisible();
@@ -81,7 +85,7 @@ it("switches the visible sign-in form between English and Hindi", async () => {
     fireEvent.click(screen.getByRole("button", { name: "कैप्चा रीफ़्रेश करें" }));
     await waitFor(() => expect(captchaLanguages).toEqual(["hi"]));
   } finally {
-    fireEvent.change(select, { target: { value: "en" } });
+    choose("en");
   }
   expect(screen.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });

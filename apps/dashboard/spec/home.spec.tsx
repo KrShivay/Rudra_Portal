@@ -54,7 +54,9 @@ it("masks the available wallet balance by default and reveals on toggle, showing
   expect(screen.getByRole("heading", { name: /Critical notice\. AePS paused/i })).toBeVisible();
   const settlement = screen.getByRole("button", { name: /^Settlement/ });
   expect(settlement).toBeDisabled();
-  expect(settlement).toHaveAccessibleDescription("Not enabled for your account. Contact support.");
+  expect(settlement).toHaveAccessibleDescription("Not enabled");
+  expect(screen.getByTestId("service-shortcut-tag-settlement")).toHaveTextContent("Not enabled");
+  expect(screen.queryByText(/Not enabled for your account/)).toBeNull();
   const critical = within(screen.getByRole("region", { name: "Critical notices" }));
   expect(critical.queryByRole("link", { name: /AePS/i })).toBeNull();
 });
@@ -104,7 +106,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
       );
     }
     expect(within(services).getByRole("button", { name: /^Recharge/ })).toBeEnabled();
-    expect(within(services).getByText("Not enabled. Contact support.")).toBeVisible();
+    expect(within(services).getByText("Not enabled")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Notices" })).queryByText("AePS paused"),
     ).toBeNull();
@@ -344,7 +346,8 @@ it("renders the empty state for every absent content section", async () => {
   expect(await screen.findByText("No service volume in the last 7 days")).toBeVisible();
   expect(await screen.findByText("No recent transactions")).toBeVisible();
   expect(await screen.findByText("You’re all caught up")).toBeVisible();
-  expect(screen.getByText("No updates")).toBeVisible();
+  expect(screen.queryByText("No updates")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Updates" })).toBeNull();
 });
 
 it("recovers from a home server error with retry", async () => {
@@ -458,7 +461,7 @@ it("shows the IST cooldown and keeps service tiles visible and disabled", async 
   );
   const settlement = screen.getByRole("button", { name: /^Settlement/ });
   expect(settlement).toBeDisabled();
-  expect(settlement).toHaveAccessibleDescription("Not enabled for your account. Contact support.");
+  expect(settlement).toHaveAccessibleDescription("Not enabled");
   expect(await screen.findByRole("link", { name: "Today's statement" })).toBeEnabled();
   expect(screen.queryByText("Ready to use for service transactions")).toBeNull();
 });

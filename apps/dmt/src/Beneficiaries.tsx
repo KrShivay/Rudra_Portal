@@ -18,7 +18,6 @@ import {
 } from "@rd/api-client";
 import { extractFieldErrors, useLanguage } from "@rd/platform";
 import {
-  fieldWidth,
   focusFirstError,
   formColumnSx,
   monoSx,
@@ -166,7 +165,6 @@ function AddBeneficiary({
               }}
               error={Boolean(errors.name)}
               helperText={errors.name}
-              sx={{ maxWidth: fieldWidth.name }}
               inputProps={{ autoComplete: "off", maxLength: 80 }}
             />
             <SensitiveInput
@@ -178,7 +176,6 @@ function AddBeneficiary({
               }}
               error={Boolean(errors.account)}
               helperText={errors.account ?? "9 to 18 digits"}
-              sx={{ maxWidth: fieldWidth.name }}
               inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 18 }}
             />
             <SensitiveInput
@@ -190,7 +187,6 @@ function AddBeneficiary({
               }}
               error={Boolean(errors.confirm)}
               helperText={errors.confirm ?? "Re-enter the account number"}
-              sx={{ maxWidth: fieldWidth.name }}
               inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 18 }}
             />
             <SearchSelect
@@ -231,7 +227,6 @@ function AddBeneficiary({
                       ? "Checking IFSC…"
                       : "11 characters, for example FICT0000001")
               }
-              sx={{ maxWidth: fieldWidth.ifsc }}
               inputProps={{ autoComplete: "off", maxLength: 11 }}
             />
             {lookup.isError && !notFound && (

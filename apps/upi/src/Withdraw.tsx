@@ -8,7 +8,6 @@ import {
   Alert,
   Box,
   Button,
-  fieldWidth,
   KeyValueList,
   monoSx,
   Paper,
@@ -225,7 +224,6 @@ export function Withdraw({
                       clearError("mobile");
                     }}
                     inputProps={{ inputMode: "numeric", maxLength: 16 }}
-                    sx={{ maxWidth: fieldWidth.mobile }}
                     error={errorFor("mobile")}
                     helperText={helperFor("mobile", "The customer who pays by UPI")}
                   />
@@ -239,10 +237,7 @@ export function Withdraw({
                       clearError("amount");
                     }}
                     inputProps={{ inputMode: "decimal" }}
-                    sx={{
-                      maxWidth: fieldWidth.amount,
-                      "& .MuiInputAdornment-root": { fontSize: "1rem" },
-                    }}
+                    sx={{ "& .MuiInputAdornment-root": { fontSize: "1rem" } }}
                     error={errorFor("amount")}
                     helperText={helperFor("amount", `Multiples of ₹${stepRupees}`)}
                   />

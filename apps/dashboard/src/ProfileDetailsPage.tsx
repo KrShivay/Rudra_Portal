@@ -19,6 +19,7 @@ import {
   Skeleton,
   Stack,
   fieldWidth,
+  formColumnSx,
   formatDateTime,
   useFieldErrors,
 } from "@rd/ui";
@@ -100,6 +101,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
           onSubmit={(event) => void submit(event)}
           noValidate
           spacing={2}
+          sx={{ maxWidth: formColumnSx.maxWidth }}
         >
           {message && <Alert severity={message.severity}>{message.text}</Alert>}
           <TextField
@@ -113,7 +115,6 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               clearError("businessName");
             }}
             inputProps={{ maxLength: 80 }}
-            sx={{ maxWidth: fieldWidth.name }}
             error={errorFor("businessName")}
             helperText={helperFor("businessName")}
           />
@@ -128,7 +129,6 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               clearError("email");
             }}
             inputProps={{ maxLength: 120 }}
-            sx={{ maxWidth: fieldWidth.email }}
             error={errorFor("email")}
             helperText={helperFor("email", "Optional.")}
           />

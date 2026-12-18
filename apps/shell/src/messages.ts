@@ -4,6 +4,7 @@ export const languageSwitchMessages = {
   label: { en: "Language", hi: "भाषा" },
   en: "English",
   hi: "हिंदी",
+  short: { en: "EN", hi: "HI" },
 } as const;
 
 const chromeHindi: Readonly<Record<string, string>> = {

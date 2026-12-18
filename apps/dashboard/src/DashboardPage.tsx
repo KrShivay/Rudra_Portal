@@ -45,6 +45,7 @@ import {
   ServiceShortcuts,
 } from "@rd/ui";
 import { Delta } from "./Delta";
+import { dashboardMessages } from "./messages";
 import { count, dayLabel, noticeKind, percent, totalVolume } from "./home-format";
 import { formatIst } from "./ist";
 import { KycBanner } from "./KycBanner";
@@ -84,10 +85,11 @@ const descriptions = {
 } satisfies Record<ServiceTile["code"], string>;
 
 const desktop = "@media (min-width: 1024px)";
+const splitColumns = "minmax(0, 7fr) minmax(250px, 3fr)";
 const splitGrid = {
   display: "grid",
   gridTemplateColumns: "minmax(0, 1fr)",
-  [desktop]: { gridTemplateColumns: "minmax(0, 2fr) minmax(0, 1fr)" },
+  [desktop]: { gridTemplateColumns: splitColumns },
   alignItems: "start",
   gap: 2,
 };
@@ -550,8 +552,9 @@ function Services({
       hint: disabled
         ? tile.available
           ? "Temporarily unavailable. Wait until the pause ends."
-          : "Not enabled for your account. Contact support."
+          : dashboardMessages[language].notEnabled
         : (incident ?? descriptions[tile.code]),
+      tag: !tile.available,
       icon: serviceIcons[tile.code],
       disabled,
       shortcut: !disabled && index < 9 ? String(index + 1) : undefined,
@@ -649,7 +652,7 @@ function CompactServices({
             {paused || !tile.available ? (
               <Typography id={`${descriptionId}-${tile.code}`} component="span" variant="caption">
                 {!tile.available
-                  ? "Not enabled. Contact support."
+                  ? dashboardMessages[language].notEnabled
                   : "Paused. Wait until the pause ends."}
               </Typography>
             ) : (
@@ -751,13 +754,7 @@ function Updates({ banners }: { banners: GetHomeApiResponse["banners"] }) {
         );
       })}
     </Box>
-  ) : (
-    <Paper variant="outlined" sx={{ alignSelf: "flex-start", px: 2, py: 1 }}>
-      <Typography variant="body2" color="text.secondary">
-        No updates
-      </Typography>
-    </Paper>
-  );
+  ) : null;
 }
 
 function NoticeAlert({ notice }: { notice: Notice }) {
@@ -876,7 +873,7 @@ export function Component() {
         <Panel
           title="Start a transaction"
           actions={
-            <Button size="small" onClick={openServices}>
+            <Button size="small" onClick={openServices} sx={{ alignSelf: "center" }}>
               All services
             </Button>
           }
@@ -914,18 +911,18 @@ export function Component() {
         </DialogActions>
       </Dialog>
       {(!compact || hasBanners) && updates}
-      <Box
-        sx={{
-          ...splitGrid,
-          [desktop]: { gridTemplateColumns: "minmax(0, 7fr) minmax(250px, 3fr)" },
-        }}
-      >
+      <Box sx={splitGrid}>
         <Box id="recent-transactions" tabIndex={-1} sx={{ minWidth: 0 }}>
           <Panel
             title="Recent transactions"
             dense
             actions={
-              <Button component={RouterLink} to="/reports" size="small">
+              <Button
+                component={RouterLink}
+                to="/reports"
+                size="small"
+                sx={{ alignSelf: "center" }}
+              >
                 Open in Reports
               </Button>
             }

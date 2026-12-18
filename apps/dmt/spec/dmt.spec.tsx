@@ -14,6 +14,7 @@ import {
   useTransactionEvents,
 } from "@rd/platform";
 import { amountInWords, ThemeProvider, ToastProvider } from "@rd/ui";
+import { amountError } from "../src/Transfer";
 import { isValidAadhaar } from "@rd/ui";
 import { routes } from "../src/routes";
 
@@ -286,6 +287,13 @@ it("requires consent and a valid Aadhaar number before anything is sent", async 
   fireEvent.click(button("Send Aadhaar OTP"));
   expect(await screen.findByText("Enter the 12-digit Aadhaar number.")).toBeVisible();
   expect(sent).toBe(0);
+});
+
+it("requires at least ₹100 per transfer", () => {
+  expect(amountError("99.99", 1_000_000)).toBe(
+    "Enter an amount of at least ₹100 with up to two decimal places.",
+  );
+  expect(amountError("100", 1_000_000)).toBeUndefined();
 });
 
 it("checks the Verhoeff digit", () => {

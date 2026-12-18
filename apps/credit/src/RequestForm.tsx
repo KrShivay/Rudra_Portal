@@ -29,7 +29,6 @@ import {
   BankMark,
   Box,
   Button,
-  fieldWidth,
   focusFirstError,
   formatDate,
   monoSx,
@@ -431,7 +430,6 @@ export function RequestForm({
             <PaymentAmountField
               {...textField("amount")}
               required
-              sx={{ maxWidth: fieldWidth.amount }}
               helperText={
                 errors.amount?.message ??
                 `${amountLabel(limits.minAmount)} to ${amountLabel(limits.maxAmount)}`
@@ -444,7 +442,6 @@ export function RequestForm({
               label="Deposit date (IST)"
               InputLabelProps={{ shrink: true }}
               inputProps={{ min: istDay(limits.depositDateWindowDays), max: istDay() }}
-              sx={{ maxWidth: fieldWidth.mobile }}
             />
             <TextField
               {...textField("utr")}
@@ -452,21 +449,18 @@ export function RequestForm({
               label={msg.utr}
               inputProps={{ maxLength: 22, autoCapitalize: "characters" }}
               helperText={errors.utr?.message ?? "6–22 letters or digits"}
-              sx={{ maxWidth: fieldWidth.search }}
             />
             <TextField
               {...textField("branchName")}
               required
               label={msg.branchName}
               inputProps={{ maxLength: 55 }}
-              sx={{ maxWidth: fieldWidth.name }}
             />
             <TextField
               {...textField("branchCode")}
               required
               label={msg.branchCode}
               inputProps={{ maxLength: 15 }}
-              sx={{ maxWidth: fieldWidth.name }}
             />
           </Box>
         </>
@@ -530,7 +524,6 @@ export function RequestForm({
             required
             label={msg.remarks}
             inputProps={{ maxLength: 140 }}
-            sx={{ maxWidth: fieldWidth.name }}
           />
           {unknownSubmission && (
             <Alert

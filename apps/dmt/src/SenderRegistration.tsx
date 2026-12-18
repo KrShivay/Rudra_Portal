@@ -6,7 +6,7 @@ import {
   type GetDmtConfigApiResponse,
 } from "@rd/api-client";
 import { extractFieldErrors, isInlineApiError, useLanguage } from "@rd/platform";
-import { fieldWidth, formColumnSx, Box, Button, Stack, Typography, useFieldErrors } from "@rd/ui";
+import { formColumnSx, Box, Button, Stack, Typography, useFieldErrors } from "@rd/ui";
 import { dmtErrorMessage, type Sender } from "./dmt";
 import { dmtMessages } from "./messages";
 import { OtpStep } from "./OtpStep";
@@ -153,7 +153,6 @@ export function SenderRegistration({
               inputProps={{ maxLength: 80 }}
               error={errorFor("name")}
               helperText={helperFor("name", "As per customer ID")}
-              sx={{ maxWidth: fieldWidth.name }}
               onChange={(event) => {
                 setName(event.target.value);
                 clearError("name");

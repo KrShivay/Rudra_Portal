@@ -46,8 +46,8 @@ import {
   useSettledServiceMix,
   useTransactionEvents,
 } from "@rd/platform";
-import { LanguageSwitch } from "./LanguageSwitch";
-import { chromeText } from "./messages";
+import { LanguageSwitch, languageMenuItems } from "./LanguageSwitch";
+import { chromeText, languageSwitchMessages } from "./messages";
 import { MobileNavigation, mobileNavigationHeight } from "./MobileNavigation";
 import { MobileDrawerNavigation } from "./MobileDrawerNavigation";
 import { DesktopNavigation } from "./DesktopNavigation";
@@ -206,6 +206,13 @@ function AccountMenu({
             {label}
           </MenuItem>
         ))}
+        {mobile && <Divider component="li" />}
+        {mobile && (
+          <ListSubheader component="li" sx={subheaderSx}>
+            {languageSwitchMessages.label[language]}
+          </ListSubheader>
+        )}
+        {mobile && languageMenuItems("shell-language", language, close)}
         {!mobile && <Divider component="li" />}
         {!mobile && (
           <ListSubheader component="li" sx={subheaderSx}>
@@ -341,10 +348,9 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         "& ol": { flexWrap: "nowrap" },
         "& li:not(.MuiBreadcrumbs-separator)": { minWidth: 0 },
         "& .MuiBreadcrumbs-li:last-child": { flex: "0 1 auto" },
-        ...(mobile && { "& .MuiBreadcrumbs-separator": { mx: 0.5 } }),
       }}
     >
-      {!isHome && (
+      {!isHome && !mobile && (
         <Link
           component={RouterLink}
           to="/dashboard"
@@ -575,7 +581,6 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             <Box sx={{ flex: 1, minWidth: 0 }}>{breadcrumbs}</Box>
             {search}
             {notifications}
-            {languageSwitch}
             {account}
           </Toolbar>
         </AppBar>

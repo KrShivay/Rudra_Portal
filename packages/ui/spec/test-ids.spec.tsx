@@ -8,6 +8,7 @@ import {
   Button,
   DataTable,
   Dialog,
+  EmptyState,
   FilterBar,
   FlowStepper,
   MaskedBalance,
@@ -17,12 +18,20 @@ import {
   PagePagination,
   Panel,
   PaymentAmountField,
+  PaymentBreakdown,
+  PaymentOverview,
   PinInput,
   ReceiptCard,
   ResultDialog,
   SearchSelect,
+  SegmentedTabs,
   SensitiveInput,
+  ServicePaymentHeader,
+  ServicePaymentLayout,
+  StepperForm,
+  SummaryCard,
   ThemeProvider,
+  TpinDialog,
 } from "../src";
 
 const onChange = vi.fn();
@@ -193,6 +202,119 @@ const fixtures: Array<{
     ),
     tag: "SPAN",
     children: [`${testId}-amount`, `${testId}-toggle`, `${testId}-refresh`],
+  },
+  {
+    name: "StepperForm",
+    component: (id) => (
+      <StepperForm
+        testId={id}
+        activeStep={1}
+        onStepChange={onChange}
+        onSubmit={onChange}
+        submitLabel="Pay"
+        busy={false}
+        steps={[
+          { label: "One", content: "First" },
+          { label: "Two", content: "Second" },
+        ]}
+      />
+    ),
+    tag: "DIV",
+    children: [`${testId}-heading`, `${testId}-back`, `${testId}-submit`],
+  },
+  {
+    name: "StepperForm (next)",
+    component: (id) => (
+      <StepperForm
+        testId={id}
+        activeStep={0}
+        onStepChange={onChange}
+        onSubmit={onChange}
+        submitLabel="Pay"
+        busy={false}
+        progress={null}
+        steps={[
+          { label: "One", content: "First" },
+          { label: "Two", content: "Second" },
+        ]}
+      />
+    ),
+    tag: "DIV",
+    children: [`${testId}-heading`, `${testId}-next`],
+  },
+  {
+    name: "SegmentedTabs",
+    component: (id) => (
+      <SegmentedTabs
+        testId={id}
+        label="Kind"
+        value="mobile"
+        onChange={onChange}
+        tabs={[
+          { value: "mobile", label: "Mobile" },
+          { value: "dth", label: "DTH" },
+        ]}
+      />
+    ),
+    tag: "DIV",
+    children: [`${testId}-tab-mobile`, `${testId}-tab-dth`],
+  },
+  {
+    name: "SummaryCard",
+    component: (id) => <SummaryCard testId={id} title="Number" name="Name" onChange={onChange} />,
+    tag: "SECTION",
+    children: [`${testId}-change`],
+  },
+  {
+    name: "TpinDialog",
+    component: (id) => (
+      <TpinDialog open testId={id} busy={false} onSubmit={onChange} onCancel={onChange} />
+    ),
+    tag: "DIV",
+    children: [
+      `${testId}-input`,
+      ...digits.map((_, index) => `${testId}-input-${index}`),
+      `${testId}-cancel`,
+      `${testId}-confirm`,
+    ],
+  },
+  {
+    name: "PaymentOverview",
+    component: (id) => <PaymentOverview testId={id} reportHref="/reports" loading={false} />,
+    tag: "SECTION",
+    children: [`${testId}-reports`],
+  },
+  {
+    name: "PaymentBreakdown",
+    component: (id) => <PaymentBreakdown testId={id} amount={1000} />,
+    tag: "SECTION",
+  },
+  {
+    name: "ServicePaymentHeader",
+    component: (id) => (
+      <ServicePaymentHeader
+        testId={id}
+        icon={null}
+        title="Pay"
+        description="Desc"
+        navigation={null}
+      />
+    ),
+    tag: "HEADER",
+    children: [`${testId}-title`],
+  },
+  {
+    name: "ServicePaymentLayout",
+    component: (id) => <ServicePaymentLayout testId={id} form="Form" />,
+    tag: "DIV",
+  },
+  {
+    name: "EmptyState",
+    component: (id) => (
+      <EmptyState testId={id} title="Nothing" actionLabel="Retry" onAction={onChange} />
+    ),
+    tag: "DIV",
+    children: [`${testId}-action`],
   },
   {
     name: "PagePagination",

@@ -27,7 +27,6 @@ import {
   Box,
   Button,
   Chip,
-  fieldWidth,
   focusFirstError,
   formatDate,
   KeyValueList,
@@ -491,9 +490,11 @@ export function PaymentForm({ active }: { active: boolean }) {
     : [];
   return (
     <ServicePaymentLayout
+      testId="bbps-layout"
       context={
         active && (
           <PaymentOverview
+            testId="bbps-overview"
             amount={
               hasResult
                 ? undefined
@@ -542,6 +543,7 @@ export function PaymentForm({ active }: { active: boolean }) {
       form={
         <Paper
           variant="outlined"
+          data-testid="bbps-form"
           sx={{
             p: { xs: 2, sm: 3 },
             minWidth: 0,
@@ -558,6 +560,7 @@ export function PaymentForm({ active }: { active: boolean }) {
             }}
           >
             <StepperForm
+              testId="bbps-stepper"
               activeStep={step}
               onStepChange={changeStep}
               onSubmit={submitReview}
@@ -577,6 +580,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                     }}
                   >
                     <SummaryCard
+                      testId="bbps-summary-category"
                       title="Selected category"
                       name={category.name}
                       avatar={<CategoryIcon code={category.code} />}
@@ -585,6 +589,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                     />
                     {biller && step > 1 && (
                       <SummaryCard
+                        testId="bbps-summary-biller"
                         title="Selected biller"
                         name={biller.name}
                         avatar={<CategoryIcon code={category.code} />}
@@ -594,6 +599,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                     )}
                     {review && step === confirmStep && (
                       <SummaryCard
+                        testId="bbps-summary-account"
                         title="Account details"
                         name={
                           bill?.customerName ??
@@ -650,6 +656,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                       <BillerPicker category={category} active={active} select={selectBiller} />
                       <Button
                         aria-keyshortcuts="Escape"
+                        testId="bbps-biller-back-button"
                         onClick={() => changeStep(0)}
                         sx={{ alignSelf: "flex-end", ...actionStyles }}
                       >
@@ -662,7 +669,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                   label: "Details",
                   validate: prepareReview,
                   content: biller && (
-                    <Stack spacing={1.5} sx={{ px: 0.5 }}>
+                    <Stack spacing={1.5} sx={{ px: 0.5 }} data-testid="bbps-step-details">
                       <Box
                         sx={{
                           ...formColumnSx,
@@ -684,8 +691,9 @@ export function PaymentForm({ active }: { active: boolean }) {
                               }}
                               render={({ field: { ref, onChange, ...field }, fieldState }) =>
                                 param.options?.length ? (
-                                  <Box sx={{ maxWidth: fieldWidth.name }}>
+                                  <Box>
                                     <SearchSelect
+                                      testId={`bbps-param-${index}-select`}
                                       name={field.name}
                                       inputRef={ref}
                                       showOptionsBelowMinChars
@@ -717,8 +725,10 @@ export function PaymentForm({ active }: { active: boolean }) {
                                     autoComplete="off"
                                     required={param.required}
                                     disabled={fetching.isLoading}
-                                    inputProps={{ maxLength: param.maxLength }}
-                                    sx={{ maxWidth: fieldWidth.name }}
+                                    inputProps={{
+                                      maxLength: param.maxLength,
+                                      "data-testid": `bbps-param-${index}-input`,
+                                    }}
                                     error={Boolean(fieldState.error)}
                                     helperText={fieldState.error?.message ?? hint}
                                     onChange={(event) => {
@@ -736,7 +746,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                         })}
                       </Box>
                       {quoteNotice && (
-                        <Typography variant="body2" color="error">
+                        <Typography variant="body2" color="error" data-testid="bbps-quote-notice">
                           {quoteNotice}
                         </Typography>
                       )}
@@ -755,6 +765,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                                   balanceSlot={<WalletBalance skip={!active} />}
                                   {...field}
                                   id="bbps-amount"
+                                  testId="bbps-amount-input"
                                   inputRef={ref}
                                   required
                                   error={Boolean(fieldState.error)}
@@ -770,9 +781,16 @@ export function PaymentForm({ active }: { active: boolean }) {
                             />
                           )}
                           {bill && (
-                            <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+                            <Stack
+                              direction="row"
+                              flexWrap="wrap"
+                              alignItems="center"
+                              gap={1}
+                              data-testid="bbps-bill-summary"
+                            >
                               {(exact || useFetchedAmount) && (
                                 <Chip
+                                  data-testid="bbps-bill-amount-chip"
                                   label={`Bill amount · ${amountLabel(bill.amount)}`}
                                   variant="outlined"
                                   color={exact || amount === bill.amount ? "primary" : "default"}
@@ -787,7 +805,11 @@ export function PaymentForm({ active }: { active: boolean }) {
                                   }
                                 />
                               )}
-                              <Button onClick={() => void fetchCurrentBill(biller)} disabled={busy}>
+                              <Button
+                                onClick={() => void fetchCurrentBill(biller)}
+                                disabled={busy}
+                                testId="bbps-fetch-again-button"
+                              >
                                 Fetch again
                               </Button>
                             </Stack>
@@ -810,7 +832,11 @@ export function PaymentForm({ active }: { active: boolean }) {
                         validate: preparePayer,
                         content: (
                           <>
-                            {payerNotice && <Alert severity="error">{payerNotice}</Alert>}
+                            {payerNotice && (
+                              <Alert severity="error" data-testid="bbps-payer-notice">
+                                {payerNotice}
+                              </Alert>
+                            )}
                             <PayerFields form={payerForm} />
                           </>
                         ),
@@ -823,13 +849,14 @@ export function PaymentForm({ active }: { active: boolean }) {
                     <>
                       {quote && (
                         <PaymentBreakdown
+                          testId="bbps-breakdown"
                           amount={quote.billAmount}
                           fee={quote.fee}
                           total={quote.total}
                         />
                       )}
                       {!hasResult && unknownSubmission && (
-                        <Alert severity="warning">
+                        <Alert severity="warning" data-testid="bbps-unknown-status">
                           The bill payment status is unknown and no transaction ID was returned. Do
                           not pay again — check Today or Reports before trying again, or retry the
                           same payment with a fresh TPIN.
@@ -840,18 +867,25 @@ export function PaymentForm({ active }: { active: boolean }) {
                           direction={{ xs: "column", sm: "row" }}
                           gap={1}
                           justifyContent="flex-end"
+                          data-testid="bbps-result-actions"
                         >
                           <Button
                             variant={hasFinalResult || finalError ? "outlined" : "contained"}
                             disabled={busy}
                             aria-keyshortcuts="Enter"
+                            testId={hasResult ? "bbps-view-result-button" : "bbps-retry-pay-button"}
                             onClick={hasResult ? () => setDismissed(false) : submitReview}
                             sx={actionStyles}
                           >
                             {hasResult ? "View result" : "Retry payment"}
                           </Button>
                           {(hasFinalResult || finalError) && (
-                            <Button variant="contained" onClick={newTransaction} sx={actionStyles}>
+                            <Button
+                              variant="contained"
+                              onClick={newTransaction}
+                              sx={actionStyles}
+                              testId="bbps-new-button"
+                            >
                               New payment
                             </Button>
                           )}
@@ -863,6 +897,7 @@ export function PaymentForm({ active }: { active: boolean }) {
               ]}
             />
             <TpinDialog
+              testId="bbps-tpin"
               {...money.dialogProps}
               open={active && money.dialogProps.open}
               summary={
@@ -878,6 +913,7 @@ export function PaymentForm({ active }: { active: boolean }) {
             />
             {hasResult && review && (
               <ServicePaymentReceipt
+                testId="bbps-receipt"
                 open={active && !dismissed && !receiptId}
                 status={status}
                 title={title}

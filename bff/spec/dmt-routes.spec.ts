@@ -97,6 +97,18 @@ describe("DMT beneficiary list", () => {
     expect(response.json().message).toContain("body/mobile");
   });
 
+  it("rejects a transfer quote below the ₹100 minimum", async () => {
+    const quote = (amount: number) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/dmt/quote",
+        payload: { kind: "transfer", senderMobile: mobile, amount, mode: "imps" },
+      });
+    const response = await quote(9_999);
+    expect(response.statusCode).toBe(400);
+    expect(response.json().message).toContain("body/amount");
+  });
+
   it("returns the full number only for stored beneficiaries using one lookup", async () => {
     const response = await list();
     expect(response.statusCode).toBe(200);

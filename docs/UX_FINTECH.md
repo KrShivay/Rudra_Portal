@@ -36,7 +36,7 @@ The v2 token layer tracks the owner’s light and dark palettes. Existing fintec
 
 The shell loads the Latin WOFF2 subsets of Inter Variable and JetBrains Mono Variable. Inter uses `cv11`, `ss01` and tabular figures. Use `monoSx` for transaction IDs and UTRs.
 
-`@rd/ui` exports `StatusPill` for transaction outcomes (unknown shows Pending), `Amount` for formatted INR, `KpiTile` for surface or band KPIs, `TickMeter` for accessible continuous meters, `fieldWidth` for content-sized field max-widths, and `SummaryCard` for completed steps. `StatusBadge` also supports custom labels for operational states. `ReceiptCard` uses the shared amount and identifier styles.
+`@rd/ui` exports `StatusPill` for transaction outcomes (unknown shows Pending), `Amount` for formatted INR, `KpiTile` for surface or band KPIs, `TickMeter` for accessible continuous meters, `fieldWidth` for content-sized max-widths of fields that sit inline in a row (OTP, PIN code, search, IFSC filter), `formColumnSx` for the one shared width of every stacked form column (no per-field caps), and `SummaryCard` for completed steps. `StatusBadge` also supports custom labels for operational states. `ReceiptCard` uses the shared amount and identifier styles.
 
 `TpinDialog` keeps the six-digit BFF and Core contract. It shows six masked boxes, attempts remaining when provided, an optional recovery link and a disabled Sending… button while submitting.
 

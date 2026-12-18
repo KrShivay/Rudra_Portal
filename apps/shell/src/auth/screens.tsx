@@ -4,7 +4,7 @@ import {
   Alert,
   Box,
   Button,
-  fieldWidth,
+  formColumnSx,
   FlowStepper,
   OtpInput,
   PinInput,
@@ -141,10 +141,9 @@ export function LoginPage() {
         autoComplete="off"
         onSubmit={(e: FormEvent) => void submit(e)}
       >
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
           <TextField
             label={copy.mobile}
-            sx={{ maxWidth: fieldWidth.mobile }}
             name={`${credentialId}-1`}
             value={mobile}
             error={errorFor("mobile") || Boolean(mobileError)}
@@ -162,7 +161,6 @@ export function LoginPage() {
             label={copy.password}
             showLabel={copy.showPassword}
             hideLabel={copy.hidePassword}
-            sx={{ maxWidth: fieldWidth.name }}
             name={`${credentialId}-2`}
             value={password}
             error={errorFor("password") || Boolean(passwordError)}
@@ -548,12 +546,11 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
         activeStep={steps.indexOf(next)}
       />
       <Box component="form" autoComplete="off" onSubmit={(e: FormEvent) => void submit(e)}>
-        <Stack spacing={2}>
+        <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
           {password ? (
             <>
               <SensitiveInput
                 label={m.currentPassword}
-                sx={{ maxWidth: fieldWidth.name }}
                 autoComplete="new-password"
                 value={currentPassword}
                 error={Boolean(currentPasswordError)}
@@ -566,7 +563,6 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
               />
               <SensitiveInput
                 label={m.newPassword}
-                sx={{ maxWidth: fieldWidth.name }}
                 autoComplete="new-password"
                 value={value}
                 error={Boolean(fieldError)}

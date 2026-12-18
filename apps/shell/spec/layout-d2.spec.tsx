@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeModeProvider } from "@rd/ui";
@@ -33,7 +33,7 @@ vi.mock("../src/Notifications", () => ({ Notifications: () => null }));
 
 afterEach(() => vi.unstubAllGlobals());
 
-function show(mobile: boolean) {
+function show(mobile: boolean, path = "/") {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
@@ -45,7 +45,10 @@ function show(mobile: boolean) {
     })),
   );
   return render(
-    <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <MemoryRouter
+      initialEntries={[path]}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       <ThemeModeProvider>
         <Layout remotes={[]}>
           <p>Service content</p>
@@ -74,17 +77,47 @@ it("uses a growing content area with the footer after the final page action", ()
   expect(footer.previousElementSibling).toBe(lastAction);
 });
 
-it.each([false, true])("localizes the signed-in navigation and wallet (mobile: %s)", (mobile) => {
-  show(mobile);
-  const select = screen.getByTestId("shell-language-select");
-  fireEvent.change(select, { target: { value: "hi" } });
-  try {
-    expect(screen.getByRole("link", { name: "रिपोर्ट" })).toBeVisible();
-    if (mobile) fireEvent.click(screen.getByRole("button", { name: "खाता" }));
-    expect(screen.getByTestId("shell-wallet-balance-toggle")).toHaveAccessibleName("बैलेंस दिखाएँ");
-  } finally {
-    fireEvent.change(select, { target: { value: "en" } });
-  }
+it.each([false, true])(
+  "localizes the signed-in navigation and wallet (mobile: %s)",
+  async (mobile) => {
+    show(mobile);
+    const choose = (code: "en" | "hi") => {
+      const item = mobile ? `shell-language-${code}` : `shell-language-select-${code}`;
+      if (!screen.queryByTestId(item)) {
+        fireEvent.click(
+          mobile
+            ? screen.getByRole("button", { name: /^(Account|खाता)$/ })
+            : screen.getByTestId("shell-language-select"),
+        );
+      }
+      fireEvent.click(screen.getByTestId(item));
+    };
+    if (mobile) expect(screen.queryByTestId("shell-language-select")).toBeNull();
+    choose("hi");
+    try {
+      expect(await screen.findByRole("link", { name: "रिपोर्ट" })).toBeVisible();
+      if (mobile) fireEvent.click(screen.getByRole("button", { name: "खाता" }));
+      expect(screen.getByTestId("shell-wallet-balance-toggle")).toHaveAccessibleName(
+        "बैलेंस दिखाएँ",
+      );
+    } finally {
+      choose("en");
+    }
+  },
+);
+
+it("shows only the page name in the mobile header, with the Home crumb on desktop", () => {
+  show(true, "/reports");
+  const header = screen.getByRole("navigation", { name: "Breadcrumb" });
+  expect(within(header).queryByRole("link", { name: "Home" })).toBeNull();
+  expect(header).not.toHaveTextContent("›");
+  cleanup();
+  show(false, "/reports");
+  expect(
+    within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", {
+      name: "Home",
+    }),
+  ).toBeVisible();
 });
 
 it("reserves measured mobile navigation clearance and restores it on unmount", () => {

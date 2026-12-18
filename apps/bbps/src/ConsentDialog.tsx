@@ -46,6 +46,7 @@ export function ConsentDialog({
       maxWidth="sm"
       fullWidth
       aria-labelledby="bbps-consent-title"
+      testId="bbps-consent-dialog"
     >
       <DialogTitle id="bbps-consent-title">BBPS terms &amp; consent</DialogTitle>
       <DialogContent dividers>
@@ -56,6 +57,7 @@ export function ConsentDialog({
               control={
                 <Checkbox
                   checked={checked}
+                  inputProps={{ "data-testid": "bbps-consent-checkbox" } as object}
                   onChange={(event) => {
                     setChecked(event.target.checked);
                     if (event.target.checked) setValidationError(undefined);
@@ -64,16 +66,29 @@ export function ConsentDialog({
               }
               label="I accept the BBPS operating terms"
             />
-            {validationError && <FormHelperText error>{validationError}</FormHelperText>}
+            {validationError && (
+              <FormHelperText error data-testid="bbps-consent-validation-error">
+                {validationError}
+              </FormHelperText>
+            )}
           </Stack>
-          {state.isError && <Alert severity="error">{describeApiError(state.error).message}</Alert>}
+          {state.isError && (
+            <Alert severity="error" data-testid="bbps-consent-error">
+              {describeApiError(state.error).message}
+            </Alert>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button component={RouterLink} to="/">
+        <Button component={RouterLink} to="/" testId="bbps-consent-dashboard-link">
           Go to Dashboard
         </Button>
-        <Button variant="contained" disabled={state.isLoading} onClick={() => void accept()}>
+        <Button
+          variant="contained"
+          disabled={state.isLoading}
+          onClick={() => void accept()}
+          testId="bbps-consent-accept-button"
+        >
           {state.isLoading ? "Submitting…" : "Accept & continue"}
         </Button>
       </DialogActions>

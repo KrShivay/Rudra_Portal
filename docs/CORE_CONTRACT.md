@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.40`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.41`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -37,6 +37,7 @@ English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
 
+- `1.0.0-draft.41` sets the DMT transfer minimum to ₹100: `POST /v1/dmt/quote` with `kind: transfer` requires `amount` ≥ 10,000 paise (owner, 18 Dec 2026; was any positive amount).
 - `1.0.0-draft.40` adds an optional `context` (`counterpartyId`, `remainingPaise`) to the `pull` action of the PG Inter FT report, so the portal no longer reads display columns (question 100).
 
 - `1.0.0-draft.39` adds DMT split quotes, chunk outcomes, registration configuration and banks. It adds AePS Cash Deposit, configurable amounts and intent proofs, plus merchant Dynamic QR alongside QR cash withdrawal. See [Money parity](core-handover/money-parity.md).

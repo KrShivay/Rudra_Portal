@@ -2,7 +2,7 @@ import { TextField } from "@mui/material";
 import { Controller, useWatch, type UseFormReturn } from "react-hook-form";
 import { useLookupPostalCodeQuery } from "@rd/api-client";
 import { useLanguage } from "@rd/platform";
-import { fieldWidth, SearchSelect, Stack } from "@rd/ui";
+import { SearchSelect, Stack } from "@rd/ui";
 import { bbpsMessages } from "./messages";
 
 const genders = { female: "Female", male: "Male", other: "Other" };
@@ -106,22 +106,13 @@ export function PayerFields({ form }: { form: UseFormReturn<PayerValues> }) {
           type={"type" in config ? config.type : undefined}
           InputLabelProps={"type" in config || "options" in config ? { shrink: true } : undefined}
           inputProps={{
+            "data-testid": `bbps-payer-${config.name}-${"options" in config ? "select" : "input"}`,
             maxLength: "maxLength" in config ? config.maxLength : undefined,
             inputMode: "inputMode" in config ? config.inputMode : undefined,
             max: config.name === "dob" ? today : undefined,
           }}
           error={Boolean(fieldState.error)}
           helperText={fieldState.error?.message}
-          sx={{
-            maxWidth:
-              config.name === "mobile"
-                ? fieldWidth.mobile
-                : config.name === "pinCode"
-                  ? fieldWidth.pinCode
-                  : config.name === "name"
-                    ? fieldWidth.name
-                    : undefined,
-          }}
           select={"options" in config}
           SelectProps={"options" in config ? { native: true } : undefined}
           onChange={(event) => {
@@ -149,7 +140,7 @@ export function PayerFields({ form }: { form: UseFormReturn<PayerValues> }) {
   );
 
   return (
-    <Stack gap={1.5}>
+    <Stack gap={1.5} data-testid="bbps-payer-fields">
       {fields.slice(0, 6).map(field)}
       <Controller
         control={control}
@@ -161,6 +152,7 @@ export function PayerFields({ form }: { form: UseFormReturn<PayerValues> }) {
         render={({ field, fieldState }) => (
           <SearchSelect
             name="postOffice"
+            testId="bbps-payer-post-office"
             inputRef={field.ref}
             label="Post office"
             options={offices}

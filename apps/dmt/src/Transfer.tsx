@@ -21,7 +21,6 @@ import {
   QuickAmounts,
   Stack,
   Typography,
-  fieldWidth,
 } from "@rd/ui";
 import { dmtMessages } from "./messages";
 import {
@@ -37,8 +36,8 @@ import {
 
 export function amountError(amount: string, available: number, balance?: number) {
   const paise = parseRupees(amount);
-  if (paise === undefined || paise < 100)
-    return "Enter an amount of at least ₹1 with up to two decimal places.";
+  if (paise === undefined || paise < 10_000)
+    return "Enter an amount of at least ₹100 with up to two decimal places.";
   if (paise > available)
     return `The amount is over the sender's available limit of ${amountLabel(available)}.`;
   if (balance !== undefined && paise > balance)
@@ -215,7 +214,6 @@ export function Transfer({
             pricing.error ??
             (senderLimit === undefined ? undefined : `Up to ${amountLabel(senderLimit)}`)
           }
-          sx={{ maxWidth: fieldWidth.amount }}
           inputProps={{ "aria-label": "Amount (₹)", inputMode: "decimal", autoComplete: "off" }}
           InputProps={{
             startAdornment: (

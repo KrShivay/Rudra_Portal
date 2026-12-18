@@ -99,13 +99,15 @@ export function RaiseComplaintDialog({
       maxWidth="sm"
       fullWidth
       aria-labelledby="bbps-raise-complaint-title"
+      testId="bbps-complaint-dialog"
     >
       <DialogTitle id="bbps-raise-complaint-title">Raise BBPS complaint</DialogTitle>
-      <form onSubmit={(event) => void submit(event)} noValidate>
+      <form onSubmit={(event) => void submit(event)} noValidate data-testid="bbps-complaint-form">
         <DialogContent dividers>
           <Stack spacing={2} ref={formRef}>
             {reasons.isError ? (
               <EmptyState
+                testId="bbps-complaint-reasons-error"
                 title="Complaint types unavailable"
                 description="Could not load complaint reasons."
                 actionLabel="Retry"
@@ -124,13 +126,20 @@ export function RaiseComplaintDialog({
                   disabled={reasons.isLoading}
                   error={Boolean(errors.disposition)}
                   helperText={errors.disposition}
+                  SelectProps={{
+                    SelectDisplayProps: { "data-testid": "bbps-complaint-type-select" } as object,
+                  }}
                   onChange={(event) => {
                     setDisposition(event.target.value);
                     setErrors((prev) => ({ ...prev, disposition: undefined }));
                   }}
                 >
                   {(reasons.currentData?.items ?? []).map((item) => (
-                    <MenuItem key={item.code} value={item.code}>
+                    <MenuItem
+                      key={item.code}
+                      value={item.code}
+                      data-testid={`bbps-complaint-type-${item.code}`}
+                    >
                       {item.label}
                     </MenuItem>
                   ))}
@@ -143,7 +152,7 @@ export function RaiseComplaintDialog({
                   multiline
                   minRows={3}
                   autoComplete="off"
-                  inputProps={{ maxLength: 500 }}
+                  inputProps={{ maxLength: 500, "data-testid": "bbps-complaint-description-input" }}
                   value={description}
                   error={Boolean(errors.description)}
                   helperText={errors.description ?? "Describe the issue (5–500 characters)."}
@@ -155,15 +164,20 @@ export function RaiseComplaintDialog({
               </>
             )}
             {state.isError && (
-              <Alert severity="error">{describeApiError(state.error).message}</Alert>
+              <Alert severity="error" data-testid="bbps-complaint-error">
+                {describeApiError(state.error).message}
+              </Alert>
             )}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose} testId="bbps-complaint-cancel-button">
+            Cancel
+          </Button>
           <Button
             type="submit"
             variant="contained"
+            testId="bbps-complaint-submit-button"
             disabled={state.isLoading || reasons.isLoading || reasons.isError}
           >
             {state.isLoading ? "Submitting…" : "Submit complaint"}
@@ -200,23 +214,35 @@ export function ComplaintsPanel() {
 
   return (
     <Panel
+      testId="bbps-complaints"
       title="BBPS complaints"
       dense
       actions={
-        <Button size="small" onClick={() => void query.refetch()} disabled={query.isFetching}>
+        <Button
+          size="small"
+          onClick={() => void query.refetch()}
+          disabled={query.isFetching}
+          testId="bbps-complaints-refresh-button"
+        >
           {query.isFetching ? "Refreshing…" : "Refresh"}
         </Button>
       }
     >
       <Stack spacing={2}>
-        <Stack component="form" onSubmit={apply} direction={{ xs: "column", sm: "row" }} gap={1}>
+        <Stack
+          component="form"
+          onSubmit={apply}
+          direction={{ xs: "column", sm: "row" }}
+          gap={1}
+          data-testid="bbps-complaints-filter"
+        >
           <TextField
             label="Search complaints"
             size="small"
             value={draft}
             autoComplete="off"
             sx={{ maxWidth: fieldWidth.search, width: "100%" }}
-            inputProps={{ maxLength: 100 }}
+            inputProps={{ maxLength: 100, "data-testid": "bbps-complaints-search-input" }}
             onChange={(event) => setDraft(event.target.value)}
           />
           <TextField
@@ -224,32 +250,43 @@ export function ComplaintsPanel() {
             label="Status"
             size="small"
             value={status ?? ""}
+            SelectProps={{
+              SelectDisplayProps: { "data-testid": "bbps-complaints-status-select" } as object,
+            }}
             sx={{ minWidth: 160, maxWidth: fieldWidth.ifsc }}
             onChange={(event) => {
               setStatus((event.target.value || undefined) as ComplaintStatus | undefined);
               setCursors([]);
             }}
           >
-            <MenuItem value="">All statuses</MenuItem>
+            <MenuItem value="" data-testid="bbps-complaints-status-all">
+              All statuses
+            </MenuItem>
             {Object.entries(statusMeta).map(([key, { label }]) => (
-              <MenuItem key={key} value={key}>
+              <MenuItem key={key} value={key} data-testid={`bbps-complaints-status-${key}`}>
                 {label}
               </MenuItem>
             ))}
           </TextField>
-          <Button type="submit">Search</Button>
+          <Button type="submit" testId="bbps-complaints-search-button">
+            Search
+          </Button>
         </Stack>
         {query.isError ? (
           <EmptyState
+            testId="bbps-complaints-error"
             title="Complaints unavailable"
             description="Could not load BBPS complaints."
             actionLabel="Retry"
             onAction={() => void query.refetch()}
           />
         ) : !data ? (
-          <Typography role="status">Loading complaints…</Typography>
+          <Typography role="status" data-testid="bbps-complaints-loading">
+            Loading complaints…
+          </Typography>
         ) : data.items.length === 0 ? (
           <EmptyState
+            testId="bbps-complaints-empty"
             title="No complaints found"
             description="Raise a complaint from a completed payment in Today."
             actionLabel={search || status ? "Clear filters" : undefined}
@@ -265,9 +302,20 @@ export function ComplaintsPanel() {
             }
           />
         ) : mobile ? (
-          <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+          <Stack
+            component="ul"
+            spacing={1.5}
+            sx={{ listStyle: "none", m: 0, p: 0 }}
+            data-testid="bbps-complaints-list"
+          >
             {data.items.map((item) => (
-              <Paper component="li" key={item.id} variant="outlined" sx={{ p: 1.5 }}>
+              <Paper
+                component="li"
+                key={item.id}
+                variant="outlined"
+                sx={{ p: 1.5 }}
+                data-testid={`bbps-complaint-row-${item.id}`}
+              >
                 <Stack spacing={0.5}>
                   <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
                     <Typography variant="subtitle2">{item.complaintRef}</Typography>
@@ -289,7 +337,7 @@ export function ComplaintsPanel() {
           </Stack>
         ) : (
           <TableContainer>
-            <Table size="small" aria-label="BBPS complaints">
+            <Table size="small" aria-label="BBPS complaints" data-testid="bbps-complaints-table">
               <TableHead>
                 <TableRow>
                   <TableCell>Reference</TableCell>
@@ -301,7 +349,7 @@ export function ComplaintsPanel() {
               </TableHead>
               <TableBody>
                 {data.items.map((item) => (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} data-testid={`bbps-complaint-row-${item.id}`}>
                     <TableCell>{item.complaintRef}</TableCell>
                     <TableCell>{item.dispositionLabel}</TableCell>
                     <TableCell>{item.description}</TableCell>
@@ -319,11 +367,24 @@ export function ComplaintsPanel() {
           </TableContainer>
         )}
         {(cursors.length > 0 || next) && (
-          <Stack direction="row" justifyContent="flex-end" gap={1}>
-            <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
+          <Stack
+            direction="row"
+            justifyContent="flex-end"
+            gap={1}
+            data-testid="bbps-complaints-pagination"
+          >
+            <Button
+              disabled={!cursors.length}
+              onClick={() => setCursors(cursors.slice(0, -1))}
+              testId="bbps-complaints-previous-button"
+            >
               Previous
             </Button>
-            <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
+            <Button
+              disabled={!next}
+              onClick={() => next && setCursors([...cursors, next])}
+              testId="bbps-complaints-next-button"
+            >
               Next
             </Button>
           </Stack>

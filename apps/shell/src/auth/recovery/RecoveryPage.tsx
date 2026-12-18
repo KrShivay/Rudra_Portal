@@ -4,7 +4,7 @@ import {
   Alert,
   Box,
   Button,
-  fieldWidth,
+  formColumnSx,
   FlowStepper,
   OtpInput,
   PinInput,
@@ -233,7 +233,6 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       </Button>
       <SensitiveInput
         label="Security answer"
-        sx={{ maxWidth: fieldWidth.name }}
         value={answer}
         error={Boolean(answerError)}
         helperText={answerError}
@@ -268,7 +267,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       )}
       {step === "request" && !terminal && (
         <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
-          <Stack spacing={2}>
+          <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             <Typography>
               {kind === "password"
                 ? "To reset your password after the OTP, you will need your current sign-in PIN and either your PAN or date of birth."
@@ -278,7 +277,6 @@ function RecoveryPage({ kind }: { kind: Kind }) {
               <>
                 <TextField
                   label="Mobile number"
-                  sx={{ maxWidth: fieldWidth.mobile }}
                   value={mobile}
                   error={Boolean(mobileError)}
                   helperText={mobileError}
@@ -343,7 +341,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       )}
       {step === "resend" && !terminal && (
         <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
-          <Stack spacing={2}>
+          <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             {captchaFields}
             <Button
               type="submit"
@@ -368,7 +366,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       )}
       {step === "reset" && !terminal && (
         <Box component="form" autoComplete="off" onSubmit={(event) => void submitReset(event)}>
-          <Stack spacing={2}>
+          <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             {kind === "password" && (
               <PinInput
                 label="Current sign-in PIN"
@@ -433,7 +431,6 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             ) : (
               <SensitiveInput
                 label="New password"
-                sx={{ maxWidth: fieldWidth.name }}
                 value={secret}
                 error={Boolean(secretError)}
                 helperText={secretError}

@@ -54,13 +54,21 @@ export function PlansDialog({
       (!term || planSearchText(plan).toLowerCase().includes(term)),
   );
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="recharge-plans-title">
+    <Dialog
+      open
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby="recharge-plans-title"
+      testId="recharge-plans-dialog"
+    >
       <DialogTitle id="recharge-plans-title">
         {kind === "ott" ? "Browse OTT plans" : "Browse prepaid plans"}
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <SearchSelect
+            testId="recharge-plans-search"
             label="Search plans"
             value={null}
             onChange={(plan) => {
@@ -81,6 +89,7 @@ export function PlansDialog({
           />
           {items.length > 0 && (
             <Tabs
+              data-testid="recharge-plans-categories"
               aria-label="Plan categories"
               value={active}
               onChange={(_, value: string) => setCategory(value)}
@@ -88,26 +97,39 @@ export function PlansDialog({
               scrollButtons="auto"
               allowScrollButtonsMobile
             >
-              <Tab label="All" value="" />
+              <Tab label="All" value="" data-testid="recharge-plans-category-all" />
               {categories.map((value) => (
-                <Tab key={value} label={categoryLabel(value)} value={value} />
+                <Tab
+                  key={value}
+                  label={categoryLabel(value)}
+                  value={value}
+                  data-testid={`recharge-plans-category-${value}`}
+                />
               ))}
             </Tabs>
           )}
           {plans.isError && !plans.currentData ? (
             <EmptyState
+              testId="recharge-plans-error"
               title="Plans unavailable"
               description="Try another operator or refresh."
               action={
-                <Button variant="outlined" onClick={() => void plans.refetch()}>
+                <Button
+                  variant="outlined"
+                  onClick={() => void plans.refetch()}
+                  testId="recharge-plans-retry-button"
+                >
                   Retry
                 </Button>
               }
             />
           ) : plans.isLoading ? (
-            <Typography role="status">Loading plans…</Typography>
+            <Typography role="status" data-testid="recharge-plans-loading">
+              Loading plans…
+            </Typography>
           ) : visible.length === 0 ? (
             <EmptyState
+              testId="recharge-plans-empty"
               title="No matching plans"
               description="Try clearing the search or choosing another plan category."
               actionLabel={query || active ? "Clear search" : undefined}
@@ -122,7 +144,12 @@ export function PlansDialog({
             />
           ) : (
             visible.map((plan) => (
-              <Paper key={plan.id} variant="outlined" sx={{ p: 2 }}>
+              <Paper
+                key={plan.id}
+                variant="outlined"
+                sx={{ p: 2 }}
+                data-testid={`recharge-plan-row-${plan.id}`}
+              >
                 <Stack
                   direction={{ xs: "column", sm: "row" }}
                   spacing={1}
@@ -138,6 +165,7 @@ export function PlansDialog({
                   <Button
                     variant="outlined"
                     onClick={() => onSelect(plan)}
+                    testId={`recharge-plan-select-${plan.id}`}
                     aria-label={`Select ${amountLabel(plan.amount)} plan`}
                   >
                     Select
@@ -149,7 +177,9 @@ export function PlansDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button onClick={onClose} testId="recharge-plans-close-button">
+          Close
+        </Button>
       </DialogActions>
     </Dialog>
   );

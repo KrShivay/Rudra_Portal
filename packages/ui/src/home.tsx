@@ -318,6 +318,7 @@ export type EmptyStateProps = PropsWithChildren<{
   action?: ReactNode;
   actionLabel?: string;
   onAction?: () => void;
+  testId?: string;
 }>;
 
 export function EmptyState({
@@ -327,10 +328,15 @@ export function EmptyState({
   actionLabel,
   onAction,
   children,
+  testId,
 }: EmptyStateProps) {
   const body = description ?? children;
   return (
-    <Stack spacing={0.5} sx={{ alignItems: "center", textAlign: "center", px: 2, py: 4 }}>
+    <Stack
+      spacing={0.5}
+      data-testid={testId}
+      sx={{ alignItems: "center", textAlign: "center", px: 2, py: 4 }}
+    >
       <Typography component="p" fontWeight={700}>
         {title}
       </Typography>
@@ -346,7 +352,11 @@ export function EmptyState({
         actionLabel &&
         onAction && (
           <Box sx={{ pt: 1 }}>
-            <Button variant="contained" onClick={onAction}>
+            <Button
+              variant="contained"
+              onClick={onAction}
+              data-testid={testId ? `${testId}-action` : undefined}
+            >
               {actionLabel}
             </Button>
           </Box>
