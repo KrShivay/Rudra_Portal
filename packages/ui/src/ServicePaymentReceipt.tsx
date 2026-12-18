@@ -13,7 +13,7 @@ import { Amount, formatInr } from "./Amount";
 import { Dialog } from "./Dialog";
 import { KeyValueList } from "./KeyValueList";
 import { formatDateTime } from "./format";
-import { usePaymentReceiptTitle } from "./messages";
+import { useUiPaymentMessages } from "./payment-messages";
 import { brandName, receiptShareText } from "./ReceiptDialog";
 import { StatusPill, type StatusPillProps } from "./StatusBadge";
 import { SupportStrip, type OutcomeSupport } from "./SupportStrip";
@@ -50,8 +50,8 @@ export function ServicePaymentReceipt({
   timestamp,
   reference: suppliedReference,
   customerCollection = true,
-  idLabel = "Transaction ID",
-  invoiceLabel = "View receipt",
+  idLabel,
+  invoiceLabel,
   wide,
   message,
   support,
@@ -62,7 +62,7 @@ export function ServicePaymentReceipt({
   onInvoice,
   onClose,
   onNew,
-  newLabel = "New transaction",
+  newLabel,
   testId = "payment-receipt",
 }: {
   open: boolean;
@@ -92,7 +92,8 @@ export function ServicePaymentReceipt({
   testId?: string;
 }) {
   const titleId = useId();
-  const receiptTitle = usePaymentReceiptTitle();
+  const msg = useUiPaymentMessages();
+  const receiptTitle = msg.paymentReceipt;
   const reference = suppliedReference?.value === id ? undefined : suppliedReference;
   const pending = status === "pending";
   const resolvedStatusAction =
@@ -105,12 +106,12 @@ export function ServicePaymentReceipt({
         onClick={statusCheck.onCheck}
         sx={{ flexBasis: "100%" }}
       >
-        Check status
+        {msg.checkStatus}
       </Button>
     ) : undefined);
   const success = status === "success";
   const canPrint = success || pending;
-  const collect = success ? "Collected from customer" : "Collect from customer";
+  const collect = success ? msg.collectedFromCustomer : msg.collectFromCustomer;
   const shareText =
     customShareText ??
     (customerCollection &&
@@ -123,11 +124,12 @@ export function ServicePaymentReceipt({
         title: receiptTitle,
         amount,
         rows: [
-          ["To", shareRecipient],
+          [msg.shareTo, shareRecipient],
           ...(reference ? [[reference.label, reference.value] as const] : []),
           [collect, formatInr(amount / 100)],
         ],
         completedAt: timestamp,
+        labels: msg,
       }));
 
   return (
@@ -189,7 +191,7 @@ export function ServicePaymentReceipt({
             )}
             {recipient && (
               <Typography variant="body2" color="text.secondary">
-                to {recipient}
+                {msg.receiptTo} {recipient}
               </Typography>
             )}
             <Stack
@@ -218,7 +220,7 @@ export function ServicePaymentReceipt({
               ...(id
                 ? [
                     {
-                      label: idLabel,
+                      label: idLabel ?? msg.transactionId,
                       value: (
                         <Box component="span" sx={monoSx}>
                           {id}
@@ -257,11 +259,9 @@ export function ServicePaymentReceipt({
               }}
             >
               <Typography variant="subtitle2" sx={{ color: "var(--rd-fx-status-pending-fg)" }}>
-                Tell the customer
+                {msg.tellCustomer}
               </Typography>
-              <Typography variant="body2">
-                The payment is still processing. Check Today before trying again.
-              </Typography>
+              <Typography variant="body2">{msg.paymentStillProcessing}</Typography>
             </Box>
           )}
           {message && (
@@ -271,7 +271,7 @@ export function ServicePaymentReceipt({
           )}
           {pending && statusCheck?.failed && (
             <Typography role="alert" variant="body2">
-              Couldn&apos;t get the latest status. Check again before retrying.
+              {msg.statusCheckFailed}
             </Typography>
           )}
           {children}
@@ -283,7 +283,7 @@ export function ServicePaymentReceipt({
       >
         {canPrint && (
           <Button data-testid={`${testId}-print`} variant="outlined" onClick={() => window.print()}>
-            Print
+            {msg.print}
           </Button>
         )}
         {shareText && (
@@ -298,17 +298,17 @@ export function ServicePaymentReceipt({
               )
             }
           >
-            Share on WhatsApp
+            {msg.shareOnWhatsApp}
           </Button>
         )}
         {onInvoice && (
           <Button data-testid={`${testId}-invoice`} variant="outlined" onClick={onInvoice}>
-            {invoiceLabel}
+            {invoiceLabel ?? msg.viewReceipt}
           </Button>
         )}
         {actions ?? (
           <Button data-testid={`${testId}-close`} onClick={onClose}>
-            Close
+            {msg.close}
           </Button>
         )}
         {onNew && (
@@ -319,7 +319,7 @@ export function ServicePaymentReceipt({
             onClick={onNew}
             sx={{ flexBasis: "100%", borderRadius: "var(--rd-fx-radius-pill)" }}
           >
-            {newLabel}{" "}
+            {newLabel ?? msg.newTransaction}{" "}
             <Box component="kbd" aria-hidden="true" sx={{ ml: 1 }}>
               N
             </Box>

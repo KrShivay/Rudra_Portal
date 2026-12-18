@@ -14,6 +14,10 @@ export const english = {
   copyFailed: "Could not copy to clipboard",
   quickAmounts: "Quick amounts",
   paymentReceipt: "Payment receipt",
+  successful: "Successful",
+  retry: "Retry",
+  retryIn: (seconds: number) => `Try again in ${seconds} s`,
+  close: "Close",
 };
 
 const messages = lazyMessages(english, async () => (await import("./messages.hi")).hindi);

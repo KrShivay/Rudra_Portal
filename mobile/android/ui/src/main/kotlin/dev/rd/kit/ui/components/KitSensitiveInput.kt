@@ -71,10 +71,11 @@ internal fun KitWithoutAutofill(content: @Composable () -> Unit) {
 
 @Composable
 internal fun KitRevealButton(revealed: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val kitStrings = LocalKitStrings.current
     IconButton(enabled = enabled, onClick = onClick) {
         Icon(
             painter = painterResource(if (revealed) R.drawable.rd_kit_eye_off else R.drawable.rd_kit_eye),
-            contentDescription = if (revealed) KitUiStrings.hide else KitUiStrings.show,
+            contentDescription = if (revealed) kitStrings.hide else kitStrings.show,
             tint = if (enabled) KitTheme.colors.textSecondary else KitTheme.colors.disabledText,
         )
     }

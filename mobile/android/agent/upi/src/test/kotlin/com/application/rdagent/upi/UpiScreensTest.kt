@@ -1,15 +1,21 @@
 package com.application.rdagent.upi
 
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetUpiLimitsResponse
 import dev.rd.kit.ui.theme.KitTheme
+import java.util.Locale
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -157,5 +163,151 @@ class UpiScreensTest {
 
         rule.onNodeWithTag("upi-qr-waiting-banner").assertIsDisplayed()
         rule.onNodeWithText("Do not hand cash yet").assertIsDisplayed()
+        rule.onNodeWithTag("upi-qr-code").assertIsDisplayed()
+        rule.onNodeWithTag("upi-qr-payload").assertDoesNotExist()
+        rule.onNodeWithTag("upi-copy-link").assertDoesNotExist()
+        rule.onNodeWithTag("upi-share-link").assertDoesNotExist()
+        rule.onNodeWithText("UPI pay link / payload").assertDoesNotExist()
+        rule.onNodeWithText("upi://pay?pa=agent@bank&am=505.00").assertDoesNotExist()
+        rule.onNodeWithText("Copy link").assertDoesNotExist()
+        rule.onNodeWithText("Share link").assertDoesNotExist()
+    }
+
+    @Test
+    fun expiredQrHidesQrImageAndShowsRetry() {
+        val state = UpiUiState(
+            activeCollection = UpiCollectionView(
+                id = "wd-exp",
+                clientRef = "ref-exp",
+                customerMobile = "9876543210",
+                amount = 50_000L,
+                fee = 500L,
+                payable = 50_500L,
+                commission = 0L,
+                status = "pending",
+                reasonMessage = null,
+                qrPayload = "upi://pay?pa=agent@bank&am=505.00",
+                expiresAt = "2020-01-01T00:00:00Z",
+                utr = null,
+                walletCredit = null,
+                createdAt = "2020-01-01T00:00:00Z",
+                updatedAt = "2020-01-01T00:00:00Z",
+                completedAt = null,
+                message = null,
+                isDynamicQr = false,
+                kind = "cash_withdrawal",
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                UpiQrPanelScreen(
+                    state = state,
+                    onBack = {},
+                    onRefreshStatus = {},
+                    onCancelQr = {},
+                    onViewReceipt = {},
+                    onDone = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("upi-qr-code").assertDoesNotExist()
+        rule.onNodeWithTag("upi-qr-expired-banner").assertIsDisplayed()
+        rule.onNodeWithTag("upi-qr-retry").assertIsDisplayed()
+    }
+
+    @Test
+    fun withdrawChipsHaveNoDecimalsAndDisableAboveLimit() {
+        val state = UpiUiState(
+            limits = AppGetUpiLimitsResponse(
+                minAmount = 10_000L,
+                maxAmount = 200_000L,
+                step = 10_000L,
+                dailyMax = 5_000_000L,
+                dailyUsed = 0L,
+                quickAmounts = listOf(10_000L, 50_000L, 500_000L),
+                qrValiditySeconds = 300L,
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                UpiHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectTab = {},
+                    onRetryLimits = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmountSelect = {},
+                    onReview = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onRetryHistory = {},
+                    onFilterHistory = {},
+                    onLoadMoreHistory = {},
+                    onOpenHistoryItem = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("upi-home-list").performScrollToNode(hasTestTag("amount-presets-row"))
+        rule.onNodeWithText("₹100").assertExists()
+        rule.onNodeWithText("₹500").assertExists()
+        rule.onNodeWithText("₹100.00").assertDoesNotExist()
+        rule.onNodeWithTag("amount-preset-5000").assertIsNotEnabled()
+    }
+
+    @Test
+    fun upiHomeRendersHindiLabelsInHiLocale() {
+        val state = UpiUiState(
+            limits = AppGetUpiLimitsResponse(
+                minAmount = 10_000L,
+                maxAmount = 1_000_000L,
+                step = 10_000L,
+                dailyMax = 5_000_000L,
+                dailyUsed = 500_000L,
+                quickAmounts = listOf(50_000L),
+                qrValiditySeconds = 300L,
+            ),
+        )
+
+        rule.setContent {
+            val baseConfig = LocalConfiguration.current
+            val hiConfig = Configuration(baseConfig).apply { setLocale(Locale.forLanguageTag("hi")) }
+            CompositionLocalProvider(LocalConfiguration provides hiConfig) {
+                KitTheme {
+                    UpiHomeScreen(
+                        state = state,
+                        wallet = WalletBalance(1_000_000L, 0L),
+                        agentCode = "10000001",
+                        onBack = {},
+                        onSelectTab = {},
+                        onRetryLimits = {},
+                        onMobileChange = {},
+                        onAmountChange = {},
+                        onQuickAmountSelect = {},
+                        onReview = {},
+                        onResumePending = {},
+                        onDismissPendingBanner = {},
+                        onRetryHistory = {},
+                        onFilterHistory = {},
+                        onLoadMoreHistory = {},
+                        onOpenHistoryItem = {},
+                        onDismissOutcome = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText(UpiStrings.hi.tabWithdraw).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.hi.tabDynamicQr).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.hi.tabHistory).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.hi.reviewAction).assertIsDisplayed()
+        rule.onNodeWithText(UpiStrings.hi.customerMobileLabel).assertIsDisplayed()
     }
 }

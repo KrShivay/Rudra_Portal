@@ -17,28 +17,31 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 
 class IntentRdCaptureProvider(
+    private val langProvider: () -> String,
     private val launch: suspend (Intent) -> ActivityResult?,
 ) : RdCaptureProvider {
+    constructor(launch: suspend (Intent) -> ActivityResult?) : this({ "en" }, launch)
     override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome {
+        val lang = langProvider()
         return try {
             val info = launch(Intent(ACTION_INFO).setPackage(profile.packageName))
-                ?: return RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable)
+                ?: return RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable(lang))
             if (info.resultCode != Activity.RESULT_OK) return RdCaptureOutcome.Cancelled
 
             val status = parseRdServiceStatus(info.data?.getStringExtra(EXTRA_RD_SERVICE_INFO))
             val device = parseDeviceInfo(info.data?.getStringExtra(EXTRA_DEVICE_INFO))
             if (status != "READY" || device == null) {
-                return RdCaptureOutcome.Failed(AepsStrings.rdServiceNotReady(profile.rdServiceAppName))
+                return RdCaptureOutcome.Failed(AepsStrings.rdServiceNotReady(profile.rdServiceAppName, lang))
             }
 
             val capture = launch(buildCaptureIntent(profile, wadh))
-                ?: return RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable)
+                ?: return RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable(lang))
             if (capture.resultCode != Activity.RESULT_OK) return RdCaptureOutcome.Cancelled
-            parsePidData(capture.data?.getStringExtra(EXTRA_PID_DATA), profile)
+            parsePidData(capture.data?.getStringExtra(EXTRA_PID_DATA), profile, lang)
         } catch (_: ActivityNotFoundException) {
-            RdCaptureOutcome.Failed(AepsStrings.rdServiceMissing(profile.rdServiceAppName))
+            RdCaptureOutcome.Failed(AepsStrings.rdServiceMissing(profile.rdServiceAppName, lang))
         } catch (_: SecurityException) {
-            RdCaptureOutcome.Failed(AepsStrings.rdServiceInaccessible(profile.rdServiceAppName))
+            RdCaptureOutcome.Failed(AepsStrings.rdServiceInaccessible(profile.rdServiceAppName, lang))
         }
     }
 
@@ -92,8 +95,8 @@ class IntentRdCaptureProvider(
             return device.takeIf { validXml }
         }
 
-        internal fun parsePidData(xml: String?, profile: RdDeviceProfile): RdCaptureOutcome {
-            val malformed = RdCaptureOutcome.Failed(AepsStrings.rdInvalidCapture)
+        internal fun parsePidData(xml: String?, profile: RdDeviceProfile, lang: String = "en"): RdCaptureOutcome {
+            val malformed = RdCaptureOutcome.Failed(AepsStrings.rdInvalidCapture(lang))
             if (xml.isNullOrBlank()) return malformed
             var responseSeen = false
             var errCode: Int? = null
@@ -116,7 +119,7 @@ class IntentRdCaptureProvider(
             }
             val code = errCode ?: return malformed
             if (!validXml) return malformed
-            if (code != 0) return RdCaptureOutcome.Failed(errInfo ?: AepsStrings.rdCaptureFailed(code))
+            if (code != 0) return RdCaptureOutcome.Failed(errInfo ?: AepsStrings.rdCaptureFailed(code, lang))
 
             val info = device ?: return malformed
             val score = qScore?.takeIf { it in 0..100 } ?: return malformed

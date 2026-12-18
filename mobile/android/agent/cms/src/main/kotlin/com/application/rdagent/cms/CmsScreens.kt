@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItemFormat
+import com.application.rdagent.common.ui.AgentAmountField
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -34,6 +35,7 @@ import com.application.rdagent.common.ui.ReportList
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -70,16 +72,17 @@ fun CmsHomeScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberCmsStrings()
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Cash collection",
+                title = strings.title,
                 onBack = onBack,
                 actions = {
                     KitIconButton(
                         icon = Icons.AutoMirrored.Filled.List,
-                        contentDescription = "Reports",
+                        contentDescription = strings.reportsContentDescription,
                         onClick = onOpenReports,
                     )
                 },
@@ -88,10 +91,10 @@ fun CmsHomeScreen(
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Fetch reference",
+                    label = strings.fetchReference,
                     onClick = onFetchReference,
                     loading = state.fetchingReference,
-                    busyLabel = "Fetching...",
+                    busyLabel = strings.fetching,
                     enabled = !state.billersLoading && !state.fetchingReference,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -113,7 +116,7 @@ fun CmsHomeScreen(
                     MaskedBalance(
                         amountPaise = wallet.availablePaise,
                         onRefresh = {},
-                        label = "Available balance:",
+                        label = strings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
                     )
                 }
@@ -123,9 +126,9 @@ fun CmsHomeScreen(
                 item(key = "pending-banner") {
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
-                        title = "Unfinished cash collection",
-                        message = "You have a pending collection attempt that can be resumed.",
-                        actionLabel = "Resume",
+                        title = strings.unfinishedTitle,
+                        message = strings.unfinishedMessage,
+                        actionLabel = strings.resume,
                         onAction = onResumePending,
                     )
                 }
@@ -135,19 +138,19 @@ fun CmsHomeScreen(
                 when {
                     state.billersLoading && state.billers.isEmpty() -> KitSkeletonCard()
                     state.billersError != null && state.billers.isEmpty() -> KitErrorState(
-                        title = "Billers unavailable",
+                        title = strings.billersUnavailable,
                         message = state.billersError,
-                        retryLabel = "Retry",
+                        retryLabel = strings.retry,
                         onRetry = onRetryBillers,
                     )
                     else -> {
                         KitSearchSelect(
-                            label = "Biller",
+                            label = strings.billerLabel,
                             options = state.billers,
                             selected = state.selectedBiller,
                             onSelect = onSelectBiller,
                             optionLabel = { it.name },
-                            placeholder = "Select a biller",
+                            placeholder = strings.selectBillerPlaceholder,
                             error = state.billerError,
                             enabled = !state.fetchingReference,
                             modifier = Modifier.testTag("cms-biller-select"),
@@ -210,23 +213,24 @@ fun CmsAmountScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberCmsStrings()
     val ref = state.reference
     val rule = state.amountRule
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Collection amount",
+                title = strings.amountScreenTitle,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Review & confirm",
+                    label = strings.reviewAndConfirm,
                     onClick = onContinue,
                     loading = state.quoting,
-                    busyLabel = "Getting quote...",
+                    busyLabel = strings.gettingQuote,
                     enabled = ref != null && rule != null && !state.quoting,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -243,18 +247,18 @@ fun CmsAmountScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             if (ref == null || rule == null) {
-                KitEmptyState(title = "No reference loaded", description = "Go back and fetch a customer reference.")
+                KitEmptyState(title = strings.noReferenceTitle, description = strings.noReferenceDesc)
             } else {
                 val rows = buildList {
-                    add(KitKeyValueRow("Biller", ref.billerName))
-                    add(KitKeyValueRow("Customer reference", ref.reference))
-                    ref.customerName?.let { add(KitKeyValueRow("Customer", it)) }
-                    ref.dueDate?.let { add(KitKeyValueRow("Due date", it)) }
+                    add(KitKeyValueRow(strings.billerLabel, ref.billerName))
+                    add(KitKeyValueRow(strings.customerReferenceLabel, ref.reference))
+                    ref.customerName?.let { add(KitKeyValueRow(strings.customerLabel, it)) }
+                    ref.dueDate?.let { add(KitKeyValueRow(strings.dueDateLabel, it)) }
                     if (rule is CmsAmountRule.Fixed) {
-                        add(KitKeyValueRow("Amount due", formatRupees(rule.amountPaise)))
+                        add(KitKeyValueRow(strings.amountDueLabel, formatRupees(rule.amountPaise)))
                     }
                     if (wallet != null) {
-                        add(KitKeyValueRow("Available to spend", formatRupees(wallet.availablePaise)))
+                        add(KitKeyValueRow(strings.availableToSpendLabel, formatRupees(wallet.availablePaise)))
                     }
                 }
                 KitCard(modifier = Modifier.fillMaxWidth()) {
@@ -262,17 +266,13 @@ fun CmsAmountScreen(
                 }
 
                 if (rule is CmsAmountRule.Range) {
-                    KitTextField(
+                    AgentAmountField(
                         value = state.amountInput,
                         onValueChange = onAmountChange,
-                        label = "Cash collected (₹)",
+                        label = strings.cashCollectedLabel,
                         error = state.amountError,
                         helperText = "${formatRupees(rule.minPaise)} to ${formatRupees(rule.maxPaise)}",
                         enabled = !state.quoting,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Decimal,
-                            autoCorrectEnabled = false,
-                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("cms-amount-input"),
@@ -302,23 +302,24 @@ fun CmsConfirmScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberCmsStrings()
     val ref = state.reference
     val quote = state.quote
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Review & confirm",
+                title = strings.reviewAndConfirm,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Confirm collection",
+                    label = strings.confirmCollection,
                     onClick = onConfirmPay,
                     loading = state.submitting,
-                    busyLabel = "Submitting...",
+                    busyLabel = strings.submitting,
                     enabled = ref != null && quote != null && !state.submitting,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -335,16 +336,16 @@ fun CmsConfirmScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             if (ref == null || quote == null) {
-                KitEmptyState(title = "Quote unavailable", description = "Go back and review the amount.")
+                KitEmptyState(title = strings.quoteUnavailableTitle, description = strings.quoteUnavailableDesc)
             } else {
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     KitKeyValueList(
                         rows = listOf(
-                            KitKeyValueRow("Biller", ref.billerName),
-                            KitKeyValueRow("Customer reference", ref.reference),
-                            KitKeyValueRow("Collected amount", formatRupees(quote.amount)),
-                            KitKeyValueRow("Service fee", formatRupees(quote.fee)),
-                            KitKeyValueRow("Total wallet debit", formatRupees(quote.total)),
+                            KitKeyValueRow(strings.billerLabel, ref.billerName),
+                            KitKeyValueRow(strings.customerReferenceLabel, ref.reference),
+                            KitKeyValueRow(strings.collectedAmountLabel, formatRupees(quote.amount)),
+                            KitKeyValueRow(strings.serviceFeeLabel, formatRupees(quote.fee)),
+                            KitKeyValueRow(strings.totalWalletDebitLabel, formatRupees(quote.total)),
                         ),
                     )
                 }
@@ -372,22 +373,23 @@ fun CmsPendingScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberCmsStrings()
     val pending = state.pending
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Collection pending",
+                title = strings.pendingScreenTitle,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Check status",
+                    label = strings.checkStatus,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
-                    busyLabel = "Checking...",
+                    busyLabel = strings.checking,
                     enabled = pending != null && !pending.checking,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -408,16 +410,16 @@ fun CmsPendingScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Cash collection", style = KitTheme.type.sectionTitle, color = colors.textPrimary)
-                    KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                    Text(strings.title, style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+                    KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 }
                 Text(
-                    text = pending?.message ?: "Collection is pending confirmation.",
+                    text = pending?.message ?: strings.pendingDefaultMessage,
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
                 pending?.paymentId?.let { id ->
-                    KitKeyValueList(rows = listOf(KitKeyValueRow("Payment ID", id)))
+                    KitKeyValueList(rows = listOf(KitKeyValueRow(strings.paymentIdLabel, id)))
                 }
             }
         }
@@ -440,19 +442,21 @@ fun CmsReceiptScreen(
     onDone: () -> Unit,
 ) {
     val context = LocalContext.current
+    val strings = rememberCmsStrings()
+    val agentStrings = rememberAgentStrings()
     val receipt = state.receipt
     Scaffold(
         containerColor = KitTheme.colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Collection receipt",
+                title = agentStrings.receiptNeutralTitle,
                 onBack = onDone,
             )
         },
     ) { padding ->
         if (receipt == null) {
             KitEmptyState(
-                title = "Receipt unavailable",
+                title = strings.receiptUnavailable,
                 modifier = Modifier.padding(padding),
             )
         } else {
@@ -476,6 +480,7 @@ fun CmsReportsScreen(
     onSelectPayment: (String) -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberCmsStrings()
     var selectedTab by remember(state.reportStatusFilter) {
         mutableStateOf(state.reportStatusFilter ?: "all")
     }
@@ -483,12 +488,12 @@ fun CmsReportsScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Cash collection reports",
+                title = strings.reportsTitle,
                 onBack = onBack,
                 actions = {
                     KitIconButton(
                         icon = Icons.Filled.Refresh,
-                        contentDescription = "Refresh",
+                        contentDescription = strings.refresh,
                         onClick = onRetry,
                     )
                 },
@@ -507,15 +512,7 @@ fun CmsReportsScreen(
                     selectedTab = tab
                     onFilterChange(if (tab == "all") null else tab)
                 },
-                tabLabel = { tab ->
-                    when (tab) {
-                        "all" -> "All"
-                        "success" -> "Success"
-                        "pending" -> "Pending"
-                        "failed" -> "Failed"
-                        else -> tab
-                    }
-                },
+                tabLabel = { tab -> strings.reportTabLabel(tab) },
                 modifier = Modifier.padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.sm),
             )
             ReportList(

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +62,12 @@ import com.application.rdagent.common.api.generated.AppGetTransactionResponseSta
 import com.application.rdagent.common.api.generated.AppListSettlementAccountsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListSettlementAccountsResponseLimits
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
+import com.application.rdagent.common.ui.AgentAmountField
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.AgentMessageSet
 import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -121,6 +124,8 @@ fun SettlementHomeScreen(
     onResumePending: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     var showDeleted by remember { mutableStateOf(false) }
 
@@ -128,7 +133,7 @@ fun SettlementHomeScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Settlement",
+                title = strings.title,
                 onBack = onBack,
             )
         },
@@ -139,7 +144,7 @@ fun SettlementHomeScreen(
             ) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = "Review payout",
+                        label = strings.reviewPayoutButton,
                         onClick = onReviewPayout,
                         loading = state.quotingPayout,
                         busyLabel = "Getting quote…",
@@ -165,7 +170,7 @@ fun SettlementHomeScreen(
                 item {
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
-                        title = "Pending settlement found",
+                        title = strings.pendingSettlementFoundTitle,
                         message = "A previous settlement may still be processing. Check status before starting a new payout.",
                         actionLabel = "Check status",
                         onAction = onResumePending,
@@ -178,7 +183,7 @@ fun SettlementHomeScreen(
                     MaskedBalance(
                         amountPaise = wallet.availablePaise,
                         onRefresh = {},
-                        label = "Available balance:",
+                        label = strings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
                     )
                 }
@@ -189,7 +194,7 @@ fun SettlementHomeScreen(
                     tabs = SettlementTab.entries,
                     selected = state.tab,
                     onSelect = onSelectTab,
-                    tabLabel = { it.label },
+                    tabLabel = { it.label(strings) },
                     modifier = Modifier.testTag("settlement-tabs"),
                 )
             }
@@ -202,7 +207,7 @@ fun SettlementHomeScreen(
                     } else if (state.accountsError != null && state.accountsData == null) {
                         item {
                             KitErrorState(
-                                title = "Settlement accounts unavailable",
+                                title = strings.accountsUnavailableTitle,
                                 message = state.accountsError,
                                 retryLabel = "Retry",
                                 onRetry = onRetryAccounts,
@@ -216,8 +221,8 @@ fun SettlementHomeScreen(
                         if (state.activeAccounts.isEmpty()) {
                             item {
                                 KitEmptyState(
-                                    title = "No bank accounts",
-                                    description = "Add a bank account to receive payouts.",
+                                    title = strings.noBankAccountsTitle,
+                                    description = strings.noBankAccountsDesc,
                                     actionLabel = "Add account",
                                     onAction = onOpenAddAccount,
                                 )
@@ -245,7 +250,7 @@ fun SettlementHomeScreen(
                     } else if (state.accountsError != null && state.accountsData == null) {
                         item {
                             KitErrorState(
-                                title = "Settlement accounts unavailable",
+                                title = strings.accountsUnavailableTitle,
                                 message = state.accountsError,
                                 retryLabel = "Retry",
                                 onRetry = onRetryAccounts,
@@ -264,7 +269,7 @@ fun SettlementHomeScreen(
                                     color = colors.textPrimary,
                                 )
                                 KitButton(
-                                    label = "Add account",
+                                    label = strings.addAccountButton,
                                     onClick = onOpenAddAccount,
                                     enabled = !state.atAccountLimit,
                                     leadingIcon = Icons.Filled.Add,
@@ -277,7 +282,7 @@ fun SettlementHomeScreen(
                         if (state.atAccountLimit) {
                             item {
                                 Text(
-                                    text = SettlementStrings.accountLimitMessage(
+                                    text = strings.accountLimitMessage(
                                         SettlementValidation.maxAccounts(state.accountsData.limits),
                                     ),
                                     style = KitTheme.type.small,
@@ -289,7 +294,7 @@ fun SettlementHomeScreen(
                         if (state.pendingAccounts.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = "${SettlementStrings.pendingAccountsHeader} (${state.pendingAccounts.size})",
+                                    text = "${strings.pendingAccountsHeader} (${state.pendingAccounts.size})",
                                     style = KitTheme.type.sectionTitle,
                                     color = colors.textPrimary,
                                 )
@@ -298,7 +303,7 @@ fun SettlementHomeScreen(
                                 StatusAccountRowCard(
                                     account = account,
                                     status = KitStatus.Pending,
-                                    statusLabel = SettlementStrings.pendingStatus,
+                                    statusLabel = strings.pendingStatus,
                                 )
                             }
                         }
@@ -306,8 +311,8 @@ fun SettlementHomeScreen(
                         if (state.activeAccounts.isEmpty() && state.pendingAccounts.isEmpty()) {
                             item {
                                 KitEmptyState(
-                                    title = "No active accounts",
-                                    description = "Add a bank account to receive settlement payouts.",
+                                    title = strings.noActiveAccountsTitle,
+                                    description = strings.noActiveAccountsDesc,
                                     actionLabel = "Add account",
                                     onAction = onOpenAddAccount,
                                 )
@@ -321,7 +326,7 @@ fun SettlementHomeScreen(
                         if (state.deniedAccounts.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = "${SettlementStrings.deniedAccountsHeader} (${state.deniedAccounts.size})",
+                                    text = "${strings.deniedAccountsHeader} (${state.deniedAccounts.size})",
                                     style = KitTheme.type.sectionTitle,
                                     color = colors.textPrimary,
                                 )
@@ -330,7 +335,7 @@ fun SettlementHomeScreen(
                                 StatusAccountRowCard(
                                     account = account,
                                     status = KitStatus.Failed,
-                                    statusLabel = SettlementStrings.deniedStatus,
+                                    statusLabel = strings.deniedStatus,
                                 )
                             }
                         }
@@ -398,7 +403,7 @@ fun SettlementHomeScreen(
                                 color = colors.textPrimary,
                             )
                             KitButton(
-                                label = "Refresh",
+                                label = strings.refreshButton,
                                 onClick = onRefreshToday,
                                 variant = KitButtonVariant.Outline,
                                 leadingIcon = Icons.Filled.Refresh,
@@ -413,7 +418,7 @@ fun SettlementHomeScreen(
                     } else if (state.todayError != null) {
                         item {
                             KitErrorState(
-                                title = "Today's payouts unavailable",
+                                title = strings.todaysPayoutsUnavailableTitle,
                                 message = state.todayError,
                                 retryLabel = "Retry",
                                 onRetry = onRefreshToday,
@@ -422,8 +427,8 @@ fun SettlementHomeScreen(
                     } else if (state.todayItems.isEmpty()) {
                         item {
                             KitEmptyState(
-                                title = "No payouts today",
-                                description = "Completed or pending settlement payouts from today appear here.",
+                                title = strings.noPayoutsTodayTitle,
+                                description = strings.noPayoutsTodayDesc,
                             )
                         }
                     } else {
@@ -460,15 +465,15 @@ fun SettlementHomeScreen(
     if (deleteAccount != null) {
         AlertDialog(
             onDismissRequest = onCancelDeleteAccount,
-            title = { Text("Delete account?") },
+            title = { Text(strings.deleteAccountDialogTitle) },
             text = { Text("${deleteAccount.holderName} · ${deleteAccount.bankName} · ${deleteAccount.accountNumber}") },
             confirmButton = {
                 TextButton(onClick = { onConfirmDeleteAccount(deleteAccount.id) }) {
-                    Text("Continue to TPIN")
+                    Text(strings.continueToTpinButton)
                 }
             },
             dismissButton = {
-                TextButton(onClick = onCancelDeleteAccount) { Text("Cancel") }
+                TextButton(onClick = onCancelDeleteAccount) { Text(strings.cancelButton) }
             },
         )
     }
@@ -489,6 +494,8 @@ fun SettlementHomeScreen(
 
 @Composable
 private fun LimitsSummaryCard(limits: AppListSettlementAccountsResponseLimits) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val dailyRemaining = (limits.dailyMaxPaise - limits.dailyUsedPaise).coerceAtLeast(0L)
     KitCard {
         Text(
@@ -518,12 +525,13 @@ private fun PayoutFormCard(
     onSelectMode: (SettlementMode) -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberSettlementStrings()
     val modeMax = if (state.mode == SettlementMode.IMPS) limits.impsMaxPaise else limits.neftMaxPaise
     val available = state.availableToSettlePaise(wallet?.availablePaise)
 
     KitCard {
         KitSearchSelect(
-            label = "Settlement account",
+            label = strings.settlementAccountLabel,
             options = state.activeAccounts,
             selected = state.selectedAccount,
             onSelect = onSelectAccount,
@@ -535,14 +543,14 @@ private fun PayoutFormCard(
                 }
                 "${acc.holderName} · ${acc.bankName} · ${acc.accountNumber}$cooldown"
             },
-            placeholder = "Select bank account",
+            placeholder = strings.selectBankAccountPlaceholder,
             searchPlaceholder = "Search account or bank…",
             modifier = Modifier.testTag("settlement-account-picker"),
         )
 
         if (state.activeAccounts.any { SettlementValidation.isCoolingDown(it) } && limits.payoutWaitHours > 0L) {
             Text(
-                text = SettlementStrings.coolingDownHint(limits.payoutWaitHours),
+                text = strings.coolingDownHint(limits.payoutWaitHours),
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
@@ -556,24 +564,37 @@ private fun PayoutFormCard(
             )
         }
 
-        KitTextField(
+        val limitText = strings.payoutLimitHint(formatRupees(limits.minPaise), state.mode.label, formatRupees(modeMax))
+        AgentAmountField(
             value = state.amountInput,
             onValueChange = onAmountChange,
-            label = "Payout amount (₹)",
-            placeholder = "Enter amount",
-            helperText = state.payoutError ?: "Min ${formatRupees(limits.minPaise)} · ${state.mode.label} max ${formatRupees(modeMax)}",
+            label = strings.payoutAmountLabel,
+            placeholder = strings.payoutAmountPlaceholder,
+            helperText = if (available >= limits.minPaise) null else (state.payoutError ?: limitText),
             error = state.payoutError,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.testTag("settlement-amount-input"),
         )
 
         if (available >= limits.minPaise) {
-            FilterChip(
-                selected = false,
-                onClick = onApplyAvailable,
-                label = { Text("Available to settle ${formatRupees(available)}") },
-                modifier = Modifier.testTag("settlement-available-chip"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = limitText,
+                    style = KitTheme.type.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                KitButton(
+                    label = strings.useAvailable(formatRupees(available)),
+                    variant = KitButtonVariant.Text,
+                    size = KitButtonSize.Sm,
+                    onClick = onApplyAvailable,
+                    modifier = Modifier.testTag("settlement-use-available"),
+                )
+            }
         }
 
         Text(
@@ -599,6 +620,8 @@ private fun StatusAccountRowCard(
     status: KitStatus,
     statusLabel: String,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     KitCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -643,6 +666,8 @@ private fun StatusAccountRowCard(
 
 @Composable
 private fun AccountRowCard(account: AppListSettlementAccountsResponseItemsItem, onDelete: () -> Unit) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val cooling = SettlementValidation.isCoolingDown(account)
     KitCard {
         Row(
@@ -677,7 +702,7 @@ private fun AccountRowCard(account: AppListSettlementAccountsResponseItemsItem, 
                     label = if (cooling) SettlementValidation.availableFromLabel(account.payoutAllowedAt) else "Active",
                 )
                 KitButton(
-                    label = "Delete",
+                    label = strings.deleteButton,
                     onClick = onDelete,
                     variant = KitButtonVariant.Text,
                     size = KitButtonSize.Sm,
@@ -696,6 +721,8 @@ fun SettlementPayoutConfirmScreen(
     onAuthorizePayout: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val quote = state.payoutQuote
     val account = state.selectedAccount
@@ -704,7 +731,7 @@ fun SettlementPayoutConfirmScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Review payout",
+                title = strings.reviewPayoutTitle,
                 onBack = onBack,
             )
         },
@@ -713,7 +740,7 @@ fun SettlementPayoutConfirmScreen(
                 KitStickyBottomBar {
                     if (state.quoteExpired) {
                         KitButton(
-                            label = "Get new quote",
+                            label = strings.getNewQuoteButton,
                             onClick = onRefreshQuote,
                             loading = state.quotingPayout,
                             busyLabel = "Refreshing quote…",
@@ -725,7 +752,7 @@ fun SettlementPayoutConfirmScreen(
                         )
                     } else {
                         KitButton(
-                            label = "Continue to TPIN",
+                            label = strings.continueToTpinButton,
                             onClick = onAuthorizePayout,
                             loading = state.submitting,
                             busyLabel = "Submitting…",
@@ -749,8 +776,8 @@ fun SettlementPayoutConfirmScreen(
         ) {
             if (quote == null || account == null) {
                 KitEmptyState(
-                    title = "Quote unavailable",
-                    description = "Go back and select an account and amount.",
+                    title = strings.quoteUnavailableTitle,
+                    description = strings.quoteUnavailableDesc,
                     actionLabel = "Back",
                     onAction = onBack,
                 )
@@ -845,6 +872,8 @@ fun AddAccountScreen(
     onSubmitManual: () -> Unit = {},
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -882,7 +911,7 @@ fun AddAccountScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = SettlementStrings.addAccountTitle,
+                title = strings.addAccountTitle,
                 onBack = onBack,
             )
         },
@@ -890,10 +919,10 @@ fun AddAccountScreen(
             KitStickyBottomBar {
                 if (state.addMode == AddAccountMode.MANUAL) {
                     KitButton(
-                        label = SettlementStrings.submitManualButton,
+                        label = strings.submitManualButton,
                         onClick = onSubmitManual,
                         loading = state.addingAccount || state.submitting,
-                        busyLabel = SettlementStrings.submitManualBusy,
+                        busyLabel = strings.submitManualBusy,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -902,7 +931,7 @@ fun AddAccountScreen(
                 } else {
                     when (state.addStep) {
                         0 -> KitButton(
-                            label = "Next",
+                            label = strings.nextButton,
                             onClick = onNextToVerifyQuote,
                             loading = state.quotingVerify,
                             busyLabel = "Getting quote…",
@@ -916,14 +945,14 @@ fun AddAccountScreen(
                             horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                         ) {
                             KitButton(
-                                label = "Back",
+                                label = strings.backButton,
                                 onClick = onBackToDetails,
                                 variant = KitButtonVariant.Outline,
                                 enabled = !state.submitting,
                                 modifier = Modifier.weight(1f),
                             )
                             KitButton(
-                                label = "Continue to TPIN",
+                                label = strings.continueToTpinButton,
                                 onClick = onVerifyAccount,
                                 loading = state.submitting || state.quotingVerify,
                                 busyLabel = "Verifying…",
@@ -934,14 +963,14 @@ fun AddAccountScreen(
                         }
                         else -> when {
                             state.verificationInvalid -> KitButton(
-                                label = "Verify again",
+                                label = strings.verifyAgainButton,
                                 onClick = onBackToDetails,
                                 variant = KitButtonVariant.Outline,
                                 size = KitButtonSize.Lg,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             state.otpPrompt != null && !state.otpPrompt.otpSent -> KitButton(
-                                label = SettlementStrings.sendOtpButton,
+                                label = strings.sendOtpButton,
                                 onClick = onSendOtp,
                                 loading = state.addingAccount,
                                 busyLabel = "Sending OTP…",
@@ -951,7 +980,7 @@ fun AddAccountScreen(
                                     .testTag("add-account-send-otp"),
                             )
                             state.otpPrompt != null && state.otpPrompt.otpSent -> KitButton(
-                                label = SettlementStrings.verifyOtpButton,
+                                label = strings.verifyOtpButton,
                                 onClick = onVerifyOtp,
                                 loading = state.addingAccount,
                                 busyLabel = "Verifying…",
@@ -961,7 +990,7 @@ fun AddAccountScreen(
                                     .testTag("add-account-verify-otp"),
                             )
                             else -> KitButton(
-                                label = "Confirm & add",
+                                label = strings.confirmAndAddButton,
                                 onClick = onConfirmAdd,
                                 loading = state.addingAccount,
                                 busyLabel = "Adding account…",
@@ -989,7 +1018,7 @@ fun AddAccountScreen(
                     tabs = AddAccountMode.entries,
                     selected = state.addMode,
                     onSelect = onSelectAddMode,
-                    tabLabel = { it.label },
+                    tabLabel = { it.label(strings) },
                     modifier = Modifier.testTag("add-account-mode-tabs"),
                 )
             }
@@ -999,8 +1028,8 @@ fun AddAccountScreen(
                     KitTextField(
                         value = state.bankNameInput,
                         onValueChange = onBankNameChange,
-                        label = SettlementStrings.bankNameLabel,
-                        placeholder = SettlementStrings.bankNamePlaceholder,
+                        label = strings.bankNameLabel,
+                        placeholder = strings.bankNamePlaceholder,
                         error = state.addFieldErrors.bankName,
                         maxLength = 80,
                         modifier = Modifier.testTag("add-account-bank-name"),
@@ -1016,8 +1045,8 @@ fun AddAccountScreen(
                     KitTextField(
                         value = state.accountNumberInput,
                         onValueChange = onAccountNumberChange,
-                        label = SettlementStrings.accountNumberLabel,
-                        placeholder = SettlementStrings.accountNumberPlaceholder,
+                        label = strings.accountNumberLabel,
+                        placeholder = strings.accountNumberPlaceholder,
                         error = state.addFieldErrors.accountNumber,
                         maxLength = 25,
                         keyboardOptions = KeyboardOptions(
@@ -1030,8 +1059,8 @@ fun AddAccountScreen(
                     KitTextField(
                         value = state.confirmAccountNumberInput,
                         onValueChange = onConfirmAccountNumberChange,
-                        label = SettlementStrings.confirmAccountNumberLabel,
-                        placeholder = SettlementStrings.confirmAccountNumberPlaceholder,
+                        label = strings.confirmAccountNumberLabel,
+                        placeholder = strings.confirmAccountNumberPlaceholder,
                         error = state.addFieldErrors.confirmAccountNumber,
                         maxLength = 25,
                         keyboardOptions = KeyboardOptions(
@@ -1044,8 +1073,8 @@ fun AddAccountScreen(
                     KitTextField(
                         value = state.holderNameInput,
                         onValueChange = onHolderNameChange,
-                        label = SettlementStrings.holderNameLabel,
-                        placeholder = SettlementStrings.holderNamePlaceholder,
+                        label = strings.holderNameLabel,
+                        placeholder = strings.holderNamePlaceholder,
                         error = state.addFieldErrors.holderName,
                         maxLength = 80,
                         modifier = Modifier.testTag("add-account-holder-name"),
@@ -1054,12 +1083,12 @@ fun AddAccountScreen(
 
                 KitCard {
                     Text(
-                        text = SettlementStrings.chequeSectionTitle,
+                        text = strings.chequeSectionTitle,
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = SettlementStrings.chequeHelper,
+                        text = strings.chequeHelper,
                         style = KitTheme.type.caption,
                         color = colors.textSecondary,
                     )
@@ -1068,19 +1097,19 @@ fun AddAccountScreen(
                         verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
                     ) {
                         KitButton(
-                            label = SettlementStrings.pickCamera,
+                            label = strings.pickCamera,
                             onClick = { cameraLauncher.launch(null) },
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
                         )
                         KitButton(
-                            label = SettlementStrings.pickGallery,
+                            label = strings.pickGallery,
                             onClick = { galleryLauncher.launch("image/*") },
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
                         )
                         KitButton(
-                            label = SettlementStrings.pickFile,
+                            label = strings.pickFile,
                             onClick = { fileLauncher.launch(arrayOf("image/png", "image/jpeg", "application/pdf")) },
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
@@ -1115,7 +1144,7 @@ fun AddAccountScreen(
                                 modifier = Modifier.weight(1f),
                             )
                             KitButton(
-                                label = SettlementStrings.clearSlip,
+                                label = strings.clearSlip,
                                 onClick = onClearManualSlip,
                                 variant = KitButtonVariant.Text,
                                 size = KitButtonSize.Sm,
@@ -1150,8 +1179,8 @@ fun AddAccountScreen(
                             KitTextField(
                                 value = state.accountNumberInput,
                                 onValueChange = onAccountNumberChange,
-                                label = SettlementStrings.accountNumberLabel,
-                                placeholder = SettlementStrings.accountNumberPlaceholder,
+                                label = strings.accountNumberLabel,
+                                placeholder = strings.accountNumberPlaceholder,
                                 error = state.addFieldErrors.accountNumber,
                                 maxLength = 25,
                                 keyboardOptions = KeyboardOptions(
@@ -1164,8 +1193,8 @@ fun AddAccountScreen(
                             KitTextField(
                                 value = state.confirmAccountNumberInput,
                                 onValueChange = onConfirmAccountNumberChange,
-                                label = SettlementStrings.confirmAccountNumberLabel,
-                                placeholder = SettlementStrings.confirmAccountNumberPlaceholder,
+                                label = strings.confirmAccountNumberLabel,
+                                placeholder = strings.confirmAccountNumberPlaceholder,
                                 error = state.addFieldErrors.confirmAccountNumber,
                                 maxLength = 25,
                                 keyboardOptions = KeyboardOptions(
@@ -1210,7 +1239,7 @@ fun AddAccountScreen(
                             )
                         }
                         KitCard {
-                            KitStatusPill(status = KitStatus.Success, label = "Verified")
+                            KitStatusPill(status = KitStatus.Success, label = strings.verifiedStatus)
                             Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                             KitKeyValueList(
                                 rows = listOf(
@@ -1226,8 +1255,8 @@ fun AddAccountScreen(
                             KitTextField(
                                 value = state.holderNameInput,
                                 onValueChange = onHolderNameChange,
-                                label = SettlementStrings.holderNameLabel,
-                                placeholder = SettlementStrings.holderNamePlaceholder,
+                                label = strings.holderNameLabel,
+                                placeholder = strings.holderNamePlaceholder,
                                 error = state.addFieldErrors.holderName,
                                 maxLength = 80,
                                 modifier = Modifier.testTag("add-account-holder-name"),
@@ -1238,7 +1267,7 @@ fun AddAccountScreen(
                             KitCard {
                                 KitStatusPill(
                                     status = KitStatus.Pending,
-                                    label = SettlementStrings.otpMismatchTitle,
+                                    label = strings.otpMismatchTitle,
                                 )
                                 Text(
                                     text = otp.message,
@@ -1254,8 +1283,8 @@ fun AddAccountScreen(
                                     KitTextField(
                                         value = otp.codeInput,
                                         onValueChange = onOtpCodeChange,
-                                        label = SettlementStrings.otpCodeLabel,
-                                        placeholder = SettlementStrings.otpCodePlaceholder,
+                                        label = strings.otpCodeLabel,
+                                        placeholder = strings.otpCodePlaceholder,
                                         error = state.addFieldErrors.otpCode,
                                         maxLength = 6,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1286,7 +1315,7 @@ fun AddAccountScreen(
                                             color = colors.textSecondary,
                                         )
                                         KitButton(
-                                            label = SettlementStrings.resendOtpButton,
+                                            label = strings.resendOtpButton,
                                             onClick = onSendOtp,
                                             enabled = canResend,
                                             variant = KitButtonVariant.Text,
@@ -1305,7 +1334,7 @@ fun AddAccountScreen(
 
     if (state.directoryOpen) {
         KitModalDialog(
-            title = SettlementStrings.bankDirectoryTitle,
+            title = strings.bankDirectoryTitle,
             onDismissRequest = onCloseDirectory,
             confirmLabel = "Close",
             onConfirm = onCloseDirectory,
@@ -1315,7 +1344,7 @@ fun AddAccountScreen(
                     KitAlertBanner(severity = KitAlertSeverity.Error, message = err)
                 }
                 KitSearchSelect(
-                    label = SettlementStrings.selectBankLabel,
+                    label = strings.selectBankLabel,
                     options = state.directoryBanks,
                     selected = state.selectedDirectoryBank,
                     onSelect = onSelectDirectoryBank,
@@ -1325,7 +1354,7 @@ fun AddAccountScreen(
                 )
                 if (state.selectedDirectoryBank != null) {
                     KitSearchSelect(
-                        label = SettlementStrings.selectStateLabel,
+                        label = strings.selectStateLabel,
                         options = state.directoryStates,
                         selected = state.selectedDirectoryState,
                         onSelect = onSelectDirectoryState,
@@ -1336,7 +1365,7 @@ fun AddAccountScreen(
                 }
                 if (state.selectedDirectoryState != null) {
                     KitSearchSelect(
-                        label = SettlementStrings.selectDistrictLabel,
+                        label = strings.selectDistrictLabel,
                         options = state.directoryDistricts,
                         selected = state.selectedDirectoryDistrict,
                         onSelect = onSelectDirectoryDistrict,
@@ -1347,7 +1376,7 @@ fun AddAccountScreen(
                 }
                 if (state.selectedDirectoryDistrict != null) {
                     KitSearchSelect(
-                        label = SettlementStrings.selectBranchLabel,
+                        label = strings.selectBranchLabel,
                         options = state.directoryBranches,
                         selected = null,
                         onSelect = onSelectDirectoryBranch,
@@ -1381,11 +1410,13 @@ private fun IfscWithDirectoryField(
     onRetryIfsc: () -> Unit,
     onOpenDirectory: () -> Unit,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     KitTextField(
         value = state.ifscInput,
         onValueChange = onIfscChange,
-        label = SettlementStrings.ifscLabel,
-        placeholder = SettlementStrings.ifscPlaceholder,
+        label = strings.ifscLabel,
+        placeholder = strings.ifscPlaceholder,
         helperText = when {
             state.lookingUpIfsc -> "Looking up IFSC…"
             state.ifscBank != null -> "${state.ifscBank.bank} · ${state.ifscBank.branch}"
@@ -1405,7 +1436,7 @@ private fun IfscWithDirectoryField(
         horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
     ) {
         KitButton(
-            label = SettlementStrings.searchBankDirectory,
+            label = strings.searchBankDirectory,
             onClick = onOpenDirectory,
             variant = KitButtonVariant.Text,
             leadingIcon = Icons.Filled.Search,
@@ -1414,7 +1445,7 @@ private fun IfscWithDirectoryField(
         )
         if (state.ifscLookupError != null && SettlementValidation.IFSC_REGEX.matches(state.ifscInput)) {
             KitButton(
-                label = "Retry IFSC lookup",
+                label = strings.retryIfscLookupButton,
                 onClick = onRetryIfsc,
                 variant = KitButtonVariant.Outline,
                 size = KitButtonSize.Sm,
@@ -1441,6 +1472,8 @@ fun SettlementPendingScreen(
     onCheckStatus: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val pending = state.pending
 
@@ -1448,14 +1481,14 @@ fun SettlementPendingScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Settlement pending",
+                title = strings.pendingTitle,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Check status",
+                    label = strings.checkStatusButton,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
                     busyLabel = "Checking…",
@@ -1476,7 +1509,7 @@ fun SettlementPendingScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             KitCard {
-                KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                KitStatusPill(status = KitStatus.Pending, label = strings.pendingStatus)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
                     text = pending?.message ?: "The settlement status is still pending.",
@@ -1515,6 +1548,8 @@ fun SettlementReceiptScreen(
     onRetry: () -> Unit,
     onDone: () -> Unit,
 ) {
+    val strings = rememberSettlementStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val context = LocalContext.current
     val txn = state.receiptTxn
 
@@ -1553,7 +1588,8 @@ fun SettlementReceiptScreen(
                     }
                 }
                 txn != null -> {
-                    val receiptModel = remember(txn) { buildSettlementReceiptModel(txn) }
+                    val agentStrings = rememberAgentStrings()
+                    val receiptModel = remember(txn, strings, agentStrings) { buildSettlementReceiptModel(txn, strings, agentStrings) }
                     ReceiptScreen(
                         receipt = receiptModel,
                         onShare = {
@@ -1568,7 +1604,11 @@ fun SettlementReceiptScreen(
     }
 }
 
-private fun buildSettlementReceiptModel(txn: AppGetTransactionResponse): ReceiptModel {
+private fun buildSettlementReceiptModel(
+    txn: AppGetTransactionResponse,
+    strings: SettlementMessageSet = SettlementStrings.en,
+    agentStrings: com.application.rdagent.common.ui.AgentMessageSet = AgentStrings.en,
+): ReceiptModel {
     val sr = txn.settlementReceipt
     val status = when (txn.state) {
         AppGetTransactionResponseState.SUCCESS -> ReceiptStatus.SUCCESS
@@ -1578,33 +1618,33 @@ private fun buildSettlementReceiptModel(txn: AppGetTransactionResponse): Receipt
         -> ReceiptStatus.FAILED
     }
     val rows = buildList {
-        add(ReceiptRow("service", "Service", "Settlement payout"))
+        add(ReceiptRow("service", agentStrings.receiptServiceLabel, strings.receiptServiceValue))
         if (sr != null) {
-            add(ReceiptRow("holderName", "Account holder", sr.holderName))
-            add(ReceiptRow("bankName", "Bank", "${sr.bankName} · ${sr.ifsc}"))
-            add(ReceiptRow("accountNumber", "Account number", sr.accountNumber))
+            add(ReceiptRow("holderName", strings.receiptAccountHolder, sr.holderName))
+            add(ReceiptRow("bankName", strings.receiptBank, "${sr.bankName} · ${sr.ifsc}"))
+            add(ReceiptRow("accountNumber", strings.receiptAccountNumber, sr.accountNumber))
             sr.mode?.let { mode ->
                 add(
                     ReceiptRow(
                         "mode",
-                        "Mode",
+                        strings.receiptMode,
                         if (mode == AppGetTransactionResponseSettlementReceiptMode.NEFT) "NEFT" else "IMPS",
                     ),
                 )
             }
-            add(ReceiptRow("payoutAmount", "Bank receives", formatRupees(sr.amount)))
-            add(ReceiptRow("fee", "Fee", formatRupees(sr.fee)))
-            add(ReceiptRow("gst", "GST", formatRupees(sr.gst)))
-            sr.utr?.let { add(ReceiptRow("utr", "UTR", it)) }
-            add(ReceiptRow("bankRef", "Bank reference", sr.bankRef))
+            add(ReceiptRow("payoutAmount", strings.receiptBankReceives, formatRupees(sr.amount)))
+            add(ReceiptRow("fee", strings.receiptFee, formatRupees(sr.fee)))
+            add(ReceiptRow("gst", strings.receiptGst, formatRupees(sr.gst)))
+            sr.utr?.let { add(ReceiptRow("utr", strings.receiptUtr, it)) }
+            add(ReceiptRow("bankRef", strings.receiptBankReference, sr.bankRef))
         } else {
-            txn.partnerRef?.let { add(ReceiptRow("partnerRef", "Reference", it)) }
+            txn.partnerRef?.let { add(ReceiptRow("partnerRef", strings.receiptReference, it)) }
         }
     }
     val occurredMs = SettlementValidation.parseIsoMillis(txn.completedAt ?: txn.createdAt)
         ?: System.currentTimeMillis()
     return ReceiptModel(
-        title = AgentStrings.forLocale().receiptNeutralTitle,
+        title = agentStrings.receiptNeutralTitle,
         status = status,
         amountPaise = sr?.total ?: txn.amount,
         rows = rows,

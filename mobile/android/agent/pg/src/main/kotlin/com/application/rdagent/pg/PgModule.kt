@@ -584,6 +584,7 @@ object PgModule : AgentModule {
                 onAmountChange = vm::updateAddFundsAmount,
                 onStartTopUp = { host.scope.launch { vm.startTopUp(strings, tStrings) } },
                 onCheckStatus = { scope.launch { vm.refreshTopUpStatus() } },
+                onAddMore = vm::resetAddFunds,
                 onDismissOutcome = vm::dismissAddFundsOutcome,
             )
         }

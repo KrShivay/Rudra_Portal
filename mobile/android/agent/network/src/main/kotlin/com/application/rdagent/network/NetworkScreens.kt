@@ -16,9 +16,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetNetworkTransferResponse
 import com.application.rdagent.common.api.generated.AppGetNetworkTransferResponseDirection
@@ -37,9 +38,11 @@ import com.application.rdagent.common.api.generated.AppGetNetworkTransferRespons
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListNetworkTransfersResponseItemsItemDirection
 import com.application.rdagent.common.api.generated.AppListNetworkTransfersResponseItemsItemStatus
+import com.application.rdagent.common.ui.AgentAmountField
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -96,12 +99,13 @@ fun NetworkHomeScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberNetworkStrings()
 
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Network transfers",
+                title = strings.title,
                 onBack = onBack,
             )
         },
@@ -109,7 +113,7 @@ fun NetworkHomeScreen(
             if (state.canSend) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = "Review transfer",
+                        label = strings.reviewTransferButton,
                         onClick = onReviewAndQuote,
                         loading = state.quoting,
                         busyLabel = "Getting quote…",
@@ -135,7 +139,7 @@ fun NetworkHomeScreen(
                 item {
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
-                        title = "Pending transfer found",
+                        title = strings.pendingTransferFoundTitle,
                         message = "A previous network transfer may still be processing. Check status before starting a new transfer.",
                         actionLabel = "Check status",
                         onAction = onResumePending,
@@ -148,7 +152,7 @@ fun NetworkHomeScreen(
                     MaskedBalance(
                         amountPaise = wallet.availablePaise,
                         onRefresh = {},
-                        label = "Available balance:",
+                        label = strings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
                     )
                 }
@@ -177,7 +181,7 @@ fun NetworkHomeScreen(
                 item {
                     SendTransferFormCard(
                         state = state,
-                        onMemberSearchChange = onMemberSearchChange,
+                        strings = strings,
                         onRetryMembers = onRetryMembers,
                         onSelectMember = onSelectMember,
                         onNextMembersPage = onNextMembersPage,
@@ -201,7 +205,7 @@ fun NetworkHomeScreen(
                         color = colors.textPrimary,
                     )
                     KitButton(
-                        label = "Refresh",
+                        label = strings.refreshButton,
                         onClick = onRefreshHistory,
                         variant = KitButtonVariant.Outline,
                         leadingIcon = Icons.Filled.Refresh,
@@ -219,10 +223,26 @@ fun NetworkHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
                     ) {
                         NetworkDirectionFilter.entries.forEach { filter ->
+                            val isSelected = state.directionFilter == filter
                             FilterChip(
-                                selected = state.directionFilter == filter,
+                                selected = isSelected,
                                 onClick = { onSelectDirectionFilter(filter) },
-                                label = { Text(filter.label) },
+                                label = { Text(strings.directionFilterLabel(filter)) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = colors.surface,
+                                    labelColor = colors.textPrimary,
+                                    selectedContainerColor = colors.primarySubtle,
+                                    selectedLabelColor = colors.primary,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = colors.border,
+                                    selectedBorderColor = colors.primary,
+                                    borderWidth = 1.dp,
+                                    selectedBorderWidth = 1.dp,
+                                ),
+                                modifier = Modifier.testTag("network-filter-${filter.name.lowercase()}"),
                             )
                         }
                     }
@@ -235,7 +255,7 @@ fun NetworkHomeScreen(
             } else if (state.historyError != null) {
                 item {
                     KitErrorState(
-                        title = "Transfer history unavailable",
+                        title = strings.transferHistoryUnavailable,
                         message = state.historyError,
                         retryLabel = "Retry",
                         onRetry = onRefreshHistory,
@@ -244,8 +264,9 @@ fun NetworkHomeScreen(
             } else if (state.historyItems.isEmpty()) {
                 item {
                     KitEmptyState(
-                        title = "No transfers today",
-                        description = "Transfers from today appear here.",
+                        title = strings.noTransfersTitle,
+                        description = strings.noTransfersDescription,
+                        modifier = Modifier.testTag("network-history-empty"),
                     )
                 }
             } else {
@@ -282,14 +303,14 @@ fun NetworkHomeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             KitButton(
-                                label = "Previous",
+                                label = strings.previousButton,
                                 onClick = onPreviousHistoryPage,
                                 variant = KitButtonVariant.Outline,
                                 enabled = state.historyCursorStack.isNotEmpty(),
                                 size = KitButtonSize.Sm,
                             )
                             KitButton(
-                                label = "Next",
+                                label = strings.nextButton,
                                 onClick = onNextHistoryPage,
                                 variant = KitButtonVariant.Outline,
                                 enabled = state.historyNextCursor != null,
@@ -319,7 +340,7 @@ fun NetworkHomeScreen(
 @Composable
 private fun SendTransferFormCard(
     state: NetworkUiState,
-    onMemberSearchChange: (String) -> Unit,
+    strings: NetworkMessageSet,
     onRetryMembers: () -> Unit,
     onSelectMember: (AppListNetworkMembersResponseItemsItem) -> Unit,
     onNextMembersPage: () -> Unit,
@@ -330,34 +351,26 @@ private fun SendTransferFormCard(
 ) {
     KitCard {
         if (state.kind == NetworkKind.CREDIT) {
-            KitTextField(
-                value = state.memberSearch,
-                onValueChange = onMemberSearchChange,
-                label = "Search network agent",
-                placeholder = "Name or mobile number",
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                maxLength = 100,
-                modifier = Modifier.testTag("network-member-search"),
-            )
-
             if (state.membersError != null) {
                 KitErrorState(
-                    title = "Could not load network agents",
+                    title = strings.couldNotLoadAgents,
                     message = state.membersError,
                     retryLabel = "Retry",
                     onRetry = onRetryMembers,
                 )
             } else {
                 KitSearchSelect(
-                    label = "Network agent",
+                    label = strings.networkAgentLabel,
                     options = state.members,
                     selected = state.selectedMember,
                     onSelect = onSelectMember,
-                    optionLabel = { member ->
-                        "${member.name} (${member.mobile}) · ${NetworkValidation.memberStatusLabel(member.status, member.consented)}"
+                    optionLabel = { member -> member.name },
+                    optionSubtitle = { member ->
+                        "${member.mobile} · ${NetworkValidation.memberStatusLabel(member.status, member.consented)}"
                     },
-                    placeholder = if (state.loadingMembers) "Loading agents…" else "Select network agent",
-                    searchPlaceholder = "Filter loaded agents…",
+                    placeholder = if (state.loadingMembers) strings.loadingAgentsPlaceholder else strings.networkAgentPlaceholder,
+                    searchPlaceholder = strings.searchAgentPlaceholder,
+                    emptyText = strings.noMatchingAgents,
                     error = state.fieldErrors.recipient,
                     modifier = Modifier.testTag("network-member-picker"),
                 )
@@ -370,7 +383,7 @@ private fun SendTransferFormCard(
                 ) {
                     if (state.membersCursorStack.isNotEmpty()) {
                         KitButton(
-                            label = "First matches",
+                            label = strings.firstMatchesLabel,
                             onClick = onResetMembersPage,
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
@@ -378,7 +391,7 @@ private fun SendTransferFormCard(
                     }
                     if (state.membersNextCursor != null) {
                         KitButton(
-                            label = "More matches",
+                            label = strings.moreMatchesLabel,
                             onClick = onNextMembersPage,
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
@@ -390,8 +403,8 @@ private fun SendTransferFormCard(
             KitTextField(
                 value = state.identifierInput,
                 onValueChange = onIdentifierChange,
-                label = "Agent ID or mobile number",
-                placeholder = "10-digit mobile or agent UUID",
+                label = strings.agentIdOrMobileLabel,
+                placeholder = strings.agentIdOrMobilePlaceholder,
                 error = state.fieldErrors.recipient,
                 maxLength = 36,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
@@ -399,22 +412,21 @@ private fun SendTransferFormCard(
             )
         }
 
-        KitTextField(
+        AgentAmountField(
             value = state.amountInput,
             onValueChange = onAmountChange,
-            label = "Amount (₹)",
-            placeholder = "Enter amount (min ₹1)",
+            label = strings.amountLabel,
+            placeholder = strings.amountPlaceholder,
             error = state.fieldErrors.amount,
             maxLength = 10,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.testTag("network-amount-input"),
         )
 
         KitTextField(
             value = state.remarksInput,
             onValueChange = onRemarksChange,
-            label = "Remarks (optional)",
-            placeholder = "Optional note",
+            label = strings.remarksLabel,
+            placeholder = strings.remarksPlaceholder,
             maxLength = 140,
             modifier = Modifier.testTag("network-remarks-input"),
         )
@@ -430,13 +442,14 @@ fun NetworkConfirmScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberNetworkStrings()
     val quote = state.quote
 
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Review transfer",
+                title = strings.reviewTransferButton,
                 onBack = onBack,
             )
         },
@@ -444,7 +457,7 @@ fun NetworkConfirmScreen(
             if (quote != null) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = "Continue to TPIN",
+                        label = strings.continueToTpinButton,
                         onClick = onAuthorizeTransfer,
                         loading = state.submitting,
                         busyLabel = "Submitting…",
@@ -467,8 +480,8 @@ fun NetworkConfirmScreen(
         ) {
             if (quote == null) {
                 KitEmptyState(
-                    title = "Quote unavailable",
-                    description = "Go back and enter recipient and amount.",
+                    title = strings.quoteUnavailableTitle,
+                    description = strings.quoteUnavailableDesc,
                     actionLabel = "Back",
                     onAction = onBack,
                 )
@@ -540,20 +553,21 @@ fun NetworkPendingScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberNetworkStrings()
     val pending = state.pending
 
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Transfer pending",
+                title = strings.transferPendingTitle,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Check status",
+                    label = strings.checkStatusButton,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
                     busyLabel = "Checking…",
@@ -574,7 +588,7 @@ fun NetworkPendingScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             KitCard {
-                KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
                     text = pending?.message ?: "The transfer is processing. Check status before trying again.",
@@ -613,6 +627,8 @@ fun NetworkReceiptScreen(
     onRetry: () -> Unit,
     onDone: () -> Unit,
 ) {
+    val agentStrings = rememberAgentStrings()
+    val strings = rememberNetworkStrings()
     val context = LocalContext.current
     val transfer = state.receiptTransfer
 
@@ -620,7 +636,7 @@ fun NetworkReceiptScreen(
         containerColor = KitTheme.colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Transfer receipt",
+                title = strings.transferReceiptTitle,
                 onBack = onBack,
             )
         },
@@ -643,7 +659,7 @@ fun NetworkReceiptScreen(
                 state.receiptError != null && transfer == null -> {
                     Column(modifier = Modifier.padding(KitTheme.spacing.lg)) {
                         KitErrorState(
-                            title = "Transfer details unavailable",
+                            title = strings.transferDetailsUnavailable,
                             message = state.receiptError,
                             retryLabel = "Retry",
                             onRetry = onRetry,
@@ -651,7 +667,7 @@ fun NetworkReceiptScreen(
                     }
                 }
                 transfer != null -> {
-                    val receiptModel = remember(transfer) { buildNetworkReceiptModel(transfer) }
+                    val receiptModel = remember(transfer) { buildNetworkReceiptModel(transfer, strings, agentStrings) }
                     ReceiptScreen(
                         receipt = receiptModel,
                         onShare = {
@@ -666,12 +682,16 @@ fun NetworkReceiptScreen(
     }
 }
 
-private fun buildNetworkReceiptModel(transfer: AppGetNetworkTransferResponse): ReceiptModel {
+private fun buildNetworkReceiptModel(
+    transfer: AppGetNetworkTransferResponse,
+    strings: NetworkMessageSet = NetworkStrings.en,
+    agentStrings: com.application.rdagent.common.ui.AgentMessageSet = AgentStrings.en,
+): ReceiptModel {
     val sent = transfer.direction == AppGetNetworkTransferResponseDirection.SENT
     val serviceLabel = if (transfer.kind == AppGetNetworkTransferResponseKind.CREDIT) {
-        "Credit to network"
+        strings.serviceCreditToNetwork
     } else {
-        "Inter-network transfer"
+        strings.serviceInterNetwork
     }
     val status = when (transfer.status) {
         AppGetNetworkTransferResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
@@ -679,30 +699,30 @@ private fun buildNetworkReceiptModel(transfer: AppGetNetworkTransferResponse): R
         AppGetNetworkTransferResponseStatus.FAILED -> ReceiptStatus.FAILED
     }
     val rows = buildList {
-        add(ReceiptRow("service", "Service", serviceLabel))
+        add(ReceiptRow("service", agentStrings.receiptServiceLabel, serviceLabel))
         add(
             ReceiptRow(
                 "counterpartyName",
-                if (sent) "Recipient" else "Sender",
+                if (sent) strings.receiptRecipient else strings.receiptSender,
                 transfer.counterparty.name ?: transfer.counterparty.id,
             ),
         )
-        add(ReceiptRow("counterpartyId", if (sent) "Recipient ID" else "Sender ID", transfer.counterparty.id))
+        add(ReceiptRow("counterpartyId", if (sent) strings.receiptRecipientId else strings.receiptSenderId, transfer.counterparty.id))
         transfer.counterparty.mobile?.let { mobile ->
-            add(ReceiptRow("mobile", "Mobile number", mobile))
+            add(ReceiptRow("mobile", strings.receiptMobileNumber, mobile))
         }
-        add(ReceiptRow("amount", "Amount", formatRupees(transfer.amount)))
+        add(ReceiptRow("amount", strings.receiptAmount, formatRupees(transfer.amount)))
         if (sent) {
-            add(ReceiptRow("fee", "Service fee", formatRupees(transfer.fee)))
+            add(ReceiptRow("fee", strings.receiptServiceFee, formatRupees(transfer.fee)))
         }
         transfer.remarks?.takeIf { it.isNotBlank() }?.let { remarks ->
-            add(ReceiptRow("remarks", "Remarks", remarks))
+            add(ReceiptRow("remarks", strings.receiptRemarks, remarks))
         }
     }
     val occurredMs = NetworkValidation.parseIsoMillis(transfer.completedAt ?: transfer.createdAt)
         ?: System.currentTimeMillis()
     return ReceiptModel(
-        title = AgentStrings.forLocale().receiptNeutralTitle,
+        title = agentStrings.receiptNeutralTitle,
         status = status,
         amountPaise = transfer.total,
         rows = rows,

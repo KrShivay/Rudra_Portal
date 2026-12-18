@@ -49,7 +49,9 @@ internal class AppAgentBiometric(
         )
     }
 
-    override suspend fun enable(): BiometricResult = runUpdate(AppStrings.biometricUnavailableError) {
+    override suspend fun enable(): BiometricResult = runUpdate(
+        AppStrings.forLang(AppGraph.language.value).biometricUnavailableError,
+    ) {
         val currentSession = session()
         val active = currentSession.state.value
         if (active !is SessionState.Active) return@runUpdate BiometricResult.Cancelled
@@ -74,16 +76,18 @@ internal class AppAgentBiometric(
     }
 
     private suspend fun confirmEnrollment(): BiometricResult {
+        val strings = AppStrings.forLang(AppGraph.language.value)
         val activity = activity?.takeIf { BiometricHelper.canAuthenticateStrong(it) }
-            ?: return BiometricResult.Failed(AppStrings.biometricUnavailableError)
+            ?: return BiometricResult.Failed(strings.biometricUnavailableError)
         return suspendCancellableCoroutine { continuation ->
             val prompt = BiometricHelper.launchEnrollmentPrompt(
                 activity = activity,
                 keys = keys,
-                negativeButtonText = AppStrings.biometricSkipLabel,
+                negativeButtonText = strings.biometricSkipLabel,
                 onAuthenticated = { continuation.resume(BiometricResult.Success) },
                 onError = { continuation.resume(BiometricResult.Failed(it)) },
                 onCancelled = { continuation.resume(BiometricResult.Cancelled) },
+                lang = AppGraph.language.value,
             )
             val executor = ContextCompat.getMainExecutor(activity)
             continuation.invokeOnCancellation { executor.execute { prompt.cancelAuthentication() } }

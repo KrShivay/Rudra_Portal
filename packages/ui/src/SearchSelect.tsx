@@ -93,10 +93,10 @@ export function SearchSelect<T>({
   }, [onSearch]);
 
   useEffect(() => {
-    if (!asyncSearch || belowMinimum) return;
+    if (disabled || !asyncSearch || belowMinimum) return;
     const timer = setTimeout(() => search.current?.(term), 300);
     return () => clearTimeout(timer);
-  }, [asyncSearch, belowMinimum, term]);
+  }, [asyncSearch, belowMinimum, disabled, term]);
 
   return (
     <Autocomplete<T>
@@ -204,6 +204,7 @@ export function SearchSelect<T>({
                 {hasDraft && (
                   <IconButton
                     aria-label="Clear search"
+                    disabled={disabled}
                     data-testid={testId ? `${testId}-clear-search` : undefined}
                     tabIndex={-1}
                     onClick={() => updateInput("", "")}

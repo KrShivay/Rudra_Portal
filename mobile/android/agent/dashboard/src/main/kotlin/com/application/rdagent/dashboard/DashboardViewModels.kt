@@ -398,7 +398,7 @@ class ReportsViewModel(
                         response.items
                             .filter { it.state == AppListTransactionsResponseItemsItemState.SUCCESS }
                             .forEach { item ->
-                                mergedRows[item.id] = item.toReportRow()
+                                mergedRows[item.id] = item.toReportRow(host.language.value)
                                 mergedServices[item.id] = item.service.serviceCode()
                             }
                         cur.copy(
@@ -445,7 +445,7 @@ class ReportsViewModel(
                         val mergedServices = merged.associate { it.id to it.service.serviceCode() }
                         cur.copy(
                             items = merged,
-                            rows = merged.map { it.toReportRow() },
+                            rows = merged.map { it.toReportRow(host.language.value) },
                             rowServices = mergedServices,
                             counts = null,
                             availableServiceFilters = response.filters ?: cur.availableServiceFilters,
@@ -843,7 +843,7 @@ class ReceiptViewModel(private val host: AgentHost) {
             _state.update {
                 it.copy(
                     loading = false,
-                    receipt = response.toReceiptModel(),
+                    receipt = response.toReceiptModel(host.language.value),
                     error = null,
                 )
             }

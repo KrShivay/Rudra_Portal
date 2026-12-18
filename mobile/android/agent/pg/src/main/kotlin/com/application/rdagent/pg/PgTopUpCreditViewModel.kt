@@ -96,6 +96,18 @@ class PgTopUpCreditViewModel(
         )
     }
 
+    fun resetAddFunds() = _addFundsState.update {
+        it.copy(
+            amountInput = "",
+            idempotencyKey = null,
+            activeTopUpId = null,
+            activeTopUpRequestId = null,
+            hostedUrl = null,
+            topUpStatus = null,
+            fieldErrors = PgAddFundsFieldErrors(),
+        )
+    }
+
     suspend fun startTopUp(strings: PgMessageSet = PgStrings.en, tStrings: PgTransferMessageSet = PgTransferStrings.en) {
         val s = _addFundsState.value
         val cfg = s.transferConfig?.topUp

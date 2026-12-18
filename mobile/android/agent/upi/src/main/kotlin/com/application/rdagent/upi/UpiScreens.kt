@@ -1,10 +1,5 @@
 package com.application.rdagent.upi
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,17 +17,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,9 +32,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.common.WalletBalance
-import com.application.rdagent.common.api.generated.AppGetUpiLimitsResponse
 import com.application.rdagent.common.api.generated.AppListUpiCollectionsResponseItemsItemStatus
+import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
+import com.application.rdagent.common.ui.DEFAULT_AMOUNT_PRESETS_RUPEES
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
@@ -69,7 +62,6 @@ import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
 import dev.rd.kit.ui.components.KitSegmentedTabs
 import dev.rd.kit.ui.components.KitSkeletonCard
-import dev.rd.kit.ui.components.KitSnackbarHost
 import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
@@ -78,7 +70,6 @@ import dev.rd.kit.ui.components.formatIstDateTime
 import dev.rd.kit.ui.theme.KitTheme
 import java.time.Instant
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun UpiHomeScreen(
@@ -104,16 +95,17 @@ fun UpiHomeScreen(
     onSubmitDynamicQr: () -> Unit = {},
     onDismissOutcome: () -> Unit,
 ) {
+    val upiStrings = rememberUpiStrings()
     Scaffold(
-        topBar = { KitTopAppBar(title = "UPI", onBack = onBack) },
+        topBar = { KitTopAppBar(title = upiStrings.screenTitle, onBack = onBack) },
         bottomBar = {
             when {
                 state.tab == UpiTab.WITHDRAW && state.limits != null -> {
                     KitStickyBottomBar {
                         KitButton(
-                            label = "Review",
+                            label = upiStrings.reviewAction,
                             loading = state.quoting,
-                            busyLabel = "Checking…",
+                            busyLabel = upiStrings.checkingBusyLabel,
                             onClick = onReview,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -124,9 +116,9 @@ fun UpiHomeScreen(
                 state.tab == UpiTab.DYNAMIC_QR && state.dynamicQrLimits != null -> {
                     KitStickyBottomBar {
                         KitButton(
-                            label = "Continue to TPIN",
+                            label = upiStrings.continueToTpin,
                             loading = state.submitting,
-                            busyLabel = "Generating QR…",
+                            busyLabel = upiStrings.generatingQrBusyLabel,
                             onClick = onSubmitDynamicQr,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -152,7 +144,7 @@ fun UpiHomeScreen(
                     MaskedBalance(
                         amountPaise = it.availablePaise,
                         onRefresh = {},
-                        label = "Available balance:",
+                        label = upiStrings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
                     )
                 }
@@ -162,17 +154,19 @@ fun UpiHomeScreen(
                     onSelect = onSelectTab,
                     tabLabel = { tab ->
                         when (tab) {
-                            UpiTab.WITHDRAW -> "Withdraw"
-                            UpiTab.DYNAMIC_QR -> "Dynamic QR"
-                            UpiTab.HISTORY -> "History"
+                            UpiTab.WITHDRAW -> upiStrings.tabWithdraw
+                            UpiTab.DYNAMIC_QR -> upiStrings.tabDynamicQr
+                            UpiTab.HISTORY -> upiStrings.tabHistory
                         }
                     },
+                    tabTestTag = { tab -> "upi-tab-${tab.name.lowercase()}" },
                 )
             }
 
             when (state.tab) {
                 UpiTab.WITHDRAW -> UpiWithdrawContent(
                     state = state,
+                    upiStrings = upiStrings,
                     onRetryLimits = onRetryLimits,
                     onMobileChange = onMobileChange,
                     onAmountChange = onAmountChange,
@@ -182,12 +176,14 @@ fun UpiHomeScreen(
                 )
                 UpiTab.DYNAMIC_QR -> UpiDynamicQrContent(
                     state = state,
+                    upiStrings = upiStrings,
                     onRetryLimits = onRetryDynamicQrLimits,
                     onAmountChange = onDynamicQrAmountChange,
                     onQuickAmountSelect = onDynamicQrQuickAmount,
                 )
                 UpiTab.HISTORY -> UpiHistoryContent(
                     state = state,
+                    upiStrings = upiStrings,
                     onRetryHistory = onRetryHistory,
                     onFilterHistory = onFilterHistory,
                     onLoadMoreHistory = onLoadMoreHistory,
@@ -214,6 +210,7 @@ fun UpiHomeScreen(
 @Composable
 private fun UpiDynamicQrContent(
     state: UpiUiState,
+    upiStrings: UpiMessageSet,
     onRetryLimits: () -> Unit,
     onAmountChange: (String) -> Unit,
     onQuickAmountSelect: (Long) -> Unit,
@@ -231,9 +228,9 @@ private fun UpiDynamicQrContent(
         }
         state.dynamicQrLimitsError != null && limits == null -> {
             KitErrorState(
-                title = "Dynamic QR unavailable",
+                title = upiStrings.dynamicQrUnavailableTitle,
                 message = state.dynamicQrLimitsError,
-                retryLabel = "Retry",
+                retryLabel = upiStrings.retryAction,
                 onRetry = onRetryLimits,
                 modifier = Modifier.fillMaxSize().padding(KitTheme.spacing.lg),
             )
@@ -251,40 +248,34 @@ private fun UpiDynamicQrContent(
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                         Text(
-                            text = "Merchant Dynamic QR",
+                            text = upiStrings.dynamicQrSectionTitle,
                             style = KitTheme.type.sectionTitle,
                             color = KitTheme.colors.textPrimary,
                         )
-                        KitTextField(
+                        AgentAmountFieldWithPresets(
                             value = state.dynamicQrAmountInput,
                             onValueChange = onAmountChange,
-                            label = "Amount (₹)",
-                            placeholder = "Enter amount",
-                            helperText = "Limits: ${formatRupees(limits.minAmount)} – ${formatRupees(limits.maxAmount)} · Flat fee ${formatRupees(limits.fee)}",
+                            label = upiStrings.amountLabel,
+                            fieldModifier = Modifier.testTag("upi-dynamic-qr-amount"),
+                            placeholder = upiStrings.dynamicQrAmountPlaceholder,
+                            helperText = upiStrings.dynamicQrAmountHelper(
+                                formatRupees(limits.minAmount),
+                                formatRupees(limits.maxAmount),
+                                formatRupees(limits.fee),
+                            ),
                             error = state.dynamicQrAmountError,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.testTag("upi-dynamic-qr-amount"),
+                            enabled = !state.submitting,
+                            presetsRupees = DEFAULT_AMOUNT_PRESETS_RUPEES,
+                            maxPaise = limits.maxAmount,
+                            onPresetSelected = onQuickAmountSelect,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                        ) {
-                            listOf(100L, 500L, 1_000L, 2_000L, 5_000L).forEach { amt ->
-                                FilterChip(
-                                    selected = state.dynamicQrAmountInput == amt.toString(),
-                                    onClick = { onQuickAmountSelect(amt) },
-                                    label = { Text("₹$amt") },
-                                )
-                            }
-                        }
                         if (paise != null && payable != null) {
                             KitDivider()
                             KitKeyValueList(
                                 rows = listOf(
-                                    KitKeyValueRow("Principal", formatRupees(paise)),
-                                    KitKeyValueRow("Fee", formatRupees(limits.fee)),
-                                    KitKeyValueRow("Customer pays", formatRupees(payable)),
+                                    KitKeyValueRow(upiStrings.principalLabel, formatRupees(paise)),
+                                    KitKeyValueRow(upiStrings.feeLabel, formatRupees(limits.fee)),
+                                    KitKeyValueRow(upiStrings.customerPaysLabel, formatRupees(payable)),
                                 ),
                             )
                         }
@@ -295,10 +286,10 @@ private fun UpiDynamicQrContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpiWithdrawContent(
     state: UpiUiState,
+    upiStrings: UpiMessageSet,
     onRetryLimits: () -> Unit,
     onMobileChange: (String) -> Unit,
     onAmountChange: (String) -> Unit,
@@ -317,9 +308,9 @@ private fun UpiWithdrawContent(
             item {
                 KitAlertBanner(
                     severity = KitAlertSeverity.Warning,
-                    title = "Unfinished UPI collection",
-                    message = "You have a previous UPI QR request whose status was not confirmed.",
-                    actionLabel = "Resume",
+                    title = upiStrings.pendingBannerTitle,
+                    message = upiStrings.pendingBannerMessage,
+                    actionLabel = upiStrings.resumeAction,
                     onAction = onResumePending,
                 )
             }
@@ -333,59 +324,53 @@ private fun UpiWithdrawContent(
             state.limitsError != null -> {
                 item {
                     KitErrorState(
-                        title = "UPI cash withdrawal unavailable",
+                        title = upiStrings.withdrawUnavailableTitle,
                         message = state.limitsError,
-                        retryLabel = "Retry",
+                        retryLabel = upiStrings.retryAction,
                         onRetry = onRetryLimits,
                     )
                 }
             }
             state.limits != null -> {
                 val limits = state.limits
-                item { UpiLimitsSummaryCard(limits = limits) }
+                val remaining = (limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L)
+                val maxPaise = minOf(limits.maxAmount, remaining)
+                val presetsRupees = limits.quickAmounts.map { it / 100L }.filter { it > 0L }
                 item {
                     KitCard(modifier = Modifier.fillMaxWidth()) {
                         KitTextField(
                             value = state.customerMobile,
                             onValueChange = onMobileChange,
-                            label = "Customer mobile number",
-                            placeholder = "10-digit mobile number",
-                            helperText = "The customer who pays by UPI",
+                            label = upiStrings.customerMobileLabel,
+                            placeholder = upiStrings.customerMobilePlaceholder,
+                            helperText = upiStrings.customerMobileHelper,
                             error = state.fieldErrors.mobile,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.testTag("upi-mobile-field"),
                         )
-                        KitTextField(
+                        AgentAmountFieldWithPresets(
                             value = state.amountInput,
                             onValueChange = onAmountChange,
-                            label = "Amount (₹)",
-                            placeholder = "e.g. 500",
-                            helperText = "Multiples of ${formatRupees(limits.step)}",
+                            label = upiStrings.amountLabel,
+                            fieldModifier = Modifier.testTag("upi-amount-field"),
+                            placeholder = upiStrings.withdrawAmountPlaceholder,
+                            helperText = upiStrings.withdrawAmountHelper(
+                                formatRupees(limits.minAmount),
+                                formatRupees(limits.maxAmount),
+                                formatRupees(remaining),
+                                formatRupees(limits.step),
+                                (limits.qrValiditySeconds / 60L).coerceAtLeast(1L),
+                            ),
                             error = state.fieldErrors.amount,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.testTag("upi-amount-field"),
+                            enabled = !state.quoting,
+                            presetsRupees = presetsRupees,
+                            maxPaise = maxPaise,
+                            onPresetSelected = { rupees -> onQuickAmountSelect(rupees * 100L) },
                         )
-                        if (limits.quickAmounts.isNotEmpty()) {
-                            val remaining = (limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                            ) {
-                                limits.quickAmounts.forEach { paise ->
-                                    val selected = state.amountInput == (paise / 100L).toString()
-                                    FilterChip(
-                                        selected = selected,
-                                        enabled = !state.quoting && paise <= remaining,
-                                        onClick = { onQuickAmountSelect(paise) },
-                                        label = { Text(formatRupees(paise)) },
-                                    )
-                                }
-                            }
-                        }
                         state.quoteError?.let { err ->
                             KitAlertBanner(
                                 severity = KitAlertSeverity.Error,
-                                title = "Could not fetch quote",
+                                title = upiStrings.quoteErrorTitle,
                                 message = err,
                             )
                         }
@@ -393,26 +378,6 @@ private fun UpiWithdrawContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun UpiLimitsSummaryCard(limits: AppGetUpiLimitsResponse) {
-    val remaining = (limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L)
-    KitCard(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Limits & validity",
-            style = KitTheme.type.sectionTitle,
-            color = KitTheme.colors.textPrimary,
-        )
-        KitKeyValueList(
-            rows = listOf(
-                KitKeyValueRow("Minimum", formatRupees(limits.minAmount)),
-                KitKeyValueRow("Maximum", formatRupees(limits.maxAmount)),
-                KitKeyValueRow("Daily remaining", formatRupees(remaining)),
-                KitKeyValueRow("QR valid for", "${(limits.qrValiditySeconds / 60L).coerceAtLeast(1L)} min"),
-            ),
-        )
     }
 }
 
@@ -426,15 +391,16 @@ fun UpiConfirmScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val quote = state.quote
+    val upiStrings = rememberUpiStrings()
     Scaffold(
-        topBar = { KitTopAppBar(title = "Review withdrawal", onBack = onBack) },
+        topBar = { KitTopAppBar(title = upiStrings.confirmScreenTitle, onBack = onBack) },
         bottomBar = {
             if (quote != null) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = "Generate QR",
+                        label = upiStrings.generateQrAction,
                         loading = state.submitting,
-                        busyLabel = "Generating QR…",
+                        busyLabel = upiStrings.generatingQrBusyLabel,
                         enabled = state.consent && !state.submitting,
                         onClick = onGenerateQr,
                         modifier = Modifier
@@ -452,7 +418,7 @@ fun UpiConfirmScreen(
                     .padding(padding)
                     .padding(KitTheme.spacing.lg),
             ) {
-                KitEmptyState(title = "No quote available", description = "Go back and enter customer details.")
+                KitEmptyState(title = upiStrings.noQuoteTitle, description = upiStrings.noQuoteDescription)
             }
         } else {
             Column(
@@ -480,12 +446,12 @@ fun UpiConfirmScreen(
                     KitDivider()
                     KitKeyValueList(
                         rows = listOf(
-                            KitKeyValueRow("Customer mobile", state.customerMobile),
-                            KitKeyValueRow("Cash to give", formatRupees(quote.amount)),
-                            KitKeyValueRow("Customer fee", formatRupees(quote.fee)),
-                            KitKeyValueRow("Customer pays on QR", formatRupees(quote.payable)),
-                            KitKeyValueRow("Commission", formatRupees(quote.commission)),
-                            KitKeyValueRow("Wallet credit", formatRupees(quote.walletCredit)),
+                            KitKeyValueRow(upiStrings.customerMobileRowLabel, state.customerMobile),
+                            KitKeyValueRow(upiStrings.cashToGiveLabel, formatRupees(quote.amount)),
+                            KitKeyValueRow(upiStrings.customerFeeLabel, formatRupees(quote.fee)),
+                            KitKeyValueRow(upiStrings.customerPaysOnQrLabel, formatRupees(quote.payable)),
+                            KitKeyValueRow(upiStrings.commissionLabel, formatRupees(quote.commission)),
+                            KitKeyValueRow(upiStrings.walletCreditLabel, formatRupees(quote.walletCredit)),
                         ),
                     )
                 }
@@ -494,7 +460,7 @@ fun UpiConfirmScreen(
                     KitCheckbox(
                         checked = state.consent,
                         onCheckedChange = onConsentChange,
-                        label = "Customer agrees to pay ${formatRupees(quote.payable)} via UPI QR (including ${formatRupees(quote.fee)} fee).",
+                        label = upiStrings.confirmConsentLabel(formatRupees(quote.payable), formatRupees(quote.fee)),
                         enabled = !state.submitting,
                         modifier = Modifier.testTag("upi-consent-checkbox"),
                     )
@@ -535,9 +501,6 @@ fun UpiQrPanelScreen(
     onDone: () -> Unit,
 ) {
     val collection = state.activeCollection
-    val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val upiStrings = rememberUpiStrings()
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -569,8 +532,7 @@ fun UpiQrPanelScreen(
     }
 
     Scaffold(
-        topBar = { KitTopAppBar(title = "UPI QR", onBack = onBack) },
-        snackbarHost = { KitSnackbarHost(snackbarHostState) },
+        topBar = { KitTopAppBar(title = upiStrings.qrScreenTitle, onBack = onBack) },
     ) { padding ->
         if (collection == null) {
             Box(
@@ -579,7 +541,7 @@ fun UpiQrPanelScreen(
                     .padding(padding)
                     .padding(KitTheme.spacing.lg),
             ) {
-                KitEmptyState(title = "No active collection")
+                KitEmptyState(title = upiStrings.noActiveCollectionTitle)
             }
         } else {
             val remainingSec = ((expiresMillis ?: nowMillis) - nowMillis).coerceAtLeast(0L) / 1000L
@@ -606,78 +568,40 @@ fun UpiQrPanelScreen(
                         )
                         KitStatusPill(
                             status = UpiValidation.toKitStatus(status),
-                            label = UpiValidation.statusLabel(status),
+                            label = UpiValidation.statusLabel(status, upiStrings),
                         )
                     }
 
                     if (status == "pending") {
                         val clock = "${remainingSec / 60}:${(remainingSec % 60).toString().padStart(2, '0')}"
                         Text(
-                            text = if (remainingSec > 0) "Expires in $clock" else "QR validity ended",
+                            text = if (remainingSec > 0) upiStrings.expiresIn(clock) else upiStrings.qrValidityEnded,
                             style = KitTheme.type.bodyMedium,
                             color = if (remainingSec <= 20) KitTheme.colors.warning else KitTheme.colors.textSecondary,
                         )
-                        KitAlertBanner(
-                            severity = if (collection.isDynamicQr) KitAlertSeverity.Info else KitAlertSeverity.Warning,
-                            title = if (collection.isDynamicQr) upiStrings.dynamicWaitingBannerTitle else upiStrings.withdrawalWaitingBannerTitle,
-                            message = if (collection.isDynamicQr) upiStrings.dynamicWaitingBannerDetail else upiStrings.withdrawalWaitingBannerDetail,
-                            modifier = Modifier.testTag("upi-qr-waiting-banner"),
-                        )
-                        KitDivider()
-                        UpiQrCode(
-                            payload = collection.qrPayload,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .testTag("upi-qr-code"),
-                        )
-                        Text(
-                            text = "UPI pay link / payload",
-                            style = KitTheme.type.bodyMedium,
-                            color = KitTheme.colors.textPrimary,
-                        )
-                        Text(
-                            text = collection.qrPayload,
-                            style = KitTheme.type.small,
-                            color = KitTheme.colors.textSecondary,
-                            modifier = Modifier.testTag("upi-qr-payload"),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                        ) {
-                            KitButton(
-                                label = "Copy link",
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                enabled = remainingSec > 0L,
-                                onClick = {
-                                    copyToClipboard(context, "UPI link", collection.qrPayload)
-                                    scope.launch { snackbarHostState.showSnackbar("UPI link copied") }
-                                },
-                                modifier = Modifier.weight(1f).testTag("upi-copy-link"),
+                        if (remainingSec > 0L) {
+                            KitAlertBanner(
+                                severity = if (collection.isDynamicQr) KitAlertSeverity.Info else KitAlertSeverity.Warning,
+                                title = if (collection.isDynamicQr) upiStrings.dynamicWaitingBannerTitle else upiStrings.withdrawalWaitingBannerTitle,
+                                message = if (collection.isDynamicQr) upiStrings.dynamicWaitingBannerDetail else upiStrings.withdrawalWaitingBannerDetail,
+                                modifier = Modifier.testTag("upi-qr-waiting-banner"),
+                            )
+                            KitDivider()
+                            UpiQrCode(
+                                payload = collection.qrPayload,
+                                modifier = Modifier
+                                    .align(Alignment.CenterHorizontally)
+                                    .testTag("upi-qr-code"),
+                            )
+                        } else {
+                            KitAlertBanner(
+                                severity = KitAlertSeverity.Warning,
+                                title = upiStrings.qrValidityEnded,
+                                message = upiStrings.qrExpiredAlert,
+                                modifier = Modifier.testTag("upi-qr-expired-banner"),
                             )
                             KitButton(
-                                label = "Share link",
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                enabled = remainingSec > 0L,
-                                leadingIcon = Icons.Filled.Share,
-                                onClick = {
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            "Pay ${formatRupees(collection.payable)} via UPI: ${collection.qrPayload}",
-                                        )
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share UPI link"))
-                                },
-                                modifier = Modifier.weight(1f).testTag("upi-share-link"),
-                            )
-                        }
-                        if (remainingSec == 0L) {
-                            KitButton(
-                                label = "Generate new QR",
+                                label = upiStrings.generateNewQrAction,
                                 onClick = if (collection.isDynamicQr) onRetryDynamicQr else onDone,
                                 loading = state.submitting,
                                 size = KitButtonSize.Sm,
@@ -704,7 +628,7 @@ fun UpiQrPanelScreen(
                         if (title != null || detail != null) {
                             KitAlertBanner(
                                 severity = severity,
-                                title = title ?: UpiValidation.statusLabel(status),
+                                title = title ?: UpiValidation.statusLabel(status, upiStrings),
                                 message = detail ?: "",
                             )
                         }
@@ -714,11 +638,16 @@ fun UpiQrPanelScreen(
                     KitKeyValueList(
                         rows = buildList {
                             if (collection.customerMobile.isNotBlank()) {
-                                add(KitKeyValueRow("Customer mobile", collection.customerMobile))
+                                add(KitKeyValueRow(upiStrings.customerMobileRowLabel, collection.customerMobile))
                             }
-                            add(KitKeyValueRow(if (collection.isDynamicQr) "Principal" else "Cash to give", formatRupees(collection.amount)))
-                            add(KitKeyValueRow("Customer pays", formatRupees(collection.payable)))
-                            collection.utr?.let { add(KitKeyValueRow("UPI reference", it)) }
+                            add(
+                                KitKeyValueRow(
+                                    if (collection.isDynamicQr) upiStrings.principalLabel else upiStrings.cashToGiveLabel,
+                                    formatRupees(collection.amount),
+                                ),
+                            )
+                            add(KitKeyValueRow(upiStrings.customerPaysLabel, formatRupees(collection.payable)))
+                            collection.utr?.let { add(KitKeyValueRow(upiStrings.upiReferenceLabel, it)) }
                         },
                     )
                 }
@@ -726,14 +655,14 @@ fun UpiQrPanelScreen(
                 state.pollingError?.let { err ->
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
-                        title = "Couldn't get the latest status",
+                        title = upiStrings.pollingErrorTitle,
                         message = err,
                     )
                 }
                 state.cancelError?.let { err ->
                     KitAlertBanner(
                         severity = KitAlertSeverity.Error,
-                        title = "Cancel failed",
+                        title = upiStrings.cancelErrorTitle,
                         message = err,
                     )
                 }
@@ -744,21 +673,21 @@ fun UpiQrPanelScreen(
                         horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                     ) {
                         KitButton(
-                            label = "Check status",
+                            label = upiStrings.checkStatusAction,
                             variant = KitButtonVariant.Secondary,
                             leadingIcon = Icons.Filled.Refresh,
                             loading = state.checkingStatus,
-                            busyLabel = "Checking…",
+                            busyLabel = upiStrings.checkingBusyLabel,
                             onClick = onRefreshStatus,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("upi-check-status"),
                         )
                         KitButton(
-                            label = "Cancel QR",
+                            label = upiStrings.cancelQrAction,
                             variant = KitButtonVariant.Text,
                             loading = state.cancelling,
-                            busyLabel = "Cancelling…",
+                            busyLabel = upiStrings.cancellingBusyLabel,
                             onClick = onCancelQr,
                             modifier = Modifier
                                 .weight(1f)
@@ -768,7 +697,7 @@ fun UpiQrPanelScreen(
                 } else {
                     if (status == "success") {
                         KitButton(
-                            label = "View receipt",
+                            label = upiStrings.viewReceiptAction,
                             onClick = onViewReceipt,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -778,7 +707,7 @@ fun UpiQrPanelScreen(
                     KitButton(
                         label = when {
                             status != "success" -> upiStrings.startAgain
-                            collection?.isDynamicQr == true -> upiStrings.newCollection
+                            collection.isDynamicQr -> upiStrings.newCollection
                             else -> upiStrings.newWithdrawal
                         },
                         variant = if (status == "success") KitButtonVariant.Secondary else KitButtonVariant.Primary,
@@ -795,6 +724,7 @@ fun UpiQrPanelScreen(
 @Composable
 private fun UpiHistoryContent(
     state: UpiUiState,
+    upiStrings: UpiMessageSet,
     onRetryHistory: () -> Unit,
     onFilterHistory: (AppListUpiCollectionsResponseItemsItemStatus?) -> Unit,
     onLoadMoreHistory: () -> Unit,
@@ -813,12 +743,12 @@ private fun UpiHistoryContent(
                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
             ) {
                 val filters: List<Pair<AppListUpiCollectionsResponseItemsItemStatus?, String>> = listOf(
-                    null to "All",
-                    AppListUpiCollectionsResponseItemsItemStatus.PENDING to "Waiting",
-                    AppListUpiCollectionsResponseItemsItemStatus.SUCCESS to "Paid",
-                    AppListUpiCollectionsResponseItemsItemStatus.FAILED to "Failed",
-                    AppListUpiCollectionsResponseItemsItemStatus.EXPIRED to "Expired",
-                    AppListUpiCollectionsResponseItemsItemStatus.CANCELLED to "Cancelled",
+                    null to upiStrings.filterAll,
+                    AppListUpiCollectionsResponseItemsItemStatus.PENDING to upiStrings.filterWaiting,
+                    AppListUpiCollectionsResponseItemsItemStatus.SUCCESS to upiStrings.filterPaid,
+                    AppListUpiCollectionsResponseItemsItemStatus.FAILED to upiStrings.filterFailed,
+                    AppListUpiCollectionsResponseItemsItemStatus.EXPIRED to upiStrings.filterExpired,
+                    AppListUpiCollectionsResponseItemsItemStatus.CANCELLED to upiStrings.filterCancelled,
                 )
                 filters.forEach { (filterStatus, label) ->
                     FilterChip(
@@ -838,9 +768,9 @@ private fun UpiHistoryContent(
             state.historyError != null && state.historyItems.isEmpty() -> {
                 item {
                     KitErrorState(
-                        title = "Withdrawals unavailable",
+                        title = upiStrings.historyUnavailableTitle,
                         message = state.historyError,
-                        retryLabel = "Retry",
+                        retryLabel = upiStrings.retryAction,
                         onRetry = onRetryHistory,
                     )
                 }
@@ -848,8 +778,8 @@ private fun UpiHistoryContent(
             state.historyItems.isEmpty() -> {
                 item {
                     KitEmptyState(
-                        title = "No withdrawals today",
-                        description = "Today's UPI cash withdrawals will appear here.",
+                        title = upiStrings.historyEmptyTitle,
+                        description = upiStrings.historyEmptyDescription,
                     )
                 }
             }
@@ -872,11 +802,15 @@ private fun UpiHistoryContent(
                             )
                             KitStatusPill(
                                 status = UpiValidation.toKitStatus(item.status),
-                                label = UpiValidation.statusLabel(item.status),
+                                label = UpiValidation.statusLabel(item.status, upiStrings),
                             )
                         }
                         Text(
-                            text = if (item.kind == "dynamic_qr") "Dynamic QR" else "Cash withdrawal · ${item.customerMobile}",
+                            text = if (item.kind == "dynamic_qr") {
+                                upiStrings.historyDynamicQrLabel
+                            } else {
+                                upiStrings.historyWithdrawalRowLabel(item.customerMobile)
+                            },
                             style = KitTheme.type.body,
                             color = KitTheme.colors.textPrimary,
                         )
@@ -894,9 +828,9 @@ private fun UpiHistoryContent(
                         )
                         KitButton(
                             label = when (item.status) {
-                                "pending" -> "Open QR"
-                                "success" -> "Receipt"
-                                else -> "Details"
+                                "pending" -> upiStrings.historyOpenQrAction
+                                "success" -> upiStrings.historyReceiptAction
+                                else -> upiStrings.historyDetailsAction
                             },
                             variant = KitButtonVariant.Secondary,
                             size = KitButtonSize.Sm,
@@ -907,7 +841,7 @@ private fun UpiHistoryContent(
                 if (state.historyNextCursor != null) {
                     item {
                         KitButton(
-                            label = "Load more",
+                            label = upiStrings.loadMoreAction,
                             variant = KitButtonVariant.Secondary,
                             loading = state.loadingHistory,
                             onClick = onLoadMoreHistory,
@@ -927,8 +861,10 @@ fun UpiReceiptScreen(
     onDone: () -> Unit,
 ) {
     val context = LocalContext.current
+    val upiStrings = rememberUpiStrings()
+    val agentStrings = rememberAgentStrings()
     Scaffold(
-        topBar = { KitTopAppBar(title = "UPI receipt", onBack = onBack) },
+        topBar = { KitTopAppBar(title = upiStrings.receiptScreenTitle, onBack = onBack) },
     ) { padding ->
         if (collection == null) {
             Box(
@@ -937,7 +873,7 @@ fun UpiReceiptScreen(
                     .padding(padding)
                     .padding(KitTheme.spacing.lg),
             ) {
-                KitEmptyState(title = "No receipt available")
+                KitEmptyState(title = upiStrings.noReceiptTitle)
             }
         } else {
             val timestampIso = collection.completedAt ?: collection.updatedAt
@@ -950,20 +886,27 @@ fun UpiReceiptScreen(
                 "pending" -> ReceiptStatus.PENDING
                 else -> ReceiptStatus.FAILED
             }
-            val agentStrings = rememberAgentStrings()
             val model = ReceiptModel(
                 title = agentStrings.receiptNeutralTitle,
                 status = status,
                 amountPaise = collection.amount,
                 rows = buildList {
-                    add(ReceiptRow("service", "Service", "UPI cash withdrawal"))
-                    add(ReceiptRow("customerMobile", "Customer mobile", collection.customerMobile))
-                    add(ReceiptRow("fee", "Customer fee", formatRupees(collection.fee)))
-                    add(ReceiptRow("payable", "Paid by customer", formatRupees(collection.payable)))
+                    add(
+                        ReceiptRow(
+                            "service",
+                            upiStrings.serviceRowLabel,
+                            if (collection.isDynamicQr) upiStrings.serviceDynamicQrValue else upiStrings.serviceWithdrawValue,
+                        ),
+                    )
+                    if (collection.customerMobile.isNotBlank()) {
+                        add(ReceiptRow("customerMobile", upiStrings.customerMobileRowLabel, collection.customerMobile))
+                    }
+                    add(ReceiptRow("fee", upiStrings.customerFeeLabel, formatRupees(collection.fee)))
+                    add(ReceiptRow("payable", upiStrings.paidByCustomerLabel, formatRupees(collection.payable)))
                     add(
                         ReceiptRow(
                             "commission",
-                            "Commission",
+                            upiStrings.commissionLabel,
                             formatRupees(collection.commission),
                             audience = ReceiptAudience.Agent,
                         ),
@@ -971,12 +914,12 @@ fun UpiReceiptScreen(
                     add(
                         ReceiptRow(
                             "walletCredit",
-                            "Wallet credit",
+                            upiStrings.walletCreditLabel,
                             formatRupees(collection.walletCredit ?: 0L),
                             audience = ReceiptAudience.Agent,
                         ),
                     )
-                    collection.utr?.let { add(ReceiptRow("utr", "UPI reference", it)) }
+                    collection.utr?.let { add(ReceiptRow("utr", upiStrings.upiReferenceLabel, it)) }
                 },
                 reference = collection.id,
                 occurredAtMillis = occurredMillis,
@@ -985,7 +928,7 @@ fun UpiReceiptScreen(
             ReceiptScreen(
                 receipt = model,
                 strings = agentStrings,
-                statusLabel = UpiValidation.statusLabel(collection.status),
+                statusLabel = UpiValidation.statusLabel(collection.status, upiStrings),
                 onShare = {
                     shareReceipt(
                         context,
@@ -998,9 +941,4 @@ fun UpiReceiptScreen(
             )
         }
     }
-}
-
-private fun copyToClipboard(context: Context, label: String, value: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
 }

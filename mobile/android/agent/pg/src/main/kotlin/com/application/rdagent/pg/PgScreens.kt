@@ -23,7 +23,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -32,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +59,7 @@ import com.application.rdagent.common.api.generated.AppListPgAccountsResponseIte
 import com.application.rdagent.common.api.generated.AppListPgAccountsResponseItemsItemStatus
 import com.application.rdagent.common.api.generated.AppListPgCustomerAccountsResponseItemsItemStatus
 import com.application.rdagent.common.api.generated.AppLookupPgCustomerResponseStatus
+import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptScreen
@@ -60,10 +70,12 @@ import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
+import dev.rd.kit.ui.components.KitBottomSheet
 import dev.rd.kit.ui.components.KitButton
 import dev.rd.kit.ui.components.KitButtonSize
 import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
+import dev.rd.kit.ui.components.KitDatePickerField
 import dev.rd.kit.ui.components.KitEmptyState
 import dev.rd.kit.ui.components.KitErrorState
 import dev.rd.kit.ui.components.KitIconButton
@@ -72,6 +84,8 @@ import dev.rd.kit.ui.components.KitKeyValueRow
 import dev.rd.kit.ui.components.KitModalDialog
 import dev.rd.kit.ui.components.KitSearchSelect
 import dev.rd.kit.ui.components.KitSegmentedTabs
+import dev.rd.kit.ui.components.KitSelect
+import dev.rd.kit.ui.components.KitSelectableTile
 import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitStatus
 import dev.rd.kit.ui.components.KitStatusPill
@@ -79,8 +93,13 @@ import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.theme.KitTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PgHomeScreen(
     state: PgUiState,
@@ -171,6 +190,8 @@ fun PgHomeScreen(
 
     val effectiveMethod = if (state.mode == PgMode.SETTLE_NOW) PgMethod.CARD else state.method
     val showCollectionForm = state.mode == PgMode.SETTLE_LATER || (state.customer?.isVerified() == true)
+    var showMoreSheet by rememberSaveable { mutableStateOf(false) }
+    var showZeroStats by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         containerColor = colors.background,
@@ -229,73 +250,89 @@ fun PgHomeScreen(
                             label = strings.pgWalletLabel,
                             modifier = Modifier.testTag("pg-wallet-balance"),
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                            modifier = Modifier.fillMaxWidth(),
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pg-hub-grid"),
                         ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                KitSelectableTile(
+                                    title = strings.settleWalletAction,
+                                    icon = Icons.AutoMirrored.Filled.Send,
+                                    selected = false,
+                                    onClick = onOpenSettle,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-settle-button"),
+                                )
+                                KitSelectableTile(
+                                    title = strings.accountsAction,
+                                    icon = Icons.Filled.AccountBox,
+                                    selected = false,
+                                    onClick = onOpenAccounts,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-accounts-button"),
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                KitSelectableTile(
+                                    title = strings.reportsAction,
+                                    icon = Icons.AutoMirrored.Filled.List,
+                                    selected = false,
+                                    onClick = onOpenReports,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-reports-button"),
+                                )
+                                KitSelectableTile(
+                                    title = tStrings.intraFtAction,
+                                    icon = Icons.Filled.Person,
+                                    selected = false,
+                                    onClick = onOpenIntraFt,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-intra-ft-button"),
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                KitSelectableTile(
+                                    title = tStrings.interFtAction,
+                                    icon = Icons.Filled.Share,
+                                    selected = false,
+                                    onClick = onOpenInterFt,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-inter-ft-button"),
+                                )
+                                KitSelectableTile(
+                                    title = tStrings.addFundsAction,
+                                    icon = Icons.Filled.Add,
+                                    selected = false,
+                                    onClick = onOpenAddFunds,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-add-funds-button"),
+                                )
+                            }
                             KitButton(
-                                label = strings.settleWalletAction,
-                                onClick = onOpenSettle,
+                                label = strings.moreActions,
+                                onClick = { showMoreSheet = true },
                                 variant = KitButtonVariant.Secondary,
                                 size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-settle-button"),
-                            )
-                            KitButton(
-                                label = strings.accountsAction,
-                                onClick = onOpenAccounts,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-accounts-button"),
-                            )
-                            KitButton(
-                                label = strings.reportsAction,
-                                onClick = onOpenReports,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-reports-button"),
-                            )
-                            KitButton(
-                                label = tStrings.dmpAction,
-                                onClick = onOpenDmp,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-dmp-button"),
-                            )
-                            KitButton(
-                                label = tStrings.vendorTransferAction,
-                                onClick = onOpenVendorTransfer,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-vendor-button"),
-                            )
-                            KitButton(
-                                label = tStrings.intraFtAction,
-                                onClick = onOpenIntraFt,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-intra-ft-button"),
-                            )
-                            KitButton(
-                                label = tStrings.interFtAction,
-                                onClick = onOpenInterFt,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-inter-ft-button"),
-                            )
-                            KitButton(
-                                label = tStrings.addFundsAction,
-                                onClick = onOpenAddFunds,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-add-funds-button"),
-                            )
-                            KitButton(
-                                label = tStrings.creditRequestAction,
-                                onClick = onOpenCreditRequest,
-                                variant = KitButtonVariant.Secondary,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("pg-credit-request-button"),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pg-more-button"),
                             )
                         }
                     }
@@ -340,21 +377,51 @@ fun PgHomeScreen(
                                 .testTag("pg-stats-tabs"),
                         )
                         val totals = state.stats?.totals.orEmpty()
+                        val hasNonZero = totals.any { it.count > 0L || it.amount > 0L }
                         if (totals.isEmpty()) {
                             Text(
                                 text = strings.statsEmpty,
                                 style = KitTheme.type.small,
                                 color = colors.textMuted,
                             )
+                        } else if (!hasNonZero && !showZeroStats) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = strings.statsZeroSummary,
+                                    style = KitTheme.type.small,
+                                    color = colors.textMuted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                KitButton(
+                                    label = strings.statsShowDetails,
+                                    onClick = { showZeroStats = true },
+                                    variant = KitButtonVariant.Text,
+                                    size = KitButtonSize.Sm,
+                                    modifier = Modifier.testTag("pg-stats-toggle"),
+                                )
+                            }
                         } else {
                             KitKeyValueList(
                                 rows = totals.map { item ->
                                     KitKeyValueRow(
-                                        label = "${item.category.name} (${item.count})",
+                                        label = "${strings.categoryLabel(item.category)} (${item.count})",
                                         value = formatRupees(item.amount),
                                     )
                                 },
                             )
+                            if (!hasNonZero) {
+                                KitButton(
+                                    label = strings.statsHideDetails,
+                                    onClick = { showZeroStats = false },
+                                    variant = KitButtonVariant.Text,
+                                    size = KitButtonSize.Sm,
+                                    modifier = Modifier.testTag("pg-stats-toggle"),
+                                )
+                            }
                         }
                         Text(
                             text = strings.statsDisclaimer,
@@ -434,36 +501,21 @@ fun PgHomeScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md)) {
                             val categories = state.config?.categories.orEmpty()
                             if (categories.isNotEmpty()) {
-                                Text(
-                                    text = strings.categoryLabel,
-                                    style = KitTheme.type.bodyMedium,
-                                    color = colors.textPrimary,
+                                val selectedCategoryConfig = state.currentCategoryConfig()
+                                KitSelect(
+                                    label = strings.categoryLabel,
+                                    options = categories,
+                                    selected = selectedCategoryConfig,
+                                    onSelect = { onSelectCategory(it.id) },
+                                    optionLabel = { strings.categoryLabel(it.id) },
+                                    helperText = selectedCategoryConfig?.let { cat ->
+                                        "${formatRupees(cat.minAmount)} – ${formatRupees(cat.maxAmount)}"
+                                    },
+                                    error = state.fieldErrors.category,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("pg-category-select"),
                                 )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                    verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                ) {
-                                    categories.forEach { cat ->
-                                        val selected = cat.id == state.selectedCategory
-                                        KitButton(
-                                            label = cat.id.name,
-                                            onClick = { onSelectCategory(cat.id) },
-                                            variant = if (selected) KitButtonVariant.Primary else KitButtonVariant.Secondary,
-                                            size = KitButtonSize.Sm,
-                                            modifier = Modifier.testTag("pg-category-${cat.id.name}"),
-                                        )
-                                    }
-                                }
-                                state.fieldErrors.category?.let { err ->
-                                    Text(text = err, style = KitTheme.type.small, color = colors.error)
-                                }
-                                state.currentCategoryConfig()?.let { cat ->
-                                    Text(
-                                        text = "${formatRupees(cat.minAmount)} – ${formatRupees(cat.maxAmount)}",
-                                        style = KitTheme.type.small,
-                                        color = colors.textMuted,
-                                    )
-                                }
                             }
 
                             if (effectiveMethod == PgMethod.CARD) {
@@ -493,40 +545,24 @@ fun PgHomeScreen(
                                 )
                             }
 
-                            KitTextField(
+                            val catConfig = state.currentCategoryConfig()
+                            val suggestionsRupees = catConfig?.suggestedAmounts
+                                .orEmpty()
+                                .mapNotNull { paise -> (paise / 100L).takeIf { it > 0L } }
+                            AgentAmountFieldWithPresets(
                                 value = state.amountInput,
                                 onValueChange = onAmountChange,
                                 label = strings.amountLabel,
                                 placeholder = strings.amountPlaceholder,
                                 error = state.fieldErrors.amount,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier
+                                presetsRupees = suggestionsRupees,
+                                maxPaise = catConfig?.maxAmount ?: state.config?.maxAmount,
+                                onPresetSelected = { rupees -> onSelectSuggestedAmount(rupees * 100L) },
+                                fieldModifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(amountFocus)
                                     .testTag("pg-amount-input"),
                             )
-
-                            val suggestions = state.currentCategoryConfig()?.suggestedAmounts.orEmpty()
-                            if (suggestions.isNotEmpty()) {
-                                Text(
-                                    text = strings.suggestedAmountsLabel,
-                                    style = KitTheme.type.small,
-                                    color = colors.textMuted,
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                    verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                ) {
-                                    suggestions.forEach { paise ->
-                                        KitButton(
-                                            label = formatRupees(paise),
-                                            onClick = { onSelectSuggestedAmount(paise) },
-                                            variant = KitButtonVariant.Secondary,
-                                            size = KitButtonSize.Sm,
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -569,6 +605,45 @@ fun PgHomeScreen(
             onClose = onDismissOutcome,
             support = SupportDetails(agentCode = agentCode, requestId = dlg.requestId),
         )
+    }
+
+    if (showMoreSheet) {
+        KitBottomSheet(
+            onDismissRequest = { showMoreSheet = false },
+            title = strings.moreActionsTitle,
+            modifier = Modifier.testTag("pg-more-sheet"),
+        ) {
+            KitSelectableTile(
+                title = tStrings.dmpAction,
+                icon = Icons.AutoMirrored.Filled.Send,
+                selected = false,
+                onClick = {
+                    showMoreSheet = false
+                    onOpenDmp()
+                },
+                modifier = Modifier.testTag("pg-dmp-button"),
+            )
+            KitSelectableTile(
+                title = tStrings.vendorTransferAction,
+                icon = Icons.Filled.ShoppingCart,
+                selected = false,
+                onClick = {
+                    showMoreSheet = false
+                    onOpenVendorTransfer()
+                },
+                modifier = Modifier.testTag("pg-vendor-button"),
+            )
+            KitSelectableTile(
+                title = tStrings.creditRequestAction,
+                icon = Icons.Filled.DateRange,
+                selected = false,
+                onClick = {
+                    showMoreSheet = false
+                    onOpenCreditRequest()
+                },
+                modifier = Modifier.testTag("pg-credit-request-button"),
+            )
+        }
     }
 }
 
@@ -1645,19 +1720,29 @@ fun PgReportsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                KitTextField(
-                                    value = state.reportFromDate,
-                                    onValueChange = onFromDateChange,
+                                KitDatePickerField(
                                     label = strings.fromDateLabel,
+                                    valueText = formatIstReportDate(state.reportFromDate),
+                                    initialSelectedMillis = parseIsoDateToIstMillis(state.reportFromDate),
+                                    onDateSelected = { millis -> onFromDateChange(formatMillisToIstIsoDate(millis)) },
+                                    confirmLabel = strings.done,
+                                    dismissLabel = strings.cancel,
                                     error = state.fieldErrors.reportFrom,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-report-from-date"),
                                 )
-                                KitTextField(
-                                    value = state.reportToDate,
-                                    onValueChange = onToDateChange,
+                                KitDatePickerField(
                                     label = strings.toDateLabel,
+                                    valueText = formatIstReportDate(state.reportToDate),
+                                    initialSelectedMillis = parseIsoDateToIstMillis(state.reportToDate),
+                                    onDateSelected = { millis -> onToDateChange(formatMillisToIstIsoDate(millis)) },
+                                    confirmLabel = strings.done,
+                                    dismissLabel = strings.cancel,
                                     error = state.fieldErrors.reportTo,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("pg-report-to-date"),
                                 )
                             }
                             if (searchFieldFilter != null) {
@@ -1842,3 +1927,25 @@ fun PgReportsScreen(
         )
     }
 }
+
+private val pgIstZone: ZoneId = ZoneId.of("Asia/Kolkata")
+private val pgReportDisplayDateFormat: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.ENGLISH)
+
+internal fun formatIstReportDate(isoDate: String): String =
+    runCatching { LocalDate.parse(isoDate).format(pgReportDisplayDateFormat) }
+        .getOrDefault(isoDate)
+
+internal fun parseIsoDateToIstMillis(isoDate: String): Long? =
+    runCatching {
+        LocalDate.parse(isoDate)
+            .atStartOfDay(pgIstZone)
+            .toInstant()
+            .toEpochMilli()
+    }.getOrNull()
+
+internal fun formatMillisToIstIsoDate(millis: Long): String =
+    Instant.ofEpochMilli(millis)
+        .atZone(pgIstZone)
+        .toLocalDate()
+        .toString()

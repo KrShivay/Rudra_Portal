@@ -11,12 +11,17 @@ import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetCreditAccountsResponseAccountsItem
 import com.application.rdagent.common.api.generated.AppGetCreditAccountsResponseAccountsItemModesItem
 import com.application.rdagent.common.api.generated.AppGetCreditAccountsResponseLimits
+import com.application.rdagent.common.ui.formatIstDate
+import com.application.rdagent.common.ui.formatMillisToIstIsoDate
+import com.application.rdagent.common.ui.parseIsoDateToIstMillis
 import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class CreditScreensTest {
@@ -96,9 +101,134 @@ class CreditScreensTest {
         assertTrue(depositBanksClicked)
         rule.onNodeWithTag("credit-home-list").performScrollToNode(hasTestTag("credit-amount-field"))
         rule.onNodeWithTag("credit-amount-field").assertIsDisplayed()
+        rule.onNodeWithText("0/10").assertDoesNotExist()
+        rule.onNodeWithTag("credit-date-field").assertIsDisplayed()
+        rule.onNodeWithText("12 Dec 2026").assertIsDisplayed()
+        rule.onNodeWithText("2026-12-12").assertDoesNotExist()
         rule.onNodeWithTag("credit-branch-name-field").assertExists()
         rule.onNodeWithTag("credit-branch-code-field").assertExists()
         rule.onNodeWithTag("credit-continue").assertIsDisplayed().performClick()
         assertTrue(continueClicked)
+    }
+
+    @Test
+    fun depositDateHelpersFormatIstAndRoundTripIso() {
+        assertEquals("16 Dec 2026", formatIstDate("2026-12-16"))
+        val millis = parseIsoDateToIstMillis("2026-12-16")!!
+        assertEquals("2026-12-16", formatMillisToIstIsoDate(millis))
+    }
+
+    @Test
+    fun paymentModeUsesKitSelectWhenMoreThanThreeModes() {
+        val account = AppGetCreditAccountsResponseAccountsItem(
+            bankName = "HDFC Bank",
+            accountLast4 = "4821",
+            id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+            ifsc = "HDFC0000240",
+            modes = listOf(
+                AppGetCreditAccountsResponseAccountsItemModesItem.NEFT,
+                AppGetCreditAccountsResponseAccountsItemModesItem.RTGS,
+                AppGetCreditAccountsResponseAccountsItemModesItem.IMPS,
+                AppGetCreditAccountsResponseAccountsItemModesItem.CASH,
+            ),
+        )
+        val state = CreditUiState(
+            accounts = listOf(account),
+            selectedAccountId = account.id,
+            selectedMode = AppGetCreditAccountsResponseAccountsItemModesItem.NEFT,
+        )
+
+        rule.setContent {
+            KitTheme {
+                CreditHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onOpenDepositBanks = {},
+                    onSelectTab = {},
+                    onRetryAccounts = {},
+                    onSelectAccount = {},
+                    onSelectMode = {},
+                    onAmountChange = {},
+                    onDepositDateChange = {},
+                    onUtrChange = {},
+                    onBranchNameChange = {},
+                    onBranchCodeChange = {},
+                    onRemarksChange = {},
+                    onSlipPicked = { _, _, _ -> },
+                    onClearSlip = {},
+                    onCancelEdit = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onRetryRequests = {},
+                    onFilterRequests = {},
+                    onOpenDetail = {},
+                    onEditRequest = {},
+                    onPromptCancelRequest = {},
+                    onCancelRemarksChange = {},
+                    onConfirmCancelRequest = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("credit-home-list").performScrollToNode(hasTestTag("credit-mode-select"))
+        rule.onNodeWithTag("credit-mode-select").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "hi")
+    fun creditHomeScreenRendersHindiStrings() {
+        val account = AppGetCreditAccountsResponseAccountsItem(
+            bankName = "HDFC Bank",
+            accountLast4 = "4821",
+            id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+            ifsc = "HDFC0000240",
+            modes = listOf(AppGetCreditAccountsResponseAccountsItemModesItem.IMPS),
+        )
+        val state = CreditUiState(
+            accounts = listOf(account),
+            selectedAccountId = account.id,
+        )
+        rule.setContent {
+            KitTheme {
+                CreditHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectTab = {},
+                    onOpenDepositBanks = {},
+                    onRetryAccounts = {},
+                    onSelectAccount = {},
+                    onSelectMode = {},
+                    onAmountChange = {},
+                    onDepositDateChange = {},
+                    onUtrChange = {},
+                    onBranchNameChange = {},
+                    onBranchCodeChange = {},
+                    onRemarksChange = {},
+                    onSlipPicked = { _, _, _ -> },
+                    onClearSlip = {},
+                    onCancelEdit = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onRetryRequests = {},
+                    onFilterRequests = {},
+                    onOpenDetail = {},
+                    onEditRequest = {},
+                    onPromptCancelRequest = {},
+                    onCancelRemarksChange = {},
+                    onConfirmCancelRequest = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText(CreditStrings.hi.screenTitle).assertIsDisplayed()
+        rule.onNodeWithText(CreditStrings.hi.tabNewRequest).assertIsDisplayed()
     }
 }

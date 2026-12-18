@@ -28,7 +28,11 @@ object UpiModule : AgentModule {
 
     private fun viewModelFor(host: AgentHost): UpiViewModel = synchronized(viewModels) {
         viewModels.getOrPut(host) {
-            UpiViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("upi") })
+            UpiViewModel(
+                host = host,
+                pendingRecordsProvider = { host.money.pendingRecords("upi") },
+                langProvider = { host.language.value },
+            )
         }
     }
 

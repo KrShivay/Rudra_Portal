@@ -296,7 +296,7 @@ class CmsViewModel(
                 _state.update {
                     it.copy(
                         submitting = false,
-                        receipt = outcome.response.toReceiptModel(),
+                        receipt = outcome.response.toReceiptModel(host.language.value),
                         pending = null,
                         availablePendingRecord = null,
                         selectedBiller = null,
@@ -366,7 +366,7 @@ class CmsViewModel(
                     _state.update {
                         it.copy(
                             pending = null,
-                            receipt = res.toReceiptModel(),
+                            receipt = res.toReceiptModel(host.language.value),
                         )
                     }
                     _lastNavEvent.value = CmsNavEvent.OpenReceipt
@@ -466,7 +466,7 @@ class CmsViewModel(
                 route = AppRoutes.appGetCmsPayment(id),
                 responseSerializer = AppGetCmsPaymentResponse.serializer(),
             )
-            _state.update { it.copy(receipt = res.toReceiptModel()) }
+            _state.update { it.copy(receipt = res.toReceiptModel(host.language.value)) }
             _lastNavEvent.value = CmsNavEvent.OpenReceipt
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {

@@ -955,7 +955,7 @@ class PgViewModel(
                         paymentStatus = res,
                         pollingStatus = res.status == AppGetPgPaymentResponseStatus.PENDING && attempts < maxAutoPolls,
                         statusError = null,
-                        receipt = if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) res.toReceiptModel() else it.receipt,
+                        receipt = if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) res.toReceiptModel(host.language.value) else it.receipt,
                     )
                 }
                 if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) {
@@ -978,7 +978,7 @@ class PgViewModel(
     fun openReceiptForCurrentPayment() {
         val payment = _state.value.paymentStatus ?: return
         if (payment.status == AppGetPgPaymentResponseStatus.SUCCESS) {
-            _state.update { it.copy(receipt = payment.toReceiptModel()) }
+            _state.update { it.copy(receipt = payment.toReceiptModel(host.language.value)) }
             _lastNavEvent.value = PgNavEvent.OpenReceipt
         }
     }
@@ -1440,7 +1440,7 @@ class PgViewModel(
                         pgWalletBalancePaise = res.availableBalance,
                         settleAmountInput = "",
                         settlementQuote = null,
-                        receipt = res.toReceiptModel(),
+                        receipt = res.toReceiptModel(host.language.value),
                     )
                 }
                 _lastNavEvent.value = PgNavEvent.OpenReceipt

@@ -4,6 +4,7 @@ export const type = "Type";
 export const bank = "Bank";
 export const mode = "Mode";
 export const amount = "Amount";
+export const completed = "Completed";
 export const invoice = "Invoice";
 export const number = "Number";
 export const operator = "Operator";

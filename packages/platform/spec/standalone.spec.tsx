@@ -43,7 +43,7 @@ it("renders the standalone route at / and shows Ref and retry text on non-inline
 
   expect(await screen.findByRole("heading", { name: "Demo standalone route" })).toBeVisible();
 
-  act(() => {
+  await act(async () => {
     reportApiError({
       status: 422,
       data: { code: "OTP_INVALID", detail: "The OTP is invalid." },
@@ -69,7 +69,7 @@ it("renders the standalone route at / and shows Ref and retry text on non-inline
       headers: { retryAfter: "15", requestId: "req-99" },
     });
   });
-  const dialog = screen.getByRole("alertdialog", { name: "Request failed" });
+  const dialog = await screen.findByRole("alertdialog", { name: "Request failed" });
   expect(within(dialog).getByText("Too many requests.")).toBeVisible();
   expect(within(dialog).getByText("Try again in 15 s")).toBeVisible();
   expect(within(dialog).getByText("Ref req-99")).toBeVisible();

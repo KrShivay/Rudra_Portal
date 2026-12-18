@@ -50,22 +50,27 @@ object UpiValidation {
         mobile: String,
         amountInput: String,
         limits: AppGetUpiLimitsResponse?,
+        strings: UpiMessageSet = UpiStrings.en,
     ): Pair<UpiFieldErrors, Long?> {
         val mobileErr = if (MOBILE_REGEX.matches(mobile.trim())) {
             null
         } else {
-            "Enter a 10-digit mobile number starting with 6, 7, 8 or 9."
+            strings.mobileInvalidError
         }
         val paise = parseRupeesToPaise(amountInput)
         val amountErr = when {
-            limits == null -> if (paise == null) "Enter a valid amount in whole rupees." else null
+            limits == null -> if (paise == null) strings.amountWholeRupeesError else null
             paise == null ||
                 paise < limits.minAmount ||
                 paise > limits.maxAmount ||
                 (limits.step > 0L && paise % limits.step != 0L) ->
-                "Enter an amount from ${formatRupees(limits.minAmount)} to ${formatRupees(limits.maxAmount)} in steps of ${formatRupees(limits.step)}."
+                strings.amountRangeStepError(
+                    formatRupees(limits.minAmount),
+                    formatRupees(limits.maxAmount),
+                    formatRupees(limits.step),
+                )
             paise > (limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L) ->
-                "Only ${formatRupees((limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L))} remains in your daily limit."
+                strings.amountDailyRemainingError(formatRupees((limits.dailyMax - limits.dailyUsed).coerceAtLeast(0L)))
             else -> null
         }
         val errors = UpiFieldErrors(mobile = mobileErr, amount = amountErr)
@@ -75,15 +80,20 @@ object UpiValidation {
     fun validateDynamicQrAmount(
         amountInput: String,
         limits: AppGetDynamicQrLimitsResponse?,
+        strings: UpiMessageSet = UpiStrings.en,
     ): Pair<String?, Long?> {
         val paise = parseRupeesToPaise(amountInput)
         val err = when {
-            limits == null -> if (paise == null) "Enter a valid amount in whole rupees." else null
+            limits == null -> if (paise == null) strings.amountWholeRupeesError else null
             paise == null ||
                 paise < limits.minAmount ||
                 paise > limits.maxAmount ||
                 (limits.step > 0L && paise % limits.step != 0L) ->
-                "Enter an amount from ${formatRupees(limits.minAmount)} to ${formatRupees(limits.maxAmount)} in steps of ${formatRupees(limits.step)}."
+                strings.amountRangeStepError(
+                    formatRupees(limits.minAmount),
+                    formatRupees(limits.maxAmount),
+                    formatRupees(limits.step),
+                )
             else -> null
         }
         return err to if (err != null) null else paise
@@ -106,14 +116,14 @@ object UpiValidation {
         consent = JsonPrimitive(true),
     )
 
-    fun statusLabel(status: String): String = when (status.lowercase()) {
-        "pending" -> "Waiting for payment"
-        "success" -> "Paid"
-        "failed" -> "Failed"
-        "expired" -> "QR expired"
-        "cancelled" -> "Cancelled"
-        "late_refunded" -> "Paid late, refunded"
-        "late_credited" -> "Paid late, credited"
+    fun statusLabel(status: String, strings: UpiMessageSet = UpiStrings.en): String = when (status.lowercase()) {
+        "pending" -> strings.statusWaiting
+        "success" -> strings.statusPaid
+        "failed" -> strings.statusFailed
+        "expired" -> strings.statusExpired
+        "cancelled" -> strings.statusCancelled
+        "late_refunded" -> strings.statusLateRefunded
+        "late_credited" -> strings.statusLateCredited
         else -> status
     }
 

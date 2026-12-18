@@ -21,12 +21,14 @@ object BiometricHelper {
         onAuthenticated: () -> Unit,
         onError: (String) -> Unit,
         onCancelled: () -> Unit = {},
+        lang: String = "en",
     ): BiometricPrompt {
         keys.biometricPublicKeySpki()
+        val strings = AppStrings.forLang(lang)
         return launchPrompt(
             activity = activity,
-            title = AppStrings.biometricPromptTitle,
-            subtitle = AppStrings.biometricPromptSubtitle,
+            title = strings.biometricPromptTitle,
+            subtitle = strings.biometricPromptSubtitle,
             negativeButtonText = negativeButtonText,
             signature = keys.biometricSignature(),
             onAuthenticated = { onAuthenticated() },

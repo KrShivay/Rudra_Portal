@@ -412,6 +412,7 @@ function PgInvoice({ id, onClose }: { id: string; onClose: () => void }) {
               amount: payment.amount,
               reference: payment.id,
               completedAt: payment.completedAt,
+              labels: msg,
             })
           : undefined
       }
@@ -519,6 +520,7 @@ function NetworkInvoice({ id, onClose }: { id: string; onClose: () => void }) {
               amount: transfer.total,
               reference: transfer.id,
               completedAt: transfer.completedAt,
+              labels: msg,
             })
           : undefined
       }

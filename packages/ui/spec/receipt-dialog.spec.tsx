@@ -1,6 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ReceiptDialog, ThemeProvider, receiptShareText } from "../src/index";
+import {
+  ReceiptDialog,
+  ServicePaymentReceipt,
+  setLanguage,
+  ThemeProvider,
+  receiptShareText,
+} from "../src/index";
 
 const completedAt = "2026-11-18T18:45:00Z";
 const text = "Brand - Recharge receipt\nAmount: ₹125.50";
@@ -22,8 +28,61 @@ function show() {
 }
 
 afterEach(() => {
+  act(() => setLanguage("en"));
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "share");
+});
+
+it("localizes receipt card labels and dialog actions in Hindi", async () => {
+  show();
+  act(() => setLanguage("hi"));
+  expect(await screen.findByRole("dialog", { name: "भुगतान रसीद" })).toBeVisible();
+  expect(screen.getByRole("article", { name: "भुगतान रसीद" })).toBeVisible();
+  expect(screen.getByText("लेन-देन आईडी")).toBeVisible();
+  expect(screen.getByText("पूरा हुआ", { selector: "span" })).toBeVisible();
+  for (const name of ["प्रिंट करें", "WhatsApp पर शेयर करें", "बंद करें"]) {
+    expect(screen.getByRole("button", { name })).toBeVisible();
+  }
+});
+
+it("localizes the service receipt defaults and share text while keeping label overrides", async () => {
+  const open = vi.spyOn(window, "open").mockImplementation(() => null);
+  const props = {
+    open: true,
+    status: "success",
+    amount: 12550,
+    id: "txn-1",
+    timestamp: completedAt,
+    shareRecipient: "Example Customer",
+    onClose: vi.fn(),
+    onInvoice: vi.fn(),
+    onNew: vi.fn(),
+  } as const;
+  const { rerender } = render(<ServicePaymentReceipt {...props} />);
+  act(() => setLanguage("hi"));
+  expect(await screen.findByRole("dialog", { name: "भुगतान रसीद" })).toBeVisible();
+  expect(screen.getByText("लेन-देन आईडी")).toBeVisible();
+  expect(screen.getByText("सफल")).toBeVisible();
+  expect(screen.getByRole("button", { name: "रसीद देखें" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "नया लेन-देन" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "WhatsApp पर शेयर करें" }));
+  const shareUrl = new URL(String(open.mock.calls[0]?.[0]));
+  expect(shareUrl.searchParams.get("text")).toContain("राशि: ₹125.50");
+  expect(shareUrl.searchParams.get("text")).toContain("पूरा हुआ: ");
+
+  rerender(
+    <ServicePaymentReceipt
+      {...props}
+      title="Custom receipt"
+      idLabel="Payment code"
+      invoiceLabel="Open invoice"
+      newLabel="Start again"
+    />,
+  );
+  expect(screen.getByRole("dialog", { name: "Custom receipt" })).toBeVisible();
+  expect(screen.getByText("Payment code")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Open invoice" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Start again" })).toBeVisible();
 });
 
 it("renders the receipt card with Print, Share and Close actions", () => {

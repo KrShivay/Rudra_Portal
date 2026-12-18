@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type postgres from "postgres";
 import { expect, it, vi } from "vitest";
 import { createHttpCoreClient } from "../src/core/http-client.js";
 import { testConfig } from "./helpers.js";
@@ -6,8 +7,10 @@ import {
   pgBinRequestSchema,
   pgBrowserUrlSchema,
   pgPaymentRequestSchema,
+  pgReportDataSchema,
 } from "../src/core/contract/pg.js";
 import { getPgConfig, pgScenario, quotePg } from "../src/core/simulator/pg.js";
+import { getPgReport } from "../src/core/simulator/pg-reports.js";
 import { loadSimulatorConfig } from "../src/core/simulator/config.js";
 
 it("accepts only a six-to-eight digit BIN and confines it to card requests", () => {
@@ -85,20 +88,66 @@ it("uses configured category limits, suggestions, and scheme- and category-speci
   ).toBe(1125);
 });
 
-it("preserves Core report cells verbatim, including timestamps with an explicit offset", async () => {
-  const report = { rows: [["Header"], ["2026-11-21T12:34:56+05:30"]], nextCursor: null };
+it("preserves Core report action context and cells with timestamp offsets", async () => {
+  const report = {
+    rows: [["Header"], ["2026-11-21T12:34:56+05:30"]],
+    nextCursor: null,
+    actions: [
+      {
+        rowIndex: 1,
+        actions: [
+          {
+            name: "pull",
+            label: "Pull funds",
+            reference: randomUUID(),
+            context: { counterpartyId: randomUUID(), remainingPaise: 875 },
+          },
+        ],
+      },
+    ],
+  };
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(report));
   const core = createHttpCoreClient(testConfig(), { fetch: fetcher });
   try {
     const agent = "12345678-1234-4123-8123-123456789abc";
     const query = { from: "2026-11-21", to: "2026-11-21", limit: 25 };
-    expect(await core.getPgReport(agent, "test", query, { requestId: "test" })).toEqual(report);
+    expect(await core.getPgReport(agent, "inter-ft", query, { requestId: "test" })).toEqual(report);
     expect(new URL(fetcher.mock.calls[0]![0] as URL).pathname).toBe(
-      `/v1/agents/${agent}/pg/reports/test`,
+      `/v1/agents/${agent}/pg/reports/inter-ft`,
     );
   } finally {
     await core.close();
   }
+});
+
+it("creates Inter FT pull context from the simulator's raw report amounts", async () => {
+  const id = randomUUID();
+  const counterpartyId = randomUUID();
+  const at = new Date("2026-11-21T12:34:56Z");
+  const rows = [
+    { id, at, cells: { counterpartyId, remaining: 875 } },
+    { id: randomUUID(), at, cells: { counterpartyId, remaining: 0 } },
+    { id: randomUUID(), at, cells: { counterpartyId, remaining: null } },
+  ];
+  const sql = vi.fn((strings: TemplateStringsArray) =>
+    strings[1]?.startsWith(") as matching") ? rows : [],
+  ) as unknown as postgres.Sql;
+  const query = { from: "2026-11-21", to: "2026-11-21", limit: 25 };
+  const report = pgReportDataSchema.parse(await getPgReport(sql, randomUUID(), "inter-ft", query));
+  expect(report.rows).toHaveLength(4);
+  expect(report.actions).toEqual([
+    {
+      rowIndex: 1,
+      actions: [
+        {
+          name: "pull",
+          label: "Pull funds",
+          reference: id,
+          context: { counterpartyId, remainingPaise: 875 },
+        },
+      ],
+    },
+  ]);
 });
 
 it("sends PG wallet creates with one Core reference through the PG adapter", async () => {

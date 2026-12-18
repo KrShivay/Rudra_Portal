@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppListSettlementAccountsResponse
@@ -12,10 +13,12 @@ import com.application.rdagent.common.api.generated.AppListSettlementAccountsRes
 import com.application.rdagent.common.api.generated.AppListSettlementAccountsResponseLimits
 import dev.rd.kit.ui.theme.KitTheme
 import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class SettlementScreensTest {
@@ -65,7 +68,7 @@ class SettlementScreensTest {
                     onRefreshToday = {},
                     onSelectAccount = {},
                     onAmountChange = {},
-                    onApplyAvailable = {},
+                    onApplyAvailable = { },
                     onSelectMode = {},
                     onReviewPayout = {},
                     onOpenAddAccount = {},
@@ -80,7 +83,124 @@ class SettlementScreensTest {
         composeRule.onNodeWithTag("settlement-home-list").performScrollToIndex(3)
         composeRule.onNodeWithTag("settlement-account-picker").assertIsDisplayed()
         composeRule.onNodeWithTag("settlement-amount-input").assertIsDisplayed()
+        composeRule.onNodeWithTag("settlement-use-available").assertIsDisplayed()
         composeRule.onNodeWithTag("settlement-mode-group").assertExists()
         composeRule.onNodeWithTag("settlement-review-payout").assertIsDisplayed()
+    }
+
+    @Test
+    fun useAvailableActionTriggersCallback() {
+        var applied = false
+        val account = AppListSettlementAccountsResponseItemsItem(
+            id = "acc-1",
+            bankName = "HDFC Bank",
+            ifsc = "HDFC0000240",
+            accountMasked = "XXXXXX4321",
+            holderName = "Demo Agent Enterprises",
+            status = AppListSettlementAccountsResponseItemsItemStatus.ACTIVE,
+            addedAt = "2026-10-01T08:00:00Z",
+            payoutAllowedAt = "2026-10-01T08:30:00Z",
+            deletedAt = null,
+            accountNumber = "50100012344321",
+        )
+        val state = SettlementUiState(
+            accountsData = AppListSettlementAccountsResponse(
+                items = listOf(account),
+                limits = AppListSettlementAccountsResponseLimits(
+                    minPaise = 10_000L,
+                    impsMaxPaise = 20_000_000L,
+                    neftMaxPaise = 50_000_000L,
+                    dailyMaxPaise = 100_000_000L,
+                    dailyUsedPaise = 0L,
+                    maxAccounts = JsonPrimitive(5),
+                    payoutWaitHours = 24L,
+                ),
+            ),
+            selectedAccountId = account.id,
+        )
+
+        composeRule.setContent {
+            KitTheme {
+                SettlementHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectTab = {},
+                    onRetryAccounts = {},
+                    onRefreshToday = {},
+                    onSelectAccount = {},
+                    onAmountChange = {},
+                    onApplyAvailable = { applied = true },
+                    onSelectMode = {},
+                    onReviewPayout = {},
+                    onOpenAddAccount = {},
+                    onOpenTransaction = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("settlement-home-list").performScrollToIndex(3)
+        composeRule.onNodeWithTag("settlement-use-available").performClick()
+        assertTrue(applied)
+    }
+
+    @Test
+    @Config(qualifiers = "hi")
+    fun settlementHomeScreenRendersHindiStrings() {
+        val account = AppListSettlementAccountsResponseItemsItem(
+            id = "acc-1",
+            bankName = "HDFC Bank",
+            ifsc = "HDFC0000240",
+            accountMasked = "XXXXXX4321",
+            holderName = "Demo Agent Enterprises",
+            status = AppListSettlementAccountsResponseItemsItemStatus.ACTIVE,
+            addedAt = "2026-10-01T08:00:00Z",
+            payoutAllowedAt = "2026-10-01T08:30:00Z",
+            deletedAt = null,
+            accountNumber = "50100012344321",
+        )
+        val state = SettlementUiState(
+            accountsData = AppListSettlementAccountsResponse(
+                items = listOf(account),
+                limits = AppListSettlementAccountsResponseLimits(
+                    minPaise = 10_000L,
+                    impsMaxPaise = 20_000_000L,
+                    neftMaxPaise = 50_000_000L,
+                    dailyMaxPaise = 100_000_000L,
+                    dailyUsedPaise = 0L,
+                    maxAccounts = JsonPrimitive(5),
+                    payoutWaitHours = 24L,
+                ),
+            ),
+            selectedAccountId = account.id,
+        )
+        composeRule.setContent {
+            KitTheme {
+                SettlementHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectTab = {},
+                    onRetryAccounts = {},
+                    onRefreshToday = {},
+                    onSelectAccount = {},
+                    onAmountChange = {},
+                    onApplyAvailable = {},
+                    onSelectMode = {},
+                    onReviewPayout = {},
+                    onOpenAddAccount = {},
+                    onOpenTransaction = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(SettlementStrings.hi.tabAccounts).assertIsDisplayed()
+        composeRule.onNodeWithText(SettlementStrings.hi.reviewPayoutButton).assertExists()
     }
 }

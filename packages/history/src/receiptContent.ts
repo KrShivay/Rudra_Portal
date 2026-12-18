@@ -13,6 +13,7 @@ function content({
   amount,
   rows,
   completedAt,
+  labels,
   shareRows = rows,
   reference,
 }: {
@@ -21,6 +22,7 @@ function content({
   amount: number;
   rows: Rows;
   completedAt: string;
+  labels: HistoryMessages;
   shareRows?: Rows;
   reference?: string;
 }): Content {
@@ -36,6 +38,7 @@ function content({
       rows: shareRows,
       reference,
       completedAt,
+      labels,
     }),
   };
 }
@@ -53,6 +56,7 @@ function rechargeReceiptContent(detail: Detail, msg: HistoryMessages) {
   return content({
     id: detail.id,
     title: msg.paymentReceipt,
+    labels: msg,
     amount: receipt.amount,
     rows:
       receipt.operatorRef === detail.id
@@ -94,6 +98,7 @@ function bbpsReceiptContent(detail: Detail, msg: HistoryMessages, categoryName?:
   return content({
     id: detail.id,
     title: msg.paymentReceipt,
+    labels: msg,
     amount: receipt.amount,
     rows: displayRows,
     shareRows: rows,
@@ -127,6 +132,7 @@ function dmtReceiptContent(detail: Detail, msg: HistoryMessages) {
   return content({
     id: detail.id,
     title: msg.paymentReceipt,
+    labels: msg,
     amount: total,
     rows,
     completedAt: receipt.completedAt,
@@ -154,6 +160,7 @@ function aepsReceiptContent(detail: Detail, msg: HistoryMessages) {
   return content({
     id: detail.id,
     title: msg.paymentReceipt,
+    labels: msg,
     amount: receipt.amount,
     rows,
     shareRows,
@@ -183,6 +190,7 @@ function settlementReceiptContent(detail: Detail, msg: HistoryMessages) {
   return content({
     id: detail.id,
     title: msg.paymentReceipt,
+    labels: msg,
     amount: receipt.total,
     rows,
     completedAt: receipt.completedAt,

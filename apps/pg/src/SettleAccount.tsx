@@ -183,7 +183,9 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
           >
             <SearchSelect
               name="accountId"
+              testId="pg-settlement-account"
               label={msg.bankAccount}
+              disabled={busy}
               value={account}
               options={accounts}
               getOptionKey={({ id }) => id}

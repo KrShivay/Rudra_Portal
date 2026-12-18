@@ -326,7 +326,21 @@ describe.skipIf(!docker)("PG transfer simulator", () => {
     ).toBe(201);
     expect(await balance(child)).toBe(46);
     expect(await balance(agent)).toBe(99_954);
-    expect((await app.inject(report(agent, "inter-ft"))).json().rows).toHaveLength(4);
+    const interReport = (await app.inject(report(agent, "inter-ft"))).json();
+    expect(interReport.rows).toHaveLength(4);
+    expect(interReport.actions).toEqual([
+      {
+        rowIndex: interReport.rows.findIndex(([id]: string[]) => id === pull.originalTransferId),
+        actions: [
+          {
+            name: "pull",
+            label: "Pull funds",
+            reference: pull.originalTransferId,
+            context: { counterpartyId: child, remainingPaise: 5000 },
+          },
+        ],
+      },
+    ]);
     expect((await app.inject(report(child, "intra-ft"))).json().rows[1]).toContain("99.46");
   });
 

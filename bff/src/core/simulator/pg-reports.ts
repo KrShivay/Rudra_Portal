@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import type { z } from "zod";
 import { ApplicationError } from "../../platform/errors.js";
 import type {
+  pgReportDataSchema,
   pgReportQuerySchema,
   pgReportExportQuerySchema,
   pgStatsQuerySchema,
@@ -10,6 +11,9 @@ import { defaultPgConfig } from "./pg-config.js";
 
 type ReportQuery = z.output<typeof pgReportQuerySchema>;
 type ExportQuery = z.output<typeof pgReportExportQuerySchema>;
+type ReportAction = NonNullable<
+  z.output<typeof pgReportDataSchema>["actions"]
+>[number]["actions"][number];
 type Column = [key: string, label: string];
 
 const paymentColumns: Column[] = [
@@ -356,19 +360,28 @@ export async function getPgReport(
   const matching = await reportRows(sql, agentId, report, query, query.limit + 1, query.cursor);
   const page = matching.slice(0, query.limit);
   const actions = page.flatMap((row, index) => {
-    const at = (name: string, label: string) => ({
+    const at = (action: Omit<ReportAction, "reference">) => ({
       rowIndex: index + 1,
-      actions: [{ name, label, reference: row.id as string }],
+      actions: [{ ...action, reference: row.id as string }],
     });
     if (
       report.source === "settle_now" ||
       report.source === "settle_later" ||
       report.source === "credit"
     )
-      return [at("details", "Details")];
-    if (report.source === "imps") return [at("invoice", "Invoice")];
-    if (report.source === "inter" && Number(row.cells.remaining) > 0)
-      return [at("pull", "Pull funds")];
+      return [at({ name: "details", label: "Details" })];
+    if (report.source === "imps") return [at({ name: "invoice", label: "Invoice" })];
+    if (report.source === "inter") {
+      const { counterpartyId, remaining } = row.cells as Record<string, unknown>;
+      if (typeof counterpartyId === "string" && typeof remaining === "number" && remaining > 0)
+        return [
+          at({
+            name: "pull",
+            label: "Pull funds",
+            context: { counterpartyId, remainingPaise: remaining },
+          }),
+        ];
+    }
     return [];
   });
   return {

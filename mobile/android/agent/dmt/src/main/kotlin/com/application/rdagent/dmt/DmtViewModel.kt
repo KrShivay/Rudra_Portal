@@ -73,6 +73,7 @@ data class DmtPendingState(
     val record: PendingMoneyRecord? = null,
     val chunks: List<DmtChunkStatusItem> = emptyList(),
     val chunkReceipt: AppGetDmtChunkResponseReceipt? = null,
+    val chunkReceiptIndex: Int? = null,
     val loadingChunkReceiptId: String? = null,
 )
 
@@ -226,6 +227,8 @@ class DmtViewModel(
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private fun strings(): DmtMessageSet = DmtStrings.forLang(host.language.value)
+
     private val _state = MutableStateFlow(DmtUiState())
     val state: StateFlow<DmtUiState> = _state.asStateFlow()
 
@@ -1018,7 +1021,7 @@ class DmtViewModel(
                     outcomeDialog = if (it.verifyDialog == null) {
                         DmtOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Could not add beneficiary",
+                            title = strings().couldNotAddBeneficiaryTitle,
                             message = error.message,
                             requestId = error.requestId,
                         )
@@ -1060,7 +1063,7 @@ class DmtViewModel(
                     deletingInProgress = false,
                     outcomeDialog = DmtOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Delete failed",
+                        title = strings().deleteFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -1317,10 +1320,12 @@ class DmtViewModel(
                 AppGetDmtChunkResponseState.REVERSED -> AppGetTransactionResponseDmtChunksItemState.REVERSED
             }
             _state.update { st ->
+                val targetChunk = st.pending?.chunks?.firstOrNull { it.id == chunkId }
                 st.copy(
                     pending = st.pending?.copy(
                         loadingChunkReceiptId = null,
                         chunkReceipt = if (openReceiptOnSuccess && res.receipt != null) res.receipt else st.pending.chunkReceipt,
+                        chunkReceiptIndex = if (openReceiptOnSuccess && res.receipt != null) targetChunk?.index else st.pending.chunkReceiptIndex,
                         chunks = st.pending.chunks.map { c ->
                             if (c.id == chunkId) {
                                 c.copy(
@@ -1349,7 +1354,7 @@ class DmtViewModel(
                     ),
                     outcomeDialog = DmtOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Chunk status",
+                        title = strings().chunkStatusTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -1361,14 +1366,14 @@ class DmtViewModel(
     suspend fun openChunkReceipt(chunkId: String) {
         val chunk = _state.value.pending?.chunks?.firstOrNull { it.id == chunkId } ?: return
         if (chunk.receipt != null) {
-            _state.update { it.copy(pending = it.pending?.copy(chunkReceipt = chunk.receipt)) }
+            _state.update { it.copy(pending = it.pending?.copy(chunkReceipt = chunk.receipt, chunkReceiptIndex = chunk.index)) }
         } else {
             checkChunkStatus(chunkId, openReceiptOnSuccess = true)
         }
     }
 
     fun dismissChunkReceipt() {
-        _state.update { it.copy(pending = it.pending?.copy(chunkReceipt = null)) }
+        _state.update { it.copy(pending = it.pending?.copy(chunkReceipt = null, chunkReceiptIndex = null)) }
     }
 
     private fun handleTransferOutcome(
@@ -1441,7 +1446,7 @@ class DmtViewModel(
                         quoteExpired = isQuoteInvalid || it.quoteExpired,
                         outcomeDialog = DmtOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Transfer failed",
+                            title = strings().transferFailedTitle,
                             message = outcome.message ?: "The transfer could not be completed.",
                             requestId = outcome.requestId,
                             quoteInvalid = isQuoteInvalid,
@@ -1468,7 +1473,7 @@ class DmtViewModel(
     ): MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse> = MoneyAction(
         serviceId = "dmt",
         route = AppRoutes.appCreateTransaction(),
-        title = "Confirm money transfer",
+        title = strings().confirmMoneyTransferTitle,
         amountPaise = quote.total,
         buildBody = { tpin ->
             AppCreateTransactionRequest(
@@ -1525,7 +1530,7 @@ class DmtViewModel(
         MoneyAction(
             serviceId = "dmt",
             route = AppRoutes.appCreateTransaction(),
-            title = "Confirm money transfer",
+            title = strings().confirmMoneyTransferTitle,
             amountPaise = base.amount,
             buildBody = { tpin -> base.copy(tpin = tpin) },
             serializer = AppCreateTransactionRequest.serializer(),

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -68,6 +70,7 @@ import com.application.rdagent.common.api.generated.AppListCreditDepositBanksRes
 import com.application.rdagent.common.api.generated.AppListCreditDepositBanksResponseBanksItemModesItem
 import com.application.rdagent.common.api.generated.AppListCreditRequestsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListCreditRequestsResponseItemsItemState
+import com.application.rdagent.common.ui.AgentAmountField
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptModel
@@ -77,7 +80,10 @@ import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.amountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
+import com.application.rdagent.common.ui.formatIstDate
+import com.application.rdagent.common.ui.formatMillisToIstIsoDate
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.parseIsoDateToIstMillis
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
@@ -96,6 +102,7 @@ import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
 import dev.rd.kit.ui.components.KitModalDialog
 import dev.rd.kit.ui.components.KitSegmentedTabs
+import dev.rd.kit.ui.components.KitSelect
 import dev.rd.kit.ui.components.KitSelectableTile
 import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitSnackbarHost
@@ -143,6 +150,8 @@ fun CreditHomeScreen(
     onConfirmCancelRequest: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -172,11 +181,11 @@ fun CreditHomeScreen(
     Scaffold(
         topBar = {
             KitTopAppBar(
-                title = "Load wallet",
+                title = strings.screenTitle,
                 onBack = onBack,
                 actions = {
                     KitButton(
-                        label = "Where to deposit",
+                        label = strings.whereToDeposit,
                         variant = KitButtonVariant.Text,
                         size = KitButtonSize.Sm,
                         onClick = onOpenDepositBanks,
@@ -189,7 +198,7 @@ fun CreditHomeScreen(
             if (state.tab == CreditTab.NEW_REQUEST && (state.accounts.isNotEmpty() || state.isEditing)) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = if (state.isEditing) CreditStrings.updateRequestButton else "Review & submit",
+                        label = if (state.isEditing) strings.updateRequestButton else strings.reviewAndSubmit,
                         onClick = onContinueToConfirm,
                         enabled = !state.submitting,
                         modifier = Modifier
@@ -215,7 +224,7 @@ fun CreditHomeScreen(
                     MaskedBalance(
                         amountPaise = it.availablePaise,
                         onRefresh = {},
-                        label = "Available balance:",
+                        label = strings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
                     )
                 }
@@ -225,8 +234,8 @@ fun CreditHomeScreen(
                     onSelect = onSelectTab,
                     tabLabel = { tab ->
                         when (tab) {
-                            CreditTab.NEW_REQUEST -> "New request"
-                            CreditTab.TODAY -> "Today"
+                            CreditTab.NEW_REQUEST -> strings.tabNewRequest
+                            CreditTab.TODAY -> strings.tabToday
                         }
                     },
                 )
@@ -318,6 +327,8 @@ private fun CreditNewRequestContent(
     onCopy: (String, String) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val creditStrings = rememberCreditStrings()
+    val strings = creditStrings
     LaunchedEffect(state.fieldErrors) {
         val errors = state.fieldErrors
         if (!errors.hasAny) return@LaunchedEffect
@@ -347,9 +358,9 @@ private fun CreditNewRequestContent(
             item {
                 KitAlertBanner(
                     severity = KitAlertSeverity.Info,
-                    title = CreditStrings.editingBannerTitle,
-                    message = CreditStrings.editingBannerDesc,
-                    actionLabel = CreditStrings.cancelEditButton,
+                    title = strings.editingBannerTitle,
+                    message = strings.editingBannerDesc,
+                    actionLabel = strings.cancelEditButton,
                     onAction = onCancelEdit,
                 )
             }
@@ -358,7 +369,7 @@ private fun CreditNewRequestContent(
             item {
                 KitAlertBanner(
                     severity = KitAlertSeverity.Warning,
-                    title = "Unfinished deposit request",
+                    title = strings.unfinishedTitle,
                     message = "You have a previous deposit request whose status was not confirmed.",
                     actionLabel = "Resume",
                     onAction = onResumePending,
@@ -374,7 +385,7 @@ private fun CreditNewRequestContent(
             state.accountsError != null && !state.isEditing -> {
                 item {
                     KitErrorState(
-                        title = "Company accounts unavailable",
+                        title = strings.accountsUnavailableTitle,
                         message = state.accountsError,
                         retryLabel = "Retry",
                         onRetry = onRetryAccounts,
@@ -384,8 +395,8 @@ private fun CreditNewRequestContent(
             state.accounts.isEmpty() && !state.isEditing -> {
                 item {
                     KitEmptyState(
-                        title = "No company accounts available",
-                        description = "Check back later to load your wallet.",
+                        title = strings.noAccountsTitle,
+                        description = strings.noAccountsDesc,
                     )
                 }
             }
@@ -441,7 +452,7 @@ private fun CreditNewRequestContent(
                 if (selectedAccount != null) {
                     item {
                         Text(
-                            text = "2. Payment mode",
+                            text = creditStrings.paymentModeSection,
                             style = KitTheme.type.sectionTitle,
                             color = KitTheme.colors.textPrimary,
                         )
@@ -456,32 +467,62 @@ private fun CreditNewRequestContent(
                                     label = { Text(CreditValidation.modeLabel(lockedMode.apiValue)) },
                                 )
                             }
+                        } else if (selectedAccount.modes.size > 3) {
+                            KitSelect(
+                                label = creditStrings.paymentModeLabel,
+                                options = selectedAccount.modes,
+                                selected = state.selectedMode,
+                                onSelect = onSelectMode,
+                                optionLabel = { CreditValidation.modeLabel(it.apiValue) },
+                                placeholder = creditStrings.paymentModePlaceholder,
+                                error = state.fieldErrors.mode,
+                                modifier = Modifier.testTag("credit-mode-select"),
+                            )
                         } else {
+                            val colors = KitTheme.colors
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
                             ) {
                                 selectedAccount.modes.forEach { mode ->
+                                    val isSelected = state.selectedMode == mode
                                     FilterChip(
-                                        selected = state.selectedMode == mode,
+                                        selected = isSelected,
                                         onClick = { onSelectMode(mode) },
                                         label = { Text(CreditValidation.modeLabel(mode.apiValue)) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = colors.surface,
+                                            labelColor = colors.textPrimary,
+                                            selectedContainerColor = colors.primarySubtle,
+                                            selectedLabelColor = colors.primary,
+                                        ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSelected,
+                                            borderColor = colors.border,
+                                            selectedBorderColor = colors.primary,
+                                            borderWidth = 1.dp,
+                                            selectedBorderWidth = 1.dp,
+                                        ),
+                                        modifier = Modifier.testTag("credit-mode-${mode.apiValue}"),
                                     )
                                 }
                             }
                         }
-                        state.fieldErrors.mode?.let { err ->
-                            Text(
-                                text = err,
-                                style = KitTheme.type.caption,
-                                color = KitTheme.colors.error,
-                            )
+                        if (selectedAccount.modes.size <= 3 || state.isEditing) {
+                            state.fieldErrors.mode?.let { err ->
+                                Text(
+                                    text = err,
+                                    style = KitTheme.type.caption,
+                                    color = KitTheme.colors.error,
+                                )
+                            }
                         }
                     }
 
                     item {
                         Text(
-                            text = "3. Deposit details",
+                            text = creditStrings.depositDetailsSection,
                             style = KitTheme.type.sectionTitle,
                             color = KitTheme.colors.textPrimary,
                         )
@@ -515,12 +556,14 @@ private fun AccountSelectionCard(
     onSelect: () -> Unit,
     onCopy: (String, String) -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xxs)) {
         KitSelectableTile(
             selected = selected,
             onClick = onSelect,
             title = account.bankName,
-            subtitle = "Account ending ${account.accountLast4} · IFSC ${account.ifsc}",
+            subtitle = "${strings.accountEndingPrefix} ${account.accountLast4} · IFSC ${account.ifsc}",
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("credit-account-${account.id}"),
@@ -530,7 +573,7 @@ private fun AccountSelectionCard(
             horizontalArrangement = Arrangement.End,
         ) {
             KitButton(
-                label = "Copy IFSC",
+                label = strings.copyIfsc,
                 variant = KitButtonVariant.Text,
                 size = KitButtonSize.Sm,
                 onClick = { onCopy("IFSC", account.ifsc) },
@@ -555,48 +598,42 @@ private fun DepositFieldsCard(
     onPickFile: () -> Unit,
     onClearSlip: () -> Unit,
 ) {
+    val creditStrings = rememberCreditStrings()
+    val strings = creditStrings
     val limitHint = limits?.let { "${formatRupees(it.minAmount)} to ${formatRupees(it.maxAmount)}" }
     val dateWindowDays = limits?.depositDateWindowDays ?: 30L
     val initialMillis = remember(state.depositDate) {
-        runCatching {
-            java.time.LocalDate.parse(state.depositDate)
-                .atStartOfDay(ZoneId.of("UTC"))
-                .toInstant()
-                .toEpochMilli()
-        }.getOrNull()
+        parseIsoDateToIstMillis(state.depositDate)
     }
 
     KitCard(modifier = Modifier.fillMaxWidth()) {
-        KitTextField(
+        AgentAmountField(
             value = state.amountInput,
             onValueChange = onAmountChange,
-            label = "Amount (₹)",
-            placeholder = "e.g. 5000.00",
-            helperText = if (state.isEditing) "Locked while editing" else limitHint,
+            label = creditStrings.amountLabel,
+            placeholder = creditStrings.amountPlaceholder,
+            helperText = if (state.isEditing) creditStrings.lockedWhileEditing else limitHint,
             error = state.fieldErrors.amount,
             enabled = !state.isEditing,
             readOnly = state.isEditing,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.testTag("credit-amount-field"),
         )
 
         KitDatePickerField(
-            label = "Deposit date (IST)",
-            valueText = state.depositDate,
-            placeholder = "YYYY-MM-DD",
+            label = creditStrings.depositDateLabel,
+            valueText = formatIstDate(state.depositDate),
+            placeholder = creditStrings.depositDatePlaceholder,
             error = state.fieldErrors.depositDate,
             initialSelectedMillis = initialMillis,
             onDateSelected = { millis ->
-                val dateStr = Instant.ofEpochMilli(millis)
-                    .atZone(CreditValidation.IST_ZONE)
-                    .toLocalDate()
-                    .toString()
-                onDepositDateChange(dateStr)
+                onDepositDateChange(formatMillisToIstIsoDate(millis))
             },
+            confirmLabel = creditStrings.done,
+            dismissLabel = creditStrings.cancel,
             modifier = Modifier.testTag("credit-date-field"),
         )
         Text(
-            text = "Last $dateWindowDays days through today (IST)",
+            text = creditStrings.dateWindowHint(dateWindowDays),
             style = KitTheme.type.caption,
             color = KitTheme.colors.textSecondary,
         )
@@ -605,8 +642,8 @@ private fun DepositFieldsCard(
             KitTextField(
                 value = state.utr,
                 onValueChange = onUtrChange,
-                label = CreditStrings.utrLabel,
-                placeholder = CreditStrings.utrPlaceholder,
+                label = strings.utrLabel,
+                placeholder = strings.utrPlaceholder,
                 helperText = "Entered in English letters and digits",
                 error = state.fieldErrors.utr,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -617,8 +654,8 @@ private fun DepositFieldsCard(
         KitTextField(
             value = state.branchName,
             onValueChange = onBranchNameChange,
-            label = CreditStrings.branchNameLabel,
-            placeholder = CreditStrings.branchNamePlaceholder,
+            label = strings.branchNameLabel,
+            placeholder = strings.branchNamePlaceholder,
             error = state.fieldErrors.branchName,
             maxLength = 55,
             modifier = Modifier.testTag("credit-branch-name-field"),
@@ -627,8 +664,8 @@ private fun DepositFieldsCard(
         KitTextField(
             value = state.branchCode,
             onValueChange = onBranchCodeChange,
-            label = CreditStrings.branchCodeLabel,
-            placeholder = CreditStrings.branchCodePlaceholder,
+            label = strings.branchCodeLabel,
+            placeholder = strings.branchCodePlaceholder,
             error = state.fieldErrors.branchCode,
             maxLength = 15,
             modifier = Modifier.testTag("credit-branch-code-field"),
@@ -637,13 +674,13 @@ private fun DepositFieldsCard(
         KitDivider()
 
         Text(
-            text = CreditStrings.slipSectionTitle,
+            text = strings.slipSectionTitle,
             style = KitTheme.type.bodyMedium,
             color = KitTheme.colors.textPrimary,
         )
         Text(
             text = if (state.isEditing && state.existingSlipId != null && state.slip == null) {
-                CreditStrings.slipExistingKept
+                strings.slipExistingKept
             } else {
                 "PNG, JPEG or PDF, up to 1 MB"
             },
@@ -655,26 +692,26 @@ private fun DepositFieldsCard(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
         ) {
             KitButton(
-                label = "Camera",
+                label = strings.camera,
                 variant = KitButtonVariant.Secondary,
                 size = KitButtonSize.Sm,
                 onClick = onPickCamera,
             )
             KitButton(
-                label = "Gallery",
+                label = strings.gallery,
                 variant = KitButtonVariant.Secondary,
                 size = KitButtonSize.Sm,
                 onClick = onPickGallery,
             )
             KitButton(
-                label = "PDF / File",
+                label = strings.pdfFile,
                 variant = KitButtonVariant.Secondary,
                 size = KitButtonSize.Sm,
                 onClick = onPickFile,
             )
             if (state.slip != null || state.fieldErrors.slip != null) {
                 KitButton(
-                    label = "Remove",
+                    label = strings.remove,
                     variant = KitButtonVariant.Text,
                     size = KitButtonSize.Sm,
                     onClick = onClearSlip,
@@ -696,8 +733,8 @@ private fun DepositFieldsCard(
         KitTextField(
             value = state.remarks,
             onValueChange = onRemarksChange,
-            label = CreditStrings.remarksLabel,
-            placeholder = CreditStrings.remarksPlaceholder,
+            label = strings.remarksLabel,
+            placeholder = strings.remarksPlaceholder,
             error = state.fieldErrors.remarks,
             maxLength = 140,
             modifier = Modifier.testTag("credit-remarks-field"),
@@ -767,6 +804,8 @@ private fun CreditTodayContent(
     onEditClick: (String) -> Unit,
     onCancelClick: (String) -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -803,7 +842,7 @@ private fun CreditTodayContent(
             state.requestsError != null -> {
                 item {
                     KitErrorState(
-                        title = "Could not load requests",
+                        title = strings.couldNotLoadRequests,
                         message = state.requestsError,
                         retryLabel = "Retry",
                         onRetry = onRetryRequests,
@@ -813,8 +852,8 @@ private fun CreditTodayContent(
             state.requests.isEmpty() -> {
                 item {
                     KitEmptyState(
-                        title = "No deposit requests",
-                        description = "Submitted wallet load requests will appear here.",
+                        title = strings.noRequestsTitle,
+                        description = strings.noRequestsDesc,
                     )
                 }
             }
@@ -843,6 +882,8 @@ private fun CreditRequestRowCard(
     onEdit: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val stateStr = item.state.name.lowercase()
     val reasonCode = item.reason?.code?.name
     val pillStatus = when (item.state) {
@@ -890,14 +931,14 @@ private fun CreditRequestRowCard(
             horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
         ) {
             KitButton(
-                label = "Details",
+                label = strings.detailsButton,
                 variant = KitButtonVariant.Secondary,
                 size = KitButtonSize.Sm,
                 onClick = onOpenDetail,
             )
             if (item.state == AppListCreditRequestsResponseItemsItemState.PENDING) {
                 KitButton(
-                    label = "Edit",
+                    label = strings.editButton,
                     variant = KitButtonVariant.Secondary,
                     size = KitButtonSize.Sm,
                     enabled = !loadingEdit && !cancelling,
@@ -924,11 +965,13 @@ fun CreditConfirmScreen(
     onSubmit: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val prepared = state.prepared
     Scaffold(
         topBar = {
             KitTopAppBar(
-                title = if (prepared?.isEditing == true) CreditStrings.confirmEditTitle else "Confirm deposit request",
+                title = if (prepared?.isEditing == true) strings.confirmEditTitle else strings.confirmCreateTitle,
                 onBack = onBack,
             )
         },
@@ -936,7 +979,7 @@ fun CreditConfirmScreen(
             if (prepared != null) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = if (prepared.isEditing) CreditStrings.submitUpdateButton else "Submit request",
+                        label = if (prepared.isEditing) strings.submitUpdateButton else strings.submitCreateButton,
                         loading = state.submitting,
                         busyLabel = "Submitting…",
                         onClick = onSubmit,
@@ -956,8 +999,8 @@ fun CreditConfirmScreen(
                     .padding(KitTheme.spacing.lg),
             ) {
                 KitEmptyState(
-                    title = "No deposit details",
-                    description = "Go back and enter your deposit details.",
+                    title = strings.noDepositDetailsTitle,
+                    description = strings.noDepositDetailsDesc,
                 )
             }
         } else {
@@ -1029,9 +1072,11 @@ fun CreditPendingScreen(
     onDone: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val pending = state.pending
     Scaffold(
-        topBar = { KitTopAppBar(title = "Request submitted", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.requestSubmittedTitle, onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -1051,7 +1096,7 @@ fun CreditPendingScreen(
                         style = KitTheme.type.sectionTitle,
                         color = KitTheme.colors.textPrimary,
                     )
-                    KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                    KitStatusPill(status = KitStatus.Pending, label = strings.pendingLabel)
                 }
                 Text(
                     text = pending?.message ?: "We’ll update your wallet after it is approved.",
@@ -1066,7 +1111,7 @@ fun CreditPendingScreen(
                     horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                 ) {
                     KitButton(
-                        label = "Check status",
+                        label = strings.checkStatus,
                         loading = pending?.checking == true,
                         busyLabel = "Checking…",
                         onClick = onCheckStatus,
@@ -1075,7 +1120,7 @@ fun CreditPendingScreen(
                             .testTag("credit-check-status"),
                     )
                     KitButton(
-                        label = "Done",
+                        label = strings.done,
                         variant = KitButtonVariant.Secondary,
                         onClick = onDone,
                         modifier = Modifier.weight(1f),
@@ -1105,9 +1150,11 @@ fun CreditReceiptScreen(
     onBack: () -> Unit,
     onDone: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val context = LocalContext.current
     Scaffold(
-        topBar = { KitTopAppBar(title = "Deposit receipt", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.depositReceiptTitle, onBack = onBack) },
     ) { padding ->
         if (receiptData == null) {
             Box(
@@ -1116,7 +1163,7 @@ fun CreditReceiptScreen(
                     .padding(padding)
                     .padding(KitTheme.spacing.lg),
             ) {
-                KitEmptyState(title = "No receipt available")
+                KitEmptyState(title = strings.noReceiptAvailable)
             }
         } else {
             val occurredMillis = remember(receiptData.timestampIso) {
@@ -1129,17 +1176,17 @@ fun CreditReceiptScreen(
                 status = CreditValidation.toReceiptStatus(receiptData.state),
                 amountPaise = receiptData.amountPaise,
                 rows = buildList {
-                    add(ReceiptRow("service", "Service", "Wallet load request"))
-                    add(ReceiptRow("account", "Company account", "${receiptData.bankName} (•••• ${receiptData.accountLast4})"))
-                    add(ReceiptRow("mode", "Payment mode", CreditValidation.modeLabel(receiptData.mode)))
-                    add(ReceiptRow("depositDate", "Deposit date", receiptData.depositDate))
+                    add(ReceiptRow("service", agentStrings.receiptServiceLabel, strings.receiptServiceValue))
+                    add(ReceiptRow("account", strings.receiptCompanyAccount, "${receiptData.bankName} (•••• ${receiptData.accountLast4})"))
+                    add(ReceiptRow("mode", strings.receiptPaymentMode, CreditValidation.modeLabel(receiptData.mode, lang)))
+                    add(ReceiptRow("depositDate", strings.receiptDepositDate, receiptData.depositDate))
                     if (!receiptData.utrLast4.isNullOrBlank()) {
-                        add(ReceiptRow("utr", "UTR / reference", "•••• ${receiptData.utrLast4}"))
+                        add(ReceiptRow("utr", strings.receiptUtrRef, "•••• ${receiptData.utrLast4}"))
                     }
                     if (!receiptData.branch.isNullOrBlank()) {
-                        add(ReceiptRow("branch", "Branch", receiptData.branch))
+                        add(ReceiptRow("branch", strings.receiptBranch, receiptData.branch))
                     }
-                    add(ReceiptRow("slip", "Deposit slip", if (receiptData.hasSlip) "Attached" else "Not attached"))
+                    add(ReceiptRow("slip", strings.receiptDepositSlip, if (receiptData.hasSlip) strings.slipAttached else strings.slipNotAttached))
                 },
                 reference = receiptData.id,
                 occurredAtMillis = occurredMillis,
@@ -1149,7 +1196,7 @@ fun CreditReceiptScreen(
             ReceiptScreen(
                 receipt = model,
                 strings = agentStrings,
-                statusLabel = CreditValidation.statusLabel(receiptData.state, receiptData.reasonCode),
+                statusLabel = CreditValidation.statusLabel(receiptData.state, receiptData.reasonCode, lang),
                 onShare = {
                     shareReceipt(
                         context,
@@ -1176,8 +1223,10 @@ fun CreditDetailScreen(
     onConfirmCancel: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     Scaffold(
-        topBar = { KitTopAppBar(title = "Request details", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.requestDetailsTitle, onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -1193,7 +1242,7 @@ fun CreditDetailScreen(
                 }
                 state.detailError != null -> {
                     KitErrorState(
-                        title = "Could not load request",
+                        title = strings.couldNotLoadRequest,
                         message = state.detailError,
                         retryLabel = "Retry",
                         onRetry = onRetry,
@@ -1257,14 +1306,14 @@ fun CreditDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                             ) {
                                 KitButton(
-                                    label = "Edit request",
+                                    label = strings.editRequestButton,
                                     loading = state.loadingEdit,
                                     enabled = state.cancellingId != detail.id,
                                     onClick = { onEdit(detail.id) },
                                     modifier = Modifier.weight(1f),
                                 )
                                 KitButton(
-                                    label = "Cancel request",
+                                    label = strings.cancelRequestButton,
                                     variant = KitButtonVariant.Secondary,
                                     loading = state.cancellingId == detail.id,
                                     busyLabel = "Cancelling…",
@@ -1320,12 +1369,14 @@ fun CreditDepositBanksScreen(
     onRetryProfile: () -> Unit,
     onCloseChallan: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        topBar = { KitTopAppBar(title = "Where to deposit", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.whereToDeposit, onBack = onBack) },
         snackbarHost = { KitSnackbarHost(snackbarHostState) },
     ) { padding ->
         LazyColumn(
@@ -1343,7 +1394,7 @@ fun CreditDepositBanksScreen(
                 state.depositBanksError != null -> {
                     item {
                         KitErrorState(
-                            title = "Could not load deposit banks",
+                            title = strings.couldNotLoadBanks,
                             message = state.depositBanksError,
                             retryLabel = "Retry",
                             onRetry = onRetry,
@@ -1351,7 +1402,7 @@ fun CreditDepositBanksScreen(
                     }
                 }
                 state.depositBanks.isEmpty() -> {
-                    item { KitEmptyState(title = "No deposit banks available") }
+                    item { KitEmptyState(title = strings.noBanksAvailable) }
                 }
                 else -> {
                     item {
@@ -1362,13 +1413,13 @@ fun CreditDepositBanksScreen(
                             FilterChip(
                                 selected = state.depositModeFilter == null,
                                 onClick = { onSelectModeFilter(null) },
-                                label = { Text("All modes") },
+                                label = { Text(strings.allModes) },
                             )
                             AppListCreditDepositBanksResponseBanksItemModesItem.entries.forEach { mode ->
                                 FilterChip(
                                     selected = state.depositModeFilter == mode,
                                     onClick = { onSelectModeFilter(mode) },
-                                    label = { Text(CreditValidation.depositModeLabel(mode)) },
+                                    label = { Text(CreditValidation.depositModeLabel(mode, lang)) },
                                 )
                             }
                         }
@@ -1376,7 +1427,7 @@ fun CreditDepositBanksScreen(
 
                     val banks = state.filteredDepositBanks
                     if (banks.isEmpty()) {
-                        item { KitEmptyState(title = "No banks for this deposit mode") }
+                        item { KitEmptyState(title = strings.noBanksForMode) }
                     } else {
                         items(banks, key = { it.id }) { bank ->
                             DepositBankCard(
@@ -1438,6 +1489,8 @@ private fun DepositBankCard(
     onOpenBranches: () -> Unit,
     onOpenChallan: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val details = bank.depositDetails
     KitCard(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -1486,14 +1539,14 @@ private fun DepositBankCard(
         ) {
             if (details != null) {
                 KitButton(
-                    label = "Copy A/C",
+                    label = strings.copyAccount,
                     variant = KitButtonVariant.Text,
                     size = KitButtonSize.Sm,
                     onClick = { onCopy("Account number", details.accountNumber) },
                 )
             }
             KitButton(
-                label = "Copy IFSC",
+                label = strings.copyIfsc,
                 variant = KitButtonVariant.Text,
                 size = KitButtonSize.Sm,
                 onClick = { onCopy("IFSC", bank.ifsc) },
@@ -1506,7 +1559,7 @@ private fun DepositBankCard(
             ) {
                 if (bank.hasCashBranches) {
                     KitButton(
-                        label = "Find cash branches",
+                        label = strings.findCashBranches,
                         variant = KitButtonVariant.Secondary,
                         size = KitButtonSize.Sm,
                         onClick = onOpenBranches,
@@ -1514,7 +1567,7 @@ private fun DepositBankCard(
                 }
                 if (details?.challanTemplate != null) {
                     KitButton(
-                        label = "View cash challan",
+                        label = strings.viewCashChallan,
                         variant = KitButtonVariant.Secondary,
                         size = KitButtonSize.Sm,
                         onClick = onOpenChallan,
@@ -1534,8 +1587,10 @@ private fun CashBranchesDialog(
     onPage: (Long) -> Unit,
     onClose: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     KitModalDialog(
-        title = "${bank.bankName} cash branches",
+        title = "${bank.bankName} ${strings.cashBranchesTitleSuffix}",
         onDismissRequest = onClose,
         confirmLabel = "Close",
         onConfirm = onClose,
@@ -1548,8 +1603,8 @@ private fun CashBranchesDialog(
                 KitTextField(
                     value = state.branchesQuery,
                     onValueChange = onQueryChange,
-                    label = "Search branches",
-                    placeholder = "Branch, city, state or PIN",
+                    label = strings.searchBranchesLabel,
+                    placeholder = strings.searchBranchesPlaceholder,
                     modifier = Modifier.weight(1f),
                 )
                 KitIconButton(
@@ -1597,14 +1652,14 @@ private fun CashBranchesDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             KitButton(
-                                label = "Previous",
+                                label = strings.previous,
                                 variant = KitButtonVariant.Text,
                                 size = KitButtonSize.Sm,
                                 enabled = state.branchesOffset > 0,
                                 onClick = { onPage((state.branchesOffset - 25L).coerceAtLeast(0L)) },
                             )
                             KitButton(
-                                label = "Next",
+                                label = strings.next,
                                 variant = KitButtonVariant.Text,
                                 size = KitButtonSize.Sm,
                                 enabled = state.branchesNextOffset != null,
@@ -1631,6 +1686,8 @@ private fun DepositChallanDialog(
     onShare: (String) -> Unit,
     onClose: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val details = bank.depositDetails ?: return
     val bankTitle = when (template) {
         AppListCreditDepositBanksResponseBanksItemDepositDetailsChallanTemplate.PNB -> "Punjab National Bank"
@@ -1653,7 +1710,7 @@ private fun DepositChallanDialog(
     }
 
     KitModalDialog(
-        title = "$bankTitle deposit challan",
+        title = "$bankTitle ${strings.depositChallanSuffix}",
         onDismissRequest = onClose,
         confirmLabel = "Share challan",
         onConfirm = { onShare(challanText) },
@@ -1663,7 +1720,7 @@ private fun DepositChallanDialog(
         when {
             loadingProfile -> KitSkeletonCard()
             profileError != null -> KitErrorState(
-                title = "Could not load your agent details",
+                title = strings.couldNotLoadAgentDetails,
                 message = profileError,
                 retryLabel = "Retry",
                 onRetry = onRetryProfile,
@@ -1716,8 +1773,10 @@ private fun CancelCreditRequestDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = rememberCreditStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     KitModalDialog(
-        title = CreditStrings.cancelDialogTitle,
+        title = strings.cancelDialogTitle,
         onDismissRequest = onDismiss,
         confirmLabel = "Confirm cancellation",
         onConfirm = onConfirm,
@@ -1726,15 +1785,15 @@ private fun CancelCreditRequestDialog(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
             Text(
-                text = CreditStrings.cancelDialogMessage,
+                text = strings.cancelDialogMessage,
                 style = KitTheme.type.body,
                 color = KitTheme.colors.textPrimary,
             )
             KitTextField(
                 value = remarks,
                 onValueChange = onRemarksChange,
-                label = CreditStrings.cancelRemarksLabel,
-                placeholder = CreditStrings.cancelRemarksPlaceholder,
+                label = strings.cancelRemarksLabel,
+                placeholder = strings.cancelRemarksPlaceholder,
                 error = remarksError,
                 maxLength = 140,
                 modifier = Modifier.testTag("credit-cancel-remarks"),

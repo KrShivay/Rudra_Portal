@@ -188,8 +188,11 @@ object CmsRequestBuilders {
     )
 }
 
-internal fun AppPayCmsResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppPayCmsResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = CmsStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = when (status) {
         AppPayCmsResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
         AppPayCmsResponseStatus.PENDING -> ReceiptStatus.PENDING
@@ -197,22 +200,26 @@ internal fun AppPayCmsResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
     },
     amountPaise = total,
     rows = listOfNotNull(
-        ReceiptRow("service", "Service", "Cash collection"),
-        ReceiptRow("biller", "Biller", billerName),
-        ReceiptRow("reference", "Customer reference", reference),
-        ReceiptRow("amount", "Collected amount", formatRupees(amount)),
-        ReceiptRow("fee", "Service fee", formatRupees(fee)),
-        ReceiptRow("total", "Total wallet debit", formatRupees(total), audience = ReceiptAudience.Agent),
-        ReceiptRow("payment_id", "Payment ID", id),
-        providerRef?.let { ReceiptRow("provider_ref", "Provider reference", it) },
+        ReceiptRow("service", agentStrings.receiptServiceLabel, s.title),
+        ReceiptRow("biller", s.billerLabel, billerName),
+        ReceiptRow("reference", s.customerReferenceLabel, reference),
+        ReceiptRow("amount", s.collectedAmountLabel, formatRupees(amount)),
+        ReceiptRow("fee", s.serviceFeeLabel, formatRupees(fee)),
+        ReceiptRow("total", s.totalWalletDebitLabel, formatRupees(total), audience = ReceiptAudience.Agent),
+        ReceiptRow("payment_id", s.paymentIdLabel, id),
+        providerRef?.let { ReceiptRow("provider_ref", s.providerReferenceLabel, it) },
     ),
     reference = providerRef ?: id,
     occurredAtMillis = parseIsoMillis(completedAt ?: createdAt),
     message = message,
 )
+}
 
-internal fun AppGetCmsPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppGetCmsPaymentResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = CmsStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = when (status) {
         AppGetCmsPaymentResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
         AppGetCmsPaymentResponseStatus.PENDING -> ReceiptStatus.PENDING
@@ -220,19 +227,20 @@ internal fun AppGetCmsPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptMo
     },
     amountPaise = total,
     rows = listOfNotNull(
-        ReceiptRow("service", "Service", "Cash collection"),
-        ReceiptRow("biller", "Biller", billerName),
-        ReceiptRow("reference", "Customer reference", reference),
-        ReceiptRow("amount", "Collected amount", formatRupees(amount)),
-        ReceiptRow("fee", "Service fee", formatRupees(fee)),
-        ReceiptRow("total", "Total wallet debit", formatRupees(total), audience = ReceiptAudience.Agent),
-        ReceiptRow("payment_id", "Payment ID", id),
-        providerRef?.let { ReceiptRow("provider_ref", "Provider reference", it) },
+        ReceiptRow("service", agentStrings.receiptServiceLabel, s.title),
+        ReceiptRow("biller", s.billerLabel, billerName),
+        ReceiptRow("reference", s.customerReferenceLabel, reference),
+        ReceiptRow("amount", s.collectedAmountLabel, formatRupees(amount)),
+        ReceiptRow("fee", s.serviceFeeLabel, formatRupees(fee)),
+        ReceiptRow("total", s.totalWalletDebitLabel, formatRupees(total), audience = ReceiptAudience.Agent),
+        ReceiptRow("payment_id", s.paymentIdLabel, id),
+        providerRef?.let { ReceiptRow("provider_ref", s.providerReferenceLabel, it) },
     ),
     reference = providerRef ?: id,
     occurredAtMillis = parseIsoMillis(completedAt ?: createdAt),
     message = message,
 )
+}
 
 internal fun AppListCmsPaymentsResponseItemsItem.toReportRow(): ReportRow = ReportRow(
     id = id,

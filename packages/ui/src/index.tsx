@@ -9,6 +9,7 @@ export { ApiOutcomeDialog, type ApiOutcomeDialogProps } from "./ApiOutcomeDialog
 export { SupportStrip, type OutcomeSupport, type SupportIdentity } from "./SupportStrip";
 export { QuickAmounts } from "./QuickAmounts";
 export { usePaymentReceiptTitle } from "./messages";
+export { useUiPaymentMessages } from "./payment-messages";
 export { ToastProvider, useToast } from "./ToastProvider";
 export { ServiceIcon } from "./ServiceIcon";
 export { default as DownloadOutlined } from "@mui/icons-material/DownloadOutlined";

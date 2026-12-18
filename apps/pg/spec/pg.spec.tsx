@@ -339,11 +339,16 @@ const settlementQuote = {
 it("shows the settlement charges, keeps the payout key across failure, and refreshes the masked PG wallet", async () => {
   const keys: (string | null)[] = [];
   let balance = 200_000;
+  let finishQuote = () => {};
+  const quotePending = new Promise<void>((resolve) => {
+    finishQuote = resolve;
+  });
   await open("/pg?tab=wallet", [
     http.get(pgUrl + "/wallet", () => HttpResponse.json({ balance, currency: "INR" })),
     http.get(pgUrl + "/accounts", () => HttpResponse.json({ items: [savedAccount] })),
     http.post(pgUrl + "/settlement/charges", async ({ request }) => {
       expect(await request.json()).toEqual({ accountId: sampleId, amount: 100_000 });
+      await quotePending;
       return HttpResponse.json(settlementQuote);
     }),
     http.post(pgUrl + "/settlements", async ({ request }) => {
@@ -372,6 +377,11 @@ it("shows the settlement charges, keeps the payout key across failure, and refre
   await choose("Bank account", "RAVI FICTIONAL · •••• 7890");
   fill("Amount (₹)", "1000");
   fireEvent.click(button("Get quote"));
+  try {
+    await waitFor(() => expect(screen.getByTestId("pg-settlement-account")).toBeDisabled());
+  } finally {
+    finishQuote();
+  }
   expect(await screen.findByText("GST")).toBeVisible();
   expect(screen.getByText("₹0.36")).toBeVisible();
   expect(screen.getByText("₹1,002.36")).toBeVisible();
@@ -884,6 +894,64 @@ it("pushes to a searched mapped agent and pulls from its original report row", a
     tpin: "135790",
   });
   expect(await screen.findByText("50.00")).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Pull funds" }));
+  expect(await screen.findByText("₹50.00")).toBeVisible();
+});
+
+it("uses structured Inter FT pull details with renamed and Hindi report headers", async () => {
+  await open("/pg?tab=reports&report=inter-ft", [
+    http.get(pgUrl + "/reports/inter-ft", () =>
+      HttpResponse.json({
+        rows: [
+          ["प्राप्तकर्ता", "Renamed amount"],
+          ["Agent name", "—"],
+        ],
+        nextCursor: null,
+        actions: [
+          {
+            rowIndex: 1,
+            actions: [
+              {
+                name: "pull",
+                label: "Pull funds",
+                reference: sampleId,
+                context: {
+                  counterpartyId: "00000000-0000-4000-8000-000000000071",
+                  remainingPaise: 5123,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    ),
+  ]);
+  expect(await screen.findByRole("columnheader", { name: "प्राप्तकर्ता" })).toBeVisible();
+  fireEvent.click(button("Pull funds"));
+  expect(await screen.findByText("Remaining push principal")).toBeVisible();
+  expect(screen.getByText("₹51.23")).toBeVisible();
+});
+
+it("disables Inter FT pull when an older report action omits context", async () => {
+  await open("/pg?tab=reports&report=inter-ft", [
+    http.get(pgUrl + "/reports/inter-ft", () =>
+      HttpResponse.json({
+        rows: [
+          ["Counterparty ID", "Available to pull (INR)"],
+          ["00000000-0000-4000-8000-000000000071", "75.00"],
+        ],
+        nextCursor: null,
+        actions: [
+          {
+            rowIndex: 1,
+            actions: [{ name: "pull", label: "Pull funds", reference: sampleId }],
+          },
+        ],
+      }),
+    ),
+  ]);
+  expect(await screen.findByRole("button", { name: "Pull funds" })).toBeDisabled();
+  expect(screen.getByText("This report row does not have valid pull details.")).toBeVisible();
 });
 
 it("creates a hosted top-up with a fresh TPIN and reads status on return", async () => {

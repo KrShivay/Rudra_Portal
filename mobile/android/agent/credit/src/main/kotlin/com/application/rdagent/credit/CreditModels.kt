@@ -230,10 +230,10 @@ object CreditValidation {
         return null
     }
 
-    fun validateCancelRemarks(remarks: String): String? {
+    fun validateCancelRemarks(remarks: String, lang: String = "en"): String? {
         val trimmed = remarks.trim()
         if (trimmed.isEmpty() || !CANCEL_REMARKS_REGEX.matches(trimmed)) {
-            return CreditStrings.cancelRemarksError
+            return CreditStrings.forLang(lang).cancelRemarksError
         }
         return null
     }
@@ -252,7 +252,9 @@ object CreditValidation {
         editingRequestId: String? = null,
         existingSlipId: String? = null,
         clock: Clock = Clock.system(IST_ZONE),
+        lang: String = "en",
     ): Pair<CreditFieldErrors, PreparedCreditRequest?> {
+        val s = CreditStrings.forLang(lang)
         val isEditing = editingRequestId != null
         var accountErr: String? = null
         var modeErr: String? = null
@@ -266,20 +268,20 @@ object CreditValidation {
 
         if (!isEditing) {
             if (account == null) {
-                accountErr = CreditStrings.accountRequiredError
+                accountErr = s.accountRequiredError
             }
             if (account == null || mode == null || mode !in account.modes) {
-                modeErr = CreditStrings.modeRequiredError
+                modeErr = s.modeRequiredError
             }
         } else {
-            if (account == null) accountErr = CreditStrings.accountRequiredError
-            if (mode == null) modeErr = CreditStrings.modeRequiredError
+            if (account == null) accountErr = s.accountRequiredError
+            if (mode == null) modeErr = s.modeRequiredError
         }
 
         val paise = parseRupeesToPaise(amountInput)
         if (!isEditing) {
             if (paise == null || paise <= 0L) {
-                amountErr = CreditStrings.amountInvalidError
+                amountErr = s.amountInvalidError
             } else if (limits != null && (paise < limits.minAmount || paise > limits.maxAmount)) {
                 amountErr = "Enter an amount from ${formatRupees(limits.minAmount)} to ${formatRupees(limits.maxAmount)}."
             }
@@ -289,33 +291,33 @@ object CreditValidation {
         val todayIst = istToday(0, clock)
         val minIst = istToday(windowDays, clock)
         if (!DATE_REGEX.matches(depositDate) || runCatching { LocalDate.parse(depositDate) }.isFailure) {
-            dateErr = CreditStrings.dateRequiredError
+            dateErr = s.dateRequiredError
         } else if (!isValidDate(depositDate, todayIst, minIst)) {
-            dateErr = CreditStrings.dateWindowError(windowDays)
+            dateErr = s.dateWindowError(windowDays)
         }
 
         val normalizedUtr = utr.trim().uppercase()
         if (mode != null && mode != AppGetCreditAccountsResponseAccountsItemModesItem.CASH &&
             !UTR_REGEX.matches(normalizedUtr)
         ) {
-            utrErr = CreditStrings.utrError
+            utrErr = s.utrError
         }
 
         val trimmedBranchName = branchName.trim()
         if (!BRANCH_NAME_REGEX.matches(trimmedBranchName)) {
-            branchNameErr = CreditStrings.branchNameError
+            branchNameErr = s.branchNameError
         }
         val trimmedBranchCode = branchCode.trim()
         if (!BRANCH_CODE_REGEX.matches(trimmedBranchCode)) {
-            branchCodeErr = CreditStrings.branchCodeError
+            branchCodeErr = s.branchCodeError
         }
         val trimmedRemarks = remarks.trim()
         if (!REMARKS_REGEX.matches(trimmedRemarks)) {
-            remarksErr = CreditStrings.remarksError
+            remarksErr = s.remarksError
         }
 
         if (slipErr == null && slip == null && (!isEditing || existingSlipId.isNullOrBlank())) {
-            slipErr = CreditStrings.slipRequiredError
+            slipErr = s.slipRequiredError
         }
 
         val errors = CreditFieldErrors(
@@ -350,7 +352,9 @@ object CreditValidation {
         fieldErrors: Map<String, List<String>> = emptyMap(),
         code: String? = null,
         detail: String? = null,
+        lang: String = "en",
     ): CreditFieldErrors? {
+        val s = CreditStrings.forLang(lang)
         val fromMap = if (fieldErrors.isNotEmpty()) {
             CreditFieldErrors(
                 accountId = fieldErrors["accountId"]?.firstOrNull(),
@@ -374,22 +378,22 @@ object CreditValidation {
                     ?: "This UTR or reference has already been used for this account.",
             )
             "FIELD_CREDIT_UTR" -> CreditFieldErrors(
-                utr = detail?.takeIf { it.isNotBlank() } ?: CreditStrings.utrError,
+                utr = detail?.takeIf { it.isNotBlank() } ?: s.utrError,
             )
             "FIELD_BRANCH_NAME" -> CreditFieldErrors(
-                branchName = detail?.takeIf { it.isNotBlank() } ?: CreditStrings.branchNameError,
+                branchName = detail?.takeIf { it.isNotBlank() } ?: s.branchNameError,
             )
             "FIELD_BRANCH_CODE" -> CreditFieldErrors(
-                branchCode = detail?.takeIf { it.isNotBlank() } ?: CreditStrings.branchCodeError,
+                branchCode = detail?.takeIf { it.isNotBlank() } ?: s.branchCodeError,
             )
             "FIELD_CREDIT_REMARKS" -> CreditFieldErrors(
-                remarks = detail?.takeIf { it.isNotBlank() } ?: CreditStrings.remarksError,
+                remarks = detail?.takeIf { it.isNotBlank() } ?: s.remarksError,
             )
             "FIELD_CREDIT_DATE" -> CreditFieldErrors(
-                depositDate = detail?.takeIf { it.isNotBlank() } ?: CreditStrings.dateRequiredError,
+                depositDate = detail?.takeIf { it.isNotBlank() } ?: s.dateRequiredError,
             )
             "FIELD_SLIP_REQUIRED" -> CreditFieldErrors(
-                slip = detail?.takeIf { it.isNotBlank() } ?: CreditStrings.slipRequiredError,
+                slip = detail?.takeIf { it.isNotBlank() } ?: s.slipRequiredError,
             )
             "FILE_TOO_LARGE", "PAYLOAD_TOO_LARGE" -> CreditFieldErrors(slip = SLIP_SIZE_ERROR)
             "UNSUPPORTED_FILE" -> CreditFieldErrors(slip = SLIP_TYPE_ERROR)
@@ -417,21 +421,27 @@ object CreditValidation {
         }
     }
 
-    fun modeLabel(mode: String): String = when (mode.lowercase()) {
-        "neft" -> "NEFT"
-        "rtgs" -> "RTGS"
-        "imps" -> "IMPS"
-        "cash" -> "Cash deposit"
-        "cheque" -> "Cheque"
-        else -> mode.uppercase()
+    fun modeLabel(mode: String, lang: String = "en"): String {
+        val s = CreditStrings.forLang(lang)
+        return when (mode.lowercase()) {
+            "neft" -> "NEFT"
+            "rtgs" -> "RTGS"
+            "imps" -> "IMPS"
+            "cash" -> s.modeCashDeposit
+            "cheque" -> s.modeCheque
+            else -> mode.uppercase()
+        }
     }
 
-    fun depositModeLabel(mode: AppListCreditDepositBanksResponseBanksItemModesItem): String = when (mode) {
-        AppListCreditDepositBanksResponseBanksItemModesItem.NEFT -> "NEFT"
-        AppListCreditDepositBanksResponseBanksItemModesItem.RTGS -> "RTGS"
-        AppListCreditDepositBanksResponseBanksItemModesItem.IMPS -> "IMPS"
-        AppListCreditDepositBanksResponseBanksItemModesItem.CASH -> "Cash deposit"
-        AppListCreditDepositBanksResponseBanksItemModesItem.CHEQUE -> "Cheque"
+    fun depositModeLabel(mode: AppListCreditDepositBanksResponseBanksItemModesItem, lang: String = "en"): String {
+        val s = CreditStrings.forLang(lang)
+        return when (mode) {
+            AppListCreditDepositBanksResponseBanksItemModesItem.NEFT -> "NEFT"
+            AppListCreditDepositBanksResponseBanksItemModesItem.RTGS -> "RTGS"
+            AppListCreditDepositBanksResponseBanksItemModesItem.IMPS -> "IMPS"
+            AppListCreditDepositBanksResponseBanksItemModesItem.CASH -> s.modeCashDeposit
+            AppListCreditDepositBanksResponseBanksItemModesItem.CHEQUE -> s.modeCheque
+        }
     }
 
     fun reasonMessage(code: String?): String? = when (code) {
@@ -450,13 +460,16 @@ object CreditValidation {
         else -> null
     }
 
-    fun statusLabel(state: String, reasonCode: String?): String = when (state.lowercase()) {
-        "success" -> "Approved"
-        "pending" -> "Pending"
-        else -> when (reasonCode) {
-            "CANCELLED" -> "Cancelled"
-            "UTR_NOT_FOUND", "AMOUNT_MISMATCH", "DUPLICATE_UTR" -> "Rejected"
-            else -> "Failed"
+    fun statusLabel(state: String, reasonCode: String?, lang: String = "en"): String {
+        val s = CreditStrings.forLang(lang)
+        return when (state.lowercase()) {
+            "success" -> s.statusApproved
+            "pending" -> s.pendingLabel
+            else -> when (reasonCode) {
+                "CANCELLED" -> s.statusCancelled
+                "UTR_NOT_FOUND", "AMOUNT_MISMATCH", "DUPLICATE_UTR" -> s.statusRejected
+                else -> s.statusFailed
+            }
         }
     }
 

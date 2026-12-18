@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MenuItem } from "@mui/material";
 import {
@@ -87,13 +87,8 @@ function ReportView({
   const [draft, setDraft] = useState<Record<string, string>>(range);
   const [applied, setApplied] = useState<ExportPgReportApiArg>({ reportId: report.id, ...range });
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
-  const [selected, setSelected] = useState<{
-    action: RowAction;
-    headers: string[];
-    row: string[];
-  }>();
-  const action = selected?.action;
-  const pulling = !!selected && report.id === "inter-ft" && action?.name === "pull";
+  const [action, setSelected] = useState<RowAction>();
+  const pulling = report.id === "inter-ft" && action?.name === "pull";
   const [orderingError, setOrderingError] = useState<string>();
   const query = useGetPgReportQuery(
     { ...applied, cursor: cursors.at(-1) },
@@ -162,7 +157,7 @@ function ReportView({
   if (pulling)
     return (
       <InterReportPull
-        pull={reportPull(selected.action.reference, selected.headers, selected.row)}
+        pull={reportPull(action)}
         onClose={() => setSelected(undefined)}
         onDone={() => {
           setSelected(undefined);
@@ -253,18 +248,18 @@ function ReportView({
               query.currentData?.actions
                 ?.filter(({ rowIndex }) => rowIndex === index)
                 .flatMap(({ actions }) => actions)
-                .map((item, actionIndex) => (
-                  <Button
-                    key={actionIndex}
-                    onClick={() => {
-                      const rows = query.currentData?.rows;
-                      if (rows?.[0] && rows[index])
-                        setSelected({ action: item, headers: rows[0], row: rows[index] });
-                    }}
-                  >
-                    {item.label}
-                  </Button>
-                ))
+                .map((item, actionIndex) => {
+                  const invalidPull =
+                    report.id === "inter-ft" && item.name === "pull" && !reportPull(item);
+                  return (
+                    <Fragment key={actionIndex}>
+                      <Button disabled={invalidPull} onClick={() => setSelected(item)}>
+                        {item.label}
+                      </Button>
+                      {invalidPull && <Typography color="error">{msg.invalidPull}</Typography>}
+                    </Fragment>
+                  );
+                })
             }
           />
           {query.currentData.rows.length <= 1 && (

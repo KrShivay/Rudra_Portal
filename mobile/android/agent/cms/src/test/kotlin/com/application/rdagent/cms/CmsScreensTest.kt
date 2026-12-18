@@ -10,6 +10,8 @@ import com.application.rdagent.common.api.generated.AppListCmsBillersResponseIte
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItem
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItemFormat
 import dev.rd.kit.ui.theme.KitTheme
+import java.util.Locale
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,5 +71,16 @@ class CmsScreensTest {
         rule.onNodeWithTag("cms-field-loan_account").assertIsDisplayed()
         rule.onNodeWithTag("cms-fetch-button").assertIsDisplayed().performClick()
         assertTrue(fetchClicked)
+    }
+
+    @Test
+    fun hindiCatalogueUsesApprovedTermsAndNeutralReceiptTitle() {
+        val hi = CmsStrings.forLocale(Locale("hi"))
+        assertEquals("नकद कलेक्शन", hi.title)
+        assertTrue(hi.amountScreenTitle.contains("कलेक्शन"))
+        assertEquals("बिलर", hi.billerLabel)
+
+        val en = CmsStrings.forLocale(Locale.ENGLISH)
+        assertEquals("Cash collection", en.title)
     }
 }

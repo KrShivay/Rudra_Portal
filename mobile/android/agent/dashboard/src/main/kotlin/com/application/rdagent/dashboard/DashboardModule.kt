@@ -323,7 +323,7 @@ fun DashboardReportsRoute(
                 host.navigator.openService(DashboardModule.id, DashboardRoutes.receipt(rowId))
             } else {
                 vm.itemById(rowId)?.let { item ->
-                    previewReceipt = item.toReceiptModel()
+                    previewReceipt = item.toReceiptModel(host.language.value)
                 }
             }
         },
@@ -331,12 +331,13 @@ fun DashboardReportsRoute(
         onDismissOutcome = vm::dismissOutcomeError,
     )
 
+    val strings = rememberDashboardStrings()
     val localReceipt = previewReceipt
     if (localReceipt != null) {
         KitModalDialog(
-            title = DashboardStrings.receiptTitle,
+            title = strings.receiptTitle,
             onDismissRequest = { previewReceipt = null },
-            confirmLabel = DashboardStrings.closeLabel,
+            confirmLabel = strings.closeLabel,
             onConfirm = { previewReceipt = null },
         ) {
             CommonReceiptScreen(

@@ -380,6 +380,7 @@ class AepsViewModel(
             if (handleSessionExpiry(error)) return
             val fe = error.fieldErrors
             val hasFieldErrors = fe.isNotEmpty()
+            val lang = langProvider()
             _state.update {
                 it.copy(
                     startingIntent = false,
@@ -389,7 +390,7 @@ class AepsViewModel(
                     outcomeDialog = if (!hasFieldErrors) {
                         AepsOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Unable to start AePS",
+                            title = AepsStrings.startFailedTitle(lang),
                             message = error.message,
                             requestId = error.requestId,
                         )
@@ -517,10 +518,11 @@ class AepsViewModel(
         )
 
         var latestResponse: AppCreateTransactionResponse? = null
+        val lang = langProvider()
         val action = MoneyAction(
             serviceId = "aeps",
             route = AppRoutes.appCreateTransaction(),
-            title = "Confirm ${s.kind.label}",
+            title = AepsStrings.confirmTpinTitle(s.kind, lang),
             amountPaise = amount.takeIf { it > 0L },
             buildBody = { tpin ->
                 AppCreateTransactionRequest(
@@ -565,16 +567,18 @@ class AepsViewModel(
                     _lastNavEvent.value = AepsNavEvent.OpenReceipt(latest.id)
                 }
                 AppGetTransactionResponseState.PENDING -> {
+                    val lang = langProvider()
                     _state.update {
                         it.copy(
                             checkingPending = false,
-                            pendingMessage = latest.message ?: "Transaction is still pending.",
+                            pendingMessage = latest.message ?: AepsStrings.stillPendingMessage(lang),
                         )
                     }
                 }
                 AppGetTransactionResponseState.FAILED,
                 AppGetTransactionResponseState.REVERSED,
                 -> {
+                    val lang = langProvider()
                     val handoffAmount = latest.handoff
                         ?.takeIf { it.service == "upi_cash_withdrawal" }
                         ?.amount
@@ -584,8 +588,8 @@ class AepsViewModel(
                             pendingTransactionId = null,
                             outcomeDialog = AepsOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "AePS failed",
-                                message = latest.message ?: "The transaction could not be completed.",
+                                title = AepsStrings.aepsFailedTitle(lang),
+                                message = latest.message ?: AepsStrings.aepsFailedFallback(lang),
                                 handoffAmountPaise = handoffAmount,
                             ),
                         )
@@ -615,12 +619,13 @@ class AepsViewModel(
                 _lastNavEvent.value = AepsNavEvent.OpenReceipt(outcome.response.id)
             }
             is MoneyOutcome.Pending -> {
+                val lang = langProvider()
                 val pending = pendingRecordsProvider().firstOrNull()
                 _state.update {
                     it.copy(
                         submitting = false,
                         pendingTransactionId = outcome.response?.id,
-                        pendingMessage = outcome.message ?: "The AePS transaction is pending.",
+                        pendingMessage = outcome.message ?: AepsStrings.aepsPendingMessage(lang),
                         pendingRequestId = outcome.requestId,
                         pendingRecord = pending,
                     )
@@ -628,6 +633,7 @@ class AepsViewModel(
                 _lastNavEvent.value = AepsNavEvent.OpenPending
             }
             is MoneyOutcome.Failed -> {
+                val lang = langProvider()
                 val handoffAmount = latestResponse?.handoff
                     ?.takeIf { it.service == "upi_cash_withdrawal" }
                     ?.amount
@@ -636,8 +642,8 @@ class AepsViewModel(
                         submitting = false,
                         outcomeDialog = AepsOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "AePS failed",
-                            message = outcome.message ?: latestResponse?.message ?: "The transaction could not be completed.",
+                            title = AepsStrings.aepsFailedTitle(lang),
+                            message = outcome.message ?: latestResponse?.message ?: AepsStrings.aepsFailedFallback(lang),
                             requestId = outcome.requestId,
                             handoffAmountPaise = handoffAmount,
                         ),

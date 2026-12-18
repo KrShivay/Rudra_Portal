@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,8 @@ fun ProfileDetailsScreen(
     onRefresh: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
     Column(
@@ -73,9 +76,9 @@ fun ProfileDetailsScreen(
             .testTag("profile-details-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.myDetailsTitle,
+            title = strings.myDetailsTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         when {
             state.loading && state.details == null -> {
@@ -88,9 +91,9 @@ fun ProfileDetailsScreen(
             }
             state.error != null && state.details == null -> {
                 KitErrorState(
-                    title = DashboardStrings.errorTitle,
+                    title = strings.errorTitle,
                     message = state.error.message,
-                    retryLabel = DashboardStrings.retryLabel,
+                    retryLabel = strings.retryLabel,
                     onRetry = onRefresh,
                     modifier = Modifier.padding(spacing.lg),
                 )
@@ -105,7 +108,7 @@ fun ProfileDetailsScreen(
                         item(key = "details-card") {
                             KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-details-card")) {
                                 Text(
-                                    text = DashboardStrings.detailsSection,
+                                    text = strings.detailsSection,
                                     style = KitTheme.type.sectionTitle,
                                     color = colors.textPrimary,
                                     modifier = Modifier.semantics { heading() },
@@ -113,21 +116,21 @@ fun ProfileDetailsScreen(
                                 KitDivider()
                                 val addr = details.address
                                 val rows = buildList {
-                                    add(KitKeyValueRow(DashboardStrings.ownerNameLabel, details.ownerName))
-                                    details.businessName?.let { add(KitKeyValueRow(DashboardStrings.businessNameLabel, it)) }
-                                    details.email?.let { add(KitKeyValueRow(DashboardStrings.emailLabel, it)) }
-                                    add(KitKeyValueRow(DashboardStrings.mobileLabel, "XXXXXX${details.mobileLast4}"))
+                                    add(KitKeyValueRow(strings.ownerNameLabel, details.ownerName))
+                                    details.businessName?.let { add(KitKeyValueRow(strings.businessNameLabel, it)) }
+                                    details.email?.let { add(KitKeyValueRow(strings.emailLabel, it)) }
+                                    add(KitKeyValueRow(strings.mobileLabel, "XXXXXX${details.mobileLast4}"))
                                     if (addr != null) {
                                         val fullAddress = listOfNotNull(addr.line1, addr.line2, addr.postOffice)
                                             .filter { it.isNotBlank() }
                                             .joinToString(", ")
-                                        add(KitKeyValueRow(DashboardStrings.addressLabel, fullAddress))
-                                        add(KitKeyValueRow(DashboardStrings.pinCodeLabel, addr.pinCode))
-                                        add(KitKeyValueRow(DashboardStrings.districtLabel, addr.district))
-                                        add(KitKeyValueRow(DashboardStrings.stateLabel, addr.state))
+                                        add(KitKeyValueRow(strings.addressLabel, fullAddress))
+                                        add(KitKeyValueRow(strings.pinCodeLabel, addr.pinCode))
+                                        add(KitKeyValueRow(strings.districtLabel, addr.district))
+                                        add(KitKeyValueRow(strings.stateLabel, addr.state))
                                     }
                                     details.updatedAt?.let {
-                                        add(KitKeyValueRow(DashboardStrings.lastUpdatedLabel, formatIstDateTimeSafe(it)))
+                                        add(KitKeyValueRow(strings.lastUpdatedLabel, formatIstDateTimeSafe(it)))
                                     }
                                 }
                                 KitKeyValueList(rows = rows)
@@ -138,14 +141,14 @@ fun ProfileDetailsScreen(
                         item(key = "services-card") {
                             KitCard(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = DashboardStrings.servicesEnabledLabel,
+                                    text = strings.servicesEnabledLabel,
                                     style = KitTheme.type.sectionTitle,
                                     color = colors.textPrimary,
                                     modifier = Modifier.semantics { heading() },
                                 )
                                 KitDivider()
                                 Text(
-                                    text = list.joinToString(", ") { DashboardServiceLabels.label(it) },
+                                    text = list.joinToString(", ") { DashboardServiceLabels.label(it, lang) },
                                     style = KitTheme.type.body,
                                     color = colors.textPrimary,
                                 )
@@ -166,6 +169,8 @@ fun ProfileSecurityScreen(
     onBack: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
     Column(
@@ -175,9 +180,9 @@ fun ProfileSecurityScreen(
             .testTag("profile-security-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.securityTitle,
+            title = strings.securityTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -197,7 +202,7 @@ fun ProfileSecurityScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = DashboardStrings.securitySection,
+                            text = strings.securitySection,
                             style = KitTheme.type.sectionTitle,
                             color = colors.textPrimary,
                             modifier = Modifier.semantics { heading() },
@@ -208,19 +213,19 @@ fun ProfileSecurityScreen(
                         KitKeyValueList(
                             rows = listOf(
                                 KitKeyValueRow(
-                                    DashboardStrings.pinLabel,
+                                    strings.pinLabel,
                                     if (profile.factors.pinSet) "Set" else "Not set",
                                 ),
                                 KitKeyValueRow(
-                                    DashboardStrings.tpinLabel,
+                                    strings.tpinLabel,
                                     if (profile.factors.tpinSet) "Set" else "Not set",
                                 ),
                                 KitKeyValueRow(
-                                    DashboardStrings.tpinChangedLabel,
+                                    strings.tpinChangedLabel,
                                     formatIstDateTimeSafe(profile.factors.tpinChangedAt),
                                 ),
                                 KitKeyValueRow(
-                                    DashboardStrings.moneyCooldownLabel,
+                                    strings.moneyCooldownLabel,
                                     profile.moneyBlockedUntil?.let { "Until ${formatIstDateTimeSafe(it)}" } ?: "None",
                                 ),
                             ),
@@ -232,20 +237,20 @@ fun ProfileSecurityScreen(
                             checked = biometricState.enabled,
                             onCheckedChange = onSetBiometricEnabled,
                             enabled = !state.biometricBusy && !state.signingOut,
-                            label = DashboardStrings.biometricLabel,
-                            description = DashboardStrings.biometricUpdating.takeIf { state.biometricBusy },
+                            label = strings.biometricLabel,
+                            description = strings.biometricUpdating.takeIf { state.biometricBusy },
                             modifier = Modifier.testTag("profile-biometric-row"),
                         )
                         KitDivider()
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = DashboardStrings.forgotPinTitle,
+                            text = strings.forgotPinTitle,
                             style = KitTheme.type.bodyMedium,
                             color = colors.textPrimary,
                         )
                         Text(
-                            text = DashboardStrings.forgotPinHelp,
+                            text = strings.forgotPinHelp,
                             style = KitTheme.type.caption,
                             color = colors.textSecondary,
                         )
@@ -253,7 +258,7 @@ fun ProfileSecurityScreen(
                     KitDivider()
                     KitAlertBanner(
                         severity = KitAlertSeverity.Info,
-                        message = DashboardStrings.passwordTpinWebNote,
+                        message = strings.passwordTpinWebNote,
                     )
                 }
             }
@@ -267,6 +272,8 @@ fun ProfileDevicesScreen(
     onBack: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
     val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android device" }
 
@@ -277,9 +284,9 @@ fun ProfileDevicesScreen(
             .testTag("profile-devices-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.devicesTitle,
+            title = strings.devicesTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -289,7 +296,7 @@ fun ProfileDevicesScreen(
             item(key = "current-device") {
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = DashboardStrings.currentDeviceLabel,
+                        text = strings.currentDeviceLabel,
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
                         modifier = Modifier.semantics { heading() },
@@ -297,15 +304,15 @@ fun ProfileDevicesScreen(
                     KitDivider()
                     KitKeyValueList(
                         rows = buildList {
-                            add(KitKeyValueRow(DashboardStrings.currentDeviceLabel, deviceName))
-                            agentCode?.let { add(KitKeyValueRow(DashboardStrings.agentCodeLabel, it)) }
+                            add(KitKeyValueRow(strings.currentDeviceLabel, deviceName))
+                            agentCode?.let { add(KitKeyValueRow(strings.agentCodeLabel, it)) }
                             add(KitKeyValueRow("Binding", "Active"))
                         },
                     )
                     KitDivider()
                     KitAlertBanner(
                         severity = KitAlertSeverity.Info,
-                        message = DashboardStrings.devicePolicyNote,
+                        message = strings.devicePolicyNote,
                     )
                 }
             }
@@ -320,6 +327,8 @@ fun ProfileTermsScreen(
     onReadTerms: (AppGetProfileTermsResponseDocumentsItemDocument) -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
     Column(
@@ -329,9 +338,9 @@ fun ProfileTermsScreen(
             .testTag("profile-terms-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.termsTitle,
+            title = strings.termsTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -342,13 +351,13 @@ fun ProfileTermsScreen(
                 state.terms.isNotEmpty() -> item(key = "terms-card") {
                     KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-terms-card")) {
                         Text(
-                            text = DashboardStrings.termsSection,
+                            text = strings.termsSection,
                             style = KitTheme.type.sectionTitle,
                             color = colors.textPrimary,
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            text = DashboardStrings.termsReadHint,
+                            text = strings.termsReadHint,
                             style = KitTheme.type.caption,
                             color = colors.textSecondary,
                         )
@@ -361,7 +370,7 @@ fun ProfileTermsScreen(
                 state.loading -> item(key = "terms-loading") { KitSkeletonCard() }
                 else -> item(key = "terms-unavailable") {
                     Text(
-                        text = DashboardStrings.termsUnavailable,
+                        text = strings.termsUnavailable,
                         style = KitTheme.type.body,
                         color = colors.textSecondary,
                         modifier = Modifier.testTag("profile-terms-unavailable"),
@@ -380,6 +389,7 @@ fun ProfileTermsReadScreen(
     onBack: () -> Unit,
     onAcceptTerms: (AppGetProfileTermsResponseDocumentsItemDocument, String) -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
     val item = state.terms.firstOrNull { it.document == document }
     val legal = when (document) {
         AppGetProfileTermsResponseDocumentsItemDocument.TERMS -> LegalDocument.TERMS
@@ -393,7 +403,7 @@ fun ProfileTermsReadScreen(
         footer = if (pending && item != null) {
             {
                 KitButton(
-                    label = DashboardStrings.acceptTerms,
+                    label = strings.acceptTerms,
                     onClick = { onAcceptTerms(item.document, item.currentVersion) },
                     loading = state.acceptingDocument == item.document.name,
                     modifier = Modifier.fillMaxWidth().testTag("accept-terms-${item.document.name.lowercase()}"),
@@ -412,6 +422,8 @@ fun ProfileIibfScreen(
     onRefresh: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
     Column(
@@ -421,9 +433,9 @@ fun ProfileIibfScreen(
             .testTag("profile-iibf-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.iibfTitle,
+            title = strings.iibfTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -433,7 +445,7 @@ fun ProfileIibfScreen(
             item(key = "iibf-card") {
                 KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-iibf-card")) {
                     Text(
-                        text = DashboardStrings.iibfSection,
+                        text = strings.iibfSection,
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
                         modifier = Modifier.semantics { heading() },
@@ -449,7 +461,7 @@ fun ProfileIibfScreen(
                                 color = colors.textSecondary,
                             )
                             KitButton(
-                                label = DashboardStrings.retryLabel,
+                                label = strings.retryLabel,
                                 onClick = onRefresh,
                                 variant = KitButtonVariant.Outline,
                                 size = KitButtonSize.Sm,
@@ -465,12 +477,12 @@ fun ProfileIibfScreen(
                             }
                             KitKeyValueList(
                                 rows = buildList {
-                                    add(KitKeyValueRow(DashboardStrings.iibfStatusLabel, statusLabel))
+                                    add(KitKeyValueRow(strings.iibfStatusLabel, statusLabel))
                                     iibf.uploadedAt?.let {
-                                        add(KitKeyValueRow(DashboardStrings.iibfUploadedLabel, formatIstDateTimeSafe(it)))
+                                        add(KitKeyValueRow(strings.iibfUploadedLabel, formatIstDateTimeSafe(it)))
                                     }
                                     iibf.reviewReason?.takeIf { it.isNotBlank() }?.let {
-                                        add(KitKeyValueRow(DashboardStrings.iibfReviewReasonLabel, it))
+                                        add(KitKeyValueRow(strings.iibfReviewReasonLabel, it))
                                     }
                                 },
                             )
@@ -488,6 +500,8 @@ fun ProfileSupportScreen(
     onBack: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
     val context = LocalContext.current
 
@@ -498,9 +512,9 @@ fun ProfileSupportScreen(
             .testTag("profile-support-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.supportTitle,
+            title = strings.supportTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -520,7 +534,7 @@ fun ProfileSupportScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = DashboardStrings.supportTitle,
+                            text = strings.supportTitle,
                             style = KitTheme.type.sectionTitle,
                             color = colors.textPrimary,
                             modifier = Modifier.semantics { heading() },
@@ -529,24 +543,24 @@ fun ProfileSupportScreen(
                     KitDivider()
                     KitKeyValueList(
                         rows = buildList {
-                            agentCode?.let { add(KitKeyValueRow(DashboardStrings.agentCodeLabel, it)) }
-                            add(KitKeyValueRow(DashboardStrings.supportHoursLabel, DashboardStrings.supportHoursValue))
+                            agentCode?.let { add(KitKeyValueRow(strings.agentCodeLabel, it)) }
+                            add(KitKeyValueRow(strings.supportHoursLabel, strings.supportHoursValue))
                         },
                     )
                     Text(
-                        text = DashboardStrings.supportTip,
+                        text = strings.supportTip,
                         style = KitTheme.type.caption,
                         color = colors.textSecondary,
                     )
                     Text(
-                        text = DashboardStrings.supportClosureNote,
+                        text = strings.supportClosureNote,
                         style = KitTheme.type.caption,
                         color = colors.textSecondary,
                         modifier = Modifier.testTag("support-closure-note"),
                     )
                     if (!agentCode.isNullOrBlank()) {
                         KitButton(
-                            label = DashboardStrings.copyAgentCode,
+                            label = strings.copyAgentCode,
                             onClick = { copySupportText(context, agentCode) },
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
@@ -565,6 +579,8 @@ fun ProfileReferralsScreen(
     onRefresh: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
     Column(
@@ -574,9 +590,9 @@ fun ProfileReferralsScreen(
             .testTag("profile-referrals-screen"),
     ) {
         KitTopAppBar(
-            title = DashboardStrings.referralsTitle,
+            title = strings.referralsTitle,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
         )
         when {
             state.referralsLoading && state.referrals == null -> {
@@ -589,9 +605,9 @@ fun ProfileReferralsScreen(
             }
             state.error != null && state.referrals == null -> {
                 KitErrorState(
-                    title = DashboardStrings.errorTitle,
+                    title = strings.errorTitle,
                     message = state.error.message,
-                    retryLabel = DashboardStrings.retryLabel,
+                    retryLabel = strings.retryLabel,
                     onRetry = onRefresh,
                     modifier = Modifier.padding(spacing.lg),
                 )
@@ -607,8 +623,8 @@ fun ProfileReferralsScreen(
                         KitCard(modifier = Modifier.fillMaxWidth()) {
                             KitKeyValueList(
                                 rows = listOf(
-                                    KitKeyValueRow(DashboardStrings.referralCodeLabel, ref.code),
-                                    KitKeyValueRow(DashboardStrings.referralTotalLabel, ref.total.toString()),
+                                    KitKeyValueRow(strings.referralCodeLabel, ref.code),
+                                    KitKeyValueRow(strings.referralTotalLabel, ref.total.toString()),
                                 ),
                             )
                         }
@@ -616,8 +632,8 @@ fun ProfileReferralsScreen(
                     if (ref.items.isEmpty()) {
                         item(key = "referrals-empty") {
                             KitEmptyState(
-                                title = DashboardStrings.referralsEmptyTitle,
-                                description = DashboardStrings.referralsEmptyDescription,
+                                title = strings.referralsEmptyTitle,
+                                description = strings.referralsEmptyDescription,
                                 icon = Icons.Filled.Person,
                             )
                         }

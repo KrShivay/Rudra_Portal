@@ -42,6 +42,7 @@ import dev.rd.kit.ui.components.KitCard
 import dev.rd.kit.ui.components.KitEmptyState
 import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
+import dev.rd.kit.ui.components.KitMaskedTextField
 import dev.rd.kit.ui.components.KitSearchSelect
 import dev.rd.kit.ui.components.KitSegmentedTabs
 import dev.rd.kit.ui.components.KitSkeletonCard
@@ -382,13 +383,26 @@ fun PgImpsScreen(
                                     onSelect = onRegDocTypeSelect,
                                     tabLabel = { if (it == PgImpsDocType.AADHAAR) tStrings.docAadhaar else tStrings.docVoterId },
                                 )
-                                KitTextField(
-                                    value = state.regDocNumber,
-                                    onValueChange = onRegDocNumberChange,
-                                    label = tStrings.documentNumberLabel,
-                                    error = state.fieldErrors.documentNumber,
-                                    modifier = Modifier.fillMaxWidth().testTag("pg-imps-reg-doc-number"),
-                                )
+                                if (state.regDocType == PgImpsDocType.AADHAAR) {
+                                    KitMaskedTextField(
+                                        value = state.regDocNumber,
+                                        onValueChange = onRegDocNumberChange,
+                                        label = tStrings.documentNumberLabel,
+                                        error = state.fieldErrors.documentNumber,
+                                        maxLength = 12,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                        resetKey = state.regDocType,
+                                        modifier = Modifier.fillMaxWidth().testTag("pg-imps-reg-doc-number"),
+                                    )
+                                } else {
+                                    KitTextField(
+                                        value = state.regDocNumber,
+                                        onValueChange = onRegDocNumberChange,
+                                        label = tStrings.documentNumberLabel,
+                                        error = state.fieldErrors.documentNumber,
+                                        modifier = Modifier.fillMaxWidth().testTag("pg-imps-reg-doc-number"),
+                                    )
+                                }
                                 KitButton(
                                     label = tStrings.registerSenderAction,
                                     onClick = onRegisterSender,
@@ -531,37 +545,17 @@ fun PgImpsScreen(
                                         color = colors.textMuted,
                                     )
                                 } else {
-                                    activeBenes.forEach { bene ->
-                                        KitCard(modifier = Modifier.fillMaxWidth()) {
-                                            Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs)) {
-                                                Text(
-                                                    text = "${bene.nickname} (${bene.holderName})",
-                                                    style = KitTheme.type.body.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = colors.textPrimary,
-                                                )
-                                                Text(
-                                                    text = "${bene.bankName} · ${bene.accountNumber} · ${bene.ifsc}",
-                                                    style = KitTheme.type.small,
-                                                    color = colors.textMuted,
-                                                )
-                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
-                                                    KitButton(
-                                                        label = tStrings.sendImpsAction,
-                                                        onClick = { onSelectBeneficiary(bene) },
-                                                        size = KitButtonSize.Sm,
-                                                        modifier = Modifier.testTag("pg-imps-select-bene-${bene.id}"),
-                                                    )
-                                                    KitButton(
-                                                        label = strings.deactivateAction,
-                                                        onClick = { onDeactivateBeneficiary(bene.id) },
-                                                        loading = state.deactivatingBeneficiaryId == bene.id,
-                                                        variant = KitButtonVariant.Secondary,
-                                                        size = KitButtonSize.Sm,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
+                                    KitSearchSelect(
+                                        label = tStrings.beneficiariesTitle,
+                                        options = activeBenes,
+                                        selected = state.selectedBeneficiary,
+                                        onSelect = onSelectBeneficiary,
+                                        optionLabel = { "${it.nickname} (${it.holderName})" },
+                                        optionSubtitle = { "${it.bankName} · ${it.accountNumber} · ${it.ifsc}" },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("pg-imps-bene-select"),
+                                    )
                                 }
                             }
                         }
@@ -578,11 +572,18 @@ fun PgImpsScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = "${tStrings.impsTransferTitle}: ${selectedBene.holderName}",
-                                            style = KitTheme.type.sectionTitle,
-                                            color = colors.textPrimary,
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${tStrings.impsTransferTitle}: ${selectedBene.holderName}",
+                                                style = KitTheme.type.sectionTitle,
+                                                color = colors.textPrimary,
+                                            )
+                                            Text(
+                                                text = "${selectedBene.bankName} · ${selectedBene.accountNumber} · ${selectedBene.ifsc}",
+                                                style = KitTheme.type.small,
+                                                color = colors.textMuted,
+                                            )
+                                        }
                                         KitButton(
                                             label = strings.cancel,
                                             onClick = onClearSelectedBeneficiary,
@@ -590,6 +591,14 @@ fun PgImpsScreen(
                                             size = KitButtonSize.Sm,
                                         )
                                     }
+                                    KitButton(
+                                        label = strings.deactivateAction,
+                                        onClick = { onDeactivateBeneficiary(selectedBene.id) },
+                                        loading = state.deactivatingBeneficiaryId == selectedBene.id,
+                                        variant = KitButtonVariant.Secondary,
+                                        size = KitButtonSize.Sm,
+                                        modifier = Modifier.testTag("pg-imps-deactivate-bene"),
+                                    )
                                     KitTextField(
                                         value = state.transferNickname,
                                         onValueChange = onTransferNicknameChange,

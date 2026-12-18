@@ -11,6 +11,7 @@ import type {
   CreatePgTopUpApiArg,
   DeactivatePgImpsBeneficiaryApiArg,
   GetPgImpsTransferApiResponse,
+  GetPgReportApiResponse,
   GetPgTopUpApiResponse,
   GetPgTransferConfigApiResponse,
   ListPgCreditAccountsApiResponse,
@@ -178,7 +179,7 @@ export function pgTransferMocks(
     id: string;
     at: string;
     cells: string[];
-    action?: { name: string; label: string; reference: string };
+    action?: NonNullable<GetPgReportApiResponse["actions"]>[number]["actions"][number];
   };
   const entries = new Map<string, { headers: string[]; rows: ReportRow[] }>();
   const field = (code: string, name: string, message: string) =>
@@ -597,6 +598,7 @@ export function pgTransferMocks(
           if (row) {
             row.cells[7] = rupees(original.remaining);
             if (original.remaining === 0) delete row.action;
+            else if (row.action?.context) row.action.context.remainingPaise = original.remaining;
           }
         }
         const delta = mode === "push" ? -amount : amount;
@@ -644,7 +646,12 @@ export function pgTransferMocks(
               originalTransferId ?? "",
             ],
             ...(mode === "push" && {
-              action: { name: "pull", label: "Pull funds", reference: id },
+              action: {
+                name: "pull",
+                label: "Pull funds",
+                reference: id,
+                context: { counterpartyId: mapped.id, remainingPaise: amount },
+              },
             }),
           },
         );

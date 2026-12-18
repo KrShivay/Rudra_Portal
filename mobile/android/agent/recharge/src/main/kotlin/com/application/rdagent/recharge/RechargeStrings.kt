@@ -76,6 +76,8 @@ data class RechargeMessageSet(
     val checkStatusHint: String,
     val backToRecharge: String,
     val chooseAnotherAmount: String,
+    val payAmountLabel: (String) -> String = { amount -> "Pay $amount" },
+    val pendingBadge: String = "Pending",
 )
 
 object RechargeStrings {
@@ -225,6 +227,8 @@ object RechargeStrings {
         checkStatusHint = "नवीनतम लेनदेन स्थिति देखने के लिए स्थिति जांचें पर टैप करें।",
         backToRecharge = "रीचार्ज पर वापस जाएं",
         chooseAnotherAmount = "दूसरी राशि चुनें।",
+        payAmountLabel = { amount -> "$amount का भुगतान करें" },
+        pendingBadge = "लंबित",
     )
 
     fun forLocale(locale: Locale = Locale.getDefault()): RechargeMessageSet =

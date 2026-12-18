@@ -163,6 +163,8 @@ class CreditViewModel(
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
     private val clock: Clock = Clock.system(CreditValidation.IST_ZONE),
 ) {
+    private fun strings(): CreditMessageSet = CreditStrings.forLang(host.language.value)
+
     private val _state = MutableStateFlow(CreditUiState())
     val state: StateFlow<CreditUiState> = _state.asStateFlow()
 
@@ -357,8 +359,8 @@ class CreditViewModel(
                         loadingEdit = false,
                         outcomeDialog = CreditOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Cannot edit request",
-                            message = "Only pending deposit requests can be edited.",
+                            title = strings().cannotEditTitle,
+                            message = strings().cannotEditMessage,
                         ),
                     )
                 }
@@ -416,7 +418,7 @@ class CreditViewModel(
                     loadingEdit = false,
                     outcomeDialog = CreditOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Could not load request",
+                        title = strings().couldNotLoadRequest,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -462,6 +464,7 @@ class CreditViewModel(
             editingRequestId = current.editingRequestId,
             existingSlipId = current.existingSlipId,
             clock = clock,
+            lang = host.language.value,
         )
         _state.update { it.copy(fieldErrors = errors, prepared = prepared) }
         return prepared != null
@@ -505,7 +508,7 @@ class CreditViewModel(
                             fieldErrors = mapped,
                             outcomeDialog = CreditOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Slip upload failed",
+                                title = strings().slipUploadFailedTitle,
                                 message = mapped.slip ?: error.message,
                                 requestId = error.requestId,
                             ),
@@ -517,7 +520,7 @@ class CreditViewModel(
                             submitting = false,
                             outcomeDialog = CreditOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Slip upload failed",
+                                title = strings().slipUploadFailedTitle,
                                 message = error.message,
                                 requestId = error.requestId,
                             ),
@@ -576,7 +579,7 @@ class CreditViewModel(
         val action = MoneyAction<AppEditCreditRequestRequest, JsonElement>(
             serviceId = "credit",
             route = AppRoutes.appEditCreditRequest(editId),
-            title = "Update deposit request",
+            title = strings().updateTpinTitle,
             amountPaise = prepared.amountPaise,
             buildBody = { tpin ->
                 AppJson.decodeFromJsonElement(
@@ -588,7 +591,7 @@ class CreditViewModel(
             responseSerializer = JsonElement.serializer(),
             stateOf = { TxnState.SUCCESS },
             referenceOf = { editId },
-            messageOf = { "Your deposit request has been updated." },
+            messageOf = { strings().updateSuccessMessage },
             tpinRequired = true,
         )
 
@@ -614,8 +617,8 @@ class CreditViewModel(
                         tab = CreditTab.TODAY,
                         outcomeDialog = CreditOutcomeDialogState(
                             status = ReceiptStatus.SUCCESS,
-                            title = "Request updated",
-                            message = outcome.message ?: "Your pending deposit request has been updated.",
+                            title = strings().requestUpdatedTitle,
+                            message = outcome.message ?: strings().updateSuccessMessage,
                         ),
                     )
                 }
@@ -628,8 +631,8 @@ class CreditViewModel(
                         submitting = false,
                         outcomeDialog = CreditOutcomeDialogState(
                             status = ReceiptStatus.PENDING,
-                            title = "Update pending",
-                            message = outcome.message ?: "Please check Today tab for updated status.",
+                            title = strings().updatePendingTitle,
+                            message = outcome.message ?: strings().updatePendingMessage,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -648,8 +651,8 @@ class CreditViewModel(
                         slip = if (mapped?.slip != null) it.slip?.copy(slipId = null) else it.slip,
                         outcomeDialog = CreditOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Could not update request",
-                            message = outcome.message ?: "Could not update request.",
+                            title = strings().couldNotUpdateTitle,
+                            message = outcome.message ?: strings().couldNotUpdateTitle,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -678,8 +681,8 @@ class CreditViewModel(
                     availablePendingRecord = null,
                     outcomeDialog = CreditOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Cannot resume request",
-                        message = "Saved pending request data is invalid.",
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
                     ),
                 )
             }
@@ -705,7 +708,7 @@ class CreditViewModel(
     ): MoneyAction<AppCreateCreditRequestRequest, AppCreateCreditRequestResponse> = MoneyAction(
         serviceId = "credit",
         route = AppRoutes.appCreateCreditRequest(),
-        title = "Load wallet",
+        title = strings().screenTitle,
         amountPaise = amountPaise,
         buildBody = buildBody,
         serializer = AppCreateCreditRequestRequest.serializer(),
@@ -751,7 +754,7 @@ class CreditViewModel(
                 val res = outcome.response
                 val msg = outcome.message
                     ?: res?.message
-                    ?: "We’ll update your wallet after it is approved."
+                    ?: strings().createSuccessFallback
                 _state.update {
                     it.copy(
                         submitting = false,
@@ -787,8 +790,8 @@ class CreditViewModel(
                         slip = if (mapped?.slip != null) it.slip?.copy(slipId = null) else it.slip,
                         outcomeDialog = CreditOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Request failed",
-                            message = outcome.message ?: "Request failed",
+                            title = strings().requestFailedTitle,
+                            message = outcome.message ?: strings().requestFailedTitle,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -813,8 +816,8 @@ class CreditViewModel(
                 it.copy(
                     outcomeDialog = CreditOutcomeDialogState(
                         status = ReceiptStatus.PENDING,
-                        title = "Status pending",
-                        message = "No request ID was returned yet. Check the Today tab for your request.",
+                        title = strings().statusPendingTitle,
+                        message = strings().statusPendingMissingId,
                         requestId = pending.requestId,
                     ),
                 )
@@ -843,10 +846,10 @@ class CreditViewModel(
                             pending = null,
                             outcomeDialog = CreditOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Request rejected",
+                                title = strings().requestRejectedTitle,
                                 message = res.message
                                     ?: CreditValidation.reasonMessage(res.reason?.code?.name)
-                                    ?: "Request failed",
+                                    ?: strings().requestFailedTitle,
                             ),
                         )
                     }
@@ -873,7 +876,7 @@ class CreditViewModel(
                     pending = pending.copy(checking = false),
                     outcomeDialog = CreditOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Status check failed",
+                        title = strings().statusCheckFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -952,7 +955,7 @@ class CreditViewModel(
     suspend fun confirmCancelRequest() {
         val current = _state.value
         val id = current.cancelConfirmId ?: return
-        val remarksErr = CreditValidation.validateCancelRemarks(current.cancelRemarksInput)
+        val remarksErr = CreditValidation.validateCancelRemarks(current.cancelRemarksInput, lang = host.language.value)
         if (remarksErr != null) {
             _state.update { it.copy(cancelRemarksError = remarksErr) }
             return

@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -138,7 +139,7 @@ private fun ReceiptStatus.toKitStatus(): KitStatus = when (this) {
     ReceiptStatus.FAILED -> KitStatus.Failed
 }
 
-private fun ReceiptStatus.displayLabel(): String = when (this) {
+private fun ReceiptStatus.displayLabel(strings: DashboardMessageSet): String = when (this) {
     ReceiptStatus.SUCCESS -> "Successful"
     ReceiptStatus.PENDING -> "Pending"
     ReceiptStatus.FAILED -> "Failed"
@@ -158,6 +159,8 @@ private fun DashboardTopBar(
     frameActions: (@Composable () -> Unit)? = null,
     leadingAction: (@Composable () -> Unit)? = null,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     if (onBack == null && leadingAction != null) {
         Surface(color = colors.surface, modifier = Modifier.fillMaxWidth()) {
@@ -187,7 +190,7 @@ private fun DashboardTopBar(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
-                                contentDescription = DashboardStrings.refreshLabel,
+                                contentDescription = strings.refreshLabel,
                                 tint = colors.textSecondary,
                             )
                         }
@@ -201,7 +204,7 @@ private fun DashboardTopBar(
         KitTopAppBar(
             title = title,
             onBack = onBack,
-            backContentDescription = DashboardStrings.backLabel,
+            backContentDescription = strings.backLabel,
             actions = {
                 if (extraAction != null) extraAction()
                 if (onRefresh != null) {
@@ -211,7 +214,7 @@ private fun DashboardTopBar(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Refresh,
-                            contentDescription = DashboardStrings.refreshLabel,
+                            contentDescription = strings.refreshLabel,
                             tint = colors.textSecondary,
                         )
                     }
@@ -228,13 +231,15 @@ private fun ErrorOutcomeHost(
     agentCode: String?,
     onDismiss: () -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     if (error == null) return
     val context = LocalContext.current
     AgentOutcomeDialog(
         status = ReceiptStatus.FAILED,
-        title = DashboardStrings.errorTitle,
+        title = strings.errorTitle,
         message = error.message,
-        closeLabel = DashboardStrings.closeLabel,
+        closeLabel = strings.closeLabel,
         onClose = onDismiss,
         support = SupportDetails(
             agentCode = agentCode,
@@ -267,6 +272,8 @@ fun HomeScreen(
     onOpenDrawer: (() -> Unit)? = null,
     brandLogo: (@Composable () -> Unit)? = null,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
 
@@ -277,7 +284,7 @@ fun HomeScreen(
             .testTag("home-screen"),
     ) {
         DashboardTopBar(
-            title = DashboardStrings.homeTitle,
+            title = strings.homeTitle,
             onBack = onBack,
             frameActions = frameActions,
             onRefresh = onRefresh,
@@ -337,7 +344,7 @@ fun HomeScreen(
                                 verticalArrangement = Arrangement.spacedBy(spacing.xxs),
                             ) {
                                 Text(
-                                    text = DashboardStrings.walletBalance,
+                                    text = strings.walletBalance,
                                     style = KitTheme.type.small,
                                     color = colors.textSecondary,
                                 )
@@ -355,7 +362,7 @@ fun HomeScreen(
                             }
                             if ("credit" in enabledServiceCodes) {
                                 KitButton(
-                                    label = DashboardStrings.addMoney,
+                                    label = strings.addMoney,
                                     onClick = { onOpenService("credit") },
                                     size = KitButtonSize.Sm,
                                     leadingIcon = Icons.Filled.Add,
@@ -372,12 +379,12 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                         ) {
                             SummaryStatBox(
-                                label = DashboardStrings.todayVolume,
+                                label = strings.todayVolume,
                                 value = if (today != null) formatRupees(today.volume) else "—",
                                 modifier = Modifier.weight(1f).testTag("home-today-volume"),
                             )
                             SummaryStatBox(
-                                label = DashboardStrings.transactionsToday,
+                                label = strings.transactionsToday,
                                 value = today?.count?.toString() ?: "—",
                                 modifier = Modifier.weight(1f).testTag("home-today-count"),
                             )
@@ -388,14 +395,14 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                         ) {
                             KitButton(
-                                label = DashboardStrings.todaysStatement,
+                                label = strings.todaysStatement,
                                 onClick = onOpenStatement,
                                 variant = KitButtonVariant.Outline,
                                 size = KitButtonSize.Sm,
                                 modifier = Modifier.weight(1f).testTag("home-open-statement"),
                             )
                             KitButton(
-                                label = DashboardStrings.reportsTitle,
+                                label = strings.reportsTitle,
                                 onClick = onOpenReports,
                                 variant = KitButtonVariant.Outline,
                                 size = KitButtonSize.Sm,
@@ -416,7 +423,7 @@ fun HomeScreen(
                         )
                     }
                     PosterCarousel(
-                        items = serverBanners + bundledStarterPosters(),
+                        items = serverBanners + bundledStarterPosters(lang),
                     )
                 }
 
@@ -424,9 +431,9 @@ fun HomeScreen(
                 if (state.error != null && state.wallet == null && state.summary == null) {
                     item(key = "home-error") {
                         KitErrorState(
-                            title = DashboardStrings.errorTitle,
+                            title = strings.errorTitle,
                             message = state.error.message,
-                            retryLabel = DashboardStrings.retryLabel,
+                            retryLabel = strings.retryLabel,
                             onRetry = onRefresh,
                             modifier = Modifier.testTag("home-error-state"),
                         )
@@ -439,7 +446,7 @@ fun HomeScreen(
                     item(key = "shortcuts") {
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             Text(
-                                text = DashboardStrings.servicesTitle,
+                                text = strings.servicesTitle,
                                 style = KitTheme.type.sectionTitle,
                                 color = colors.textPrimary,
                                 modifier = Modifier.semantics { heading() },
@@ -454,7 +461,7 @@ fun HomeScreen(
                                         chunk.forEach { code ->
                                             ShortcutCell(
                                                 code = code,
-                                                label = DashboardServiceLabels.label(code),
+                                                label = DashboardServiceLabels.label(code, lang),
                                                 onClick = { onOpenService(code) },
                                                 modifier = Modifier.weight(1f),
                                             )
@@ -475,7 +482,7 @@ fun HomeScreen(
                     item(key = "notices") {
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             Text(
-                                text = DashboardStrings.noticesTitle,
+                                text = strings.noticesTitle,
                                 style = KitTheme.type.sectionTitle,
                                 color = colors.textPrimary,
                                 modifier = Modifier.semantics { heading() },
@@ -505,13 +512,13 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = DashboardStrings.recentTransactionsTitle,
+                                text = strings.recentTransactionsTitle,
                                 style = KitTheme.type.sectionTitle,
                                 color = colors.textPrimary,
                                 modifier = Modifier.semantics { heading() },
                             )
                             KitButton(
-                                label = DashboardStrings.viewAllReports,
+                                label = strings.viewAllReports,
                                 onClick = onOpenReports,
                                 variant = KitButtonVariant.Text,
                                 size = KitButtonSize.Sm,
@@ -528,11 +535,11 @@ fun HomeScreen(
                         item(key = "recent-empty") {
                             KitEmptyState(
                                 title = if (state.transactions.isEmpty()) {
-                                    DashboardStrings.noRecentTitle
+                                    strings.noRecentTitle
                                 } else {
-                                    DashboardStrings.noRecentFilteredTitle
+                                    strings.noRecentFilteredTitle
                                 },
-                                description = DashboardStrings.noRecentDescription,
+                                description = strings.noRecentDescription,
                                 icon = Icons.AutoMirrored.Filled.List,
                                 modifier = Modifier.testTag("home-recent-empty"),
                             )
@@ -636,6 +643,8 @@ private fun RecentTransactionCard(
     item: AppListTransactionsResponseItemsItem,
     onClick: () -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val status = item.state.toReceiptStatus()
     val millis = parseIsoMillis(item.createdAt)
@@ -669,7 +678,7 @@ private fun RecentTransactionCard(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = DashboardServiceLabels.label(item.service.serviceCode()),
+                        text = DashboardServiceLabels.label(item.service.serviceCode(), lang),
                         style = KitTheme.type.bodyMedium,
                         color = colors.textPrimary,
                         maxLines = 1,
@@ -696,7 +705,7 @@ private fun RecentTransactionCard(
                 )
                 KitStatusPill(
                     status = status.toKitStatus(),
-                    label = status.displayLabel(),
+                    label = status.displayLabel(strings),
                 )
             }
         }
@@ -734,6 +743,8 @@ fun ReportsScreen(
     ) -> Unit)? = null,
     supportsDetailForRow: (String) -> Boolean = { true },
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
     var filterSheetOpen by rememberSaveable { mutableStateOf(initialFilterSheetOpen) }
@@ -745,7 +756,7 @@ fun ReportsScreen(
             .testTag("reports-screen"),
     ) {
         DashboardTopBar(
-            title = DashboardStrings.reportsTitle,
+            title = strings.reportsTitle,
             onBack = onBack,
             frameActions = frameActions,
             onRefresh = onRefresh,
@@ -756,7 +767,7 @@ fun ReportsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
-                        contentDescription = DashboardStrings.filtersLabel,
+                        contentDescription = strings.filtersLabel,
                         tint = colors.textPrimary,
                     )
                 }
@@ -798,7 +809,7 @@ fun ReportsScreen(
                         },
                         label = {
                             Text(
-                                text = if (svc == null) DashboardStrings.allServicesLabel else DashboardServiceLabels.label(svc),
+                                text = if (svc == null) strings.allServicesLabel else DashboardServiceLabels.label(svc, lang),
                                 style = KitTheme.type.caption,
                             )
                         },
@@ -818,7 +829,7 @@ fun ReportsScreen(
                 horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val scopeLabel = state.selectedService?.let { DashboardServiceLabels.label(it) } ?: DashboardStrings.allServicesLabel
+                val scopeLabel = state.selectedService?.let { DashboardServiceLabels.label(it, lang) } ?: strings.allServicesLabel
                 Text(
                     text = "$scopeLabel · " +
                         if (state.range.from == state.range.to) state.range.from else "${state.range.from} to ${state.range.to}",
@@ -830,7 +841,7 @@ fun ReportsScreen(
                 )
                 if (onOpenStatement != null) {
                     KitButton(
-                        label = DashboardStrings.ledgerButtonLabel,
+                        label = strings.ledgerButtonLabel,
                         onClick = onOpenStatement,
                         variant = KitButtonVariant.Outline,
                         size = KitButtonSize.Sm,
@@ -838,7 +849,7 @@ fun ReportsScreen(
                     )
                 }
                 KitButton(
-                    label = DashboardStrings.filtersLabel,
+                    label = strings.filtersLabel,
                     onClick = { filterSheetOpen = true },
                     variant = KitButtonVariant.Outline,
                     size = KitButtonSize.Sm,
@@ -871,7 +882,7 @@ fun ReportsScreen(
             emptyAction = if (state.hasActiveFilters) {
                 {
                     KitButton(
-                        label = DashboardStrings.clearFilters,
+                        label = strings.clearFilters,
                         onClick = onClearFilters,
                         variant = KitButtonVariant.Outline,
                         size = KitButtonSize.Sm,
@@ -939,6 +950,8 @@ private fun ReportsFilterSheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
     var service by remember { mutableStateOf(currentService) }
     val status = ReportStateFilter.SUCCESS
@@ -951,7 +964,7 @@ private fun ReportsFilterSheet(
 
     KitBottomSheet(
         onDismissRequest = onDismiss,
-        title = DashboardStrings.filtersLabel,
+        title = strings.filtersLabel,
     ) {
         Column(
             modifier = Modifier
@@ -963,7 +976,7 @@ private fun ReportsFilterSheet(
         ) {
             val serviceOptions: List<String?> = listOf(null) + availableServices
             KitSelect(
-                label = DashboardStrings.serviceLabel,
+                label = strings.serviceLabel,
                 options = serviceOptions,
                 selected = service,
                 onSelect = { next ->
@@ -972,10 +985,10 @@ private fun ReportsFilterSheet(
                     }
                     service = next
                 },
-                optionLabel = { it?.let(DashboardServiceLabels::label) ?: DashboardStrings.allServicesLabel },
+                optionLabel = { it?.let { code -> DashboardServiceLabels.label(code, lang) } ?: strings.allServicesLabel },
             )
             KitSelect(
-                label = DashboardStrings.dateRangeLabel,
+                label = strings.dateRangeLabel,
                 options = DatePreset.entries,
                 selected = preset,
                 onSelect = { next ->
@@ -993,14 +1006,14 @@ private fun ReportsFilterSheet(
                 KitTextField(
                     value = fromText,
                     onValueChange = { fromText = it; dateError = null },
-                    label = DashboardStrings.fromDateLabel,
+                    label = strings.fromDateLabel,
                     placeholder = "2026-12-01",
                     error = dateError,
                 )
                 KitTextField(
                     value = toText,
                     onValueChange = { toText = it; dateError = null },
-                    label = DashboardStrings.toDateLabel,
+                    label = strings.toDateLabel,
                     placeholder = "2026-12-12",
                 )
             }
@@ -1008,8 +1021,8 @@ private fun ReportsFilterSheet(
                 KitTextField(
                     value = searchText,
                     onValueChange = { searchText = it },
-                    label = DashboardStrings.searchLabel,
-                    placeholder = DashboardStrings.searchPlaceholder,
+                    label = strings.searchLabel,
+                    placeholder = strings.searchPlaceholder,
                 )
                 availableServiceFilters.forEach { filterDef ->
                     val key = when (filterDef.key) {
@@ -1034,12 +1047,12 @@ private fun ReportsFilterSheet(
                                 serviceFilters + (key to chosen)
                             }
                         },
-                        optionLabel = { v -> if (v.isBlank()) DashboardStrings.allServicesLabel else (labelByValue[v] ?: v) },
+                        optionLabel = { v -> if (v.isBlank()) strings.allServicesLabel else (labelByValue[v] ?: v) },
                     )
                 }
             }
             Text(
-                text = DashboardStrings.invoicePdfNote,
+                text = strings.invoicePdfNote,
                 style = KitTheme.type.caption,
                 color = KitTheme.colors.textSecondary,
             )
@@ -1048,16 +1061,16 @@ private fun ReportsFilterSheet(
                 horizontalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 KitButton(
-                    label = DashboardStrings.clearFilters,
+                    label = strings.clearFilters,
                     onClick = onClear,
                     variant = KitButtonVariant.Outline,
                     modifier = Modifier.weight(1f),
                 )
                 KitButton(
-                    label = DashboardStrings.applyFilters,
+                    label = strings.applyFilters,
                     onClick = {
                         if (preset == DatePreset.CUSTOM) {
-                            val validationError = validateDateRange(fromText, toText, maxInclusiveDays = 31)
+                            val validationError = validateDateRange(fromText, toText, maxInclusiveDays = 31, lang = lang)
                             if (validationError != null) {
                                 dateError = validationError
                                 return@KitButton
@@ -1099,6 +1112,8 @@ fun StatementScreen(
     onRefreshWallet: () -> Unit = onRefresh,
     onOpenReports: (() -> Unit)? = null,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
     var rangeSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -1110,7 +1125,7 @@ fun StatementScreen(
             .testTag("statement-screen"),
     ) {
         DashboardTopBar(
-            title = DashboardStrings.statementTitle,
+            title = strings.statementTitle,
             onBack = onBack,
             onRefresh = onRefresh,
             extraAction = {
@@ -1120,7 +1135,7 @@ fun StatementScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.DateRange,
-                        contentDescription = DashboardStrings.dateRangeLabel,
+                        contentDescription = strings.dateRangeLabel,
                         tint = colors.textPrimary,
                     )
                 }
@@ -1147,7 +1162,7 @@ fun StatementScreen(
             )
             if (onOpenReports != null) {
                 KitButton(
-                    label = DashboardStrings.fullReportsButtonLabel,
+                    label = strings.fullReportsButtonLabel,
                     onClick = onOpenReports,
                     variant = KitButtonVariant.Outline,
                     size = KitButtonSize.Sm,
@@ -1176,7 +1191,7 @@ fun StatementScreen(
                 refreshing = state.refreshingWallet,
                 loading = state.loading,
                 sessionLocked = sessionLocked,
-                label = DashboardStrings.walletBalance,
+                label = strings.walletBalance,
                 textStyle = KitTheme.type.bodyMedium,
                 modifier = Modifier.testTag("statement-wallet-balance"),
             )
@@ -1203,17 +1218,17 @@ fun StatementScreen(
             }
             state.error != null && state.items.isEmpty() -> {
                 KitErrorState(
-                    title = DashboardStrings.statementErrorTitle,
+                    title = strings.statementErrorTitle,
                     message = state.error.message,
-                    retryLabel = DashboardStrings.retryLabel,
+                    retryLabel = strings.retryLabel,
                     onRetry = onRefresh,
                     modifier = Modifier.padding(spacing.lg),
                 )
             }
             state.items.isEmpty() -> {
                 KitEmptyState(
-                    title = DashboardStrings.statementEmptyTitle,
-                    description = DashboardStrings.statementEmptyDescription,
+                    title = strings.statementEmptyTitle,
+                    description = strings.statementEmptyDescription,
                     icon = Icons.Filled.DateRange,
                 )
             }
@@ -1237,7 +1252,7 @@ fun StatementScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = DashboardStrings.openingBalanceLabel,
+                                            text = strings.openingBalanceLabel,
                                             style = KitTheme.type.caption,
                                             color = colors.textSecondary,
                                         )
@@ -1252,7 +1267,7 @@ fun StatementScreen(
                                         horizontalAlignment = Alignment.End,
                                     ) {
                                         Text(
-                                            text = DashboardStrings.closingBalanceLabel,
+                                            text = strings.closingBalanceLabel,
                                             style = KitTheme.type.caption,
                                             color = colors.textSecondary,
                                         )
@@ -1276,13 +1291,13 @@ fun StatementScreen(
                         when {
                             state.loading -> KitSkeletonCard()
                             !state.endReached -> KitButton(
-                                label = DashboardStrings.loadMore,
+                                label = strings.loadMore,
                                 onClick = onLoadMore,
                                 variant = KitButtonVariant.Outline,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             else -> Text(
-                                text = DashboardStrings.endOfStatement,
+                                text = strings.endOfStatement,
                                 style = KitTheme.type.caption,
                                 color = colors.textSecondary,
                                 textAlign = TextAlign.Center,
@@ -1319,6 +1334,8 @@ private fun StatementEntryCard(
     entry: AppGetWalletStatementResponseItemsItem,
     onOpenReceipt: (String) -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val isCredit = entry.direction == AppGetWalletStatementResponseItemsItemDirection.CREDIT
     val amountColor = if (isCredit) colors.success else colors.error
@@ -1359,13 +1376,13 @@ private fun StatementEntryCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${DashboardStrings.balanceAfterLabel}: ${formatRupees(entry.balanceAfter)}",
+                text = "${strings.balanceAfterLabel}: ${formatRupees(entry.balanceAfter)}",
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
             entry.transactionReference?.takeIf { it.isNotBlank() }?.let { ref ->
                 KitButton(
-                    label = DashboardStrings.openTransaction,
+                    label = strings.openTransaction,
                     onClick = { onOpenReceipt(ref) },
                     variant = KitButtonVariant.Text,
                     size = KitButtonSize.Sm,
@@ -1383,6 +1400,8 @@ private fun StatementRangeSheet(
     onApply: (DatePreset, IstDateRange?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
     val presets = listOf(DatePreset.TODAY, DatePreset.LAST_7_DAYS, DatePreset.THIS_MONTH, DatePreset.CUSTOM)
     var preset by remember { mutableStateOf(currentPreset) }
@@ -1392,7 +1411,7 @@ private fun StatementRangeSheet(
 
     KitBottomSheet(
         onDismissRequest = onDismiss,
-        title = DashboardStrings.dateRangeLabel,
+        title = strings.dateRangeLabel,
     ) {
         Column(
             modifier = Modifier
@@ -1401,7 +1420,7 @@ private fun StatementRangeSheet(
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
             KitSelect(
-                label = DashboardStrings.dateRangeLabel,
+                label = strings.dateRangeLabel,
                 options = presets,
                 selected = preset,
                 onSelect = { next ->
@@ -1419,22 +1438,22 @@ private fun StatementRangeSheet(
                 KitTextField(
                     value = fromText,
                     onValueChange = { fromText = it; dateError = null },
-                    label = DashboardStrings.fromDateLabel,
+                    label = strings.fromDateLabel,
                     placeholder = "2026-12-01",
                     error = dateError,
                 )
                 KitTextField(
                     value = toText,
                     onValueChange = { toText = it; dateError = null },
-                    label = DashboardStrings.toDateLabel,
+                    label = strings.toDateLabel,
                     placeholder = "2026-12-12",
                 )
             }
             KitButton(
-                label = DashboardStrings.applyFilters,
+                label = strings.applyFilters,
                 onClick = {
                     if (preset == DatePreset.CUSTOM) {
-                        val validationError = validateDateRange(fromText, toText, maxInclusiveDays = 31)
+                        val validationError = validateDateRange(fromText, toText, maxInclusiveDays = 31, lang = lang)
                         if (validationError != null) {
                             dateError = validationError
                             return@KitButton
@@ -1479,6 +1498,8 @@ fun ProfileScreen(
     onOpenSupport: () -> Unit = {},
     onOpenReferrals: () -> Unit = {},
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
     val context = LocalContext.current
@@ -1491,7 +1512,7 @@ fun ProfileScreen(
             .testTag("profile-screen"),
     ) {
         DashboardTopBar(
-            title = DashboardStrings.profileTitle,
+            title = strings.profileTitle,
             onBack = onBack,
             frameActions = frameActions,
             onRefresh = onRefresh,
@@ -1510,9 +1531,9 @@ fun ProfileScreen(
             }
             state.error != null && state.profile == null -> {
                 KitErrorState(
-                    title = DashboardStrings.errorTitle,
+                    title = strings.errorTitle,
                     message = state.error.message,
-                    retryLabel = DashboardStrings.retryLabel,
+                    retryLabel = strings.retryLabel,
                     onRetry = onRefresh,
                     modifier = Modifier.padding(spacing.lg),
                 )
@@ -1547,7 +1568,7 @@ fun ProfileScreen(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = profile?.name ?: DashboardStrings.accountSection,
+                                        text = profile?.name ?: strings.accountSection,
                                         style = KitTheme.type.sectionTitle,
                                         color = colors.textPrimary,
                                         modifier = Modifier.semantics { heading() },
@@ -1555,7 +1576,7 @@ fun ProfileScreen(
                                     val code = state.sessionAgentCode ?: profile?.id
                                     if (!code.isNullOrBlank()) {
                                         Text(
-                                            text = "${DashboardStrings.agentCodeLabel}: $code",
+                                            text = "${strings.agentCodeLabel}: $code",
                                             style = KitTheme.type.caption,
                                             color = colors.textSecondary,
                                         )
@@ -1574,7 +1595,7 @@ fun ProfileScreen(
                             if (masked != null) {
                                 KitDivider()
                                 KitKeyValueList(
-                                    rows = listOf(KitKeyValueRow(DashboardStrings.mobileLabel, masked)),
+                                    rows = listOf(KitKeyValueRow(strings.mobileLabel, masked)),
                                 )
                             }
                         }
@@ -1584,56 +1605,56 @@ fun ProfileScreen(
                     item(key = "hub-links") {
                         KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-hub-card")) {
                             ProfileHubItem(
-                                title = DashboardStrings.myDetailsTitle,
-                                subtitle = DashboardStrings.myDetailsSubtitle,
+                                title = strings.myDetailsTitle,
+                                subtitle = strings.myDetailsSubtitle,
                                 icon = Icons.Filled.Person,
                                 onClick = onOpenDetails,
                                 testTag = "profile-nav-details",
                             )
                             KitDivider()
                             ProfileHubItem(
-                                title = DashboardStrings.securityTitle,
-                                subtitle = DashboardStrings.securitySubtitle,
+                                title = strings.securityTitle,
+                                subtitle = strings.securitySubtitle,
                                 icon = Icons.Filled.Lock,
                                 onClick = onOpenSecurity,
                                 testTag = "profile-nav-security",
                             )
                             KitDivider()
                             ProfileHubItem(
-                                title = DashboardStrings.devicesTitle,
-                                subtitle = DashboardStrings.devicesSubtitle,
+                                title = strings.devicesTitle,
+                                subtitle = strings.devicesSubtitle,
                                 icon = Icons.Filled.Phone,
                                 onClick = onOpenDevices,
                                 testTag = "profile-nav-devices",
                             )
                             KitDivider()
                             ProfileHubItem(
-                                title = DashboardStrings.termsTitle,
-                                subtitle = DashboardStrings.termsSubtitle,
+                                title = strings.termsTitle,
+                                subtitle = strings.termsSubtitle,
                                 icon = Icons.AutoMirrored.Filled.List,
                                 onClick = onOpenTerms,
                                 testTag = "profile-nav-terms",
                             )
                             KitDivider()
                             ProfileHubItem(
-                                title = DashboardStrings.iibfTitle,
-                                subtitle = DashboardStrings.iibfSubtitle,
+                                title = strings.iibfTitle,
+                                subtitle = strings.iibfSubtitle,
                                 icon = Icons.Filled.Info,
                                 onClick = onOpenIibf,
                                 testTag = "profile-nav-iibf",
                             )
                             KitDivider()
                             ProfileHubItem(
-                                title = DashboardStrings.referralsTitle,
-                                subtitle = DashboardStrings.referralsSubtitle,
+                                title = strings.referralsTitle,
+                                subtitle = strings.referralsSubtitle,
                                 icon = Icons.Filled.Share,
                                 onClick = onOpenReferrals,
                                 testTag = "profile-nav-referrals",
                             )
                             KitDivider()
                             ProfileHubItem(
-                                title = DashboardStrings.supportTitle,
-                                subtitle = DashboardStrings.supportSubtitle,
+                                title = strings.supportTitle,
+                                subtitle = strings.supportSubtitle,
                                 icon = Icons.Filled.Info,
                                 onClick = onOpenSupport,
                                 testTag = "profile-nav-support",
@@ -1644,7 +1665,7 @@ fun ProfileScreen(
                     // Sign out at the bottom with confirmation (DR6)
                     item(key = "sign-out") {
                         KitButton(
-                            label = DashboardStrings.signOutLabel,
+                            label = strings.signOutLabel,
                             onClick = { showSignOutConfirm = true },
                             variant = KitButtonVariant.Danger,
                             loading = state.signingOut,
@@ -1659,18 +1680,18 @@ fun ProfileScreen(
 
     if (showSignOutConfirm) {
         KitModalDialog(
-            title = DashboardStrings.signOutConfirmTitle,
+            title = strings.signOutConfirmTitle,
             onDismissRequest = { showSignOutConfirm = false },
-            confirmLabel = DashboardStrings.signOutLabel,
+            confirmLabel = strings.signOutLabel,
             onConfirm = {
                 showSignOutConfirm = false
                 onSignOut()
             },
-            dismissLabel = DashboardStrings.cancelLabel,
+            dismissLabel = strings.cancelLabel,
             onDismiss = { showSignOutConfirm = false },
         ) {
             Text(
-                text = DashboardStrings.signOutConfirmBody,
+                text = strings.signOutConfirmBody,
                 style = KitTheme.type.body,
                 color = colors.textPrimary,
             )
@@ -1680,9 +1701,9 @@ fun ProfileScreen(
     state.outcomeSuccessMessage?.let { msg ->
         AgentOutcomeDialog(
             status = ReceiptStatus.SUCCESS,
-            title = DashboardStrings.termsSection,
+            title = strings.termsSection,
             message = msg,
-            closeLabel = DashboardStrings.closeLabel,
+            closeLabel = strings.closeLabel,
             onClose = onDismissOutcome,
         )
     }
@@ -1692,9 +1713,9 @@ fun ProfileScreen(
     if (errorMessage != null) {
         AgentOutcomeDialog(
             status = ReceiptStatus.FAILED,
-            title = if (biometricError != null) DashboardStrings.biometricErrorTitle else DashboardStrings.errorTitle,
+            title = if (biometricError != null) strings.biometricErrorTitle else strings.errorTitle,
             message = errorMessage,
-            closeLabel = DashboardStrings.closeLabel,
+            closeLabel = strings.closeLabel,
             onClose = onDismissOutcome,
             support = SupportDetails(
                 agentCode = state.sessionAgentCode,
@@ -1749,6 +1770,8 @@ internal fun TermsRow(
     doc: AppGetProfileTermsResponseDocumentsItem,
     onRead: () -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val isAccepted = doc.acceptedVersion == doc.currentVersion
     val title = when (doc.document) {
@@ -1778,7 +1801,7 @@ internal fun TermsRow(
             }
             KitStatusPill(
                 status = if (isAccepted) KitStatus.Success else KitStatus.Pending,
-                label = if (isAccepted) DashboardStrings.accepted else DashboardStrings.pendingAcceptance,
+                label = if (isAccepted) strings.accepted else strings.pendingAcceptance,
             )
         }
         doc.acceptedAt?.let {
@@ -1793,7 +1816,7 @@ internal fun TermsRow(
             )
         }
         KitButton(
-            label = DashboardStrings.readTerms,
+            label = strings.readTerms,
             onClick = onRead,
             variant = if (isAccepted) KitButtonVariant.Outline else KitButtonVariant.Primary,
             size = KitButtonSize.Sm,
@@ -1813,6 +1836,8 @@ fun ReceiptRouteScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
 ) {
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1824,7 +1849,7 @@ fun ReceiptRouteScreen(
             .testTag("receipt-route-screen"),
     ) {
         DashboardTopBar(
-            title = DashboardStrings.receiptTitle,
+            title = strings.receiptTitle,
             onBack = onBack,
         )
 
@@ -1842,9 +1867,9 @@ fun ReceiptRouteScreen(
             }
             state.error != null -> {
                 KitErrorState(
-                    title = DashboardStrings.errorTitle,
+                    title = strings.errorTitle,
                     message = state.error.message,
-                    retryLabel = DashboardStrings.retryLabel,
+                    retryLabel = strings.retryLabel,
                     onRetry = onRetry,
                     modifier = Modifier.padding(KitTheme.spacing.lg),
                 )

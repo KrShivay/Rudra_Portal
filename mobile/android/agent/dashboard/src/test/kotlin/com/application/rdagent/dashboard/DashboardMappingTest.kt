@@ -217,4 +217,35 @@ class DashboardMappingTest {
         assertEquals("Money transfer", DashboardServiceLabels.label("dmt"))
         assertEquals("Money transfer", DashboardServiceLabels.label("bc"))
     }
+
+    @Test
+    fun hindiServiceLabelsAndReportRowUseHindiCatalogue() {
+        assertEquals("कलेक्शन", DashboardServiceLabels.label("cms", "hi"))
+        assertEquals("सेटलमेंट", DashboardServiceLabels.label("settlement", "hi"))
+        assertEquals("होम", DashboardStrings.hi.homeTitle)
+
+        val json = """
+            {
+              "id": "rep-hi-1",
+              "service": "bbps",
+              "kind": "payout",
+              "state": "success",
+              "amount": 50000,
+              "total": 50000,
+              "createdAt": "2026-12-16T10:00:00Z",
+              "biller": "BESCOM",
+              "customerName": "Ramesh",
+              "billNumber": "BILL-9"
+            }
+        """.trimIndent()
+        val item = AppJson.decodeFromString(
+            com.application.rdagent.common.api.generated.AppListReportResponseItemsItem.serializer(),
+            json,
+        )
+        val row = item.toReportRow(lang = "hi")
+        assertTrue(row.title.startsWith("BBPS"))
+        assertEquals("सफल", row.statusLabel)
+        assertTrue(row.fields.any { it.label == DashboardStrings.hi.billerLabel && it.value == "BESCOM" })
+        assertTrue(row.fields.any { it.label == DashboardStrings.hi.customerLabel && it.value == "Ramesh" })
+    }
 }

@@ -1,6 +1,5 @@
 package com.application.rdagent.dmt
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,13 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetTransactionResponseDmtChunksItemState
 import com.application.rdagent.common.api.generated.AppListReportResponseItemsItemMode
 import com.application.rdagent.common.api.generated.AppListReportResponseItemsItemState
 import com.application.rdagent.common.api.generated.AppQuoteDmtResponse
+import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
+import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.amountInWords
@@ -66,6 +63,8 @@ fun DmtAmountScreen(
     onContinueToConfirm: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val dmtStrings = rememberDmtStrings()
+    val strings = dmtStrings
     val sender = state.sender
     val beneficiary = state.selectedBeneficiary
     val available = minOf(
@@ -80,14 +79,14 @@ fun DmtAmountScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Transfer amount",
+                title = dmtStrings.transferAmountTitle,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Review and confirm",
+                    label = dmtStrings.reviewAndConfirm,
                     onClick = onContinueToConfirm,
                     enabled = !coolingDown && !state.quotingTransfer && state.transferQuote != null,
                     size = KitButtonSize.Lg,
@@ -119,7 +118,7 @@ fun DmtAmountScreen(
                 item {
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
-                        title = "Cooldown active",
+                        title = dmtStrings.cooldownActiveTitle,
                         message = DmtValidation.PENDING_COOLDOWN_MESSAGE,
                     )
                 }
@@ -142,24 +141,25 @@ fun DmtAmountScreen(
             item {
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
-                        KitTextField(
+                        AgentAmountFieldWithPresets(
                             value = state.amountInput,
                             onValueChange = onAmountChange,
-                            label = "Amount (₹)",
+                            label = strings.amountLabel,
+                            fieldModifier = Modifier.testTag("dmt-amount-input"),
                             placeholder = "0.00",
                             helperText = if (state.amountError == null && state.quoteError == null) {
-                                "Up to ${formatRupees(available)}"
+                                strings.upToAmount(formatRupees(available))
                             } else {
                                 null
                             },
                             error = state.amountError ?: state.quoteError,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.testTag("dmt-amount-input"),
+                            presetsRupees = DmtValidation.QUICK_AMOUNTS_RUPEES,
+                            maxPaise = available,
+                            onPresetSelected = onApplyQuickAmount,
                         )
                         if (wallet != null) {
                             Text(
-                                text = "Available to spend ${formatRupees(wallet.availablePaise)}",
+                                text = "${strings.availableToSpendLabel} ${formatRupees(wallet.availablePaise)}",
                                 style = KitTheme.type.small,
                                 color = colors.textSecondary,
                             )
@@ -170,22 +170,6 @@ fun DmtAmountScreen(
                                 style = KitTheme.type.small,
                                 color = colors.textSecondary,
                             )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                        ) {
-                            DmtValidation.QUICK_AMOUNTS_RUPEES.forEach { rupees ->
-                                val chipPaise = rupees * 100L
-                                FilterChip(
-                                    selected = paise == chipPaise,
-                                    enabled = chipPaise <= available,
-                                    onClick = { onApplyQuickAmount(rupees) },
-                                    label = { Text(formatRupees(chipPaise).removeSuffix(".00")) },
-                                )
-                            }
                         }
                     }
                 }
@@ -321,6 +305,8 @@ fun DmtConfirmScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val dmtStrings = rememberDmtStrings()
+    val strings = dmtStrings
     val sender = state.sender
     val beneficiary = state.selectedBeneficiary
     val quote = state.reviewQuote
@@ -329,7 +315,7 @@ fun DmtConfirmScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Confirm transfer",
+                title = dmtStrings.confirmTransferTitle,
                 onBack = onBack,
             )
         },
@@ -337,14 +323,14 @@ fun DmtConfirmScreen(
             KitStickyBottomBar {
                 if (state.quoteExpired) {
                     KitButton(
-                        label = "Get new fee",
+                        label = dmtStrings.getNewFee,
                         onClick = onGetNewFee,
                         size = KitButtonSize.Lg,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
                     KitButton(
-                        label = "Continue to TPIN",
+                        label = dmtStrings.continueToTpin,
                         onClick = onSubmitTransfer,
                         loading = state.submitting,
                         busyLabel = "Submitting…",
@@ -443,6 +429,7 @@ fun DmtPendingScreen(
     onDismissChunkReceipt: () -> Unit = {},
     onDismissOutcome: () -> Unit,
 ) {
+    val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
     val pending = state.pending
     val chunks = pending?.chunks.orEmpty()
@@ -460,7 +447,7 @@ fun DmtPendingScreen(
             if (chunks.isEmpty() || hasPendingChunks) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = "Check status",
+                        label = dmtStrings.checkStatus,
                         onClick = onCheckStatus,
                         loading = pending?.checking == true,
                         busyLabel = "Checking…",
@@ -548,7 +535,7 @@ fun DmtPendingScreen(
                         }
                         if (chunk.state == AppGetTransactionResponseDmtChunksItemState.PENDING) {
                             KitButton(
-                                label = "Check status",
+                                label = dmtStrings.checkStatus,
                                 onClick = { onCheckChunkStatus(chunk.id) },
                                 loading = chunk.checking,
                                 variant = KitButtonVariant.Outline,
@@ -557,7 +544,7 @@ fun DmtPendingScreen(
                             )
                         } else if (chunk.state == AppGetTransactionResponseDmtChunksItemState.SUCCESS) {
                             KitButton(
-                                label = "View receipt",
+                                label = dmtStrings.viewReceipt,
                                 onClick = { onOpenChunkReceipt(chunk.id) },
                                 loading = pending?.loadingChunkReceiptId == chunk.id,
                                 variant = KitButtonVariant.Secondary,
@@ -572,24 +559,33 @@ fun DmtPendingScreen(
     }
 
     pending?.chunkReceipt?.let { r ->
+        val dmtStrings = rememberDmtStrings()
         KitModalDialog(
-            title = "Chunk receipt",
+            title = AgentStrings.forLocale().receiptNeutralTitle,
             onDismissRequest = onDismissChunkReceipt,
-            confirmLabel = "Close",
+            confirmLabel = dmtStrings.closeLabel,
             onConfirm = onDismissChunkReceipt,
         ) {
             KitKeyValueList(
                 rows = buildList {
-                    add(KitKeyValueRow("Beneficiary", r.beneficiaryName))
-                    add(KitKeyValueRow("Bank", r.bankName))
-                    add(KitKeyValueRow("Account number", r.accountNumber))
-                    add(KitKeyValueRow("IFSC", r.ifsc))
-                    r.mode?.let { add(KitKeyValueRow("Mode", it.uppercase())) }
-                    add(KitKeyValueRow("Amount", formatRupees(r.amount)))
-                    add(KitKeyValueRow("Fee", formatRupees(r.fee)))
-                    add(KitKeyValueRow("Total", formatRupees(r.amount + r.fee)))
-                    add(KitKeyValueRow("Bank reference", r.bankRef))
-                    r.completedAt?.let { add(KitKeyValueRow("Completed", formatIstDateTime(it))) }
+                    if (pending.chunkReceiptIndex != null && pending.chunks.size > 1) {
+                        add(
+                            KitKeyValueRow(
+                                dmtStrings.transferPartLabel,
+                                dmtStrings.transferPartFormat(pending.chunkReceiptIndex, pending.chunks.size),
+                            ),
+                        )
+                    }
+                    add(KitKeyValueRow(dmtStrings.receiptBeneficiary, r.beneficiaryName))
+                    add(KitKeyValueRow(dmtStrings.receiptBank, r.bankName))
+                    add(KitKeyValueRow(dmtStrings.receiptAccountNumber, r.accountNumber))
+                    add(KitKeyValueRow(dmtStrings.receiptIfsc, r.ifsc))
+                    r.mode?.let { add(KitKeyValueRow(dmtStrings.receiptMode, it.uppercase())) }
+                    add(KitKeyValueRow(dmtStrings.receiptAmount, formatRupees(r.amount)))
+                    add(KitKeyValueRow(dmtStrings.receiptFee, formatRupees(r.fee)))
+                    add(KitKeyValueRow(dmtStrings.receiptTotal, formatRupees(r.amount + r.fee)))
+                    add(KitKeyValueRow(dmtStrings.receiptBankReference, r.bankRef))
+                    r.completedAt?.let { add(KitKeyValueRow(dmtStrings.receiptCompleted, formatIstDateTime(it))) }
                 },
             )
         }
@@ -616,6 +612,7 @@ private fun SummaryPairCard(
     onChangeBeneficiary: () -> Unit,
     enabled: Boolean,
 ) {
+    val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
     KitCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
@@ -625,11 +622,11 @@ private fun SummaryPairCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Sender", style = KitTheme.type.caption, color = colors.textSecondary)
+                    Text(text = dmtStrings.senderLabel, style = KitTheme.type.caption, color = colors.textSecondary)
                     Text(text = "$senderName · $senderMobileMasked", style = KitTheme.type.bodyMedium, color = colors.textPrimary)
                 }
                 KitButton(
-                    label = "Change",
+                    label = dmtStrings.change,
                     onClick = onChangeSender,
                     enabled = enabled,
                     variant = KitButtonVariant.Text,
@@ -643,12 +640,12 @@ private fun SummaryPairCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Beneficiary", style = KitTheme.type.caption, color = colors.textSecondary)
+                    Text(text = dmtStrings.beneficiaryLabel, style = KitTheme.type.caption, color = colors.textSecondary)
                     Text(text = beneficiaryName, style = KitTheme.type.bodyMedium, color = colors.textPrimary)
                     Text(text = beneficiaryDetail, style = KitTheme.type.caption, color = colors.textSecondary)
                 }
                 KitButton(
-                    label = "Change",
+                    label = dmtStrings.change,
                     onClick = onChangeBeneficiary,
                     enabled = enabled,
                     variant = KitButtonVariant.Text,
@@ -666,6 +663,7 @@ private fun FeeBreakdownCard(
     review: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
     KitCard(modifier = modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
@@ -705,7 +703,7 @@ private fun FeeBreakdownCard(
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 KitAlertBanner(
                     severity = KitAlertSeverity.Warning,
-                    title = "Quote expired",
+                    title = dmtStrings.quoteExpiredTitle,
                     message = DmtValidation.QUOTE_EXPIRED_MESSAGE,
                 )
             }

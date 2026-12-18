@@ -22,5 +22,5 @@ private object ReleaseBackendFactory : AppBackendFactory {
     )
 
     override fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider =
-        IntentRdCaptureProvider(launch)
+        IntentRdCaptureProvider(langProvider = { AppGraph.language.value }, launch = launch)
 }

@@ -303,6 +303,32 @@ const dateQuery = `?from=${date}&to=${date}`;
 const submit = (url: string, payload: object, method: "POST" | "PUT" = "POST", headers = {}) =>
   app.inject({ method, url: root + url, payload, headers });
 
+it("passes through Inter FT pull context and accepts older actions without it", async () => {
+  const { core } = await setup();
+  const pull = { name: "pull", label: "Pull funds", reference: id };
+  const report = {
+    rows: [["Transfer"], ["Current"], ["Older"]],
+    nextCursor: null,
+    actions: [
+      {
+        rowIndex: 1,
+        actions: [{ ...pull, context: { counterpartyId: randomUUID(), remainingPaise: 5432 } }],
+      },
+      { rowIndex: 2, actions: [pull] },
+    ],
+  };
+  core.getPgReport.mockResolvedValueOnce(report);
+  const result = await app.inject(root + "/reports/inter-ft" + dateQuery);
+  expect(result.statusCode, result.body).toBe(200);
+  expect(result.json()).toEqual(report);
+  expect(core.getPgReport).toHaveBeenCalledWith(
+    agentId,
+    "inter-ft",
+    expect.objectContaining({ from: date, to: date }),
+    expect.anything(),
+  );
+});
+
 it.each([
   ["POST", "/accounts/ifsc", { ifsc: bank.ifsc }, "lookupPgIfsc"],
   ["POST", "/accounts/penny-drop", bankInput, "verifyPgBankAccount"],

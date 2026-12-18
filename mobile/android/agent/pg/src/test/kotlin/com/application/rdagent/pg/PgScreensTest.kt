@@ -1,12 +1,21 @@
 package com.application.rdagent.pg
 
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import com.application.rdagent.common.api.generated.AppGetPgConfigResponse
 import com.application.rdagent.common.api.generated.AppGetPgConfigResponseCategoriesItem
 import com.application.rdagent.common.api.generated.AppGetPgConfigResponseCategoriesItemId
@@ -17,6 +26,10 @@ import com.application.rdagent.common.api.generated.AppGetPgConfigResponseSettle
 import com.application.rdagent.common.api.generated.AppGetPgReportResponse
 import com.application.rdagent.common.api.generated.AppGetPgReportResponseActionsItem
 import com.application.rdagent.common.api.generated.AppGetPgReportResponseActionsItemActionsItem
+import com.application.rdagent.common.api.generated.AppGetPgStatsResponse
+import com.application.rdagent.common.api.generated.AppGetPgStatsResponsePeriod
+import com.application.rdagent.common.api.generated.AppGetPgStatsResponseTotalsItem
+import com.application.rdagent.common.api.generated.AppGetPgStatsResponseTotalsItemCategory
 import com.application.rdagent.common.api.generated.AppListPgAccountsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListPgAccountsResponseItemsItemStatus
 import com.application.rdagent.common.api.generated.AppListPgCustomerAccountsResponseItemsItem
@@ -26,6 +39,8 @@ import com.application.rdagent.common.api.generated.AppLookupPgCustomerResponse
 import com.application.rdagent.common.api.generated.AppLookupPgCustomerResponseStatus
 import com.application.rdagent.common.api.generated.AppQuotePgSettlementResponse
 import dev.rd.kit.ui.theme.KitTheme
+import java.util.Locale
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -142,7 +157,8 @@ class PgScreensTest {
         }
 
         rule.onNodeWithText("₹ ••••").assertIsDisplayed()
-        rule.onNodeWithTag("pg-stats-tabs").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("pg-home-list").performScrollToIndex(1)
+        rule.onNodeWithTag("pg-stats-tabs").assertIsDisplayed()
         rule.onNodeWithTag("pg-home-list").performScrollToIndex(2)
         rule.onNodeWithTag("pg-mode-tabs").assertIsDisplayed()
         rule.onNodeWithText("Asha Verma").assertExists()
@@ -308,5 +324,309 @@ class PgScreensTest {
         rule.onNodeWithText("pay-1").assertIsDisplayed()
         rule.onNodeWithText("Details").performScrollTo().performClick()
         assertTrue(actionTriggered)
+    }
+
+    @Test
+    fun homeHubTilesAndMoreSheetTriggerExpectedDestinations() {
+        val opened = mutableListOf<String>()
+        val state = PgUiState(config = sampleConfig, pgWalletBalancePaise = 250_000L)
+
+        rule.setContent {
+            KitTheme {
+                PgHomeScreen(
+                    state = state,
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryInitial = {},
+                    onRefreshWallet = {},
+                    onOpenSettle = { opened += "settle" },
+                    onOpenAccounts = { opened += "accounts" },
+                    onOpenReports = { opened += "reports" },
+                    onOpenDmp = { opened += "dmp" },
+                    onOpenVendorTransfer = { opened += "vendor" },
+                    onOpenIntraFt = { opened += "intra" },
+                    onOpenInterFt = { opened += "inter" },
+                    onOpenAddFunds = { opened += "add_funds" },
+                    onOpenCreditRequest = { opened += "credit" },
+                    onSelectStatsPeriod = {},
+                    onSelectMode = {},
+                    onCustomerMobileChange = {},
+                    onLookupCustomer = {},
+                    onChangeCustomer = {},
+                    onSendOnboardingOtp = {},
+                    onOnboardingOtpChange = {},
+                    onVerifyOnboardingOtp = {},
+                    onStartKyc = {},
+                    onCheckKycStatus = {},
+                    onCustomerEmailChange = {},
+                    onSaveCustomerEmail = {},
+                    onSelectCustomerAccount = {},
+                    onAddCustomerAccount = {},
+                    onPayerMobileChange = {},
+                    onSelectMethod = {},
+                    onSelectCategory = {},
+                    onBinChange = {},
+                    onLast4Change = {},
+                    onAmountChange = {},
+                    onSelectSuggestedAmount = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("pg-settle-button").performClick()
+        rule.onNodeWithTag("pg-accounts-button").performClick()
+        rule.onNodeWithTag("pg-reports-button").performClick()
+        rule.onNodeWithTag("pg-intra-ft-button").performClick()
+        rule.onNodeWithTag("pg-inter-ft-button").performClick()
+        rule.onNodeWithTag("pg-add-funds-button").performClick()
+
+        rule.onNodeWithTag("pg-more-button").performClick()
+        rule.onNodeWithTag("pg-dmp-button").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("pg-more-button").performClick()
+        rule.onNodeWithTag("pg-vendor-button").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("pg-more-button").performClick()
+        rule.onNodeWithTag("pg-credit-request-button").assertIsDisplayed().performClick()
+
+        assertEquals(
+            listOf("settle", "accounts", "reports", "intra", "inter", "add_funds", "dmp", "vendor", "credit"),
+            opened,
+        )
+    }
+
+    @Test
+    fun quickStatsHidesAllZeroRowsBehindToggleAndLocalizesLabels() {
+        val zeroStats = AppGetPgStatsResponse(
+            period = AppGetPgStatsResponsePeriod.DAILY,
+            from = "2026-12-16",
+            to = "2026-12-16",
+            totals = listOf(
+                AppGetPgStatsResponseTotalsItem(AppGetPgStatsResponseTotalsItemCategory.TRAVEL, 0L, 0L, 0L, 0L),
+                AppGetPgStatsResponseTotalsItem(AppGetPgStatsResponseTotalsItemCategory.UTILITY, 0L, 0L, 0L, 0L),
+                AppGetPgStatsResponseTotalsItem(AppGetPgStatsResponseTotalsItemCategory.FASTAG, 0L, 0L, 0L, 0L),
+                AppGetPgStatsResponseTotalsItem(AppGetPgStatsResponseTotalsItemCategory.EDUCATION, 0L, 0L, 0L, 0L),
+            ),
+        )
+        val state = PgUiState(config = sampleConfig, stats = zeroStats)
+
+        rule.setContent {
+            KitTheme {
+                PgHomeScreen(
+                    state = state,
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryInitial = {},
+                    onRefreshWallet = {},
+                    onOpenSettle = {},
+                    onOpenAccounts = {},
+                    onOpenReports = {},
+                    onSelectStatsPeriod = {},
+                    onSelectMode = {},
+                    onCustomerMobileChange = {},
+                    onLookupCustomer = {},
+                    onChangeCustomer = {},
+                    onSendOnboardingOtp = {},
+                    onOnboardingOtpChange = {},
+                    onVerifyOnboardingOtp = {},
+                    onStartKyc = {},
+                    onCheckKycStatus = {},
+                    onCustomerEmailChange = {},
+                    onSaveCustomerEmail = {},
+                    onSelectCustomerAccount = {},
+                    onAddCustomerAccount = {},
+                    onPayerMobileChange = {},
+                    onSelectMethod = {},
+                    onSelectCategory = {},
+                    onBinChange = {},
+                    onLast4Change = {},
+                    onAmountChange = {},
+                    onSelectSuggestedAmount = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("pg-home-list").performScrollToIndex(1)
+        rule.onNodeWithText("No completed payments yet.").assertIsDisplayed()
+        rule.onNodeWithText("Travel (0)").assertDoesNotExist()
+        rule.onNodeWithTag("pg-stats-toggle").performClick()
+        rule.onNodeWithText("Travel (0)").assertIsDisplayed()
+        rule.onNodeWithText("Utility (0)").assertIsDisplayed()
+        rule.onNodeWithText("FASTag (0)").assertIsDisplayed()
+        rule.onNodeWithText("Education (0)").assertExists()
+    }
+
+    @Test
+    fun collectCategoryPickerShowsLimitHelperAndDisablesPresetsAboveMax() {
+        var selectedCategory: AppGetPgConfigResponseCategoriesItemId? = null
+        val configWithTwoCategories = sampleConfig.copy(
+            categories = listOf(
+                AppGetPgConfigResponseCategoriesItem(
+                    id = AppGetPgConfigResponseCategoriesItemId.TRAVEL,
+                    minAmount = 100_000L,
+                    maxAmount = 150_000L,
+                    suggestedAmounts = listOf(100_000L, 250_000L),
+                ),
+                AppGetPgConfigResponseCategoriesItem(
+                    id = AppGetPgConfigResponseCategoriesItemId.UTILITY,
+                    minAmount = 50_000L,
+                    maxAmount = 500_000L,
+                    suggestedAmounts = listOf(50_000L, 100_000L),
+                ),
+            ),
+        )
+        val state = PgUiState(
+            config = configWithTwoCategories,
+            mode = PgMode.SETTLE_LATER,
+            selectedCategory = AppGetPgConfigResponseCategoriesItemId.TRAVEL,
+        )
+
+        rule.setContent {
+            KitTheme {
+                PgHomeScreen(
+                    state = state,
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryInitial = {},
+                    onRefreshWallet = {},
+                    onOpenSettle = {},
+                    onOpenAccounts = {},
+                    onOpenReports = {},
+                    onSelectStatsPeriod = {},
+                    onSelectMode = {},
+                    onCustomerMobileChange = {},
+                    onLookupCustomer = {},
+                    onChangeCustomer = {},
+                    onSendOnboardingOtp = {},
+                    onOnboardingOtpChange = {},
+                    onVerifyOnboardingOtp = {},
+                    onStartKyc = {},
+                    onCheckKycStatus = {},
+                    onCustomerEmailChange = {},
+                    onSaveCustomerEmail = {},
+                    onSelectCustomerAccount = {},
+                    onAddCustomerAccount = {},
+                    onPayerMobileChange = {},
+                    onSelectMethod = {},
+                    onSelectCategory = { selectedCategory = it },
+                    onBinChange = {},
+                    onLast4Change = {},
+                    onAmountChange = {},
+                    onSelectSuggestedAmount = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("pg-home-list").performScrollToIndex(3)
+        rule.onNodeWithTag("pg-category-select").assertIsDisplayed()
+        rule.onNodeWithText("₹1,000.00 – ₹1,500.00").assertIsDisplayed()
+        rule.onNodeWithTag("amount-preset-1000").assertIsEnabled()
+        rule.onNodeWithTag("amount-preset-2500").assertIsNotEnabled()
+        rule.onNodeWithText("₹1,000").assertExists()
+
+        rule.onNodeWithTag("pg-category-select").performClick()
+        rule.onNodeWithText("Utility").performClick()
+        assertEquals(AppGetPgConfigResponseCategoriesItemId.UTILITY, selectedCategory)
+    }
+
+    @Test
+    fun reportsDatePickersDisplayIstFormatWhileKeepingIsoInState() {
+        val state = PgUiState(
+            reportCatalogue = listOf(AppListPgReportsResponseItemsItem("settle-now", "Settle Now Report", emptyList())),
+            selectedReportId = "settle-now",
+            reportFromDate = "2026-12-16",
+            reportToDate = "2026-12-18",
+        )
+
+        rule.setContent {
+            KitTheme {
+                PgReportsScreen(
+                    state = state,
+                    onBack = {},
+                    onSelectReport = {},
+                    onFromDateChange = {},
+                    onToDateChange = {},
+                    onSearchFieldChange = {},
+                    onSearchValueChange = {},
+                    onApplyFilters = {},
+                    onExportCsv = {},
+                    onLoadMore = {},
+                    onRowAction = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("pg-report-from-date").assertIsDisplayed()
+        rule.onNodeWithText("16 Dec 2026").assertIsDisplayed()
+        rule.onNodeWithText("18 Dec 2026").assertIsDisplayed()
+        rule.onNodeWithText("2026-12-16").assertDoesNotExist()
+        assertEquals("16 Dec 2026", formatIstReportDate("2026-12-16"))
+        val millis = parseIsoDateToIstMillis("2026-12-16")!!
+        assertEquals("2026-12-16", formatMillisToIstIsoDate(millis))
+    }
+
+    @Test
+    fun homeScreenRendersHindiLabelsInHindiLocale() {
+        val state = PgUiState(
+            config = sampleConfig,
+            mode = PgMode.SETTLE_LATER,
+            selectedCategory = AppGetPgConfigResponseCategoriesItemId.TRAVEL,
+        )
+
+        rule.setContent {
+            val baseConfig = LocalConfiguration.current
+            val hiConfig = Configuration(baseConfig).apply {
+                setLocale(Locale.forLanguageTag("hi"))
+            }
+            CompositionLocalProvider(LocalConfiguration provides hiConfig) {
+                KitTheme {
+                    PgHomeScreen(
+                        state = state,
+                        agentCode = "10000001",
+                        onBack = {},
+                        onRetryInitial = {},
+                        onRefreshWallet = {},
+                        onOpenSettle = {},
+                        onOpenAccounts = {},
+                        onOpenReports = {},
+                        onSelectStatsPeriod = {},
+                        onSelectMode = {},
+                        onCustomerMobileChange = {},
+                        onLookupCustomer = {},
+                        onChangeCustomer = {},
+                        onSendOnboardingOtp = {},
+                        onOnboardingOtpChange = {},
+                        onVerifyOnboardingOtp = {},
+                        onStartKyc = {},
+                        onCheckKycStatus = {},
+                        onCustomerEmailChange = {},
+                        onSaveCustomerEmail = {},
+                        onSelectCustomerAccount = {},
+                        onAddCustomerAccount = {},
+                        onPayerMobileChange = {},
+                        onSelectMethod = {},
+                        onSelectCategory = {},
+                        onBinChange = {},
+                        onLast4Change = {},
+                        onAmountChange = {},
+                        onSelectSuggestedAmount = {},
+                        onContinue = {},
+                        onDismissOutcome = {},
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("सेटल करें").assertIsDisplayed()
+        rule.onNodeWithText("अधिक").assertExists()
+        rule.onNodeWithTag("pg-home-list").performScrollToIndex(1)
+        rule.onAllNodesWithText("त्वरित आँकड़े").onFirst().assertIsDisplayed()
+        rule.onNodeWithTag("pg-home-list").performScrollToIndex(3)
+        rule.onNodeWithText("यात्रा").assertExists()
     }
 }

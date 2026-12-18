@@ -69,6 +69,31 @@ it("shows loading and custom no-results text", () => {
   expect(screen.getByRole("status")).toHaveTextContent("No matching banks");
 });
 
+it("disables the combobox and its controls, closes the popup and cancels a queued search", () => {
+  vi.useFakeTimers();
+  try {
+    const onSearch = vi.fn();
+    const { rerender } = render(view({ onSearch, testId: "bank-select" }));
+    act(() => field().focus());
+    type("ac");
+    expect(field()).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("listbox")).toBeVisible();
+
+    rerender(view({ disabled: true, onSearch, testId: "bank-select" }));
+    expect(field()).toBeDisabled();
+    expect(field()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("bank-select-open")).toBeDisabled();
+    expect(screen.getByTestId("bank-select-clear-search")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("bank-select-open"));
+    expect(field()).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(300));
+    expect(onSearch).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("debounces trimmed server queries, skips short terms and shows server-filtered results", () => {
   vi.useFakeTimers();
   try {

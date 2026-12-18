@@ -2,6 +2,8 @@ package com.application.rdagent.pg
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import com.application.rdagent.common.api.generated.AppGetPgConfigResponseCategoriesItemId
+import com.application.rdagent.common.api.generated.AppGetPgStatsResponseTotalsItemCategory
 import java.util.Locale
 
 data class PgMessageSet(
@@ -11,6 +13,8 @@ data class PgMessageSet(
     val settleWalletAction: String,
     val accountsAction: String,
     val reportsAction: String,
+    val moreActions: String,
+    val moreActionsTitle: String,
     val retry: String,
     val continueLabel: String,
     val confirmAndPay: String,
@@ -28,7 +32,14 @@ data class PgMessageSet(
     val statsDaily: String,
     val statsMonthly: String,
     val statsEmpty: String,
+    val statsZeroSummary: String,
+    val statsShowDetails: String,
+    val statsHideDetails: String,
     val statsDisclaimer: String,
+    val categoryTravel: String,
+    val categoryUtility: String,
+    val categoryFastag: String,
+    val categoryEducation: String,
     val customerSectionTitle: String,
     val customerMobileLabel: String,
     val customerMobilePlaceholder: String,
@@ -144,6 +155,28 @@ data class PgMessageSet(
     val blockedUrlInsecureRedirect: String,
     val csvShareChooser: String,
     val csvExportFailed: String,
+    val receiptCardPaymentService: String = "Card payment",
+    val receiptPgSettlementService: String = "PG wallet settlement",
+    val receiptPaymentId: String = "Payment ID",
+    val receiptMode: String = "Mode",
+    val receiptCategory: String = "Category",
+    val receiptMethod: String = "Method",
+    val receiptCustomerMobile: String = "Customer mobile",
+    val receiptGatewayFee: String = "Gateway fee",
+    val receiptNetSettlement: String = "Net settlement",
+    val receiptDestination: String = "Destination",
+    val receiptAccountNumber: String = "Account number",
+    val receiptAccountHolder: String = "Account holder",
+    val receiptBankName: String = "Bank name",
+    val receiptIfsc: String = "IFSC",
+    val receiptGatewayRef: String = "Gateway reference",
+    val receiptSettlementId: String = "Settlement ID",
+    val receiptSettlementAmount: String = "Settlement amount",
+    val receiptServiceFee: String = "Service fee",
+    val receiptGst: String = "GST",
+    val receiptTotalCharges: String = "Total charges",
+    val receiptTotalWalletDebit: String = "Total wallet debit",
+    val receiptPgWalletBalance: String = "PG wallet balance",
 )
 
 object PgStrings {
@@ -154,6 +187,8 @@ object PgStrings {
         settleWalletAction = "Settle",
         accountsAction = "Accounts",
         reportsAction = "Reports",
+        moreActions = "More",
+        moreActionsTitle = "More PG services",
         retry = "Retry",
         continueLabel = "Continue",
         confirmAndPay = "Confirm & pay",
@@ -171,7 +206,14 @@ object PgStrings {
         statsDaily = "Daily",
         statsMonthly = "This month",
         statsEmpty = "No completed payments for this period.",
+        statsZeroSummary = "No completed payments yet.",
+        statsShowDetails = "Show breakdown",
+        statsHideDetails = "Hide breakdown",
         statsDisclaimer = "The shown data may vary from actual data.",
+        categoryTravel = "Travel",
+        categoryUtility = "Utility",
+        categoryFastag = "FASTag",
+        categoryEducation = "Education",
         customerSectionTitle = "Customer onboarding",
         customerMobileLabel = "Customer mobile",
         customerMobilePlaceholder = "10-digit mobile number",
@@ -249,8 +291,8 @@ object PgStrings {
         loadMore = "Load more",
         noReportsAvailable = "No reports available.",
         noReportRows = "No records found for this filter.",
-        fromDateLabel = "From (YYYY-MM-DD)",
-        toDateLabel = "To (YYYY-MM-DD)",
+        fromDateLabel = "From date",
+        toDateLabel = "To date",
         searchFieldLabel = "Search by",
         searchValueLabel = "Search value",
         searchValuePlaceholder = "Enter search value",
@@ -296,6 +338,8 @@ object PgStrings {
         settleWalletAction = "सेटल करें",
         accountsAction = "खाते",
         reportsAction = "रिपोर्ट",
+        moreActions = "अधिक",
+        moreActionsTitle = "अन्य PG सेवाएं",
         retry = "पुनः प्रयास करें",
         continueLabel = "आगे बढ़ें",
         confirmAndPay = "पुष्टि करें और भुगतान करें",
@@ -313,7 +357,14 @@ object PgStrings {
         statsDaily = "दैनिक",
         statsMonthly = "इस माह",
         statsEmpty = "इस अवधि के लिए कोई सफल भुगतान नहीं।",
+        statsZeroSummary = "अभी तक कोई पूर्ण भुगतान नहीं।",
+        statsShowDetails = "विवरण देखें",
+        statsHideDetails = "विवरण छिपाएं",
         statsDisclaimer = "दिखाया गया डेटा वास्तविक डेटा से भिन्न हो सकता है।",
+        categoryTravel = "यात्रा",
+        categoryUtility = "यूटिलिटी",
+        categoryFastag = "FASTag",
+        categoryEducation = "शिक्षा",
         customerSectionTitle = "ग्राहक ऑनबोर्डिंग",
         customerMobileLabel = "ग्राहक मोबाइल",
         customerMobilePlaceholder = "10 अंकों का मोबाइल नंबर",
@@ -391,8 +442,8 @@ object PgStrings {
         loadMore = "और लोड करें",
         noReportsAvailable = "कोई रिपोर्ट उपलब्ध नहीं है।",
         noReportRows = "इस फ़िल्टर के लिए कोई रिकॉर्ड नहीं मिला।",
-        fromDateLabel = "से (YYYY-MM-DD)",
-        toDateLabel = "तक (YYYY-MM-DD)",
+        fromDateLabel = "प्रारंभ तिथि",
+        toDateLabel = "अंतिम तिथि",
         searchFieldLabel = "खोज का आधार",
         searchValueLabel = "खोज मान",
         searchValuePlaceholder = "खोज मान दर्ज करें",
@@ -431,6 +482,9 @@ object PgStrings {
         csvExportFailed = "रिपोर्ट CSV निर्यात नहीं हो सकी।",
     )
 
+    fun forLang(lang: String): PgMessageSet =
+        if (lang.equals("hi", ignoreCase = true)) hi else en
+
     fun forLocale(locale: Locale): PgMessageSet =
         if (locale.language.equals("hi", ignoreCase = true)) hi else en
 }
@@ -440,4 +494,18 @@ fun rememberPgStrings(): PgMessageSet {
     val config = LocalConfiguration.current
     val locale = config.locales[0] ?: Locale.getDefault()
     return PgStrings.forLocale(locale)
+}
+
+fun PgMessageSet.categoryLabel(id: AppGetPgConfigResponseCategoriesItemId): String = when (id) {
+    AppGetPgConfigResponseCategoriesItemId.TRAVEL -> categoryTravel
+    AppGetPgConfigResponseCategoriesItemId.UTILITY -> categoryUtility
+    AppGetPgConfigResponseCategoriesItemId.FASTAG -> categoryFastag
+    AppGetPgConfigResponseCategoriesItemId.EDUCATION -> categoryEducation
+}
+
+fun PgMessageSet.categoryLabel(category: AppGetPgStatsResponseTotalsItemCategory): String = when (category) {
+    AppGetPgStatsResponseTotalsItemCategory.TRAVEL -> categoryTravel
+    AppGetPgStatsResponseTotalsItemCategory.UTILITY -> categoryUtility
+    AppGetPgStatsResponseTotalsItemCategory.FASTAG -> categoryFastag
+    AppGetPgStatsResponseTotalsItemCategory.EDUCATION -> categoryEducation
 }

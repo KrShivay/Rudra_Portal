@@ -11,7 +11,7 @@ import { Dialog } from "./Dialog";
 import { ReceiptCard } from "./ReceiptCard";
 import { formatDateTime } from "./format";
 import { formatInr } from "./home";
-import { usePaymentReceiptTitle } from "./messages";
+import { paymentEnglish, useUiPaymentMessages } from "./payment-messages";
 
 type ReceiptCardProps = Parameters<typeof ReceiptCard>[0];
 
@@ -30,6 +30,7 @@ export function receiptShareText({
   rows,
   reference,
   completedAt,
+  labels = paymentEnglish,
 }: {
   brand: string;
   title: string;
@@ -37,13 +38,14 @@ export function receiptShareText({
   rows: readonly (readonly [string, string])[];
   reference?: string;
   completedAt: string;
+  labels?: Pick<typeof paymentEnglish, "amount" | "reference" | "completed">;
 }) {
   return [
     `${brand} - ${title}`,
-    `Amount: ${formatInr(amount / 100)}`,
+    `${labels.amount}: ${formatInr(amount / 100)}`,
     ...rows.map(([label, value]) => `${label}: ${value}`),
-    ...(reference ? [`Reference: ${reference}`] : []),
-    `Completed: ${formatDateTime(completedAt)}`,
+    ...(reference ? [`${labels.reference}: ${reference}`] : []),
+    `${labels.completed}: ${formatDateTime(completedAt)}`,
   ].join("\n");
 }
 
@@ -66,7 +68,7 @@ export function ReceiptDialog({
   testId = "payment-receipt",
   ...card
 }: ReceiptDialogProps) {
-  const title = usePaymentReceiptTitle();
+  const msg = useUiPaymentMessages();
   const fullScreen = useMediaQuery(useTheme().breakpoints.down("sm"));
 
   return (
@@ -77,7 +79,7 @@ export function ReceiptDialog({
       fullWidth
       maxWidth="sm"
       testId={`${testId}-dialog`}
-      PaperProps={{ "aria-label": title }}
+      PaperProps={{ "aria-label": msg.paymentReceipt }}
       className="rd-receipt-dialog"
     >
       {open && (
@@ -112,13 +114,13 @@ export function ReceiptDialog({
       </DialogContent>
       <DialogActions data-receipt-actions>
         <Button data-testid={`${testId}-print`} onClick={() => window.print()}>
-          Print
+          {msg.print}
         </Button>
         <Button data-testid={`${testId}-share`} onClick={() => void share(shareText)}>
-          Share on WhatsApp
+          {msg.shareOnWhatsApp}
         </Button>
         <Button data-testid={`${testId}-close`} variant="contained" onClick={onClose}>
-          Close
+          {msg.close}
         </Button>
       </DialogActions>
     </Dialog>

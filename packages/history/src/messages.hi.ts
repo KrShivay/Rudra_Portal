@@ -10,6 +10,7 @@ export const historyHindi = {
   bank: "बैंक",
   mode: "माध्यम",
   amount: "राशि",
+  completed: "पूरा हुआ",
   invoice: "चालान",
   number: "नंबर",
   operator: "ऑपरेटर",

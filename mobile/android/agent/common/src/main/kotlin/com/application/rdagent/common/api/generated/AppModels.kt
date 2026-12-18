@@ -2948,6 +2948,14 @@ data class AppGetPgReportResponseActionsItemActionsItem(
     val name: String,
     val label: String,
     val reference: String,
+    val context: AppGetPgReportResponseActionsItemActionsItemContext? = null,
+)
+
+@Serializable
+data class AppGetPgReportResponseActionsItemActionsItemContext(
+    val counterpartyId: String,
+    /** value 0..9007199254740991 */
+    val remainingPaise: Long,
 )
 
 @Serializable

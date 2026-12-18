@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.39`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.40`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -36,6 +36,8 @@ API values are English. Send codes for enumerated choices, Latin-script free tex
 English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
+
+- `1.0.0-draft.40` adds an optional `context` (`counterpartyId`, `remainingPaise`) to the `pull` action of the PG Inter FT report, so the portal no longer reads display columns (question 100).
 
 - `1.0.0-draft.39` adds DMT split quotes, chunk outcomes, registration configuration and banks. It adds AePS Cash Deposit, configurable amounts and intent proofs, plus merchant Dynamic QR alongside QR cash withdrawal. See [Money parity](core-handover/money-parity.md).
 
@@ -1307,6 +1309,15 @@ Keep OTPs, bank and card details, and hosted URLs out of logs and audits.
   catalogue, filter definitions, headers, data rows and optional action names.
   PG destination fields are agent-scoped and captured on the payment or payout.
   See question 99 for the remaining Java confirmation.
+- **Inter FT pull** uses the `pull` action in
+  `GET /v1/agents/{agentId}/pg/reports/inter-ft`. The action's `reference` is the
+  original push transfer ID. When present, `context` requires `counterpartyId`
+  (agent ID string) and `remainingPaise` (non-negative integer paise of the
+  original principal still available to pull). Core includes
+  the context on actionable pushes with positive remaining principal. The portal
+  disables pull for older rows that omit it. Display headers and cells are for reading
+  only. Core rechecks the remaining principal and the counterparty's funds at submit.
+  See question 100.
 
 New sessions and settlements return 201. Core replays the same agent and
 `clientRef` with the same intent as 200, or returns `409 IDEMPOTENCY_CONFLICT`
@@ -1661,3 +1672,4 @@ Can Java Core populate `problem.reason` with a stable identifier at each throw s
     - Device fulfilment transitions: advancing a `createDeviceBooking` order through `dispatched`, `delivered`, `cancelled`, and `refunded`.
 98. Standalone `by-client-ref` lookups (`draft.32`): Java Core must implement `GET /v1/agents/{agentId}/cms/payments/by-client-ref/{clientRef}`, `GET /v1/agents/{agentId}/insurance/lic/payments/by-client-ref/{clientRef}`, `GET /v1/agents/{agentId}/pg/payments/by-client-ref/{clientRef}`, and `GET /v1/agents/{agentId}/network/transfers/by-client-ref/{clientRef}` (returning 200 with the resource or 404 with the service's `*_NOT_FOUND` code) so the BFF background reconciler can resolve `OUTCOME_UNKNOWN` timeouts safely without re-POSTing.
 99. PG destination accounts (owner, 14 Dec 2026): the portal added full destination account number, verified holder name, bank name, IFSC and account type to the PG contract and simulator in draft.36. Java confirmation is still needed that Core can supply these agent-scoped fields for accounts, payouts and their reports. Pre-draft records may lack some destination fields.
+100. PG Inter FT pull: confirm that Java Core can return the optional `pull` action context with the same `counterpartyId` accepted by the transfer endpoint and `remainingPaise` after prior pulls, with the original push transfer ID as `reference`.

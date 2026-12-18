@@ -3,14 +3,14 @@ import {
   KeyValueList,
   receiptShareText,
   ServicePaymentReceipt,
-  usePaymentReceiptTitle,
+  useUiPaymentMessages,
 } from "@rd/ui";
 import { usePgMessages } from "./PgForm";
 import { destinationLabel, methodLabel, money, type Payment } from "./pg";
 
 export function PgReceipt({ payment, onClose }: { payment: Payment; onClose: () => void }) {
   const msg = usePgMessages();
-  const title = usePaymentReceiptTitle();
+  const receiptCopy = useUiPaymentMessages();
   if (payment.status !== "success" || !payment.completedAt) return null;
   const rows: [string, string][] = [
     [msg.method, methodLabel(payment, msg)],
@@ -36,11 +36,12 @@ export function PgReceipt({ payment, onClose }: { payment: Payment; onClose: () 
       reference={reference ? { label: msg.gatewayRef, value: reference } : undefined}
       shareText={receiptShareText({
         brand: brandName,
-        title,
+        title: receiptCopy.paymentReceipt,
         rows: reference ? [...rows, [msg.gatewayRef, reference]] : rows,
         amount: payment.amount,
         reference: payment.id,
         completedAt: payment.completedAt,
+        labels: receiptCopy,
       })}
     >
       <KeyValueList rows={rows.map(([label, value]) => ({ label, value }))} />

@@ -160,7 +160,9 @@ export function BeneficiaryForm({
       ) : (
         <SearchSelect
           name="bankName"
+          testId="pg-imps-beneficiary-bank"
           label={msg.bank}
+          disabled={busy}
           options={[...options.values()]}
           value={bank ?? null}
           getOptionKey={(item) => item.ifsc}

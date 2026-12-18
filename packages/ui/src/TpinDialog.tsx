@@ -4,6 +4,7 @@ import { Dialog } from "./Dialog";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import { cssVar } from "@rd/tokens";
 import { PinInput } from "./DigitInput";
+import { useUiPaymentMessages } from "./payment-messages";
 
 export type TpinDialogProps = {
   open: boolean;
@@ -25,18 +26,16 @@ export function TpinDialog({
   attemptsLeft,
   error,
   busy,
-  title = "Confirm with TPIN",
+  title,
   amountLabel,
   summary,
   forgotTpinLink,
 }: TpinDialogProps) {
+  const msg = useUiPaymentMessages();
   const titleId = useId();
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
-  const attempts =
-    attemptsLeft === undefined
-      ? undefined
-      : `${attemptsLeft} ${attemptsLeft === 1 ? "attempt" : "attempts"} left.`;
+  const attempts = attemptsLeft === undefined ? undefined : msg.tpinAttempts(attemptsLeft);
   const feedback = [error, attempts].filter(Boolean).join(" ");
 
   function clear() {
@@ -99,7 +98,7 @@ export function TpinDialog({
           >
             <LockOutlined sx={{ fontSize: 18 }} />
           </Box>
-          {title}
+          {title ?? msg.confirmTpin}
         </DialogTitle>
         <DialogContent sx={{ "&&": { p: "18px 20px 0" } }}>
           {(summary ?? amountLabel) && (
@@ -119,14 +118,14 @@ export function TpinDialog({
           )}
           <PinInput
             transaction
-            label="TPIN"
+            label={msg.tpin}
             value={value}
             onChange={setValue}
             inputRef={input}
             autoFocus
             readOnly={busy}
             error={error ? feedback : undefined}
-            helperText={attempts ?? "Enter your 6-digit transaction PIN."}
+            helperText={attempts ?? msg.tpinHelp}
             trailing={forgotTpinLink}
           />
         </DialogContent>
@@ -144,7 +143,7 @@ export function TpinDialog({
             disabled={busy}
             sx={{ flex: 1, color: cssVar("fx-foreground") }}
           >
-            Cancel
+            {msg.cancel}
           </Button>
           <Button
             type="submit"
@@ -161,7 +160,7 @@ export function TpinDialog({
               }),
             }}
           >
-            {busy ? "Sending…" : "Confirm"}
+            {busy ? msg.sending : msg.confirm}
           </Button>
         </DialogActions>
       </form>

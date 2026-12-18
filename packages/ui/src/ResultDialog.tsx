@@ -11,7 +11,9 @@ import {
 import { Dialog } from "./Dialog";
 import { formatInr } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
-import { StatusBadge } from "./StatusBadge";
+import { useLanguage } from "./language";
+import { useUiMessages } from "./messages";
+import { StatusBadge, statusLabel } from "./StatusBadge";
 import { SupportStrip, type OutcomeSupport } from "./SupportStrip";
 import { tabularNumerals } from "./theme";
 
@@ -39,10 +41,9 @@ export type ResultDialogProps = {
 };
 
 const statuses = {
-  success: { label: "Successful", color: "success.main", path: "m5 12 4.5 4.5L19 7" },
-  failed: { label: "Failed", color: "error.main", path: "m7 7 10 10M17 7 7 17" },
+  success: { color: "success.main", path: "m5 12 4.5 4.5L19 7" },
+  failed: { color: "error.main", path: "m7 7 10 10M17 7 7 17" },
   pending: {
-    label: "Pending",
     color: "warning.main",
     path: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 1 1 18 0Z",
   },
@@ -63,10 +64,13 @@ export function ResultDialog({
   actions,
   onClose,
 }: ResultDialogProps) {
+  const { language } = useLanguage();
+  const msg = useUiMessages();
   const titleId = useId();
   const messageId = useId();
   const primaryAction = actions.findIndex(({ disabled }) => !disabled);
-  const { label, color, path } = statuses[status];
+  const { color, path } = statuses[status];
+  const label = status === "success" ? msg.successful : statusLabel(status, language);
   return (
     <Dialog
       open={open}

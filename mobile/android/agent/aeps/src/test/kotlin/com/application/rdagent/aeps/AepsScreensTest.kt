@@ -1,0 +1,200 @@
+package com.application.rdagent.aeps
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import com.application.rdagent.common.WalletBalance
+import com.application.rdagent.common.api.generated.AppListAepsBanksResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListAepsBanksResponseRecentItem
+import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class AepsScreensTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private fun sampleState(
+        aadhaar: String = "",
+        maxAmountPaise: Long = 1_000_000L,
+    ) = AepsUiState(
+        dailyAuthenticated = true,
+        aadhaarInput = aadhaar,
+        banks = listOf(
+            AppListAepsBanksResponseItemsItem(iin = "900001", name = "Acorn Bank"),
+            AppListAepsBanksResponseItemsItem(iin = "900002", name = "Banyan Bank"),
+            AppListAepsBanksResponseItemsItem(iin = "900003", name = "Cedar Bank"),
+        ),
+        recentBanks = listOf(
+            AppListAepsBanksResponseRecentItem(iin = "900003", name = "Cedar Bank"),
+        ),
+        limits = AepsLimits(
+            minAmountPaise = 10_000L,
+            maxAmountPaise = maxAmountPaise,
+            stepPaise = 5_000L,
+            bankSteps = emptyMap(),
+        ),
+    )
+
+    @Test
+    fun aadhaarInputKeepsTwelveDigitsWhileMasked() {
+        var aadhaar by mutableStateOf("")
+
+        rule.setContent {
+            KitTheme {
+                AepsHomeScreen(
+                    state = sampleState(aadhaar = aadhaar),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onRetryInit = {},
+                    onPerformDailyAuth = {},
+                    onSelectKind = {},
+                    onSelectBank = { _, _ -> },
+                    onAadhaarChange = { input -> aadhaar = input.filter(Char::isDigit).take(12) },
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmount = {},
+                    onConsentChange = {},
+                    onSelectDeviceProfile = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("aeps-home-list").performScrollToNode(hasTestTag("aeps-aadhaar"))
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("aeps-aadhaar")))
+            .performTextInput("999999990019")
+        rule.waitForIdle()
+        assertEquals("999999990019", aadhaar)
+        rule.onNodeWithText("Show Aadhaar").assertDoesNotExist()
+    }
+
+    @Test
+    fun bankPickerShowsPinnedRecentsFirstWithIinSubtitle() {
+        var selectedIin: String? = null
+
+        rule.setContent {
+            KitTheme {
+                AepsHomeScreen(
+                    state = sampleState(),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onRetryInit = {},
+                    onPerformDailyAuth = {},
+                    onSelectKind = {},
+                    onSelectBank = { iin, _ -> selectedIin = iin },
+                    onAadhaarChange = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmount = {},
+                    onConsentChange = {},
+                    onSelectDeviceProfile = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("aeps-home-list").performScrollToNode(hasTestTag("aeps-bank-select"))
+        rule.onNodeWithTag("aeps-bank-select").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag("kit-search-select-recent-header").assertIsDisplayed()
+        rule.onNodeWithText("900003").assertIsDisplayed()
+        rule.onNodeWithText("Cedar Bank").performClick()
+        assertEquals("900003", selectedIin)
+    }
+
+    @Test
+    fun quickAmountChipsDisableAboveAepsMax() {
+        rule.setContent {
+            KitTheme {
+                AepsHomeScreen(
+                    state = sampleState(maxAmountPaise = 200_000L),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onRetryInit = {},
+                    onPerformDailyAuth = {},
+                    onSelectKind = {},
+                    onSelectBank = { _, _ -> },
+                    onAadhaarChange = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmount = {},
+                    onConsentChange = {},
+                    onSelectDeviceProfile = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("aeps-home-list").performScrollToNode(hasTestTag("amount-presets-row"))
+        rule.onNodeWithText("₹500").assertExists()
+        rule.onNodeWithTag("amount-preset-5000").assertIsNotEnabled()
+    }
+
+    @Test
+    fun hindiLabelsAndTabsRenderInHiMode() {
+        rule.setContent {
+            KitTheme {
+                AepsHomeScreen(
+                    state = sampleState(),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    lang = "hi",
+                    onBack = {},
+                    onRetryInit = {},
+                    onPerformDailyAuth = {},
+                    onSelectKind = {},
+                    onSelectBank = { _, _ -> },
+                    onAadhaarChange = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmount = {},
+                    onConsentChange = {},
+                    onSelectDeviceProfile = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText(AepsStrings.statusVerified("hi")).assertIsDisplayed()
+        rule.onNodeWithText(AepsStrings.rdDeviceProfileLabel("hi")).assertIsDisplayed()
+        rule.onNodeWithText(AepsStrings.continueAction(true, "hi")).assertIsDisplayed()
+        AepsKind.entries.forEach { kind ->
+            rule.onNodeWithTag("aeps-kind-${kind.apiValue}").assertExists()
+        }
+        rule.onNodeWithText(AepsStrings.kindLabel(AepsKind.WITHDRAWAL, "hi")).assertIsDisplayed()
+        rule.onNodeWithText(AepsStrings.kindLabel(AepsKind.CASH_DEPOSIT, "hi")).assertIsDisplayed()
+    }
+}

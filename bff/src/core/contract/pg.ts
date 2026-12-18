@@ -310,7 +310,14 @@ export const pgReportDataSchema = z.object({
     .array(
       z.object({
         rowIndex: z.number().int().positive(),
-        actions: z.array(z.object({ name: z.string(), label: z.string(), reference: z.string() })),
+        actions: z.array(
+          z.object({
+            name: z.string(),
+            label: z.string(),
+            reference: z.string(),
+            context: z.object({ counterpartyId: z.string(), remainingPaise: paise }).optional(),
+          }),
+        ),
       }),
     )
     .optional(),

@@ -13,6 +13,9 @@ import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.upi.UpiStrings
 import com.application.rdagent.upi.rememberUpiStrings
+import dev.rd.kit.ui.components.KitOutcomeDialog
+import dev.rd.kit.ui.components.KitOutcomeStatus
+import dev.rd.kit.ui.theme.KitTheme
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -58,26 +61,60 @@ class AppLanguageTest {
 
         rule.setContent {
             ProvideAppLanguage(language = currentLang) {
+                val appStrings = rememberAppStrings()
                 val agentStrings = rememberAgentStrings()
                 val upiStrings = rememberUpiStrings()
+                Text(appStrings.signInTitle)
                 Text(agentStrings.signInLocationTitle)
                 Text(upiStrings.newCollection)
             }
         }
 
+        rule.onNodeWithText(AppStrings.en.signInTitle).assertIsDisplayed()
         rule.onNodeWithText(AgentStrings.en.signInLocationTitle).assertIsDisplayed()
         rule.onNodeWithText(UpiStrings.en.newCollection).assertIsDisplayed()
 
         rule.runOnUiThread { currentLang = "hi" }
         rule.waitForIdle()
 
+        rule.onNodeWithText(AppStrings.hi.signInTitle).assertIsDisplayed()
         rule.onNodeWithText(AgentStrings.hi.signInLocationTitle).assertIsDisplayed()
         rule.onNodeWithText(UpiStrings.hi.newCollection).assertIsDisplayed()
 
         rule.runOnUiThread { currentLang = "en" }
         rule.waitForIdle()
 
+        rule.onNodeWithText(AppStrings.en.signInTitle).assertIsDisplayed()
         rule.onNodeWithText(AgentStrings.en.signInLocationTitle).assertIsDisplayed()
         rule.onNodeWithText(UpiStrings.en.newCollection).assertIsDisplayed()
+    }
+
+    @Test
+    fun switchingLanguageUpdatesKitOutcomeDialogChromeInCompose() {
+        var currentLang by mutableStateOf("en")
+
+        rule.setContent {
+            KitTheme {
+                ProvideAppLanguage(language = currentLang) {
+                    val agentStrings = rememberAgentStrings()
+                    KitOutcomeDialog(
+                        status = KitOutcomeStatus.Failed,
+                        title = "Error",
+                        message = "Failed",
+                        closeLabel = agentStrings.outcomeClose,
+                        onClose = {},
+                        supportRef = "10000001",
+                        requestId = "req-1",
+                    )
+                }
+            }
+        }
+
+        rule.onNodeWithText("Details").assertIsDisplayed()
+
+        rule.runOnUiThread { currentLang = "hi" }
+        rule.waitForIdle()
+
+        rule.onNodeWithText(AgentStrings.hi.outcomeDetails).assertIsDisplayed()
     }
 }

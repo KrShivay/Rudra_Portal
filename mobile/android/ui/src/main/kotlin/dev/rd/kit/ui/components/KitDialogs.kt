@@ -152,11 +152,11 @@ fun KitOutcomeDialog(
     occurredAtMillis: Long = System.currentTimeMillis(),
     appVersionLabel: String? = null,
     sdkVersionLabel: String? = null,
-    copyLabel: String = KitUiStrings.copy,
-    copiedLabel: String = KitUiStrings.copied,
+    copyLabel: String = LocalKitStrings.current.copy,
+    copiedLabel: String = LocalKitStrings.current.copied,
     onCopy: ((String) -> Unit)? = null,
     occurredAtLabel: String? = null,
-    detailsLabel: String = KitUiStrings.details,
+    detailsLabel: String = LocalKitStrings.current.details,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = KitTheme.colors

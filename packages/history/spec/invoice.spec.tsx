@@ -205,6 +205,8 @@ it("prints a neutral Hindi heading and shows a duplicate bank reference only as 
     expect(receipt.getByRole("heading", { name: "भुगतान रसीद" })).toBeVisible();
     expect(receipt.getAllByText("UTR-200")).toHaveLength(1);
     expect(receipt.queryByText("₹0.00")).toBeNull();
+    expect(screen.getByRole("button", { name: "प्रिंट करें" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "बंद करें" })).toBeVisible();
   } finally {
     act(() => setLanguage("en"));
   }

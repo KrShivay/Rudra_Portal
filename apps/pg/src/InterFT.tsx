@@ -7,6 +7,7 @@ import {
   type CreatePgInterTransferApiArg,
   type CreatePgInterTransferApiResponse,
   type GetPgTransferConfigApiResponse,
+  type GetPgReportApiResponse,
   type SearchPgInterAgentApiResponse,
 } from "@rd/api-client";
 import { extractFieldErrors } from "@rd/platform";
@@ -28,17 +29,22 @@ import { money, parsePaise, validId, validMobile } from "./pg";
 type Config = GetPgTransferConfigApiResponse["inter"];
 type Party = SearchPgInterAgentApiResponse;
 type Mode = CreatePgInterTransferApiArg["body"]["mode"];
-export type ReportPull = { originalTransferId: string; counterpartyId: string; remaining: number };
+type ReportPull = { originalTransferId: string; counterpartyId: string; remaining: number };
+type RowAction = NonNullable<GetPgReportApiResponse["actions"]>[number]["actions"][number];
 
-export function reportPull(
-  reference: string,
-  headers: string[],
-  row: string[],
-): ReportPull | undefined {
-  const counterpartyId = row[headers.indexOf("Counterparty ID")];
-  const remaining = parsePaise(row[headers.indexOf("Available to pull (INR)")] ?? "");
-  if (validId(reference) && counterpartyId && validId(counterpartyId) && remaining !== undefined) {
-    return { originalTransferId: reference, counterpartyId, remaining };
+export function reportPull({ reference, context }: RowAction): ReportPull | undefined {
+  if (
+    context &&
+    validId(reference) &&
+    validId(context.counterpartyId) &&
+    Number.isSafeInteger(context.remainingPaise) &&
+    context.remainingPaise > 0
+  ) {
+    return {
+      originalTransferId: reference,
+      counterpartyId: context.counterpartyId,
+      remaining: context.remainingPaise,
+    };
   }
 }
 

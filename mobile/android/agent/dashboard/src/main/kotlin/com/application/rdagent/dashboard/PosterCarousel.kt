@@ -56,33 +56,36 @@ data class PosterItem(
     val link: String? = null,
 )
 
-fun bundledStarterPosters(): List<PosterItem> = listOf(
-    PosterItem(
-        id = "starter-bills-recharge",
-        title = "Bills & Recharge",
-        drawableRes = R.drawable.poster_bills_recharge,
-    ),
-    PosterItem(
-        id = "starter-money-transfer",
-        title = "Money Transfer",
-        drawableRes = R.drawable.poster_money_transfer,
-    ),
-    PosterItem(
-        id = "starter-qr-collections",
-        title = "QR Collections",
-        drawableRes = R.drawable.poster_qr_collections,
-    ),
-    PosterItem(
-        id = "starter-aeps-cash",
-        title = "AePS Cash",
-        drawableRes = R.drawable.poster_aeps_cash,
-    ),
-    PosterItem(
-        id = "starter-app-intro",
-        title = "Agent App",
-        drawableRes = R.drawable.poster_app_intro,
-    ),
-)
+fun bundledStarterPosters(lang: String = "en"): List<PosterItem> {
+    val hi = lang.equals("hi", ignoreCase = true)
+    return listOf(
+        PosterItem(
+            id = "starter-bills-recharge",
+            title = if (hi) "बिल और रीचार्ज" else "Bills & Recharge",
+            drawableRes = R.drawable.poster_bills_recharge,
+        ),
+        PosterItem(
+            id = "starter-money-transfer",
+            title = if (hi) "मनी ट्रांसफर" else "Money Transfer",
+            drawableRes = R.drawable.poster_money_transfer,
+        ),
+        PosterItem(
+            id = "starter-qr-collections",
+            title = if (hi) "QR कलेक्शन" else "QR Collections",
+            drawableRes = R.drawable.poster_qr_collections,
+        ),
+        PosterItem(
+            id = "starter-aeps-cash",
+            title = if (hi) "AePS कैश" else "AePS Cash",
+            drawableRes = R.drawable.poster_aeps_cash,
+        ),
+        PosterItem(
+            id = "starter-app-intro",
+            title = if (hi) "एजेंट ऐप" else "Agent App",
+            drawableRes = R.drawable.poster_app_intro,
+        ),
+    )
+}
 
 fun isSafeHttpsLink(link: String?): Boolean {
     val trimmed = link?.trim().orEmpty()

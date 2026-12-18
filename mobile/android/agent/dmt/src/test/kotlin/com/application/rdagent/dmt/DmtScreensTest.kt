@@ -1,6 +1,8 @@
 package com.application.rdagent.dmt
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,14 +11,18 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.application.rdagent.common.WalletBalance
+import com.application.rdagent.common.api.generated.AppGetDmtChunkResponseReceipt
+import com.application.rdagent.common.api.generated.AppGetTransactionResponseDmtChunksItemState
 import com.application.rdagent.common.api.generated.AppListDmtBeneficiariesResponseItemsItem
 import com.application.rdagent.common.api.generated.AppQuoteDmtResponse
 import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class DmtScreensTest {
@@ -190,5 +196,177 @@ class DmtScreensTest {
         rule.onNodeWithTag("dmt-mode-neft").assertIsDisplayed()
         rule.onNodeWithTag("dmt-amount-next").assertIsDisplayed().performClick()
         assertTrue(nextClicked)
+    }
+
+    @Test
+    fun amountScreenUsesSharedPresetsAndRespectsAvailableLimit() {
+        var appliedAmount: Long? = null
+        var changedInput: String? = null
+        val state = DmtUiState(
+            sender = DmtSender(
+                mobile = "9876543210",
+                name = "Aarav Sharma",
+                status = DmtSenderStatus.ACTIVE,
+                kyc = DmtKycStatus.VERIFIED,
+                aadhaarMasked = "XXXXXXXX1234",
+                monthlyLimitPaise = 2_500_000L,
+                usedLimitPaise = 2_000_000L,
+                availableLimitPaise = 500_000L, // ₹5,000 max
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                DmtAmountScreen(
+                    state = state,
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    onBack = {},
+                    onChangeSender = {},
+                    onChangeBeneficiary = {},
+                    onAmountChange = { changedInput = it },
+                    onApplyQuickAmount = { appliedAmount = it },
+                    onSelectMode = {},
+                    onRefreshQuote = {},
+                    onContinueToConfirm = {},
+                )
+            }
+        }
+
+        rule.onNodeWithTag("amount-preset-1000").assertIsDisplayed().assertIsEnabled()
+        rule.onNodeWithTag("amount-preset-2000").assertIsDisplayed().assertIsEnabled().performClick()
+        assertEquals(2000L, appliedAmount)
+        assertEquals("2000", changedInput)
+        rule.onNodeWithTag("amount-preset-10000").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun chunkReceiptUsesNeutralTitleAndTransferPartRow() {
+        val state = DmtUiState(
+            pending = DmtPendingState(
+                transactionId = "tx-1",
+                message = "Processing",
+                chunks = listOf(
+                    DmtChunkStatusItem(
+                        id = "c-1",
+                        index = 1,
+                        amountPaise = 500_000L,
+                        feePaise = 5_000L,
+                        reference = "REF1",
+                        state = AppGetTransactionResponseDmtChunksItemState.SUCCESS,
+                        message = null,
+                        completedAt = null,
+                    ),
+                    DmtChunkStatusItem(
+                        id = "c-2",
+                        index = 2,
+                        amountPaise = 500_000L,
+                        feePaise = 5_000L,
+                        reference = "REF2",
+                        state = AppGetTransactionResponseDmtChunksItemState.PENDING,
+                        message = null,
+                        completedAt = null,
+                    ),
+                ),
+                chunkReceiptIndex = 1,
+                chunkReceipt = AppGetDmtChunkResponseReceipt(
+                    kind = "transfer",
+                    beneficiaryName = "Neha Gupta",
+                    bankName = "SBI",
+                    accountNumber = "123456789012",
+                    ifsc = "SBIN0000001",
+                    mode = "imps",
+                    amount = 500_000L,
+                    fee = 5_000L,
+                    bankRef = "REF1",
+                    completedAt = null,
+                    senderMobile = "9876543210",
+                ),
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                DmtPendingScreen(
+                    state = state,
+                    agentCode = "10000001",
+                    onBack = {},
+                    onCheckStatus = {},
+                    onCheckChunkStatus = {},
+                    onOpenChunkReceipt = {},
+                    onDismissChunkReceipt = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("Payment receipt").assertIsDisplayed()
+        rule.onNodeWithText("Chunk receipt").assertDoesNotExist()
+        rule.onNodeWithText("Transfer 1 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "hi")
+    fun chunkReceiptUsesHindiLabelsWhenLanguageIsHindi() {
+        val state = DmtUiState(
+            pending = DmtPendingState(
+                transactionId = "tx-1",
+                message = "Processing",
+                chunks = listOf(
+                    DmtChunkStatusItem(
+                        id = "c-1",
+                        index = 1,
+                        amountPaise = 500_000L,
+                        feePaise = 5_000L,
+                        reference = "REF1",
+                        state = AppGetTransactionResponseDmtChunksItemState.SUCCESS,
+                        message = null,
+                        completedAt = null,
+                    ),
+                    DmtChunkStatusItem(
+                        id = "c-2",
+                        index = 2,
+                        amountPaise = 500_000L,
+                        feePaise = 5_000L,
+                        reference = "REF2",
+                        state = AppGetTransactionResponseDmtChunksItemState.PENDING,
+                        message = null,
+                        completedAt = null,
+                    ),
+                ),
+                chunkReceiptIndex = 1,
+                chunkReceipt = AppGetDmtChunkResponseReceipt(
+                    kind = "transfer",
+                    beneficiaryName = "Neha Gupta",
+                    bankName = "SBI",
+                    accountNumber = "123456789012",
+                    ifsc = "SBIN0000001",
+                    mode = "imps",
+                    amount = 500_000L,
+                    fee = 5_000L,
+                    bankRef = "REF1",
+                    completedAt = null,
+                    senderMobile = "9876543210",
+                ),
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                DmtPendingScreen(
+                    state = state,
+                    agentCode = "10000001",
+                    onBack = {},
+                    onCheckStatus = {},
+                    onCheckChunkStatus = {},
+                    onOpenChunkReceipt = {},
+                    onDismissChunkReceipt = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("लाभार्थी").assertIsDisplayed()
+        rule.onNodeWithText("बैंक संदर्भ").assertIsDisplayed()
+        rule.onNodeWithText("ट्रांसफर 1 / 2").assertIsDisplayed()
     }
 }

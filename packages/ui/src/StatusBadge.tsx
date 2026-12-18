@@ -6,19 +6,19 @@ import Undo from "@mui/icons-material/Undo";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
 import RemoveCircleOutline from "@mui/icons-material/RemoveCircleOutline";
 import { cssVar } from "@rd/tokens";
-import type { Language } from "./language";
+import { useLanguage, type Language } from "./language";
 
 const outcomes = {
-  success: { label: "Success", icon: CheckCircleOutline },
-  pending: { label: "Pending", icon: Schedule },
-  failed: { label: "Failed", icon: ErrorOutline },
-  reversed: { label: "Reversed", icon: Undo },
+  success: CheckCircleOutline,
+  pending: Schedule,
+  failed: ErrorOutline,
+  reversed: Undo,
 } as const;
 
 const badges = {
   ...outcomes,
-  info: { label: "Info", icon: InfoOutlined },
-  neutral: { label: "Neutral", icon: RemoveCircleOutline },
+  info: InfoOutlined,
+  neutral: RemoveCircleOutline,
 } as const;
 
 const STATUS_LABELS: Record<string, string> = {
@@ -65,14 +65,14 @@ export type StatusPillProps = { status?: string | null };
 export function StatusPill({ status }: StatusPillProps) {
   const outcome =
     status && Object.hasOwn(outcomes, status) ? (status as keyof typeof outcomes) : "pending";
-  return <StatusBadge status={outcome} label={outcomes[outcome].label} />;
+  return <StatusBadge status={outcome} />;
 }
 
 /** Also supports the operational labels used by profile, admin and receipt screens. */
 export function StatusBadge({ status, label }: StatusBadgeProps) {
+  const { language } = useLanguage();
   const tone = Object.hasOwn(badges, status) ? status : "pending";
-  const badge = badges[tone];
-  const Icon = badge.icon;
+  const Icon = badges[tone];
   return (
     <Box
       component="span"
@@ -95,7 +95,7 @@ export function StatusBadge({ status, label }: StatusBadgeProps) {
       }}
     >
       <Icon aria-hidden="true" sx={{ fontSize: 13, flexShrink: 0 }} />
-      {label ?? statusLabel(status)}
+      {label ?? statusLabel(status, language)}
     </Box>
   );
 }

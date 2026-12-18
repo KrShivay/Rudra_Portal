@@ -5,23 +5,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.speech.tts.TextToSpeech
 import android.view.WindowManager
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,9 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.aeps.RdDeviceProfile
+import com.application.rdagent.common.api.generated.AppListAepsBanksResponseItemsItem
+import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
-import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
@@ -54,7 +50,10 @@ import dev.rd.kit.ui.components.KitDigitInput
 import dev.rd.kit.ui.components.KitErrorState
 import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
+import dev.rd.kit.ui.components.KitMaskedTextField
 import dev.rd.kit.ui.components.KitModalDialog
+import dev.rd.kit.ui.components.KitSearchSelect
+import dev.rd.kit.ui.components.KitSegmentedTabs
 import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitStatus
 import dev.rd.kit.ui.components.KitStatusPill
@@ -75,9 +74,9 @@ fun AepsHomeScreen(
     onPerformDailyAuth: () -> Unit,
     onSelectKind: (AepsKind) -> Unit,
     onSelectBank: (String, String) -> Unit,
-    onBankSearchChange: (String) -> Unit,
+    onBankSearchChange: (String) -> Unit = {},
     onAadhaarChange: (String) -> Unit,
-    onToggleAadhaarVisibility: () -> Unit,
+    onToggleAadhaarVisibility: () -> Unit = {},
     onMobileChange: (String) -> Unit,
     onAmountChange: (String) -> Unit,
     onQuickAmount: (Long) -> Unit,
@@ -119,10 +118,10 @@ fun AepsHomeScreen(
             if (!state.loadingInit && state.initError == null) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = if (state.kind.isMoney) "Continue" else "Continue to capture",
+                        label = AepsStrings.continueAction(state.kind.isMoney, lang),
                         onClick = onContinue,
                         loading = state.startingIntent,
-                        busyLabel = "Starting…",
+                        busyLabel = AepsStrings.startingBusyLabel(lang),
                         enabled = !state.startingIntent,
                         size = KitButtonSize.Lg,
                         modifier = Modifier.fillMaxWidth().testTag("aeps-continue"),
@@ -143,7 +142,7 @@ fun AepsHomeScreen(
             }
             state.initError != null -> {
                 KitErrorState(
-                    title = "Unable to load AePS",
+                    title = AepsStrings.loadErrorTitle(lang),
                     message = state.initError,
                     onRetry = onRetryInit,
                     modifier = Modifier.fillMaxSize().padding(padding),
@@ -151,7 +150,7 @@ fun AepsHomeScreen(
             }
             else -> {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier.fillMaxSize().padding(padding).testTag("aeps-home-list"),
                     contentPadding = PaddingValues(KitTheme.spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
                 ) {
@@ -170,7 +169,7 @@ fun AepsHomeScreen(
                                         color = colors.textPrimary,
                                     )
                                     KitStatusPill(
-                                        label = if (state.dailyAuthenticated) "Verified" else "Required",
+                                        label = if (state.dailyAuthenticated) AepsStrings.statusVerified(lang) else AepsStrings.statusRequired(lang),
                                         status = if (state.dailyAuthenticated) KitStatus.Success else KitStatus.Pending,
                                     )
                                 }
@@ -178,12 +177,12 @@ fun AepsHomeScreen(
                                     state.dailyAuthError?.let { err ->
                                         KitAlertBanner(
                                             severity = KitAlertSeverity.Error,
-                                            title = "Daily 2FA failed",
+                                            title = AepsStrings.dailyAuthFailedTitle(lang),
                                             message = err,
                                         )
                                     }
                                     KitButton(
-                                        label = "Complete daily 2FA",
+                                        label = AepsStrings.completeDailyAuthAction(lang),
                                         onClick = onPerformDailyAuth,
                                         loading = state.authenticatingDaily,
                                         size = KitButtonSize.Sm,
@@ -195,26 +194,22 @@ fun AepsHomeScreen(
                     }
 
                     item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                        ) {
-                            AepsKind.entries.forEach { k ->
-                                FilterChip(
-                                    selected = state.kind == k,
-                                    onClick = { onSelectKind(k) },
-                                    label = { Text(k.label) },
-                                    modifier = Modifier.testTag("aeps-kind-${k.apiValue}"),
-                                )
-                            }
-                        }
+                        KitSegmentedTabs(
+                            tabs = AepsKind.entries,
+                            selected = state.kind,
+                            onSelect = onSelectKind,
+                            tabLabel = { AepsStrings.kindLabel(it, lang) },
+                            scrollable = true,
+                            tabTestTag = { "aeps-kind-${it.apiValue}" },
+                            modifier = Modifier.testTag("aeps-kind-tabs"),
+                        )
                     }
 
                     item {
                         KitCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                                 Text(
-                                    text = "RD device profile",
+                                    text = AepsStrings.rdDeviceProfileLabel(lang),
                                     style = KitTheme.type.bodyMedium,
                                     color = colors.textPrimary,
                                 )
@@ -233,83 +228,57 @@ fun AepsHomeScreen(
                     }
 
                     item {
-                        KitCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
-                                Text(
-                                    text = "Bank",
-                                    style = KitTheme.type.sectionTitle,
-                                    color = colors.textPrimary,
-                                )
-                                if (state.recentBanks.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                    ) {
-                                        state.recentBanks.forEach { bank ->
-                                            FilterChip(
-                                                selected = state.selectedBankIin == bank.iin,
-                                                onClick = { onSelectBank(bank.iin, bank.name) },
-                                                label = { Text(bank.name) },
-                                                modifier = Modifier.testTag("aeps-recent-bank-${bank.iin}"),
-                                            )
-                                        }
-                                    }
-                                }
-                                KitTextField(
-                                    value = state.bankSearchQuery,
-                                    onValueChange = onBankSearchChange,
-                                    label = "Search bank",
-                                    placeholder = "Bank name or IIN",
-                                    error = state.bankError,
-                                    singleLine = true,
-                                    modifier = Modifier.testTag("aeps-bank-search"),
-                                )
-                                val matches = state.banks
-                                    .filter { b ->
-                                        val q = state.bankSearchQuery.trim()
-                                        q.isEmpty() || b.name.contains(q, ignoreCase = true) || b.iin.contains(q)
-                                    }
-                                    .take(6)
-                                Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs)) {
-                                    matches.forEach { bank ->
-                                        val selected = state.selectedBankIin == bank.iin
-                                        KitButton(
-                                            label = "${bank.name} (${bank.iin})",
-                                            onClick = { onSelectBank(bank.iin, bank.name) },
-                                            variant = if (selected) KitButtonVariant.Primary else KitButtonVariant.Outline,
-                                            size = KitButtonSize.Sm,
-                                            modifier = Modifier.fillMaxWidth().testTag("aeps-bank-${bank.iin}"),
-                                        )
-                                    }
-                                }
+                        val pinnedBanks = remember(state.recentBanks, state.banks) {
+                            state.recentBanks.map { recent ->
+                                state.banks.find { it.iin == recent.iin }
+                                    ?: AppListAepsBanksResponseItemsItem(iin = recent.iin, name = recent.name)
                             }
+                        }
+                        val selectedBank = remember(state.selectedBankIin, state.selectedBankName, state.banks) {
+                            state.banks.find { it.iin == state.selectedBankIin }
+                                ?: state.selectedBankIin?.let { iin ->
+                                    state.selectedBankName?.let { name ->
+                                        AppListAepsBanksResponseItemsItem(iin = iin, name = name)
+                                    }
+                                }
+                        }
+                        KitCard(modifier = Modifier.fillMaxWidth()) {
+                            KitSearchSelect(
+                                label = AepsStrings.bankLabel(lang),
+                                options = state.banks,
+                                selected = selectedBank,
+                                onSelect = { bank -> onSelectBank(bank.iin, bank.name) },
+                                optionLabel = { it.name },
+                                optionSubtitle = { it.iin },
+                                pinnedOptions = pinnedBanks,
+                                recentLabel = AepsStrings.recentBanksLabel(lang),
+                                placeholder = AepsStrings.selectBankPlaceholder(lang),
+                                searchPlaceholder = AepsStrings.searchBankLabel(lang),
+                                emptyText = AepsStrings.noMatchingBanksLabel(lang),
+                                error = state.bankError,
+                                modifier = Modifier.testTag("aeps-bank-select"),
+                            )
                         }
                     }
 
                     item {
                         KitCard(modifier = Modifier.fillMaxWidth()) {
                             Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
-                                KitTextField(
-                                    value = if (state.aadhaarRevealed) state.aadhaarInput else AepsValidation.maskedAadhaar(state.aadhaarInput).takeIf { state.aadhaarInput.isNotEmpty() }.orEmpty(),
+                                KitMaskedTextField(
+                                    value = state.aadhaarInput,
                                     onValueChange = onAadhaarChange,
-                                    label = "Customer Aadhaar",
-                                    placeholder = "12-digit Aadhaar",
+                                    label = AepsStrings.customerAadhaarLabel(lang),
+                                    placeholder = AepsStrings.aadhaarPlaceholder(lang),
                                     error = state.aadhaarError,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    singleLine = true,
+                                    maxLength = 12,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                                     modifier = Modifier.testTag("aeps-aadhaar"),
-                                )
-                                KitButton(
-                                    label = if (state.aadhaarRevealed) "Mask Aadhaar" else "Show Aadhaar",
-                                    onClick = onToggleAadhaarVisibility,
-                                    variant = KitButtonVariant.Text,
-                                    size = KitButtonSize.Sm,
                                 )
                                 KitTextField(
                                     value = state.mobileInput,
                                     onValueChange = onMobileChange,
-                                    label = "Customer mobile",
-                                    placeholder = "10-digit mobile",
+                                    label = AepsStrings.customerMobileLabel(lang),
+                                    placeholder = AepsStrings.mobilePlaceholder(lang),
                                     error = state.mobileError,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     singleLine = true,
@@ -317,31 +286,25 @@ fun AepsHomeScreen(
                                 )
                                 if (state.kind.isMoney) {
                                     val stepPaise = state.limits?.stepForBank(state.selectedBankIin)
-                                    KitTextField(
+                                    AgentAmountFieldWithPresets(
                                         value = state.amountInput,
                                         onValueChange = onAmountChange,
-                                        label = "Amount (₹)",
-                                        placeholder = "Enter amount",
+                                        label = AepsStrings.amountLabel(lang),
+                                        fieldModifier = Modifier.testTag("aeps-amount"),
+                                        placeholder = AepsStrings.amountPlaceholder(lang),
                                         helperText = state.limits?.let {
-                                            "Limits: ${formatRupees(it.minAmountPaise)} – ${formatRupees(it.maxAmountPaise)} (step ${formatRupees(stepPaise ?: it.stepPaise)})"
+                                            AepsStrings.amountLimitsHelper(
+                                                formatRupees(it.minAmountPaise),
+                                                formatRupees(it.maxAmountPaise),
+                                                formatRupees(stepPaise ?: it.stepPaise),
+                                                lang,
+                                            )
                                         },
                                         error = state.amountError,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        modifier = Modifier.testTag("aeps-amount"),
+                                        presetsRupees = AepsValidation.QUICK_AMOUNTS_RUPEES,
+                                        maxPaise = state.limits?.maxAmountPaise,
+                                        onPresetSelected = onQuickAmount,
                                     )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                    ) {
-                                        AepsValidation.QUICK_AMOUNTS_RUPEES.forEach { amt ->
-                                            FilterChip(
-                                                selected = state.amountInput == amt.toString(),
-                                                onClick = { onQuickAmount(amt) },
-                                                label = { Text("₹$amt") },
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -442,17 +405,17 @@ fun AepsProofsAndCaptureScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Verify & capture",
+                title = AepsStrings.verifyAndCaptureTitle(lang),
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = if (state.kind.isMoney) "Continue to TPIN" else "Submit enquiry",
+                    label = AepsStrings.submitAction(state.kind.isMoney, lang),
                     onClick = onSubmit,
                     loading = state.submitting,
-                    busyLabel = "Submitting…",
+                    busyLabel = AepsStrings.submittingBusyLabel(lang),
                     enabled = state.canSubmit,
                     size = KitButtonSize.Lg,
                     modifier = Modifier.fillMaxWidth().testTag("aeps-submit"),
@@ -469,11 +432,11 @@ fun AepsProofsAndCaptureScreen(
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     KitKeyValueList(
                         rows = buildList {
-                            add(KitKeyValueRow("Service", state.kind.label))
-                            add(KitKeyValueRow("Bank", state.selectedBankName ?: state.selectedBankIin.orEmpty()))
-                            add(KitKeyValueRow("Aadhaar", AepsValidation.maskedAadhaar(state.aadhaarInput)))
+                            add(KitKeyValueRow(AepsStrings.serviceRowLabel(lang), AepsStrings.kindLabel(state.kind, lang)))
+                            add(KitKeyValueRow(AepsStrings.bankLabel(lang), state.selectedBankName ?: state.selectedBankIin.orEmpty()))
+                            add(KitKeyValueRow(AepsStrings.aadhaarRowLabel(lang), AepsValidation.maskedAadhaar(state.aadhaarInput)))
                             if (state.kind.isMoney) {
-                                add(KitKeyValueRow("Amount", formatRupees(state.validatedAmountPaise)))
+                                add(KitKeyValueRow(AepsStrings.amountRowLabel(lang), formatRupees(state.validatedAmountPaise)))
                             }
                         },
                     )
@@ -490,16 +453,16 @@ fun AepsProofsAndCaptureScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Customer SMS OTP", style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+                                Text(AepsStrings.customerOtpTitle(lang), style = KitTheme.type.sectionTitle, color = colors.textPrimary)
                                 KitStatusPill(
-                                    label = if (state.otpVerified) "Verified" else "Required",
+                                    label = if (state.otpVerified) AepsStrings.statusVerified(lang) else AepsStrings.statusRequired(lang),
                                     status = if (state.otpVerified) KitStatus.Success else KitStatus.Pending,
                                 )
                             }
                             if (!state.otpVerified) {
                                 if (!state.otpSent) {
                                     KitButton(
-                                        label = "Send OTP",
+                                        label = AepsStrings.sendOtpAction(lang),
                                         onClick = onSendOtp,
                                         loading = state.sendingOtp,
                                         size = KitButtonSize.Md,
@@ -509,12 +472,12 @@ fun AepsProofsAndCaptureScreen(
                                     KitDigitInput(
                                         value = state.otpInput,
                                         onValueChange = onOtpChange,
-                                        label = "Enter 6-digit OTP",
+                                        label = AepsStrings.enterOtpLabel(lang),
                                         error = state.otpError,
                                         modifier = Modifier.testTag("aeps-otp-input"),
                                     )
                                     KitButton(
-                                        label = "Verify OTP",
+                                        label = AepsStrings.verifyOtpAction(lang),
                                         onClick = onVerifyOtp,
                                         loading = state.verifyingOtp,
                                         size = KitButtonSize.Md,
@@ -536,18 +499,18 @@ fun AepsProofsAndCaptureScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Agent eKYC", style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+                                Text(AepsStrings.agentEkycTitle(lang), style = KitTheme.type.sectionTitle, color = colors.textPrimary)
                                 KitStatusPill(
-                                    label = if (state.ekycCompleted) "Verified" else "Required",
+                                    label = if (state.ekycCompleted) AepsStrings.statusVerified(lang) else AepsStrings.statusRequired(lang),
                                     status = if (state.ekycCompleted) KitStatus.Success else KitStatus.Pending,
                                 )
                             }
                             state.ekycError?.let { err ->
-                                KitAlertBanner(severity = KitAlertSeverity.Error, title = "eKYC failed", message = err)
+                                KitAlertBanner(severity = KitAlertSeverity.Error, title = AepsStrings.ekycFailedTitle(lang), message = err)
                             }
                             if (!state.ekycCompleted) {
                                 KitButton(
-                                    label = "Capture & verify agent eKYC",
+                                    label = AepsStrings.captureEkycAction(lang),
                                     onClick = onCaptureEkyc,
                                     loading = state.ekycSubmitting,
                                     size = KitButtonSize.Md,
@@ -568,17 +531,17 @@ fun AepsProofsAndCaptureScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Per-transaction agent 2FA", style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+                                Text(AepsStrings.perTxnAgent2faTitle(lang), style = KitTheme.type.sectionTitle, color = colors.textPrimary)
                                 KitStatusPill(
-                                    label = if (state.agentCapture != null) "Captured" else "Required",
+                                    label = if (state.agentCapture != null) AepsStrings.statusCaptured(lang) else AepsStrings.statusRequired(lang),
                                     status = if (state.agentCapture != null) KitStatus.Success else KitStatus.Pending,
                                 )
                             }
                             state.agentCaptureError?.let { err ->
-                                KitAlertBanner(severity = KitAlertSeverity.Error, title = "Agent capture failed", message = err)
+                                KitAlertBanner(severity = KitAlertSeverity.Error, title = AepsStrings.agentCaptureFailedTitle(lang), message = err)
                             }
                             KitButton(
-                                label = if (state.agentCapture != null) "Re-capture agent finger" else "Capture agent finger",
+                                label = AepsStrings.captureAgentFingerAction(state.agentCapture != null, lang),
                                 onClick = onCaptureAgentPerTxn,
                                 loading = state.capturingAgent,
                                 variant = if (state.agentCapture != null) KitButtonVariant.Outline else KitButtonVariant.Primary,
@@ -598,17 +561,21 @@ fun AepsProofsAndCaptureScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Customer biometric", style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+                            Text(AepsStrings.customerBiometricTitle(lang), style = KitTheme.type.sectionTitle, color = colors.textPrimary)
                             KitStatusPill(
-                                label = if (state.customerCapture != null) "Captured" else "Required",
+                                label = if (state.customerCapture != null) AepsStrings.statusCaptured(lang) else AepsStrings.statusRequired(lang),
                                 status = if (state.customerCapture != null) KitStatus.Success else KitStatus.Pending,
                             )
                         }
                         state.customerCaptureError?.let { err ->
-                            KitAlertBanner(severity = KitAlertSeverity.Error, title = "Customer capture failed", message = err)
+                            KitAlertBanner(severity = KitAlertSeverity.Error, title = AepsStrings.customerCaptureFailedTitle(lang), message = err)
                         }
                         KitButton(
-                            label = if (state.customerCapture != null) "Re-capture customer finger" else "Capture customer finger (${state.selectedDeviceProfile.label})",
+                            label = AepsStrings.captureCustomerFingerAction(
+                                recapture = state.customerCapture != null,
+                                profileLabel = state.selectedDeviceProfile.label,
+                                lang = lang,
+                            ),
                             leadingIcon = Icons.Filled.Lock,
                             onClick = onCaptureCustomer,
                             loading = state.capturingCustomer,
@@ -644,11 +611,11 @@ fun AepsPendingScreen(
     val colors = KitTheme.colors
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = "AePS pending", onBack = onBack) },
+        topBar = { KitTopAppBar(title = AepsStrings.pendingScreenTitle(lang), onBack = onBack) },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Check status",
+                    label = AepsStrings.checkStatusAction(lang),
                     onClick = onCheckStatus,
                     loading = state.checkingPending,
                     enabled = state.pendingTransactionId != null && !state.checkingPending,
@@ -664,12 +631,12 @@ fun AepsPendingScreen(
         ) {
             KitAlertBanner(
                 severity = KitAlertSeverity.Warning,
-                title = "Transaction pending",
-                message = state.pendingMessage ?: "Check status before retrying.",
+                title = AepsStrings.pendingBannerTitle(lang),
+                message = state.pendingMessage ?: AepsStrings.pendingBannerFallback(lang),
             )
             state.pendingTransactionId?.let { id ->
                 KitCard(modifier = Modifier.fillMaxWidth()) {
-                    KitKeyValueList(rows = listOf(KitKeyValueRow("Transaction ID", id)))
+                    KitKeyValueList(rows = listOf(KitKeyValueRow(AepsStrings.transactionIdLabel(lang), id)))
                 }
             }
         }
@@ -700,13 +667,13 @@ private fun AepsOutcomeDialogHost(
             onDismissRequest = onDismiss,
             confirmLabel = AepsStrings.handoffActionLabel(lang),
             onConfirm = { onOpenUpiHandoff(handoffAmount) },
-            dismissLabel = "Close",
+            dismissLabel = AepsStrings.closeAction(lang),
             onDismiss = onDismiss,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                 Text(text = dialog.message, style = KitTheme.type.body, color = KitTheme.colors.textPrimary)
                 Text(
-                    text = "Collect ${formatRupees(handoffAmount)} via UPI QR instead.",
+                    text = AepsStrings.handoffMessage(formatRupees(handoffAmount), lang),
                     style = KitTheme.type.small,
                     color = KitTheme.colors.textSecondary,
                 )

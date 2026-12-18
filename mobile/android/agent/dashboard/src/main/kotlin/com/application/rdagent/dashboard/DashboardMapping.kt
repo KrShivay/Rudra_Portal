@@ -66,18 +66,19 @@ fun istRange(preset: DatePreset, nowEpochMs: Long = System.currentTimeMillis()):
     }
 }
 
-fun validateDateRange(from: String, to: String, maxInclusiveDays: Long = 31): String? {
+fun validateDateRange(from: String, to: String, maxInclusiveDays: Long = 31, lang: String = "en"): String? {
+    val strings = DashboardStrings.forLang(lang)
     return try {
         val fromDate = LocalDate.parse(from.trim(), DATE_FORMAT)
         val toDate = LocalDate.parse(to.trim(), DATE_FORMAT)
         when {
-            fromDate.isAfter(toDate) -> DashboardStrings.invalidDateRange
+            fromDate.isAfter(toDate) -> strings.invalidDateRange
             java.time.temporal.ChronoUnit.DAYS.between(fromDate, toDate) + 1L > maxInclusiveDays ->
-                DashboardStrings.dateRangeTooLong
+                strings.dateRangeTooLong
             else -> null
         }
     } catch (_: DateTimeParseException) {
-        DashboardStrings.invalidDateRange
+        strings.invalidDateRange
     }
 }
 
@@ -204,10 +205,12 @@ private fun addSafeRow(rows: MutableList<ReceiptRow>, key: String, label: String
  * Maps `AppGetTransactionResponse` to [ReceiptModel], mirroring `packages/history/src/receiptContent.ts`.
  * Keeps full mobile/account/consumer numbers and UTRs; omits Aadhaar and PID rows per standing rule.
  */
-fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
+fun AppGetTransactionResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = DashboardStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) Locale.forLanguageTag("hi") else Locale.ENGLISH)
     val status = state.toReceiptStatus()
     val rows = mutableListOf<ReceiptRow>()
-    val serviceLabel = DashboardServiceLabels.label(service.serviceCode())
+    val serviceLabel = DashboardServiceLabels.label(service.serviceCode(), lang)
     var amountPaise: Long? = amount
     var ref: String? = partnerRef
     var occurredIso: String = completedAt ?: updatedAt.ifBlank { createdAt }
@@ -215,141 +218,142 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
     when (service) {
         AppGetTransactionResponseService.RECHARGE -> {
             val r = receipt
-            addSafeRow(rows, "service", "Service", serviceLabel)
+            addSafeRow(rows, "service", agentStrings.receiptServiceLabel, serviceLabel)
             if (r != null) {
                 amountPaise = r.amount
                 ref = r.operatorRef
                 occurredIso = r.completedAt
                 val kindText = when (r.kind) {
-                    AppGetTransactionResponseReceiptKind.PREPAID -> "Prepaid"
-                    AppGetTransactionResponseReceiptKind.POSTPAID -> "Postpaid"
+                    AppGetTransactionResponseReceiptKind.PREPAID -> s.prepaidLabel
+                    AppGetTransactionResponseReceiptKind.POSTPAID -> s.postpaidLabel
                     AppGetTransactionResponseReceiptKind.DTH -> "DTH"
-                    AppGetTransactionResponseReceiptKind.OTT -> "OTT subscription"
+                    AppGetTransactionResponseReceiptKind.OTT -> s.ottSubscriptionLabel
                 }
-                addSafeRow(rows, "kind", "Recharge type", kindText)
-                addSafeRow(rows, "operator", "Operator", r.operatorName)
-                addSafeRow(rows, "circle", "Circle", r.circleName)
+                addSafeRow(rows, "kind", s.rechargeTypeLabel, kindText)
+                addSafeRow(rows, "operator", s.operatorLabel, r.operatorName)
+                addSafeRow(rows, "circle", s.circleLabel, r.circleName)
                 addSafeRow(
                     rows,
                     "number",
-                    if (r.kind == AppGetTransactionResponseReceiptKind.DTH) "Subscriber ID" else "Mobile number",
+                    if (r.kind == AppGetTransactionResponseReceiptKind.DTH) s.subscriberIdLabel else s.mobileLabel,
                     r.number,
                 )
-                addSafeRow(rows, "operatorRef", "Operator reference", r.operatorRef)
+                addSafeRow(rows, "operatorRef", s.operatorRefLabel, r.operatorRef)
             }
         }
         AppGetTransactionResponseService.BBPS -> {
             val r = bbpsReceipt
-            addSafeRow(rows, "service", "Service", serviceLabel)
+            addSafeRow(rows, "service", agentStrings.receiptServiceLabel, serviceLabel)
             if (r != null) {
                 amountPaise = r.amount
                 ref = r.bbpsRef
                 occurredIso = r.completedAt
-                addSafeRow(rows, "biller", "Biller", r.billerName)
-                addSafeRow(rows, "category", "Category", fieldLabel(r.category))
+                addSafeRow(rows, "biller", s.billerLabel, r.billerName)
+                addSafeRow(rows, "category", s.categoryLabel, fieldLabel(r.category))
                 (r.params as? JsonObject)?.forEach { (k, v) ->
                     val text = (v as? JsonPrimitive)?.contentOrNull
                     addSafeRow(rows, k, fieldLabel(k), text)
                 }
-                addSafeRow(rows, "customerName", "Customer", r.customerName)
+                addSafeRow(rows, "customerName", s.customerLabel, r.customerName)
                 r.card?.let {
-                    addSafeRow(rows, "card", "Card", "${it.network.name} · ••••${it.last4}")
+                    addSafeRow(rows, "card", s.cardLabel, "${it.network.name} · ••••${it.last4}")
                 }
-                r.billAmount?.let { addSafeRow(rows, "billAmount", "Bill amount", formatRupees(it)) }
-                r.fee?.let { addSafeRow(rows, "fee", "Convenience fee", formatRupees(it)) }
-                addSafeRow(rows, "billNumber", "Bill number", r.billNumber)
-                addSafeRow(rows, "bbpsRef", "BBPS reference", r.bbpsRef)
-                addSafeRow(rows, "approvalRef", "Approval reference", r.approvalRef)
+                r.billAmount?.let { addSafeRow(rows, "billAmount", s.billAmountLabel, formatRupees(it)) }
+                r.fee?.let { addSafeRow(rows, "fee", s.convenienceFeeLabel, formatRupees(it)) }
+                addSafeRow(rows, "billNumber", s.billNumberLabel, r.billNumber)
+                addSafeRow(rows, "bbpsRef", s.bbpsRefLabel, r.bbpsRef)
+                addSafeRow(rows, "approvalRef", s.approvalRefLabel, r.approvalRef)
             }
         }
         AppGetTransactionResponseService.BC -> {
             val r = dmtReceipt
-            addSafeRow(rows, "service", "Service", serviceLabel)
+            addSafeRow(rows, "service", agentStrings.receiptServiceLabel, serviceLabel)
             if (r != null) {
                 val transfer = r.kind == AppGetTransactionResponseDmtReceiptKind.TRANSFER
                 val total = r.amount + r.fee
                 amountPaise = total
                 ref = r.bankRef
                 occurredIso = r.completedAt
-                addSafeRow(rows, "senderMobile", "Sender mobile", r.senderMobile)
-                addSafeRow(rows, "beneficiaryName", "Beneficiary", r.beneficiaryName)
-                addSafeRow(rows, "bankName", "Bank", r.bankName)
-                addSafeRow(rows, "accountNumber", "Account number", r.accountNumber)
-                addSafeRow(rows, "ifsc", "IFSC", r.ifsc)
+                addSafeRow(rows, "senderMobile", s.senderMobileLabel, r.senderMobile)
+                addSafeRow(rows, "beneficiaryName", s.beneficiaryLabel, r.beneficiaryName)
+                addSafeRow(rows, "bankName", s.bankLabel, r.bankName)
+                addSafeRow(rows, "accountNumber", s.accountNumberLabel, r.accountNumber)
+                addSafeRow(rows, "ifsc", s.ifscLabel, r.ifsc)
                 r.mode?.let {
-                    addSafeRow(rows, "mode", "Mode", if (it == AppGetTransactionResponseDmtReceiptMode.IMPS) "IMPS" else "NEFT")
+                    addSafeRow(rows, "mode", s.modeLabel, if (it == AppGetTransactionResponseDmtReceiptMode.IMPS) "IMPS" else "NEFT")
                 }
-                addSafeRow(rows, "amount", if (transfer) "Transfer amount" else "Verification amount", formatRupees(r.amount))
-                addSafeRow(rows, "fee", "Fee", formatRupees(r.fee))
-                addSafeRow(rows, "total", "Total", formatRupees(total))
-                addSafeRow(rows, "bankRef", "Bank reference", r.bankRef)
-                addSafeRow(rows, "utr", "UTR", r.utr)
+                addSafeRow(rows, "amount", if (transfer) s.transferAmountLabel else s.verificationAmountLabel, formatRupees(r.amount))
+                addSafeRow(rows, "fee", s.feeLabel, formatRupees(r.fee))
+                addSafeRow(rows, "total", s.totalLabel, formatRupees(total))
+                addSafeRow(rows, "bankRef", s.bankRefLabel, r.bankRef)
+                addSafeRow(rows, "utr", s.utrLabel, r.utr)
             }
         }
         AppGetTransactionResponseService.AEPS -> {
             val r = aepsReceipt
-            addSafeRow(rows, "service", "Service", serviceLabel)
+            addSafeRow(rows, "service", agentStrings.receiptServiceLabel, serviceLabel)
             if (r != null) {
                 val kindLabel = when (r.kind) {
-                    AppGetTransactionResponseAepsReceiptKind.WITHDRAWAL -> "Cash withdrawal"
+                    AppGetTransactionResponseAepsReceiptKind.WITHDRAWAL -> s.cashWithdrawalLabel
                     AppGetTransactionResponseAepsReceiptKind.AADHAAR_PAY -> "Aadhaar Pay"
-                    AppGetTransactionResponseAepsReceiptKind.BALANCE -> "Balance enquiry"
-                    AppGetTransactionResponseAepsReceiptKind.MINI_STATEMENT -> "Mini statement"
-                    AppGetTransactionResponseAepsReceiptKind.CASH_DEPOSIT -> "Cash deposit"
+                    AppGetTransactionResponseAepsReceiptKind.BALANCE -> s.balanceEnquiryLabel
+                    AppGetTransactionResponseAepsReceiptKind.MINI_STATEMENT -> s.miniStatementLabel
+                    AppGetTransactionResponseAepsReceiptKind.CASH_DEPOSIT -> s.cashDepositLabel
                 }
-                addSafeRow(rows, "kind", "Type", kindLabel)
+                addSafeRow(rows, "kind", s.typeLabel, kindLabel)
                 amountPaise = r.amount
                 ref = r.rrn
                 occurredIso = r.completedAt
-                addSafeRow(rows, "bankName", "Bank", r.bankName)
-                addSafeRow(rows, "customerMobile", "Customer mobile", r.customerMobile)
+                addSafeRow(rows, "bankName", s.bankLabel, r.bankName)
+                addSafeRow(rows, "customerMobile", s.customerMobileLabel, r.customerMobile)
                 // Standing rule: never display Aadhaar or PID on receipts or reports.
-                addSafeRow(rows, "rrn", "RRN", r.rrn)
-                r.balance?.let { addSafeRow(rows, "balance", "Bank balance", formatRupees(it)) }
+                addSafeRow(rows, "rrn", s.rrnLabel, r.rrn)
+                r.balance?.let { addSafeRow(rows, "balance", s.bankBalanceLabel, formatRupees(it)) }
                 r.miniStatement?.forEachIndexed { idx, item ->
+                    val dirText = if (item.direction.name == "CREDIT") s.directionCreditLabel else s.directionDebitLabel
                     addSafeRow(
                         rows,
                         "miniStatement_$idx",
-                        "Statement entry ${idx + 1}",
-                        "${item.date} · ${item.narration} · ${item.direction.name.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() }} · ${formatRupees(item.amount)}",
+                        "${s.statementEntryPrefix} ${idx + 1}",
+                        "${item.date} · ${item.narration} · $dirText · ${formatRupees(item.amount)}",
                     )
                 }
             }
         }
         AppGetTransactionResponseService.SETTLEMENT -> {
             val r = settlementReceipt
-            addSafeRow(rows, "service", "Service", serviceLabel)
+            addSafeRow(rows, "service", agentStrings.receiptServiceLabel, serviceLabel)
             if (r != null) {
                 val isPayout = r.kind == AppGetTransactionResponseSettlementReceiptKind.PAYOUT
                 amountPaise = r.total
                 ref = r.bankRef
                 occurredIso = r.completedAt
-                addSafeRow(rows, "holderName", "Account holder", r.verifiedName ?: r.holderName)
-                addSafeRow(rows, "bankName", "Bank", r.bankName)
-                addSafeRow(rows, "accountNumber", "Account number", r.accountNumber)
-                addSafeRow(rows, "ifsc", "IFSC", r.ifsc)
+                addSafeRow(rows, "holderName", s.accountHolderLabel, r.verifiedName ?: r.holderName)
+                addSafeRow(rows, "bankName", s.bankLabel, r.bankName)
+                addSafeRow(rows, "accountNumber", s.accountNumberLabel, r.accountNumber)
+                addSafeRow(rows, "ifsc", s.ifscLabel, r.ifsc)
                 r.mode?.let {
-                    addSafeRow(rows, "mode", "Mode", if (it == AppGetTransactionResponseSettlementReceiptMode.IMPS) "IMPS" else "NEFT")
+                    addSafeRow(rows, "mode", s.modeLabel, if (it == AppGetTransactionResponseSettlementReceiptMode.IMPS) "IMPS" else "NEFT")
                 }
-                if (isPayout) addSafeRow(rows, "amount", "Payout amount", formatRupees(r.amount))
-                addSafeRow(rows, "fee", "Fee", formatRupees(r.fee))
-                addSafeRow(rows, "gst", "GST", formatRupees(r.gst))
-                addSafeRow(rows, "total", "Total", formatRupees(r.total))
-                addSafeRow(rows, "bankRef", "Bank reference", r.bankRef)
-                addSafeRow(rows, "utr", "UTR", r.utr)
+                if (isPayout) addSafeRow(rows, "amount", s.payoutAmountLabel, formatRupees(r.amount))
+                addSafeRow(rows, "fee", s.feeLabel, formatRupees(r.fee))
+                addSafeRow(rows, "gst", s.gstLabel, formatRupees(r.gst))
+                addSafeRow(rows, "total", s.totalLabel, formatRupees(r.total))
+                addSafeRow(rows, "bankRef", s.bankRefLabel, r.bankRef)
+                addSafeRow(rows, "utr", s.utrLabel, r.utr)
             }
         }
     }
 
     if (rows.none { it.labelKey != "service" }) {
-        addSafeRow(rows, "state", "Status", state.name.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() })
-        addSafeRow(rows, "transactionId", "Transaction ID", id)
+        addSafeRow(rows, "state", s.statusLabel, state.toDisplayLabel(s))
+        addSafeRow(rows, "transactionId", s.transactionIdLabel, id)
     }
-    addSafeRow(rows, "relatedRefundReference", "Refund reference", relatedRefundReference)
-    addSafeRow(rows, "reasonCode", "Reason", reason?.code?.name)
+    addSafeRow(rows, "relatedRefundReference", s.refundReferenceLabel, relatedRefundReference)
+    addSafeRow(rows, "reasonCode", s.reasonLabel, reason?.code?.name)
 
     return ReceiptModel(
-        title = AgentStrings.forLocale().receiptNeutralTitle,
+        title = agentStrings.receiptNeutralTitle,
         status = status,
         amountPaise = amountPaise,
         rows = rows,
@@ -362,9 +366,10 @@ fun AppGetTransactionResponse.toReceiptModel(): ReceiptModel {
 /**
  * Maps a report item to [ReportRow], keeping full mobile, account, consumer numbers and UTRs.
  */
-fun AppListReportResponseItemsItem.toReportRow(): ReportRow {
-    val svcLabel = DashboardServiceLabels.label(service.serviceCode())
-    val kindLabel = kind?.toDisplayLabel()
+fun AppListReportResponseItemsItem.toReportRow(lang: String = "en"): ReportRow {
+    val s = DashboardStrings.forLang(lang)
+    val svcLabel = DashboardServiceLabels.label(service.serviceCode(), lang)
+    val kindLabel = kind?.toDisplayLabel(s)
     val title = if (kindLabel != null) "$svcLabel · $kindLabel" else svcLabel
     val counterparty = listOfNotNull(
         customerName,
@@ -377,21 +382,21 @@ fun AppListReportResponseItemsItem.toReportRow(): ReportRow {
     ).firstOrNull { it.isNotBlank() }
 
     val fields = buildList {
-        customerName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Customer", it)) }
-        beneficiaryName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Beneficiary", it)) }
-        holderName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Account holder", it)) }
-        operator?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Operator", it)) }
-        biller?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Biller", it)) }
-        bankName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Bank", it)) }
-        number?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Number", it)) }
-        accountNumber?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Account", it)) }
-        account?.takeIf { it.isNotBlank() && it != accountNumber }?.let { add(KitKeyValueRow("Account", it)) }
-        customerMobile?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Customer mobile", it)) }
-        senderMobile?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Sender mobile", it)) }
-        billNumber?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Bill number", it)) }
-        policyNumber?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Policy number", it)) }
-        companyAccount?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Company A/c", it)) }
-        utr?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("UTR", it)) }
+        customerName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.customerLabel, it)) }
+        beneficiaryName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.beneficiaryLabel, it)) }
+        holderName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.accountHolderLabel, it)) }
+        operator?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.operatorLabel, it)) }
+        biller?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.billerLabel, it)) }
+        bankName?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.bankLabel, it)) }
+        number?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.numberLabel, it)) }
+        accountNumber?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.accountLabel, it)) }
+        account?.takeIf { it.isNotBlank() && it != accountNumber }?.let { add(KitKeyValueRow(s.accountLabel, it)) }
+        customerMobile?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.customerMobileLabel, it)) }
+        senderMobile?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.senderMobileLabel, it)) }
+        billNumber?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.billNumberLabel, it)) }
+        policyNumber?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.policyNumberLabel, it)) }
+        companyAccount?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.companyAccountLabel, it)) }
+        utr?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.utrLabel, it)) }
     }
 
     return ReportRow(
@@ -403,17 +408,18 @@ fun AppListReportResponseItemsItem.toReportRow(): ReportRow {
         occurredAtMillis = parseIsoMillis(createdAt),
         reference = utr?.takeIf { it.isNotBlank() } ?: reference?.takeIf { it.isNotBlank() } ?: id,
         fields = fields,
-        statusLabel = state.name.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() },
+        statusLabel = state.toDisplayLabel(s),
     )
 }
 
 /**
  * Maps a `/transactions` item (used when "All" services is selected in Reports) to [ReportRow].
  */
-fun AppListTransactionsResponseItemsItem.toReportRow(): ReportRow {
-    val svcLabel = DashboardServiceLabels.label(service.serviceCode())
+fun AppListTransactionsResponseItemsItem.toReportRow(lang: String = "en"): ReportRow {
+    val s = DashboardStrings.forLang(lang)
+    val svcLabel = DashboardServiceLabels.label(service.serviceCode(), lang)
     val fields = buildList {
-        partnerRef?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow("Partner ref", it)) }
+        partnerRef?.takeIf { it.isNotBlank() }?.let { add(KitKeyValueRow(s.partnerRefLabel, it)) }
     }
     return ReportRow(
         id = id,
@@ -424,46 +430,48 @@ fun AppListTransactionsResponseItemsItem.toReportRow(): ReportRow {
         occurredAtMillis = parseIsoMillis(createdAt),
         reference = partnerRef?.takeIf { it.isNotBlank() } ?: id,
         fields = fields,
-        statusLabel = state.name.lowercase(Locale.ENGLISH).replaceFirstChar { it.uppercaseChar() },
+        statusLabel = state.toDisplayLabel(s),
     )
 }
 
 /**
  * Maps a report item to [ReceiptModel] for PNG Invoice sharing directly from Reports.
  */
-fun AppListReportResponseItemsItem.toReceiptModel(): ReceiptModel {
-    val svcLabel = DashboardServiceLabels.label(service.serviceCode())
+fun AppListReportResponseItemsItem.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = DashboardStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) Locale.forLanguageTag("hi") else Locale.ENGLISH)
+    val svcLabel = DashboardServiceLabels.label(service.serviceCode(), lang)
     val rows = mutableListOf<ReceiptRow>()
-    addSafeRow(rows, "transactionId", "Transaction ID", id)
-    addSafeRow(rows, "service", "Service", svcLabel)
-    addSafeRow(rows, "kind", "Type", kind?.toDisplayLabel())
-    addSafeRow(rows, "operator", "Operator", operator)
-    addSafeRow(rows, "circle", "Circle", circle)
-    addSafeRow(rows, "number", "Number", number)
-    addSafeRow(rows, "biller", "Biller", biller)
-    addSafeRow(rows, "category", "Category", category?.let(::fieldLabel))
-    addSafeRow(rows, "customerName", "Customer", customerName)
-    addSafeRow(rows, "customerMobile", "Customer mobile", customerMobile)
-    addSafeRow(rows, "billNumber", "Bill number", billNumber)
-    addSafeRow(rows, "senderMobile", "Sender mobile", senderMobile)
-    addSafeRow(rows, "beneficiaryName", "Beneficiary", beneficiaryName)
-    addSafeRow(rows, "holderName", "Account holder", holderName)
-    addSafeRow(rows, "bankName", "Bank", bankName)
-    addSafeRow(rows, "accountNumber", "Account number", accountNumber)
-    addSafeRow(rows, "account", "Account", account)
-    addSafeRow(rows, "ifsc", "IFSC", ifsc)
-    addSafeRow(rows, "mode", "Mode", mode?.toDisplayLabel())
-    addSafeRow(rows, "utr", "UTR", utr)
-    addSafeRow(rows, "policyNumber", "Policy number", policyNumber)
-    addSafeRow(rows, "companyAccount", "Company account", companyAccount)
-    addSafeRow(rows, "cardLast4", "Card", cardLast4?.let { "•••• $it" })
-    fee?.let { addSafeRow(rows, "fee", "Fee", formatRupees(it)) }
-    gst?.let { addSafeRow(rows, "gst", "GST", formatRupees(it)) }
-    addSafeRow(rows, "remarks", "Remarks", remarks)
-    addSafeRow(rows, "reasonCode", "Reason", reasonCode)
+    addSafeRow(rows, "transactionId", s.transactionIdLabel, id)
+    addSafeRow(rows, "service", agentStrings.receiptServiceLabel, svcLabel)
+    addSafeRow(rows, "kind", s.typeLabel, kind?.toDisplayLabel(s))
+    addSafeRow(rows, "operator", s.operatorLabel, operator)
+    addSafeRow(rows, "circle", s.circleLabel, circle)
+    addSafeRow(rows, "number", s.numberLabel, number)
+    addSafeRow(rows, "biller", s.billerLabel, biller)
+    addSafeRow(rows, "category", s.categoryLabel, category?.let(::fieldLabel))
+    addSafeRow(rows, "customerName", s.customerLabel, customerName)
+    addSafeRow(rows, "customerMobile", s.customerMobileLabel, customerMobile)
+    addSafeRow(rows, "billNumber", s.billNumberLabel, billNumber)
+    addSafeRow(rows, "senderMobile", s.senderMobileLabel, senderMobile)
+    addSafeRow(rows, "beneficiaryName", s.beneficiaryLabel, beneficiaryName)
+    addSafeRow(rows, "holderName", s.accountHolderLabel, holderName)
+    addSafeRow(rows, "bankName", s.bankLabel, bankName)
+    addSafeRow(rows, "accountNumber", s.accountNumberLabel, accountNumber)
+    addSafeRow(rows, "account", s.accountLabel, account)
+    addSafeRow(rows, "ifsc", s.ifscLabel, ifsc)
+    addSafeRow(rows, "mode", s.modeLabel, mode?.toDisplayLabel(s))
+    addSafeRow(rows, "utr", s.utrLabel, utr)
+    addSafeRow(rows, "policyNumber", s.policyNumberLabel, policyNumber)
+    addSafeRow(rows, "companyAccount", s.companyAccountLabel, companyAccount)
+    addSafeRow(rows, "cardLast4", s.cardLabel, cardLast4?.let { "•••• $it" })
+    fee?.let { addSafeRow(rows, "fee", s.feeLabel, formatRupees(it)) }
+    gst?.let { addSafeRow(rows, "gst", s.gstLabel, formatRupees(it)) }
+    addSafeRow(rows, "remarks", s.remarksLabel, remarks)
+    addSafeRow(rows, "reasonCode", s.reasonLabel, reasonCode)
 
     return ReceiptModel(
-        title = AgentStrings.forLocale().receiptNeutralTitle,
+        title = agentStrings.receiptNeutralTitle,
         status = state.toReceiptStatus(),
         amountPaise = total.takeIf { it > 0L } ?: amount,
         rows = rows,
@@ -473,29 +481,50 @@ fun AppListReportResponseItemsItem.toReceiptModel(): ReceiptModel {
     )
 }
 
-private fun AppListReportResponseItemsItemKind.toDisplayLabel(): String = when (this) {
-    AppListReportResponseItemsItemKind.PREPAID -> "Prepaid"
-    AppListReportResponseItemsItemKind.POSTPAID -> "Postpaid"
-    AppListReportResponseItemsItemKind.DTH -> "DTH"
-    AppListReportResponseItemsItemKind.OTT -> "OTT subscription"
-    AppListReportResponseItemsItemKind.TRANSFER -> "Money transfer"
-    AppListReportResponseItemsItemKind.VERIFY -> "Account verification"
-    AppListReportResponseItemsItemKind.PAYOUT -> "Payout"
-    AppListReportResponseItemsItemKind.WITHDRAWAL -> "Cash withdrawal"
-    AppListReportResponseItemsItemKind.AADHAAR_PAY -> "Aadhaar Pay"
-    AppListReportResponseItemsItemKind.BALANCE -> "Balance enquiry"
-    AppListReportResponseItemsItemKind.MINI_STATEMENT -> "Mini statement"
-    AppListReportResponseItemsItemKind.CARD -> "Card"
-    AppListReportResponseItemsItemKind.NET_BANKING -> "Net banking"
-    AppListReportResponseItemsItemKind.CREDIT -> "Credit to network"
-    AppListReportResponseItemsItemKind.INTER_NETWORK -> "Inter-network transfer"
-    AppListReportResponseItemsItemKind.CASH_DEPOSIT -> "Cash deposit"
-    AppListReportResponseItemsItemKind.DYNAMIC_QR -> "Dynamic QR"
+private fun AppGetTransactionResponseState.toDisplayLabel(s: DashboardMessageSet): String = when (this) {
+    AppGetTransactionResponseState.SUCCESS -> s.statusSuccessLabel
+    AppGetTransactionResponseState.PENDING -> s.statusPendingLabel
+    AppGetTransactionResponseState.FAILED -> s.statusFailedLabel
+    AppGetTransactionResponseState.REVERSED -> s.statusReversedLabel
 }
 
-private fun AppListReportResponseItemsItemMode.toDisplayLabel(): String = when (this) {
+private fun AppListReportResponseItemsItemState.toDisplayLabel(s: DashboardMessageSet): String = when (this) {
+    AppListReportResponseItemsItemState.SUCCESS -> s.statusSuccessLabel
+    AppListReportResponseItemsItemState.PENDING -> s.statusPendingLabel
+    AppListReportResponseItemsItemState.FAILED -> s.statusFailedLabel
+    AppListReportResponseItemsItemState.REVERSED -> s.statusReversedLabel
+}
+
+private fun AppListTransactionsResponseItemsItemState.toDisplayLabel(s: DashboardMessageSet): String = when (this) {
+    AppListTransactionsResponseItemsItemState.SUCCESS -> s.statusSuccessLabel
+    AppListTransactionsResponseItemsItemState.PENDING -> s.statusPendingLabel
+    AppListTransactionsResponseItemsItemState.FAILED -> s.statusFailedLabel
+    AppListTransactionsResponseItemsItemState.REVERSED -> s.statusReversedLabel
+}
+
+private fun AppListReportResponseItemsItemKind.toDisplayLabel(s: DashboardMessageSet): String = when (this) {
+    AppListReportResponseItemsItemKind.PREPAID -> s.prepaidLabel
+    AppListReportResponseItemsItemKind.POSTPAID -> s.postpaidLabel
+    AppListReportResponseItemsItemKind.DTH -> "DTH"
+    AppListReportResponseItemsItemKind.OTT -> s.ottSubscriptionLabel
+    AppListReportResponseItemsItemKind.TRANSFER -> s.moneyTransferLabel
+    AppListReportResponseItemsItemKind.VERIFY -> s.accountVerificationLabel
+    AppListReportResponseItemsItemKind.PAYOUT -> s.payoutLabel
+    AppListReportResponseItemsItemKind.WITHDRAWAL -> s.cashWithdrawalLabel
+    AppListReportResponseItemsItemKind.AADHAAR_PAY -> "Aadhaar Pay"
+    AppListReportResponseItemsItemKind.BALANCE -> s.balanceEnquiryLabel
+    AppListReportResponseItemsItemKind.MINI_STATEMENT -> s.miniStatementLabel
+    AppListReportResponseItemsItemKind.CARD -> s.cardTypeLabel
+    AppListReportResponseItemsItemKind.NET_BANKING -> s.netBankingLabel
+    AppListReportResponseItemsItemKind.CREDIT -> s.creditToNetworkLabel
+    AppListReportResponseItemsItemKind.INTER_NETWORK -> s.interNetworkTransferLabel
+    AppListReportResponseItemsItemKind.CASH_DEPOSIT -> s.cashDepositLabel
+    AppListReportResponseItemsItemKind.DYNAMIC_QR -> s.dynamicQrLabel
+}
+
+private fun AppListReportResponseItemsItemMode.toDisplayLabel(s: DashboardMessageSet): String = when (this) {
     AppListReportResponseItemsItemMode.NEFT -> "NEFT"
     AppListReportResponseItemsItemMode.RTGS -> "RTGS"
     AppListReportResponseItemsItemMode.IMPS -> "IMPS"
-    AppListReportResponseItemsItemMode.CASH -> "Cash deposit"
+    AppListReportResponseItemsItemMode.CASH -> s.cashDepositLabel
 }

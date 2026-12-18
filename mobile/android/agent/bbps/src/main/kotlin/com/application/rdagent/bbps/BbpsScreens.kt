@@ -300,6 +300,7 @@ fun BbpsBillersScreen(
     onSelectBiller: (String) -> Unit,
     onLoadMore: () -> Unit,
 ) {
+    val strings = rememberBbpsStrings()
     val colors = KitTheme.colors
     Scaffold(
         containerColor = colors.background,
@@ -318,7 +319,7 @@ fun BbpsBillersScreen(
             KitTextField(
                 value = state.billerSearchQuery,
                 onValueChange = onSearchChange,
-                label = "Search billers",
+                label = strings.searchBillersLabel,
                 placeholder = "Type at least 2 characters",
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = colors.textSecondary)
@@ -377,7 +378,7 @@ fun BbpsBillersScreen(
                         if (state.billersNextCursor != null) {
                             item {
                                 KitButton(
-                                    label = "Load more",
+                                    label = strings.loadMore,
                                     onClick = onLoadMore,
                                     loading = state.billersLoadingMore,
                                     variant = KitButtonVariant.Outline,
@@ -405,6 +406,7 @@ fun BbpsPayScreen(
     onReviewPayment: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberBbpsStrings()
     val colors = KitTheme.colors
     val biller = state.selectedBiller
     val bill = state.fetchedBill
@@ -457,7 +459,7 @@ fun BbpsPayScreen(
                     MaskedBalance(
                         amountPaise = wallet.availablePaise,
                         onRefresh = {},
-                        label = "Available balance:",
+                        label = strings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
                     )
                 }
@@ -534,11 +536,11 @@ fun BbpsPayScreen(
                                 FilterChip(
                                     selected = BbpsValidation.parseRupeesToPaise(state.amountInput) == bill.amount,
                                     onClick = onUseBillAmount,
-                                    label = { Text("Bill amount · ${formatRupees(bill.amount)}") },
+                                    label = { Text("${strings.billAmountPrefix} · ${formatRupees(bill.amount)}") },
                                 )
                             }
                             KitButton(
-                                label = "Fetch again",
+                                label = strings.fetchAgain,
                                 onClick = onFetchBill,
                                 variant = KitButtonVariant.Outline,
                                 size = KitButtonSize.Sm,
@@ -576,7 +578,7 @@ fun BbpsPayScreen(
                             KitTextField(
                                 value = state.amountInput,
                                 onValueChange = onAmountChange,
-                                label = "Amount",
+                                label = strings.amountLabel,
                                 placeholder = "0.00",
                                 prefix = "₹",
                                 error = state.amountError,
@@ -610,6 +612,7 @@ fun BbpsPayerScreen(
     onUpdate: ((PayerFormValues) -> PayerFormValues) -> Unit,
     onContinue: () -> Unit,
 ) {
+    val strings = rememberBbpsStrings()
     val colors = KitTheme.colors
     val v = state.payerValues
     val e = state.payerErrors
@@ -620,7 +623,7 @@ fun BbpsPayerScreen(
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Continue to confirm",
+                    label = strings.continueToConfirm,
                     onClick = onContinue,
                     size = KitButtonSize.Lg,
                     modifier = Modifier.fillMaxWidth(),
@@ -640,7 +643,7 @@ fun BbpsPayerScreen(
                     KitTextField(
                         value = v.mobile,
                         onValueChange = { next -> onUpdate { it.copy(mobile = next.filter(Char::isDigit).take(10)) } },
-                        label = "Payer mobile number",
+                        label = strings.payerMobileLabel,
                         error = e.mobile,
                         maxLength = 10,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -648,19 +651,19 @@ fun BbpsPayerScreen(
                     KitTextField(
                         value = v.name,
                         onValueChange = { next -> onUpdate { it.copy(name = next) } },
-                        label = "Payer name",
+                        label = strings.payerNameLabel,
                         error = e.name,
                         maxLength = 80,
                     )
                     KitTextField(
                         value = v.dob,
                         onValueChange = { next -> onUpdate { it.copy(dob = next) } },
-                        label = "Date of birth",
+                        label = strings.dobLabel,
                         placeholder = "YYYY-MM-DD",
                         error = e.dob,
                     )
                     KitSearchSelect(
-                        label = "Gender",
+                        label = strings.genderLabel,
                         options = BbpsValidation.genders,
                         selected = BbpsValidation.genders.firstOrNull { it.first == v.gender },
                         onSelect = { pair -> onUpdate { it.copy(gender = pair.first) } },
@@ -671,7 +674,7 @@ fun BbpsPayerScreen(
                     KitTextField(
                         value = v.line1,
                         onValueChange = { next -> onUpdate { it.copy(line1 = next) } },
-                        label = "Address",
+                        label = strings.addressLabel,
                         error = e.line1,
                         maxLength = 100,
                     )
@@ -680,14 +683,14 @@ fun BbpsPayerScreen(
                         onValueChange = { next ->
                             onUpdate { it.copy(pinCode = next.filter(Char::isDigit).take(6), postOffice = "") }
                         },
-                        label = "Pincode",
+                        label = strings.pincodeLabel,
                         error = e.pinCode,
                         helperText = if (state.lookingUpPin) "Looking up post offices…" else null,
                         maxLength = 6,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                     KitSearchSelect(
-                        label = "Post office",
+                        label = strings.postOfficeLabel,
                         options = state.postOffices,
                         selected = v.postOffice.ifBlank { null },
                         onSelect = { po -> onUpdate { it.copy(postOffice = po) } },
@@ -696,7 +699,7 @@ fun BbpsPayerScreen(
                         enabled = state.postOffices.isNotEmpty(),
                     )
                     KitSearchSelect(
-                        label = "ID document type",
+                        label = strings.idDocumentTypeLabel,
                         options = BbpsValidation.documentTypes,
                         selected = BbpsValidation.documentTypes.firstOrNull { it.first == v.documentType },
                         onSelect = { pair -> onUpdate { it.copy(documentType = pair.first, documentNumber = "") } },
@@ -707,7 +710,7 @@ fun BbpsPayerScreen(
                     KitTextField(
                         value = v.documentNumber,
                         onValueChange = { next -> onUpdate { it.copy(documentNumber = next.uppercase()) } },
-                        label = "ID document number",
+                        label = strings.idDocumentNumberLabel,
                         error = e.documentNumber,
                         maxLength = 20,
                     )
@@ -725,6 +728,7 @@ fun BbpsConfirmScreen(
     onPay: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberBbpsStrings()
     val colors = KitTheme.colors
     val prepared = state.prepared
     val biller = state.selectedBiller
@@ -736,7 +740,7 @@ fun BbpsConfirmScreen(
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Pay ${formatRupees(totalPaise)}",
+                    label = strings.payAmountLabel(formatRupees(totalPaise)),
                     onClick = onPay,
                     loading = state.submitting,
                     busyLabel = "Sending…",
@@ -812,6 +816,7 @@ fun BbpsPendingScreen(
     onCheckStatus: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberBbpsStrings()
     val colors = KitTheme.colors
     val pending = state.pending
 
@@ -821,7 +826,7 @@ fun BbpsPendingScreen(
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Check status",
+                    label = strings.checkStatus,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
                     busyLabel = "Checking…",
@@ -842,7 +847,7 @@ fun BbpsPendingScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             KitCard {
-                KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
                     text = pending?.message ?: "The bill payment status is still pending.",
@@ -978,7 +983,7 @@ private fun BbpsTodayList(
                                 style = KitTheme.type.sectionTitle,
                                 color = colors.textPrimary,
                             )
-                            KitStatusPill(status = KitStatus.Success, label = "Success")
+                            KitStatusPill(status = KitStatus.Success, label = strings.successBadge)
                         }
                         item.partnerRef?.takeIf { it.isNotBlank() }?.let { ref ->
                             Text(
@@ -1331,11 +1336,11 @@ fun BbpsReceiptScreen(
                         .getOrElse { System.currentTimeMillis() }
                     val agentStrings = rememberAgentStrings()
                     val rows = buildList {
-                        add(ReceiptRow("service", "Service", "Bill payment"))
-                        r?.billerName?.let { add(ReceiptRow("billerName", "Biller", it)) }
-                        r?.customerName?.let { add(ReceiptRow("customerName", "Customer", it)) }
-                        r?.billNumber?.let { add(ReceiptRow("billNumber", "Bill number", it)) }
-                        r?.card?.let { add(ReceiptRow("card", "Card", "${it.network.name} · ••••${it.last4}")) }
+                        add(ReceiptRow("service", agentStrings.receiptServiceLabel, strings.receiptServiceValue))
+                        r?.billerName?.let { add(ReceiptRow("billerName", strings.receiptBiller, it)) }
+                        r?.customerName?.let { add(ReceiptRow("customerName", strings.receiptCustomer, it)) }
+                        r?.billNumber?.let { add(ReceiptRow("billNumber", strings.receiptBillNumber, it)) }
+                        r?.card?.let { add(ReceiptRow("card", strings.receiptCard, "${it.network.name} · ••••${it.last4}")) }
                     }
                     val receiptModel = ReceiptModel(
                         title = agentStrings.receiptNeutralTitle,

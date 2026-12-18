@@ -1,10 +1,12 @@
 package com.application.rdagent.network
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItemStatus
@@ -67,8 +69,19 @@ class NetworkScreensTest {
         composeRule.onNodeWithText("Network transfers").assertIsDisplayed()
         composeRule.onNodeWithTag("network-home-list").performScrollToIndex(2)
         composeRule.onNodeWithTag("network-member-picker").assertIsDisplayed()
+        composeRule.onNodeWithTag("network-member-search").assertDoesNotExist()
         composeRule.onNodeWithTag("network-amount-input").assertIsDisplayed()
+        composeRule.onNodeWithText("0/10").assertDoesNotExist()
+        composeRule.onNodeWithText("0/100").assertDoesNotExist()
         composeRule.onNodeWithTag("network-remarks-input").assertExists()
+        composeRule.onNodeWithText("0/140").assertExists()
         composeRule.onNodeWithTag("network-review-transfer").assertIsDisplayed()
+        composeRule.onNodeWithTag("network-home-list").performScrollToNode(hasTestTag("network-filter-all"))
+        composeRule.onNodeWithTag("network-filter-all").assertIsDisplayed()
+        composeRule.onNodeWithTag("network-filter-sent").assertIsDisplayed()
+        composeRule.onNodeWithTag("network-filter-received").assertIsDisplayed()
+        composeRule.onNodeWithTag("network-home-list").performScrollToNode(hasTestTag("network-history-empty"))
+        composeRule.onNodeWithText("No transfers today").assertIsDisplayed()
+        composeRule.onNodeWithText("Transfers from today appear here.").assertIsDisplayed()
     }
 }

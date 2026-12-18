@@ -566,6 +566,7 @@ fun RechargeConfirmScreen(
     onPay: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberRechargeStrings()
     val colors = KitTheme.colors
     val prepared = state.prepared
     val amountPaise = prepared?.amountPaise ?: 0L
@@ -581,7 +582,7 @@ fun RechargeConfirmScreen(
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Pay ${formatRupees(amountPaise)}",
+                    label = strings.payAmountLabel(formatRupees(amountPaise)),
                     onClick = onPay,
                     loading = state.submitting,
                     busyLabel = "Sending…",
@@ -668,6 +669,7 @@ fun RechargePendingScreen(
     onCheckStatus: () -> Unit,
     onDismissOutcome: () -> Unit,
 ) {
+    val strings = rememberRechargeStrings()
     val colors = KitTheme.colors
     val pending = state.pending
 
@@ -682,7 +684,7 @@ fun RechargePendingScreen(
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
-                    label = "Check status",
+                    label = strings.checkStatus,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
                     busyLabel = "Checking…",
@@ -703,7 +705,7 @@ fun RechargePendingScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             KitCard {
-                KitStatusPill(status = KitStatus.Pending, label = "Pending")
+                KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
                     text = pending?.message ?: "The recharge status is still pending.",

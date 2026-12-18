@@ -273,6 +273,7 @@ class PgFundTransferViewModel(
                     idempotencyKey = null,
                     quote = null,
                     receipt = res.toReceiptModel(
+                        lang = host.language.value,
                         balancePaise = postTransferBalance,
                         fallbackZone = recipient.zone,
                     ),
@@ -500,7 +501,7 @@ class PgFundTransferViewModel(
                 it.copy(
                     submitting = false,
                     idempotencyKey = null,
-                    receipt = res.toReceiptModel(),
+                    receipt = res.toReceiptModel(host.language.value),
                     amountInput = "",
                 )
             }

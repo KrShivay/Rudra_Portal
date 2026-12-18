@@ -112,7 +112,9 @@ class UpiViewModel(
     private val host: AgentHost,
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
     private val clock: Clock = Clock.system(UpiValidation.IST_ZONE),
+    private val langProvider: () -> String = { "en" },
 ) {
+    private fun strings(): UpiMessageSet = UpiStrings.forLang(langProvider())
     private val _state = MutableStateFlow(UpiUiState())
     val state: StateFlow<UpiUiState> = _state.asStateFlow()
 
@@ -224,10 +226,11 @@ class UpiViewModel(
 
     suspend fun submitDynamicQr(overrideAmountPaise: Long? = null, overridePayablePaise: Long? = null) {
         val limits = _state.value.dynamicQrLimits
+        val s = strings()
         val (amountPaise, payablePaise) = if (overrideAmountPaise != null && overridePayablePaise != null) {
             overrideAmountPaise to overridePayablePaise
         } else {
-            val (err, paise) = UpiValidation.validateDynamicQrAmount(_state.value.dynamicQrAmountInput, limits)
+            val (err, paise) = UpiValidation.validateDynamicQrAmount(_state.value.dynamicQrAmountInput, limits, s)
             if (err != null || paise == null) {
                 _state.update { it.copy(dynamicQrAmountError = err) }
                 return
@@ -245,7 +248,7 @@ class UpiViewModel(
         val action = MoneyAction(
             serviceId = "upi_dynamic_qr",
             route = AppRoutes.appCreateDynamicQr(),
-            title = "Confirm Dynamic QR",
+            title = s.tpinDynamicQrTitle,
             amountPaise = payablePaise,
             buildBody = { tpin ->
                 AppCreateDynamicQrRequest(
@@ -313,13 +316,14 @@ class UpiViewModel(
                     }
                     _lastNavEvent.value = UpiNavEvent.OpenQrPanel
                 } else {
+                    val s = strings()
                     _state.update {
                         it.copy(
                             submitting = false,
                             outcomeDialog = UpiOutcomeDialogState(
                                 status = ReceiptStatus.PENDING,
-                                title = "Dynamic QR pending",
-                                message = outcome.message ?: "Payment status is unknown.",
+                                title = s.dynamicQrPendingTitle,
+                                message = outcome.message ?: s.paymentStatusUnknown,
                                 requestId = outcome.requestId,
                             ),
                         )
@@ -327,13 +331,14 @@ class UpiViewModel(
                 }
             }
             is MoneyOutcome.Failed -> {
+                val s = strings()
                 _state.update {
                     it.copy(
                         submitting = false,
                         outcomeDialog = UpiOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Could not create Dynamic QR",
-                            message = outcome.message ?: "Request failed",
+                            title = s.dynamicQrFailedTitle,
+                            message = outcome.message ?: s.requestFailedFallback,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -384,6 +389,7 @@ class UpiViewModel(
             mobile = current.customerMobile,
             amountInput = current.amountInput,
             limits = current.limits,
+            strings = strings(),
         )
         _state.update { it.copy(fieldErrors = errors, quoteError = null) }
         if (errors.hasAny || paise == null) return
@@ -421,7 +427,7 @@ class UpiViewModel(
         val quote = current.quote ?: return
         if (!current.consent) {
             _state.update {
-                it.copy(fieldErrors = it.fieldErrors.copy(consent = "Confirm customer consent before generating QR."))
+                it.copy(fieldErrors = it.fieldErrors.copy(consent = strings().consentRequiredError))
             }
             return
         }
@@ -446,14 +452,15 @@ class UpiViewModel(
             AppJson.decodeFromString(AppCreateUpiCollectionRequest.serializer(), record.bodyWithoutTpinJson)
         }.getOrNull()
         if (req == null) {
+            val s = strings()
             _state.update {
                 it.copy(
                     submitting = false,
                     availablePendingRecord = null,
                     outcomeDialog = UpiOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Cannot resume collection",
-                        message = "Saved pending collection data is invalid.",
+                        title = s.cannotResumeTitle,
+                        message = s.cannotResumeMessage,
                     ),
                 )
             }
@@ -471,7 +478,7 @@ class UpiViewModel(
     ): MoneyAction<AppCreateUpiCollectionRequest, AppCreateUpiCollectionResponse> = MoneyAction(
         serviceId = "upi",
         route = AppRoutes.appCreateUpiCollection(),
-        title = "UPI cash withdrawal",
+        title = strings().tpinWithdrawalTitle,
         amountPaise = amountPaise,
         buildBody = { tpin -> req.copy(tpin = tpin) },
         serializer = AppCreateUpiCollectionRequest.serializer(),
@@ -530,13 +537,14 @@ class UpiViewModel(
                     }
                     _lastNavEvent.value = UpiNavEvent.OpenQrPanel
                 } else {
+                    val s = strings()
                     _state.update {
                         it.copy(
                             submitting = false,
                             outcomeDialog = UpiOutcomeDialogState(
                                 status = ReceiptStatus.PENDING,
-                                title = "Status unknown",
-                                message = outcome.message ?: "Check History to see if the QR was created.",
+                                title = s.statusUnknownTitle,
+                                message = outcome.message ?: s.statusUnknownMessage,
                                 requestId = outcome.requestId,
                             ),
                         )
@@ -544,13 +552,14 @@ class UpiViewModel(
                 }
             }
             is MoneyOutcome.Failed -> {
+                val s = strings()
                 _state.update {
                     it.copy(
                         submitting = false,
                         outcomeDialog = UpiOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Could not generate QR",
-                            message = outcome.message ?: "Request failed",
+                            title = s.generateQrFailedTitle,
+                            message = outcome.message ?: s.requestFailedFallback,
                             requestId = outcome.requestId,
                         ),
                     )

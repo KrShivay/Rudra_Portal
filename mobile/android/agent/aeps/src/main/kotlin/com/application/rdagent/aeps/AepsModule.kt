@@ -31,7 +31,7 @@ object AepsModule : AgentModule {
         viewModels.getOrPut(host) {
             AepsViewModel(
                 host = host,
-                captureProvider = host.rdCaptureProvider ?: UnavailableRdCaptureProvider,
+                captureProvider = host.rdCaptureProvider ?: UnavailableRdCaptureProvider { host.language.value },
                 pendingRecordsProvider = { host.money.pendingRecords("aeps") },
                 langProvider = { host.language.value },
             )
@@ -113,6 +113,7 @@ object AepsModule : AgentModule {
             AepsProofsAndCaptureScreen(
                 state = state,
                 agentCode = agentCode,
+                lang = lang,
                 onBack = host.navigator::back,
                 onSendOtp = { scope.launch { vm.sendCustomerOtp() } },
                 onOtpChange = vm::updateOtpInput,
@@ -137,6 +138,7 @@ object AepsModule : AgentModule {
             AepsPendingScreen(
                 state = state,
                 agentCode = agentCode,
+                lang = lang,
                 onBack = host.navigator::back,
                 onCheckStatus = {
                     val txnId = state.pendingTransactionId
@@ -151,7 +153,9 @@ object AepsModule : AgentModule {
     }
 }
 
-private object UnavailableRdCaptureProvider : RdCaptureProvider {
+private class UnavailableRdCaptureProvider(
+    private val langProvider: () -> String,
+) : RdCaptureProvider {
     override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome =
-        RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable)
+        RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable(langProvider()))
 }

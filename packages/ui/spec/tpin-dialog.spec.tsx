@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
-import { ThemeProvider, TpinDialog } from "../src/index";
+import { afterEach, expect, it, vi } from "vitest";
+import { setLanguage, ThemeProvider, TpinDialog } from "../src/index";
+
+afterEach(() => act(() => setLanguage("en")));
 
 function renderDialog() {
   const onSubmit = vi.fn();
@@ -83,4 +85,35 @@ it("clears on cancel or external close, including before the exit transition com
   expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
   expect(onCancel).toHaveBeenCalledOnce();
   expect(onSubmit).not.toHaveBeenCalled();
+});
+
+it("updates the default title, helper text and actions when the language switches to Hindi", async () => {
+  const onSubmit = vi.fn();
+  const onCancel = vi.fn();
+  const { rerender } = render(
+    <TpinDialog open busy={false} onSubmit={onSubmit} onCancel={onCancel} />,
+  );
+  expect(screen.getByRole("dialog", { name: "Confirm with TPIN" })).toBeVisible();
+
+  act(() => setLanguage("hi"));
+  expect(await screen.findByRole("dialog", { name: "टीपिन से पुष्टि करें" })).toBeVisible();
+  expect(screen.getByLabelText("टीपिन")).toHaveAccessibleDescription(
+    "अपना 6 अंकों का लेन-देन पिन दर्ज करें।",
+  );
+  expect(screen.getByRole("button", { name: "रद्द करें" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "पुष्टि करें" })).toBeDisabled();
+
+  rerender(
+    <TpinDialog
+      open
+      busy
+      title="Approve payout"
+      attemptsLeft={1}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+    />,
+  );
+  expect(screen.getByRole("dialog", { name: "Approve payout" })).toBeVisible();
+  expect(screen.getByLabelText("टीपिन")).toHaveAccessibleDescription("1 प्रयास बाकी है।");
+  expect(screen.getByRole("button", { name: "भेज रहे हैं…", busy: true })).toBeDisabled();
 });

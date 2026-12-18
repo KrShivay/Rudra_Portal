@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.application.rdagent.AgentGreetingBadge
 import com.application.rdagent.AgentSplashScreen
 import com.application.rdagent.AppStrings
+import com.application.rdagent.rememberAppStrings
 import com.application.rdagent.AuthTrustFooter
 import com.application.rdagent.BrandLogo
 import com.application.rdagent.DeveloperPanel
@@ -93,6 +95,7 @@ fun SignInFlowScreen(
     logoUrl: String? = null,
     agentCode: String? = null,
 ) {
+    val strings = rememberAppStrings()
     var showDevSettings by remember { mutableStateOf(false) }
     // Legal pages must be readable before sign-in (Play policy).
     var legalDocument by remember { mutableStateOf<LegalDocument?>(null) }
@@ -109,7 +112,7 @@ fun SignInFlowScreen(
     }
 
     when (state.step) {
-        SignInStep.SPLASH -> AgentSplashScreen(descriptor = AppStrings.appDescriptor, logoUrl = logoUrl)
+        SignInStep.SPLASH -> AgentSplashScreen(descriptor = strings.appDescriptor, logoUrl = logoUrl)
         SignInStep.SIGN_IN -> SignInFormScreen(
             state = state,
             developerPanel = developerPanel,
@@ -129,7 +132,7 @@ fun SignInFlowScreen(
             onBack = onBackToSignIn,
         )
         SignInStep.SIM_BINDING_UNAVAILABLE -> SimBindingUnavailableScreen(onBack = onBackToSignIn)
-        SignInStep.BIND_DEVICE -> KitLoadingScreen(label = AppStrings.bindDeviceLoading)
+        SignInStep.BIND_DEVICE -> KitLoadingScreen(label = strings.bindDeviceLoading)
         SignInStep.PIN_SETUP -> PinSetupScreen(
             state = state,
             logoUrl = logoUrl,
@@ -186,6 +189,7 @@ private fun SignInFormScreen(
     onSubmit: (mobile: String, password: String, captcha: String) -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
     // Credentials always start empty and are never saved in rememberSaveable.
     var mobile by remember { mutableStateOf("") }
@@ -206,8 +210,8 @@ private fun SignInFormScreen(
             .navigationBarsPadding(),
     ) {
         PreAuthHeroHeader(
-            title = AppStrings.signInTitle,
-            subtitle = AppStrings.signInSubtitle,
+            title = strings.signInTitle,
+            subtitle = strings.signInSubtitle,
             logoUrl = logoUrl,
             markWrapper = { content ->
                 if (developerPanel != null) {
@@ -229,7 +233,7 @@ private fun SignInFormScreen(
             if (state.forgotPinMode) {
                 KitAlertBanner(
                     severity = KitAlertSeverity.Info,
-                    message = AppStrings.signInForgotPinBanner,
+                    message = strings.signInForgotPinBanner,
                 )
             }
             if (!state.sessionNotice.isNullOrBlank()) {
@@ -245,8 +249,8 @@ private fun SignInFormScreen(
                     onValueChange = { next ->
                         mobile = next.filter(Char::isDigit).take(10)
                     },
-                    label = AppStrings.mobileLabel,
-                    placeholder = AppStrings.mobilePlaceholder,
+                    label = strings.mobileLabel,
+                    placeholder = strings.mobilePlaceholder,
                     error = state.mobileError,
                     enabled = !state.loading,
                     maxLength = 10,
@@ -261,7 +265,7 @@ private fun SignInFormScreen(
                 KitTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = AppStrings.passwordLabel,
+                    label = strings.passwordLabel,
                     error = state.passwordError,
                     enabled = !state.loading,
                     visualTransformation = PasswordVisualTransformation(),
@@ -280,7 +284,7 @@ private fun SignInFormScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = AppStrings.captchaQuestionLabel,
+                            text = strings.captchaQuestionLabel,
                             style = KitTheme.type.caption,
                             color = colors.textSecondary,
                         )
@@ -298,7 +302,7 @@ private fun SignInFormScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = AppStrings.captchaRefresh,
+                            contentDescription = strings.captchaRefresh,
                             tint = colors.primary,
                         )
                     }
@@ -307,7 +311,7 @@ private fun SignInFormScreen(
                 KitTextField(
                     value = captcha,
                     onValueChange = { captcha = it },
-                    label = AppStrings.captchaLabel,
+                    label = strings.captchaLabel,
                     error = state.captchaError,
                     enabled = !state.loading,
                     keyboardOptions = KeyboardOptions(
@@ -326,8 +330,8 @@ private fun SignInFormScreen(
                 Spacer(modifier = Modifier.height(spacing.xs))
 
                 KitButton(
-                    label = AppStrings.continueLabel,
-                    busyLabel = AppStrings.signingInLabel,
+                    label = strings.continueLabel,
+                    busyLabel = strings.signingInLabel,
                     loading = state.loading,
                     enabled = !state.loading,
                     onClick = { onSubmit(mobile, password, captcha) },
@@ -342,7 +346,7 @@ private fun SignInFormScreen(
                     items = listOf(
                         PosterItem(
                             id = "prelogin-app-intro",
-                            title = AppStrings.appDescriptor,
+                            title = strings.appDescriptor,
                             drawableRes = DashboardR.drawable.poster_app_intro,
                         ),
                         PosterItem(
@@ -376,6 +380,7 @@ private fun OtpVerifyScreen(
     onBack: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
     var code by remember { mutableStateOf("") }
 
@@ -385,7 +390,8 @@ private fun OtpVerifyScreen(
         }
     }
 
-    val attempts = state.attemptsLeft?.let(AppStrings::attemptsLeftText)
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
+    val attempts = state.attemptsLeft?.let { AppStrings.attemptsLeftText(it, lang) }
     val errorText = listOfNotNull(
         state.otpError?.takeIf { it.isNotBlank() },
         attempts,
@@ -399,8 +405,8 @@ private fun OtpVerifyScreen(
             .navigationBarsPadding(),
     ) {
         PreAuthHeroHeader(
-            title = AppStrings.otpTitle,
-            subtitle = AppStrings.otpHeroSubtitle,
+            title = strings.otpTitle,
+            subtitle = strings.otpHeroSubtitle,
             logoUrl = logoUrl,
             onBack = onBack,
         )
@@ -412,7 +418,7 @@ private fun OtpVerifyScreen(
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
             Text(
-                text = AppStrings.otpSubtitlePrefix + state.maskedMobile,
+                text = strings.otpSubtitlePrefix + state.maskedMobile,
                 style = KitTheme.type.body,
                 color = colors.textSecondary,
             )
@@ -420,10 +426,10 @@ private fun OtpVerifyScreen(
                 KitDigitInput(
                     value = code,
                     onValueChange = { code = it },
-                    label = AppStrings.otpLabel,
+                    label = strings.otpLabel,
                     length = 6,
                     masked = false,
-                    helperText = AppStrings.otpHelper,
+                    helperText = strings.otpHelper,
                     error = errorText,
                     enabled = !state.loading,
                     modifier = Modifier.testTag("otp-input"),
@@ -432,13 +438,13 @@ private fun OtpVerifyScreen(
                     resendInSeconds = state.resendInSeconds,
                     sendsLeft = state.sendsLeft,
                     onResend = onResend,
-                    resendLabel = AppStrings.otpResendLabel,
-                    noMoreSendsLabel = AppStrings.otpNoMoreSends,
+                    resendLabel = strings.otpResendLabel,
+                    noMoreSendsLabel = strings.otpNoMoreSends,
                     enabled = !state.loading,
                 )
                 KitButton(
-                    label = AppStrings.otpVerifyLabel,
-                    busyLabel = AppStrings.otpVerifyingLabel,
+                    label = strings.otpVerifyLabel,
+                    busyLabel = strings.otpVerifyingLabel,
                     loading = state.loading,
                     enabled = !state.loading && code.length == 6,
                     onClick = {
@@ -459,6 +465,7 @@ private fun OtpVerifyScreen(
 @Composable
 private fun SimBindingUnavailableScreen(onBack: () -> Unit) {
     val colors = KitTheme.colors
+    val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
     Column(
         modifier = Modifier
@@ -466,7 +473,7 @@ private fun SimBindingUnavailableScreen(onBack: () -> Unit) {
             .background(colors.background)
             .navigationBarsPadding(),
     ) {
-        KitTopAppBar(title = AppStrings.simBindingUnavailableTitle, onBack = onBack)
+        KitTopAppBar(title = strings.simBindingUnavailableTitle, onBack = onBack)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -474,9 +481,9 @@ private fun SimBindingUnavailableScreen(onBack: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             KitErrorState(
-                title = AppStrings.simBindingUnavailableTitle,
-                message = AppStrings.simBindingUnavailableMessage,
-                retryLabel = AppStrings.backLabel,
+                title = strings.simBindingUnavailableTitle,
+                message = strings.simBindingUnavailableMessage,
+                retryLabel = strings.backLabel,
                 onRetry = onBack,
             )
         }
@@ -492,6 +499,7 @@ private fun PinSetupScreen(
     onBack: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
@@ -504,8 +512,8 @@ private fun PinSetupScreen(
             .navigationBarsPadding(),
     ) {
         PreAuthHeroHeader(
-            title = AppStrings.pinSetupTitle,
-            subtitle = AppStrings.pinSetupSubtitle,
+            title = strings.pinSetupTitle,
+            subtitle = strings.pinSetupSubtitle,
             logoUrl = logoUrl,
             onBack = onBack,
         )
@@ -520,10 +528,10 @@ private fun PinSetupScreen(
                 KitDigitInput(
                     value = pin,
                     onValueChange = { pin = it },
-                    label = AppStrings.pinLabel,
+                    label = strings.pinLabel,
                     length = 6,
                     masked = true,
-                    helperText = AppStrings.pinWeakHint,
+                    helperText = strings.pinWeakHint,
                     error = state.pinError,
                     enabled = !state.loading,
                     modifier = Modifier.testTag("pin-setup-input"),
@@ -531,7 +539,7 @@ private fun PinSetupScreen(
                 KitDigitInput(
                     value = confirmPin,
                     onValueChange = { confirmPin = it },
-                    label = AppStrings.pinConfirmLabel,
+                    label = strings.pinConfirmLabel,
                     length = 6,
                     masked = true,
                     error = state.confirmPinError,
@@ -539,8 +547,8 @@ private fun PinSetupScreen(
                     modifier = Modifier.testTag("pin-setup-confirm"),
                 )
                 KitButton(
-                    label = AppStrings.pinSaveLabel,
-                    busyLabel = AppStrings.pinSavingLabel,
+                    label = strings.pinSaveLabel,
+                    busyLabel = strings.pinSavingLabel,
                     loading = state.loading,
                     enabled = !state.loading && pin.length == 6 && confirmPin.length == 6,
                     onClick = { onSubmit(pin, confirmPin) },
@@ -563,6 +571,7 @@ private fun BiometricOfferScreen(
     onSkip: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
     Column(
         modifier = Modifier
@@ -571,8 +580,8 @@ private fun BiometricOfferScreen(
             .navigationBarsPadding(),
     ) {
         PreAuthHeroHeader(
-            title = AppStrings.biometricOfferTitle,
-            subtitle = AppStrings.pinSetupHeroSubtitle,
+            title = strings.biometricOfferTitle,
+            subtitle = strings.pinSetupHeroSubtitle,
             logoUrl = logoUrl,
         )
         Column(
@@ -594,13 +603,13 @@ private fun BiometricOfferScreen(
                         tint = colors.primary,
                     )
                     Text(
-                        text = AppStrings.biometricOfferBody,
+                        text = strings.biometricOfferBody,
                         style = KitTheme.type.body,
                         color = colors.textSecondary,
                         textAlign = TextAlign.Center,
                     )
                     KitButton(
-                        label = AppStrings.biometricEnableLabel,
+                        label = strings.biometricEnableLabel,
                         loading = loading,
                         enabled = !loading,
                         onClick = onEnable,
@@ -609,7 +618,7 @@ private fun BiometricOfferScreen(
                             .testTag("biometric-enable"),
                     )
                     KitButton(
-                        label = AppStrings.biometricSkipLabel,
+                        label = strings.biometricSkipLabel,
                         variant = KitButtonVariant.Outline,
                         enabled = !loading,
                         onClick = onSkip,
@@ -635,6 +644,7 @@ private fun UnlockScreen(
     onForgotPin: () -> Unit,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
     var pin by remember { mutableStateOf("") }
 
@@ -644,7 +654,8 @@ private fun UnlockScreen(
         }
     }
 
-    val attempts = state.attemptsLeft?.let(AppStrings::attemptsLeftText)
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
+    val attempts = state.attemptsLeft?.let { AppStrings.attemptsLeftText(it, lang) }
     val errorText = listOfNotNull(
         state.unlockError?.takeIf { it.isNotBlank() },
         attempts,
@@ -658,12 +669,12 @@ private fun UnlockScreen(
             .navigationBarsPadding(),
     ) {
         PreAuthHeroHeader(
-            title = AppStrings.unlockTitle,
-            subtitle = AppStrings.unlockSubtitle,
+            title = strings.unlockTitle,
+            subtitle = strings.unlockSubtitle,
             logoUrl = logoUrl,
             agentChip = {
                 AgentGreetingBadge(
-                    greeting = istTimeGreeting(),
+                    greeting = istTimeGreeting(strings = strings),
                     agentCode = agentCode,
                     maskedMobile = state.maskedMobile,
                 )
@@ -687,7 +698,7 @@ private fun UnlockScreen(
                 KitDigitInput(
                     value = pin,
                     onValueChange = { pin = it },
-                    label = AppStrings.unlockPinLabel,
+                    label = strings.unlockPinLabel,
                     length = 6,
                     masked = true,
                     error = errorText,
@@ -695,8 +706,8 @@ private fun UnlockScreen(
                     modifier = Modifier.testTag("unlock-pin-input"),
                 )
                 KitButton(
-                    label = AppStrings.unlockLabel,
-                    busyLabel = AppStrings.unlockingLabel,
+                    label = strings.unlockLabel,
+                    busyLabel = strings.unlockingLabel,
                     loading = state.loading,
                     enabled = !state.loading && pin.length == 6,
                     onClick = {
@@ -710,7 +721,7 @@ private fun UnlockScreen(
                 )
                 if (state.biometricEnabled && state.biometricHardwareAvailable) {
                     KitButton(
-                        label = AppStrings.unlockWithBiometricLabel,
+                        label = strings.unlockWithBiometricLabel,
                         variant = KitButtonVariant.Outline,
                         enabled = !state.loading,
                         onClick = onUseBiometric,
@@ -720,7 +731,7 @@ private fun UnlockScreen(
                     )
                 }
                 KitButton(
-                    label = AppStrings.forgotPinLabel,
+                    label = strings.forgotPinLabel,
                     variant = KitButtonVariant.Text,
                     size = KitButtonSize.Sm,
                     enabled = !state.loading,

@@ -114,3 +114,13 @@ it("enables an explicit Retry action when the deadline passes", () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(onRetry).toHaveBeenCalledOnce();
 });
+
+it("localizes the result status and the default close and retry actions in Hindi", async () => {
+  renderOutcome({ onRetry: vi.fn() });
+  act(() => setLanguage("hi"));
+  const dialog = within(screen.getByRole("alertdialog", { name: "Request failed" }));
+  expect(await dialog.findByRole("button", { name: "बंद करें" })).toBeVisible();
+  expect(dialog.getByRole("button", { name: "फिर कोशिश करें" })).toBeEnabled();
+  expect(dialog.getByRole("img", { name: "विफल" })).toBeVisible();
+  expect(dialog.getByText("विफल", { selector: "span" })).toBeVisible();
+});

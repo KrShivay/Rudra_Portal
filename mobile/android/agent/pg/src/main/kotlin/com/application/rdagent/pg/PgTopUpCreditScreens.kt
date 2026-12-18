@@ -70,6 +70,7 @@ fun PgAddFundsScreen(
     onAmountChange: (String) -> Unit,
     onStartTopUp: () -> Unit,
     onCheckStatus: () -> Unit,
+    onAddMore: () -> Unit = {},
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
@@ -116,41 +117,49 @@ fun PgAddFundsScreen(
                 return@LazyColumn
             }
 
-            item {
-                val cfg = state.transferConfig?.topUp
-                KitCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
-                        Text(text = tStrings.addFundsStepHint, style = KitTheme.type.small, color = colors.textMuted)
-                        if (cfg != null) {
-                            Text(
-                                text = "${formatRupees(cfg.minAmount)} – ${formatRupees(cfg.maxAmount)} (step ${formatRupees(cfg.step)})",
-                                style = KitTheme.type.small,
-                                color = colors.textMuted,
+            val topUp = state.topUpStatus
+            val isTerminalSuccess = topUp?.status == AppGetPgTopUpResponseStatus.SUCCESS
+
+            if (!isTerminalSuccess) {
+                item {
+                    val cfg = state.transferConfig?.topUp
+                    KitCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pg-add-funds-form-card"),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
+                            Text(text = tStrings.addFundsStepHint, style = KitTheme.type.small, color = colors.textMuted)
+                            if (cfg != null) {
+                                Text(
+                                    text = "${formatRupees(cfg.minAmount)} – ${formatRupees(cfg.maxAmount)} (step ${formatRupees(cfg.step)})",
+                                    style = KitTheme.type.small,
+                                    color = colors.textMuted,
+                                )
+                            }
+                            KitTextField(
+                                value = state.amountInput,
+                                onValueChange = onAmountChange,
+                                label = strings.amountLabel,
+                                placeholder = strings.amountPlaceholder,
+                                error = state.fieldErrors.amount,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(amountFocus)
+                                    .testTag("pg-add-funds-amount"),
+                            )
+                            KitButton(
+                                label = tStrings.startTopUpAction,
+                                onClick = onStartTopUp,
+                                loading = state.submitting,
+                                modifier = Modifier.fillMaxWidth().testTag("pg-add-funds-submit"),
                             )
                         }
-                        KitTextField(
-                            value = state.amountInput,
-                            onValueChange = onAmountChange,
-                            label = strings.amountLabel,
-                            placeholder = strings.amountPlaceholder,
-                            error = state.fieldErrors.amount,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(amountFocus)
-                                .testTag("pg-add-funds-amount"),
-                        )
-                        KitButton(
-                            label = tStrings.startTopUpAction,
-                            onClick = onStartTopUp,
-                            loading = state.submitting,
-                            modifier = Modifier.fillMaxWidth().testTag("pg-add-funds-submit"),
-                        )
                     }
                 }
             }
 
-            val topUp = state.topUpStatus
             if (topUp != null) {
                 item {
                     val (pillStatus, statusLabel) = when (topUp.status) {
@@ -175,7 +184,8 @@ fun PgAddFundsScreen(
                                     KitKeyValueRow(strings.summaryAmount, formatRupees(topUp.amount)),
                                 ),
                             )
-                            topUp.message?.let { msg ->
+                            val bannerMessage = if (isTerminalSuccess) tStrings.topUpSuccessBanner else topUp.message
+                            bannerMessage?.let { msg ->
                                 val severity = when (topUp.status) {
                                     AppGetPgTopUpResponseStatus.SUCCESS -> KitAlertSeverity.Success
                                     AppGetPgTopUpResponseStatus.PENDING -> KitAlertSeverity.Info
@@ -183,13 +193,37 @@ fun PgAddFundsScreen(
                                 }
                                 KitAlertBanner(severity = severity, title = statusLabel, message = msg)
                             }
-                            KitButton(
-                                label = strings.checkStatus,
-                                onClick = onCheckStatus,
-                                loading = state.pollingStatus,
-                                variant = KitButtonVariant.Secondary,
-                                modifier = Modifier.fillMaxWidth().testTag("pg-add-funds-refresh-status"),
-                            )
+                            if (isTerminalSuccess) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    KitButton(
+                                        label = tStrings.addMoreAction,
+                                        onClick = onAddMore,
+                                        variant = KitButtonVariant.Secondary,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pg-add-funds-add-more"),
+                                    )
+                                    KitButton(
+                                        label = strings.done,
+                                        onClick = onBack,
+                                        variant = KitButtonVariant.Primary,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("pg-add-funds-done"),
+                                    )
+                                }
+                            } else {
+                                KitButton(
+                                    label = strings.checkStatus,
+                                    onClick = onCheckStatus,
+                                    loading = state.pollingStatus,
+                                    variant = KitButtonVariant.Secondary,
+                                    modifier = Modifier.fillMaxWidth().testTag("pg-add-funds-refresh-status"),
+                                )
+                            }
                         }
                     }
                 }

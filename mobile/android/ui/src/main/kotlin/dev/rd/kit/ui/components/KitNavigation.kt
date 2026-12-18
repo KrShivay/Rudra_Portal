@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -99,6 +100,7 @@ fun <T> KitSegmentedTabs(
     tabLabel: (T) -> String,
     modifier: Modifier = Modifier,
     scrollable: Boolean = false,
+    tabTestTag: ((T) -> String)? = null,
 ) {
     val colors = KitTheme.colors
     Surface(
@@ -127,6 +129,7 @@ fun <T> KitSegmentedTabs(
                 Surface(
                     modifier = Modifier
                         .then(if (!scrollable) Modifier.weight(1f) else Modifier)
+                        .then(tabTestTag?.invoke(tab)?.let { Modifier.testTag(it) } ?: Modifier)
                         .defaultMinSize(minHeight = 40.dp)
                         .semantics { this.selected = isSelected }
                         .clickable { onSelect(tab) },

@@ -5874,6 +5874,10 @@ export type GetPgReportApiResponse = /** status 200 Default Response */ {
       name: string;
       label: string;
       reference: string;
+      context?: {
+        counterpartyId: string;
+        remainingPaise: number;
+      };
     }[];
   }[];
 };

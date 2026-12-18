@@ -5,7 +5,7 @@ import { Amount } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
 import { StatusBadge } from "./StatusBadge";
 import { formatDateTime, formatIst } from "./format";
-import { usePaymentReceiptTitle } from "./messages";
+import { useUiPaymentMessages } from "./payment-messages";
 import { monoSx } from "./theme";
 
 export { formatIst };
@@ -26,7 +26,7 @@ export function ReceiptCard({
   testId,
 }: ReceiptCardProps) {
   const titleId = useId();
-  const title = usePaymentReceiptTitle();
+  const msg = useUiPaymentMessages();
 
   return (
     <>
@@ -64,7 +64,7 @@ export function ReceiptCard({
           <Box component="header" sx={{ pb: 2, borderBottom: 1, borderColor: "divider" }}>
             <PortalBrand />
             <Typography id={titleId} component="h2" variant="h6" sx={{ mt: 1.5 }}>
-              {title}
+              {msg.paymentReceipt}
             </Typography>
           </Box>
           <Stack
@@ -77,7 +77,7 @@ export function ReceiptCard({
             <Typography variant="h2" component="p">
               <Amount value={amountPaise / 100} />
             </Typography>
-            <StatusBadge status="neutral" label="Completed" />
+            <StatusBadge status="neutral" label={msg.completed} />
           </Stack>
           <KeyValueList
             rows={rows.map(({ label, value }) => ({
@@ -100,7 +100,7 @@ export function ReceiptCard({
             <KeyValueList
               rows={[
                 {
-                  label: "Transaction ID",
+                  label: msg.transactionId,
                   value: (
                     <Box component="span" sx={monoSx}>
                       {transactionId}
@@ -111,7 +111,7 @@ export function ReceiptCard({
               ]}
             />
             <Typography variant="body2" color="text.secondary">
-              Completed <time dateTime={completedAt}>{formatDateTime(completedAt)}</time>
+              {msg.completed} <time dateTime={completedAt}>{formatDateTime(completedAt)}</time>
             </Typography>
           </Stack>
         </Stack>

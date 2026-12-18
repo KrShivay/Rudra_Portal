@@ -16,6 +16,13 @@ data class AgentMessageSet(
     val newTransaction: String,
     val copy: String = AgentStrings.copy,
     val copied: String = AgentStrings.copied,
+    val show: String = AgentStrings.show,
+    val hide: String = AgentStrings.hide,
+    val recent: String = AgentStrings.recent,
+    val clear: String = AgentStrings.clear,
+    val searchPlaceholder: String = AgentStrings.searchPlaceholder,
+    val noMatchingOptions: String = AgentStrings.noMatchingOptions,
+    val receiptServiceLabel: String = AgentStrings.receiptServiceLabel,
     val outcomeClose: String = AgentStrings.outcomeClose,
     val outcomeDetails: String = AgentStrings.outcomeDetails,
     val receiptNeutralTitle: String = AgentStrings.receiptNeutralTitle,
@@ -89,6 +96,13 @@ object AgentStrings {
     const val outcomeDetails = "Details"
     const val copy = "Copy"
     const val copied = "Copied"
+    const val show = "Show"
+    const val hide = "Hide"
+    const val recent = "Recent"
+    const val clear = "Clear"
+    const val searchPlaceholder = "Search…"
+    const val noMatchingOptions = "No matching options"
+    const val receiptServiceLabel = "Service"
     const val receiptNeutralTitle = "Payment receipt"
     const val receiptAgentOnlyHeading = "Agent details"
     const val shareReceiptChooser = "Share receipt"
@@ -113,6 +127,13 @@ object AgentStrings {
         newTransaction = newTransaction,
         copy = copy,
         copied = copied,
+        show = show,
+        hide = hide,
+        recent = recent,
+        clear = clear,
+        searchPlaceholder = searchPlaceholder,
+        noMatchingOptions = noMatchingOptions,
+        receiptServiceLabel = receiptServiceLabel,
         outcomeClose = outcomeClose,
         outcomeDetails = outcomeDetails,
         receiptNeutralTitle = receiptNeutralTitle,
@@ -153,6 +174,13 @@ object AgentStrings {
         newTransaction = "नया लेनदेन",
         copy = "कॉपी करें",
         copied = "कॉपी हो गया",
+        show = "दिखाएँ",
+        hide = "छुपाएँ",
+        recent = "हाल के",
+        clear = "साफ़ करें",
+        searchPlaceholder = "खोजें…",
+        noMatchingOptions = "कोई मिलान नहीं",
+        receiptServiceLabel = "सेवा",
         outcomeClose = "बंद करें",
         outcomeDetails = "विवरण",
         receiptNeutralTitle = "भुगतान रसीद",

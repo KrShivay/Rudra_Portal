@@ -92,6 +92,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
           amount: payment.total,
           reference: payment.id,
           completedAt: payment.completedAt,
+          labels: msg,
         })}
       >
         <KeyValueList rows={rows} />

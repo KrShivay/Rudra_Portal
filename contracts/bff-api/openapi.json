@@ -39278,6 +39278,24 @@
                                 },
                                 "reference": {
                                   "type": "string"
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "properties": {
+                                    "counterpartyId": {
+                                      "type": "string"
+                                    },
+                                    "remainingPaise": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "counterpartyId",
+                                    "remainingPaise"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -108006,6 +108024,24 @@
                                 },
                                 "reference": {
                                   "type": "string"
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "properties": {
+                                    "counterpartyId": {
+                                      "type": "string"
+                                    },
+                                    "remainingPaise": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "counterpartyId",
+                                    "remainingPaise"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [

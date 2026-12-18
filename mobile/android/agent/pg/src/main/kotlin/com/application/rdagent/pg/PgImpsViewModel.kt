@@ -898,7 +898,7 @@ class PgImpsViewModel(
                     submittingTransfer = false,
                     transferIdempotencyKey = null,
                     lookupState = updatedLookup,
-                    receipt = res.toReceiptModel(),
+                    receipt = res.toReceiptModel(host.language.value),
                     selectedBeneficiary = null,
                     transferQuote = null,
                     transferOtpRef = null,
@@ -928,7 +928,7 @@ class PgImpsViewModel(
                 route = AppRoutes.appGetPgImpsTransfer(transferId),
                 responseSerializer = AppGetPgImpsTransferResponse.serializer(),
             )
-            _state.update { it.copy(receipt = res.toReceiptModel()) }
+            _state.update { it.copy(receipt = res.toReceiptModel(host.language.value)) }
             _navEvent.value = PgTransferNavEvent.OpenImpsReceipt
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return

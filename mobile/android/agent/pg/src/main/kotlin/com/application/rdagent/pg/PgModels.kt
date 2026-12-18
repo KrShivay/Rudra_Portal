@@ -553,8 +553,11 @@ internal fun AppGetPgPaymentResponse.destinationLabel(): String = when {
     else -> "PG wallet"
 }
 
-internal fun AppGetPgPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppGetPgPaymentResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = PgStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = when (status) {
         AppGetPgPaymentResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS
         AppGetPgPaymentResponseStatus.PENDING -> ReceiptStatus.PENDING
@@ -564,48 +567,53 @@ internal fun AppGetPgPaymentResponse.toReceiptModel(): ReceiptModel = ReceiptMod
     },
     amountPaise = amount,
     rows = listOfNotNull(
-        ReceiptRow("service", "Service", "Card payment"),
-        ReceiptRow("payment_id", "Payment ID", id),
-        mode?.let { ReceiptRow("mode", "Mode", it.name.lowercase().replace('_', ' ')) },
-        category?.let { ReceiptRow("category", "Category", it.name) },
-        ReceiptRow("method", "Method", methodLabel()),
-        customerMobile?.let { ReceiptRow("customer_mobile", "Customer mobile", it) },
-        ReceiptRow("fee", "Gateway fee", formatRupees(fee)),
-        ReceiptRow("settlement", "Net settlement", formatRupees(settlementAmount), audience = ReceiptAudience.Agent),
-        ReceiptRow("destination", "Destination", destinationLabel()),
-        accountNumber?.let { ReceiptRow("dest_account", "Account number", it) },
-        holderName?.let { ReceiptRow("dest_holder", "Account holder", it) },
-        bankName?.let { ReceiptRow("dest_bank", "Bank name", it) },
-        ifsc?.let { ReceiptRow("dest_ifsc", "IFSC", it) },
-        providerRef?.let { ReceiptRow("provider_ref", "Gateway reference", it) },
+        ReceiptRow("service", agentStrings.receiptServiceLabel, s.receiptCardPaymentService),
+        ReceiptRow("payment_id", s.receiptPaymentId, id),
+        mode?.let { ReceiptRow("mode", s.receiptMode, it.name.lowercase().replace('_', ' ')) },
+        category?.let { ReceiptRow("category", s.receiptCategory, it.name) },
+        ReceiptRow("method", s.receiptMethod, methodLabel()),
+        customerMobile?.let { ReceiptRow("customer_mobile", s.receiptCustomerMobile, it) },
+        ReceiptRow("fee", s.receiptGatewayFee, formatRupees(fee)),
+        ReceiptRow("settlement", s.receiptNetSettlement, formatRupees(settlementAmount), audience = ReceiptAudience.Agent),
+        ReceiptRow("destination", s.receiptDestination, destinationLabel()),
+        accountNumber?.let { ReceiptRow("dest_account", s.receiptAccountNumber, it) },
+        holderName?.let { ReceiptRow("dest_holder", s.receiptAccountHolder, it) },
+        bankName?.let { ReceiptRow("dest_bank", s.receiptBankName, it) },
+        ifsc?.let { ReceiptRow("dest_ifsc", s.receiptIfsc, it) },
+        providerRef?.let { ReceiptRow("provider_ref", s.receiptGatewayRef, it) },
     ),
     reference = providerRef ?: id,
     occurredAtMillis = parseIsoMillis(completedAt ?: createdAt),
     message = message,
 )
+}
 
-internal fun AppCreatePgSettlementResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppCreatePgSettlementResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = PgStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = ReceiptStatus.SUCCESS,
     amountPaise = amount,
     rows = listOfNotNull(
-        ReceiptRow("service", "Service", "PG wallet settlement"),
-        ReceiptRow("settlement_id", "Settlement ID", id),
-        ReceiptRow("amount", "Settlement amount", formatRupees(amount)),
-        ReceiptRow("service_fee", "Service fee", formatRupees(serviceFee)),
-        ReceiptRow("gst", "GST", formatRupees(gst)),
-        ReceiptRow("total_charges", "Total charges", formatRupees(totalCharges)),
-        ReceiptRow("debit_amount", "Total wallet debit", formatRupees(debitAmount), audience = ReceiptAudience.Agent),
-        ReceiptRow("available_balance", "PG wallet balance", formatRupees(availableBalance), audience = ReceiptAudience.Agent),
-        accountNumber?.let { ReceiptRow("dest_account", "Account number", it) },
-        holderName?.let { ReceiptRow("dest_holder", "Account holder", it) },
-        bankName?.let { ReceiptRow("dest_bank", "Bank name", it) },
-        ifsc?.let { ReceiptRow("dest_ifsc", "IFSC", it) },
+        ReceiptRow("service", agentStrings.receiptServiceLabel, s.receiptPgSettlementService),
+        ReceiptRow("settlement_id", s.receiptSettlementId, id),
+        ReceiptRow("amount", s.receiptSettlementAmount, formatRupees(amount)),
+        ReceiptRow("service_fee", s.receiptServiceFee, formatRupees(serviceFee)),
+        ReceiptRow("gst", s.receiptGst, formatRupees(gst)),
+        ReceiptRow("total_charges", s.receiptTotalCharges, formatRupees(totalCharges)),
+        ReceiptRow("debit_amount", s.receiptTotalWalletDebit, formatRupees(debitAmount), audience = ReceiptAudience.Agent),
+        ReceiptRow("available_balance", s.receiptPgWalletBalance, formatRupees(availableBalance), audience = ReceiptAudience.Agent),
+        accountNumber?.let { ReceiptRow("dest_account", s.receiptAccountNumber, it) },
+        holderName?.let { ReceiptRow("dest_holder", s.receiptAccountHolder, it) },
+        bankName?.let { ReceiptRow("dest_bank", s.receiptBankName, it) },
+        ifsc?.let { ReceiptRow("dest_ifsc", s.receiptIfsc, it) },
     ),
     reference = id,
     occurredAtMillis = parseIsoMillis(createdAt),
     message = message,
 )
+}
 
 internal fun AppLookupPgCustomerResponse.isVerified(): Boolean =
     status == AppLookupPgCustomerResponseStatus.VERIFIED && digiLockerVerified

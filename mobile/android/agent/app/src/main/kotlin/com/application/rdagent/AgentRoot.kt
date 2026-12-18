@@ -1,5 +1,9 @@
 package com.application.rdagent
 
+import com.application.rdagent.common.ui.AgentStrings
+import dev.rd.kit.ui.components.KitUiStringSet
+import dev.rd.kit.ui.components.LocalKitStrings
+
 import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -70,6 +74,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                     onDeviceBound = { deviceId -> AppGraph.rebuildPendingStoreForDevice(deviceId) },
                     onTpinSetupRequiredChanged = { required -> AppGraph.setTpinSetupRequired(required) },
                     initialSessionNotice = sessionNotice,
+                    langProvider = { AppGraph.language.value },
                 ) as T
             }
         }
@@ -114,6 +119,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
     }
 
     ProvideAppLanguage(language = language) {
+        val appStrings = rememberAppStrings()
         Box(modifier = Modifier.fillMaxSize()) {
         if (!signInState.authenticated) {
             val knownAgentCode = (sessionState as? SessionState.Active)?.agentCode
@@ -130,18 +136,19 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 onSubmitPinSetup = signInVm::submitPinSetup,
                 onEnableBiometric = {
                     if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
-                        signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                        signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
                     } else {
                         try {
                             BiometricHelper.launchEnrollmentPrompt(
                                 activity = activity,
                                 keys = AppGraph.deviceKeys,
-                                negativeButtonText = AppStrings.biometricSkipLabel,
+                                negativeButtonText = appStrings.biometricSkipLabel,
                                 onAuthenticated = signInVm::registerBiometricAfterPrompt,
                                 onError = { signInVm.onBiometricPromptError(it) },
+                                lang = language,
                             )
                         } catch (_: Exception) {
-                            signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                            signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
                         }
                     }
                 },
@@ -149,21 +156,21 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 onSubmitUnlockPin = signInVm::submitUnlockPin,
                 onUnlockWithBiometric = {
                     if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
-                        signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                        signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
                     } else {
                         try {
                             val signature = AppGraph.deviceKeys.biometricSignature()
                             BiometricHelper.launchPrompt(
                                 activity = activity,
-                                title = AppStrings.biometricUnlockPromptTitle,
-                                subtitle = AppStrings.biometricUnlockPromptSubtitle,
-                                negativeButtonText = AppStrings.biometricCancelLabel,
+                                title = appStrings.biometricUnlockPromptTitle,
+                                subtitle = appStrings.biometricUnlockPromptSubtitle,
+                                negativeButtonText = appStrings.biometricCancelLabel,
                                 signature = signature,
                                 onAuthenticated = { authed -> signInVm.unlockWithBiometric(authed) },
                                 onError = { signInVm.onBiometricPromptError(it) },
                             )
                         } catch (_: Exception) {
-                            signInVm.onBiometricPromptError(AppStrings.biometricUnavailableError)
+                            signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
                         }
                     }
                 },
@@ -183,7 +190,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
             }
             DisposableEffect(navController, signInVm, activity) {
                 host.attach(navController, activity) {
-                    signInVm.onSignedOutByApp(AppStrings.sessionExpiredDefault)
+                    signInVm.onSignedOutByApp(appStrings.sessionExpiredDefault)
                 }
                 onDispose { host.detach(navController) }
             }
@@ -249,7 +256,26 @@ internal fun ProvideAppLanguage(
             setLocale(appLocale)
         }
     }
-    CompositionLocalProvider(LocalConfiguration provides localizedConfig) {
+    val agentStrings = remember(appLocale) {
+        AgentStrings.forLocale(appLocale)
+    }
+    val kitStrings = remember(agentStrings) {
+        KitUiStringSet(
+            show = agentStrings.show,
+            hide = agentStrings.hide,
+            copy = agentStrings.copy,
+            copied = agentStrings.copied,
+            details = agentStrings.outcomeDetails,
+            recent = agentStrings.recent,
+            clear = agentStrings.clear,
+            searchPlaceholder = agentStrings.searchPlaceholder,
+            noMatchingOptions = agentStrings.noMatchingOptions,
+        )
+    }
+    CompositionLocalProvider(
+        LocalConfiguration provides localizedConfig,
+        LocalKitStrings provides kitStrings,
+    ) {
         content()
     }
 }

@@ -1,4 +1,5 @@
 import { Typography } from "@mui/material";
+import { useUiMessages } from "./messages";
 import { useRemainingSeconds } from "./ResendTimer";
 import { ResultDialog, type ResultDialogProps } from "./ResultDialog";
 import type { OutcomeSupport } from "./SupportStrip";
@@ -28,9 +29,10 @@ export function ApiOutcomeDialog({
   onRetry,
   onClose,
 }: ApiOutcomeDialogProps) {
+  const msg = useUiMessages();
   const remaining = useRemainingSeconds(retryAt ?? 0);
 
-  const retryLabel = remaining > 0 ? `Try again in ${remaining} s` : "Retry";
+  const retryLabel = remaining > 0 ? msg.retryIn(remaining) : msg.retry;
   return (
     <ResultDialog
       open={open}
@@ -47,7 +49,7 @@ export function ApiOutcomeDialog({
         ...(testId
           ? actions.map((action, index) => ({ ...action, id: action.id ?? `action-${index}` }))
           : actions),
-        { id: "close", label: "Close", onClick: onClose },
+        { id: "close", label: msg.close, onClick: onClose },
         ...(onRetry && remaining > 0
           ? [{ id: "retry", label: retryLabel, onClick: onRetry, disabled: true }]
           : []),

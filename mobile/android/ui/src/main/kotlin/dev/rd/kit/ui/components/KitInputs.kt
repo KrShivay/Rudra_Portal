@@ -186,15 +186,15 @@ fun <T> KitSearchSelect(
     optionLabel: (T) -> String,
     modifier: Modifier = Modifier,
     placeholder: String? = null,
-    searchPlaceholder: String = "Search…",
-    emptyText: String = "No matching options",
+    searchPlaceholder: String = LocalKitStrings.current.searchPlaceholder,
+    emptyText: String = LocalKitStrings.current.noMatchingOptions,
     error: String? = null,
     helperText: String? = null,
     enabled: Boolean = true,
     searchable: Boolean = true,
     optionSubtitle: ((T) -> String?)? = null,
     pinnedOptions: List<T> = emptyList(),
-    recentLabel: String = KitUiStrings.recent,
+    recentLabel: String = LocalKitStrings.current.recent,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -270,7 +270,7 @@ fun <T> KitSearchSelect(
                             IconButton(onClick = { query = "" }) {
                                 Icon(
                                     imageVector = Icons.Filled.Close,
-                                    contentDescription = "Clear",
+                                    contentDescription = LocalKitStrings.current.clear,
                                 )
                             }
                         }

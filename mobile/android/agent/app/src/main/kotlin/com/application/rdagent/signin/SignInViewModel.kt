@@ -3,6 +3,7 @@ package com.application.rdagent.signin
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.application.rdagent.AppMessageSet
 import com.application.rdagent.AppStrings
 import com.application.rdagent.common.SessionState
 import dev.rd.kit.core.log.Diagnostics
@@ -44,7 +45,10 @@ class SignInViewModel(
     private val onDeviceBound: (String) -> Unit = {},
     private val onTpinSetupRequiredChanged: (Boolean) -> Unit = {},
     initialSessionNotice: String? = null,
+    private val langProvider: () -> String = { "en" },
 ) : ViewModel() {
+
+    private fun strings(): AppMessageSet = AppStrings.forLang(langProvider())
 
     private val mutableState = MutableStateFlow(restoreState(initialSessionNotice))
     val state: StateFlow<SignInUiState> = mutableState.asStateFlow()
@@ -100,7 +104,7 @@ class SignInViewModel(
                             authenticated = false,
                             step = SignInStep.SIGN_IN,
                             loading = false,
-                            sessionNotice = notice ?: AppStrings.sessionExpiredDefault,
+                            sessionNotice = notice ?: strings().sessionExpiredDefault,
                             unlockError = null,
                             attemptsLeft = null,
                             forgotPinMode = false,
@@ -135,8 +139,8 @@ class SignInViewModel(
                     copy(
                         captchaLoading = false,
                         outcomeError = OutcomeError(
-                            title = AppStrings.signInErrorTitle,
-                            message = error.message.ifBlank { AppStrings.captchaLoadFailed },
+                            title = strings().signInErrorTitle,
+                            message = error.message.ifBlank { strings().captchaLoadFailed },
                             code = error.code,
                             requestId = error.requestId,
                         ),
@@ -147,8 +151,8 @@ class SignInViewModel(
                     copy(
                         captchaLoading = false,
                         outcomeError = OutcomeError(
-                            title = AppStrings.signInErrorTitle,
-                            message = AppStrings.captchaLoadFailed,
+                            title = strings().signInErrorTitle,
+                            message = strings().captchaLoadFailed,
                         ),
                     )
                 }
@@ -160,9 +164,9 @@ class SignInViewModel(
         val trimmedMobile = mobile.trim()
         val trimmedCaptcha = captchaAnswer.trim()
 
-        val mobileError = if (!MOBILE_REGEX.matches(trimmedMobile)) AppStrings.mobileErrorInvalid else null
-        val passwordError = if (password.isEmpty()) AppStrings.passwordErrorEmpty else null
-        val captchaError = if (trimmedCaptcha.isEmpty()) AppStrings.captchaErrorEmpty else null
+        val mobileError = if (!MOBILE_REGEX.matches(trimmedMobile)) strings().mobileErrorInvalid else null
+        val passwordError = if (password.isEmpty()) strings().passwordErrorEmpty else null
+        val captchaError = if (trimmedCaptcha.isEmpty()) strings().captchaErrorEmpty else null
 
         if (mobileError != null || passwordError != null || captchaError != null) {
             updateState {
@@ -178,7 +182,7 @@ class SignInViewModel(
         val captchaId = mutableState.value.captchaId
         if (captchaId == null) {
             refreshCaptcha()
-            updateState { copy(captchaError = AppStrings.captchaLoadFailed) }
+            updateState { copy(captchaError = strings().captchaLoadFailed) }
             return
         }
 
@@ -237,7 +241,7 @@ class SignInViewModel(
                 updateState {
                     copy(
                         loading = false,
-                        passwordError = AppStrings.invalidCredentials,
+                        passwordError = strings().invalidCredentials,
                     )
                 }
                 refreshCaptcha()
@@ -256,7 +260,7 @@ class SignInViewModel(
                     copy(
                         loading = false,
                         outcomeError = OutcomeError(
-                            title = AppStrings.signInErrorTitle,
+                            title = strings().signInErrorTitle,
                             message = error.message,
                             code = error.code,
                             requestId = error.requestId,
@@ -270,7 +274,7 @@ class SignInViewModel(
                     copy(
                         loading = false,
                         outcomeError = OutcomeError(
-                            title = AppStrings.signInErrorTitle,
+                            title = strings().signInErrorTitle,
                             message = error.message,
                             code = error.code,
                             requestId = error.requestId,
@@ -289,12 +293,12 @@ class SignInViewModel(
     fun submitOtp(code: String) {
         val digits = code.filter(Char::isDigit)
         if (digits.length != 6) {
-            updateState { copy(otpError = AppStrings.otpErrorInvalidLength) }
+            updateState { copy(otpError = strings().otpErrorInvalidLength) }
             return
         }
         val challengeId = mutableState.value.challengeId
         if (challengeId.isNullOrBlank()) {
-            goToSignInWithError(AppStrings.sessionExpiredDefault, "missing_challenge")
+            goToSignInWithError(strings().sessionExpiredDefault, "missing_challenge")
             return
         }
         viewModelScope.launch {
@@ -320,7 +324,7 @@ class SignInViewModel(
                                 otpError = null,
                                 attemptsLeft = null,
                                 outcomeError = OutcomeError(
-                                    title = AppStrings.otpErrorTitle,
+                                    title = strings().otpErrorTitle,
                                     message = error.message,
                                     code = error.code,
                                     requestId = error.requestId,
@@ -334,7 +338,7 @@ class SignInViewModel(
                         copy(
                             loading = false,
                             outcomeError = OutcomeError(
-                                title = AppStrings.otpErrorTitle,
+                                title = strings().otpErrorTitle,
                                 message = error.message,
                                 code = error.code,
                                 requestId = error.requestId,
@@ -369,7 +373,7 @@ class SignInViewModel(
                                 step = SignInStep.SIGN_IN,
                                 challengeId = null,
                                 outcomeError = OutcomeError(
-                                    title = AppStrings.otpErrorTitle,
+                                    title = strings().otpErrorTitle,
                                     message = error.message,
                                     code = error.code,
                                     requestId = error.requestId,
@@ -383,7 +387,7 @@ class SignInViewModel(
                         copy(
                             loading = false,
                             outcomeError = OutcomeError(
-                                title = AppStrings.otpErrorTitle,
+                                title = strings().otpErrorTitle,
                                 message = error.message,
                                 code = error.code,
                                 requestId = error.requestId,
@@ -440,7 +444,7 @@ class SignInViewModel(
                     loading = false,
                     challengeId = null,
                     outcomeError = OutcomeError(
-                        title = AppStrings.bindDeviceErrorTitle,
+                        title = strings().bindDeviceErrorTitle,
                         message = error.message,
                         code = error.code,
                         requestId = error.requestId,
@@ -456,17 +460,17 @@ class SignInViewModel(
         val p = pin.filter(Char::isDigit)
         val c = confirmPin.filter(Char::isDigit)
         if (p.length != 6) {
-            updateState { copy(pinError = AppStrings.pinErrorLength, confirmPinError = null) }
+            updateState { copy(pinError = strings().pinErrorLength, confirmPinError = null) }
             return
         }
         if (p != c) {
-            updateState { copy(pinError = null, confirmPinError = AppStrings.pinErrorMismatch) }
+            updateState { copy(pinError = null, confirmPinError = strings().pinErrorMismatch) }
             return
         }
         val challengeId = mutableState.value.challengeId
         val deviceId = mutableState.value.deviceId ?: tokenStore.deviceId
         if (challengeId.isNullOrBlank() || deviceId.isNullOrBlank()) {
-            goToSignInWithError(AppStrings.sessionExpiredDefault, "missing_challenge")
+            goToSignInWithError(strings().sessionExpiredDefault, "missing_challenge")
             return
         }
         viewModelScope.launch {
@@ -516,7 +520,7 @@ class SignInViewModel(
                             copy(
                                 loading = false,
                                 outcomeError = OutcomeError(
-                                    title = AppStrings.pinErrorTitle,
+                                    title = strings().pinErrorTitle,
                                     message = error.message,
                                     code = error.code,
                                     requestId = error.requestId,
@@ -547,7 +551,7 @@ class SignInViewModel(
                     copy(
                         loading = false,
                         outcomeError = OutcomeError(
-                            title = AppStrings.biometricErrorTitle,
+                            title = strings().biometricErrorTitle,
                             message = error.message,
                             code = error.code,
                             requestId = error.requestId,
@@ -559,8 +563,8 @@ class SignInViewModel(
                     copy(
                         loading = false,
                         outcomeError = OutcomeError(
-                            title = AppStrings.biometricErrorTitle,
-                            message = AppStrings.biometricUnavailableError,
+                            title = strings().biometricErrorTitle,
+                            message = strings().biometricUnavailableError,
                         ),
                     )
                 }
@@ -573,7 +577,7 @@ class SignInViewModel(
             copy(
                 loading = false,
                 outcomeError = OutcomeError(
-                    title = AppStrings.biometricErrorTitle,
+                    title = strings().biometricErrorTitle,
                     message = message,
                 ),
             )
@@ -589,7 +593,7 @@ class SignInViewModel(
     fun submitUnlockPin(pin: String) {
         val digits = pin.filter(Char::isDigit)
         if (digits.length != 6) {
-            updateState { copy(unlockError = AppStrings.pinErrorLength) }
+            updateState { copy(unlockError = strings().pinErrorLength) }
             return
         }
         viewModelScope.launch {
@@ -612,7 +616,7 @@ class SignInViewModel(
                         copy(
                             loading = false,
                             outcomeError = OutcomeError(
-                                title = AppStrings.unlockErrorTitle,
+                                title = strings().unlockErrorTitle,
                                 message = error.message,
                                 code = error.code,
                                 requestId = error.requestId,
@@ -646,7 +650,7 @@ class SignInViewModel(
                 updateState {
                     copy(
                         loading = false,
-                        unlockError = AppStrings.biometricUnavailableError,
+                        unlockError = strings().biometricUnavailableError,
                     )
                 }
             }
@@ -693,7 +697,7 @@ class SignInViewModel(
     }
 
     fun onSignedOutByApp(message: String?) {
-        goToSignInWithError(message ?: AppStrings.sessionExpiredDefault)
+        goToSignInWithError(message ?: strings().sessionExpiredDefault)
     }
 
     private fun goToSignInWithError(message: String, source: String? = null) {

@@ -103,4 +103,24 @@ class IntentRdCaptureProviderTest {
             missing.capture(profile),
         )
     }
+
+    @Test
+    fun returnsHindiRdErrorsWhenLanguageIsHindi() = runTest {
+        val missingHi = IntentRdCaptureProvider(
+            launch = { throw ActivityNotFoundException() },
+            langProvider = { "hi" },
+        )
+        assertEquals(
+            RdCaptureOutcome.Failed(AepsStrings.rdServiceMissing(profile.rdServiceAppName, "hi")),
+            missingHi.capture(profile),
+        )
+        val unavailableHi = IntentRdCaptureProvider(
+            launch = { null },
+            langProvider = { "hi" },
+        )
+        assertEquals(
+            RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable("hi")),
+            unavailableHi.capture(profile),
+        )
+    }
 }

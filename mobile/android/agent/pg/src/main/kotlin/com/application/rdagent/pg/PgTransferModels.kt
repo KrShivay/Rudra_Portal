@@ -846,73 +846,84 @@ internal fun AppSearchPgInterAgentResponse.toInterParty(): PgInterParty = PgInte
     relationship = if (relationship == AppSearchPgInterAgentResponseRelationship.PARENT) "parent" else "sub_agent",
 )
 
-internal fun AppCreatePgImpsTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppCreatePgImpsTransferResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = PgTransferStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = if (status == AppCreatePgImpsTransferResponseStatus.SUCCESS) ReceiptStatus.SUCCESS else ReceiptStatus.FAILED,
     amountPaise = amount,
     rows = listOfNotNull(
-        ReceiptRow("transfer_id", "Transfer ID", id),
-        ReceiptRow("service", "Service", service.name),
-        ReceiptRow("mobile", "Sender mobile", mobile),
-        ReceiptRow("holder", "Account holder", beneficiary.holderName),
-        ReceiptRow("nickname", "Nickname", nickname),
-        ReceiptRow("account", "Account number", beneficiary.accountNumber),
-        ReceiptRow("bank", "Bank", beneficiary.bankName),
-        ReceiptRow("ifsc", "IFSC", beneficiary.ifsc),
-        ReceiptRow("fee", "Fee", formatRupees(fee)),
-        ReceiptRow("gst", "GST", formatRupees(gst)),
-        ReceiptRow("total_charges", "Total charges", formatRupees(totalCharges)),
-        ReceiptRow("debit", "Wallet debit", formatRupees(debitAmount), audience = ReceiptAudience.Agent),
-        ReceiptRow("remaining_daily", "Remaining daily limit", formatRupees(remainingDailyLimit), audience = ReceiptAudience.Agent),
-        reason?.let { ReceiptRow("reason", "Reason", it) },
+        ReceiptRow("transfer_id", s.receiptTransferId, id),
+        ReceiptRow("service", agentStrings.receiptServiceLabel, service.name),
+        ReceiptRow("mobile", s.receiptSenderMobile, mobile),
+        ReceiptRow("holder", s.receiptAccountHolder, beneficiary.holderName),
+        ReceiptRow("nickname", s.receiptNickname, nickname),
+        ReceiptRow("account", s.receiptAccountNumber, beneficiary.accountNumber),
+        ReceiptRow("bank", s.receiptBank, beneficiary.bankName),
+        ReceiptRow("ifsc", s.receiptIfsc, beneficiary.ifsc),
+        ReceiptRow("fee", s.receiptFee, formatRupees(fee)),
+        ReceiptRow("gst", s.receiptGst, formatRupees(gst)),
+        ReceiptRow("total_charges", s.receiptTotalCharges, formatRupees(totalCharges)),
+        ReceiptRow("debit", s.receiptWalletDebit, formatRupees(debitAmount), audience = ReceiptAudience.Agent),
+        ReceiptRow("remaining_daily", s.receiptRemainingDailyLimit, formatRupees(remainingDailyLimit), audience = ReceiptAudience.Agent),
+        reason?.let { ReceiptRow("reason", s.receiptReason, it) },
     ),
     reference = id,
     occurredAtMillis = parseIsoMillis(createdAt),
     message = message,
 )
+}
 
-internal fun AppGetPgImpsTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppGetPgImpsTransferResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = PgTransferStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = if (status == AppGetPgImpsTransferResponseStatus.SUCCESS) ReceiptStatus.SUCCESS else ReceiptStatus.FAILED,
     amountPaise = amount,
     rows = listOfNotNull(
-        ReceiptRow("transfer_id", "Transfer ID", id),
-        ReceiptRow("service", "Service", service.name),
-        ReceiptRow("mobile", "Sender mobile", mobile),
-        ReceiptRow("holder", "Account holder", beneficiary.holderName),
-        ReceiptRow("nickname", "Nickname", nickname),
-        ReceiptRow("account", "Account number", beneficiary.accountNumber),
-        ReceiptRow("bank", "Bank", beneficiary.bankName),
-        ReceiptRow("ifsc", "IFSC", beneficiary.ifsc),
-        ReceiptRow("fee", "Fee", formatRupees(fee)),
-        ReceiptRow("gst", "GST", formatRupees(gst)),
-        ReceiptRow("total_charges", "Total charges", formatRupees(totalCharges)),
-        ReceiptRow("debit", "Wallet debit", formatRupees(debitAmount), audience = ReceiptAudience.Agent),
-        reason?.let { ReceiptRow("reason", "Reason", it) },
+        ReceiptRow("transfer_id", s.receiptTransferId, id),
+        ReceiptRow("service", agentStrings.receiptServiceLabel, service.name),
+        ReceiptRow("mobile", s.receiptSenderMobile, mobile),
+        ReceiptRow("holder", s.receiptAccountHolder, beneficiary.holderName),
+        ReceiptRow("nickname", s.receiptNickname, nickname),
+        ReceiptRow("account", s.receiptAccountNumber, beneficiary.accountNumber),
+        ReceiptRow("bank", s.receiptBank, beneficiary.bankName),
+        ReceiptRow("ifsc", s.receiptIfsc, beneficiary.ifsc),
+        ReceiptRow("fee", s.receiptFee, formatRupees(fee)),
+        ReceiptRow("gst", s.receiptGst, formatRupees(gst)),
+        ReceiptRow("total_charges", s.receiptTotalCharges, formatRupees(totalCharges)),
+        ReceiptRow("debit", s.receiptWalletDebit, formatRupees(debitAmount), audience = ReceiptAudience.Agent),
+        reason?.let { ReceiptRow("reason", s.receiptReason, it) },
     ),
     reference = id,
     occurredAtMillis = parseIsoMillis(createdAt),
     message = message,
 )
+}
 
 internal fun AppCreatePgIntraTransferResponse.toReceiptModel(
     balancePaise: Long = balance,
     fallbackZone: String? = null,
+    lang: String = "en",
 ): ReceiptModel {
+    val s = PgTransferStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
     val resolvedZone = recipient.zone.ifBlank { fallbackZone.orEmpty() }
     return ReceiptModel(
-        title = AgentStrings.forLocale().receiptNeutralTitle,
+        title = agentStrings.receiptNeutralTitle,
         status = ReceiptStatus.SUCCESS,
         amountPaise = finalAmount,
         rows = listOfNotNull(
-            ReceiptRow("transfer_id", "Transfer ID", id),
-            ReceiptRow("recipient", "Recipient", "${recipient.name} (${recipient.mobile})"),
-            resolvedZone.takeIf { it.isNotBlank() }?.let { ReceiptRow("zone", "Zone", it) },
-            ReceiptRow("entered_amount", "Entered amount", formatRupees(amount)),
-            ReceiptRow("fixed_charge", "Fixed charge", formatRupees(fixedCharge)),
-            ReceiptRow("custom_charge", "Custom charge", formatRupees(customCharge)),
-            ReceiptRow("final_amount", "Net transferred", formatRupees(finalAmount)),
-            ReceiptRow("balance", "PG wallet balance", formatRupees(balancePaise), audience = ReceiptAudience.Agent),
+            ReceiptRow("transfer_id", s.receiptTransferId, id),
+            ReceiptRow("recipient", s.receiptRecipient, "${recipient.name} (${recipient.mobile})"),
+            resolvedZone.takeIf { it.isNotBlank() }?.let { ReceiptRow("zone", s.receiptZone, it) },
+            ReceiptRow("entered_amount", s.receiptEnteredAmount, formatRupees(amount)),
+            ReceiptRow("fixed_charge", s.receiptFixedCharge, formatRupees(fixedCharge)),
+            ReceiptRow("custom_charge", s.receiptCustomCharge, formatRupees(customCharge)),
+            ReceiptRow("final_amount", s.receiptNetTransferred, formatRupees(finalAmount)),
+            ReceiptRow("balance", s.receiptPgWalletBalance, formatRupees(balancePaise), audience = ReceiptAudience.Agent),
         ),
         reference = id,
         occurredAtMillis = parseIsoMillis(createdAt),
@@ -920,23 +931,27 @@ internal fun AppCreatePgIntraTransferResponse.toReceiptModel(
     )
 }
 
-internal fun AppCreatePgInterTransferResponse.toReceiptModel(): ReceiptModel = ReceiptModel(
-    title = AgentStrings.forLocale().receiptNeutralTitle,
+internal fun AppCreatePgInterTransferResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
+    val s = PgTransferStrings.forLang(lang)
+    val agentStrings = AgentStrings.forLocale(if (lang.equals("hi", ignoreCase = true)) java.util.Locale.forLanguageTag("hi") else java.util.Locale.ENGLISH)
+    return ReceiptModel(
+    title = agentStrings.receiptNeutralTitle,
     status = ReceiptStatus.SUCCESS,
     amountPaise = amount,
     rows = listOfNotNull(
-        ReceiptRow("transfer_id", "Transfer ID", id),
-        ReceiptRow("mode", "Mode", mode.name.lowercase().replace('_', ' ')),
-        ReceiptRow("counterparty", "Counterparty", "${counterparty.name} (${counterparty.mobile})"),
-        counterparty.zone.takeIf { it.isNotBlank() }?.let { ReceiptRow("zone", "Zone", it) },
-        ReceiptRow("amount", "Amount", formatRupees(amount)),
-        originalTransferId?.let { ReceiptRow("orig_id", "Original transfer ID", it) },
-        remaining?.let { ReceiptRow("remaining", "Remaining to pull", formatRupees(it), audience = ReceiptAudience.Agent) },
+        ReceiptRow("transfer_id", s.receiptTransferId, id),
+        ReceiptRow("mode", s.receiptMode, mode.name.lowercase().replace('_', ' ')),
+        ReceiptRow("counterparty", s.receiptCounterparty, "${counterparty.name} (${counterparty.mobile})"),
+        counterparty.zone.takeIf { it.isNotBlank() }?.let { ReceiptRow("zone", s.receiptZone, it) },
+        ReceiptRow("amount", s.receiptAmount, formatRupees(amount)),
+        originalTransferId?.let { ReceiptRow("orig_id", s.receiptOriginalTransferId, it) },
+        remaining?.let { ReceiptRow("remaining", s.receiptRemainingToPull, formatRupees(it), audience = ReceiptAudience.Agent) },
     ),
     reference = id,
     occurredAtMillis = parseIsoMillis(createdAt),
     message = message,
 )
+}
 
 internal fun AppListPgCreditAccountsResponseAccountsItemModesItem.label(): String = when (this) {
     AppListPgCreditAccountsResponseAccountsItemModesItem.NEFT -> "NEFT"

@@ -29,6 +29,13 @@ enum class SettlementTab(val label: String) {
     PAYOUT("Payout"),
     ACCOUNTS("Accounts"),
     TODAY("Today"),
+    ;
+
+    fun label(strings: SettlementMessageSet): String = when (this) {
+        PAYOUT -> strings.tabPayout
+        ACCOUNTS -> strings.tabAccounts
+        TODAY -> strings.tabToday
+    }
 }
 
 enum class SettlementMode(val apiValue: String, val label: String) {
@@ -39,6 +46,12 @@ enum class SettlementMode(val apiValue: String, val label: String) {
 enum class AddAccountMode(val label: String) {
     QUICK(SettlementStrings.quickAddLabel),
     MANUAL(SettlementStrings.manualAddLabel),
+    ;
+
+    fun label(strings: SettlementMessageSet): String = when (this) {
+        QUICK -> strings.quickAddLabel
+        MANUAL -> strings.manualAddLabel
+    }
 }
 
 @Serializable
@@ -152,10 +165,11 @@ object SettlementValidation {
     fun maxAccounts(limits: AppListSettlementAccountsResponseLimits): Int =
         limits.maxAccounts.jsonPrimitive.intOrNull ?: 5
 
-    fun validateSlip(bytes: ByteArray, contentType: String): String? {
+    fun validateSlip(bytes: ByteArray, contentType: String, lang: String = "en"): String? {
+        val s = SettlementStrings.forLang(lang)
         val normalized = contentType.substringBefore(';').trim().lowercase()
-        if (normalized !in SLIP_TYPES || bytes.isEmpty()) return SettlementStrings.slipTypeError
-        if (bytes.size > SLIP_MAX_BYTES) return SettlementStrings.slipSizeError
+        if (normalized !in SLIP_TYPES || bytes.isEmpty()) return s.slipTypeError
+        if (bytes.size > SLIP_MAX_BYTES) return s.slipSizeError
         return null
     }
 
@@ -173,7 +187,9 @@ object SettlementValidation {
         fieldErrors: Map<String, List<String>>,
         code: String? = null,
         detail: String? = null,
+        lang: String = "en",
     ): AddAccountFieldErrors? {
+        val s = SettlementStrings.forLang(lang)
         if (fieldErrors.isNotEmpty()) {
             val bankErr = fieldErrors["bankName"]?.firstOrNull()
             val ifscErr = fieldErrors["ifsc"]?.firstOrNull()
@@ -192,26 +208,27 @@ object SettlementValidation {
             if (mapped.hasAny) return mapped
         }
         return when (code) {
-            "FIELD_SETTLEMENT_BANK" -> AddAccountFieldErrors(bankName = detail ?: SettlementStrings.bankNameError)
+            "FIELD_SETTLEMENT_BANK" -> AddAccountFieldErrors(bankName = detail ?: s.bankNameError)
             "FIELD_SETTLEMENT_IFSC", "FIELD_SETTLEMENT_BANK_IFSC", "BANK_IFSC_MISMATCH" ->
-                AddAccountFieldErrors(ifsc = detail ?: SettlementStrings.ifscFormatError)
+                AddAccountFieldErrors(ifsc = detail ?: s.ifscFormatError)
             "FIELD_SETTLEMENT_ACCOUNT_NUMBER" ->
-                AddAccountFieldErrors(accountNumber = detail ?: SettlementStrings.accountNumberError)
+                AddAccountFieldErrors(accountNumber = detail ?: s.accountNumberError)
             "FIELD_SETTLEMENT_HOLDER_NAME" ->
-                AddAccountFieldErrors(holderName = detail ?: SettlementStrings.holderNameError)
+                AddAccountFieldErrors(holderName = detail ?: s.holderNameError)
             "FIELD_SLIP_REQUIRED", "FIELD_SLIP_FILE", "FIELD_SLIP_SIZE" ->
-                AddAccountFieldErrors(slip = detail ?: SettlementStrings.slipRequiredError)
+                AddAccountFieldErrors(slip = detail ?: s.slipRequiredError)
             "FIELD_SMS_OTP", "FIELD_OTP_CHALLENGE", "OTP_INVALID" ->
-                AddAccountFieldErrors(otpCode = detail ?: SettlementStrings.otpCodeError)
+                AddAccountFieldErrors(otpCode = detail ?: s.otpCodeError)
             else -> null
         }
     }
 
-    fun formatCountdown(remainingSeconds: Long): String {
-        if (remainingSeconds <= 0L) return "Quote expired"
+    fun formatCountdown(remainingSeconds: Long, lang: String = "en"): String {
+        val s = SettlementStrings.forLang(lang)
+        if (remainingSeconds <= 0L) return s.quoteExpiredLabel
         val mins = remainingSeconds / 60L
         val secs = remainingSeconds % 60L
-        return "Quote expires in $mins:${secs.toString().padStart(2, '0')}"
+        return "${s.quoteExpiresInPrefix} $mins:${secs.toString().padStart(2, '0')}"
     }
 
     fun formatTimerMmSs(remainingSeconds: Long): String {

@@ -32,6 +32,7 @@ import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
 import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
+import dev.rd.kit.ui.components.KitSearchSelect
 import dev.rd.kit.ui.components.KitSegmentedTabs
 import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitStatus
@@ -156,7 +157,7 @@ fun PgIntraFtScreen(
                                 rows = listOfNotNull(
                                     KitKeyValueRow(strings.holderNameLabel, state.recipient.name),
                                     KitKeyValueRow(tStrings.recipientMobileLabel, state.recipient.mobile),
-                                    state.recipient.zone.takeIf { it.isNotBlank() }?.let { KitKeyValueRow("Zone", it) },
+                                    state.recipient.zone.takeIf { it.isNotBlank() }?.let { KitKeyValueRow(tStrings.receiptZone, it) },
                                 ),
                             )
                         }
@@ -357,53 +358,21 @@ fun PgInterFtScreen(
                             )
                         }
                         if (state.mappedAgents.isNotEmpty()) {
-                            Text(text = tStrings.mappedAgentsTitle, style = KitTheme.type.small, color = colors.textPrimary)
-                            state.mappedAgents.forEach { party ->
-                                val isSelected = state.selectedParty?.id == party.id
-                                KitCard(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = party.name,
-                                                style = KitTheme.type.body.copy(fontWeight = FontWeight.SemiBold),
-                                                color = colors.textPrimary,
-                                            )
-                                            Text(
-                                                text = "${party.mobile} · ${party.zone}",
-                                                style = KitTheme.type.small,
-                                                color = colors.textMuted,
-                                            )
-                                            party.balancePaise?.let { bal ->
-                                                Text(
-                                                    text = "${strings.pgWalletLabel}: ${formatRupees(bal)}",
-                                                    style = KitTheme.type.small,
-                                                    color = colors.textMuted,
-                                                )
-                                            }
-                                        }
-                                        Column(
-                                            horizontalAlignment = Alignment.End,
-                                            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
-                                        ) {
-                                            KitStatusPill(
-                                                label = if (party.relationship == "parent") tStrings.relationshipParent else tStrings.relationshipSubAgent,
-                                                status = KitStatus.Info,
-                                            )
-                                            KitButton(
-                                                label = if (isSelected) strings.done else strings.continueLabel,
-                                                onClick = { onSelectParty(party) },
-                                                variant = if (isSelected) KitButtonVariant.Primary else KitButtonVariant.Secondary,
-                                                size = KitButtonSize.Sm,
-                                                modifier = Modifier.testTag("pg-inter-select-${party.id}"),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            KitSearchSelect(
+                                label = tStrings.mappedAgentsTitle,
+                                options = state.mappedAgents,
+                                selected = state.selectedParty,
+                                onSelect = onSelectParty,
+                                optionLabel = { "${it.name} (${it.mobile})" },
+                                optionSubtitle = { party ->
+                                    val rel = if (party.relationship == "parent") tStrings.relationshipParent else tStrings.relationshipSubAgent
+                                    listOfNotNull(rel, party.balancePaise?.let { formatRupees(it) }).joinToString(" · ")
+                                },
+                                error = state.fieldErrors.counterparty,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pg-inter-counterparty-select"),
+                            )
                         }
                     }
                 }
@@ -415,14 +384,18 @@ fun PgInterFtScreen(
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                         if (party != null) {
+                            val rel = if (party.relationship == "parent") tStrings.relationshipParent else tStrings.relationshipSubAgent
                             KitKeyValueList(
                                 rows = listOfNotNull(
                                     KitKeyValueRow(strings.holderNameLabel, party.name),
                                     party.mobile.takeIf { it.isNotBlank() }?.let { KitKeyValueRow(tStrings.senderMobileLabel, it) },
+                                    KitKeyValueRow(tStrings.mappedAgentsTitle, rel),
+                                    party.zone.takeIf { it.isNotBlank() }?.let { KitKeyValueRow(tStrings.receiptZone, it) },
                                     party.balancePaise?.let { KitKeyValueRow(strings.pgWalletLabel, formatRupees(it)) },
                                 ),
+                                modifier = Modifier.testTag("pg-inter-selected-party"),
                             )
-                        } else if (state.fieldErrors.counterparty != null) {
+                        } else if (state.fieldErrors.counterparty != null && state.mappedAgents.isEmpty()) {
                             Text(
                                 text = state.fieldErrors.counterparty,
                                 style = KitTheme.type.small,

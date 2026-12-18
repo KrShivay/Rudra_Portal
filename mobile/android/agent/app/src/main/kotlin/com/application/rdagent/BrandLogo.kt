@@ -41,12 +41,15 @@ import dev.rd.kit.ui.theme.KitTheme
 import java.time.Instant
 import java.time.ZoneId
 
-internal fun istTimeGreeting(nowEpochMs: Long = System.currentTimeMillis()): String {
+internal fun istTimeGreeting(
+    nowEpochMs: Long = System.currentTimeMillis(),
+    strings: AppMessageSet = AppStrings.en,
+): String {
     val hour = Instant.ofEpochMilli(nowEpochMs).atZone(ZoneId.of("Asia/Kolkata")).hour
     return when {
-        hour < 12 -> AppStrings.unlockGreetingMorning
-        hour < 17 -> AppStrings.unlockGreetingAfternoon
-        else -> AppStrings.unlockGreetingEvening
+        hour < 12 -> strings.unlockGreetingMorning
+        hour < 17 -> strings.unlockGreetingAfternoon
+        else -> strings.unlockGreetingEvening
     }
 }
 
@@ -59,7 +62,7 @@ internal fun istTimeGreeting(nowEpochMs: Long = System.currentTimeMillis()): Str
 fun BrandLogo(
     logoUrl: String? = null,
     size: Dp = 44.dp,
-    contentDescription: String? = AppStrings.appDescriptor,
+    contentDescription: String? = rememberAppStrings().appDescriptor,
     modifier: Modifier = Modifier,
 ) {
     val colors = KitTheme.colors
@@ -113,6 +116,7 @@ fun AgentSplashScreen(
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
+    val strings = rememberAppStrings()
     val heroGradient = Brush.verticalGradient(
         colors = listOf(
             colors.navigation,
@@ -143,14 +147,14 @@ fun AgentSplashScreen(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = AppStrings.brandTagline,
+                text = strings.brandTagline,
                 style = KitTheme.type.body,
                 color = colors.navigationText,
                 textAlign = TextAlign.Center,
             )
         }
         Text(
-            text = AppStrings.trustStrip,
+            text = strings.trustStrip,
             style = KitTheme.type.caption,
             color = colors.navigationText,
             textAlign = TextAlign.Center,
@@ -175,6 +179,7 @@ internal fun PreAuthHeroHeader(
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
+    val strings = rememberAppStrings()
     val headerBrush = Brush.verticalGradient(
         colors = listOf(
             colors.navigation,
@@ -207,7 +212,7 @@ internal fun PreAuthHeroHeader(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = AppStrings.backLabel,
+                            contentDescription = strings.backLabel,
                             tint = colors.navigationActiveText,
                         )
                     }
@@ -217,12 +222,12 @@ internal fun PreAuthHeroHeader(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = AppStrings.appDescriptor,
+                        text = strings.appDescriptor,
                         style = KitTheme.type.bodyMedium,
                         color = colors.navigationActiveText,
                     )
                     Text(
-                        text = AppStrings.brandTagline,
+                        text = strings.brandTagline,
                         style = KitTheme.type.caption,
                         color = colors.navigationText,
                     )
@@ -261,6 +266,7 @@ internal fun AgentGreetingBadge(
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
+    val strings = rememberAppStrings()
     val identity = listOfNotNull(
         agentCode?.takeIf { it.isNotBlank() }?.let { "Agent $it" },
         maskedMobile.takeIf { it.isNotBlank() },
@@ -306,6 +312,7 @@ internal fun AuthTrustFooter(
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
+    val strings = rememberAppStrings()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -325,7 +332,7 @@ internal fun AuthTrustFooter(
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                text = AppStrings.trustStrip,
+                text = strings.trustStrip,
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
@@ -333,7 +340,7 @@ internal fun AuthTrustFooter(
         }
         val footerLine = listOfNotNull(
             appVersionLabel.takeIf { it.isNotBlank() },
-            AppStrings.supportContactFooter,
+            strings.supportContactFooter,
         ).joinToString(" · ")
         if (footerLine.isNotBlank()) {
             Text(

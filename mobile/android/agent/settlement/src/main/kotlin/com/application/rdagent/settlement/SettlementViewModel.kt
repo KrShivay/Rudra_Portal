@@ -167,6 +167,8 @@ class SettlementViewModel(
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private fun strings(): SettlementMessageSet = SettlementStrings.forLang(host.language.value)
+
     private val _state = MutableStateFlow(SettlementUiState())
     val state: StateFlow<SettlementUiState> = _state.asStateFlow()
 
@@ -351,7 +353,7 @@ class SettlementViewModel(
                     quotingPayout = false,
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Quote failed",
+                        title = strings().quoteFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -416,7 +418,7 @@ class SettlementViewModel(
             // Own id so an unresolved delete never appears among resumable payouts.
             serviceId = "settlement-account",
             route = AppRoutes.appDeleteSettlementAccount(account.id),
-            title = "Confirm deletion with TPIN",
+            title = strings().confirmDeleteTpinTitle,
             amountPaise = null,
             buildBody = { tpin -> AppDeleteSettlementAccountRequest(tpin = tpin) },
             serializer = AppDeleteSettlementAccountRequest.serializer(),
@@ -435,7 +437,7 @@ class SettlementViewModel(
                     submitting = false,
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Delete account failed",
+                        title = strings().deleteAccountFailedTitle,
                         message = outcome.message ?: "The account could not be deleted.",
                         requestId = outcome.requestId,
                     ),
@@ -446,7 +448,7 @@ class SettlementViewModel(
                     submitting = false,
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.PENDING,
-                        title = "Delete account pending",
+                        title = strings().deleteAccountPendingTitle,
                         message = outcome.message ?: "Account deletion is still pending.",
                         requestId = outcome.requestId,
                     ),
@@ -467,7 +469,7 @@ class SettlementViewModel(
     ): MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse> = MoneyAction(
         serviceId = "settlement",
         route = AppRoutes.appCreateTransaction(),
-        title = "Authorize settlement payout",
+        title = strings().authorizePayoutTpinTitle,
         amountPaise = quote.total,
         buildBody = { tpin ->
             AppCreateTransactionRequest(
@@ -826,18 +828,18 @@ class SettlementViewModel(
     suspend fun proceedToVerifyQuote(): Boolean {
         val current = _state.value
         val ifscErr = when {
-            !SettlementValidation.IFSC_REGEX.matches(current.ifscInput) -> SettlementStrings.ifscFormatError
+            !SettlementValidation.IFSC_REGEX.matches(current.ifscInput) -> strings().ifscFormatError
             current.ifscLookupError != null -> current.ifscLookupError
-            current.ifscBank == null -> SettlementStrings.ifscLookupRequiredError
+            current.ifscBank == null -> strings().ifscLookupRequiredError
             else -> null
         }
         val accErr = if (!SettlementValidation.ACCOUNT_REGEX.matches(current.accountNumberInput)) {
-            SettlementStrings.accountNumberError
+            strings().accountNumberError
         } else {
             null
         }
         val confirmErr = if (current.confirmAccountNumberInput != current.accountNumberInput) {
-            SettlementStrings.confirmAccountNumberError
+            strings().confirmAccountNumberError
         } else {
             null
         }
@@ -870,7 +872,7 @@ class SettlementViewModel(
                     quotingVerify = false,
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Verification quote failed",
+                        title = strings().verificationQuoteFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -917,7 +919,7 @@ class SettlementViewModel(
                         quotingVerify = false,
                         outcomeDialog = SettlementOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Verification quote failed",
+                            title = strings().verificationQuoteFailedTitle,
                             message = error.message,
                             requestId = error.requestId,
                         ),
@@ -930,7 +932,7 @@ class SettlementViewModel(
         val action = MoneyAction(
             serviceId = "settlement",
             route = AppRoutes.appCreateTransaction(),
-            title = "Authorize account verification",
+            title = strings().authorizeVerificationTpinTitle,
             amountPaise = quote.total,
             buildBody = { tpin ->
                 AppCreateTransactionRequest(
@@ -986,13 +988,13 @@ class SettlementViewModel(
 
         if (!SettlementValidation.isValidHolderName(current.holderNameInput)) {
             _state.update {
-                it.copy(addFieldErrors = it.addFieldErrors.copy(holderName = SettlementStrings.holderNameError))
+                it.copy(addFieldErrors = it.addFieldErrors.copy(holderName = strings().holderNameError))
             }
             return false
         }
         if (otp != null && !SettlementValidation.OTP_REGEX.matches(otp.code)) {
             _state.update {
-                it.copy(addFieldErrors = it.addFieldErrors.copy(otpCode = SettlementStrings.otpCodeError))
+                it.copy(addFieldErrors = it.addFieldErrors.copy(otpCode = strings().otpCodeError))
             }
             return false
         }
@@ -1086,7 +1088,7 @@ class SettlementViewModel(
                         outcomeDialog = if (mapped == null && !isOtpProblem) {
                             SettlementOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Add account failed",
+                                title = strings().addAccountFailedTitle,
                                 message = error.message,
                                 requestId = error.requestId,
                             )
@@ -1119,32 +1121,32 @@ class SettlementViewModel(
         if (current.submitting || current.addingAccount) return false
 
         val bankNameErr = if (!SettlementValidation.isValidBankName(current.bankNameInput)) {
-            SettlementStrings.bankNameError
+            strings().bankNameError
         } else {
             null
         }
         val ifscErr = if (!SettlementValidation.IFSC_REGEX.matches(current.ifscInput)) {
-            SettlementStrings.ifscFormatError
+            strings().ifscFormatError
         } else {
             null
         }
         val accErr = if (!SettlementValidation.ACCOUNT_REGEX.matches(current.accountNumberInput)) {
-            SettlementStrings.accountNumberError
+            strings().accountNumberError
         } else {
             null
         }
         val confirmErr = if (current.confirmAccountNumberInput != current.accountNumberInput) {
-            SettlementStrings.confirmAccountNumberError
+            strings().confirmAccountNumberError
         } else {
             null
         }
         val holderErr = if (!SettlementValidation.isValidHolderName(current.holderNameInput)) {
-            SettlementStrings.holderNameError
+            strings().holderNameError
         } else {
             null
         }
         val slipErr = if (current.manualSlip == null) {
-            SettlementStrings.slipRequiredError
+            strings().slipRequiredError
         } else {
             SettlementValidation.validateSlip(current.manualSlip.bytes, current.manualSlip.contentType)
         }
@@ -1188,7 +1190,7 @@ class SettlementViewModel(
                         outcomeDialog = if (mapped == null) {
                             SettlementOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Slip upload failed",
+                                title = strings().slipUploadFailedTitle,
                                 message = error.message,
                                 requestId = error.requestId,
                             )
@@ -1204,7 +1206,7 @@ class SettlementViewModel(
         val action = MoneyAction(
             serviceId = "settlement-manual-account",
             route = AppRoutes.appAddManualSettlementAccount(),
-            title = SettlementStrings.authorizeManualTitle,
+            title = strings().authorizeManualTitle,
             amountPaise = null,
             buildBody = { tpin ->
                 SettlementRequests.addManualAccountBody(
@@ -1256,7 +1258,7 @@ class SettlementViewModel(
                         outcomeDialog = if (mapped == null) {
                             SettlementOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Add account failed",
+                                title = strings().addAccountFailedTitle,
                                 message = outcome.message ?: "The account could not be submitted.",
                                 requestId = outcome.requestId,
                             )
@@ -1274,7 +1276,7 @@ class SettlementViewModel(
                         submitting = false,
                         outcomeDialog = SettlementOutcomeDialogState(
                             status = ReceiptStatus.PENDING,
-                            title = "Submission pending",
+                            title = strings().submissionPendingTitle,
                             message = outcome.message ?: "Your bank account request is being processed.",
                             requestId = outcome.requestId,
                         ),
@@ -1308,7 +1310,7 @@ class SettlementViewModel(
         val action = lastPayoutAction ?: MoneyAction(
             serviceId = "settlement",
             route = AppRoutes.appCreateTransaction(),
-            title = "Resume settlement",
+            title = strings().resumeSettlementTitle,
             amountPaise = null,
             buildBody = {
                 AppJson.decodeFromString(AppCreateTransactionRequest.serializer(), record.bodyWithoutTpinJson)
@@ -1386,7 +1388,7 @@ class SettlementViewModel(
                     pending = pendingState.copy(checking = false),
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Status check failed",
+                        title = strings().statusCheckFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -1442,8 +1444,8 @@ class SettlementViewModel(
                             it.copy(
                                 outcomeDialog = SettlementOutcomeDialogState(
                                     status = ReceiptStatus.FAILED,
-                                    title = "Verification incomplete",
-                                    message = "Could not load verified account details. Please try again.",
+                                    title = strings().verificationIncompleteTitle,
+                                    message = strings().verificationIncompleteMessage,
                                     requestId = outcome.requestId,
                                 ),
                             )
@@ -1514,7 +1516,7 @@ class SettlementViewModel(
                 it.copy(
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.PENDING,
-                        title = "Verification pending",
+                        title = strings().verificationPendingTitle,
                         message = txn.message ?: "Waiting for bank name verification details.",
                     ),
                 )

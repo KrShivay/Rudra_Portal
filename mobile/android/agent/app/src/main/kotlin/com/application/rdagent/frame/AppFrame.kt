@@ -54,7 +54,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.application.rdagent.AppMessageSet
 import com.application.rdagent.AppStrings
+import com.application.rdagent.rememberAppStrings
 import com.application.rdagent.BrandLogo
 import com.application.rdagent.allAgentModules
 import com.application.rdagent.common.AgentHost
@@ -84,6 +86,14 @@ enum class AppTab(val route: String, val label: String, val icon: ImageVector) {
     SERVICES("tab/services", AppStrings.tabServices, Icons.Default.Menu),
     REPORTS("tab/reports", AppStrings.tabReports, Icons.Default.DateRange),
     PROFILE("tab/profile", AppStrings.tabProfile, Icons.Default.Person),
+    ;
+
+    fun label(strings: AppMessageSet): String = when (this) {
+        HOME -> strings.tabHome
+        SERVICES -> strings.tabServices
+        REPORTS -> strings.tabReports
+        PROFILE -> strings.tabProfile
+    }
 }
 
 @Composable
@@ -106,6 +116,7 @@ fun AppFrameScreen(
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
+    val strings = rememberAppStrings()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backendFactory = remember { createBackendFactory() }
@@ -140,7 +151,7 @@ fun AppFrameScreen(
         ) {
             Icon(
                 imageVector = Icons.Default.Lock,
-                contentDescription = AppStrings.lockNowLabel,
+                contentDescription = strings.lockNowLabel,
                 tint = colors.textSecondary,
             )
         }
@@ -179,7 +190,7 @@ fun AppFrameScreen(
         ) {
             if (selectedTab == AppTab.SERVICES) {
                 KitTopAppBar(
-                    title = selectedTab.label,
+                    title = selectedTab.label(strings),
                     actions = { frameActions() },
                 )
             }
@@ -220,8 +231,8 @@ fun AppFrameScreen(
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = { onSelectTab(tab) },
-                        icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, style = KitTheme.type.caption) },
+                        icon = { Icon(imageVector = tab.icon, contentDescription = tab.label(strings)) },
+                        label = { Text(tab.label(strings), style = KitTheme.type.caption) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = colors.primary,
                             selectedTextColor = colors.primary,
@@ -242,20 +253,20 @@ fun AppFrameScreen(
 
     if (showAboutDialog) {
         KitModalDialog(
-            title = AppStrings.drawerAbout,
+            title = strings.drawerAbout,
             onDismissRequest = { showAboutDialog = false },
-            confirmLabel = AppStrings.drawerCloseLabel,
+            confirmLabel = strings.drawerCloseLabel,
             onConfirm = { showAboutDialog = false },
             modifier = Modifier.testTag("drawer-about-dialog"),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 Text(
-                    text = "${AppStrings.appDescriptor} $appVersionLabel".trim(),
+                    text = "${strings.appDescriptor} $appVersionLabel".trim(),
                     style = KitTheme.type.bodyMedium,
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = AppStrings.aboutBody,
+                    text = strings.aboutBody,
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
@@ -265,19 +276,19 @@ fun AppFrameScreen(
 
     if (showSignOutConfirm) {
         KitModalDialog(
-            title = AppStrings.drawerSignOutConfirmTitle,
+            title = strings.drawerSignOutConfirmTitle,
             onDismissRequest = { showSignOutConfirm = false },
-            confirmLabel = AppStrings.drawerSignOut,
+            confirmLabel = strings.drawerSignOut,
             onConfirm = {
                 showSignOutConfirm = false
                 onSignOut()
             },
-            dismissLabel = AppStrings.drawerCancelLabel,
+            dismissLabel = strings.drawerCancelLabel,
             onDismiss = { showSignOutConfirm = false },
             modifier = Modifier.testTag("drawer-sign-out-dialog"),
         ) {
             Text(
-                text = AppStrings.drawerSignOutConfirmBody,
+                text = strings.drawerSignOutConfirmBody,
                 style = KitTheme.type.body,
                 color = colors.textPrimary,
             )
@@ -286,15 +297,15 @@ fun AppFrameScreen(
 
     if (tpinSetupNoticeVisible) {
         KitModalDialog(
-            title = AppStrings.tpinSetupNoticeTitle,
+            title = strings.tpinSetupNoticeTitle,
             onDismissRequest = onDismissTpinNotice,
-            confirmLabel = AppStrings.tpinSetupNoticeAcknowledge,
+            confirmLabel = strings.tpinSetupNoticeAcknowledge,
             onConfirm = onDismissTpinNotice,
             dismissible = false,
             modifier = Modifier.testTag("tpin-setup-notice-dialog"),
         ) {
             Text(
-                text = AppStrings.tpinSetupNoticeMessage,
+                text = strings.tpinSetupNoticeMessage,
                 style = KitTheme.type.body,
                 color = colors.textPrimary,
             )
@@ -354,6 +365,7 @@ internal fun AppNavigationDrawerBody(
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
+    val strings = rememberAppStrings()
     Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -370,7 +382,7 @@ internal fun AppNavigationDrawerBody(
                 BrandLogo(logoUrl = logoUrl, size = 40.dp)
                 Column {
                     Text(
-                        text = AppStrings.appDescriptor,
+                        text = strings.appDescriptor,
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
                     )
@@ -393,7 +405,7 @@ internal fun AppNavigationDrawerBody(
 
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 Text(
-                    text = AppStrings.drawerAppearanceLabel,
+                    text = strings.drawerAppearanceLabel,
                     style = KitTheme.type.caption,
                     color = colors.textSecondary,
                 )
@@ -403,9 +415,9 @@ internal fun AppNavigationDrawerBody(
                     onSelect = onSelectAppearance,
                     tabLabel = { mode ->
                         when (mode) {
-                            KitAppearance.System -> AppStrings.drawerAppearanceSystem
-                            KitAppearance.Light -> AppStrings.drawerAppearanceLight
-                            KitAppearance.Dark -> AppStrings.drawerAppearanceDark
+                            KitAppearance.System -> strings.drawerAppearanceSystem
+                            KitAppearance.Light -> strings.drawerAppearanceLight
+                            KitAppearance.Dark -> strings.drawerAppearanceDark
                         }
                     },
                     modifier = Modifier.testTag("drawer-appearance-tabs"),
@@ -414,7 +426,7 @@ internal fun AppNavigationDrawerBody(
 
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                 Text(
-                    text = AppStrings.drawerLanguageLabel,
+                    text = strings.drawerLanguageLabel,
                     style = KitTheme.type.caption,
                     color = colors.textSecondary,
                 )
@@ -423,7 +435,7 @@ internal fun AppNavigationDrawerBody(
                     selected = if (language == "hi") "hi" else "en",
                     onSelect = onSelectLanguage,
                     tabLabel = { code ->
-                        if (code == "hi") AppStrings.drawerLanguageHi else AppStrings.drawerLanguageEn
+                        if (code == "hi") strings.drawerLanguageHi else strings.drawerLanguageEn
                     },
                     modifier = Modifier.testTag("drawer-language-tabs"),
                 )
@@ -438,7 +450,7 @@ internal fun AppNavigationDrawerBody(
             )
 
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerSecurity, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerSecurity, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_SECURITY) },
                 icon = { Icon(Icons.Default.Lock, contentDescription = null) },
@@ -446,7 +458,7 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-security"),
             )
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerDevices, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerDevices, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_DEVICES) },
                 icon = { Icon(Icons.Default.Phone, contentDescription = null) },
@@ -454,7 +466,7 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-devices"),
             )
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerSupport, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerSupport, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_SUPPORT) },
                 icon = { Icon(Icons.Default.Info, contentDescription = null) },
@@ -462,7 +474,7 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-support"),
             )
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerTerms, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerTerms, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_TERMS) },
                 icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
@@ -470,7 +482,7 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-terms"),
             )
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerPrivacy, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerPrivacy, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_PRIVACY) },
                 icon = { Icon(Icons.Default.Lock, contentDescription = null) },
@@ -478,7 +490,7 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-privacy"),
             )
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerPermissions, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerPermissions, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_PERMISSIONS) },
                 icon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -486,7 +498,7 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-permissions"),
             )
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerAbout, style = KitTheme.type.bodyMedium) },
+                label = { Text(strings.drawerAbout, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = onOpenAbout,
                 icon = { Icon(Icons.Default.Info, contentDescription = null) },
@@ -498,7 +510,7 @@ internal fun AppNavigationDrawerBody(
             Spacer(modifier = Modifier.weight(1f, fill = false))
 
             NavigationDrawerItem(
-                label = { Text(AppStrings.drawerSignOut, style = KitTheme.type.bodyMedium, color = colors.error) },
+                label = { Text(strings.drawerSignOut, style = KitTheme.type.bodyMedium, color = colors.error) },
                 selected = false,
                 onClick = onRequestSignOut,
                 icon = { Icon(Icons.Default.ExitToApp, contentDescription = null, tint = colors.error) },
