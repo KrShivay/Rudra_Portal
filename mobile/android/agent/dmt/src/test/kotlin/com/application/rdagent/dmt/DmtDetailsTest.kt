@@ -80,6 +80,17 @@ class DmtDetailsTest {
         val (lowErr, _) = DmtValidation.validateAmount("0.50", 500_000L, 500_000L)
         assertNotNull(lowErr)
 
+        val (belowMinErr, belowMinPaise) = DmtValidation.validateAmount("99.99", 500_000L, 500_000L)
+        assertEquals("Enter an amount of at least ₹100 with up to two decimal places.", belowMinErr)
+        assertNull(belowMinPaise)
+
+        val (hiErr, _) = DmtValidation.validateAmount("99.99", 500_000L, 500_000L, DmtStrings.hi)
+        assertEquals(DmtStrings.hi.amountMinError, hiErr)
+
+        val (minOkErr, minOkPaise) = DmtValidation.validateAmount("100", 500_000L, 500_000L)
+        assertNull(minOkErr)
+        assertEquals(10_000L, minOkPaise)
+
         val (limitErr, _) = DmtValidation.validateAmount("6000", 500_000L, 1_000_000L)
         assertNotNull(limitErr)
 

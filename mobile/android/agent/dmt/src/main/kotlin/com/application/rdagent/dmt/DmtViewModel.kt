@@ -1108,9 +1108,10 @@ class DmtViewModel(
             input = _state.value.amountInput,
             senderAvailablePaise = sender.availableLimitPaise,
             walletAvailablePaise = walletAvailablePaise,
+            strings = strings(),
         )
         if (err != null || paise == null) {
-            _state.update { it.copy(transferQuote = null, quotingTransfer = false) }
+            _state.update { it.copy(transferQuote = null, quotingTransfer = false, amountError = err) }
             return
         }
         _state.update { it.copy(quotingTransfer = true, quoteError = null, quoteExpired = false) }
@@ -1164,7 +1165,7 @@ class DmtViewModel(
         val sender = s.sender ?: return false
         val beneficiary = s.selectedBeneficiary ?: return false
         if (s.isCoolingDown(beneficiary.id, clock())) return false
-        val (err, _) = DmtValidation.validateAmount(s.amountInput, sender.availableLimitPaise, walletAvailablePaise)
+        val (err, _) = DmtValidation.validateAmount(s.amountInput, sender.availableLimitPaise, walletAvailablePaise, strings())
         if (err != null) {
             _state.update { it.copy(amountError = err) }
             return false

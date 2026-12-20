@@ -62,18 +62,9 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneId
-import com.application.rdagent.common.AgentHost
-import com.application.rdagent.common.api.generated.AppRoute
-import com.application.rdagent.common.net.AgentCallException
-import com.application.rdagent.common.net.AppJson
-import dev.rd.kit.core.KitError
-import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -967,72 +958,12 @@ internal fun AppGetPgCreditRequestResponseMode.label(): String = when (this) {
     AppGetPgCreditRequestResponseMode.CASH -> "Cash"
 }
 
-internal suspend fun <Res> AgentHost.callIdempotent(
-    route: AppRoute,
-    responseSerializer: KSerializer<Res>,
-    jsonBody: String,
-    idempotencyKey: String,
-): Res = callIdempotentWithRequestId(route, responseSerializer, jsonBody, idempotencyKey).first
-
-internal suspend fun <Res> AgentHost.callIdempotentWithRequestId(
-    route: AppRoute,
-    responseSerializer: KSerializer<Res>,
-    jsonBody: String,
-    idempotencyKey: String,
-): Pair<Res, String?> {
-    val headers = session.authHeaders()
-        ?: throw AgentCallException("SESSION_EXPIRED", "Session expired", null, 401)
-    val response = try {
-        transport.postJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
-    } catch (error: KitError) {
-        val obj = error.problemBody?.let { runCatching { AppJson.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-        val code = obj?.get("code")?.jsonPrimitive?.contentOrNull ?: error.code
-        val detail = obj?.get("detail")?.jsonPrimitive?.contentOrNull ?: error.message
-        val reqId = obj?.get("requestId")?.jsonPrimitive?.contentOrNull ?: error.requestId
-        val st = obj?.get("status")?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: error.problemStatus
-        throw AgentCallException(
-            code = code,
-            message = detail,
-            requestId = reqId,
-            status = st,
-            fieldErrors = parseProblemFieldErrors(obj, (error as? KitError.Validation)?.fields.orEmpty()),
-            errors = obj?.get("errors") as? JsonArray,
-        )
-    }
-    if (response.status !in 200..299) {
-        val obj = runCatching { AppJson.parseToJsonElement(response.bodyText) as? JsonObject }.getOrNull()
-        val code = obj?.get("code")?.jsonPrimitive?.contentOrNull ?: "HTTP_${response.status}"
-        val detail = obj?.get("detail")?.jsonPrimitive?.contentOrNull ?: "Request failed"
-        val reqId = obj?.get("requestId")?.jsonPrimitive?.contentOrNull ?: response.requestId
-        throw AgentCallException(
-            code = code,
-            message = detail,
-            requestId = reqId,
-            status = response.status,
-            fieldErrors = parseProblemFieldErrors(obj),
-            errors = obj?.get("errors") as? JsonArray,
-        )
-    }
-    return try {
-        AppJson.decodeFromString(responseSerializer, response.bodyText) to response.requestId
-    } catch (_: SerializationException) {
-        throw AgentCallException("UNEXPECTED_RESPONSE", "Unexpected response", response.requestId, response.status)
-    }
-}
-
-private fun parseProblemFieldErrors(
-    obj: JsonObject?,
-    fallback: Map<String, List<String>> = emptyMap(),
-): Map<String, List<String>> = buildMap {
-    putAll(fallback)
-    listOf("fields", "fieldErrors").forEach { key ->
-        (obj?.get(key) as? JsonObject)?.forEach { (field, value) ->
-            val messages = when (value) {
-                is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.takeIf { item -> item.isString }?.content }
-                is JsonPrimitive -> if (value.isString) listOf(value.content) else emptyList()
-                else -> emptyList()
-            }
-            if (messages.isNotEmpty()) put(field, (get(field).orEmpty() + messages).distinct())
-        }
-    }
-}
+internal val KEEP_IDEMPOTENCY_CODES = setOf(
+    "REQUEST_IN_PROGRESS",
+    "NETWORK_ERROR",
+    "TIMEOUT",
+    "SERVICE_UNAVAILABLE",
+    "BAD_GATEWAY",
+    "GATEWAY_TIMEOUT",
+    "INTERNAL_ERROR",
+)

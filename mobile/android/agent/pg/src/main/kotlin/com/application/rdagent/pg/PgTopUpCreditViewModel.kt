@@ -1,8 +1,9 @@
 package com.application.rdagent.pg
 
 import com.application.rdagent.common.AgentHost
-import com.application.rdagent.common.money.TpinRequest
 import com.application.rdagent.common.api.generated.AppCreatePgCreditRequestResponse
+import com.application.rdagent.common.api.generated.AppCreatePgCreditRequestResponseState
+import com.application.rdagent.common.api.generated.AppCreatePgTopUpRequest
 import com.application.rdagent.common.api.generated.AppCreatePgTopUpResponse
 import com.application.rdagent.common.api.generated.AppCreatePgTopUpResponseStatus
 import com.application.rdagent.common.api.generated.AppGetPgCreditRequestResponse
@@ -18,8 +19,10 @@ import com.application.rdagent.common.api.generated.AppGetPgWalletResponse
 import com.application.rdagent.common.api.generated.AppListPgCreditAccountsResponse
 import com.application.rdagent.common.api.generated.AppListPgCreditAccountsResponseAccountsItemModesItem
 import com.application.rdagent.common.api.generated.AppRoutes
+import com.application.rdagent.common.money.MoneyAction
+import com.application.rdagent.common.money.MoneyOutcome
+import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
-import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.common.net.upload
 import com.application.rdagent.common.ui.ReceiptStatus
@@ -30,7 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 private data class PgSlipUploadResponse(val slipId: String)
@@ -125,66 +128,109 @@ class PgTopUpCreditViewModel(
             return
         }
 
-        val tpin = host.tpin.requestTpin(
-            TpinRequest(
-                title = tStrings.addFundsTitle,
-                amountPaise = amountPaise,
-            ),
-        ) ?: return
         val idempKey = s.idempotencyKey ?: UUID.randomUUID().toString()
         _addFundsState.update { it.copy(submitting = true, idempotencyKey = idempKey) }
-        try {
-            val (res, reqId) = host.callIdempotentWithRequestId(
-                route = AppRoutes.appCreatePgTopUp(),
-                responseSerializer = AppCreatePgTopUpResponse.serializer(),
-                jsonBody = AppJson.encodeToString(PgTransferBuilders.buildCreateTopUpRequest(amountPaise, tpin)),
-                idempotencyKey = idempKey,
+        val action = MoneyAction(
+            serviceId = "pg",
+            route = AppRoutes.appCreatePgTopUp(),
+            title = tStrings.addFundsTitle,
+            amountPaise = amountPaise,
+            buildBody = { tpin -> PgTransferBuilders.buildCreateTopUpRequest(amountPaise, tpin) },
+            serializer = AppCreatePgTopUpRequest.serializer(),
+            responseSerializer = AppCreatePgTopUpResponse.serializer(),
+            stateOf = { res ->
+                when {
+                    !res.redirectUrl.isNullOrBlank() -> TxnState.SUCCESS
+                    res.status == AppCreatePgTopUpResponseStatus.SUCCESS -> TxnState.SUCCESS
+                    res.status == AppCreatePgTopUpResponseStatus.PENDING -> TxnState.PENDING
+                    else -> TxnState.FAILED
+                }
+            },
+            referenceOf = { it.id },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        when (val outcome = host.money.submit(action, idempKey)) {
+            is MoneyOutcome.Success -> applyTopUpResponse(outcome.response, outcome.requestId)
+            is MoneyOutcome.Pending -> {
+                val res = outcome.response
+                if (res != null) {
+                    applyTopUpResponse(res, outcome.requestId)
+                } else {
+                    _addFundsState.update {
+                        it.copy(
+                            submitting = false,
+                            outcomeDialog = PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+            is MoneyOutcome.Failed -> {
+                val mapped = PgTransferValidation.mapAddFundsFieldErrors(outcome.fieldErrors)
+                val keepKey = outcome.code in KEEP_IDEMPOTENCY_CODES || outcome.code.startsWith("HTTP_5")
+                _addFundsState.update {
+                    it.copy(
+                        submitting = false,
+                        idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
+                        fieldErrors = it.fieldErrors.copy(amount = mapped.amount),
+                        validationErrorTick = if (mapped.amount != null) it.validationErrorTick + 1 else it.validationErrorTick,
+                        outcomeDialog = if (mapped.amount == null) {
+                            PgOutcomeDialogState(
+                                ReceiptStatus.FAILED,
+                                strings.paymentFailedTitle,
+                                outcome.message ?: strings.paymentFailedTitle,
+                                outcome.requestId,
+                            )
+                        } else null,
+                    )
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _addFundsState.update { it.copy(submitting = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _addFundsState.update { it.copy(submitting = false) }
+                host.navigator.sessionExpired()
+                _navEvent.value = PgTransferNavEvent.SessionExpired
+            }
+        }
+    }
+
+    private suspend fun applyTopUpResponse(res: AppCreatePgTopUpResponse, reqId: String?) {
+        _addFundsState.update {
+            it.copy(
+                submitting = false,
+                idempotencyKey = null,
+                activeTopUpId = res.id,
+                activeTopUpRequestId = reqId,
+                hostedUrl = res.redirectUrl,
+                topUpStatus = AppGetPgTopUpResponse(
+                    id = res.id,
+                    amount = res.amount,
+                    status = when (res.status) {
+                        AppCreatePgTopUpResponseStatus.PENDING -> AppGetPgTopUpResponseStatus.PENDING
+                        AppCreatePgTopUpResponseStatus.SUCCESS -> AppGetPgTopUpResponseStatus.SUCCESS
+                        AppCreatePgTopUpResponseStatus.FAILED -> AppGetPgTopUpResponseStatus.FAILED
+                        AppCreatePgTopUpResponseStatus.EXPIRED -> AppGetPgTopUpResponseStatus.EXPIRED
+                    },
+                    redirectUrl = res.redirectUrl,
+                    expiresAt = res.expiresAt,
+                    createdAt = res.createdAt,
+                    completedAt = res.completedAt,
+                    message = res.message,
+                ),
             )
-            _addFundsState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = null,
-                    activeTopUpId = res.id,
-                    activeTopUpRequestId = reqId,
-                    hostedUrl = res.redirectUrl,
-                    topUpStatus = AppGetPgTopUpResponse(
-                        id = res.id,
-                        amount = res.amount,
-                        status = when (res.status) {
-                            AppCreatePgTopUpResponseStatus.PENDING -> AppGetPgTopUpResponseStatus.PENDING
-                            AppCreatePgTopUpResponseStatus.SUCCESS -> AppGetPgTopUpResponseStatus.SUCCESS
-                            AppCreatePgTopUpResponseStatus.FAILED -> AppGetPgTopUpResponseStatus.FAILED
-                            AppCreatePgTopUpResponseStatus.EXPIRED -> AppGetPgTopUpResponseStatus.EXPIRED
-                        },
-                        redirectUrl = res.redirectUrl,
-                        expiresAt = res.expiresAt,
-                        createdAt = res.createdAt,
-                        completedAt = res.completedAt,
-                        message = res.message,
-                    ),
-                )
-            }
-            val url = res.redirectUrl
-            if (!url.isNullOrBlank()) {
-                _navEvent.value = PgTransferNavEvent.OpenTopUpHosted(url)
-            } else {
-                refreshTopUpStatus(res.id)
-            }
-        } catch (error: AgentCallException) {
-            if (handleSessionExpired(error)) return
-            val mapped = PgTransferValidation.mapAddFundsFieldErrors(error.fieldErrors)
-            val keepKey = error.status in 500..599 || error.code == "REQUEST_IN_PROGRESS" || error.code == "NETWORK_ERROR" || error.code == "TIMEOUT"
-            _addFundsState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
-                    fieldErrors = it.fieldErrors.copy(amount = mapped.amount),
-                    validationErrorTick = if (mapped.amount != null) it.validationErrorTick + 1 else it.validationErrorTick,
-                    outcomeDialog = if (mapped.amount == null) {
-                        PgOutcomeDialogState(ReceiptStatus.FAILED, strings.paymentFailedTitle, error.message, error.requestId)
-                    } else null,
-                )
-            }
+        }
+        val url = res.redirectUrl
+        if (!url.isNullOrBlank()) {
+            _navEvent.value = PgTransferNavEvent.OpenTopUpHosted(url)
+        } else {
+            refreshTopUpStatus(res.id)
         }
     }
 
@@ -367,13 +413,6 @@ class PgTopUpCreditViewModel(
             return
         }
 
-        val tpin = host.tpin.requestTpin(
-            TpinRequest(
-                title = tStrings.pgCreditTitle,
-                amountPaise = amountPaise!!,
-            ),
-        ) ?: return
-
         val idempKey = s.idempotencyKey ?: UUID.randomUUID().toString()
         _creditState.update { it.copy(submitting = true, idempotencyKey = idempKey) }
 
@@ -403,56 +442,104 @@ class PgTopUpCreditViewModel(
             }
         }
 
-        try {
-            val res = host.callIdempotent(
-                route = AppRoutes.appCreatePgCreditRequest(),
-                responseSerializer = AppCreatePgCreditRequestResponse.serializer(),
-                jsonBody = AppJson.encodeToString(
-                    PgTransferBuilders.buildCreatePgCreditRequestJson(
-                        accountId = s.selectedAccountId!!,
-                        mode = s.selectedMode!!,
-                        amountPaise = amountPaise,
-                        depositDate = s.depositDateInput,
-                        utr = s.utrInput,
-                        branchName = s.branchNameInput,
-                        branchCode = s.branchCodeInput,
-                        remarks = s.remarksInput,
-                        slipId = slipId,
-                        tpin = tpin,
-                    ),
-                ),
-                idempotencyKey = idempKey,
+        val action = MoneyAction(
+            serviceId = "pg",
+            route = AppRoutes.appCreatePgCreditRequest(),
+            title = tStrings.pgCreditTitle,
+            amountPaise = amountPaise!!,
+            buildBody = { tpin ->
+                PgTransferBuilders.buildCreatePgCreditRequestJson(
+                    accountId = s.selectedAccountId!!,
+                    mode = s.selectedMode!!,
+                    amountPaise = amountPaise,
+                    depositDate = s.depositDateInput,
+                    utr = s.utrInput,
+                    branchName = s.branchNameInput,
+                    branchCode = s.branchCodeInput,
+                    remarks = s.remarksInput,
+                    slipId = slipId,
+                    tpin = tpin,
+                )
+            },
+            serializer = JsonElement.serializer(),
+            responseSerializer = AppCreatePgCreditRequestResponse.serializer(),
+            stateOf = { res ->
+                when (res.state) {
+                    AppCreatePgCreditRequestResponseState.SUCCESS -> TxnState.SUCCESS
+                    AppCreatePgCreditRequestResponseState.PENDING -> TxnState.PENDING
+                    AppCreatePgCreditRequestResponseState.FAILED -> TxnState.FAILED
+                }
+            },
+            referenceOf = { it.id },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        when (val outcome = host.money.submit(action, idempKey)) {
+            is MoneyOutcome.Success -> applyCreditResponse(outcome.response)
+            is MoneyOutcome.Pending -> {
+                val res = outcome.response
+                if (res != null) {
+                    applyCreditResponse(res)
+                } else {
+                    _creditState.update {
+                        it.copy(
+                            submitting = false,
+                            outcomeDialog = PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+            is MoneyOutcome.Failed -> {
+                val mapped = PgTransferValidation.mapCreditFieldErrors(outcome.fieldErrors)
+                val hasField = listOfNotNull(
+                    mapped.accountId, mapped.mode, mapped.amount, mapped.depositDate,
+                    mapped.utr, mapped.branchName, mapped.branchCode, mapped.remarks, mapped.slip,
+                ).isNotEmpty()
+                val keepKey = outcome.code in KEEP_IDEMPOTENCY_CODES || outcome.code.startsWith("HTTP_5")
+                _creditState.update {
+                    it.copy(
+                        submitting = false,
+                        idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
+                        fieldErrors = mapped,
+                        validationErrorTick = if (hasField) it.validationErrorTick + 1 else it.validationErrorTick,
+                        outcomeDialog = if (!hasField) {
+                            PgOutcomeDialogState(
+                                ReceiptStatus.FAILED,
+                                strings.paymentFailedTitle,
+                                outcome.message ?: strings.paymentFailedTitle,
+                                outcome.requestId,
+                            )
+                        } else null,
+                    )
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _creditState.update { it.copy(submitting = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _creditState.update { it.copy(submitting = false) }
+                host.navigator.sessionExpired()
+                _navEvent.value = PgTransferNavEvent.SessionExpired
+            }
+        }
+    }
+
+    private fun applyCreditResponse(res: AppCreatePgCreditRequestResponse) {
+        _creditState.update {
+            it.copy(
+                submitting = false,
+                idempotencyKey = null,
+                activeRequest = res.toGetResponse(),
+                slip = null,
+                utrInput = "",
+                amountInput = "",
+                remarksInput = "",
             )
-            _creditState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = null,
-                    activeRequest = res.toGetResponse(),
-                    slip = null,
-                    utrInput = "",
-                    amountInput = "",
-                    remarksInput = "",
-                )
-            }
-        } catch (error: AgentCallException) {
-            if (handleSessionExpired(error)) return
-            val mapped = PgTransferValidation.mapCreditFieldErrors(error.fieldErrors)
-            val hasField = listOfNotNull(
-                mapped.accountId, mapped.mode, mapped.amount, mapped.depositDate,
-                mapped.utr, mapped.branchName, mapped.branchCode, mapped.remarks, mapped.slip,
-            ).isNotEmpty()
-            val keepKey = error.status in 500..599 || error.code == "REQUEST_IN_PROGRESS" || error.code == "NETWORK_ERROR" || error.code == "TIMEOUT"
-            _creditState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
-                    fieldErrors = mapped,
-                    validationErrorTick = if (hasField) it.validationErrorTick + 1 else it.validationErrorTick,
-                    outcomeDialog = if (!hasField) {
-                        PgOutcomeDialogState(ReceiptStatus.FAILED, strings.paymentFailedTitle, error.message, error.requestId)
-                    } else null,
-                )
-            }
         }
     }
 

@@ -96,6 +96,7 @@ data class DmtMessageSet(
     val chunkStatusTitle: String = "Chunk status",
     val transferFailedTitle: String = "Transfer failed",
     val confirmMoneyTransferTitle: String = "Confirm money transfer",
+    val amountMinError: String = "Enter an amount of at least ₹100 with up to two decimal places.",
 )
 
 object DmtStrings {
@@ -196,6 +197,7 @@ object DmtStrings {
         chunkStatusTitle = "भाग स्थिति",
         transferFailedTitle = "ट्रांसफर विफल",
         confirmMoneyTransferTitle = "मनी ट्रांसफर की पुष्टि करें",
+        amountMinError = "दशमलव के बाद अधिकतम दो अंकों के साथ कम से कम ₹100 की राशि दर्ज करें।",
     )
 
     fun forLang(lang: String): DmtMessageSet =

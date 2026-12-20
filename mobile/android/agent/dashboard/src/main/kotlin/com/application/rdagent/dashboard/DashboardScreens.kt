@@ -86,6 +86,7 @@ import com.application.rdagent.common.api.generated.AppGetWalletStatementRespons
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItemDirection
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
 import com.application.rdagent.common.ui.AgentOutcomeDialog
+import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.ReportList
@@ -93,6 +94,7 @@ import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatIstDate
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.rememberBalanceRevealState
 import com.application.rdagent.common.ui.shareReceipt
 import com.application.rdagent.common.ui.ReceiptScreen as CommonReceiptScreen
 import dev.rd.kit.ui.components.KitAlertBanner
@@ -1120,6 +1122,8 @@ fun StatementScreen(
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
     var rangeSheetOpen by rememberSaveable { mutableStateOf(false) }
+    val balanceRevealState = rememberBalanceRevealState(sessionLocked = sessionLocked)
+    val balanceRevealed = balanceRevealState.value
 
     Column(
         modifier = Modifier
@@ -1197,6 +1201,7 @@ fun StatementScreen(
                 label = strings.walletBalance,
                 textStyle = KitTheme.type.bodyMedium,
                 modifier = Modifier.testTag("statement-wallet-balance"),
+                revealState = balanceRevealState,
             )
         }
         KitDivider()
@@ -1260,9 +1265,10 @@ fun StatementScreen(
                                             color = colors.textSecondary,
                                         )
                                         Text(
-                                            text = formatRupees(opening),
+                                            text = if (balanceRevealed) formatRupees(opening) else AgentStrings.balanceMask,
                                             style = KitTheme.type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                             color = colors.textPrimary,
+                                            modifier = Modifier.testTag("statement-opening-balance"),
                                         )
                                     }
                                     Column(
@@ -1275,9 +1281,10 @@ fun StatementScreen(
                                             color = colors.textSecondary,
                                         )
                                         Text(
-                                            text = formatRupees(closing),
+                                            text = if (balanceRevealed) formatRupees(closing) else AgentStrings.balanceMask,
                                             style = KitTheme.type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                             color = colors.textPrimary,
+                                            modifier = Modifier.testTag("statement-closing-balance"),
                                         )
                                     }
                                 }
@@ -1287,6 +1294,7 @@ fun StatementScreen(
                     items(items = state.items, key = { it.id }) { entry ->
                         StatementEntryCard(
                             entry = entry,
+                            balanceRevealed = balanceRevealed,
                             onOpenReceipt = onOpenReceipt,
                         )
                     }
@@ -1335,6 +1343,7 @@ fun StatementScreen(
 @Composable
 private fun StatementEntryCard(
     entry: AppGetWalletStatementResponseItemsItem,
+    balanceRevealed: Boolean,
     onOpenReceipt: (String) -> Unit,
 ) {
     val strings = rememberDashboardStrings()
@@ -1378,10 +1387,12 @@ private fun StatementEntryCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val balanceDisplay = if (balanceRevealed) formatRupees(entry.balanceAfter) else AgentStrings.balanceMask
             Text(
-                text = "${strings.balanceAfterLabel}: ${formatRupees(entry.balanceAfter)}",
+                text = "${strings.balanceAfterLabel}: $balanceDisplay",
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
+                modifier = Modifier.testTag("statement-entry-balance-${entry.id}"),
             )
             entry.transactionReference?.takeIf { it.isNotBlank() }?.let { ref ->
                 KitButton(

@@ -143,7 +143,7 @@ data class BeneficiaryFieldErrors(
 }
 
 object DmtValidation {
-    const val MIN_TRANSFER_PAISE = 100L // ₹1
+    const val MIN_TRANSFER_PAISE = 10_000L // ₹100
     const val MAX_TRANSACTION_PAISE = 100_000_000L // ₹10,00,000
     const val MAX_OTP_SENDS = 3
     const val PENDING_COOLDOWN_MS = 10 * 60_000L
@@ -200,10 +200,11 @@ object DmtValidation {
         input: String,
         senderAvailablePaise: Long,
         walletAvailablePaise: Long?,
+        strings: DmtMessageSet = DmtStrings.en,
     ): Pair<String?, Long?> {
         val paise = parseRupeesToPaise(input)
         if (paise == null || paise < MIN_TRANSFER_PAISE) {
-            return "Enter an amount of at least ₹1 with up to two decimal places." to null
+            return strings.amountMinError to null
         }
         if (paise > senderAvailablePaise) {
             return "The amount is over the sender's available limit of ${formatRupees(senderAvailablePaise)}." to null

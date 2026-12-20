@@ -1,8 +1,8 @@
 package com.application.rdagent.pg
 
 import com.application.rdagent.common.AgentHost
-import com.application.rdagent.common.money.TpinRequest
 import com.application.rdagent.common.api.generated.AppConfirmPgImpsBeneficiaryResponse
+import com.application.rdagent.common.api.generated.AppCreatePgImpsTransferRequest
 import com.application.rdagent.common.api.generated.AppCreatePgImpsTransferResponse
 import com.application.rdagent.common.api.generated.AppDeactivatePgImpsBeneficiaryResponse
 import com.application.rdagent.common.api.generated.AppGetPgImpsTransferResponse
@@ -16,8 +16,12 @@ import com.application.rdagent.common.api.generated.AppQuotePgImpsPennyDropRespo
 import com.application.rdagent.common.api.generated.AppQuotePgImpsTransferResponse
 import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.api.generated.AppSendPgImpsOtpResponse
+import com.application.rdagent.common.api.generated.AppVerifyPgImpsBeneficiaryRequest
 import com.application.rdagent.common.api.generated.AppVerifyPgImpsBeneficiaryResponse
 import com.application.rdagent.common.api.generated.AppVerifyPgImpsOtpResponse
+import com.application.rdagent.common.money.MoneyAction
+import com.application.rdagent.common.money.MoneyOutcome
+import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
@@ -528,49 +532,84 @@ class PgImpsViewModel(
         val s = _state.value
         val quote = s.pennyDropQuote ?: return
         val bank = s.selectedBank ?: return
-        val tpin = host.tpin.requestTpin(
-            TpinRequest(
-                title = tStrings.pennyDropFeeConfirmTitle,
-                amountPaise = quote.totalCharges,
-            ),
-        ) ?: return
         val idempKey = s.pennyDropIdempotencyKey ?: UUID.randomUUID().toString()
         _state.update { it.copy(verifyingPennyDrop = true, pennyDropIdempotencyKey = idempKey) }
-        try {
-            val res = host.callIdempotent(
-                route = AppRoutes.appVerifyPgImpsBeneficiary(),
-                responseSerializer = AppVerifyPgImpsBeneficiaryResponse.serializer(),
-                jsonBody = AppJson.encodeToString(
-                    PgTransferBuilders.buildVerifyBeneficiaryRequest(
-                        mobile = s.senderMobileInput,
-                        service = s.service,
-                        bankName = bank.bankName,
-                        accountNumber = s.beneAccountNumber,
-                        ifsc = s.beneIfsc,
-                        nickname = s.beneNickname,
-                        expectedChargesPaise = quote.totalCharges,
-                        tpin = tpin,
-                    ),
-                ),
-                idempotencyKey = idempKey,
-            )
-            _state.update {
-                it.copy(
-                    verifyingPennyDrop = false,
-                    pennyDropResult = res,
-                    pennyDropIdempotencyKey = null,
+        val action = MoneyAction(
+            serviceId = "pg",
+            route = AppRoutes.appVerifyPgImpsBeneficiary(),
+            title = tStrings.pennyDropFeeConfirmTitle,
+            amountPaise = quote.totalCharges,
+            buildBody = { tpin ->
+                PgTransferBuilders.buildVerifyBeneficiaryRequest(
+                    mobile = s.senderMobileInput,
+                    service = s.service,
+                    bankName = bank.bankName,
+                    accountNumber = s.beneAccountNumber,
+                    ifsc = s.beneIfsc,
+                    nickname = s.beneNickname,
+                    expectedChargesPaise = quote.totalCharges,
+                    tpin = tpin,
                 )
+            },
+            serializer = AppVerifyPgImpsBeneficiaryRequest.serializer(),
+            responseSerializer = AppVerifyPgImpsBeneficiaryResponse.serializer(),
+            stateOf = { TxnState.SUCCESS },
+            referenceOf = { it.verificationId },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        when (val outcome = host.money.submit(action, idempKey)) {
+            is MoneyOutcome.Success -> {
+                _state.update {
+                    it.copy(
+                        verifyingPennyDrop = false,
+                        pennyDropResult = outcome.response,
+                        pennyDropIdempotencyKey = null,
+                    )
+                }
+                refreshWallet()
             }
-            refreshWallet()
-        } catch (error: AgentCallException) {
-            if (handleSessionExpired(error)) return
-            val keepKey = error.status in 500..599 || error.code == "REQUEST_IN_PROGRESS" || error.code == "NETWORK_ERROR" || error.code == "TIMEOUT"
-            _state.update {
-                it.copy(
-                    verifyingPennyDrop = false,
-                    pennyDropIdempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
-                    outcomeDialog = PgOutcomeDialogState(ReceiptStatus.FAILED, strings.accountFailedTitle, error.message, error.requestId),
-                )
+            is MoneyOutcome.Pending -> {
+                val res = outcome.response
+                _state.update {
+                    it.copy(
+                        verifyingPennyDrop = false,
+                        pennyDropResult = res,
+                        pennyDropIdempotencyKey = if (res != null) null else idempKey,
+                        outcomeDialog = if (res == null) {
+                            PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            )
+                        } else null,
+                    )
+                }
+                if (res != null) refreshWallet()
+            }
+            is MoneyOutcome.Failed -> {
+                val keepKey = outcome.code in KEEP_IDEMPOTENCY_CODES || outcome.code.startsWith("HTTP_5")
+                _state.update {
+                    it.copy(
+                        verifyingPennyDrop = false,
+                        pennyDropIdempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
+                        outcomeDialog = PgOutcomeDialogState(
+                            ReceiptStatus.FAILED,
+                            strings.accountFailedTitle,
+                            outcome.message ?: strings.accountFailedTitle,
+                            outcome.requestId,
+                        ),
+                    )
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _state.update { it.copy(verifyingPennyDrop = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _state.update { it.copy(verifyingPennyDrop = false) }
+                host.navigator.sessionExpired()
+                _navEvent.value = PgTransferNavEvent.SessionExpired
             }
         }
     }
@@ -863,63 +902,99 @@ class PgImpsViewModel(
         val bene = s.selectedBeneficiary ?: return
         val quote = s.transferQuote ?: return
         val verifiedOtpRef = s.transferOtpVerifiedRef ?: return
-        val tpin = host.tpin.requestTpin(
-            TpinRequest(
-                title = tStrings.impsTransferTitle,
-                amountPaise = quote.amount,
-            ),
-        ) ?: return
         val idempKey = s.transferIdempotencyKey ?: UUID.randomUUID().toString()
         _state.update { it.copy(submittingTransfer = true, transferIdempotencyKey = idempKey) }
-        try {
-            val res = host.callIdempotent(
-                route = AppRoutes.appCreatePgImpsTransfer(),
-                responseSerializer = AppCreatePgImpsTransferResponse.serializer(),
-                jsonBody = AppJson.encodeToString(
-                    PgTransferBuilders.buildCreateImpsTransferRequest(
-                        mobile = s.senderMobileInput,
-                        service = s.service,
-                        beneficiaryId = bene.id,
-                        amountPaise = quote.amount,
-                        nickname = s.transferNickname,
-                        expectedChargesPaise = quote.totalCharges,
-                        isMerchantOtp = s.isMerchantOtp,
-                        otpRef = verifiedOtpRef,
-                        tpin = tpin,
-                    ),
-                ),
-                idempotencyKey = idempKey,
-            )
-            _state.update { cur ->
-                val updatedLookup = (cur.lookupState as? PgImpsLookupState.Found)?.copy(
-                    remainingDailyLimit = res.remainingDailyLimit,
-                ) ?: cur.lookupState
-                cur.copy(
-                    submittingTransfer = false,
-                    transferIdempotencyKey = null,
-                    lookupState = updatedLookup,
-                    receipt = res.toReceiptModel(host.language.value),
-                    selectedBeneficiary = null,
-                    transferQuote = null,
-                    transferOtpRef = null,
-                    transferOtpInput = "",
-                    transferOtpVerifiedRef = null,
+        val action = MoneyAction(
+            serviceId = "pg",
+            route = AppRoutes.appCreatePgImpsTransfer(),
+            title = tStrings.impsTransferTitle,
+            amountPaise = quote.amount,
+            buildBody = { tpin ->
+                PgTransferBuilders.buildCreateImpsTransferRequest(
+                    mobile = s.senderMobileInput,
+                    service = s.service,
+                    beneficiaryId = bene.id,
+                    amountPaise = quote.amount,
+                    nickname = s.transferNickname,
+                    expectedChargesPaise = quote.totalCharges,
+                    isMerchantOtp = s.isMerchantOtp,
+                    otpRef = verifiedOtpRef,
+                    tpin = tpin,
                 )
+            },
+            serializer = AppCreatePgImpsTransferRequest.serializer(),
+            responseSerializer = AppCreatePgImpsTransferResponse.serializer(),
+            stateOf = { TxnState.SUCCESS },
+            referenceOf = { it.id },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        when (val outcome = host.money.submit(action, idempKey)) {
+            is MoneyOutcome.Success -> applyImpsTransferResponse(outcome.response)
+            is MoneyOutcome.Pending -> {
+                val res = outcome.response
+                if (res != null) {
+                    applyImpsTransferResponse(res)
+                } else {
+                    _state.update {
+                        it.copy(
+                            submittingTransfer = false,
+                            outcomeDialog = PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            ),
+                        )
+                    }
+                }
             }
-            _navEvent.value = PgTransferNavEvent.OpenImpsReceipt
-            refreshWallet()
-            refreshRecentTransfers()
-        } catch (error: AgentCallException) {
-            if (handleSessionExpired(error)) return
-            val keepKey = error.status in 500..599 || error.code == "REQUEST_IN_PROGRESS" || error.code == "NETWORK_ERROR" || error.code == "TIMEOUT"
-            _state.update {
-                it.copy(
-                    submittingTransfer = false,
-                    transferIdempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
-                    outcomeDialog = PgOutcomeDialogState(ReceiptStatus.FAILED, strings.paymentFailedTitle, error.message, error.requestId),
-                )
+            is MoneyOutcome.Failed -> {
+                val keepKey = outcome.code in KEEP_IDEMPOTENCY_CODES || outcome.code.startsWith("HTTP_5")
+                _state.update {
+                    it.copy(
+                        submittingTransfer = false,
+                        transferIdempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
+                        outcomeDialog = PgOutcomeDialogState(
+                            ReceiptStatus.FAILED,
+                            strings.paymentFailedTitle,
+                            outcome.message ?: strings.paymentFailedTitle,
+                            outcome.requestId,
+                        ),
+                    )
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _state.update { it.copy(submittingTransfer = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _state.update { it.copy(submittingTransfer = false) }
+                host.navigator.sessionExpired()
+                _navEvent.value = PgTransferNavEvent.SessionExpired
             }
         }
+    }
+
+    private suspend fun applyImpsTransferResponse(res: AppCreatePgImpsTransferResponse) {
+        _state.update { cur ->
+            val updatedLookup = (cur.lookupState as? PgImpsLookupState.Found)?.copy(
+                remainingDailyLimit = res.remainingDailyLimit,
+            ) ?: cur.lookupState
+            cur.copy(
+                submittingTransfer = false,
+                transferIdempotencyKey = null,
+                lookupState = updatedLookup,
+                receipt = res.toReceiptModel(host.language.value),
+                selectedBeneficiary = null,
+                transferQuote = null,
+                transferOtpRef = null,
+                transferOtpInput = "",
+                transferOtpVerifiedRef = null,
+            )
+        }
+        _navEvent.value = PgTransferNavEvent.OpenImpsReceipt
+        refreshWallet()
+        refreshRecentTransfers()
     }
 
     suspend fun openTransferReceipt(transferId: String, strings: PgMessageSet = PgStrings.en) {

@@ -1,6 +1,9 @@
 package com.application.rdagent.dashboard
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -163,6 +166,62 @@ class DashboardScreensTest {
         val timeBounds = rule.onNodeWithTag("statement-entry-time-s1").fetchSemanticsNode().boundsInRoot
         val narrationBounds = rule.onNodeWithTag("statement-entry-narration-s1").fetchSemanticsNode().boundsInRoot
         assertTrue("Date+time must render above narration", timeBounds.top < narrationBounds.top)
+    }
+
+    @Test
+    fun statementBalancesMaskedByDefaultRevealWithEyeAndRemaskOnLeave() {
+        val state = StatementUiState(
+            items = listOf(
+                AppGetWalletStatementResponseItemsItem(
+                    id = "s1",
+                    direction = AppGetWalletStatementResponseItemsItemDirection.DEBIT,
+                    amount = 25000L,
+                    balanceAfter = 100000L,
+                    narration = "Prepaid recharge 9876543210",
+                    at = "2026-12-12T10:15:00Z",
+                    transactionReference = "t1",
+                    service = null,
+                ),
+            ),
+        )
+        var showStatement by androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent {
+            KitTheme {
+                if (showStatement) {
+                    StatementScreen(
+                        state = state,
+                        agentCode = "10000001",
+                        onBack = {},
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onApplyRange = { _, _ -> },
+                        onOpenReceipt = {},
+                        onDismissOutcome = {},
+                        onOpenReports = {},
+                    )
+                }
+            }
+        }
+
+        // Masked by default
+        rule.onNodeWithTag("statement-opening-balance").assertTextEquals("₹ ••••")
+        rule.onNodeWithTag("statement-closing-balance").assertTextEquals("₹ ••••")
+        rule.onNodeWithTag("statement-entry-balance-s1").assertTextEquals("Balance: ₹ ••••")
+
+        // Reveal via single eye toggle
+        rule.onNodeWithTag("masked-balance-toggle").performClick()
+        rule.onNodeWithTag("statement-opening-balance").assertTextEquals("₹1,250.00")
+        rule.onNodeWithTag("statement-closing-balance").assertTextEquals("₹1,000.00")
+        rule.onNodeWithTag("statement-entry-balance-s1").assertTextEquals("Balance: ₹1,000.00")
+
+        // Re-mask on leaving the screen and returning
+        rule.runOnUiThread { showStatement = false }
+        rule.waitForIdle()
+        rule.runOnUiThread { showStatement = true }
+        rule.waitForIdle()
+        rule.onNodeWithTag("statement-opening-balance").assertTextEquals("₹ ••••")
+        rule.onNodeWithTag("statement-closing-balance").assertTextEquals("₹ ••••")
+        rule.onNodeWithTag("statement-entry-balance-s1").assertTextEquals("Balance: ₹ ••••")
     }
 
     @Test

@@ -1,8 +1,9 @@
 package com.application.rdagent.pg
 
 import com.application.rdagent.common.AgentHost
-import com.application.rdagent.common.money.TpinRequest
+import com.application.rdagent.common.api.generated.AppCreatePgInterTransferRequest
 import com.application.rdagent.common.api.generated.AppCreatePgInterTransferResponse
+import com.application.rdagent.common.api.generated.AppCreatePgIntraTransferRequest
 import com.application.rdagent.common.api.generated.AppCreatePgIntraTransferResponse
 import com.application.rdagent.common.api.generated.AppGetPgTransferConfigResponse
 import com.application.rdagent.common.api.generated.AppGetPgWalletResponse
@@ -11,6 +12,9 @@ import com.application.rdagent.common.api.generated.AppLookupPgIntraRecipientRes
 import com.application.rdagent.common.api.generated.AppQuotePgIntraTransferResponse
 import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.api.generated.AppSearchPgInterAgentResponse
+import com.application.rdagent.common.money.MoneyAction
+import com.application.rdagent.common.money.MoneyOutcome
+import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
@@ -236,61 +240,102 @@ class PgFundTransferViewModel(
         val s = _intraState.value
         val recipient = s.recipient ?: return
         val quote = s.quote ?: return
-        val tpin = host.tpin.requestTpin(
-            TpinRequest(
-                title = tStrings.intraFtTitle,
-                amountPaise = quote.finalAmount,
-            ),
-        ) ?: return
         val idempKey = s.idempotencyKey ?: UUID.randomUUID().toString()
         _intraState.update { it.copy(submitting = true, idempotencyKey = idempKey) }
-        try {
-            val res = host.callIdempotent(
-                route = AppRoutes.appCreatePgIntraTransfer(),
-                responseSerializer = AppCreatePgIntraTransferResponse.serializer(),
-                jsonBody = AppJson.encodeToString(
-                    PgTransferBuilders.buildCreateIntraRequest(
-                        recipientId = recipient.id,
-                        amountPaise = quote.amount,
-                        customBasisPoints = quote.customBasisPoints,
-                        expectedFinalAmountPaise = quote.finalAmount,
-                        tpin = tpin,
-                    ),
-                ),
-                idempotencyKey = idempKey,
-            )
-            val postTransferBalance = runCatching {
-                host.call(
-                    route = AppRoutes.appGetPgWallet(),
-                    responseSerializer = AppGetPgWalletResponse.serializer(),
-                ).balance
-            }.getOrNull() ?: res.balance
-            onWalletBalanceUpdated(postTransferBalance)
-            _intraState.update {
-                it.copy(
-                    submitting = false,
-                    walletBalancePaise = postTransferBalance,
-                    idempotencyKey = null,
-                    quote = null,
-                    receipt = res.toReceiptModel(
-                        lang = host.language.value,
-                        balancePaise = postTransferBalance,
-                        fallbackZone = recipient.zone,
-                    ),
+        val action = MoneyAction(
+            serviceId = "pg",
+            route = AppRoutes.appCreatePgIntraTransfer(),
+            title = tStrings.intraFtTitle,
+            amountPaise = quote.finalAmount,
+            buildBody = { tpin ->
+                PgTransferBuilders.buildCreateIntraRequest(
+                    recipientId = recipient.id,
+                    amountPaise = quote.amount,
+                    customBasisPoints = quote.customBasisPoints,
+                    expectedFinalAmountPaise = quote.finalAmount,
+                    tpin = tpin,
                 )
+            },
+            serializer = AppCreatePgIntraTransferRequest.serializer(),
+            responseSerializer = AppCreatePgIntraTransferResponse.serializer(),
+            stateOf = { res ->
+                if (res.status.equals("success", ignoreCase = true)) TxnState.SUCCESS else TxnState.FAILED
+            },
+            referenceOf = { it.id },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        when (val outcome = host.money.submit(action, idempKey)) {
+            is MoneyOutcome.Success -> applyIntraTransferResponse(outcome.response, recipient.zone)
+            is MoneyOutcome.Pending -> {
+                val res = outcome.response
+                if (res != null) {
+                    applyIntraTransferResponse(res, recipient.zone)
+                } else {
+                    _intraState.update {
+                        it.copy(
+                            submitting = false,
+                            outcomeDialog = PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            ),
+                        )
+                    }
+                }
             }
-            _navEvent.value = PgTransferNavEvent.OpenIntraReceipt
-        } catch (error: AgentCallException) {
-            if (handleSessionExpired(error)) return
-            val keepKey = error.status in 500..599 || error.code == "REQUEST_IN_PROGRESS" || error.code == "NETWORK_ERROR" || error.code == "TIMEOUT"
-            _intraState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
-                    outcomeDialog = PgOutcomeDialogState(ReceiptStatus.FAILED, strings.paymentFailedTitle, error.message, error.requestId),
-                )
+            is MoneyOutcome.Failed -> {
+                val keepKey = outcome.code in KEEP_IDEMPOTENCY_CODES || outcome.code.startsWith("HTTP_5")
+                _intraState.update {
+                    it.copy(
+                        submitting = false,
+                        idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
+                        outcomeDialog = PgOutcomeDialogState(
+                            ReceiptStatus.FAILED,
+                            strings.paymentFailedTitle,
+                            outcome.message ?: strings.paymentFailedTitle,
+                            outcome.requestId,
+                        ),
+                    )
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _intraState.update { it.copy(submitting = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _intraState.update { it.copy(submitting = false) }
+                host.navigator.sessionExpired()
+                _navEvent.value = PgTransferNavEvent.SessionExpired
             }
         }
+    }
+
+    private suspend fun applyIntraTransferResponse(
+        res: AppCreatePgIntraTransferResponse,
+        fallbackZone: String,
+    ) {
+        val postTransferBalance = runCatching {
+            host.call(
+                route = AppRoutes.appGetPgWallet(),
+                responseSerializer = AppGetPgWalletResponse.serializer(),
+            ).balance
+        }.getOrNull() ?: res.balance
+        onWalletBalanceUpdated(postTransferBalance)
+        _intraState.update {
+            it.copy(
+                submitting = false,
+                walletBalancePaise = postTransferBalance,
+                idempotencyKey = null,
+                quote = null,
+                receipt = res.toReceiptModel(
+                    lang = host.language.value,
+                    balancePaise = postTransferBalance,
+                    fallbackZone = fallbackZone,
+                ),
+            )
+        }
+        _navEvent.value = PgTransferNavEvent.OpenIntraReceipt
     }
 
     // --- Inter FT ---
@@ -474,61 +519,99 @@ class PgFundTransferViewModel(
             return
         }
 
-        val tpin = host.tpin.requestTpin(
-            TpinRequest(
-                title = tStrings.interFtTitle,
-                amountPaise = amountPaise!!,
-            ),
-        ) ?: return
         val idempKey = s.idempotencyKey ?: UUID.randomUUID().toString()
         _interState.update { it.copy(submitting = true, idempotencyKey = idempKey) }
-        try {
-            val res = host.callIdempotent(
-                route = AppRoutes.appCreatePgInterTransfer(),
-                responseSerializer = AppCreatePgInterTransferResponse.serializer(),
-                jsonBody = AppJson.encodeToString(
-                    PgTransferBuilders.buildCreateInterRequest(
-                        counterpartyId = party!!.id,
-                        amountPaise = amountPaise,
-                        mode = s.mode,
-                        originalTransferId = s.originalTransferIdInput,
-                        tpin = tpin,
-                    ),
-                ),
-                idempotencyKey = idempKey,
-            )
-            _interState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = null,
-                    receipt = res.toReceiptModel(host.language.value),
-                    amountInput = "",
+        val action = MoneyAction(
+            serviceId = "pg",
+            route = AppRoutes.appCreatePgInterTransfer(),
+            title = tStrings.interFtTitle,
+            amountPaise = amountPaise!!,
+            buildBody = { tpin ->
+                PgTransferBuilders.buildCreateInterRequest(
+                    counterpartyId = party!!.id,
+                    amountPaise = amountPaise,
+                    mode = s.mode,
+                    originalTransferId = s.originalTransferIdInput,
+                    tpin = tpin,
                 )
+            },
+            serializer = AppCreatePgInterTransferRequest.serializer(),
+            responseSerializer = AppCreatePgInterTransferResponse.serializer(),
+            stateOf = { res ->
+                if (res.status.equals("success", ignoreCase = true)) TxnState.SUCCESS else TxnState.FAILED
+            },
+            referenceOf = { it.id },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        when (val outcome = host.money.submit(action, idempKey)) {
+            is MoneyOutcome.Success -> applyInterTransferResponse(outcome.response)
+            is MoneyOutcome.Pending -> {
+                val res = outcome.response
+                if (res != null) {
+                    applyInterTransferResponse(res)
+                } else {
+                    _interState.update {
+                        it.copy(
+                            submitting = false,
+                            outcomeDialog = PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            ),
+                        )
+                    }
+                }
             }
-            _navEvent.value = PgTransferNavEvent.OpenInterReceipt
-            loadInterInitial()
-        } catch (error: AgentCallException) {
-            if (handleSessionExpired(error)) return
-            val mapped = PgTransferValidation.mapInterFieldErrors(error.fieldErrors)
-            val hasField = listOfNotNull(mapped.counterparty, mapped.mode, mapped.originalTransferId, mapped.amount).isNotEmpty()
-            val keepKey = error.status in 500..599 || error.code == "REQUEST_IN_PROGRESS" || error.code == "NETWORK_ERROR" || error.code == "TIMEOUT"
-            _interState.update {
-                it.copy(
-                    submitting = false,
-                    idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
-                    fieldErrors = it.fieldErrors.copy(
-                        counterparty = mapped.counterparty,
-                        mode = mapped.mode,
-                        originalTransferId = mapped.originalTransferId,
-                        amount = mapped.amount,
-                    ),
-                    validationErrorTick = if (hasField) it.validationErrorTick + 1 else it.validationErrorTick,
-                    outcomeDialog = if (!hasField) {
-                        PgOutcomeDialogState(ReceiptStatus.FAILED, strings.paymentFailedTitle, error.message, error.requestId)
-                    } else null,
-                )
+            is MoneyOutcome.Failed -> {
+                val mapped = PgTransferValidation.mapInterFieldErrors(outcome.fieldErrors)
+                val hasField = listOfNotNull(mapped.counterparty, mapped.mode, mapped.originalTransferId, mapped.amount).isNotEmpty()
+                val keepKey = outcome.code in KEEP_IDEMPOTENCY_CODES || outcome.code.startsWith("HTTP_5")
+                _interState.update {
+                    it.copy(
+                        submitting = false,
+                        idempotencyKey = if (keepKey) idempKey else UUID.randomUUID().toString(),
+                        fieldErrors = it.fieldErrors.copy(
+                            counterparty = mapped.counterparty,
+                            mode = mapped.mode,
+                            originalTransferId = mapped.originalTransferId,
+                            amount = mapped.amount,
+                        ),
+                        validationErrorTick = if (hasField) it.validationErrorTick + 1 else it.validationErrorTick,
+                        outcomeDialog = if (!hasField) {
+                            PgOutcomeDialogState(
+                                ReceiptStatus.FAILED,
+                                strings.paymentFailedTitle,
+                                outcome.message ?: strings.paymentFailedTitle,
+                                outcome.requestId,
+                            )
+                        } else null,
+                    )
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _interState.update { it.copy(submitting = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _interState.update { it.copy(submitting = false) }
+                host.navigator.sessionExpired()
+                _navEvent.value = PgTransferNavEvent.SessionExpired
             }
         }
+    }
+
+    private suspend fun applyInterTransferResponse(res: AppCreatePgInterTransferResponse) {
+        _interState.update {
+            it.copy(
+                submitting = false,
+                idempotencyKey = null,
+                receipt = res.toReceiptModel(host.language.value),
+                amountInput = "",
+            )
+        }
+        _navEvent.value = PgTransferNavEvent.OpenInterReceipt
+        loadInterInitial()
     }
 
     private fun handleSessionExpired(error: AgentCallException): Boolean {

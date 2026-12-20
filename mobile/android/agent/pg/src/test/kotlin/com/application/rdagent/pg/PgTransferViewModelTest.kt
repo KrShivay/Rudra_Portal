@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -311,11 +312,12 @@ class PgTransferViewModelTest {
         vm.updateIntraAmount("1000")
         vm.quoteIntraTransfer()
         vm.submitIntraTransfer()
-        vm.submitIntraTransfer()
 
         assertEquals(2, seenKeys.size)
+        assertNotNull(seenKeys[0])
         assertEquals(seenKeys[0], seenKeys[1])
-        assertEquals(2, host.tpinCalls.size)
+        assertEquals(1, host.tpinCalls.size)
+        assertNotNull(vm.intraState.value.receipt)
     }
 
     @Test
@@ -507,6 +509,33 @@ class PgTransferViewModelTest {
 
         assertTrue(slipUploaded)
         assertEquals("cr-1", vm.creditState.value.activeRequest?.id)
+        assertEquals(1, host.tpinCalls.size)
+    }
+
+    @Test
+    fun topUpCancelTpinResetsSubmittingWithoutPost() = runTest {
+        var postCalls = 0
+        val host = FakeTransferHost(
+            getHandler = { path ->
+                when {
+                    path.startsWith("/app/pg/v1/transfer-config") -> okJson(TRANSFER_CONFIG_JSON)
+                    path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":2500000,"currency":"INR"}""")
+                    else -> okJson("{}")
+                }
+            },
+            postHandler = { _, _, _ ->
+                postCalls++
+                okJson("{}")
+            },
+            tpinHandler = { null },
+        )
+        val vm = PgTopUpCreditViewModel(host) {}
+        vm.loadAddFundsInitial()
+        vm.updateAddFundsAmount("500")
+        vm.startTopUp()
+
+        assertFalse(vm.addFundsState.value.submitting)
+        assertEquals(0, postCalls)
         assertEquals(1, host.tpinCalls.size)
     }
 }

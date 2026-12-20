@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,39 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
+ * Holds reveal state for masked balances: masked by default, automatically re-masks
+ * after [autoRemaskMillis], on screen dispose, or when [sessionLocked] becomes true.
+ */
+@Composable
+fun rememberBalanceRevealState(
+    sessionLocked: Boolean = false,
+    autoRemaskMillis: Long = 30_000L,
+): MutableState<Boolean> {
+    val revealed = remember { mutableStateOf(false) }
+
+    LaunchedEffect(sessionLocked) {
+        if (sessionLocked) {
+            revealed.value = false
+        }
+    }
+
+    LaunchedEffect(revealed.value, autoRemaskMillis) {
+        if (revealed.value && autoRemaskMillis > 0L) {
+            delay(autoRemaskMillis)
+            revealed.value = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            revealed.value = false
+        }
+    }
+
+    return revealed
+}
+
+/**
  * Displays wallet balance masked by default (`₹ ••••`) with show/hide eye toggle
  * and refresh button. Automatically re-masks after [autoRemaskMillis], on screen
  * dispose, or when [sessionLocked] becomes true. Never puts the balance amount in
@@ -63,29 +97,14 @@ fun MaskedBalance(
     textStyle: TextStyle = KitTheme.type.bodyMedium,
     autoRemaskMillis: Long = 30_000L,
     modifier: Modifier = Modifier,
+    revealState: MutableState<Boolean> = rememberBalanceRevealState(
+        sessionLocked = sessionLocked,
+        autoRemaskMillis = autoRemaskMillis,
+    ),
 ) {
     val colors = KitTheme.colors
     val strings = rememberAgentStrings()
-    var revealed by remember { mutableStateOf(false) }
-
-    LaunchedEffect(sessionLocked) {
-        if (sessionLocked) {
-            revealed = false
-        }
-    }
-
-    LaunchedEffect(revealed, autoRemaskMillis) {
-        if (revealed && autoRemaskMillis > 0L) {
-            delay(autoRemaskMillis)
-            revealed = false
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            revealed = false
-        }
-    }
+    var revealed by revealState
 
     val displayText = if (!revealed) {
         AgentStrings.balanceMask
