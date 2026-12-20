@@ -1,6 +1,22 @@
 import brand from "../tokens/brand.json";
 
-export const portalBrand = {
+export type BrandSupportHours = string | { en: string; hi?: string };
+
+export const portalBrand: {
+  name: string;
+  legalName: string;
+  address: string;
+  support: {
+    phone: string;
+    email: string;
+    whatsApp?: string;
+    hours?: BrandSupportHours;
+    paymentsEmail: string;
+    paymentsEscalationEmail: string;
+    walletEmail: string;
+    grievanceEmail: string;
+  };
+} = {
   name: brand.name,
   legalName: brand.legalName,
   address: brand.address,

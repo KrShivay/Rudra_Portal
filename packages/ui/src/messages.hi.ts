@@ -6,6 +6,7 @@ export const hindi: typeof english = {
   app: "ऐप",
   build: "बिल्ड",
   ref: "संदर्भ",
+  hours: "सहायता समय",
   details: "विवरण",
   copySupportDetails: "सहायता विवरण कॉपी करें",
   copy: "कॉपी करें",

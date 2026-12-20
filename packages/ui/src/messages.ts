@@ -6,6 +6,7 @@ export const english = {
   app: "App",
   build: "Build",
   ref: "Ref",
+  hours: "Support hours",
   details: "Details",
   copySupportDetails: "Copy support details",
   copy: "Copy",

@@ -87,3 +87,29 @@ it("can leave navigation to the active step", () => {
   expect(screen.getByRole("textbox", { name: "Amount" })).toBeVisible();
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+it("keeps Back usable while busy when backDisabled is false", () => {
+  const onStepChange = vi.fn();
+  render(
+    <ThemeProvider>
+      <StepperForm
+        steps={[
+          { label: "Details", content: <p>Details</p> },
+          { label: "Amount", content: <p>Amount</p> },
+          { label: "Confirm", content: <p>Review payment</p> },
+        ]}
+        activeStep={1}
+        onStepChange={onStepChange}
+        onSubmit={() => {}}
+        submitLabel="Pay now"
+        busy
+        backDisabled={false}
+      />
+    </ThemeProvider>,
+  );
+  const back = screen.getByRole("button", { name: /back/i });
+  expect(back).toBeEnabled();
+  expect(screen.getByRole("button", { name: /next/i })).toBeDisabled();
+  fireEvent.click(back);
+  expect(onStepChange).toHaveBeenCalledWith(0);
+});

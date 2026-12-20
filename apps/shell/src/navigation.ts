@@ -26,9 +26,15 @@ export const profileSectionPages = [
 ] as const;
 export const downloadsPage = { path: "/downloads", label: "Downloads" } as const;
 export const kycPage = { path: "/kyc", label: "KYC" } as const;
+export const kycPartnerPage = { path: "/kyc/partners/:id", label: "Partner KYC" } as const;
 export const securityPage = { path: "/profile/security", label: "Security" } as const;
 // Only distributors see this entry; the BFF refuses everyone else.
 export const subagentsPage = { path: "/subagents", label: "Sub-agents" } as const;
+export const subagentDetailPage = { path: "/subagents/:id", label: "Sub-agent" } as const;
+export const creditDepositBanksPage = {
+  path: "/credit/deposit-banks",
+  label: "Where to deposit",
+} as const;
 export const pages = [
   ...overviewPages,
   ...profilePages,

@@ -120,6 +120,14 @@ it("shows only the page name in the mobile header, with the Home crumb on deskto
   ).toBeVisible();
 });
 
+it("adds the parent crumb on desktop for a Profile sub-page", () => {
+  show(false, "/profile/details");
+  const header = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
+  expect(header.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
+  expect(header.getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/profile");
+  expect(header.getByText("My details")).toBeVisible();
+});
+
 it("reserves measured mobile navigation clearance and restores it on unmount", () => {
   const disconnect = vi.fn();
   vi.stubGlobal(

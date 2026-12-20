@@ -461,6 +461,7 @@ function MoneyTransfer({
           submitLabel="Continue to TPIN"
           nextLabel={step === 2 ? "Review and confirm →" : "Next"}
           busy={blocked || (step === 0 && lookup.isFetching) || (step === 2 && pricing.waiting)}
+          backDisabled={blocked}
           busyLabel={
             step === 0 && lookup.isFetching
               ? "Looking up…"

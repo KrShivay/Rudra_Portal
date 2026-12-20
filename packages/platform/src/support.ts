@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { portalBrand } from "@rd/config/portal-brand";
 import type { OutcomeSupport, SupportIdentity } from "@rd/ui";
 import { version } from "../../../package.json";
 import { useAppConfig } from "./index";
@@ -25,10 +26,12 @@ export function useSupportBuild() {
 }
 
 export function useOutcomeSupport() {
+  const { brand } = useAppConfig();
   const identity = useSupportIdentity();
   const build = useSupportBuild();
   const agentCode = identity?.agentCode;
   const maskedMobile = identity?.maskedMobile;
+  const hours = brand?.support?.hours ?? portalBrand.support.hours;
   return useCallback(
     (occurredAt?: number | string | null, requestId?: string): OutcomeSupport => {
       const parsed =
@@ -39,8 +42,9 @@ export function useOutcomeSupport() {
         identity: agentCode ? { agentCode, maskedMobile } : undefined,
         occurredAt: Number.isFinite(parsed) ? parsed : Date.now(),
         ...(requestId ? { requestId } : {}),
+        ...(hours ? { hours } : {}),
       };
     },
-    [build.version, build.build, agentCode, maskedMobile],
+    [build.version, build.build, agentCode, maskedMobile, hours],
   );
 }

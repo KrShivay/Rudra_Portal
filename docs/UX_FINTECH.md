@@ -90,3 +90,20 @@ Visual specs at 1440 px and mobile, light and dark, for every changed screen; th
 - `Sparkline` accepts numeric data and `BarChart` accepts labeled numeric values with an optional highlighted bar. Pass a `formatValue` function for units such as INR. The charts expose their values in a screen-reader table, and arrow keys navigate the points.
 - `SegmentedTabs` uses controlled selection. Pass matching tab and panel IDs when the tabs switch visible content. `CommandPalette` takes grouped commands with optional search keywords and selection callbacks. The shell controls whether the dialog is open and can register the shortcut through `useCommandShortcut`.
 - Run `pnpm gen:tokens` after changing token JSON. It generates the portal entry point and stylesheets, including the fintech declarations from `fintech.json`. The UI spec checks those declarations.
+
+## UI rules
+
+Every screen on web, admin, KYC and the agent app follows these (from the UI audit, owner decisions 11–14 Dec 2026). ESLint enforces rule 2 (raw MUI `Dialog` is banned outside `@rd/ui`).
+
+1. Focus: one tokenized indicator; inputs show border colour, keyboard focus adds outline. No focus box-shadow.
+2. Dialogs: use `@rd/ui` `Dialog`. A modal closes only on an explicit user action (button). No outside-click close, no Escape close — for every modal (owner, 11 Dec).
+3. Scrim: translucent overlay token only; never opaque.
+4. Sensitive entry: Aadhaar, PIN/TPIN, passwords, account numbers masked by default with labelled eye toggle; re-mask on reset.
+5. Details: `KeyValueList` for label/value — left-aligned, semibold label, regular value, wrap long IDs. Centre only status icon + headline.
+6. Layout: forms use useful width; side pane only when it has content; completed steps as compact summaries; each fee breakdown shown once before authorization; target no scroll at 1440×900 for the active step.
+7. Empty states: never blank — title, guidance, next action.
+8. Terminal flows: visible New transaction after a final result; keep retry/status for pending.
+9. Meters: continuous bar with value text.
+10. Tables: date & time first, then decision fields (counterparty, amount, status); technical IDs last (owner, 11 Dec).
+11. Page identity: every page has a clear title; profile-like pages lead with the subject.
+12. Field errors (owner, 14 Dec): on submit, every missing or invalid field turns red with its own message below it, and the page scrolls to and focuses the first one. No generic "check the information" message when a field is at fault.

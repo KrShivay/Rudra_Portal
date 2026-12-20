@@ -1,1 +1,1 @@
-export { default } from "@rd/config/eslint";
+export { uiPackageConfig as default } from "@rd/config/eslint";

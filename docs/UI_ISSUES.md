@@ -172,29 +172,11 @@ Order: shared code first, then one batch per app group (each batch owns its apps
 | 3    | P-I   | Opus + runner                        | ESLint bans raw MUI `Dialog`, guidelines into `UX_FINTECH.md`, `verify:v2`, deploy, live check of every item, visual baseline refresh                                                                                            | all                                                                                            |
 
 **Status (14 Dec):** waves 1–2 done in code with unit specs, not yet live-checked. Commits: P-A/P-B a3d67c37, P-H 6f827b74, P-G 86e91307, P-J (CommandPalette guarded dialog, cursor `PaginationBar`, BFF CSV column order) ef61c6a8, P-D c2874f5a, P-F 923da8ca, P-C 9a749255, P-E 36581269 (committed under a "UI-P-J" title by a parallel session; content is P-E only).
-Still open before wave 3:
+Still open before wave 3 — **done 20 Dec** (UI-3a): R25 parent breadcrumbs (Profile, Sub-agents, KYC partner, credit deposit banks), R27 optional EN/HI support hours in brand config (value still to come from the owner), shared `PaymentAmountField` ₹ size (UPI override removed), DMT Back stays enabled during the fee quote, Home recent-transaction IDs (already truncated with Copy since `2a08bbf8`), UPI customer mobile first digit (`8fa841ee`), ESLint ban on raw MUI `Dialog`. Left for UI-3b (milestone run): BFF `reports-integration` Docker spec, deploy + live check of every item, visual baseline refresh.
 
-- R25 shell breadcrumbs: no parent crumb (Profile › My details, Sub-agents › agent, KYC › partner); `/subagents/:id` and `/kyc/partners/:id` missing in `apps/shell/src/navigation.ts`.
-- R27 support hours: `portalBrand.support` has no `hours`; Support page shows "Contact support for hours".
-- `PaymentAmountField` (`packages/ui/src/ServicePayment.tsx`) ₹ adornment is oversized; UPI overrides it locally — fix once in the shared field.
-- Budgets at the edge: UPI async 15,099 / 15,100 B, BBPS async 22,393 / 22,400 B, dashboard async 40,661 / 41,000 B, settlement async 8,798 / 9,000 B.
-- BFF `reports-integration` spec (Docker/Postgres) not run since the CSV change.
-- Small follow-ups: UPI customer mobile clears when the first digit is not 6–9 (also on a mid-field edit); DMT Amount step disables Back during the 300 ms fee quote.
+## UI guidelines
 
-## UI guidelines (to add to `docs/UX_FINTECH.md`)
-
-1. Focus: one tokenized indicator; inputs show border colour, keyboard focus adds outline. No focus box-shadow.
-2. Dialogs: use `@rd/ui` `Dialog`. A modal closes only on an explicit user action (button). No outside-click close, no Escape close — for every modal (owner, 11 Dec).
-3. Scrim: translucent overlay token only; never opaque.
-4. Sensitive entry: Aadhaar, PIN/TPIN, passwords, account numbers masked by default with labelled eye toggle; re-mask on reset.
-5. Details: `KeyValueList` for label/value — left-aligned, semibold label, regular value, wrap long IDs. Centre only status icon + headline.
-6. Layout: forms use useful width; side pane only when it has content; completed steps as compact summaries; each fee breakdown shown once before authorization; target no scroll at 1440×900 for the active step.
-7. Empty states: never blank — title, guidance, next action.
-8. Terminal flows: visible New transaction after a final result; keep retry/status for pending.
-9. Meters: continuous bar with value text.
-10. Tables: date & time first, then decision fields (counterparty, amount, status); technical IDs last (owner, 11 Dec).
-11. Page identity: every page has a clear title; profile-like pages lead with the subject.
-12. Field errors (owner, 14 Dec): on submit, every missing or invalid field turns red with its own message below it, and the page scrolls to and focuses the first one. No generic "check the information" message when a field is at fault.
+Moved to [UX_FINTECH.md › UI rules](UX_FINTECH.md#ui-rules) (20 Dec).
 
 ## Enforcement
 

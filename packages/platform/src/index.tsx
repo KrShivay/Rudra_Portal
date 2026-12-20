@@ -12,6 +12,10 @@ import type { RouteObject } from "react-router";
 
 const httpUrl = z.url().refine((value) => ["http:", "https:"].includes(new URL(value).protocol));
 const internationalPhone = z.string().regex(/^\+[1-9]\d{6,14}$/);
+const supportHoursSchema = z.union([
+  z.string().trim().min(1),
+  z.strictObject({ en: z.string().trim().min(1), hi: z.string().trim().min(1).optional() }),
+]);
 export const appConfigSchema = z.strictObject({
   apiUrl: httpUrl,
   remotes: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), httpUrl),
@@ -32,7 +36,7 @@ export const appConfigSchema = z.strictObject({
           phone: internationalPhone.optional(),
           email: z.email().optional(),
           whatsApp: internationalPhone.optional(),
-          hours: z.string().trim().min(1).optional(),
+          hours: supportHoursSchema.optional(),
           paymentsEmail: z.email().optional(),
           paymentsEscalationEmail: z.email().optional(),
           walletEmail: z.email().optional(),

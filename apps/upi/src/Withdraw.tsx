@@ -247,7 +247,6 @@ export function Withdraw({
                       clearError("amount");
                     }}
                     inputProps={{ inputMode: "decimal" }}
-                    sx={{ "& .MuiInputAdornment-root": { fontSize: "1rem" } }}
                     error={errorFor("amount")}
                     helperText={helperFor("amount", `Multiples of ₹${stepRupees}`)}
                   />

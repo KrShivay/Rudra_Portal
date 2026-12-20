@@ -47,6 +47,13 @@ type Service = (typeof paymentServices)[number];
 
 function ContactChannels() {
   const { support } = useSupportBrand();
+  const { language } = useLanguage();
+  const hours =
+    typeof support.hours === "string"
+      ? support.hours
+      : language === "hi"
+        ? (support.hours?.hi ?? support.hours?.en)
+        : support.hours?.en;
   return (
     <Panel title="Contact support">
       <Stack component="dl" spacing={1} sx={{ m: 0, overflowWrap: "anywhere" }}>
@@ -83,7 +90,7 @@ function ContactChannels() {
             Support hours
           </Typography>
           <Typography component="dd" variant="body2" sx={{ m: 0 }}>
-            {support.hours ?? "Contact support for hours"}
+            {hours ?? "Contact support for hours"}
           </Typography>
         </Box>
       </Stack>

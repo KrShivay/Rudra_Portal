@@ -10,6 +10,7 @@ export type StepperFormProps = {
   onSubmit: () => void;
   submitLabel: string;
   submitDisabled?: boolean;
+  backDisabled?: boolean;
   nextLabel?: string;
   busy: boolean;
   busyLabel?: string;
@@ -28,6 +29,7 @@ export function StepperForm({
   onSubmit,
   submitLabel,
   submitDisabled,
+  backDisabled,
   nextLabel = "Next",
   busy,
   busyLabel,
@@ -116,7 +118,7 @@ export function StepperForm({
           {activeStep > 0 && (
             <Button
               aria-keyshortcuts={keyboardShortcuts ? "Escape" : undefined}
-              disabled={busy || validating}
+              disabled={backDisabled ?? (busy || validating)}
               data-testid={testId ? `${testId}-back` : undefined}
               onClick={() => onStepChange(activeStep - 1)}
             >

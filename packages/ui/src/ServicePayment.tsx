@@ -238,8 +238,8 @@ export function PaymentAmountField({
               position="start"
               disableTypography
               sx={{
-                fontWeight: 700,
-                fontSize: { xs: "1.625rem", sm: "2rem" },
+                fontWeight: 600,
+                fontSize: "1rem",
                 fontVariantNumeric: "tabular-nums",
               }}
             >

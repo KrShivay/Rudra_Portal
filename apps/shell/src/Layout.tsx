@@ -59,13 +59,16 @@ import { SupportFooter } from "./support/SupportFooter";
 import { legalPages, supportPage } from "./support/links";
 import {
   activeTint,
+  creditDepositBanksPage,
   downloadsPage,
   kycPage,
+  kycPartnerPage,
   pages,
   profilePage,
   securityPage,
   securityPages,
   shellServices,
+  subagentDetailPage,
   subagentsPage,
 } from "./navigation";
 import type { LoadedRemote } from "./remotes";
@@ -305,8 +308,11 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
     .filter(({ path }) => matchPath({ path, end: false }, pathname))
     .sort((left, right) => right.path.length - left.path.length)[0];
   const isHome = Boolean(matchPath("/dashboard", pathname) || matchPath("/", pathname));
+  const detailPages = [subagentDetailPage, kycPartnerPage, creditDepositBanksPage];
   const pageName =
-    [...pages, supportPage].find(({ path }) => matchPath(path, pathname))?.label ??
+    [...pages, ...detailPages, subagentsPage, supportPage].find(({ path }) =>
+      matchPath(path, pathname),
+    )?.label ??
     currentService?.name ??
     (matchPath("/profile/*", pathname)
       ? "Profile"
@@ -340,6 +346,25 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
 
   const showSubagents = agent?.role === "distributor";
 
+  const parentCrumbs =
+    isHome || mobile
+      ? []
+      : [
+          { label: "Home", path: "/dashboard" },
+          ...(matchPath("/profile/*", pathname) && !matchPath("/profile", pathname)
+            ? [{ label: profilePage.label, path: profilePage.path }]
+            : []),
+          ...(matchPath(subagentDetailPage.path, pathname)
+            ? [{ label: subagentsPage.label, path: subagentsPage.path }]
+            : []),
+          ...(matchPath(kycPartnerPage.path, pathname)
+            ? [{ label: kycPage.label, path: kycPage.path }]
+            : []),
+          ...(matchPath(creditDepositBanksPage.path, pathname)
+            ? [{ label: currentService?.name ?? "Wallet top-up", path: "/credit" }]
+            : []),
+        ];
+
   const breadcrumbs = (
     <Breadcrumbs
       data-portal-chrome
@@ -352,18 +377,19 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
         "& .MuiBreadcrumbs-li:last-child": { flex: "0 1 auto" },
       }}
     >
-      {!isHome && !mobile && (
+      {parentCrumbs.map((crumb) => (
         <Link
+          key={crumb.path}
           component={RouterLink}
-          to="/dashboard"
+          to={crumb.path}
           underline="hover"
           variant="body2"
           color="text.secondary"
           sx={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}
         >
-          {text("Home")}
+          {text(crumb.label)}
         </Link>
-      )}
+      ))}
       <Typography
         component="span"
         variant="h6"
