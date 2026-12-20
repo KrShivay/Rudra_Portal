@@ -19,6 +19,7 @@ class AgentCallException(
     val fieldErrors: Map<String, List<String>> = emptyMap(),
     val errors: JsonArray? = null,
     val attemptsLeft: Long? = null,
+    val retryAfterSeconds: Int? = null,
 ) : Exception(message) {
     val isSessionExpired: Boolean get() = code == "SESSION_EXPIRED" || status == 401
 }
@@ -76,6 +77,7 @@ private suspend fun <Res> AgentHost.execute(
             fieldErrors = issues.extractFieldErrors((error as? KitError.Validation)?.fields.orEmpty()),
             errors = issues?.get("errors") as? JsonArray,
             attemptsLeft = problem.attemptsLeft,
+            retryAfterSeconds = (error as? KitError.RateLimited)?.retryAfterSeconds,
         )
     }
     response.appProblem()?.let { problem ->

@@ -31,6 +31,8 @@ fun AgentOutcomeDialog(
     copiedLabel: String = strings.copied,
     detailsLabel: String = strings.outcomeDetails,
     onCopySupport: ((String) -> Unit)? = null,
+    raiseComplaintLabel: String = strings.raiseComplaint,
+    onRaiseComplaint: (() -> Unit)? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -61,6 +63,8 @@ fun AgentOutcomeDialog(
         copiedLabel = copiedLabel,
         onCopy = onCopySupport,
         detailsLabel = detailsLabel,
+        raiseComplaintLabel = raiseComplaintLabel,
+        onRaiseComplaint = onRaiseComplaint,
         actions = actions,
     )
 }

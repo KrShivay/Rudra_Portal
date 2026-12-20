@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetDthCustomerInfoResponse
@@ -272,6 +273,42 @@ class RechargeScreensTest {
             "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
             untagged.isEmpty(),
         )
+    }
+
+    @Test
+    fun raiseComplaintActionAppearsOnPendingAndOutcomeDialogWithTransactionId() {
+        val raised = mutableListOf<String?>()
+        val showDialog = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent {
+            KitTheme {
+                RechargePendingScreen(
+                    state = RechargeUiState(
+                        pending = RechargePendingState(
+                            transactionId = "txn-rch-123",
+                            message = "Pending",
+                        ),
+                        outcomeDialog = if (showDialog.value) {
+                            RechargeOutcomeDialogState(
+                                status = com.application.rdagent.common.ui.ReceiptStatus.FAILED,
+                                title = "Recharge failed",
+                                message = "Failed",
+                                transactionId = "txn-rch-123",
+                            )
+                        } else null,
+                    ),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onCheckStatus = {},
+                    onDismissOutcome = { showDialog.value = false },
+                    onRaiseComplaint = { ref -> raised.add("${RechargeModule.id}:$ref") },
+                )
+            }
+        }
+        rule.onNodeWithTag("kit-outcome-raise-complaint").performClick()
+        rule.onNodeWithTag("kit-outcome-close").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("recharge-pending-raise-complaint").performScrollTo().performClick()
+        org.junit.Assert.assertEquals(listOf("recharge:txn-rch-123", "recharge:txn-rch-123"), raised)
     }
 
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {

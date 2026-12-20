@@ -44,6 +44,7 @@ data class AepsOutcomeDialogState(
     val message: String,
     val requestId: String? = null,
     val handoffAmountPaise: Long? = null,
+    val transactionId: String? = null,
 )
 
 sealed interface AepsNavEvent {
@@ -591,6 +592,7 @@ class AepsViewModel(
                                 title = AepsStrings.aepsFailedTitle(lang),
                                 message = latest.message ?: AepsStrings.aepsFailedFallback(lang),
                                 handoffAmountPaise = handoffAmount,
+                                transactionId = latest.id,
                             ),
                         )
                     }
@@ -646,6 +648,7 @@ class AepsViewModel(
                             message = outcome.message ?: latestResponse?.message ?: AepsStrings.aepsFailedFallback(lang),
                             requestId = outcome.requestId,
                             handoffAmountPaise = handoffAmount,
+                            transactionId = latestResponse?.id,
                         ),
                     )
                 }

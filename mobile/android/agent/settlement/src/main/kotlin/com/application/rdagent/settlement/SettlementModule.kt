@@ -282,6 +282,7 @@ object SettlementModule : AgentModule {
                 onBack = host.navigator::back,
                 onRetry = { scope.launch { vm.loadReceipt(txnId) } },
                 onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
     }

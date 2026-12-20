@@ -82,6 +82,24 @@ interface AgentNavigator {
     /** Opens a destination normally, including historical receipts. */
     fun openService(serviceId: String, route: String? = null)
 
+    /** Opens the support tickets screen, optionally prefilling service and transaction reference. */
+    fun openSupport(service: String? = null, reference: String? = null) {
+        val params = buildList {
+            service?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                add("service=${java.net.URLEncoder.encode(it, "UTF-8")}")
+            }
+            reference?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                add("reference=${java.net.URLEncoder.encode(it, "UTF-8")}")
+            }
+        }
+        val route = if (params.isEmpty()) {
+            "dashboard/profile/support"
+        } else {
+            "dashboard/profile/support?${params.joinToString("&")}"
+        }
+        openService("dashboard", route)
+    }
+
     /** Opens [route] after popping back to [popUpToRoute] (or [popUpToRoute] itself when [inclusive]). */
     fun openServicePopUpTo(
         serviceId: String,

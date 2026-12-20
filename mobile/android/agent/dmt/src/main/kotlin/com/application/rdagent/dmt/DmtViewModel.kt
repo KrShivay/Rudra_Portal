@@ -62,6 +62,7 @@ data class DmtOutcomeDialogState(
     val message: String,
     val requestId: String? = null,
     val quoteInvalid: Boolean = false,
+    val transactionId: String? = null,
 )
 
 data class DmtPendingState(
@@ -1283,6 +1284,7 @@ class DmtViewModel(
                                     "Transfer failed"
                                 },
                                 message = latest.message ?: "The transfer could not be completed.",
+                                transactionId = latest.id,
                             ),
                         )
                     }

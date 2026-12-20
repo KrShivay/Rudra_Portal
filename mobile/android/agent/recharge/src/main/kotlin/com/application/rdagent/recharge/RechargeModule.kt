@@ -106,6 +106,7 @@ object RechargeModule : AgentModule {
                 onResumePending = { host.scope.launch { vm.resumePending() } },
                 onDismissPendingBanner = vm::dismissAvailablePendingBanner,
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 
@@ -169,6 +170,7 @@ object RechargeModule : AgentModule {
                 onBack = host.navigator::back,
                 onPay = gatedPay,
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 
@@ -195,6 +197,7 @@ object RechargeModule : AgentModule {
                     }
                 },
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
     }

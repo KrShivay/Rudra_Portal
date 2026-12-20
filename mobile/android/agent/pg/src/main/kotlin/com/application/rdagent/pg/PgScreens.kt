@@ -1199,6 +1199,7 @@ fun PgStatusScreen(
 fun PgReceiptScreen(
     state: PgUiState,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val receipt = state.receipt
@@ -1217,6 +1218,7 @@ fun PgReceiptScreen(
             shareReceipt(context, uri)
         },
         onDone = onDone,
+        onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(receipt.reference) } },
     )
 }
 

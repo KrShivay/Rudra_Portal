@@ -250,12 +250,54 @@ object DashboardModule : AgentModule {
             )
         }
 
-        graph.composable(DashboardRoutes.PROFILE_SUPPORT) {
+        graph.composable(
+            route = DashboardRoutes.PROFILE_SUPPORT_PATTERN,
+            arguments = listOf(
+                navArgument(DashboardRoutes.SUPPORT_ARG_SERVICE) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument(DashboardRoutes.SUPPORT_ARG_REFERENCE) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            val initialService = backStackEntry.arguments?.getString(DashboardRoutes.SUPPORT_ARG_SERVICE)
+            val initialReference = backStackEntry.arguments?.getString(DashboardRoutes.SUPPORT_ARG_REFERENCE)
             val sessionState by host.session.state.collectAsState()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
-            ProfileSupportScreen(
+            val vm = remember(host, initialService, initialReference) {
+                SupportViewModel(host, initialService = initialService, initialReference = initialReference)
+            }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+
+            LaunchedEffect(vm) {
+                vm.refreshServices()
+                vm.loadTickets(page = 1)
+            }
+
+            SupportScreen(
                 agentCode = agentCode,
+                state = state,
                 onBack = host.navigator::back,
+                onSelectService = vm::onSelectService,
+                onTransactionRefChange = vm::onTransactionRefChange,
+                onLookupTransaction = { scope.launch { vm.lookupTransaction() } },
+                onSubjectChange = vm::onSubjectChange,
+                onDescriptionChange = vm::onDescriptionChange,
+                onSubmitTicket = { scope.launch { vm.submitTicket() } },
+                onRetryList = { scope.launch { vm.loadTickets(state.page) } },
+                onPrevPage = { scope.launch { vm.loadTickets((state.page - 1).coerceAtLeast(1)) } },
+                onNextPage = { scope.launch { vm.loadTickets(state.page + 1) } },
+                onToggleTicket = { ticketId -> scope.launch { vm.toggleTicketDetail(ticketId) } },
+                onRetryDetail = { ticketId -> scope.launch { vm.loadTicketDetail(ticketId) } },
+                onRemarkTextChange = vm::onRemarkTextChange,
+                onSubmitRemark = { scope.launch { vm.submitRemark() } },
+                onOpenGrievance = { host.navigator.openService(id, DashboardRoutes.PROFILE_GRIEVANCE) },
             )
         }
 
@@ -291,6 +333,9 @@ object DashboardModule : AgentModule {
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onRetry = { scope.launch { if (txnId.isNotBlank()) vm.load(txnId) } },
+                onRaiseComplaint = { service, reference ->
+                    host.navigator.openSupport(service = service, reference = reference)
+                },
             )
         }
     }

@@ -232,6 +232,7 @@ object DmtModule : AgentModule {
                 onGetNewFee = host.navigator::back,
                 onSubmitTransfer = { host.scope.launch { vm.submitTransfer() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 
@@ -258,6 +259,7 @@ object DmtModule : AgentModule {
                 onOpenChunkReceipt = { chunkId -> scope.launch { vm.openChunkReceipt(chunkId) } },
                 onDismissChunkReceipt = vm::dismissChunkReceipt,
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
     }

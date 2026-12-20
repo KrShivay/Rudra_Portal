@@ -875,6 +875,7 @@ fun UpiReceiptScreen(
     collection: UpiCollectionView?,
     onBack: () -> Unit,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val upiStrings = rememberUpiStrings()
@@ -956,6 +957,7 @@ fun UpiReceiptScreen(
                     )
                 },
                 onDone = onDone,
+                onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(collection.id) } },
                 modifier = Modifier.padding(padding),
             )
         }

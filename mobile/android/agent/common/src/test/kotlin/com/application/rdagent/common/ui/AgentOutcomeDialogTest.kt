@@ -86,4 +86,23 @@ class AgentOutcomeDialogTest {
         rule.onNodeWithText("Request req_fail_42").assertIsDisplayed()
         rule.onNodeWithText("App 1.0.0 (1)").assertIsDisplayed()
     }
+
+    @Test
+    fun raiseComplaintActionRendersInSupportFooterWhenProvided() {
+        var raised = false
+        rule.setContent {
+            KitTheme {
+                AgentOutcomeDialog(
+                    status = ReceiptStatus.FAILED,
+                    title = "Transfer failed",
+                    message = "Timed out.",
+                    onClose = {},
+                    onRaiseComplaint = { raised = true },
+                    support = SupportDetails(agentCode = "AG-9001", requestId = "req_123"),
+                )
+            }
+        }
+        rule.onNodeWithTag("kit-outcome-raise-complaint").performClick()
+        assertTrue(raised)
+    }
 }

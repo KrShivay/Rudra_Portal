@@ -244,6 +244,41 @@ class AepsScreensTest {
         )
     }
 
+    @Test
+    fun raiseComplaintActionAppearsOnPendingAndOutcomeDialogWithTransactionId() {
+        val raised = mutableListOf<String?>()
+        val showDialog = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent {
+            KitTheme {
+                AepsPendingScreen(
+                    state = sampleState().copy(
+                        pendingTransactionId = "txn-aeps-789",
+                        outcomeDialog = if (showDialog.value) {
+                            AepsOutcomeDialogState(
+                                status = com.application.rdagent.common.ui.ReceiptStatus.FAILED,
+                                title = "AePS failed",
+                                message = "Failed",
+                                transactionId = "txn-aeps-789",
+                            )
+                        } else null,
+                    ),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onCheckStatus = {},
+                    onDismissOutcome = { showDialog.value = false },
+                    onOpenUpiHandoff = {},
+                    onRaiseComplaint = { ref -> raised.add("${AepsModule.id}:$ref") },
+                )
+            }
+        }
+        rule.onNodeWithTag("kit-outcome-raise-complaint").performClick()
+        rule.onNodeWithTag("kit-outcome-close").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("aeps-pending-raise-complaint").performClick()
+        org.junit.Assert.assertEquals(listOf("aeps:txn-aeps-789", "aeps:txn-aeps-789"), raised)
+    }
+
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
         var cur = node.parent
         while (cur != null) {

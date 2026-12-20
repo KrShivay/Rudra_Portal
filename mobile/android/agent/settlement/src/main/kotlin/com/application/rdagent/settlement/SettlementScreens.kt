@@ -1549,6 +1549,7 @@ fun SettlementReceiptScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String) -> Unit)? = null,
 ) {
     val strings = rememberSettlementStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -1599,6 +1600,7 @@ fun SettlementReceiptScreen(
                             shareReceipt(context, uri)
                         },
                         onDone = onDone,
+                        onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(txn.id) } },
                     )
                 }
             }

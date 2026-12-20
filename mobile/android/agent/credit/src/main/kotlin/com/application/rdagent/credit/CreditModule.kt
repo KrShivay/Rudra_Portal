@@ -198,6 +198,7 @@ object CreditModule : AgentModule {
                     vm.selectTab(CreditTab.NEW_REQUEST)
                     host.navigator.openService(id, CreditRoutes.HOME)
                 },
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 

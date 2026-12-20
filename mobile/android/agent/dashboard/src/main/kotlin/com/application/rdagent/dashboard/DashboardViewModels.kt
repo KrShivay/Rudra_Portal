@@ -69,7 +69,7 @@ internal fun buildQueryPath(basePath: String, params: List<Pair<String, String?>
     return if (encoded.isEmpty()) basePath else "$basePath?$encoded"
 }
 
-private fun handlePossibleExpiry(host: AgentHost, error: Throwable) {
+internal fun handlePossibleExpiry(host: AgentHost, error: Throwable) {
     if (error is AgentCallException && error.isSessionExpired) {
         host.navigator.sessionExpired()
     }
@@ -836,6 +836,8 @@ class ProfileViewModel(private val host: AgentHost) {
 data class ReceiptUiState(
     val loading: Boolean = false,
     val receipt: ReceiptModel? = null,
+    val serviceCode: String? = null,
+    val transactionId: String? = null,
     val error: UiError? = null,
 )
 
@@ -855,6 +857,8 @@ class ReceiptViewModel(private val host: AgentHost) {
                 it.copy(
                     loading = false,
                     receipt = response.toReceiptModel(host.language.value),
+                    serviceCode = response.service.serviceCode(),
+                    transactionId = response.id,
                     error = null,
                 )
             }

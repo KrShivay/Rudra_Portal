@@ -1858,6 +1858,7 @@ fun ReceiptRouteScreen(
     agentCode: String?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRaiseComplaint: ((service: String?, reference: String?) -> Unit)? = null,
 ) {
     val strings = rememberDashboardStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -1911,6 +1912,9 @@ fun ReceiptRouteScreen(
                     onShare = shareAction,
                     onInvoice = shareAction,
                     onDone = onBack,
+                    onRaiseComplaint = onRaiseComplaint?.let { cb ->
+                        { cb(state.serviceCode, state.transactionId ?: receipt.reference) }
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }

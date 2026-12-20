@@ -25,6 +25,7 @@ data class AgentMessageSet(
     val receiptServiceLabel: String = AgentStrings.receiptServiceLabel,
     val outcomeClose: String = AgentStrings.outcomeClose,
     val outcomeDetails: String = AgentStrings.outcomeDetails,
+    val raiseComplaint: String = AgentStrings.raiseComplaint,
     val receiptNeutralTitle: String = AgentStrings.receiptNeutralTitle,
     val receiptAgentOnlyHeading: String = AgentStrings.receiptAgentOnlyHeading,
     val statusSuccess: String,
@@ -120,6 +121,7 @@ object AgentStrings {
 
     const val outcomeClose = "Close"
     const val outcomeDetails = "Details"
+    const val raiseComplaint = "Raise a complaint"
     const val copy = "Copy"
     const val copied = "Copied"
     const val show = "Show"
@@ -162,6 +164,7 @@ object AgentStrings {
         receiptServiceLabel = receiptServiceLabel,
         outcomeClose = outcomeClose,
         outcomeDetails = outcomeDetails,
+        raiseComplaint = raiseComplaint,
         receiptNeutralTitle = receiptNeutralTitle,
         receiptAgentOnlyHeading = receiptAgentOnlyHeading,
         statusSuccess = statusSuccess,
@@ -209,6 +212,7 @@ object AgentStrings {
         receiptServiceLabel = "सेवा",
         outcomeClose = "बंद करें",
         outcomeDetails = "विवरण",
+        raiseComplaint = "शिकायत दर्ज करें",
         receiptNeutralTitle = "भुगतान रसीद",
         receiptAgentOnlyHeading = "एजेंट विवरण",
         statusSuccess = "सफल",

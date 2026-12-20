@@ -39,6 +39,7 @@ data class RechargeOutcomeDialogState(
     val title: String,
     val message: String,
     val requestId: String? = null,
+    val transactionId: String? = null,
 )
 
 data class RechargePendingState(
@@ -595,6 +596,7 @@ class RechargeViewModel(
                                     "Recharge failed"
                                 },
                                 message = latest.message ?: "The recharge could not be completed.",
+                                transactionId = latest.id,
                             ),
                         )
                     }

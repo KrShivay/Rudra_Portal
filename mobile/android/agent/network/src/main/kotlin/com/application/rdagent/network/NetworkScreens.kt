@@ -633,6 +633,7 @@ fun NetworkReceiptScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String) -> Unit)? = null,
 ) {
     val agentStrings = rememberAgentStrings()
     val strings = rememberNetworkStrings()
@@ -682,6 +683,7 @@ fun NetworkReceiptScreen(
                             shareReceipt(context, uri)
                         },
                         onDone = onDone,
+                        onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(transfer.id) } },
                     )
                 }
             }

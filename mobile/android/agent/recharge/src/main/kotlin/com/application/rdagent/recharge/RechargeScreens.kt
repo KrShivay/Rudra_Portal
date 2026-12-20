@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -39,6 +40,7 @@ import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
@@ -81,6 +83,7 @@ fun RechargeHomeScreen(
     onResumePending: () -> Unit,
     onDismissPendingBanner: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
     val strings = rememberRechargeStrings()
@@ -419,6 +422,7 @@ fun RechargeHomeScreen(
                 agentCode = agentCode,
                 requestId = dialog.requestId,
             ),
+            onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
     }
 }
@@ -573,6 +577,7 @@ fun RechargeConfirmScreen(
     onBack: () -> Unit,
     onPay: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val strings = rememberRechargeStrings()
     val colors = KitTheme.colors
@@ -606,6 +611,7 @@ fun RechargeConfirmScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(KitTheme.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
@@ -665,6 +671,7 @@ fun RechargeConfirmScreen(
                 agentCode = agentCode,
                 requestId = dialog.requestId,
             ),
+            onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
     }
 }
@@ -676,6 +683,7 @@ fun RechargePendingScreen(
     onBack: () -> Unit,
     onCheckStatus: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val strings = rememberRechargeStrings()
     val colors = KitTheme.colors
@@ -709,6 +717,7 @@ fun RechargePendingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(KitTheme.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
@@ -728,6 +737,17 @@ fun RechargePendingScreen(
                 severity = KitAlertSeverity.Warning,
                 message = "Do not pay again until you check the final status.",
             )
+            val txnId = pending?.transactionId
+            if (txnId != null && onRaiseComplaint != null) {
+                KitButton(
+                    label = rememberAgentStrings().raiseComplaint,
+                    onClick = { onRaiseComplaint(txnId) },
+                    variant = KitButtonVariant.Outline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("recharge-pending-raise-complaint"),
+                )
+            }
         }
     }
 
@@ -741,6 +761,7 @@ fun RechargePendingScreen(
                 agentCode = agentCode,
                 requestId = dialog.requestId,
             ),
+            onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
     }
 }

@@ -162,6 +162,8 @@ fun KitOutcomeDialog(
     onCopy: ((String) -> Unit)? = null,
     occurredAtLabel: String? = null,
     detailsLabel: String = LocalKitStrings.current.details,
+    raiseComplaintLabel: String? = null,
+    onRaiseComplaint: (() -> Unit)? = null,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
@@ -336,6 +338,23 @@ fun KitOutcomeDialog(
                                         )
                                     }
                                 }
+                            }
+                        }
+
+                        if (onRaiseComplaint != null && !raiseComplaintLabel.isNullOrBlank()) {
+                            TextButton(
+                                onClick = onRaiseComplaint,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                                    .testTag("kit-outcome-raise-complaint"),
+                            ) {
+                                Text(
+                                    text = raiseComplaintLabel,
+                                    style = KitTheme.type.button,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }

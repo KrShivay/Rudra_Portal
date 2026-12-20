@@ -38,6 +38,7 @@ import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -85,6 +86,7 @@ fun AepsHomeScreen(
     onContinue: () -> Unit,
     onDismissOutcome: () -> Unit,
     onOpenUpiHandoff: (Long) -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
     val context = LocalContext.current
@@ -366,6 +368,7 @@ fun AepsHomeScreen(
         lang = lang,
         onDismiss = onDismissOutcome,
         onOpenUpiHandoff = onOpenUpiHandoff,
+        onRaiseComplaint = onRaiseComplaint,
     )
 }
 
@@ -384,6 +387,7 @@ fun AepsProofsAndCaptureScreen(
     onSubmit: () -> Unit,
     onDismissOutcome: () -> Unit,
     onOpenUpiHandoff: (Long) -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
     val context = LocalContext.current
@@ -595,6 +599,7 @@ fun AepsProofsAndCaptureScreen(
         lang = lang,
         onDismiss = onDismissOutcome,
         onOpenUpiHandoff = onOpenUpiHandoff,
+        onRaiseComplaint = onRaiseComplaint,
     )
 }
 
@@ -607,6 +612,7 @@ fun AepsPendingScreen(
     onCheckStatus: () -> Unit,
     onDismissOutcome: () -> Unit,
     onOpenUpiHandoff: (Long) -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
     Scaffold(
@@ -638,6 +644,16 @@ fun AepsPendingScreen(
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     KitKeyValueList(rows = listOf(KitKeyValueRow(AepsStrings.transactionIdLabel(lang), id)))
                 }
+                if (onRaiseComplaint != null) {
+                    KitButton(
+                        label = rememberAgentStrings().raiseComplaint,
+                        onClick = { onRaiseComplaint(id) },
+                        variant = KitButtonVariant.Outline,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("aeps-pending-raise-complaint"),
+                    )
+                }
             }
         }
     }
@@ -648,6 +664,7 @@ fun AepsPendingScreen(
         lang = lang,
         onDismiss = onDismissOutcome,
         onOpenUpiHandoff = onOpenUpiHandoff,
+        onRaiseComplaint = onRaiseComplaint,
     )
 }
 
@@ -658,6 +675,7 @@ private fun AepsOutcomeDialogHost(
     lang: String,
     onDismiss: () -> Unit,
     onOpenUpiHandoff: (Long) -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     if (dialog == null) return
     val handoffAmount = dialog.handoffAmountPaise
@@ -686,6 +704,7 @@ private fun AepsOutcomeDialogHost(
             message = dialog.message,
             onClose = onDismiss,
             support = SupportDetails(agentCode = agentCode, requestId = dialog.requestId),
+            onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
     }
 }

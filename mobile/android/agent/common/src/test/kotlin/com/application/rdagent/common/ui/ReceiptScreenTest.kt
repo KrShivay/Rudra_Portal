@@ -151,4 +151,30 @@ class ReceiptScreenTest {
         rule.onNodeWithTag("receipt-agent-section").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Commission").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun raiseComplaintActionAppearsOnScreenAndInvokesCallback() {
+        var raised = false
+        val receipt = ReceiptModel(
+            title = "Payment receipt",
+            status = ReceiptStatus.SUCCESS,
+            amountPaise = 10000L,
+            rows = listOf(ReceiptRow("mobile", "Mobile", "9876543210")),
+            reference = "TXN-555",
+            occurredAtMillis = 1765432200000L,
+            message = null,
+        )
+        rule.setContent {
+            KitTheme {
+                ReceiptScreen(
+                    receipt = receipt,
+                    onShare = {},
+                    onDone = {},
+                    onRaiseComplaint = { raised = true },
+                )
+            }
+        }
+        rule.onNodeWithTag("receipt-raise-complaint").performScrollTo().performClick()
+        assertTrue(raised)
+    }
 }

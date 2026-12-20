@@ -415,6 +415,43 @@ class DmtScreensTest {
         )
     }
 
+    @Test
+    fun raiseComplaintActionAppearsOnPendingAndOutcomeDialogWithTransactionId() {
+        val raised = mutableListOf<String?>()
+        val showDialog = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent {
+            KitTheme {
+                DmtPendingScreen(
+                    state = DmtUiState(
+                        pending = DmtPendingState(
+                            transactionId = "txn-dmt-456",
+                            message = "Pending",
+                        ),
+                        outcomeDialog = if (showDialog.value) {
+                            DmtOutcomeDialogState(
+                                status = com.application.rdagent.common.ui.ReceiptStatus.FAILED,
+                                title = "Transfer failed",
+                                message = "Failed",
+                                transactionId = "txn-dmt-456",
+                            )
+                        } else null,
+                    ),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onCheckStatus = {},
+                    onDismissOutcome = { showDialog.value = false },
+                    onRaiseComplaint = { ref -> raised.add("${DmtModule.id}:$ref") },
+                )
+            }
+        }
+        rule.onNodeWithTag("kit-outcome-raise-complaint").performClick()
+        rule.onNodeWithTag("kit-outcome-close").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("dmt-pending-list").performScrollToNode(androidx.compose.ui.test.hasTestTag("dmt-pending-raise-complaint"))
+        rule.onNodeWithTag("dmt-pending-raise-complaint").performClick()
+        org.junit.Assert.assertEquals(listOf("dmt:txn-dmt-456", "dmt:txn-dmt-456"), raised)
+    }
+
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
         var cur = node.parent
         while (cur != null) {

@@ -88,6 +88,7 @@ object AepsModule : AgentModule {
                 onContinue = { scope.launch { vm.startFlow() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
                 onOpenUpiHandoff = vm::openUpiHandoff,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 
@@ -124,6 +125,7 @@ object AepsModule : AgentModule {
                 onSubmit = { host.scope.launch { vm.submitTransaction() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
                 onOpenUpiHandoff = vm::openUpiHandoff,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 
@@ -148,6 +150,7 @@ object AepsModule : AgentModule {
                 },
                 onDismissOutcome = vm::dismissOutcomeDialog,
                 onOpenUpiHandoff = vm::openUpiHandoff,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
     }

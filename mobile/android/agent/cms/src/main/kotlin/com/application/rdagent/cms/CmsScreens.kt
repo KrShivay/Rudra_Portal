@@ -451,6 +451,7 @@ fun CmsPendingScreen(
 fun CmsReceiptScreen(
     state: CmsUiState,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val strings = rememberCmsStrings()
@@ -477,6 +478,7 @@ fun CmsReceiptScreen(
                 receipt = receipt,
                 onShare = { shareReceipt(context, createReceiptImageUri(context, receipt)) },
                 onDone = onDone,
+                onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(receipt.reference) } },
                 modifier = Modifier.padding(padding),
             )
         }

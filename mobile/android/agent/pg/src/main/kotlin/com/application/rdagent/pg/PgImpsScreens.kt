@@ -744,6 +744,7 @@ fun PgTransferReceiptScreen(
     receipt: com.application.rdagent.common.ui.ReceiptModel?,
     title: String,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val strings = rememberPgStrings()
@@ -770,6 +771,7 @@ fun PgTransferReceiptScreen(
                         shareReceipt(context, uri)
                     },
                     onDone = onDone,
+                    onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(receipt.reference) } },
                 )
             }
         }

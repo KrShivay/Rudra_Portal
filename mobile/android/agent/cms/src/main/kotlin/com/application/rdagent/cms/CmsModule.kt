@@ -181,6 +181,7 @@ object CmsModule : AgentModule {
             CmsReceiptScreen(
                 state = state,
                 onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
 

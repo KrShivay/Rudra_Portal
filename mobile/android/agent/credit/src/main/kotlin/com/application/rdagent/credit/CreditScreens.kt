@@ -1151,6 +1151,7 @@ fun CreditReceiptScreen(
     receiptData: CreditReceiptData?,
     onBack: () -> Unit,
     onDone: () -> Unit,
+    onRaiseComplaint: ((String) -> Unit)? = null,
 ) {
     val strings = rememberCreditStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -1207,6 +1208,7 @@ fun CreditReceiptScreen(
                     )
                 },
                 onDone = onDone,
+                onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(receiptData.id) } },
                 modifier = Modifier.padding(padding),
             )
         }

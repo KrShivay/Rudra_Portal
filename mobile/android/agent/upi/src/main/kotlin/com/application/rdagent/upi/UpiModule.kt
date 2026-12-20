@@ -207,6 +207,7 @@ object UpiModule : AgentModule {
                     vm.selectTab(UpiTab.WITHDRAW)
                     host.navigator.openService(id, UpiRoutes.HOME)
                 },
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
     }

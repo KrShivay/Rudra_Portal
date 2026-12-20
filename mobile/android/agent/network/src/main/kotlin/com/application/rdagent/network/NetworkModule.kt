@@ -205,6 +205,7 @@ object NetworkModule : AgentModule {
                 onBack = host.navigator::back,
                 onRetry = { scope.launch { vm.loadTransferDetail(transferId) } },
                 onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }
     }

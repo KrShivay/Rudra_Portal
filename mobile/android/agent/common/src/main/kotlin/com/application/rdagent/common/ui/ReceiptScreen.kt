@@ -53,6 +53,8 @@ fun ReceiptScreen(
     referenceLabel: String = strings.receiptReferenceLabel,
     timeLabel: String = strings.receiptOccurredLabel,
     onNewTransaction: (() -> Unit)? = null,
+    onRaiseComplaint: (() -> Unit)? = null,
+    raiseComplaintLabel: String = strings.raiseComplaint,
 ) {
     val context = LocalContext.current
     val handlePrint = onPrint ?: {
@@ -198,6 +200,17 @@ fun ReceiptScreen(
                             .testTag("receipt-invoice"),
                     )
                 }
+            }
+            if (onRaiseComplaint != null) {
+                KitButton(
+                    label = raiseComplaintLabel,
+                    onClick = onRaiseComplaint,
+                    variant = KitButtonVariant.Outline,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = raiseComplaintLabel }
+                        .testTag("receipt-raise-complaint"),
+                )
             }
             KitButton(
                 label = if (startNext != null) strings.newTransaction else doneLabel,

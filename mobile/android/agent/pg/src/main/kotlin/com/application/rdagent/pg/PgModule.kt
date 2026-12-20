@@ -235,7 +235,11 @@ object PgModule : AgentModule {
         graph.composable(PgRoutes.RECEIPT) {
             val vm = remember(host) { viewModelFor(host) }
             val state by vm.state.collectAsState()
-            PgReceiptScreen(state = state, onDone = host.navigator::back)
+            PgReceiptScreen(
+                state = state,
+                onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
+            )
         }
 
         graph.composable(PgRoutes.ACCOUNTS) {
@@ -460,7 +464,12 @@ object PgModule : AgentModule {
             val state by vm.state.collectAsState()
             val tStrings = rememberPgTransferStrings()
             val title = if (state.service == PgImpsService.VENDOR_TRANSFER) tStrings.vendorTransferTitle else tStrings.dmpTitle
-            PgTransferReceiptScreen(receipt = state.receipt, title = title, onDone = host.navigator::back)
+            PgTransferReceiptScreen(
+                receipt = state.receipt,
+                title = title,
+                onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
+            )
         }
 
         graph.composable(PgRoutes.INTRA_FT) {
@@ -505,7 +514,12 @@ object PgModule : AgentModule {
             val vm = remember(host) { holdersFor(host).ftVm }
             val state by vm.intraState.collectAsState()
             val tStrings = rememberPgTransferStrings()
-            PgTransferReceiptScreen(receipt = state.receipt, title = tStrings.intraFtTitle, onDone = host.navigator::back)
+            PgTransferReceiptScreen(
+                receipt = state.receipt,
+                title = tStrings.intraFtTitle,
+                onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
+            )
         }
 
         graph.composable(PgRoutes.INTER_FT) {
@@ -549,7 +563,12 @@ object PgModule : AgentModule {
             val vm = remember(host) { holdersFor(host).ftVm }
             val state by vm.interState.collectAsState()
             val tStrings = rememberPgTransferStrings()
-            PgTransferReceiptScreen(receipt = state.receipt, title = tStrings.interFtTitle, onDone = host.navigator::back)
+            PgTransferReceiptScreen(
+                receipt = state.receipt,
+                title = tStrings.interFtTitle,
+                onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
+            )
         }
 
         graph.composable(PgRoutes.ADD_FUNDS) {

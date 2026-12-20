@@ -25,6 +25,10 @@ object DashboardRoutes {
     const val PROFILE_GRIEVANCE = "dashboard/profile/grievance"
     const val PROFILE_PERMISSIONS = "dashboard/profile/permissions"
     const val PROFILE_SUPPORT = "dashboard/profile/support"
+    const val SUPPORT_ARG_SERVICE = "service"
+    const val SUPPORT_ARG_REFERENCE = "reference"
+    const val PROFILE_SUPPORT_PATTERN =
+        "dashboard/profile/support?$SUPPORT_ARG_SERVICE={$SUPPORT_ARG_SERVICE}&$SUPPORT_ARG_REFERENCE={$SUPPORT_ARG_REFERENCE}"
     const val PROFILE_REFERRALS = "dashboard/profile/referrals"
     const val RECEIPT_ARG_ID = "id"
     const val RECEIPT_PATTERN = "dashboard/receipt/{$RECEIPT_ARG_ID}"

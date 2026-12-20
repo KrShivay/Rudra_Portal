@@ -28,6 +28,7 @@ import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
@@ -303,6 +304,7 @@ fun DmtConfirmScreen(
     onGetNewFee: () -> Unit,
     onSubmitTransfer: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val colors = KitTheme.colors
     val dmtStrings = rememberDmtStrings()
@@ -414,6 +416,7 @@ fun DmtConfirmScreen(
             message = dialog.message,
             onClose = onDismissOutcome,
             support = SupportDetails(agentCode = agentCode, requestId = dialog.requestId),
+            onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
     }
 }
@@ -428,6 +431,7 @@ fun DmtPendingScreen(
     onOpenChunkReceipt: (String) -> Unit = {},
     onDismissChunkReceipt: () -> Unit = {},
     onDismissOutcome: () -> Unit,
+    onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
@@ -463,7 +467,8 @@ fun DmtPendingScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .testTag("dmt-pending-list"),
             contentPadding = PaddingValues(KitTheme.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
@@ -493,6 +498,18 @@ fun DmtPendingScreen(
                     KitCard(modifier = Modifier.fillMaxWidth()) {
                         KitKeyValueList(
                             rows = listOf(KitKeyValueRow("Transaction ID", id)),
+                        )
+                    }
+                }
+                if (onRaiseComplaint != null) {
+                    item {
+                        KitButton(
+                            label = rememberAgentStrings().raiseComplaint,
+                            onClick = { onRaiseComplaint(id) },
+                            variant = KitButtonVariant.Outline,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dmt-pending-raise-complaint"),
                         )
                     }
                 }
@@ -598,6 +615,7 @@ fun DmtPendingScreen(
             message = dialog.message,
             onClose = onDismissOutcome,
             support = SupportDetails(agentCode = agentCode, requestId = dialog.requestId),
+            onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
     }
 }
