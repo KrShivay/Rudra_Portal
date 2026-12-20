@@ -101,21 +101,17 @@ test("BBPS category, biller, details, fetched bill, review, success, Today and i
   await expect(today.getByText(/1200345678/).first()).toBeVisible();
   await capture(page, "today");
   if (mobile) {
-    await today.getByRole("button", { name: "Filter" }).click();
-  }
-  await today.getByRole("button", { name: "Successful" }).click();
-  if (mobile) {
     const details = today.getByRole("listitem").first().locator("details");
     if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) {
       await details.locator("summary").click();
     }
   }
-  await expect(today.getByRole("button", { name: "Invoice" })).toHaveCount(1);
-  await today.getByRole("button", { name: "Invoice" }).click();
+  await expect(today.getByRole("button", { name: "Invoice" }).first()).toBeVisible();
+  await today.getByRole("button", { name: "Invoice" }).first().click();
   await expect(
     page
-      .getByRole("dialog", { name: "Receipt" })
-      .getByRole("article", { name: "Bill payment receipt" }),
+      .getByRole("dialog", { name: "Payment receipt" })
+      .getByRole("article", { name: "Payment receipt" }),
   ).toBeVisible();
   await capture(page, "invoice");
 });

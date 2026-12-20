@@ -766,6 +766,81 @@ enum class AppCreateDynamicQrResponseReasonCode {
 }
 
 @Serializable
+data class AppCreateNetworkReversalRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val quoteId: String,
+    /** value 1..200000000 */
+    val expectedTotal: Long,
+    /** pattern ^[A-Za-z0-9 ]{0,30}$ */
+    val remarks: String? = null,
+    /** pattern ^\d{6}$ */
+    val tpin: String? = null,
+)
+
+@Serializable
+data class AppCreateNetworkReversalResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val kind: AppCreateNetworkReversalResponseKind,
+    val direction: AppCreateNetworkReversalResponseDirection,
+    val counterparty: AppCreateNetworkReversalResponseCounterparty,
+    /** value 1..100000000 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 1..200000000 */
+    val total: Long,
+    /** maximum length 140 */
+    val remarks: String?,
+    val status: AppCreateNetworkReversalResponseStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val message: String? = null,
+)
+
+@Serializable
+enum class AppCreateNetworkReversalResponseKind {
+    @SerialName("credit")
+    CREDIT,
+    @SerialName("inter_network")
+    INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
+}
+
+@Serializable
+enum class AppCreateNetworkReversalResponseDirection {
+    @SerialName("sent")
+    SENT,
+    @SerialName("received")
+    RECEIVED,
+}
+
+@Serializable
+data class AppCreateNetworkReversalResponseCounterparty(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** length 1..160 */
+    val name: String?,
+    /** pattern ^[6-9]\d{9}$ */
+    val mobile: String?,
+)
+
+@Serializable
+enum class AppCreateNetworkReversalResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
 data class AppCreateNetworkTransferRequest(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val quoteId: String,
@@ -808,6 +883,8 @@ enum class AppCreateNetworkTransferResponseKind {
     CREDIT,
     @SerialName("inter_network")
     INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
 }
 
 @Serializable
@@ -1879,6 +1956,81 @@ data class AppFetchCmsReferenceResponse(
     val expiresAt: String,
 )
 
+@Serializable
+data class AppFindNetworkReversalResponse(
+    val transfer: AppFindNetworkReversalResponseTransfer?,
+    val failed: AppFindNetworkReversalResponseFailed? = null,
+)
+
+@Serializable
+data class AppFindNetworkReversalResponseTransfer(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val kind: AppFindNetworkReversalResponseTransferKind,
+    val direction: AppFindNetworkReversalResponseTransferDirection,
+    val counterparty: AppFindNetworkReversalResponseTransferCounterparty,
+    /** value 1..100000000 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 1..200000000 */
+    val total: Long,
+    /** maximum length 140 */
+    val remarks: String?,
+    val status: AppFindNetworkReversalResponseTransferStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val message: String? = null,
+)
+
+@Serializable
+enum class AppFindNetworkReversalResponseTransferKind {
+    @SerialName("credit")
+    CREDIT,
+    @SerialName("inter_network")
+    INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
+}
+
+@Serializable
+enum class AppFindNetworkReversalResponseTransferDirection {
+    @SerialName("sent")
+    SENT,
+    @SerialName("received")
+    RECEIVED,
+}
+
+@Serializable
+data class AppFindNetworkReversalResponseTransferCounterparty(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** length 1..160 */
+    val name: String?,
+    /** pattern ^[6-9]\d{9}$ */
+    val mobile: String?,
+)
+
+@Serializable
+enum class AppFindNetworkReversalResponseTransferStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+data class AppFindNetworkReversalResponseFailed(
+    val message: String,
+    val requestId: String,
+)
+
 // fallback: oneOf
 typealias AppGetAepsAuthenticationResponse = kotlinx.serialization.json.JsonElement
 
@@ -2792,8 +2944,20 @@ enum class AppGetIibfCertificateResponseContentType {
 @Serializable
 data class AppGetNetworkConsentResponse(
     val accepted: Boolean,
+    /** length 1..32 */
+    val termsVersion: String,
+    /** length 1..3000 */
+    val terms: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String?,
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val managerId: String?,
+    val reversal: AppGetNetworkConsentResponseReversal,
+)
+
+@Serializable
+data class AppGetNetworkConsentResponseReversal(
+    val accepted: Boolean,
     /** length 1..32 */
     val termsVersion: String,
     /** length 1..3000 */
@@ -2801,6 +2965,96 @@ data class AppGetNetworkConsentResponse(
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val updatedAt: String?,
 )
+
+@Serializable
+data class AppGetNetworkConsentOtpDeliveryResponse(
+    val status: AppGetNetworkConsentOtpDeliveryResponseStatus,
+    val reason: AppGetNetworkConsentOtpDeliveryResponseReason? = null,
+    val message: String? = null,
+)
+
+@Serializable
+enum class AppGetNetworkConsentOtpDeliveryResponseStatus {
+    @SerialName("queued")
+    QUEUED,
+    @SerialName("sent")
+    SENT,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+enum class AppGetNetworkConsentOtpDeliveryResponseReason {
+    @SerialName("TEST_MODE_NUMBER")
+    TEST_MODE_NUMBER,
+    @SerialName("PROVIDER_UNAVAILABLE")
+    PROVIDER_UNAVAILABLE,
+    @SerialName("DELIVERY_FAILED")
+    DELIVERY_FAILED,
+}
+
+@Serializable
+data class AppGetNetworkReversalResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val kind: AppGetNetworkReversalResponseKind,
+    val direction: AppGetNetworkReversalResponseDirection,
+    val counterparty: AppGetNetworkReversalResponseCounterparty,
+    /** value 1..100000000 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 1..200000000 */
+    val total: Long,
+    /** maximum length 140 */
+    val remarks: String?,
+    val status: AppGetNetworkReversalResponseStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val message: String? = null,
+)
+
+@Serializable
+enum class AppGetNetworkReversalResponseKind {
+    @SerialName("credit")
+    CREDIT,
+    @SerialName("inter_network")
+    INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
+}
+
+@Serializable
+enum class AppGetNetworkReversalResponseDirection {
+    @SerialName("sent")
+    SENT,
+    @SerialName("received")
+    RECEIVED,
+}
+
+@Serializable
+data class AppGetNetworkReversalResponseCounterparty(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** length 1..160 */
+    val name: String?,
+    /** pattern ^[6-9]\d{9}$ */
+    val mobile: String?,
+)
+
+@Serializable
+enum class AppGetNetworkReversalResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
 
 @Serializable
 data class AppGetNetworkTransferResponse(
@@ -2833,6 +3087,8 @@ enum class AppGetNetworkTransferResponseKind {
     CREDIT,
     @SerialName("inter_network")
     INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
 }
 
 @Serializable
@@ -4139,6 +4395,26 @@ enum class AppGetWalletStatementResponseItemsItemService {
 }
 
 @Serializable
+data class AppIssueNetworkConsentOtpRequest(
+    /** length 1..32 */
+    val termsVersion: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val managerId: String,
+)
+
+@Serializable
+data class AppIssueNetworkConsentOtpResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 0..9007199254740991 */
+    val expiresIn: Long,
+    /** value 0..9007199254740991 */
+    val resendIn: Long?,
+    /** value 0..9007199254740991 */
+    val sendsLeft: Long,
+)
+
+@Serializable
 data class AppIssueTpinChangeOtpResponse(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val id: String,
@@ -4867,6 +5143,9 @@ data class AppListNetworkMembersResponseItemsItem(
     val mobile: String,
     val status: AppListNetworkMembersResponseItemsItemStatus,
     val consented: Boolean,
+    /** value 0..9007199254740991 */
+    val balance: Long,
+    val reversible: Boolean,
 )
 
 @Serializable
@@ -4916,6 +5195,8 @@ enum class AppListNetworkTransfersResponseItemsItemKind {
     CREDIT,
     @SerialName("inter_network")
     INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
 }
 
 @Serializable
@@ -5585,6 +5866,8 @@ enum class AppListReportResponseItemsItemKind {
     CREDIT,
     @SerialName("inter_network")
     INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
 }
 
 @Serializable
@@ -6515,6 +6798,8 @@ enum class AppQuoteNetworkTransferRequestKind {
     CREDIT,
     @SerialName("inter_network")
     INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
 }
 
 @Serializable
@@ -6545,6 +6830,8 @@ enum class AppQuoteNetworkTransferResponseKind {
     CREDIT,
     @SerialName("inter_network")
     INTER_NETWORK,
+    @SerialName("reversal")
+    REVERSAL,
 }
 
 @Serializable
@@ -7002,8 +7289,63 @@ data class AppSetNetworkConsentRequest(
 @Serializable
 data class AppSetNetworkConsentResponse(
     val accepted: Boolean,
+    /** length 1..32 */
+    val termsVersion: String,
+    /** length 1..3000 */
+    val terms: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String?,
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val managerId: String?,
+    val reversal: AppSetNetworkConsentResponseReversal,
+)
+
+@Serializable
+data class AppSetNetworkConsentResponseReversal(
+    val accepted: Boolean,
+    /** length 1..32 */
+    val termsVersion: String,
+    /** length 1..3000 */
+    val terms: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String?,
+)
+
+@Serializable
+data class AppSetNetworkReversalConsentRequest(
+    val accepted: Boolean,
+    /** length 1..32 */
+    val termsVersion: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val managerId: String,
+    val otp: AppSetNetworkReversalConsentRequestOtp? = null,
+)
+
+@Serializable
+data class AppSetNetworkReversalConsentRequestOtp(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** pattern ^\d{6}$ */
+    val code: String,
+)
+
+@Serializable
+data class AppSetNetworkReversalConsentResponse(
+    val accepted: Boolean,
+    /** length 1..32 */
+    val termsVersion: String,
+    /** length 1..3000 */
+    val terms: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val managerId: String?,
+    val reversal: AppSetNetworkReversalConsentResponseReversal,
+)
+
+@Serializable
+data class AppSetNetworkReversalConsentResponseReversal(
+    val accepted: Boolean,
     /** length 1..32 */
     val termsVersion: String,
     /** length 1..3000 */

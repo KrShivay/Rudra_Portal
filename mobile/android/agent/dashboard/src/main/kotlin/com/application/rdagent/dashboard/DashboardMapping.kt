@@ -520,6 +520,7 @@ private fun AppListReportResponseItemsItemKind.toDisplayLabel(s: DashboardMessag
     AppListReportResponseItemsItemKind.CARD -> s.cardTypeLabel
     AppListReportResponseItemsItemKind.NET_BANKING -> s.netBankingLabel
     AppListReportResponseItemsItemKind.CREDIT -> s.creditToNetworkLabel
+    AppListReportResponseItemsItemKind.REVERSAL -> s.networkReversalLabel
     AppListReportResponseItemsItemKind.INTER_NETWORK -> s.interNetworkTransferLabel
     AppListReportResponseItemsItemKind.CASH_DEPOSIT -> s.cashDepositLabel
     AppListReportResponseItemsItemKind.DYNAMIC_QR -> s.dynamicQrLabel

@@ -42,6 +42,63 @@ describe.skipIf(!runtimeAvailable)("Core Network conformance", () => {
     return { agentId, fixtureId, mobile };
   }
 
+  it.skipIf(Boolean(externalUrl))(
+    "reverses a direct member balance with a dedicated quote and consent",
+    async () => {
+      const { agentId, fixtureId } = await seedSimManager();
+      await call(
+        simulatorControlPaths.wallets,
+        200,
+        walletSchema,
+        json("POST", { agentId: fixtureId, balance: 45_000 }),
+      );
+      const current = (await call(`${base(fixtureId)}/consent`, 200, networkConsentSchema)).body;
+      expect(current.reversal.accepted).toBe(false);
+      await call(
+        `${base(fixtureId)}/reversal-consent`,
+        200,
+        networkConsentSchema,
+        json("PUT", {
+          accepted: true,
+          managerId: agentId,
+          termsVersion: current.reversal.termsVersion,
+        }),
+      );
+      const quoted = (
+        await call(
+          `${base(agentId)}/quote`,
+          200,
+          networkQuoteSchema,
+          json("POST", {
+            kind: "reversal",
+            recipientId: fixtureId,
+            amount: 30_000,
+          }),
+        )
+      ).body;
+      const ref = randomUUID();
+      const path = `${base(agentId)}/reversals`;
+      const body = { quoteId: quoted.id, expectedTotal: quoted.total, clientRef: ref };
+      const options = post(body, ref);
+      const first = (await call(path, 201, networkTransferSchema, options)).body;
+      expect(first).toMatchObject({ kind: "reversal", direction: "received", status: "success" });
+      expect((await call(path, 200, networkTransferSchema, post(body, ref))).body).toEqual(first);
+      const lookup = (
+        await call(`${base(agentId)}/transfers/by-client-ref/${ref}`, 200, networkTransferSchema)
+      ).body;
+      expect(lookup).toEqual(first);
+      const updated = (
+        await call(
+          `${base(agentId)}/members/search`,
+          200,
+          networkMembersSchema,
+          json("POST", { search: fixtureId }),
+        )
+      ).body;
+      expect(updated.items).toMatchObject([{ id: fixtureId, balance: 15_000, reversible: true }]);
+    },
+  );
+
   it("rejects non-distributor senders, validates queries and reads consent/transfers", async () => {
     const stranger = randomUUID();
     expect(await problemCode(`${base(stranger)}/members/search`, 403, json("POST", {}))).toBe(

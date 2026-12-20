@@ -329,6 +329,18 @@ const rawDefaultOnboardingConfig = {
 /** @type {OnboardingConfig} */
 export const defaultOnboardingConfig = onboardingConfigSchema.parse(rawDefaultOnboardingConfig);
 
+/**
+ * Fills field keys added after a config was saved (e.g. address.city) with their defaults,
+ * so stored versions still parse under the current strict schema.
+ * @template T
+ * @param {T} body
+ * @returns {T}
+ */
+export function withDefaultFields(body) {
+  if (!body || typeof body !== "object" || !("fields" in body) || !body.fields) return body;
+  return { ...body, fields: { ...defaultOnboardingConfig.fields, ...body.fields } };
+}
+
 /** @param {OnboardingConfig} config */
 export function onboardingConfigChecksum(config) {
   return createHash("sha256").update(JSON.stringify(config)).digest("hex");

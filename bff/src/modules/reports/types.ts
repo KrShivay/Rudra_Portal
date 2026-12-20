@@ -27,7 +27,7 @@ const paise = z.number().int().nonnegative();
 
 const pgMethods = ["card", "net_banking"] as const;
 const pgCardTypes = ["debit", "credit"] as const;
-const networkKinds = ["credit", "inter_network"] as const;
+const networkKinds = ["credit", "inter_network", "reversal"] as const;
 const networkDirections = ["sent", "received"] as const;
 
 const kind = z.enum([

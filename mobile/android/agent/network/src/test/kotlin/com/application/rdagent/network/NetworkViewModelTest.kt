@@ -101,7 +101,7 @@ class NetworkViewModelTest {
     """.trimIndent()
 
     private val membersJson = """
-        {"items":[{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233","status":"active","consented":true},{"id":"m-2","name":"Neha Ent","mobile":"9845098450","status":"active","consented":false}],"nextCursor":null}
+        {"items":[{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233","status":"active","consented":true,"balance":250000,"reversible":true},{"id":"m-2","name":"Neha Ent","mobile":"9845098450","status":"active","consented":false,"balance":0,"reversible":false}],"nextCursor":null}
     """.trimIndent()
 
     private val quoteJson = """

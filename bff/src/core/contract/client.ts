@@ -490,6 +490,7 @@ export interface CoreClient {
     body: z.infer<typeof coreNetworkTransferSchema>,
     context: CoreCallContext,
   ): Promise<{ transfer: z.infer<typeof networkTransferSchema>; replayed: boolean }>;
+  createNetworkReversal: CoreClient["createNetworkTransfer"];
   listNetworkTransfers(
     agentId: string,
     query: z.input<typeof networkHistoryQuerySchema>,
@@ -514,6 +515,7 @@ export interface CoreClient {
     body: z.infer<typeof networkConsentInputSchema>,
     context: CoreCallContext,
   ): Promise<z.infer<typeof networkConsentSchema>>;
+  setNetworkReversalConsent: CoreClient["setNetworkConsent"];
   listCmsBillers(
     agentId: string,
     context: CoreCallContext,

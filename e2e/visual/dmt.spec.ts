@@ -73,7 +73,7 @@ test("DMT sender lookup, customer registration and Aadhaar e-KYC", async ({ page
   await expect(kyc.getByRole("button", { name: "Detect device" })).toBeVisible();
   await capture(page, "kyc-fingerprint");
   await kyc.getByRole("tab", { name: "Aadhaar OTP" }).click();
-  await kyc.getByLabel("Aadhaar number").fill(aadhaar);
+  await kyc.getByLabel("Aadhaar number", { exact: true }).fill(aadhaar);
   await kyc.getByRole("checkbox", { name: /consented to Aadhaar-based e-KYC/ }).check();
   await capture(page, "kyc-otp-request");
   await kyc.getByRole("button", { name: "Send Aadhaar OTP" }).click();
@@ -115,7 +115,7 @@ test("DMT beneficiary selection, add dialog, verification and result", async ({ 
   const add = page.getByRole("dialog", { name: "Add beneficiary" });
   await add.getByLabel("Beneficiary name").fill("Entered name");
   await add.getByLabel("Account number", { exact: true }).fill("123456789042");
-  await add.getByLabel("Confirm account number").fill("123456789042");
+  await add.getByLabel("Confirm account number", { exact: true }).fill("123456789042");
   await add.getByLabel("IFSC").fill("fict0000002");
   await expect(add.getByText("Fictional Bank, Harbour branch")).toBeVisible();
   await capture(page, "add-beneficiary");
@@ -127,8 +127,10 @@ test("DMT beneficiary selection, add dialog, verification and result", async ({ 
   await capture(page, "verify-and-add-fee");
   await verify.getByRole("button", { name: "Continue to TPIN" }).click();
   await submitTpin(page);
-  const result = page.getByRole("dialog", { name: "Verification successful" });
-  await expect(result).toContainText("ASHA FICTIONAL (different from the entered name)");
+  const result = page.getByRole("dialog", { name: "Account holder name differs" });
+  await expect(result).toContainText(
+    "Entered name: Entered name. Bank account holder: ASHA FICTIONAL.",
+  );
   await expect(result.getByRole("button", { name: "Add beneficiary" })).toBeVisible();
   await capture(page, "verify-and-add-name-mismatch");
   await result.getByRole("button", { name: "Add beneficiary" }).click();
@@ -140,12 +142,12 @@ async function reviewTransfer(page: Page, amount: string, captureSteps = false) 
   await main(page).getByRole("radio", { name: "Ravi Fictional" }).check();
   await button(page, "Next").click();
   await main(page).getByLabel("Amount (₹)").fill(amount);
-  await expect(main(page).getByRole("region", { name: "Fee quote" })).toContainText(
-    "Collect from customer",
-  );
   if (captureSteps) await capture(page, "amount-and-fee");
   await button(page, /^Review and confirm/).click();
   await expect(main(page).getByRole("region", { name: "Confirm" })).toBeVisible();
+  await expect(main(page).getByRole("region", { name: "Fee quote" })).toContainText(
+    "Cash to collect",
+  );
   if (captureSteps) await capture(page, "review");
   await button(page, "Continue to TPIN").click();
   await submitTpin(page);
@@ -163,8 +165,8 @@ for (const [status, amount, title] of [
     await capture(page, `transfer-${status}`);
     if (status === "success") {
       await result.getByRole("button", { name: "Invoice" }).click();
-      const invoice = page.getByRole("dialog", { name: "Receipt" });
-      const receipt = invoice.getByRole("article", { name: "Money transfer receipt" });
+      const invoice = page.getByRole("dialog", { name: "Payment receipt" });
+      const receipt = invoice.getByRole("article", { name: "Payment receipt" });
       await expect(receipt).toContainText("1234567890");
       await capture(page, "transfer-receipt");
     }
@@ -177,17 +179,13 @@ test("DMT Today report and invoice", async ({ page }) => {
   await expect(page).toHaveURL(/\/dmt\?tab=today$/);
   const mobile = test.info().project.name.startsWith("mobile");
   if (mobile) {
-    await main(page).getByRole("button", { name: "Filter" }).click();
-  }
-  await main(page).getByRole("button", { name: "Successful" }).click();
-  if (mobile) {
     await main(page).getByRole("listitem").first().getByText("Details", { exact: true }).click();
   }
   const invoiceButton = main(page).getByRole("button", { name: "Invoice" }).first();
   await expect(invoiceButton).toBeVisible();
   await capture(page, "today");
   await invoiceButton.click();
-  const invoice = page.getByRole("dialog", { name: "Receipt" });
+  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
   await expect(invoice.getByRole("button", { name: "Print", exact: true })).toBeVisible();
   await capture(page, "today-invoice");
 });

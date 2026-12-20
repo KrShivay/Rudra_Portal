@@ -515,6 +515,20 @@ export function createHttpCoreClient(
         replayed: status === 200,
       };
     },
+    async createNetworkReversal(agentId, body, context) {
+      const { value, status } = await call(
+        "createNetworkReversal",
+        "network",
+        context,
+        { agentId },
+        undefined,
+        body,
+      );
+      return {
+        transfer: value as Awaited<ReturnType<CoreClient["createNetworkReversal"]>>["transfer"],
+        replayed: status === 200,
+      };
+    },
     listNetworkTransfers: (agentId, query, context) =>
       networkCall("listNetworkTransfers", context, { agentId }, query),
     getNetworkTransfer: (agentId, id, context) =>
@@ -524,6 +538,8 @@ export function createHttpCoreClient(
     getNetworkConsent: (agentId, context) => networkCall("getNetworkConsent", context, { agentId }),
     setNetworkConsent: (agentId, body, context) =>
       networkCall("setNetworkConsent", context, { agentId }, undefined, body),
+    setNetworkReversalConsent: (agentId, body, context) =>
+      networkCall("setNetworkReversalConsent", context, { agentId }, undefined, body),
     listCmsBillers: (agentId, context) => cmsCall("listCmsBillers", context, { agentId }),
     fetchCmsReference: (agentId, body, context) =>
       cmsCall("fetchCmsReference", context, { agentId }, undefined, body),

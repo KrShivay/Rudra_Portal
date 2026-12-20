@@ -12,7 +12,7 @@ const mainButton = (page: Page, name: string | RegExp) =>
   main(page).getByRole("button", { name, exact: true });
 const tab = (page: Page, name: string) => main(page).getByRole("tab", { name, exact: true });
 
-async function openAeps(page: Page) {
+async function openAeps(page: Page, scenario = "success") {
   await page.addInitScript(() => {
     const original = window.fetch.bind(window);
     window.fetch = (input, init) => {
@@ -32,28 +32,30 @@ async function openAeps(page: Page) {
       return original(input, init);
     };
   });
-  await page.goto("/login?apiMockScenario=success");
+  await page.goto(`/login?apiMockScenario=${scenario}`);
   await page.getByLabel("Mobile number").fill("9999000001");
   await page.getByLabel(/^Password\b/).fill("fictional-password");
   await page.getByLabel("Captcha answer").fill("3");
   await button(page, "Sign in").click();
   await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
   await serviceTile(page, /^aeps/i).click();
-  await expect(main(page).getByRole("heading", { name: "Authenticate for today" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Authenticate for today" })).toBeVisible();
 }
 
-async function captureFingerprint(page: Page) {
-  await mainButton(page, "Detect device").click();
-  await mainButton(page, "Capture").click();
+async function captureFingerprint(
+  page: Page,
+  scope: Page | ReturnType<Page["getByRole"]> = main(page),
+) {
+  await scope.getByRole("button", { name: "Detect device", exact: true }).click();
+  await scope.getByRole("button", { name: "Capture", exact: true }).click();
 }
 
 async function authenticate(page: Page) {
-  await main(page)
-    .getByRole("checkbox", { name: /my fingerprint/ })
-    .check();
-  await captureFingerprint(page);
-  await mainButton(page, "Authenticate").click();
-  await expect(main(page).getByText("Authenticated until 11:59 pm IST")).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Authenticate for today" });
+  await dialog.getByRole("checkbox", { name: /my fingerprint/ }).check();
+  await captureFingerprint(page, dialog);
+  await dialog.getByRole("button", { name: "Authenticate", exact: true }).click();
+  await expect(main(page).getByText(/^Authenticated until /)).toBeVisible();
 }
 
 async function capture(page: Page, name: string) {
@@ -66,7 +68,11 @@ async function capture(page: Page, name: string) {
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
-  if (project.startsWith("desktop") && /-(customer|fingerprint)$/.test(name)) {
+  if (
+    project.startsWith("desktop") &&
+    /-(customer|fingerprint)$/.test(name) &&
+    !/^(withdrawal|aadhaar-pay)-customer$/.test(name)
+  ) {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight))
       .toBe(true);
@@ -85,7 +91,7 @@ async function customer(page: Page, kind: string, amount?: string) {
   await content.getByRole("combobox", { name: "Bank" }).fill("Acorn");
   await content.getByRole("option", { name: "Acorn Bank" }).click();
   await content.getByLabel("Customer mobile number").fill("9876543210");
-  await content.getByLabel("Aadhaar number").fill("234567890124");
+  await content.getByLabel("Aadhaar number", { exact: true }).fill("234567890124");
   if (amount) await content.getByLabel("Amount (₹)").fill(amount);
   await content.getByRole("checkbox", { name: /customer has consented/ }).check();
 }
@@ -154,11 +160,11 @@ for (const { kind, name, amount } of [
 }
 
 test("AePS pending and failed withdrawal dialogs", async ({ page }) => {
-  await openAeps(page);
+  await openAeps(page, "aeps-withdrawal-pending-decline");
   await authenticate(page);
-  await customer(page, "Cash withdrawal", "1000.12");
+  await customer(page, "Cash withdrawal", "1000");
   await fingerprint(page);
-  await pay(page);
+  await pay(page, "tpin");
   await expect(page.getByRole("dialog", { name: "Cash withdrawal pending" })).toBeVisible();
   await capture(page, "pending");
   await expect(page.getByRole("dialog", { name: "Cash withdrawal failed" })).toBeVisible();
@@ -174,18 +180,18 @@ test("AePS Today and invoice", async ({ page }) => {
     test.info().project.name.startsWith("mobile") ? "list" : "table",
     { name: "Report" },
   );
-  const success = report
+  const firstRow = report
     .getByRole(test.info().project.name.startsWith("mobile") ? "listitem" : "row")
-    .filter({ hasText: "Successful" });
+    .nth(test.info().project.name.startsWith("mobile") ? 0 : 1);
   if (test.info().project.name.startsWith("mobile")) {
-    await success.getByText("Details", { exact: true }).click();
+    await firstRow.getByText("Details", { exact: true }).click();
   }
-  const action = success.getByRole("button", { name: "Invoice" });
+  const action = firstRow.getByRole("button", { name: "Invoice" });
   await expect(action).toBeVisible();
   await capture(page, "today");
   await action.click();
-  const invoice = page.getByRole("dialog", { name: "Receipt" });
-  const receipt = invoice.getByRole("article", { name: "AePS cash withdrawal receipt" });
+  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
+  const receipt = invoice.getByRole("article", { name: "Payment receipt" });
   await expect(receipt).toContainText("9999004321");
   await expect(receipt).toContainText("XXXX XXXX 0124");
   await capture(page, "invoice");

@@ -177,6 +177,86 @@ describe.skipIf(!docker)("Network transfer simulator", () => {
     );
   });
 
+  it("holds the member balance for a reversal and posts each side exactly once", async () => {
+    const { agentId, byEnding } = await manager();
+    const member = byEnding("02");
+    const unrelated = await manager();
+    const updateConsent = (accepted: boolean) =>
+      app.inject({
+        method: "PUT",
+        url: `${base(member.id)}/reversal-consent`,
+        payload: { accepted, managerId: agentId, termsVersion: "reversal-1" },
+      });
+    const reverse = (q: { id: string; total: number }, ref: string = randomUUID()) =>
+      app.inject({
+        method: "POST",
+        url: `${base(agentId)}/reversals`,
+        headers: { "idempotency-key": ref },
+        payload: { clientRef: ref, quoteId: q.id, expectedTotal: q.total },
+      });
+    await post("/_sim/wallets", { agentId: member.id, balance: 30_000 });
+    await consent(member.id, agentId, true);
+    expect((await quote(agentId, "reversal", member.id, 20_000)).json().code).toBe(
+      "NETWORK_REVERSAL_NOT_CONSENTED",
+    );
+    expect((await quote(unrelated.agentId, "reversal", member.id, 20_000)).json().code).toBe(
+      "NETWORK_NOT_DIRECT_MEMBER",
+    );
+    expect((await updateConsent(true)).statusCode).toBe(200);
+    expect((await quote(agentId, "reversal", member.id, 20_001)).json().code).toBe(
+      "NETWORK_LIMIT_EXCEEDED",
+    );
+    const q = networkQuoteSchema.parse(
+      (await quote(agentId, "reversal", member.id, 20_000)).json(),
+    );
+    expect(q).toMatchObject({ fee: 0, amount: 20_000, total: 20_000 });
+    expect((await send(agentId, q)).json().code).toBe("QUOTE_INVALID");
+    expect((await updateConsent(false)).statusCode).toBe(200);
+    expect((await reverse(q)).json().code).toBe("NETWORK_REVERSAL_NOT_CONSENTED");
+    expect((await updateConsent(true)).statusCode).toBe(200);
+    const [a, b] = await Promise.all([reverse(q, q.id), reverse(q, q.id)]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 201]);
+    const reversal = networkTransferSchema.parse(a.json());
+    expect(reversal).toMatchObject({
+      kind: "reversal",
+      direction: "received",
+      status: "pending",
+      counterparty: { id: member.id },
+    });
+    expect(await wallet(member.id)).toMatchObject({ balance: 30_000, held: 20_000 });
+    expect(await wallet(agentId)).toMatchObject({ balance: 5_000_000, held: 0 });
+    const list = networkMembersSchema.parse(
+      (await post(`${base(agentId)}/members/search`, {})).json(),
+    );
+    expect(list.items.find(({ id }) => id === member.id)).toMatchObject({
+      balance: 10_000,
+      reversible: true,
+    });
+    const over = networkQuoteSchema.parse(
+      (await quote(agentId, "reversal", member.id, 15_000)).json(),
+    );
+    expect((await reverse(over)).json()).toMatchObject({
+      status: "failed",
+      reason: "NETWORK_MEMBER_BALANCE_INSUFFICIENT",
+    });
+    await vi.waitFor(
+      async () => {
+        const read = await app.inject(`${base(agentId)}/transfers/by-client-ref/${q.id}`);
+        expect(read.json()).toMatchObject({ status: "success", id: reversal.id });
+      },
+      { timeout: 14_000, interval: 300 },
+    );
+    const day = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
+    const history = await app.inject(
+      `${base(member.id)}/transfers?from=${day}&to=${day}&kind=reversal&direction=sent`,
+    );
+    expect(history.json().items).toMatchObject([
+      { id: reversal.id, direction: "sent", counterparty: { id: agentId } },
+    ]);
+    expect(await wallet(member.id)).toMatchObject({ balance: 10_000, held: 0 });
+    expect(await wallet(agentId)).toMatchObject({ balance: 5_020_000, held: 0 });
+  }, 25_000);
+
   it("looks up an agent in another network and charges a fee", async () => {
     const sender = await manager();
     const other = await manager();

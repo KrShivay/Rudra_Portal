@@ -256,7 +256,7 @@ export const coreOperations = {
   listNetworkMembers: {
     method: "POST",
     path: "/v1/agents/:agentId/network/members/search",
-    summary: "List FOS members and their credit consent",
+    summary: "List direct members, their available balances and consent",
     params: agentParamsSchema,
     body: networkMembersQuerySchema,
     responses: {
@@ -312,6 +312,23 @@ export const coreOperations = {
       503: coreProblemSchema,
     },
   },
+  createNetworkReversal: {
+    method: "POST",
+    path: "/v1/agents/:agentId/network/reversals",
+    summary: "Create or replay a wallet reversal from a direct member",
+    params: agentParamsSchema,
+    body: coreNetworkTransferSchema,
+    requiresIdempotencyKey: true,
+    responses: {
+      200: networkTransferSchema,
+      201: networkTransferSchema,
+      403: coreProblemSchema,
+      404: coreProblemSchema,
+      409: coreProblemSchema,
+      422: coreProblemSchema,
+      503: coreProblemSchema,
+    },
+  },
   listNetworkTransfers: {
     method: "GET",
     path: "/v1/agents/:agentId/network/transfers",
@@ -351,7 +368,7 @@ export const coreOperations = {
   getNetworkConsent: {
     method: "GET",
     path: "/v1/agents/:agentId/network/consent",
-    summary: "Read agent consent for credits from its current manager",
+    summary: "Read credit and reversal consent for the current manager",
     params: agentParamsSchema,
     responses: {
       200: networkConsentSchema,
@@ -363,6 +380,19 @@ export const coreOperations = {
     method: "PUT",
     path: "/v1/agents/:agentId/network/consent",
     summary: "Accept or withdraw network credit consent",
+    params: agentParamsSchema,
+    body: networkConsentInputSchema,
+    responses: {
+      200: networkConsentSchema,
+      409: coreProblemSchema,
+      422: coreProblemSchema,
+      503: coreProblemSchema,
+    },
+  },
+  setNetworkReversalConsent: {
+    method: "PUT",
+    path: "/v1/agents/:agentId/network/reversal-consent",
+    summary: "Accept or withdraw network reversal consent after BFF authorization",
     params: agentParamsSchema,
     body: networkConsentInputSchema,
     responses: {

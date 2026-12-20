@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ServicePageLayout } from "@rd/history";
-import { useSession } from "@rd/platform";
+import { useLanguage, useSession } from "@rd/platform";
 import {
   Alert,
   Button,
@@ -13,6 +13,7 @@ import {
 } from "@rd/ui";
 import { SendTransfer } from "./SendTransfer";
 import { TransferHistory } from "./TransferHistory";
+import { networkMessages } from "./messages";
 
 const tabs = [
   { value: "credit", label: "Credit to network" },
@@ -21,8 +22,12 @@ const tabs = [
 
 export function Component() {
   const session = useSession();
+  const { language } = useLanguage();
+  const msg = networkMessages[language];
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "inter_network" ? "inter_network" : "credit";
+  const requestedTab = params.get("tab");
+  const tab =
+    requestedTab === "inter_network" || requestedTab === "reversal" ? requestedTab : "credit";
   const id = useId();
   const [locked, setLocked] = useState(false);
 
@@ -34,9 +39,10 @@ export function Component() {
   )
     return <Alert severity="info">Network transfers are unavailable for this account.</Alert>;
   const canSend = session.agent.role === "distributor";
+  const allTabs = [...tabs, { value: "reversal", label: msg.reversal } as const];
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="network-screen">
       <ServicePaymentHeader
         icon={<ServiceIcon name="hub" />}
         title="Network transfers"
@@ -47,17 +53,22 @@ export function Component() {
         }
         navigation={
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
-            <Button component={Link} to="/profile#network-credit-consent">
+            <Button
+              data-testid="network-consent-link"
+              component={Link}
+              to="/profile#network-credit-consent"
+            >
               Credit consent
             </Button>
             <SegmentedTabs
+              testId="network"
               revealOptions
               label="Network transfers"
               value={tab}
               onChange={(value) => {
                 if (!locked) setParams(value === "credit" ? {} : { tab: value });
               }}
-              tabs={tabs.map((item) => ({
+              tabs={allTabs.map((item) => ({
                 ...item,
                 id: id + item.value,
                 panelId: id,
@@ -83,7 +94,11 @@ export function Component() {
             )}
           />
         )}
-        <TransferHistory key={tab} kind={tab} receivedOnly={!canSend} />
+        <TransferHistory
+          key={`history-${tab}`}
+          kind={tab}
+          receivedOnly={!canSend && tab !== "reversal"}
+        />
       </Stack>
     </Stack>
   );

@@ -30,10 +30,6 @@ async function signIn(page: Page, email: string, expectedHeading?: RegExp | stri
 async function openOnboardingConfig(page: Page) {
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Configuration" })
-    .click();
-  await page
-    .getByRole("dialog", { name: "Configuration" })
     .getByRole("link", { name: "Onboarding config" })
     .click();
   await expect(page.getByRole("heading", { name: "Onboarding config" })).toBeVisible();

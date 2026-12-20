@@ -245,6 +245,8 @@ internal object FakeSettlementNetworkRoutes : FakeRoutes {
             mobile = "9811122233",
             status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
             consented = true,
+            balance = 250000,
+            reversible = true,
         ),
         AppListNetworkMembersResponseItemsItem(
             id = "30000000-0000-4000-8000-000000000002",
@@ -252,6 +254,8 @@ internal object FakeSettlementNetworkRoutes : FakeRoutes {
             mobile = "9876501234",
             status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
             consented = true,
+            balance = 120000,
+            reversible = false,
         ),
         AppListNetworkMembersResponseItemsItem(
             id = "30000000-0000-4000-8000-000000000003",
@@ -259,6 +263,8 @@ internal object FakeSettlementNetworkRoutes : FakeRoutes {
             mobile = "9845098450",
             status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
             consented = false,
+            balance = 50000,
+            reversible = false,
         ),
         AppListNetworkMembersResponseItemsItem(
             id = "30000000-0000-4000-8000-000000000004",
@@ -266,6 +272,8 @@ internal object FakeSettlementNetworkRoutes : FakeRoutes {
             mobile = "9900112233",
             status = AppListNetworkMembersResponseItemsItemStatus.PENDING,
             consented = false,
+            balance = 0,
+            reversible = false,
         ),
     )
 

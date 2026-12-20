@@ -29,13 +29,7 @@ async function signIn(page: Page, role: "admin" | "manager" | "officer" | "suppo
   ).toBeVisible();
 }
 
-async function openConfiguration(page: Page) {
-  await page
-    .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: "Configuration" })
-    .click();
-  return page.getByRole("dialog", { name: "Configuration" });
-}
+const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main navigation" });
 
 async function searchAgent(page: Page) {
   await page
@@ -86,7 +80,7 @@ test("officer can save proofs and cannot see reset actions", async ({ page }) =>
 
 test("manager creates, edits and deletes a banner", async ({ page }) => {
   await signIn(page, "manager");
-  await (await openConfiguration(page)).getByRole("link", { name: "Banners" }).click();
+  await mainNav(page).getByRole("link", { name: "Banners" }).click();
   await page.getByRole("button", { name: "Create banner" }).click();
   const title = `Test banner ${randomUUID()}`;
   const dialog = page.getByRole("dialog");
@@ -199,7 +193,7 @@ test("a portal session cookie does not authorize the admin API", async ({ page, 
 
 test("admin edits and deactivates a company bank account", async ({ page }) => {
   await signIn(page, "admin");
-  await (await openConfiguration(page)).getByRole("link", { name: "Bank accounts" }).click();
+  await mainNav(page).getByRole("link", { name: "Bank accounts" }).click();
   await expect(page.getByRole("heading", { name: "Bank accounts" })).toBeVisible();
   const account = page.getByRole("main").getByRole("row").filter({ hasText: "fict-bank-0001" });
   await expect(account.getByRole("checkbox", { name: "Active · Fictional Bank" })).toBeChecked();
@@ -229,9 +223,7 @@ test("manager can open Credit requests and use its search filters", async ({ pag
   await signIn(page, "manager");
   await page.getByRole("link", { name: "Credit requests" }).click();
   await expect(page.getByRole("heading", { name: "Credit requests" })).toBeVisible();
-  const configuration = await openConfiguration(page);
-  await expect(configuration.getByRole("link", { name: "Bank accounts" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  await expect(mainNav(page).getByRole("link", { name: "Bank accounts" })).toHaveCount(0);
   await expect(page.getByLabel("From (IST)")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByLabel("To (IST)")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const agent = randomUUID();

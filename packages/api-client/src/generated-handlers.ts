@@ -1982,14 +1982,65 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/network/reversals/{id}", () =>
+    HttpResponse.json(
+      {
+        id: "",
+        kind: "credit",
+        direction: "sent",
+        counterparty: { id: "", name: "", mobile: "" },
+        amount: 0,
+        fee: 0,
+        total: 0,
+        remarks: "",
+        status: "pending",
+        reason: "",
+        createdAt: "",
+        completedAt: "",
+        message: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/v1/network/reversals/by-key/{key}",
+    () =>
+      HttpResponse.json(
+        {
+          transfer: {
+            id: "",
+            kind: "credit",
+            direction: "sent",
+            counterparty: { id: "", name: "", mobile: "" },
+            amount: 0,
+            fee: 0,
+            total: 0,
+            remarks: "",
+            status: "pending",
+            reason: "",
+            createdAt: "",
+            completedAt: "",
+            message: "",
+          },
+          failed: { message: "", requestId: "" },
+        },
+        { status: 200 },
+      ),
+  ),
   http.get(baseUrl.replace(/\/$/, "") + "/v1/network/consent", () =>
     HttpResponse.json(
       {
         accepted: false,
-        managerId: "",
         termsVersion: "",
         terms: "",
         updatedAt: "",
+        managerId: "",
+        reversal: {
+          accepted: false,
+          termsVersion: "",
+          terms: "",
+          updatedAt: "",
+        },
       },
       { status: 200 },
     ),
@@ -1998,10 +2049,68 @@ export const createHandlers = (baseUrl: string) => [
     HttpResponse.json(
       {
         accepted: false,
-        managerId: "",
         termsVersion: "",
         terms: "",
         updatedAt: "",
+        managerId: "",
+        reversal: {
+          accepted: false,
+          termsVersion: "",
+          terms: "",
+          updatedAt: "",
+        },
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/consent", () =>
+    HttpResponse.json(
+      {
+        accepted: false,
+        termsVersion: "",
+        terms: "",
+        updatedAt: "",
+        managerId: "",
+        reversal: {
+          accepted: false,
+          termsVersion: "",
+          terms: "",
+          updatedAt: "",
+        },
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/consent/otp", () =>
+    HttpResponse.json(
+      { challengeId: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
+      { status: 200 },
+    ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/v1/network/consent/otp/{id}/delivery",
+    () =>
+      HttpResponse.json(
+        { status: "queued", reason: "TEST_MODE_NUMBER", message: "" },
+        { status: 200 },
+      ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/reversals", () =>
+    HttpResponse.json(
+      {
+        id: "",
+        kind: "credit",
+        direction: "sent",
+        counterparty: { id: "", name: "", mobile: "" },
+        amount: 0,
+        fee: 0,
+        total: 0,
+        remarks: "",
+        status: "pending",
+        reason: "",
+        createdAt: "",
+        completedAt: "",
+        message: "",
       },
       { status: 200 },
     ),

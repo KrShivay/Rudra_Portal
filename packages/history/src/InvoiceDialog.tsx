@@ -476,7 +476,12 @@ function NetworkInvoice({ id, onClose }: { id: string; onClose: () => void }) {
   const query = useGetNetworkTransferQuery({ id }, { refetchOnMountOrArgChange: true });
   const transfer = query.currentData;
   if (!transfer) return fallback(query, onClose);
-  const title = transfer.kind === "credit" ? msg.networkCredit : msg.interNetwork;
+  const title =
+    transfer.kind === "credit"
+      ? msg.networkCredit
+      : transfer.kind === "reversal"
+        ? msg.networkReversal
+        : msg.interNetwork;
   const sent = transfer.direction === "sent";
   const success = transfer.status === "success" && Boolean(transfer.completedAt);
   const rows: [string, string][] = [

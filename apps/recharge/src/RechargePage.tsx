@@ -761,12 +761,15 @@ function RechargeForm({
                             aria-label="Suggested amounts"
                             data-testid="recharge-suggestions"
                           >
-                            {lastSuggestion && (
-                              <Typography variant="body2" color="text.secondary">
-                                Last recharge {amountLabel(lastSuggestion.amount)} on{" "}
-                                {formatDate(lastSuggestion.at)}
-                              </Typography>
-                            )}
+                            {lastSuggestion &&
+                              lastSuggestion.amount > 0 &&
+                              lastSuggestion.at &&
+                              !Number.isNaN(Date.parse(lastSuggestion.at)) && (
+                                <Typography variant="body2" color="text.secondary">
+                                  Last recharge {amountLabel(lastSuggestion.amount)} on{" "}
+                                  {formatDate(lastSuggestion.at)}
+                                </Typography>
+                              )}
                             {popularSuggestions.map(({ amount: suggested }) => {
                               const matchingPlan = prepaid
                                 ? plansQuery.currentData?.items.find(

@@ -922,6 +922,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         redis: dependencies.redis,
         config,
         factors,
+        smsSender,
         events,
       }),
     "/v1/network",

@@ -47,10 +47,12 @@ async function openDeposit(page: Page) {
 
 async function review(page: Page) {
   const content = main(page);
-  await content.getByRole("radio", { name: "NEFT" }).check();
+  await content.getByRole("tab", { name: "NEFT" }).click();
   await content.getByLabel("Amount (₹)").fill("1500.25");
   await content.getByLabel("Deposit date (IST)").fill(today());
   await content.getByLabel("UTR / reference").fill(utr);
+  await content.getByLabel("Branch name").fill("Main Branch");
+  await content.getByLabel("Branch code").fill("FICT001");
   await next(page);
   await expect(content.getByRole("heading", { name: "Slip & review" })).toBeVisible();
   await content.getByLabel("Deposit slip", { exact: true }).setInputFiles({
@@ -58,7 +60,7 @@ async function review(page: Page) {
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-"),
   });
-  await content.getByLabel("Remarks (optional)").fill("Wallet funding by NEFT");
+  await content.getByRole("textbox", { name: /^Remarks/ }).fill("Wallet funding by NEFT");
   const deposit = content.getByRole("region", { name: "Deposit", exact: true });
   await expect(deposit.getByText(`UTR / reference ${utr}`, { exact: true })).toBeVisible();
 }
@@ -69,7 +71,7 @@ test("company account, deposit, inline validation and slip review", async ({ pag
 
   await openDeposit(page);
   await capture(page, "deposit", 2);
-  await main(page).getByRole("radio", { name: "NEFT" }).check();
+  await main(page).getByRole("tab", { name: "NEFT" }).click();
   await main(page).getByLabel("Amount (₹)").fill("0.99");
   await next(page);
   await expect(main(page).getByText(/Enter an amount from/)).toBeVisible();
@@ -87,6 +89,9 @@ test("pending result, Today and credit request slip", async ({ page }) => {
   await openDeposit(page);
   await review(page);
   await main(page).getByRole("button", { name: "Submit request" }).click();
+  const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
+  await tpin.getByLabel("TPIN", { exact: true }).fill("135790");
+  await tpin.getByRole("button", { name: "Confirm", exact: true }).click();
   const result = page.getByRole("dialog", { name: "Request submitted" });
   await expect(result.getByText("Request ID", { exact: true })).toBeVisible();
   await capture(page, "pending");
@@ -140,6 +145,9 @@ for (const [state, title] of [
     await openDeposit(page);
     await review(page);
     await main(page).getByRole("button", { name: "Submit request" }).click();
+    const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
+    await tpin.getByLabel("TPIN", { exact: true }).fill("135790");
+    await tpin.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(page.getByRole("dialog", { name: title })).toBeVisible();
     await capture(page, state);
   });

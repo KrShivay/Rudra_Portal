@@ -282,3 +282,93 @@ it("maps server fieldErrors onto the matching field and focuses it", async () =>
   expect(await screen.findByText("Amount exceeds daily transfer limit")).toBeVisible();
   expect(document.activeElement).toBe(amountInput);
 });
+
+async function openReversal(overrides: RequestHandler[] = []) {
+  await open("/network?tab=reversal", overrides);
+  const eligible = await screen.findByRole("rowheader", { name: /Asha Fictional/ });
+  const ineligible = screen.getByRole("rowheader", { name: /Bharat Sample/ });
+  expect(within(ineligible.closest("tr")!).queryByRole("button")).toBeNull();
+  expect(within(eligible.closest("tr")!).getByText("₹1,000.00")).toBeVisible();
+  fireEvent.click(within(eligible.closest("tr")!).getByRole("button", { name: "Reverse" }));
+  await screen.findByTestId("network-reversal-amount");
+}
+
+it("reverses whole rupees with TPIN and shows the reversal in Today and its payment receipt", async () => {
+  await openReversal();
+  fill("Amount (₹)", "20.50");
+  fireEvent.change(screen.getByTestId("network-reversal-remarks"), { target: { value: "Float!" } });
+  fireEvent.click(screen.getByTestId("network-reversal-next"));
+  expect(await screen.findByText("Use up to 30 English letters, digits or spaces.")).toBeVisible();
+  expect(screen.getByTestId("network-reversal-amount")).toHaveFocus();
+  fill("Amount (₹)", "250");
+  expect(screen.getByText("Two hundred fifty rupees")).toBeVisible();
+  fireEvent.change(screen.getByTestId("network-reversal-remarks"), {
+    target: { value: "Return float" },
+  });
+  fireEvent.click(screen.getByTestId("network-reversal-next"));
+  const tpin = await screen.findByTestId("network-reversal-tpin");
+  expect(screen.getByText("Member wallet debit")).toBeVisible();
+  expect(screen.getByText("Your wallet credit")).toBeVisible();
+  fireEvent.change(tpin, { target: { value: "135790" } });
+  fireEvent.click(screen.getByTestId("network-reversal-submit"));
+  const result = await screen.findByTestId("network-reversal-result");
+  fireEvent.click(within(result).getByRole("button", { name: "Invoice" }));
+  const receipt = await screen.findByRole("dialog", { name: "Payment receipt" });
+  expect(within(receipt).getByText("Return float")).toBeVisible();
+  fireEvent.click(within(receipt).getByTestId("payment-receipt-close"));
+  const history = screen.getByTestId("network-history");
+  expect(await within(history).findByText("+₹250.00")).toBeVisible();
+});
+
+it("polls the original reversal key after Core leaves the submit unconfirmed", async () => {
+  const tracked: string[] = [];
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  let firstKey: string | null = null;
+  await openReversal([
+    http.post(`${apiUrl}/v1/network/reversals`, ({ request }) => {
+      firstKey = request.headers.get("idempotency-key");
+      return HttpResponse.json(
+        { status: "pending", message: "Network reversal is processing.", requestId: "req-test" },
+        { status: 202 },
+      );
+    }),
+    http.get(`${apiUrl}/v1/network/reversals/by-key/:key`, ({ params }) => {
+      tracked.push(String(params.key));
+      if (tracked.length === 1) return HttpResponse.json({ transfer: null });
+      return HttpResponse.json({
+        transfer: {
+          id,
+          kind: "reversal",
+          direction: "received",
+          amount: 25000,
+          fee: 0,
+          total: 25000,
+          counterparty: { id: crypto.randomUUID(), name: "Asha Fictional", mobile: "9000000010" },
+          remarks: null,
+          status: "success",
+          reason: null,
+          createdAt: now,
+          completedAt: now,
+        },
+      });
+    }),
+  ]);
+  fill("Amount (₹)", "250");
+  fireEvent.click(screen.getByTestId("network-reversal-next"));
+  fireEvent.change(await screen.findByTestId("network-reversal-tpin"), {
+    target: { value: "135790" },
+  });
+  fireEvent.click(screen.getByTestId("network-reversal-submit"));
+  const pending = await screen.findByTestId("network-reversal-feedback");
+  expect(within(pending).getByText("Network reversal is processing.")).toBeVisible();
+  fireEvent.click(within(pending).getByTestId("network-reversal-feedback-close"));
+  expect(screen.getByTestId("network-reversal-tpin")).toHaveValue("");
+  expect(screen.getByTestId("network-reversal-member-change")).toBeDisabled();
+  const check = screen.getByTestId("network-reversal-check-status");
+  await waitFor(() => expect(check).toBeEnabled());
+  fireEvent.click(check);
+  expect(await screen.findByTestId("network-reversal-result")).toBeVisible();
+  expect(firstKey).toBeTruthy();
+  expect(tracked).toEqual([firstKey, firstKey]);
+});

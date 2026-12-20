@@ -1,6 +1,7 @@
 import { ApplicationError } from "../../platform/errors.js";
 import type { FieldMessage } from "../../platform/messages/index.js";
 import type { OnboardingConfig, OnboardingFieldKey } from "./config-schema.js";
+import { defaultOnboardingConfig } from "./default-config.js";
 import { maxDobIsoKolkata } from "./schemas.js";
 
 const latinScript = /^[\p{Script_Extensions=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u;
@@ -44,7 +45,8 @@ export function validateSectionWithConfig(
 
   for (const fullKey of SECTION_FIELDS[section]) {
     const fieldName = fullKey.slice(fullKey.indexOf(".") + 1);
-    const fieldConfig = config.fields[fullKey];
+    // Configs saved before a field existed (e.g. address.city) lack its key: use the default.
+    const fieldConfig = config.fields[fullKey] ?? defaultOnboardingConfig.fields[fullKey];
     const rawValue = data[fieldName];
     const errorPath = section === "bank" ? fieldName : `data.${fieldName}`;
 

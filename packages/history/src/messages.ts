@@ -63,6 +63,7 @@ export const dynamicQr = "Dynamic QR";
 export const card = "Card";
 export const netBanking = "Net banking";
 export const networkCredit = "Credit to network";
+export const networkReversal = "Network reversal";
 export const interNetwork = "Inter-network transfer";
 export const sent = "Sent";
 export const received = "Received";

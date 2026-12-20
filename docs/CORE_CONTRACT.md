@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.41`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.42`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -37,6 +37,7 @@ English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
 
+- `1.0.0-draft.42` adds direct-member network reversals, available member balances and separate, versioned reversal consent.
 - `1.0.0-draft.41` sets the DMT transfer minimum to ₹100: `POST /v1/dmt/quote` with `kind: transfer` requires `amount` ≥ 10,000 paise (owner, 18 Dec 2026; was any positive amount).
 - `1.0.0-draft.40` adds an optional `context` (`counterpartyId`, `remainingPaise`) to the `pull` action of the PG Inter FT report, so the portal no longer reads display columns (question 100).
 
@@ -1464,16 +1465,18 @@ They cover credit to the FOS network, inter-network transfers and agent consent.
 agent with a FOS sub-agent manager record (BFF role `distributor`); the members are its
 sub-agents. Core returns `NETWORK_NOT_SENDER` (403) to any other agent on sending operations.
 
-| Operation                | Method and path        | Purpose                                                                                                           |
-| ------------------------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `listNetworkMembers`     | `POST /members/search` | Page the sender's sub-agents with status and whether each accepted the current consent terms.                     |
-| `lookupNetworkRecipient` | `POST /lookup`         | Confirm an agent in another network by agent ID or mobile. The response never discloses consent (always `false`). |
-| `quoteNetworkTransfer`   | `POST /quote`          | Validate recipient, kind (`credit` or `inter_network`) and amount; return fee, total debit, limits and expiry.    |
-| `createNetworkTransfer`  | `POST /transfers`      | Submit `quoteId`, `expectedTotal`, optional remarks and matching `clientRef` / `Idempotency-Key`.                 |
-| `listNetworkTransfers`   | `GET /transfers`       | Page transfers the agent sent or received by inclusive IST dates (up to 31 days), kind and direction.             |
-| `getNetworkTransfer`     | `GET /transfers/{id}`  | Return the latest status for the sender or the receiver.                                                          |
-| `getNetworkConsent`      | `GET /consent`         | Return the agent's consent for credits from its current manager, with the terms text and version.                 |
-| `setNetworkConsent`      | `PUT /consent`         | Accept or withdraw consent for the named manager and terms version. Repeating a value changes nothing.            |
+| Operation                   | Method and path         | Purpose                                                                                                                    |
+| --------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `listNetworkMembers`        | `POST /members/search`  | Page direct members with status, credit consent, reversal consent and available balance in paise.                          |
+| `lookupNetworkRecipient`    | `POST /lookup`          | Confirm an agent in another network by agent ID or mobile. The response never discloses consent (always `false`).          |
+| `quoteNetworkTransfer`      | `POST /quote`           | Validate recipient, kind (`credit`, `inter_network` or `reversal`) and amount. Return fee, total debit, limits and expiry. |
+| `createNetworkTransfer`     | `POST /transfers`       | Submit `quoteId`, `expectedTotal`, optional remarks and matching `clientRef` / `Idempotency-Key`.                          |
+| `createNetworkReversal`     | `POST /reversals`       | Submit a reversal quote with the same fields and idempotency rules as a transfer.                                          |
+| `listNetworkTransfers`      | `GET /transfers`        | Page transfers the agent sent or received by inclusive IST dates (up to 31 days), kind and direction.                      |
+| `getNetworkTransfer`        | `GET /transfers/{id}`   | Return the latest status for the sender or the receiver.                                                                   |
+| `getNetworkConsent`         | `GET /consent`          | Return credit consent and reversal consent for the current manager, with separate terms and versions.                      |
+| `setNetworkConsent`         | `PUT /consent`          | Accept or withdraw consent for the named manager and terms version. Repeating a value changes nothing.                     |
+| `setNetworkReversalConsent` | `PUT /reversal-consent` | Accept or withdraw reversal consent for the current manager and reversal terms version.                                    |
 
 A credit goes to a member of the sender's own network and needs consent to the current terms
 version. An inter-network transfer goes to an agent that is not a member and not the sender.
@@ -1484,23 +1487,40 @@ until it resolves. A failed transfer posts nothing and is visible to the sender 
 of the same `clientRef` and body returns the same transfer (201 on create, 200 on replay).
 Changing the quote, total or remarks on the same `clientRef` conflicts.
 
+A reversal debits the active direct member and credits the distributor. The distributor is the
+initiator and sees the reversal as received, including pending and failed status. The member sees
+successful reversals as sent. The simulator charges zero fee, accepts whole rupees within the
+same per-transfer limits as credit, and accepts optional remarks of up to 30 Latin letters,
+digits or spaces. The submit locks the member row, rechecks the manager and reversal consent,
+and locks both wallets in ID order. A pending reversal holds the amount in the member's wallet.
+Use the same status and client-reference reads as transfers. Successful reversals appear in the
+history filter `kind=reversal` and statements as “Network reversal”.
+
+Credit consent does not authorize a reversal. The BFF verifies an SMS OTP before setting
+reversal consent to accepted. Core receives the manager, terms version and consent decision.
+The BFF verifies the distributor's fresh six-digit TPIN on every reversal submit, including
+retries. Neither credential is sent to Core.
+
 Simulator rules: credit fee 0, inter-network fee ₹2; minimum ₹1; the maximum is the lower of
 ₹5,000 and the sender's manager limit. A recipient mobile ending `01` or an amount of ₹99.01
 fails with `PARTNER_DECLINED`; ending `02` or ₹99.02 is pending, then succeeds after 8 seconds.
-A balance below the total fails with `INSUFFICIENT_BALANCE`.
+A balance below the total fails with `INSUFFICIENT_BALANCE` for a transfer or
+`NETWORK_MEMBER_BALANCE_INSUFFICIENT` for a reversal. Failed operations post no ledger entries.
 
-| Code                          | HTTP | Example                                                              |
-| ----------------------------- | ---: | -------------------------------------------------------------------- |
-| `NETWORK_NOT_SENDER`          |  403 | Call a sending operation for an agent without sub-agents.            |
-| `NETWORK_RECIPIENT_NOT_FOUND` |  404 | Unknown agent, the sender itself, or the wrong network for the kind. |
-| `NETWORK_RECIPIENT_INACTIVE`  |  409 | Quote to an inactive or pending agent.                               |
-| `NETWORK_NOT_CONSENTED`       |  409 | Quote a credit to a member that has not accepted.                    |
-| `NETWORK_LIMIT_EXCEEDED`      |  422 | Quote below the minimum or above the limit.                          |
-| `QUOTE_INVALID`               |  422 | Use an expired, unissued, other agent's or used quote.               |
-| `IDEMPOTENCY_CONFLICT`        |  409 | Replay a clientRef with a different quote, total or remarks.         |
-| `NETWORK_TRANSFER_NOT_FOUND`  |  404 | Read an unknown or other agent's transfer.                           |
-| `NETWORK_CONSENT_CHANGED`     |  409 | Consent for a manager or terms version that is no longer current.    |
-| `VALIDATION_ERROR`            |  422 | Omit a required field or supply an invalid date range.               |
+| Code                             | HTTP | Example                                                              |
+| -------------------------------- | ---: | -------------------------------------------------------------------- |
+| `NETWORK_NOT_SENDER`             |  403 | Call a sending operation for an agent without sub-agents.            |
+| `NETWORK_RECIPIENT_NOT_FOUND`    |  404 | Unknown agent, the sender itself, or the wrong network for the kind. |
+| `NETWORK_RECIPIENT_INACTIVE`     |  409 | Quote to an inactive or pending agent.                               |
+| `NETWORK_NOT_CONSENTED`          |  409 | Quote a credit to a member that has not accepted.                    |
+| `NETWORK_NOT_DIRECT_MEMBER`      |  404 | A reversal targets an agent outside the direct downline.             |
+| `NETWORK_REVERSAL_NOT_CONSENTED` |  409 | The direct member has not accepted the current reversal terms.       |
+| `NETWORK_LIMIT_EXCEEDED`         |  422 | Quote below the minimum or above the limit.                          |
+| `QUOTE_INVALID`                  |  422 | Use an expired, unissued, other agent's or used quote.               |
+| `IDEMPOTENCY_CONFLICT`           |  409 | Replay a clientRef with a different quote, total or remarks.         |
+| `NETWORK_TRANSFER_NOT_FOUND`     |  404 | Read an unknown or other agent's transfer.                           |
+| `NETWORK_CONSENT_CHANGED`        |  409 | Consent for a manager or terms version that is no longer current.    |
+| `VALIDATION_ERROR`               |  422 | Omit a required field or supply an invalid date range.               |
 
 ## Questions for the Java team
 
@@ -1627,6 +1647,7 @@ Can Java Core populate `problem.reason` with a stable identifier at each throw s
 77. Network transfers: what are the real limits, fees and taxes, quote lifetime and daily caps for credit and inter-network transfers, and who bears the fee?
 78. Network credit consent: what is the legally required wording, versioning and audit evidence, and may a sender credit an agent that has not consented in any case?
 79. Network transfers: how does Core post the sender debit and receiver credit atomically, handle pending, late outcomes and reversals, and which references must appear on invoices and statements?
+    For member reversals, confirm the production fee, per-transaction and daily limits, and the final versioned consent wording.
 80. Inter-network lookup: which receiver details may Core disclose to the sender before confirming, and what abuse or velocity limits apply to lookups?
 81. DMT: does Core split amounts above the per-transfer cap into several transfers under one TPIN, and how are the parts, their UTRs and partial outcomes reported?
 82. DMT: may the portal show the agent's commission per transfer before and after success, and from which Core field?

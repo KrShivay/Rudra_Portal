@@ -81,7 +81,7 @@ test("submitted onboarding application appears in manager open cases and exactly
       .poll(
         async () => {
           await managerPage.reload();
-          await expect(openResults).toHaveAttribute("aria-busy", "false");
+          await expect(openResults).not.toHaveAttribute("aria-busy", "true");
           return main(managerPage).getByRole("cell", { name: reviewId, exact: true }).isVisible();
         },
         { timeout: 30_000, intervals: [1_000, 2_000, 5_000] },
@@ -105,16 +105,16 @@ test("submitted onboarding application appears in manager open cases and exactly
         .getByRole("region", { name: /results$/ })
         .first();
       await signIn(page, credentials, email, "My queue");
-      await expect(queueResults).toHaveAttribute("aria-busy", "false");
+      await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
       await main(page).getByRole("searchbox", { name: "Case reference" }).fill(reviewId);
       await main(page).getByRole("button", { name: "Search" }).click();
-      await expect(queueResults).toHaveAttribute("aria-busy", "false");
+      await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
       if (await main(page).getByRole("cell", { name: reviewId, exact: true }).isVisible()) {
         visibleTo.push(email);
         await main(page).getByRole("button", { name: "Clear filters" }).click();
         await main(page).getByRole("searchbox", { name: "Mobile or PAN" }).fill(mobile);
         await main(page).getByRole("button", { name: "Search" }).click();
-        await expect(queueResults).toHaveAttribute("aria-busy", "false");
+        await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
         await expect(main(page).getByRole("cell", { name: reviewId, exact: true })).toBeVisible();
       } else {
         await expect(

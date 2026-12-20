@@ -304,6 +304,10 @@ async function fixture() {
       completedAt: createdAt.toISOString(),
     },
   }));
+  const createNetworkReversal = vi.fn<CoreClient["createNetworkReversal"]>(async (...args) => {
+    const result = await createNetworkTransfer.getMockImplementation()!(...args);
+    return { ...result, transfer: { ...result.transfer, kind: "reversal", direction: "received" } };
+  });
   const createUpiCollection = vi.fn<CoreClient["createUpiCollection"]>(async (_id, input) => ({
     replayed: false,
     collection: {
@@ -414,6 +418,7 @@ async function fixture() {
     getWallet,
     deleteSettlementAccount,
     createNetworkTransfer,
+    createNetworkReversal,
     createUpiCollection,
     listSettlementAccounts: async () => ({ items: [settlementAccount] }),
     quoteSettlement: async () => ({
@@ -592,6 +597,7 @@ async function fixture() {
     createTransaction,
     deleteSettlementAccount,
     createNetworkTransfer,
+    createNetworkReversal,
     createUpiCollection,
     verifyFactor,
     identity,
@@ -736,7 +742,14 @@ describe("app service routes", () => {
     expect(response.json().slipId).toEqual(expect.any(String));
   });
 
-  it.each(["credit", "payout", "settlement account deletion", "network", "upi"] as const)(
+  it.each([
+    "credit",
+    "payout",
+    "settlement account deletion",
+    "network",
+    "network reversal",
+    "upi",
+  ] as const)(
     "checks TPIN as the portal does for %s and replays without submitting to Core again",
     async (operation) => {
       const f = await fixture();
@@ -774,6 +787,12 @@ describe("app service routes", () => {
           url: "/app/network/v1/transfers",
           body: { quoteId: randomUUID(), expectedTotal: 25000 },
           coreCall: f.createNetworkTransfer,
+          inputIndex: 1,
+        },
+        "network reversal": {
+          url: "/app/network/v1/reversals",
+          body: { quoteId: randomUUID(), expectedTotal: 25000 },
+          coreCall: f.createNetworkReversal,
           inputIndex: 1,
         },
         upi: {
@@ -1194,7 +1213,10 @@ describe("app service routes", () => {
     const { app, headers } = await fixture();
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
     expect(operations.filter(({ path }) => path.startsWith("/app/support/v1/"))).toHaveLength(5);
-    expect(operations).toHaveLength(166);
+    expect(operations).toHaveLength(172);
+    expect(
+      operations.filter(({ path }) => path.startsWith("/app/network/v1/reversals")),
+    ).toHaveLength(3);
     const ids = new Set<string>();
     for (const { path, method, operation } of operations) {
       expect(operation.operationId, `${method} ${path}`).toMatch(/^app[A-Z]/);

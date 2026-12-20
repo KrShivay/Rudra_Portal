@@ -36,6 +36,8 @@ class NetworkScreensTest {
             mobile = "9811122233",
             status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
             consented = true,
+            balance = 0,
+            reversible = false,
         )
         val state = NetworkUiState(
             canSend = true,
@@ -99,6 +101,8 @@ class NetworkScreensTest {
             mobile = "9811122233",
             status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
             consented = true,
+            balance = 0,
+            reversible = false,
         )
         composeRule.setContent {
             KitTheme {

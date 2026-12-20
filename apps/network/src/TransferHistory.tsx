@@ -16,6 +16,7 @@ import {
   useListNetworkTransfersQuery,
   type GetNetworkTransferApiResponse as Transfer,
 } from "@rd/api-client";
+import { useLanguage } from "@rd/platform";
 import { istToday } from "@rd/history";
 import {
   Box,
@@ -29,6 +30,7 @@ import {
   tabularNumerals,
   Typography,
 } from "@rd/ui";
+import { networkMessages } from "./messages";
 import { money, TransferResult } from "./TransferResult";
 
 export function TransferHistory({
@@ -38,6 +40,9 @@ export function TransferHistory({
   kind: Transfer["kind"];
   receivedOnly: boolean;
 }) {
+  const { language } = useLanguage();
+  const msg = networkMessages[language];
+  const reversal = kind === "reversal";
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   const today = istToday();
   const [direction, setDirection] = useState<Transfer["direction"]>();
@@ -56,19 +61,34 @@ export function TransferHistory({
   const next = query.currentData?.nextCursor;
 
   return (
-    <Panel title={receivedOnly ? "Received credits" : "Transfer history"}>
-      <Stack spacing={2}>
+    <Panel
+      title={
+        reversal ? msg.reversalHistory : receivedOnly ? "Received credits" : "Transfer history"
+      }
+    >
+      <Stack spacing={2} data-testid="network-history">
         <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
-          <Button component={Link} to="/reports?service=network">
-            All reports
+          <Button
+            data-testid="network-history-reports"
+            component={Link}
+            to="/reports?service=network"
+          >
+            {reversal ? msg.allReports : "All reports"}
           </Button>
-          <Button onClick={() => void query.refetch()}>
-            {query.isFetching ? "Refreshing…" : "Refresh"}
+          <Button data-testid="network-history-refresh" onClick={() => void query.refetch()}>
+            {query.isFetching
+              ? reversal
+                ? msg.refreshing
+                : "Refreshing…"
+              : reversal
+                ? msg.refresh
+                : "Refresh"}
           </Button>
           {!receivedOnly && (
             <TextField
               select
-              label="Direction"
+              label={reversal ? msg.direction : "Direction"}
+              data-testid="network-history-direction"
               size="small"
               value={direction ?? ""}
               sx={{ minWidth: 140, maxWidth: fieldWidth.ifsc }}
@@ -77,32 +97,44 @@ export function TransferHistory({
                 setCursors([]);
               }}
             >
-              <MenuItem value="">All transfers</MenuItem>
-              <MenuItem value="sent">Sent</MenuItem>
-              <MenuItem value="received">Received</MenuItem>
+              <MenuItem value="" data-testid="network-history-direction-all">
+                {reversal ? msg.allDirections : "All transfers"}
+              </MenuItem>
+              <MenuItem value="sent" data-testid="network-history-direction-sent">
+                {reversal ? msg.sent : "Sent"}
+              </MenuItem>
+              <MenuItem value="received" data-testid="network-history-direction-received">
+                {reversal ? msg.received : "Received"}
+              </MenuItem>
             </TextField>
           )}
         </Stack>
         {query.isError && (
           <EmptyState
-            title="Transfer history unavailable"
-            description="Could not load today's network transfers."
-            actionLabel="Retry"
+            title={reversal ? msg.reversalHistoryError : "Transfer history unavailable"}
+            description={reversal ? undefined : "Could not load today's network transfers."}
+            actionLabel={reversal ? msg.refresh : "Retry"}
+            testId="network-history-error"
             onAction={() => void query.refetch()}
           />
         )}
         {!query.currentData && query.isFetching && (
-          <Typography role="status">Loading transfers…</Typography>
+          <Typography role="status" data-testid="network-history-loading">
+            {reversal ? msg.loadingReversals : "Loading transfers…"}
+          </Typography>
         )}
         {query.currentData?.items.length === 0 && (
           <EmptyState
-            title="No transfers today"
+            title={reversal ? msg.noReversals : "No transfers today"}
+            testId="network-history-empty"
             description={
-              direction
-                ? "Try clearing the direction filter to see all transfers."
-                : "Today's network transfers will appear here."
+              reversal
+                ? undefined
+                : direction
+                  ? "Try clearing the direction filter to see all transfers."
+                  : "Today's network transfers will appear here."
             }
-            actionLabel={direction ? "All transfers" : undefined}
+            actionLabel={direction ? (reversal ? msg.allDirections : "All transfers") : undefined}
             onAction={
               direction
                 ? () => {
@@ -120,6 +152,7 @@ export function TransferHistory({
                 <Paper
                   component="li"
                   key={transfer.id}
+                  data-testid={`network-history-row-${transfer.id}`}
                   variant="outlined"
                   sx={{ p: 1.5, minWidth: 0 }}
                 >
@@ -145,8 +178,18 @@ export function TransferHistory({
                       </Typography>
                     </Box>
                     <Stack direction="row" justifyContent="flex-end">
-                      <Button size="small" onClick={() => setSelected(transfer)}>
-                        {transfer.status === "success" ? "Invoice" : "Details"}
+                      <Button
+                        size="small"
+                        data-testid={`network-history-details-${transfer.id}`}
+                        onClick={() => setSelected(transfer)}
+                      >
+                        {transfer.status === "success"
+                          ? reversal
+                            ? msg.invoice
+                            : "Invoice"
+                          : reversal
+                            ? msg.details
+                            : "Details"}
                       </Button>
                     </Stack>
                   </Stack>
@@ -155,18 +198,20 @@ export function TransferHistory({
             </Stack>
           ) : (
             <TableContainer>
-              <Table size="small" aria-label="Network transfers">
+              <Table size="small" aria-label={reversal ? msg.reversalHistory : "Network transfers"}>
                 <TableHead>
                   <TableRow>
-                    <TableCell>Date</TableCell>
-                    <TableCell>Agent</TableCell>
-                    <TableCell align="right">Wallet amount</TableCell>
-                    <TableCell>Action</TableCell>
+                    <TableCell>{reversal ? msg.date : "Date"}</TableCell>
+                    <TableCell>{reversal ? msg.member : "Agent"}</TableCell>
+                    <TableCell align="right">
+                      {reversal ? msg.walletAmount : "Wallet amount"}
+                    </TableCell>
+                    <TableCell>{reversal ? msg.action : "Action"}</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {query.currentData.items.map((transfer) => (
-                    <TableRow key={transfer.id}>
+                    <TableRow key={transfer.id} data-testid={`network-history-row-${transfer.id}`}>
                       <TableCell>{formatDateTime(transfer.createdAt)}</TableCell>
                       <TableCell>
                         {transfer.counterparty.name ?? transfer.counterparty.id}
@@ -181,8 +226,17 @@ export function TransferHistory({
                         {money(transfer.total)}
                       </TableCell>
                       <TableCell>
-                        <Button onClick={() => setSelected(transfer)}>
-                          {transfer.status === "success" ? "Invoice" : "Details"}
+                        <Button
+                          data-testid={`network-history-details-${transfer.id}`}
+                          onClick={() => setSelected(transfer)}
+                        >
+                          {transfer.status === "success"
+                            ? reversal
+                              ? msg.invoice
+                              : "Invoice"
+                            : reversal
+                              ? msg.details
+                              : "Details"}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -193,11 +247,19 @@ export function TransferHistory({
           ))}
         {(next || cursors.length > 0) && (
           <Stack direction="row" justifyContent="flex-end">
-            <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
-              Previous
+            <Button
+              data-testid="network-history-previous"
+              disabled={!cursors.length}
+              onClick={() => setCursors(cursors.slice(0, -1))}
+            >
+              {reversal ? msg.previous : "Previous"}
             </Button>
-            <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
-              Next
+            <Button
+              data-testid="network-history-next"
+              disabled={!next}
+              onClick={() => next && setCursors([...cursors, next])}
+            >
+              {reversal ? msg.next : "Next"}
             </Button>
           </Stack>
         )}

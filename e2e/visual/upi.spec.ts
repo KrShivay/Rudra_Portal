@@ -23,6 +23,9 @@ for (const [mobile, outcome] of [
       .getByLabel(/^The customer agrees to withdraw/)
       .check();
     await main(page).getByRole("button", { name: "Generate QR" }).click();
+    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
+    await tpinDialog.getByLabel("TPIN", { exact: true }).fill("135790");
+    await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(main(page).getByText("Waiting for payment").first()).toBeVisible();
     if (outcome === "success") await capture(page, "upi", "pending");
     await expect(
@@ -33,10 +36,10 @@ for (const [mobile, outcome] of [
     if (outcome === "failed") await capture(page, "upi", `result-${outcome}`);
     if (outcome === "success") {
       await main(page).getByRole("button", { name: "View receipt" }).click();
-      await expect(page.getByRole("dialog", { name: "UPI cash withdrawal" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
       await capture(page, "upi", "receipt");
       await page
-        .getByRole("dialog", { name: "UPI cash withdrawal" })
+        .getByRole("dialog", { name: "Payment receipt" })
         .getByRole("button", { name: "Close" })
         .click();
       await main(page).getByRole("tab", { name: "History" }).click();

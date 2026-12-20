@@ -69,6 +69,7 @@ export const historyHindi = {
   card: "कार्ड",
   netBanking: "नेट बैंकिंग",
   networkCredit: "नेटवर्क में क्रेडिट",
+  networkReversal: "नेटवर्क रिवर्सल",
   interNetwork: "नेटवर्क के बीच हस्तांतरण",
   sent: "भेजा गया",
   received: "प्राप्त हुआ",

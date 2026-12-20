@@ -18,15 +18,23 @@ export const api = generatedApi.enhanceEndpoints({
     "Insurance",
     "Cms",
     "NetworkTransfer",
+    "NetworkMembers",
     "NetworkConsent",
   ],
   endpoints: {
-    listNetworkMembers: { keepUnusedDataFor: 0 },
+    listNetworkMembers: { keepUnusedDataFor: 0, providesTags: ["NetworkMembers"] },
     listNetworkTransfers: { providesTags: ["NetworkTransfer"] },
     createNetworkTransfer: {
       invalidatesTags: (result) =>
-        result ? ["NetworkTransfer", { type: "Transaction", id: "LIST" }] : [],
+        result ? ["NetworkTransfer", "NetworkMembers", { type: "Transaction", id: "LIST" }] : [],
     },
+    createNetworkReversal: {
+      invalidatesTags: (result) =>
+        result && "id" in result
+          ? ["NetworkTransfer", "NetworkMembers", { type: "Transaction", id: "LIST" }]
+          : [],
+    },
+    setNetworkReversalConsent: { invalidatesTags: (result) => (result ? ["NetworkConsent"] : []) },
     getNetworkConsent: { providesTags: ["NetworkConsent"] },
     setNetworkConsent: { invalidatesTags: (result) => (result ? ["NetworkConsent"] : []) },
     listCmsPayments: { providesTags: ["Cms"] },

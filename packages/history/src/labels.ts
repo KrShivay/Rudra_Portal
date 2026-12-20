@@ -30,6 +30,7 @@ export const kindLabels = (msg: HistoryMessages) =>
     net_banking: msg.netBanking,
     credit: msg.networkCredit,
     inter_network: msg.interNetwork,
+    reversal: msg.networkReversal,
   }) satisfies Record<NonNullable<ReportRow["kind"]>, string>;
 
 export const directionLabels = (msg: HistoryMessages) =>

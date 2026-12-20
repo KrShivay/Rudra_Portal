@@ -9,6 +9,7 @@ import type {
   QuoteNetworkTransferApiArg,
   QuoteNetworkTransferApiResponse as Quote,
   SetNetworkConsentApiArg,
+  SetNetworkReversalConsentApiArg,
 } from "./generated-api";
 
 const istDay = (time: number) => new Date(time + 19_800_000).toISOString().slice(0, 10);
@@ -19,14 +20,15 @@ const member = (
   mobile: string,
   status: Recipient["status"],
   consented: boolean,
-) =>
-  ({
-    id: `00000000-0000-4000-8000-00000000000${n}`,
-    name,
-    mobile,
-    status,
-    consented,
-  }) satisfies Recipient;
+) => ({
+  id: `00000000-0000-4000-8000-00000000000${n}`,
+  name,
+  mobile,
+  status,
+  consented,
+  reversible: consented,
+  balance: 100_000,
+});
 const terms =
   "Allow your current distributor to send credit to your wallet. You can withdraw consent for future credits at any time.";
 const maxAmount = 500_000;
@@ -40,7 +42,7 @@ export function networkHandlers(
   distributor: boolean,
   seededDetail?: (id: string) => Transfer | undefined,
 ) {
-  const members: Recipient[] = [
+  const members = [
     member(1, "Asha Fictional", "9000000010", "active", true),
     member(2, "Bharat Sample", "9000000020", "active", false),
     member(3, "Chitra Demo", "9000000030", "inactive", true),
@@ -49,7 +51,22 @@ export function networkHandlers(
     member(6, "Farid Slow", "9000000002", "active", true),
   ];
   const other = member(7, "Gita Otherline", "9000000070", "active", false);
-  let consent: Consent = { accepted: false, managerId, termsVersion: "1", terms, updatedAt: null };
+  let consent: Consent = {
+    accepted: false,
+    managerId,
+    termsVersion: "1",
+    terms,
+    updatedAt: null,
+    reversal: {
+      accepted: false,
+      termsVersion: "reversal-1",
+      terms:
+        "Allow your current distributor to pull funds from your wallet. You can withdraw consent for future reversals at any time.",
+      updatedAt: null,
+    },
+  };
+  let challenge:
+    { challengeId: string; issuedAt: number; sendsLeft: number; attemptsLeft: number } | undefined;
   const quotes = new Map<string, Quote>();
   const attempts = new Map<
     string,
@@ -63,6 +80,12 @@ export function networkHandlers(
       : transfer;
   }
   const transfers = () => [...attempts.values()].map(({ transfer }) => current(transfer)).reverse();
+  const available = (id: string, balance: number) =>
+    transfers().reduce((value, transfer) => {
+      if (transfer.counterparty.id !== id || transfer.status === "failed") return value;
+      if (transfer.kind === "reversal") return value - transfer.amount;
+      return transfer.status === "success" ? value + transfer.amount : value;
+    }, balance);
   const byId = (id: string) => [...members, other].find((item) => item.id === id);
 
   return [
@@ -75,7 +98,10 @@ export function networkHandlers(
         (item) =>
           item.name.toLowerCase().includes(text) || item.mobile.includes(text) || item.id === text,
       );
-      return HttpResponse.json({ items, nextCursor: null });
+      return HttpResponse.json({
+        items: items.map((item) => ({ ...item, balance: available(item.id, item.balance) })),
+        nextCursor: null,
+      });
     }),
     http.post(url("/network/lookup"), async ({ request }) => {
       const denied = sender();
@@ -92,13 +118,23 @@ export function networkHandlers(
       const { kind, recipientId, amount } =
         (await request.json()) as QuoteNetworkTransferApiArg["body"];
       const found = byId(recipientId);
-      if (!found || (kind === "credit") !== members.includes(found))
-        return problem(404, "NETWORK_RECIPIENT_NOT_FOUND");
+      if (!found || (kind !== "inter_network") !== members.includes(found))
+        return problem(
+          404,
+          kind === "reversal" ? "NETWORK_NOT_DIRECT_MEMBER" : "NETWORK_RECIPIENT_NOT_FOUND",
+        );
       if (found.status !== "active") return problem(409, "NETWORK_RECIPIENT_INACTIVE");
       if (kind === "credit" && !found.consented) return problem(409, "NETWORK_NOT_CONSENTED");
-      if (!Number.isInteger(amount) || amount < 100 || amount > maxAmount)
+      if (kind === "reversal" && !found.reversible)
+        return problem(409, "NETWORK_REVERSAL_NOT_CONSENTED");
+      if (
+        !Number.isInteger(amount) ||
+        amount < 100 ||
+        amount > maxAmount ||
+        (kind === "reversal" && amount % 100)
+      )
         return problem(422, "NETWORK_LIMIT_EXCEEDED");
-      const fee = kind === "credit" ? 0 : 200;
+      const fee = kind === "inter_network" ? 200 : 0;
       const quote: Quote = {
         kind,
         recipientId,
@@ -114,68 +150,90 @@ export function networkHandlers(
       quotes.set(quote.id, quote);
       return HttpResponse.json(quote);
     }),
-    http.post(url("/network/transfers"), async ({ request }) => {
+    ...["transfers", "reversals"].map((operation) =>
+      http.post(url(`/network/${operation}`), async ({ request }) => {
+        const reversal = operation === "reversals";
+        const denied = sender();
+        if (denied) return denied;
+        const { quoteId, expectedTotal, remarks, tpin } =
+          (await request.json()) as CreateNetworkTransferApiArg["body"] & { tpin?: string };
+        const auth = verifyTpin(tpin);
+        if (auth) return auth;
+        const key = request.headers.get("idempotency-key");
+        if (!key) return problem(422, "VALIDATION_ERROR");
+        const prior = attempts.get(key);
+        if (prior)
+          return (prior.transfer.kind === "reversal") === reversal &&
+            prior.quoteId === quoteId &&
+            prior.total === expectedTotal &&
+            prior.remarks === (remarks || null)
+            ? HttpResponse.json(current(prior.transfer))
+            : problem(409, "IDEMPOTENCY_CONFLICT");
+        const quote = quotes.get(quoteId);
+        if (
+          !quote ||
+          (quote.kind === "reversal") !== reversal ||
+          Date.parse(quote.expiresAt) <= Date.now() ||
+          quote.total !== expectedTotal ||
+          [...attempts.values()].some((attempt) => attempt.quoteId === quoteId)
+        )
+          return problem(422, "QUOTE_INVALID");
+        const { mobile } = quote.recipient;
+        const member = byId(quote.recipient.id)!;
+        if (reversal && !member.reversible) return problem(409, "NETWORK_REVERSAL_NOT_CONSENTED");
+        const insufficient = reversal && available(member.id, member.balance) < quote.amount;
+        const status: Transfer["status"] =
+          insufficient || mobile.endsWith("01") || quote.amount === 9901
+            ? "failed"
+            : mobile.endsWith("02") || quote.amount === 9902
+              ? "pending"
+              : "success";
+        const createdAt = new Date().toISOString();
+        const transfer: Transfer = {
+          id: crypto.randomUUID(),
+          kind: quote.kind,
+          direction: reversal ? "received" : "sent",
+          counterparty: { id: quote.recipient.id, name: quote.recipient.name, mobile },
+          amount: quote.amount,
+          fee: quote.fee,
+          total: quote.total,
+          remarks: remarks || null,
+          status,
+          reason: insufficient
+            ? "NETWORK_MEMBER_BALANCE_INSUFFICIENT"
+            : status === "failed"
+              ? "PARTNER_DECLINED"
+              : null,
+          createdAt,
+          completedAt: status === "pending" ? null : createdAt,
+          message: mockOutcomeMessage("network", status),
+        };
+        attempts.set(key, { quoteId, total: expectedTotal, remarks: remarks || null, transfer });
+        return HttpResponse.json(transfer, { status: 201 });
+      }),
+    ),
+    http.get(url("/network/reversals/by-key/:key"), ({ params }) => {
       const denied = sender();
       if (denied) return denied;
-      const { quoteId, expectedTotal, remarks, tpin } =
-        (await request.json()) as CreateNetworkTransferApiArg["body"] & { tpin?: string };
-      const auth = verifyTpin(tpin);
-      if (auth) return auth;
-      const key = request.headers.get("idempotency-key");
-      if (!key) return problem(422, "VALIDATION_ERROR");
-      const prior = attempts.get(key);
-      if (prior)
-        return prior.quoteId === quoteId &&
-          prior.total === expectedTotal &&
-          prior.remarks === (remarks || null)
-          ? HttpResponse.json(current(prior.transfer))
-          : problem(409, "IDEMPOTENCY_CONFLICT");
-      const quote = quotes.get(quoteId);
-      if (
-        !quote ||
-        Date.parse(quote.expiresAt) <= Date.now() ||
-        quote.total !== expectedTotal ||
-        [...attempts.values()].some((attempt) => attempt.quoteId === quoteId)
-      )
-        return problem(422, "QUOTE_INVALID");
-      const { mobile } = quote.recipient;
-      const status: Transfer["status"] =
-        mobile.endsWith("01") || quote.amount === 9901
-          ? "failed"
-          : mobile.endsWith("02") || quote.amount === 9902
-            ? "pending"
-            : "success";
-      const createdAt = new Date().toISOString();
-      const transfer: Transfer = {
-        id: crypto.randomUUID(),
-        kind: quote.kind,
-        direction: "sent",
-        counterparty: { id: quote.recipient.id, name: quote.recipient.name, mobile },
-        amount: quote.amount,
-        fee: quote.fee,
-        total: quote.total,
-        remarks: remarks || null,
-        status,
-        reason: status === "failed" ? "PARTNER_DECLINED" : null,
-        createdAt,
-        completedAt: status === "pending" ? null : createdAt,
-        message: mockOutcomeMessage("network", status),
-      };
-      attempts.set(key, { quoteId, total: expectedTotal, remarks: remarks || null, transfer });
-      return HttpResponse.json(transfer, { status: 201 });
+      const attempt = attempts.get(String(params.key));
+      return HttpResponse.json({
+        transfer: attempt?.transfer.kind === "reversal" ? current(attempt.transfer) : null,
+      });
     }),
-    http.get(url("/network/transfers/:id"), ({ params }) => {
-      const blocked = guard();
-      if (blocked) return blocked;
-      const found =
-        transfers().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
-      return found
-        ? HttpResponse.json({
-            ...found,
-            message: found.message ?? mockOutcomeMessage("network", found.status),
-          })
-        : problem(404, "NETWORK_TRANSFER_NOT_FOUND");
-    }),
+    ...["transfers", "reversals"].map((operation) =>
+      http.get(url(`/network/${operation}/:id`), ({ params }) => {
+        const blocked = guard();
+        if (blocked) return blocked;
+        const found =
+          transfers().find(({ id }) => id === params.id) ?? seededDetail?.(String(params.id));
+        return found && (operation === "transfers" || found.kind === "reversal")
+          ? HttpResponse.json({
+              ...found,
+              message: found.message ?? mockOutcomeMessage("network", found.status),
+            })
+          : problem(404, "NETWORK_TRANSFER_NOT_FOUND");
+      }),
+    ),
     http.get(url("/network/transfers"), ({ request }) => {
       const blocked = guard();
       if (blocked) return blocked;
@@ -189,6 +247,7 @@ export function networkHandlers(
       const filtered = transfers().filter((item) => {
         const date = istDay(Date.parse(item.createdAt));
         return (
+          item.status === "success" &&
           from <= date &&
           date <= to &&
           (!kind || item.kind === kind) &&
@@ -204,6 +263,74 @@ export function networkHandlers(
       });
     }),
     http.get(url("/network/consent"), () => guard() ?? HttpResponse.json(consent)),
+    http.post(url("/network/consent/otp"), async ({ request }) => {
+      const blocked = guard(true);
+      if (blocked) return blocked;
+      const body = (await request.json()) as SetNetworkReversalConsentApiArg["body"];
+      if (body.managerId !== managerId || body.termsVersion !== consent.reversal.termsVersion)
+        return problem(409, "NETWORK_CONSENT_CHANGED");
+      const previous =
+        challenge && Date.now() - challenge.issuedAt < 300_000 ? challenge : undefined;
+      if (previous?.sendsLeft === 0) return problem(429, "OTP_LIMIT_REACHED");
+      const resendIn = 30;
+      if (previous && Date.now() - previous.issuedAt < resendIn * 1000)
+        return problem(429, "OTP_RESEND_COOLDOWN");
+      challenge = {
+        challengeId: crypto.randomUUID(),
+        issuedAt: Date.now(),
+        sendsLeft: (previous?.sendsLeft ?? 3) - 1,
+        attemptsLeft: 3,
+      };
+      return HttpResponse.json({
+        challengeId: challenge.challengeId,
+        expiresIn: 300,
+        resendIn,
+        sendsLeft: challenge.sendsLeft,
+      });
+    }),
+    http.get(
+      url("/network/consent/otp/:id/delivery"),
+      ({ params }) =>
+        guard() ??
+        (challenge?.challengeId === params.id
+          ? HttpResponse.json({ status: "sent" })
+          : problem(404, "OTP_EXPIRED")),
+    ),
+    http.post(url("/network/consent"), async ({ request }) => {
+      const blocked = guard(true);
+      if (blocked) return blocked;
+      const body = (await request.json()) as SetNetworkReversalConsentApiArg["body"];
+      if (body.managerId !== managerId || body.termsVersion !== consent.reversal.termsVersion)
+        return problem(409, "NETWORK_CONSENT_CHANGED");
+      if (body.accepted) {
+        if (!body.otp) return problem(422, "NETWORK_REVERSAL_OTP_REQUIRED");
+        if (
+          !challenge ||
+          body.otp.challengeId !== challenge.challengeId ||
+          Date.now() - challenge.issuedAt >= 300_000 ||
+          !challenge.attemptsLeft
+        )
+          return problem(422, "OTP_EXPIRED");
+        if (body.otp.code !== "123456") {
+          const failure = (await problem(422, "OTP_INVALID").json()) as object;
+          return HttpResponse.json(
+            { ...failure, attemptsLeft: --challenge.attemptsLeft },
+            { status: 422 },
+          );
+        }
+        challenge.attemptsLeft = 0;
+      }
+      consent = {
+        ...consent,
+        reversal: {
+          ...consent.reversal,
+          accepted: body.accepted,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+      members[0]!.reversible = body.accepted;
+      return HttpResponse.json(consent);
+    }),
     http.put(url("/network/consent"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;

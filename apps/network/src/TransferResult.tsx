@@ -5,7 +5,7 @@ import {
   useGetNetworkTransferQuery,
   type GetNetworkTransferApiResponse as Transfer,
 } from "@rd/api-client";
-import { useOutcomeSupport } from "@rd/platform";
+import { useLanguage, useOutcomeSupport } from "@rd/platform";
 import {
   brandName,
   Button,
@@ -14,6 +14,8 @@ import {
   ServicePaymentReceipt,
   usePaymentReceiptTitle,
 } from "@rd/ui";
+
+import { networkMessages } from "./messages";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 export const money = (paise: number) => currency.format(paise / 100);
@@ -30,6 +32,8 @@ export function TransferResult({
   const [showInvoice, setShowInvoice] = useState(invoice);
   const [polling, setPolling] = useState(initial.status === "pending");
   const support = useOutcomeSupport();
+  const { language } = useLanguage();
+  const msg = networkMessages[language];
   const store = useStore();
   const query = useGetNetworkTransferQuery(
     { id: initial.id },
@@ -41,27 +45,51 @@ export function TransferResult({
   );
   const transfer = query.currentData ?? initial;
   useEffect(() => {
-    if (initial.status === "pending" && transfer.status !== "pending") {
+    if (
+      transfer.status !== "pending" &&
+      (initial.status === "pending" || transfer.kind === "reversal")
+    ) {
       setPolling(false);
       store.dispatch(
-        api.util.invalidateTags(["NetworkTransfer", { type: "Transaction", id: "LIST" }]),
+        api.util.invalidateTags([
+          "NetworkTransfer",
+          "NetworkMembers",
+          { type: "Transaction", id: "LIST" },
+        ]),
       );
     }
-  }, [initial.status, transfer.status, store]);
+  }, [initial.status, transfer.status, transfer.kind, store]);
 
-  const title = transfer.kind === "credit" ? "Credit to network" : "Inter-network transfer";
+  const reversal = transfer.kind === "reversal";
+  const title = reversal
+    ? msg.reversal
+    : transfer.kind === "credit"
+      ? "Credit to network"
+      : "Inter-network transfer";
   const receiptTitle = usePaymentReceiptTitle();
   const sent = transfer.direction === "sent";
   if (showInvoice && transfer.completedAt && transfer.status === "success") {
     const rows: [string, string][] = [
-      [sent ? "Recipient" : "Sender", transfer.counterparty.name ?? transfer.counterparty.id],
-      [sent ? "Recipient ID" : "Sender ID", transfer.counterparty.id],
-      ...(transfer.counterparty.mobile
-        ? [["Mobile number", transfer.counterparty.mobile] as [string, string]]
+      [
+        reversal ? msg.member : sent ? "Recipient" : "Sender",
+        transfer.counterparty.name ?? transfer.counterparty.id,
+      ],
+      ...(!reversal
+        ? [[sent ? "Recipient ID" : "Sender ID", transfer.counterparty.id] as [string, string]]
         : []),
-      ["Amount", money(transfer.amount)],
+      ...(transfer.counterparty.mobile
+        ? [
+            [reversal ? msg.mobile : "Mobile number", transfer.counterparty.mobile] as [
+              string,
+              string,
+            ],
+          ]
+        : []),
+      [reversal ? msg.amount : "Amount", money(transfer.amount)],
       ...(sent && transfer.fee ? [["Service fee", money(transfer.fee)] as [string, string]] : []),
-      ...(transfer.remarks ? [["Remarks", transfer.remarks] as [string, string]] : []),
+      ...(transfer.remarks
+        ? [[reversal ? msg.remarks : "Remarks", transfer.remarks] as [string, string]]
+        : []),
     ];
     return (
       <ServicePaymentReceipt
@@ -70,7 +98,7 @@ export function TransferResult({
         status="success"
         amount={transfer.total}
         id={transfer.id}
-        idLabel="Transfer ID"
+        idLabel={reversal ? msg.reversalId : "Transfer ID"}
         timestamp={transfer.completedAt}
         customerCollection={false}
         shareText={receiptShareText({
@@ -99,15 +127,16 @@ export function TransferResult({
   return (
     <ServicePaymentReceipt
       open
+      testId={reversal ? "network-reversal-result" : undefined}
       onClose={onClose}
       status={transfer.status}
       title={title}
       amount={transfer.total}
       id={transfer.id}
-      idLabel="Transfer ID"
+      idLabel={reversal ? msg.reversalId : "Transfer ID"}
       timestamp={transfer.completedAt ?? transfer.createdAt}
       customerCollection={false}
-      invoiceLabel="Invoice"
+      invoiceLabel={reversal ? msg.invoice : "Invoice"}
       onInvoice={transfer.status === "success" ? () => setShowInvoice(true) : undefined}
       message={message}
       support={
@@ -124,7 +153,11 @@ export function TransferResult({
             }
           : undefined
       }
-      actions={<Button onClick={onClose}>Done</Button>}
+      actions={
+        <Button data-testid={reversal ? "network-reversal-done" : undefined} onClick={onClose}>
+          {reversal ? msg.done : "Done"}
+        </Button>
+      }
     />
   );
 }

@@ -17,6 +17,9 @@ import { ApplicationError } from "../../platform/errors.js";
 const termsVersion = "1";
 const terms =
   "Allow your current distributor to send credit to your wallet. You can withdraw consent for future credits at any time.";
+const reversalTermsVersion = "reversal-1";
+const reversalTerms =
+  "Allow your current distributor to pull funds from your wallet. You can withdraw consent for future reversals at any time.";
 const minAmount = 100;
 const maxAmount = 500_000;
 const expiryMs = 5 * 60_000;
@@ -72,10 +75,10 @@ function party(row: Recipient) {
   return { id: row.id, name: `${row.first_name} ${row.last_name}`, mobile: row.mobile };
 }
 
-async function consent(sql: postgres.Sql, row: Recipient) {
+async function consent(sql: postgres.Sql, row: Recipient, version = termsVersion) {
   const [record] = await sql<{ accepted: boolean; updated_at: Date }[]>`select accepted,updated_at
     from network_consents where agent_id=${row.id} and manager_id=${row.manager_agent_id}
-    and terms_version=${termsVersion}`;
+    and terms_version=${version}`;
   return record;
 }
 
@@ -85,7 +88,11 @@ async function checkRecipient(
   sender: string,
   kind: NetworkQuote["kind"],
 ) {
-  if (!row || row.id === sender || (row.manager_agent_id === sender) !== (kind === "credit"))
+  if (kind === "reversal" && (!row || row.id === sender || row.manager_agent_id !== sender))
+    throw new ApplicationError(404, "NETWORK_NOT_DIRECT_MEMBER", "Agent is not a direct member", {
+      reason: "SIM_NETWORK_REVERSAL_MEMBER_OUTSIDE_SCOPE",
+    });
+  if (!row || row.id === sender || (row.manager_agent_id === sender) !== (kind !== "inter_network"))
     throw new ApplicationError(404, "NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found", {
       reason: "SIM_NETWORK_QUOTE_RECIPIENT_OUTSIDE_SCOPE",
     });
@@ -97,6 +104,15 @@ async function checkRecipient(
     throw new ApplicationError(409, "NETWORK_NOT_CONSENTED", "Recipient has not consented", {
       reason: "SIM_NETWORK_CREDIT_RECIPIENT_CONSENT_MISSING",
     });
+  if (kind === "reversal" && !(await consent(sql, row, reversalTermsVersion))?.accepted)
+    throw new ApplicationError(
+      409,
+      "NETWORK_REVERSAL_NOT_CONSENTED",
+      "Agent has not accepted reversal consent",
+      {
+        reason: "SIM_NETWORK_REVERSAL_CONSENT_MISSING",
+      },
+    );
   return row;
 }
 
@@ -116,17 +132,28 @@ export async function listNetworkMembers(
   }
   const search = "%" + (query.search ?? "").replace(/[\\%_]/g, "\\$&") + "%";
   const rows = await sql<
-    (Recipient & { accepted: boolean })[]
-  >`select a.*, coalesce(c.accepted,false) as accepted
+    (Recipient & { accepted: boolean; reversal_accepted: boolean; available: string })[]
+  >`select a.*, coalesce(c.accepted,false) as accepted,
+      coalesce(rc.accepted,false) as reversal_accepted,
+      greatest(coalesce(w.balance-w.held,0),0) as available
     from sub_agents a left join network_consents c on c.agent_id=a.id
       and c.manager_id=a.manager_agent_id and c.terms_version=${termsVersion}
+    left join network_consents rc on rc.agent_id=a.id
+      and rc.manager_id=a.manager_agent_id and rc.terms_version=${reversalTermsVersion}
+    left join wallets w on w.agent_id=a.id
     where a.manager_agent_id=${sender}
       and (concat(a.first_name,' ',a.last_name) ilike ${search} or a.mobile like ${search} or a.id::text=${query.search ?? ""})
       and (${query.cursor ?? null}::uuid is null or a.id > ${query.cursor ?? null}::uuid)
     order by a.id limit ${query.limit + 1}`;
   const page = rows.slice(0, query.limit);
   return {
-    items: page.map((row) => ({ ...party(row), status: row.status, consented: row.accepted })),
+    items: page.map((row) => ({
+      ...party(row),
+      status: row.status,
+      consented: row.accepted,
+      balance: Number(row.available),
+      reversible: row.reversal_accepted,
+    })),
     nextCursor: rows.length > query.limit ? page.at(-1)!.id : null,
   };
 }
@@ -148,8 +175,8 @@ export async function lookupNetworkRecipient(
   return { ...party(row), status: row.status, consented: false };
 }
 
-function checkLimit(amount: number, max: number) {
-  if (amount < minAmount || amount > max)
+function checkLimit(amount: number, max: number, reversal: boolean) {
+  if (amount < minAmount || amount > max || (reversal && amount % 100 !== 0))
     throw new ApplicationError(
       422,
       "NETWORK_LIMIT_EXCEEDED",
@@ -166,8 +193,8 @@ export async function quoteNetworkTransfer(
   const max = await senderLimit(sql, sender);
   const [row] = await sql<Recipient[]>`select * from sub_agents where id=${input.recipientId}`;
   const recipient = await checkRecipient(sql, row, sender, input.kind);
-  checkLimit(input.amount, max);
-  const fee = input.kind === "credit" ? 0 : 200;
+  checkLimit(input.amount, max, input.kind === "reversal");
+  const fee = input.kind === "inter_network" ? 200 : 0;
   const id = randomUUID();
   const expires = new Date(Date.now() + expiryMs);
   await sql.begin(async (tx) => {
@@ -189,7 +216,10 @@ export async function quoteNetworkTransfer(
 }
 
 function view(row: Transfer, agentId: string): NetworkTransfer {
-  const sent = agentId === row.sender_id;
+  const reversal = row.kind === "reversal";
+  // Reversals keep the distributor as the initiator and debit the member.
+  const initiator = agentId === row.sender_id;
+  const sent = reversal ? !initiator : initiator;
   const amount = Number(row.amount);
   const fee = sent ? Number(row.fee) : 0;
   return {
@@ -199,7 +229,7 @@ function view(row: Transfer, agentId: string): NetworkTransfer {
     amount,
     fee,
     total: amount + fee,
-    counterparty: sent
+    counterparty: initiator
       ? { id: row.recipient_id, name: row.recipient_name, mobile: row.recipient_mobile }
       : { id: row.sender_id, name: row.sender_name, mobile: row.sender_mobile },
     remarks: row.remarks,
@@ -227,21 +257,28 @@ async function postTransfer(
   release: number,
   now: Date,
 ) {
+  const debitId = row.kind === "reversal" ? row.recipient_id : row.sender_id;
+  const creditId = row.kind === "reversal" ? row.sender_id : row.recipient_id;
   const amount = Number(row.amount);
   const fee = Number(row.fee);
   const total = amount + fee;
   const [sender] = await tx<
     Wallet[]
   >`update wallets set balance=balance-${total},held=held-${release},updated_at=${now}
-    where agent_id=${row.sender_id} returning balance`;
+    where agent_id=${debitId} returning balance`;
   const [recipient] = await tx<
     Wallet[]
   >`update wallets set balance=balance+${amount},updated_at=${now}
-    where agent_id=${row.recipient_id} returning balance`;
-  const narration = row.kind === "credit" ? "Credit to network" : "Inter-network transfer";
+    where agent_id=${creditId} returning balance`;
+  const narration =
+    row.kind === "reversal"
+      ? "Network reversal"
+      : row.kind === "credit"
+        ? "Credit to network"
+        : "Inter-network transfer";
   await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
-    values (${"wallet:" + row.sender_id},'debit',${total},${sender!.balance},${narration},${now}),
-           (${"wallet:" + row.recipient_id},'credit',${amount},${recipient!.balance},${narration},${now})`;
+    values (${"wallet:" + debitId},'debit',${total},${sender!.balance},${narration},${now}),
+           (${"wallet:" + creditId},'credit',${amount},${recipient!.balance},${narration},${now})`;
   if (fee)
     await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
       values ('fee:network','credit',${fee},null,'Network transfer fee',${now})`;
@@ -251,6 +288,7 @@ export async function createNetworkTransfer(
   sql: postgres.Sql,
   sender: string,
   input: z.infer<typeof coreNetworkTransferSchema>,
+  reversal = false,
 ) {
   sender = sender.toLowerCase();
   const remarks = input.remarks || null;
@@ -262,6 +300,7 @@ export async function createNetworkTransfer(
     if (existing) {
       if (
         existing.sender_id !== sender ||
+        (existing.kind === "reversal") !== reversal ||
         existing.quote_id !== input.quoteId.toLowerCase() ||
         Number(existing.amount) + Number(existing.fee) !== input.expectedTotal ||
         existing.remarks !== remarks
@@ -275,7 +314,12 @@ export async function createNetworkTransfer(
     const [quote] = await tx<Quote[]>`select * from network_quotes where id=${input.quoteId}
       and sender_id=${sender} and expires_at > now() for update`;
     const [used] = await tx`select 1 from network_transfers where quote_id=${input.quoteId}`;
-    if (!quote || used || Number(quote.amount) + Number(quote.fee) !== input.expectedTotal)
+    if (
+      !quote ||
+      used ||
+      (quote.kind === "reversal") !== reversal ||
+      Number(quote.amount) + Number(quote.fee) !== input.expectedTotal
+    )
       throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote", {
         reason: "SIM_NETWORK_SUBMISSION_QUOTE_MISMATCH_OR_USED",
       });
@@ -283,9 +327,15 @@ export async function createNetworkTransfer(
       Recipient[]
     >`select * from sub_agents where id=${quote.recipient_id} for update`;
     const recipient = await checkRecipient(tx, row, sender, quote.kind);
-    checkLimit(Number(quote.amount), max);
+    checkLimit(Number(quote.amount), max, reversal);
+    if (reversal && remarks && !/^[A-Za-z0-9 ]{1,30}$/.test(remarks))
+      throw new ApplicationError(422, "VALIDATION_ERROR", "Invalid reversal remarks", {
+        reason: "SIM_NETWORK_REVERSAL_REMARKS_INVALID",
+      });
     const [senderContact] = await tx<Recipient[]>`select * from sub_agents where id=${sender}`;
-    const wallet = await lockWallets(tx, sender, recipient.id);
+    const debitId = reversal ? recipient.id : sender;
+    const creditId = reversal ? sender : recipient.id;
+    const wallet = await lockWallets(tx, debitId, creditId);
     const now = new Date();
     if (quote.expires_at <= now)
       throw new ApplicationError(422, "QUOTE_INVALID", "Review a fresh quote", {
@@ -293,7 +343,9 @@ export async function createNetworkTransfer(
       });
     const reason =
       Number(wallet.balance) - Number(wallet.held) < input.expectedTotal
-        ? "INSUFFICIENT_BALANCE"
+        ? reversal
+          ? "NETWORK_MEMBER_BALANCE_INSUFFICIENT"
+          : "INSUFFICIENT_BALANCE"
         : recipient.mobile.endsWith("01") || Number(quote.amount) === 9901
           ? "PARTNER_DECLINED"
           : null;
@@ -311,7 +363,7 @@ export async function createNetworkTransfer(
       returning *`;
     if (status === "success") await postTransfer(tx, transfer!, 0, now);
     if (status === "pending")
-      await tx`update wallets set held=held+${input.expectedTotal},updated_at=${now} where agent_id=${sender}`;
+      await tx`update wallets set held=held+${input.expectedTotal},updated_at=${now} where agent_id=${debitId}`;
     return { transfer: view(transfer!, sender), replayed: false };
   });
 }
@@ -338,9 +390,13 @@ export async function resolveDueNetwork(sql: postgres.Sql, now: Date) {
 }
 
 function visible(sql: postgres.Sql, agentId: string, direction?: NetworkTransfer["direction"]) {
-  if (direction === "sent") return sql`sender_id=${agentId}`;
-  const received = sql`recipient_id=${agentId} and status='success'`;
-  return direction === "received" ? received : sql`(sender_id=${agentId} or (${received}))`;
+  const initiator = sql`sender_id=${agentId}`;
+  const member = sql`recipient_id=${agentId} and status='success'`;
+  if (direction === "sent")
+    return sql`((kind <> 'reversal' and ${initiator}) or (kind = 'reversal' and ${member}))`;
+  if (direction === "received")
+    return sql`((kind = 'reversal' and ${initiator}) or (kind <> 'reversal' and ${member}))`;
+  return sql`(${initiator} or (${member}))`;
 }
 
 export async function getNetworkTransfer(sql: postgres.Sql, agentId: string, id: string) {
@@ -396,12 +452,19 @@ export async function listNetworkTransfers(
 export async function getNetworkConsent(sql: postgres.Sql, agentId: string) {
   const [row] = await sql<Recipient[]>`select * from sub_agents where id=${agentId}`;
   const current = row ? await consent(sql, row) : undefined;
+  const reversal = row ? await consent(sql, row, reversalTermsVersion) : undefined;
   return {
     terms,
     termsVersion,
     managerId: row?.manager_agent_id ?? null,
     accepted: current?.accepted ?? false,
     updatedAt: current?.updated_at.toISOString() ?? null,
+    reversal: {
+      terms: reversalTerms,
+      termsVersion: reversalTermsVersion,
+      accepted: reversal?.accepted ?? false,
+      updatedAt: reversal?.updated_at.toISOString() ?? null,
+    },
   };
 }
 
@@ -409,13 +472,15 @@ export async function setNetworkConsent(
   sql: postgres.Sql,
   agentId: string,
   input: z.infer<typeof networkConsentInputSchema>,
+  reversal = false,
 ) {
+  const version = reversal ? reversalTermsVersion : termsVersion;
   return sql.begin(async (tx) => {
     const [row] = await tx<Recipient[]>`select * from sub_agents where id=${agentId} for update`;
     if (
       !row ||
       row.manager_agent_id !== input.managerId.toLowerCase() ||
-      input.termsVersion !== termsVersion
+      input.termsVersion !== version
     )
       throw new ApplicationError(
         409,
@@ -424,7 +489,7 @@ export async function setNetworkConsent(
         { reason: "SIM_NETWORK_CONSENT_TERMS_MISMATCH" },
       );
     await tx`insert into network_consents (agent_id,manager_id,terms_version,accepted,updated_at)
-      values (${agentId},${row.manager_agent_id},${termsVersion},${input.accepted},now())
+      values (${agentId},${row.manager_agent_id},${version},${input.accepted},now())
       on conflict (agent_id,manager_id,terms_version) do update set accepted=excluded.accepted,updated_at=excluded.updated_at
       where network_consents.accepted <> excluded.accepted`;
     return getNetworkConsent(tx, agentId);

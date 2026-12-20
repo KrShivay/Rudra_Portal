@@ -139,7 +139,11 @@ test("manager sees counts and reassigns an open review with a reason", async ({
   await settle(page);
   const rows = main(page).getByRole("table", { name: "Officers activity" }).getByRole("row");
   await expect(rows.filter({ hasText: "Fictional KYC Officer Two" })).toHaveCount(1);
-  await expect(main(page).getByText("Assigned", { exact: true }).first()).toBeVisible();
+  await expect(
+    main(page)
+      .getByRole("table", { name: "Officers activity" })
+      .getByRole("columnheader", { name: "Assigned", exact: true }),
+  ).toBeVisible();
 
   await page.goto("/manager/report");
   await settle(page);
@@ -211,12 +215,15 @@ test("a staff shop address correction opens a new pending review visible to the 
     .getByRole("button", { name: "Close" })
     .click();
   await expect(main(page).getByText("Verified the original KYC evidence.")).toBeVisible();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: /Fictional KYC Officer/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
   await signIn(page, credentials, staff.manager, "Dashboard");
   await page.goto("/agent-profile");
-  await main(page).getByLabel("Mobile or PAN").fill(mobile);
+  await main(page)
+    .getByRole("searchbox", { name: /^Mobile, agent code, or PAN/ })
+    .fill(mobile);
   await main(page).getByRole("button", { name: "Search" }).click();
   await main(page).getByRole("button", { name: "Edit Shop address" }).click();
   await main(page)
@@ -234,7 +241,9 @@ test("a staff shop address correction opens a new pending review visible to the 
 
   await page.goto("/manager/report");
   await settle(page);
-  await main(page).getByLabel("Mobile or PAN").fill(mobile);
+  await main(page)
+    .getByRole("searchbox", { name: /^Mobile, agent code, or PAN/ })
+    .fill(mobile);
   await main(page).getByRole("button", { name: "Apply filters" }).click();
   await settle(page);
   const link = page
@@ -244,6 +253,7 @@ test("a staff shop address correction opens a new pending review visible to the 
   await expect(row).toContainText(/Pending|Assigned/);
   await expect(row).toContainText(mobile);
   await row.getByRole("link", { name: "View case" }).click();
+  await main(page).getByRole("button", { name: "Shop details" }).last().click();
   await expect(main(page).getByText("18 Sample Lane")).toBeVisible();
   await expect(main(page).getByText("Verified updated shop evidence.")).toBeVisible();
 });

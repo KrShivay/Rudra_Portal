@@ -1,10 +1,21 @@
-import { useRef, useState, type ReactNode } from "react";
-import { Box, TextField } from "@mui/material";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Box,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  TableContainer,
+  TextField,
+} from "@mui/material";
 import {
   useListNetworkMembersQuery,
   useLookupNetworkRecipientMutation,
   useQuoteNetworkTransferMutation,
   useCreateNetworkTransferMutation,
+  useCreateNetworkReversalMutation,
+  useFindNetworkReversalQuery,
   type LookupNetworkRecipientApiResponse as Recipient,
   type QuoteNetworkTransferApiResponse as Quote,
   type GetNetworkTransferApiResponse as Transfer,
@@ -14,10 +25,12 @@ import {
   extractFieldErrors,
   useLanguage,
   useLeaveGuard,
+  useOutcomeSupport,
   WalletBalance,
 } from "@rd/platform";
 import {
   Alert,
+  ApiOutcomeDialog,
   Button,
   fieldWidth,
   KeyValueList,
@@ -79,9 +92,12 @@ export function SendTransfer({
     clearAll,
   } = useFieldErrors<"recipient" | "identifier" | "amount" | "remarks" | "tpin">();
   const credit = kind === "credit";
+  const reversal = kind === "reversal";
+  const support = useOutcomeSupport();
   const [search, setSearch] = useState("");
   const [memberCursor, setMemberCursor] = useState<string>();
   const [selected, setSelected] = useState<Recipient | null>(null);
+  const [memberBalance, setMemberBalance] = useState<number>();
   const [recipient, setRecipient] = useState<Recipient>();
   const [identifier, setIdentifier] = useState("");
   const [amount, setAmount] = useState("");
@@ -92,15 +108,27 @@ export function SendTransfer({
   const [quote, setQuote] = useState<Quote>();
   const [transfer, setTransfer] = useState<Transfer>();
   const [uncertain, setUncertain] = useState(false);
+  const [trackingKey, setTrackingKey] = useState<string>();
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    requestId?: string;
+    pending?: boolean;
+  }>();
   const attempt = useRef<string>();
   const members = useListNetworkMembersQuery(
     { body: { search, cursor: memberCursor } },
-    { skip: !credit, refetchOnMountOrArgChange: true, refetchOnFocus: true },
+    { skip: !(credit || reversal), refetchOnMountOrArgChange: true, refetchOnFocus: true },
   );
   const [lookup, lookupState] = useLookupNetworkRecipientMutation();
   const [getQuote, quoteState] = useQuoteNetworkTransferMutation();
   const [send, sendState] = useCreateNetworkTransferMutation();
-  const busy = lookupState.isLoading || quoteState.isLoading || sendState.isLoading;
+  const [reverse, reverseState] = useCreateNetworkReversalMutation();
+  const tracking = useFindNetworkReversalQuery(
+    { key: trackingKey ?? "" },
+    { skip: !trackingKey, pollingInterval: 2000 },
+  );
+  const busy =
+    lookupState.isLoading || quoteState.isLoading || sendState.isLoading || reverseState.isLoading;
   const leaveGuard = useLeaveGuard(
     !transfer &&
       (busy ||
@@ -111,10 +139,14 @@ export function SendTransfer({
         amount.length > 0 ||
         remarks.length > 0),
     {
-      title: "Leave this network transfer?",
-      message: uncertain
-        ? "This transfer's status is unknown. Check Transfer history before trying again."
-        : "Your entered transfer details will be lost if you leave now.",
+      title: reversal ? msg.reversalLeave : "Leave this network transfer?",
+      message: reversal
+        ? uncertain
+          ? msg.reversalPending
+          : msg.reversalDiscard
+        : uncertain
+          ? "This transfer's status is unknown. Check Transfer history before trying again."
+          : "Your entered transfer details will be lost if you leave now.",
       blockSearch: true,
     },
   );
@@ -164,7 +196,16 @@ export function SendTransfer({
     setError("");
     const value = amountInPaise(amount);
     const ok = validate(() => ({
-      amount: !amount.trim() ? msg.amountRequired : value < 100 ? msg.amountMin : undefined,
+      amount: reversal
+        ? /^\d{1,6}$/.test(amount) && value >= 100 && value <= 500_000
+          ? undefined
+          : msg.reversalAmount
+        : !amount.trim()
+          ? msg.amountRequired
+          : value < 100
+            ? msg.amountMin
+            : undefined,
+      remarks: reversal && !/^[A-Za-z0-9 ]{0,30}$/.test(remarks) ? msg.remarksInvalid : undefined,
     }));
     if (!ok) return false;
     try {
@@ -177,37 +218,68 @@ export function SendTransfer({
     } catch (failure) {
       const mapped = extractFieldErrors(failure, serverFieldMap);
       if (mapped) showErrors(mapped);
-      else setError(describeApiError(failure).message);
+      else if (reversal) {
+        if ((failure as { data?: { code?: string } }).data?.code === "NETWORK_LIMIT_EXCEEDED")
+          showErrors({ amount: describeApiError(failure, language).message });
+        else setFeedback(describeApiError(failure, language));
+      } else setError(describeApiError(failure).message);
       return false;
     } finally {
       quoteState.reset();
     }
   }
 
-  async function submit() {
-    if (!quote || sendState.isLoading) return;
-    if (!validate(() => ({ tpin: /^\d{6}$/.test(tpin) ? undefined : msg.tpinInvalid }))) return;
-    setLocked(true);
-    setError("");
-    attempt.current ??= crypto.randomUUID();
-    setTpin("");
-    try {
-      const result = await send({
-        "idempotency-key": attempt.current,
-        body: { quoteId: quote.id, expectedTotal: quote.total, remarks: remarks.trim(), tpin },
-      }).unwrap();
+  const finish = useCallback(
+    (result?: Transfer) => {
       setTransfer(result);
       setStep(0);
       setSelected(null);
       setRecipient(undefined);
+      setMemberBalance(undefined);
       setIdentifier("");
       setAmount("");
       setRemarks("");
+      setTpin("");
       clearAll();
       setQuote(undefined);
       setUncertain(false);
+      setTrackingKey(undefined);
+      setFeedback(undefined);
       attempt.current = undefined;
       setLocked(false);
+    },
+    [clearAll, setLocked],
+  );
+
+  useEffect(() => {
+    if (busy || !tracking.currentData) return;
+    const { transfer: confirmed, failed } = tracking.currentData;
+    if (confirmed) finish(confirmed);
+    else if (failed) {
+      finish();
+      setFeedback(failed);
+    }
+  }, [busy, tracking.currentData, finish]);
+
+  async function submit() {
+    if (!quote || busy) return;
+    if (!validate(() => ({ tpin: /^\d{6}$/.test(tpin) ? undefined : msg.tpinInvalid }))) return;
+    setLocked(true);
+    setError("");
+    const key = (attempt.current ??= crypto.randomUUID());
+    setTpin("");
+    try {
+      const input = {
+        "idempotency-key": key,
+        body: { quoteId: quote.id, expectedTotal: quote.total, remarks: remarks.trim(), tpin },
+      };
+      const result = await (reversal ? reverse(input) : send(input)).unwrap();
+      if ("id" in result) finish(result);
+      else {
+        setUncertain(true);
+        setTrackingKey(key);
+        setFeedback({ message: result.message, requestId: result.requestId, pending: true });
+      }
     } catch (failure) {
       const response = failure as { status?: unknown; data?: { code?: string } } | undefined;
       const unknown =
@@ -217,38 +289,54 @@ export function SendTransfer({
       const stillUncertain = unknown || (uncertain && response?.data?.code !== "QUOTE_INVALID");
       setUncertain(stillUncertain);
       setLocked(stillUncertain);
+      if (reversal) setTrackingKey(stillUncertain ? key : undefined);
       const mapped = extractFieldErrors(failure, serverFieldMap);
       if (mapped) {
         if (mapped.recipient || mapped.identifier) setStep(0);
         else if (mapped.amount || mapped.remarks) setStep(1);
         showErrors(mapped);
-      } else {
-        setError(describeApiError(failure).message);
-      }
+      } else if (reversal) {
+        const problem = describeApiError(failure, language);
+        if (/^(TPIN_INVALID|TPIN_REQUIRED)$/.test(response?.data?.code ?? ""))
+          showErrors({ tpin: problem.message });
+        else
+          setFeedback({
+            ...problem,
+            ...(stillUncertain && unknown && { pending: true, message: msg.reversalPending }),
+          });
+      } else setError(describeApiError(failure).message);
     } finally {
-      sendState.reset();
+      if (reversal) reverseState.reset();
+      else sendState.reset();
     }
   }
 
   const preview =
     quote && step === 2 && !transfer
-      ? { label: "After this transfer", delta: -quote.total }
+      ? {
+          label: reversal ? msg.afterReversal : "After this transfer",
+          delta: reversal ? quote.total : -quote.total,
+        }
       : undefined;
 
   return frame(
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
       <StepperForm
+        testId={reversal ? "network-reversal" : "network-transfer"}
+        nextLabel={reversal ? msg.next : undefined}
         activeStep={step}
         completedSteps={
           step > 0 &&
           recipient && (
             <SummaryCard
-              title="Recipient"
+              testId={reversal ? "network-reversal-member" : undefined}
+              title={reversal ? msg.member : "Recipient"}
               name={recipient.name ?? recipient.id}
               avatar={<ServiceIcon name="hub" />}
               detail={
                 <Box component="span" sx={monoSx}>
                   {recipient.mobile}
+                  {reversal && memberBalance !== undefined && ` · ${money(memberBalance)}`}
                 </Box>
               }
               onChange={() => {
@@ -264,9 +352,15 @@ export function SendTransfer({
         }
         busy={busy}
         busyLabel={
-          sendState.isLoading ? "Sending…" : quoteState.isLoading ? "Quoting…" : "Checking…"
+          reversal
+            ? msg.checking
+            : sendState.isLoading
+              ? "Sending…"
+              : quoteState.isLoading
+                ? "Quoting…"
+                : "Checking…"
         }
-        hideActions={uncertain}
+        hideActions={uncertain || (reversal && step === 0)}
         onStepChange={(next) => {
           if (uncertain) return;
           setStep(next);
@@ -274,13 +368,109 @@ export function SendTransfer({
           clearAll();
           setTpin("");
         }}
-        submitLabel="Confirm transfer"
+        submitLabel={reversal ? msg.submitReversal : "Confirm transfer"}
         onSubmit={() => void submit()}
         steps={[
           {
-            label: "Recipient",
+            label: reversal ? msg.members : "Recipient",
             validate: confirmRecipient,
-            content: credit ? (
+            content: reversal ? (
+              <Stack spacing={1} data-testid="network-members">
+                <TextField
+                  label={msg.searchMembers}
+                  value={search}
+                  autoComplete="off"
+                  inputProps={{ maxLength: 100, "data-testid": "network-members-search" }}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setMemberCursor(undefined);
+                  }}
+                />
+                {members.isError && (
+                  <Button
+                    data-testid="network-members-retry"
+                    onClick={() => void members.refetch()}
+                  >
+                    {msg.retryMembers}
+                  </Button>
+                )}
+                {members.isFetching && (
+                  <Typography role="status" data-testid="network-members-loading">
+                    {msg.loadingMembers}
+                  </Typography>
+                )}
+                {members.currentData?.items.length === 0 && (
+                  <Typography data-testid="network-members-empty">{msg.noMembers}</Typography>
+                )}
+                {!!members.currentData?.items.length && (
+                  <TableContainer>
+                    <Table size="small" aria-label={msg.members}>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>{msg.member}</TableCell>
+                          <TableCell align="right">{msg.memberBalance}</TableCell>
+                          <TableCell>{msg.consent}</TableCell>
+                          <TableCell>{msg.action}</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {members.currentData.items.map((member, index) => (
+                          <TableRow key={member.id} data-testid={`network-members-row-${index}`}>
+                            <TableCell component="th" scope="row">
+                              {member.name}
+                              <Typography variant="caption" display="block">
+                                {member.mobile}
+                              </Typography>
+                            </TableCell>
+                            <TableCell align="right">{money(member.balance)}</TableCell>
+                            <TableCell>
+                              {member.reversible ? msg.consented : msg.notConsented}
+                            </TableCell>
+                            <TableCell>
+                              {member.reversible && member.status === "active" && (
+                                <Button
+                                  size="small"
+                                  data-testid={`network-members-reverse-${index}`}
+                                  onClick={() => {
+                                    setRecipient(member);
+                                    setMemberBalance(member.balance);
+                                    setStep(1);
+                                  }}
+                                >
+                                  {msg.reverse}
+                                </Button>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+                {(memberCursor || members.currentData?.nextCursor) && (
+                  <Stack direction="row">
+                    {memberCursor && (
+                      <Button
+                        data-testid="network-members-first"
+                        onClick={() => setMemberCursor(undefined)}
+                      >
+                        {msg.firstMembers}
+                      </Button>
+                    )}
+                    {members.currentData?.nextCursor && (
+                      <Button
+                        data-testid="network-members-more"
+                        onClick={() =>
+                          setMemberCursor(members.currentData?.nextCursor ?? undefined)
+                        }
+                      >
+                        {msg.moreMembers}
+                      </Button>
+                    )}
+                  </Stack>
+                )}
+              </Stack>
+            ) : credit ? (
               <Stack ref={formRef} spacing={1}>
                 <Box sx={{ width: "100%" }}>
                   <SearchSelect
@@ -355,18 +545,23 @@ export function SendTransfer({
             ),
           },
           {
-            label: "Amount and remarks",
+            label: reversal ? msg.amountRemarks : "Amount and remarks",
             validate: review,
             content: (
               <Stack ref={formRef} spacing={2}>
                 <PaymentAmountField
                   name="amount"
-                  balanceSlot={<WalletBalance />}
+                  balanceSlot={reversal ? undefined : <WalletBalance />}
+                  label={reversal ? msg.amount : undefined}
+                  testId={reversal ? "network-reversal-amount" : undefined}
                   value={amount}
-                  inputProps={{ maxLength: 10 }}
+                  inputProps={reversal ? { maxLength: 6, inputMode: "numeric" } : { maxLength: 10 }}
                   disabled={busy}
                   error={errorFor("amount")}
-                  helperText={helperFor("amount", "Minimum ₹1, up to two decimal places")}
+                  helperText={helperFor(
+                    "amount",
+                    reversal ? msg.reversalAmount : "Minimum ₹1, up to two decimal places",
+                  )}
                   onChange={(event) => {
                     setAmount(event.target.value);
                     clearError("amount");
@@ -375,10 +570,14 @@ export function SendTransfer({
                 />
                 <TextField
                   name="remarks"
-                  label="Remarks (optional)"
+                  label={reversal ? msg.remarks : "Remarks (optional)"}
                   autoComplete="off"
                   value={remarks}
-                  inputProps={{ maxLength: 140 }}
+                  inputProps={
+                    reversal
+                      ? { maxLength: 30, "data-testid": "network-reversal-remarks" }
+                      : { maxLength: 140 }
+                  }
                   disabled={busy}
                   error={errorFor("remarks")}
                   helperText={helperFor("remarks")}
@@ -391,22 +590,33 @@ export function SendTransfer({
             ),
           },
           {
-            label: "Review and confirm",
+            label: reversal ? msg.review : "Review and confirm",
             content: quote && (
               <Stack ref={formRef} spacing={2}>
                 <KeyValueList
-                  rows={[
-                    { label: "Recipient", value: quote.recipient.name },
-                    { label: "Mobile number", value: quote.recipient.mobile },
-                    { label: "Amount", value: money(quote.amount) },
-                    { label: "Service fee", value: money(quote.fee) },
-                    { label: "Total wallet debit", value: money(quote.total) },
-                    {
-                      label: "Transfer limits",
-                      value: `${money(quote.minAmount)}–${money(quote.maxAmount)}`,
-                    },
-                    ...(remarks.trim() ? [{ label: "Remarks", value: remarks.trim() }] : []),
-                  ]}
+                  rows={
+                    reversal
+                      ? [
+                          { label: msg.member, value: quote.recipient.name },
+                          { label: msg.memberDebit, value: money(quote.total) },
+                          { label: msg.walletCredit, value: money(quote.total) },
+                          ...(remarks.trim()
+                            ? [{ label: msg.remarks, value: remarks.trim() }]
+                            : []),
+                        ]
+                      : [
+                          { label: "Recipient", value: quote.recipient.name },
+                          { label: "Mobile number", value: quote.recipient.mobile },
+                          { label: "Amount", value: money(quote.amount) },
+                          { label: "Service fee", value: money(quote.fee) },
+                          { label: "Total wallet debit", value: money(quote.total) },
+                          {
+                            label: "Transfer limits",
+                            value: `${money(quote.minAmount)}–${money(quote.maxAmount)}`,
+                          },
+                          ...(remarks.trim() ? [{ label: "Remarks", value: remarks.trim() }] : []),
+                        ]
+                  }
                 />
                 <SensitiveInput
                   name="tpin"
@@ -415,9 +625,16 @@ export function SendTransfer({
                   value={tpin}
                   disabled={busy}
                   sx={{ maxWidth: fieldWidth.otp }}
-                  inputProps={{ inputMode: "numeric", maxLength: 6 }}
+                  inputProps={{
+                    inputMode: "numeric",
+                    maxLength: 6,
+                    "data-testid": reversal ? "network-reversal-tpin" : undefined,
+                  }}
                   error={errorFor("tpin")}
-                  helperText={helperFor("tpin", "6-digit numeric TPIN")}
+                  helperText={helperFor(
+                    "tpin",
+                    reversal ? msg.tpinInvalid : "6-digit numeric TPIN",
+                  )}
                   onChange={(event) => {
                     setTpin(event.target.value.replace(/\D/g, ""));
                     clearError("tpin");
@@ -425,7 +642,21 @@ export function SendTransfer({
                   }}
                 />
                 {error && <Alert severity="error">{error}</Alert>}
-                {uncertain && (
+                {uncertain && reversal && (
+                  <Stack spacing={1}>
+                    <Alert severity="warning" data-testid="network-reversal-pending">
+                      {msg.reversalPending}
+                    </Alert>
+                    <Button
+                      data-testid="network-reversal-check-status"
+                      disabled={!trackingKey || tracking.isFetching}
+                      onClick={() => void tracking.refetch()}
+                    >
+                      {msg.checkStatus}
+                    </Button>
+                  </Stack>
+                )}
+                {uncertain && !reversal && (
                   <Alert severity="warning">
                     The transfer outcome is unknown. Details are locked to avoid a duplicate
                     transfer. Check Transfer history below or enter a fresh TPIN to retry the same
@@ -433,8 +664,13 @@ export function SendTransfer({
                   </Alert>
                 )}
                 {uncertain && (
-                  <Button variant="contained" disabled={busy} onClick={() => void submit()}>
-                    Retry same transfer
+                  <Button
+                    variant="contained"
+                    disabled={busy}
+                    data-testid={reversal ? "network-reversal-retry" : undefined}
+                    onClick={() => void submit()}
+                  >
+                    {reversal ? msg.retryReversal : "Retry same transfer"}
                   </Button>
                 )}
               </Stack>
@@ -443,6 +679,17 @@ export function SendTransfer({
         ]}
       />
       {transfer && <TransferResult initial={transfer} onClose={() => setTransfer(undefined)} />}
+      {feedback && (
+        <ApiOutcomeDialog
+          open
+          testId="network-reversal-feedback"
+          severity={feedback.pending ? "pending" : "error"}
+          title={msg.reversal}
+          message={feedback.message}
+          support={support(undefined, feedback.requestId)}
+          onClose={() => setFeedback(undefined)}
+        />
+      )}
       {leaveGuard}
     </Paper>,
     preview,

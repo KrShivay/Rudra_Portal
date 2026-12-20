@@ -4,6 +4,7 @@ import {
   ONBOARDING_CONFIG_WRITE_LOCK,
   onboardingConfigChecksum,
   SEED_ONBOARDING_CONFIG_VERSION,
+  withDefaultFields,
 } from "@rd/server-kit/onboarding-config-server";
 import { onboardingConfigSchema, type OnboardingConfig } from "@rd/server-kit/onboarding-config";
 import { desc, eq, inArray, or, sql } from "drizzle-orm";
@@ -47,7 +48,13 @@ function found<T>(row: T | undefined): T {
     throw new ApplicationError(404, "CONFIG_NOT_FOUND", "Onboarding version not found", undefined, {
       reason: "STAFF_ONBOARDING_CONFIG_VERSION_ID_UNKNOWN",
     });
-  return row;
+  return withStoredDefaults(row);
+}
+
+// Versions saved before a field key existed get its default, so they still parse and diff cleanly.
+function withStoredDefaults<T>(row: T): T {
+  const body = (row as { body?: unknown }).body;
+  return body ? { ...row, body: withDefaultFields(body) } : row;
 }
 
 function conflict(reason: string, message: string): never {
@@ -143,7 +150,10 @@ export function createOnboardingConfigRepository(db: DB) {
       return {
         from: fromId
           ? found(rows.find((row) => row.id === fromId))
-          : rows.find((row) => row.status === "published"),
+          : (() => {
+              const published = rows.find((row) => row.status === "published");
+              return published && withStoredDefaults(published);
+            })(),
         to: found(rows.find((row) => row.id === toId)),
       };
     },

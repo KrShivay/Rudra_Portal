@@ -109,7 +109,17 @@ test("signed-in agent portal pages", async ({ page, credentials }) => {
     {
       path: "/aeps",
       name: "service-aeps",
-      primary: () => main(page).getByRole("button", { name: /^(Authenticate|Next)$/ }),
+      prepare: async () => {
+        const dialog = page.getByRole("dialog", { name: "Authenticate for today" });
+        const inline = main(page).getByRole("button", { name: "Authenticate for today" });
+        await expect(dialog.or(inline)).toBeVisible();
+        if (await dialog.isVisible()) {
+          await dialog.getByRole("button", { name: "Cancel" }).click();
+          await expect(dialog).toBeHidden();
+          await page.evaluate(() => window.scrollTo(0, 0));
+        }
+      },
+      primary: () => main(page).getByRole("button", { name: "Authenticate for today" }),
     },
     {
       path: "/settlement",
@@ -125,13 +135,16 @@ test("signed-in agent portal pages", async ({ page, credentials }) => {
     {
       path: "/pg",
       name: "service-pg",
-      ready: () => main(page).getByRole("textbox", { name: "First 6–8 digits of the card" }),
-      primary: () => main(page).getByRole("button", { name: "Next", exact: true }),
+      ready: () => main(page).getByRole("textbox", { name: "Customer mobile" }),
+      primary: () => main(page).getByRole("button", { name: "Look up customer", exact: true }),
     },
   ];
 
   for (const service of services) {
     await page.goto(service.path);
+    if ("prepare" in service && service.prepare) {
+      await service.prepare();
+    }
     const primary = service.primary();
     if (service.ready) {
       await expect(service.ready()).toBeVisible();
@@ -146,7 +159,7 @@ test("signed-in agent portal pages", async ({ page, credentials }) => {
 
   // Profile and Security
   await page.goto("/profile");
-  const profileAction = main(page).getByRole("button", { name: "Reveal mobile" });
+  const profileAction = main(page).getByRole("link", { name: /My details/ });
   await expect(profileAction).toBeVisible();
   findings.push(
     ...(await collectLayoutFindings(page, "profile", {
@@ -228,14 +241,17 @@ test("kyc web landing page", async ({ browser, credentials }) => {
     await page.getByLabel(/^Password\b/).fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: "My queue", exact: true })).toBeVisible();
-    const kycAction = page.getByRole("main").getByRole("button", { name: "Search" });
+    const kycAction = page
+      .getByRole("main")
+      .getByRole("button", { name: /^(Search|Filters)$/ })
+      .first();
     await expect(kycAction).toBeVisible();
     await expect(
       page
         .getByRole("main")
         .getByRole("region", { name: /results$/ })
         .first(),
-    ).toHaveAttribute("aria-busy", "false");
+    ).not.toHaveAttribute("aria-busy", "true");
 
     const findings = await collectLayoutFindings(page, "kyc-landing", {
       primaryAction: kycAction,

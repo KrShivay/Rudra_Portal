@@ -47,6 +47,7 @@ if [[ ${1:-} == --reset ]]; then
 DELETE FROM public.agent_iibf_certificates WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 DELETE FROM public.agent_profiles WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 DELETE FROM public.terms_acceptances WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
+DELETE FROM public.support_remarks WHERE ticket_id IN (SELECT id FROM public.support_tickets WHERE agent_id IN (SELECT agent_id FROM public.test_agents));
 DELETE FROM public.support_tickets WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 DELETE FROM public.settlement_accounts WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 -- Re-KYC bindings of the seeded fixture reviews (id as in seedKycReviews), so reruns start a new application.

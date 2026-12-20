@@ -30,6 +30,7 @@ async function capture(page: Page, name: string, step?: number) {
 
 async function enterNumber(page: Page) {
   await main(page).getByRole("textbox", { name: "Mobile number" }).fill(number);
+  await page.clock.runFor(400);
   await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
   await expect(main(page).getByRole("combobox", { name: "Circle" })).toHaveValue("KA");
   await next(page).click();
@@ -93,20 +94,15 @@ test("number, amount, plans, review, success, Today and invoice", async ({ page 
 
   await main(page).getByRole("tab", { name: "Today" }).click();
   await expect(page).toHaveURL(/\/recharge\?tab=today$/);
-  const mobile = test.info().project.name.startsWith("mobile-");
-  if (mobile) {
-    await main(page).getByRole("button", { name: "Filter" }).click();
-  }
-  await main(page).getByRole("button", { name: "Successful", exact: true }).click();
-  if (mobile) {
+  if (test.info().project.name.startsWith("mobile-")) {
     await main(page).getByRole("listitem").first().getByText("Details", { exact: true }).click();
   }
   const invoiceButton = main(page).getByRole("button", { name: "Invoice", exact: true }).first();
   await expect(invoiceButton).toBeVisible();
   await capture(page, "today");
   await invoiceButton.click();
-  const invoice = page.getByRole("dialog", { name: "Receipt" });
-  await expect(invoice.getByRole("article", { name: "Recharge receipt" })).toContainText(
+  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
+  await expect(invoice.getByRole("article", { name: "Payment receipt" })).toContainText(
     "9999001234",
   );
   await capture(page, "invoice");
@@ -117,7 +113,15 @@ for (const { amount, outcome } of [
   { amount: "125.11", outcome: "pending" },
 ]) {
   test(`recharge result ${outcome}`, async ({ page }) => {
-    await enterNumber(page);
+    await main(page)
+      .getByRole("tab", { name: "Postpaid" })
+      .or(main(page).getByRole("button", { name: "Postpaid" }))
+      .click();
+    await main(page).getByRole("textbox", { name: "Mobile number" }).fill(number);
+    await page.clock.runFor(400);
+    await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
+    await next(page).click();
+    await expect(main(page).getByRole("heading", { name: "Amount" })).toBeVisible();
     await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill(amount);
     await review(page);
     await submit(page, amount);

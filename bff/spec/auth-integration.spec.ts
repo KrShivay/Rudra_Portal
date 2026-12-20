@@ -8,11 +8,12 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import type { CoreClient } from "../src/core/contract/client.js";
 import { testConfig } from "./helpers.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
 import { createRedis } from "../src/platform/redis.js";
 import { agents, agentCredentials, auditLog, entitlements } from "../src/platform/db-schema.js";
-import { buildApp } from "../src/app.js";
+import { buildApp, type Dependencies } from "../src/app.js";
 import { hashPassword } from "@rd/server-kit/password";
 import { createSessionStore } from "../src/platform/session.js";
 import { createCaptchaProvider } from "../src/modules/auth/captcha.js";
@@ -57,7 +58,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     await container?.stop();
     await pg?.stop();
   });
-  async function fixture(status = "active", limits = {}) {
+  async function fixture(status = "active", limits = {}, dependencies: Partial<Dependencies> = {}) {
     await redis.flushdb();
     const mobile = `90000${String(++serial).padStart(5, "0")}`;
     const [agent] = await database.db
@@ -68,7 +69,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     await database.db
       .insert(entitlements)
       .values({ agentId: agent!.id, serviceCode: "recharge", enabled: true });
-    const app = await buildApp({ ...config, ...limits }, { database, redis });
+    const app = await buildApp({ ...config, ...limits }, { database, redis, ...dependencies });
     apps.push(app);
     const challenge = async () => {
       const captcha = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS).issue();
@@ -94,6 +95,92 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       `__Host-sid=${(await createSessionStore(redis, config).create(agent!.id, "active")).id}`;
     return { app, login, mobile, id: agent!.id, challenge, active };
   }
+  it("verifies single-use network reversal SMS consent against real Redis and audits the change", async () => {
+    const managerId = randomUUID();
+    const termsVersion = "reversal-1";
+    const consent = {
+      managerId,
+      accepted: false,
+      termsVersion: "1",
+      terms: "Credit terms",
+      updatedAt: null,
+      reversal: { accepted: false, termsVersion, terms: "Reversal terms", updatedAt: null },
+    };
+    const setNetworkReversalConsent = vi.fn<CoreClient["setNetworkReversalConsent"]>(
+      async (_agent, input) => ({
+        ...consent,
+        reversal: { ...consent.reversal, accepted: input.accepted },
+      }),
+    );
+    const sms = vi.fn();
+    const { app, id, mobile, active } = await fixture(
+      "active",
+      {},
+      {
+        core: {
+          close: async () => {},
+          getNetworkConsent: async () => consent,
+          setNetworkReversalConsent,
+        } as unknown as CoreClient,
+        smsSender: { available: () => true, send: sms },
+      },
+    );
+    await database.db
+      .insert(entitlements)
+      .values({ agentId: id, serviceCode: "network", enabled: true });
+    await database.db
+      .update(agentCredentials)
+      .set({ pinHash: passwordHash, tpinHash: passwordHash })
+      .where(eq(agentCredentials.agentId, id));
+    const cookie = await active();
+    const scope = { managerId, termsVersion };
+    const post = (path: string, payload: object) =>
+      app.inject({
+        method: "POST",
+        url: `/v1/network/consent${path}`,
+        headers: { ...headers, cookie },
+        payload,
+      });
+    const issued = await post("/otp", scope);
+    expect(issued.statusCode).toBe(200);
+    const { challengeId } = issued.json<{ challengeId: string }>();
+    const [destination, code, smsId] = sms.mock.calls[0]!;
+    expect([destination, smsId]).toEqual([mobile, challengeId]);
+    expect(issued.body).not.toContain(`"${code}"`);
+    const cooldown = await post("/otp", scope);
+    expect(cooldown.json().code).toBe("OTP_RESEND_COOLDOWN");
+    expect(Number(cooldown.headers["retry-after"])).toBeGreaterThan(0);
+    expect(
+      (
+        await app.inject({
+          url: `/v1/network/consent/otp/${challengeId}/delivery`,
+          headers: { cookie },
+        })
+      ).json(),
+    ).toEqual({ status: "sent" });
+    const verify = (value: string) =>
+      post("", { ...scope, accepted: true, otp: { challengeId, code: value } });
+    expect((await verify(code === "900000" ? "900001" : "900000")).json()).toMatchObject({
+      code: "OTP_INVALID",
+      attemptsLeft: config.OTP_ATTEMPTS - 1,
+    });
+    expect((await verify(code)).json().reversal.accepted).toBe(true);
+    expect((await verify(code)).json().code).toBe("OTP_EXPIRED");
+    expect((await post("", { ...scope, accepted: false })).json().reversal.accepted).toBe(false);
+    expect(setNetworkReversalConsent).toHaveBeenCalledTimes(2);
+    const rows = await database.db.select().from(auditLog).where(eq(auditLog.actorId, id));
+    expect(
+      rows
+        .filter((row) => row.action === "network.reversal_consent.requested")
+        .map((row) => row.meta),
+    ).toEqual(
+      expect.arrayContaining([
+        { accepted: true, termsVersion },
+        { accepted: false, termsVersion },
+      ]),
+    );
+  });
+
   it("returns distinct numeric agent codes from /me", async () => {
     const codes: string[] = [];
     for (let index = 0; index < 2; index++) {

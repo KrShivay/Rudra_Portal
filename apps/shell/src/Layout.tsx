@@ -401,8 +401,8 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           // Mobile: the page h1 right below is the one visible title; keep this for screen readers.
           ...(mobile && {
             position: "absolute",
-            width: 1,
-            height: 1,
+            width: "1px",
+            height: "1px",
             overflow: "hidden",
             clipPath: "inset(50%)",
             whiteSpace: "nowrap",

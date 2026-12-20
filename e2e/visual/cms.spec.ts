@@ -23,7 +23,7 @@ for (const [reference, outcome] of [
     await next(page).click();
     await expect(main(page).getByText("Total wallet debit")).toBeVisible();
     if (outcome === "success") await capture(page, "cms", "review");
-    await main(page).getByLabel("TPIN").fill("135790");
+    await main(page).getByLabel("TPIN", { exact: true }).fill("135790");
     await main(page).getByRole("button", { name: "Confirm collection" }).click();
     const result = page.getByRole("dialog", { name: "Cash collection payment" });
     await expect(result.getByRole("status")).toContainText(
@@ -32,15 +32,17 @@ for (const [reference, outcome] of [
     await capture(page, "cms", `result-${outcome}`);
     if (outcome === "success") {
       await result.getByRole("button", { name: "Invoice" }).click();
-      await expect(page.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
       await capture(page, "cms", "receipt");
       await page
-        .getByRole("dialog", { name: "Cash collection receipt" })
+        .getByRole("dialog", { name: "Payment receipt" })
         .getByRole("button", { name: "Close" })
         .click();
       await main(page).getByRole("tab", { name: "Today", exact: true }).click();
       await expect(
-        main(page).getByRole("table", { name: "Cash collection reports" }),
+        main(page).getByRole(test.info().project.name.startsWith("mobile") ? "list" : "table", {
+          name: "Cash collection reports",
+        }),
       ).toContainText(reference!);
       await capture(page, "cms", "today");
     }

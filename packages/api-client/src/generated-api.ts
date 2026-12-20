@@ -1657,6 +1657,20 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({ url: `/v1/network/transfers/${queryArg.id}` }),
     }),
+    getNetworkReversal: build.query<
+      GetNetworkReversalApiResponse,
+      GetNetworkReversalApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/network/reversals/${queryArg.id}` }),
+    }),
+    findNetworkReversal: build.query<
+      FindNetworkReversalApiResponse,
+      FindNetworkReversalApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/network/reversals/by-key/${queryArg.key}`,
+      }),
+    }),
     getNetworkConsent: build.query<
       GetNetworkConsentApiResponse,
       GetNetworkConsentApiArg
@@ -1671,6 +1685,47 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/network/consent`,
         method: "PUT",
         body: queryArg.body,
+      }),
+    }),
+    setNetworkReversalConsent: build.mutation<
+      SetNetworkReversalConsentApiResponse,
+      SetNetworkReversalConsentApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/network/consent`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    issueNetworkConsentOtp: build.mutation<
+      IssueNetworkConsentOtpApiResponse,
+      IssueNetworkConsentOtpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/network/consent/otp`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getNetworkConsentOtpDelivery: build.query<
+      GetNetworkConsentOtpDeliveryApiResponse,
+      GetNetworkConsentOtpDeliveryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/network/consent/otp/${queryArg.id}/delivery`,
+      }),
+    }),
+    createNetworkReversal: build.mutation<
+      CreateNetworkReversalApiResponse,
+      CreateNetworkReversalApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/network/reversals`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
       }),
     }),
     listInsuranceRenewals: build.query<
@@ -3341,6 +3396,7 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
           | "net_banking"
           | "credit"
           | "inter_network"
+          | "reversal"
         )
       | null;
     createdAt: string;
@@ -3478,7 +3534,8 @@ export type ListReportApiArg = {
     | "card"
     | "net_banking"
     | "credit"
-    | "inter_network";
+    | "inter_network"
+    | "reversal";
   category?: string;
   mode?: "neft" | "rtgs" | "imps" | "cash";
   transferDirection?: "sent" | "received";
@@ -6960,6 +7017,9 @@ export type ListNetworkMembersApiResponse = /** status 200 Default Response */ {
     mobile: string;
     status: "active" | "inactive" | "pending";
     consented: boolean;
+    /** Available member balance in paise */
+    balance: number;
+    reversible: boolean;
   }[];
   nextCursor: string | null;
 };
@@ -6985,7 +7045,7 @@ export type LookupNetworkRecipientApiArg = {
 };
 export type QuoteNetworkTransferApiResponse =
   /** status 200 Default Response */ {
-    kind: "credit" | "inter_network";
+    kind: "credit" | "inter_network" | "reversal";
     recipientId: string;
     amount: number;
     id: string;
@@ -7002,7 +7062,7 @@ export type QuoteNetworkTransferApiResponse =
   };
 export type QuoteNetworkTransferApiArg = {
   body: {
-    kind: "credit" | "inter_network";
+    kind: "credit" | "inter_network" | "reversal";
     recipientId: string;
     amount: number;
   };
@@ -7011,7 +7071,7 @@ export type ListNetworkTransfersApiResponse =
   /** status 200 Default Response */ {
     items: {
       id: string;
-      kind: "credit" | "inter_network";
+      kind: "credit" | "inter_network" | "reversal";
       direction: "sent" | "received";
       counterparty: {
         id: string;
@@ -7034,7 +7094,7 @@ export type ListNetworkTransfersApiArg = {
   from: string;
   /** Calendar date in Asia/Kolkata (IST) */
   to: string;
-  kind?: "credit" | "inter_network";
+  kind?: "credit" | "inter_network" | "reversal";
   direction?: "sent" | "received";
   cursor?: string;
   limit?: number;
@@ -7042,7 +7102,7 @@ export type ListNetworkTransfersApiArg = {
 export type CreateNetworkTransferApiResponse =
   | /** status 200 Default Response */ {
       id: string;
-      kind: "credit" | "inter_network";
+      kind: "credit" | "inter_network" | "reversal";
       direction: "sent" | "received";
       counterparty: {
         id: string;
@@ -7061,7 +7121,7 @@ export type CreateNetworkTransferApiResponse =
     }
   | /** status 201 Default Response */ {
       id: string;
-      kind: "credit" | "inter_network";
+      kind: "credit" | "inter_network" | "reversal";
       direction: "sent" | "received";
       counterparty: {
         id: string;
@@ -7089,7 +7149,7 @@ export type CreateNetworkTransferApiArg = {
 };
 export type GetNetworkTransferApiResponse = /** status 200 Default Response */ {
   id: string;
-  kind: "credit" | "inter_network";
+  kind: "credit" | "inter_network" | "reversal";
   direction: "sent" | "received";
   counterparty: {
     id: string;
@@ -7109,26 +7169,189 @@ export type GetNetworkTransferApiResponse = /** status 200 Default Response */ {
 export type GetNetworkTransferApiArg = {
   id: string;
 };
+export type GetNetworkReversalApiResponse = /** status 200 Default Response */ {
+  id: string;
+  kind: "credit" | "inter_network" | "reversal";
+  direction: "sent" | "received";
+  counterparty: {
+    id: string;
+    name: string | null;
+    mobile: string | null;
+  };
+  amount: number;
+  fee: number;
+  total: number;
+  remarks: string | null;
+  status: "pending" | "success" | "failed";
+  reason: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  message?: string;
+};
+export type GetNetworkReversalApiArg = {
+  id: string;
+};
+export type FindNetworkReversalApiResponse =
+  /** status 200 Default Response */ {
+    transfer: {
+      id: string;
+      kind: "credit" | "inter_network" | "reversal";
+      direction: "sent" | "received";
+      counterparty: {
+        id: string;
+        name: string | null;
+        mobile: string | null;
+      };
+      amount: number;
+      fee: number;
+      total: number;
+      remarks: string | null;
+      status: "pending" | "success" | "failed";
+      reason: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      message?: string;
+    } | null;
+    failed?: {
+      message: string;
+      requestId: string;
+    };
+  };
+export type FindNetworkReversalApiArg = {
+  key: string;
+};
 export type GetNetworkConsentApiResponse = /** status 200 Default Response */ {
   accepted: boolean;
-  managerId: string | null;
   termsVersion: string;
   terms: string;
   updatedAt: string | null;
+  managerId: string | null;
+  reversal: {
+    accepted: boolean;
+    termsVersion: string;
+    terms: string;
+    updatedAt: string | null;
+  };
 };
 export type GetNetworkConsentApiArg = void;
 export type SetNetworkConsentApiResponse = /** status 200 Default Response */ {
   accepted: boolean;
-  managerId: string | null;
   termsVersion: string;
   terms: string;
   updatedAt: string | null;
+  managerId: string | null;
+  reversal: {
+    accepted: boolean;
+    termsVersion: string;
+    terms: string;
+    updatedAt: string | null;
+  };
 };
 export type SetNetworkConsentApiArg = {
   body: {
     accepted: boolean;
     termsVersion: string;
     managerId: string;
+  };
+};
+export type SetNetworkReversalConsentApiResponse =
+  /** status 200 Default Response */ {
+    accepted: boolean;
+    termsVersion: string;
+    terms: string;
+    updatedAt: string | null;
+    managerId: string | null;
+    reversal: {
+      accepted: boolean;
+      termsVersion: string;
+      terms: string;
+      updatedAt: string | null;
+    };
+  };
+export type SetNetworkReversalConsentApiArg = {
+  body: {
+    accepted: boolean;
+    termsVersion: string;
+    managerId: string;
+    otp?: {
+      challengeId: string;
+      code: string;
+    };
+  };
+};
+export type IssueNetworkConsentOtpApiResponse =
+  /** status 200 Default Response */ {
+    challengeId: string;
+    expiresIn: number;
+    resendIn: number | null;
+    sendsLeft: number;
+  };
+export type IssueNetworkConsentOtpApiArg = {
+  body: {
+    termsVersion: string;
+    managerId: string;
+  };
+};
+export type GetNetworkConsentOtpDeliveryApiResponse =
+  /** status 200 Default Response */ {
+    status: "queued" | "sent" | "failed";
+    reason?: "TEST_MODE_NUMBER" | "PROVIDER_UNAVAILABLE" | "DELIVERY_FAILED";
+    message?: string;
+  };
+export type GetNetworkConsentOtpDeliveryApiArg = {
+  id: string;
+};
+export type CreateNetworkReversalApiResponse =
+  | /** status 200 Default Response */ {
+      id: string;
+      kind: "credit" | "inter_network" | "reversal";
+      direction: "sent" | "received";
+      counterparty: {
+        id: string;
+        name: string | null;
+        mobile: string | null;
+      };
+      amount: number;
+      fee: number;
+      total: number;
+      remarks: string | null;
+      status: "pending" | "success" | "failed";
+      reason: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      message?: string;
+    }
+  | /** status 201 Default Response */ {
+      id: string;
+      kind: "credit" | "inter_network" | "reversal";
+      direction: "sent" | "received";
+      counterparty: {
+        id: string;
+        name: string | null;
+        mobile: string | null;
+      };
+      amount: number;
+      fee: number;
+      total: number;
+      remarks: string | null;
+      status: "pending" | "success" | "failed";
+      reason: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      message?: string;
+    }
+  | /** status 202 Default Response */ {
+      status: "pending";
+      message: string;
+      requestId: string;
+    };
+export type CreateNetworkReversalApiArg = {
+  "idempotency-key": string;
+  body: {
+    quoteId: string;
+    expectedTotal: number;
+    remarks?: string;
+    tpin?: string;
   };
 };
 export type ListInsuranceRenewalsApiResponse =
@@ -20550,8 +20773,14 @@ export const {
   useListNetworkTransfersQuery,
   useCreateNetworkTransferMutation,
   useGetNetworkTransferQuery,
+  useGetNetworkReversalQuery,
+  useFindNetworkReversalQuery,
   useGetNetworkConsentQuery,
   useSetNetworkConsentMutation,
+  useSetNetworkReversalConsentMutation,
+  useIssueNetworkConsentOtpMutation,
+  useGetNetworkConsentOtpDeliveryQuery,
+  useCreateNetworkReversalMutation,
   useListInsuranceRenewalsQuery,
   useListInsurancePartnersQuery,
   useGetInsuranceRenewalRedirectMutation,

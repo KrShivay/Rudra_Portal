@@ -150,6 +150,12 @@ test("registers a new sender with the customer OTP", async () => {
   await expect(page).toHaveURL(/\/dmt$/);
   await lookUp(page);
   await page.getByRole("textbox", { name: "Customer name" }).fill(senderName);
+  const address = page.getByLabel("Address");
+  if (await address.isVisible()) await address.fill("12 MG Road, Bengaluru");
+  const dob = page.getByLabel("Date of birth");
+  if (await dob.isVisible()) await dob.fill("1990-01-15");
+  const pincode = page.getByLabel("Pincode");
+  if (await pincode.isVisible()) await pincode.fill("560001");
   await button(page, "Register and send OTP").click();
   await page.getByLabel(/^Customer OTP\b/).fill(otp);
   await button(page, "Verify OTP").click();
@@ -283,7 +289,7 @@ test("transfers 1,000 rupees by IMPS and shows the full receipt", async () => {
   await expectBalance(page, opening - total);
   await expect(result.getByRole("button", { name: "Share on WhatsApp" })).toBeVisible();
   await result.getByRole("button", { name: "View receipt" }).click();
-  const invoice = page.getByRole("dialog", { name: "Transfer chunk receipt" });
+  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
   await expect(invoice).toContainText(mobile);
   await expect(invoice).toContainText(account);
   await expect(invoice).toContainText(ifsc);
@@ -317,17 +323,14 @@ test("updates the pending dialog to failed and restores the balance", async () =
 test("redirects legacy history to Today and opens the shared invoices", async () => {
   await page.goto("/dmt/history");
   await expect(page).toHaveURL(/\/dmt\?tab=today$/);
-  await expect(main(page).getByRole("tab", { name: "Transfer" })).toBeVisible();
+  await expect(main(page).getByRole("tab", { name: "Transfer", exact: true })).toBeVisible();
   const report = main(page).getByRole("table", { name: "Report" });
-  for (const [id, title] of [
-    [ids.transfer!, "Money transfer receipt"],
-    [ids.verify!, "Account verification receipt"],
-  ] as const) {
+  for (const id of [ids.transfer!, ids.verify!] as const) {
     const row = report.getByRole("row").filter({ has: page.getByTitle(id, { exact: true }) });
     await expect(row).toContainText(account);
     await row.getByRole("button", { name: "Invoice" }).click();
-    const invoice = page.getByRole("dialog", { name: "Receipt" });
-    const receipt = invoice.getByRole("article", { name: title });
+    const invoice = page.getByRole("dialog", { name: "Payment receipt" });
+    const receipt = invoice.getByRole("article", { name: "Payment receipt" });
     await expect(receipt).toContainText(id);
     await expect(receipt).toContainText(account);
     await invoice.getByRole("button", { name: "Close", exact: true }).click();

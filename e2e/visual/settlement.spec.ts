@@ -67,9 +67,10 @@ test("Settlement payout empty state", async ({ page }) => {
     await submitTpin(deletion, tpin);
     await expect(deletion).toBeHidden();
   }
+  await button(main(page), "Cancel").click();
   await expect(main(page).getByText("No active accounts", { exact: true })).toBeVisible();
   await tab(page, "Payout").click();
-  await expect(button(main(page), "Go to Accounts")).toBeVisible();
+  await expect(main(page).getByText("Add a bank account to receive payouts.")).toBeVisible();
   await capture(page, "payout-empty");
 });
 
@@ -125,6 +126,7 @@ test("Settlement Accounts list, add steps, limit and delete TPIN", async ({ page
   const confirmed = dialog(page, "Verification successful");
   await expect(confirmed).toContainText("Name at bank: Fictional Agent");
   await capture(page, "add-confirm");
+  await confirmed.getByLabel("Account holder name").fill("Fictional Agent");
   await button(confirmed, "Confirm & add").click();
   await expect(accountItem(page, newAccount)).toBeVisible();
   await expect(button(main(page), "Add account")).toBeDisabled();
@@ -147,7 +149,9 @@ test("Settlement Today with payout and verification rows", async ({ page }) => {
   await fillAccount(page, newAccount);
   await button(main(page), "Next").click();
   await enterTpin(page);
-  await button(dialog(page, "Verification successful"), "Confirm & add").click();
+  const confirmed = dialog(page, "Verification successful");
+  await confirmed.getByLabel("Account holder name").fill("Fictional Agent");
+  await button(confirmed, "Confirm & add").click();
   await expect(accountItem(page, newAccount)).toBeVisible();
 
   await tab(page, "Today").click();

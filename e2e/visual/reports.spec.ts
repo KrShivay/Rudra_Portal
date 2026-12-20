@@ -5,7 +5,7 @@ import { primaryNavigation } from "../support/navigation";
 const scenarios = [
   { service: "recharge", name: "Recharge", column: "Operator", value: "Example Mobile" },
   { service: "bc", name: "Money transfer", column: "Beneficiary", value: "Fictional Beneficiary" },
-  { service: "credit", name: "Load wallet", column: "Company account", value: /Example Bank/ },
+  { service: "credit", name: "Load wallet", column: "Company account", value: /Fictional Bank/ },
 ] as const;
 
 async function openReports(page: Page) {

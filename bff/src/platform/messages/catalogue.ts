@@ -590,8 +590,8 @@ export const messages = {
     hi: "भुगतान कुछ समय के लिए बंद हैं। कृपया बाद में फिर कोशिश करें।",
   },
   NETWORK_CONSENT_CHANGED: {
-    en: "Review and accept the updated network credit terms.",
-    hi: "नेटवर्क क्रेडिट की नई शर्तें पढ़ें और स्वीकार करें।",
+    en: "Review the updated network consent terms.",
+    hi: "नेटवर्क की सहमति की नई शर्तें पढ़ें।",
   },
   NETWORK_LIMIT_EXCEEDED: {
     en: "Enter an amount within your transfer limit.",
@@ -600,6 +600,38 @@ export const messages = {
   NETWORK_NOT_CONSENTED: {
     en: "The recipient needs to accept the network credit terms first.",
     hi: "रकम पाने वाले एजेंट को पहले नेटवर्क क्रेडिट की शर्तें स्वीकार करनी होंगी।",
+  },
+  NETWORK_MEMBER_BALANCE_INSUFFICIENT: {
+    en: "The member has insufficient available wallet balance.",
+    hi: "सदस्य के वॉलेट में पर्याप्त उपलब्ध बैलेंस नहीं है।",
+  },
+  NETWORK_NOT_DIRECT_MEMBER: {
+    en: "Select a member of your direct network.",
+    hi: "अपने सीधे नेटवर्क का सदस्य चुनें।",
+  },
+  NETWORK_REVERSAL_SUCCESS: {
+    en: "Network reversal completed.",
+    hi: "नेटवर्क रिवर्सल पूरा हुआ।",
+  },
+  NETWORK_REVERSAL_PENDING: {
+    en: "Network reversal is processing. Check its status before starting another reversal.",
+    hi: "नेटवर्क रिवर्सल की प्रक्रिया जारी है। नया रिवर्सल शुरू करने से पहले उसकी स्थिति जाँचें।",
+  },
+  NETWORK_REVERSAL_FAILED: {
+    en: "Network reversal failed.",
+    hi: "नेटवर्क रिवर्सल विफल रहा।",
+  },
+  NETWORK_REVERSAL_NOT_CONSENTED: {
+    en: "This member has not accepted reversal consent.",
+    hi: "इस सदस्य ने रिवर्सल की सहमति नहीं दी है।",
+  },
+  NETWORK_REVERSAL_OTP_REQUIRED: {
+    en: "Verify the SMS OTP to accept reversal consent.",
+    hi: "रिवर्सल की सहमति देने के लिए SMS OTP सत्यापित करें।",
+  },
+  FIELD_NETWORK_REVERSAL_REMARKS: {
+    en: "Use up to 30 English letters, digits or spaces.",
+    hi: "अधिकतम 30 अंग्रेज़ी अक्षर, अंक या स्पेस का उपयोग करें।",
   },
   NETWORK_NOT_SENDER: {
     en: "Your account can't send network transfers.",

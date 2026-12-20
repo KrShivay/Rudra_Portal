@@ -1250,14 +1250,46 @@
     "meaning": "An account setup requirement blocks transfer creation or consent."
   },
   {
+    "reason": "NETWORK_CONSENT_OTP_ANSWER_MISSING",
+    "code": "NETWORK_REVERSAL_OTP_REQUIRED",
+    "meaning": "Accepting reversal consent requires an SMS OTP answer."
+  },
+  {
+    "reason": "NETWORK_CONSENT_OTP_ANSWER_REJECTED",
+    "code": "OTP_INVALID",
+    "meaning": "The shared OTP store rejected the code or its binding."
+  },
+  {
+    "reason": "NETWORK_CONSENT_OTP_DELIVERY_NOT_VISIBLE",
+    "code": "OTP_EXPIRED",
+    "meaning": "The challenge is expired or belongs to another agent or credential generation."
+  },
+  {
+    "reason": "NETWORK_CONSENT_OTP_SCOPE_CHANGED",
+    "code": "NETWORK_CONSENT_CHANGED",
+    "meaning": "The submitted manager or reversal terms version is stale."
+  },
+  {
+    "reason": "NETWORK_CONSENT_OTP_SCOPE_MISMATCH",
+    "code": "OTP_INVALID",
+    "meaning": "The OTP was issued for different terms, manager, mobile or consent state."
+  },
+  {
+    "reason": "NETWORK_CONSENT_OTP_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "The registered mobile or SMS transport is unavailable."
+  },
+  {
     "reason": "NETWORK_CORE_RECOGNIZED_PROBLEM",
     "code": [
       "NETWORK_CONSENT_CHANGED",
       "NETWORK_LIMIT_EXCEEDED",
       "NETWORK_NOT_CONSENTED",
+      "NETWORK_NOT_DIRECT_MEMBER",
       "NETWORK_NOT_SENDER",
       "NETWORK_RECIPIENT_INACTIVE",
       "NETWORK_RECIPIENT_NOT_FOUND",
+      "NETWORK_REVERSAL_NOT_CONSENTED",
       "NETWORK_TRANSFER_NOT_FOUND",
       "QUOTE_INVALID"
     ],
@@ -1267,6 +1299,11 @@
     "reason": "NETWORK_CORE_UNMAPPED_PROBLEM",
     "code": "VALIDATION_ERROR",
     "meaning": "Core rejected the network request with an unrecognized client error."
+  },
+  {
+    "reason": "NETWORK_REVERSAL_STATUS_KIND_MISMATCH",
+    "code": "NETWORK_TRANSFER_NOT_FOUND",
+    "meaning": "The visible transfer is not a reversal."
   },
   {
     "reason": "NETWORK_ROUTE_QUOTA_EXCEEDED",
@@ -3108,6 +3145,21 @@
     "reason": "SIM_NETWORK_QUOTE_RECIPIENT_OUTSIDE_SCOPE",
     "code": "NETWORK_RECIPIENT_NOT_FOUND",
     "meaning": "Network quote recipient outside scope."
+  },
+  {
+    "reason": "SIM_NETWORK_REVERSAL_CONSENT_MISSING",
+    "code": "NETWORK_REVERSAL_NOT_CONSENTED",
+    "meaning": "The direct member has not accepted reversal consent."
+  },
+  {
+    "reason": "SIM_NETWORK_REVERSAL_MEMBER_OUTSIDE_SCOPE",
+    "code": "NETWORK_NOT_DIRECT_MEMBER",
+    "meaning": "The agent is not a direct downline member of the distributor."
+  },
+  {
+    "reason": "SIM_NETWORK_REVERSAL_REMARKS_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Reversal remarks exceed 30 characters or contain unsupported characters."
   },
   {
     "reason": "SIM_NETWORK_SEARCH_RECIPIENT_OUTSIDE_SCOPE",

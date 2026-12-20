@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.41";
+export const coreContractVersion = "1.0.0-draft.42";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -110,6 +110,8 @@ export const coreErrorCodes = [
   "SUBAGENT_LIMIT_TOO_HIGH",
   "SUBAGENT_STATUS_LOCKED",
   "NETWORK_NOT_SENDER",
+  "NETWORK_NOT_DIRECT_MEMBER",
+  "NETWORK_REVERSAL_NOT_CONSENTED",
   "NETWORK_RECIPIENT_NOT_FOUND",
   "NETWORK_RECIPIENT_INACTIVE",
   "NETWORK_NOT_CONSENTED",

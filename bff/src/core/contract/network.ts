@@ -6,7 +6,7 @@ import {
   agentReportWindowMessage,
 } from "./schemas.js";
 
-const kind = z.enum(["credit", "inter_network"]);
+const kind = z.enum(["credit", "inter_network", "reversal"]);
 const direction = z.enum(["sent", "received"]);
 const amount = z.number().int().min(1).max(100_000_000);
 const fee = z.number().int().min(0).max(100_000_000);
@@ -27,11 +27,20 @@ export const networkMembersQuerySchema = z.object({
   limit,
 });
 export const networkMembersSchema = z.object({
-  items: z.array(networkRecipientSchema),
+  items: z.array(
+    networkRecipientSchema.extend({
+      balance: z.number().int().nonnegative().describe("Available member balance in paise"),
+      reversible: z.boolean(),
+    }),
+  ),
   nextCursor: z.uuid().nullable(),
 });
 export const networkLookupSchema = z.strictObject({ identifier: z.union([z.uuid(), mobile]) });
-export const networkQuoteRequestSchema = z.strictObject({ kind, recipientId: z.uuid(), amount });
+export const networkQuoteRequestSchema = z.strictObject({
+  kind,
+  recipientId: z.uuid(),
+  amount,
+});
 export const networkQuoteSchema = networkQuoteRequestSchema.extend({
   id: z.uuid(),
   recipient: party,
@@ -81,12 +90,15 @@ export const networkConsentInputSchema = z.strictObject({
   termsVersion: z.string().min(1).max(32),
   managerId: z.uuid(),
 });
-export const networkConsentSchema = z.object({
+const consentTerms = z.object({
   accepted: z.boolean(),
-  managerId: z.uuid().nullable(),
   termsVersion: z.string().min(1).max(32),
   terms: z.string().min(1).max(3000),
   updatedAt: timestamp.nullable(),
+});
+export const networkConsentSchema = consentTerms.extend({
+  managerId: z.uuid().nullable(),
+  reversal: consentTerms,
 });
 
 export type NetworkRecipient = z.infer<typeof networkRecipientSchema>;

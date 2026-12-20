@@ -443,6 +443,7 @@ export function registerSimulatorRoutes(
               params.agentId!,
               request.body as z.infer<typeof networkQuoteRequestSchema>,
             );
+          case "createNetworkReversal":
           case "createNetworkTransfer": {
             const body = request.body as z.infer<typeof coreNetworkTransferSchema>;
             if (request.headers["idempotency-key"] !== body.clientRef)
@@ -452,7 +453,12 @@ export function registerSimulatorRoutes(
                 "Idempotency key must match clientRef",
                 { reason: "SIM_NETWORK_TRANSFER_IDEMPOTENCY_KEY_MISMATCH" },
               );
-            const result = await network.createNetworkTransfer(store.sql, params.agentId!, body);
+            const result = await network.createNetworkTransfer(
+              store.sql,
+              params.agentId!,
+              body,
+              key === "createNetworkReversal",
+            );
             return reply.code(result.replayed ? 200 : 201).send(result.transfer);
           }
           case "listNetworkTransfers":
@@ -467,11 +473,13 @@ export function registerSimulatorRoutes(
             return network.findNetworkTransfer(store.sql, params.agentId!, params.clientRef!);
           case "getNetworkConsent":
             return network.getNetworkConsent(store.sql, params.agentId!);
+          case "setNetworkReversalConsent":
           case "setNetworkConsent":
             return network.setNetworkConsent(
               store.sql,
               params.agentId!,
               request.body as z.infer<typeof networkConsentInputSchema>,
+              key === "setNetworkReversalConsent",
             );
           case "listCmsBillers":
             return listCmsBillers();

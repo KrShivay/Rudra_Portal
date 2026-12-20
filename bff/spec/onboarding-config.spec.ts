@@ -382,5 +382,16 @@ describe("config-driven flow and section validation", () => {
         "data.city": "FIELD_REQUIRED",
       });
     }
+
+    // A config saved before address.city existed falls back to the default for that key.
+    const olderConfig = cloneConfig();
+    delete (olderConfig.fields as Partial<typeof olderConfig.fields>)["address.city"];
+    expect(() =>
+      validateSectionWithConfig(
+        "address",
+        { line1: "12 MG", pincode: "560001", state: "KA", district: "BLR", tehsil: "BLR" },
+        olderConfig,
+      ),
+    ).not.toThrow();
   });
 });

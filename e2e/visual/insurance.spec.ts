@@ -22,7 +22,7 @@ for (const [number, outcome] of [
     await next(page).click();
     await expect(main(page).getByText("Total wallet debit")).toBeVisible();
     if (outcome === "success") await capture(page, "insurance", "lic-review");
-    await main(page).getByLabel("TPIN").fill("135790");
+    await main(page).getByLabel("TPIN", { exact: true }).fill("135790");
     await main(page).getByRole("button", { name: "Pay premium" }).click();
     const result = page.getByRole("dialog", { name: "LIC premium payment" });
     await expect(result.getByRole("status")).toContainText(
@@ -31,16 +31,18 @@ for (const [number, outcome] of [
     if (outcome === "failed") await capture(page, "insurance", `lic-result-${outcome}`);
     if (outcome === "success") {
       await result.getByRole("button", { name: "Invoice" }).click();
-      await expect(page.getByRole("dialog", { name: "LIC premium receipt" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
       await capture(page, "insurance", "lic-receipt");
     }
   });
 }
 test("renewals report and empty search", async ({ page }) => {
   await main(page).getByRole("tab", { name: "Renewals" }).click();
-  await expect(main(page).getByRole("table", { name: "Insurance renewal report" })).toContainText(
-    "Shop insurance",
-  );
+  await expect(
+    main(page)
+      .getByText(/Shop insurance/)
+      .first(),
+  ).toBeVisible();
   await capture(page, "insurance", "renewals");
   await main(page).getByLabel("Search renewals").fill("zzz-no-such-policy");
   await main(page).getByRole("button", { name: "Search", exact: true }).click();

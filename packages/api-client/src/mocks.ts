@@ -109,6 +109,9 @@ const weakPin = (value: string) =>
   /^(.)\1{5}$/.test(value) || "0123456789".includes(value) || "9876543210".includes(value);
 
 const problemMessages = new Map([
+  ["NETWORK_NOT_DIRECT_MEMBER", "Select a member of your direct network"],
+  ["NETWORK_REVERSAL_NOT_CONSENTED", "This member has not accepted reversal consent"],
+  ["NETWORK_REVERSAL_OTP_REQUIRED", "Verify the SMS OTP to accept reversal consent"],
   ["NETWORK_NOT_SENDER", "This account cannot send network transfers"],
   ["NETWORK_RECIPIENT_NOT_FOUND", "Recipient not found"],
   ["NETWORK_RECIPIENT_INACTIVE", "This agent is inactive"],

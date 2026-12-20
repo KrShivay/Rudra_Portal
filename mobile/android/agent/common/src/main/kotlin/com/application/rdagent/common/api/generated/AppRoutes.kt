@@ -70,6 +70,9 @@ object AppRoutes {
     /** POST /app/upi/v1/dynamic-qr */
     fun appCreateDynamicQr(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/dynamic-qr", requiresAuth = true)
 
+    /** POST /app/network/v1/reversals */
+    fun appCreateNetworkReversal(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/reversals", requiresAuth = true)
+
     /** POST /app/network/v1/transfers */
     fun appCreateNetworkTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/transfers", requiresAuth = true)
 
@@ -146,6 +149,10 @@ object AppRoutes {
     /** POST /app/cms/v1/fetch */
     fun appFetchCmsReference(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/fetch", requiresAuth = true)
 
+    /** GET /app/network/v1/reversals/by-key/{key} */
+    fun appFindNetworkReversal(key: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/by-key/${pathSegment(key)}", requiresAuth = true)
+
     /** GET /app/aeps/v1/authentication */
     fun appGetAepsAuthentication(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/authentication", requiresAuth = true)
 
@@ -210,6 +217,14 @@ object AppRoutes {
 
     /** GET /app/network/v1/consent */
     fun appGetNetworkConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/network/v1/consent", requiresAuth = true)
+
+    /** GET /app/network/v1/consent/otp/{id}/delivery */
+    fun appGetNetworkConsentOtpDelivery(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/consent/otp/${pathSegment(id)}/delivery", requiresAuth = true)
+
+    /** GET /app/network/v1/reversals/{id} */
+    fun appGetNetworkReversal(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/${pathSegment(id)}", requiresAuth = true)
 
     /** GET /app/network/v1/transfers/{id} */
     fun appGetNetworkTransfer(id: String): AppRoute =
@@ -301,6 +316,9 @@ object AppRoutes {
      * // query: from, to, cursor, limit, sort, direction
      */
     fun appGetWalletStatement(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet/statement", requiresAuth = true)
+
+    /** POST /app/network/v1/consent/otp */
+    fun appIssueNetworkConsentOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent/otp", requiresAuth = true)
 
     /** POST /app/auth/v1/tpin/change/otp */
     fun appIssueTpinChangeOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change/otp", requiresAuth = true)
@@ -605,6 +623,9 @@ object AppRoutes {
 
     /** PUT /app/network/v1/consent */
     fun appSetNetworkConsent(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/network/v1/consent", requiresAuth = true)
+
+    /** POST /app/network/v1/consent */
+    fun appSetNetworkReversalConsent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent", requiresAuth = true)
 
     /** PUT /app/pg/v1/accounts/{id}/status */
     fun appSetPgAccountStatus(id: String): AppRoute =

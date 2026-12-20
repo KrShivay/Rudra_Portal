@@ -70,9 +70,12 @@ test("collects a UPI QR cash withdrawal and credits the wallet", async ({ page, 
   await main(page).getByRole("button", { name: "Review", exact: true }).click();
   await expect(main(page).getByText("Enter a 10-digit mobile number")).toBeVisible();
   await expect(main(page).getByText("Enter withdrawal amount")).toBeVisible();
-  // A number starting with 5 is not accepted into the field.
+  // A number starting with 5 stays in the field and shows the 6–9 rule at once.
   await main(page).getByLabel("Customer mobile number").fill("5123456789");
-  await expect(main(page).getByLabel("Customer mobile number")).toHaveValue("");
+  await expect(main(page).getByLabel("Customer mobile number")).toHaveValue("5123456789");
+  await expect(
+    main(page).getByText("Enter a 10-digit mobile number starting with 6, 7, 8 or 9."),
+  ).toBeVisible();
   await main(page).getByLabel("Customer mobile number").fill("9876543210");
   await main(page).getByLabel("Amount (₹)").fill("150");
   await main(page).getByRole("button", { name: "Review", exact: true }).click();
@@ -110,9 +113,9 @@ test("collects a UPI QR cash withdrawal and credits the wallet", async ({ page, 
   await expectBalance(page, before + 50_400, outcomeTimeout.timeout);
 
   await main(page).getByRole("button", { name: "View receipt" }).click();
-  const receipt = page.getByRole("dialog", { name: "UPI cash withdrawal" });
+  const receipt = page.getByRole("dialog", { name: "Payment receipt" });
   await expect(receipt).toBeVisible();
-  await expect(receipt.getByText("₹504.00", { exact: true })).toBeVisible();
+  await expect(receipt.getByText("₹500.00", { exact: true })).toBeVisible();
   await receipt.getByRole("button", { name: "Close" }).click();
   await expect(receipt).toBeHidden();
 
@@ -131,9 +134,9 @@ test("collects a UPI QR cash withdrawal and credits the wallet", async ({ page, 
   await expect(row).toContainText(/UPI[0-9]{12}/);
   await expect(row).toContainText("₹500.00");
   await row.getByRole("button", { name: "Receipt" }).click();
-  const reopened = page.getByRole("dialog", { name: "UPI cash withdrawal" });
+  const reopened = page.getByRole("dialog", { name: "Payment receipt" });
   await expect(reopened).toBeVisible();
-  await expect(reopened.getByText("₹504.00", { exact: true })).toBeVisible();
+  await expect(reopened.getByText("₹500.00", { exact: true })).toBeVisible();
 });
 
 test("expired, declined, cancelled and late-paid QR", async ({ page, credentials }) => {
