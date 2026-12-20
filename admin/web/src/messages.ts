@@ -325,3 +325,48 @@ export function describeError(error: unknown) {
           : messages.genericError,
   };
 }
+
+export const complaintMessages = {
+  en: {
+    service: "Service",
+    transactionId: "Transaction ID",
+    remarks: "Remarks",
+    agent: "Agent",
+    staff: "Support",
+    remark: "Remark to agent",
+    keepStatus: "Keep current status",
+    remarkLength: "Enter at least 2 characters.",
+    remarkSaved: "Remark added",
+    amount: "Amount",
+    date: "Transaction date",
+    status: "Transaction status",
+    services: {
+      recharge: "Recharge",
+      bbps: "Bill payments",
+      bc: "Money transfer",
+      settlement: "Settlement",
+      aeps: "AePS",
+    } as Readonly<Record<string, string>>,
+  },
+  hi: {
+    service: "सेवा",
+    transactionId: "लेनदेन आईडी",
+    remarks: "टिप्पणियाँ",
+    agent: "एजेंट",
+    staff: "सहायता टीम",
+    remark: "एजेंट के लिए टिप्पणी",
+    keepStatus: "मौजूदा स्थिति रखें",
+    remarkLength: "कम से कम 2 अक्षर दर्ज करें।",
+    remarkSaved: "टिप्पणी जोड़ी गई",
+    amount: "राशि",
+    date: "लेनदेन की तारीख",
+    status: "लेनदेन की स्थिति",
+    services: {
+      recharge: "रीचार्ज",
+      bbps: "बिल भुगतान",
+      bc: "मनी ट्रांसफर",
+      settlement: "सेटलमेंट",
+      aeps: "एईपीएस",
+    } as Readonly<Record<string, string>>,
+  },
+} as const;

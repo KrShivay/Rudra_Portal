@@ -1020,7 +1020,8 @@ it("replies to a complaint and moves it to resolved", async () => {
     agent: { id: agent.id, name: agent.name, mobileMasked: "******0003" },
     subject: "Settlement delayed",
     status: "open",
-    hasReply: false,
+    serviceCode: null,
+    transactionRef: null,
     createdAt: "2026-11-20T05:00:00.000Z",
   };
   let body: unknown;
@@ -1033,8 +1034,8 @@ it("replies to a complaint and moves it to resolved", async () => {
       HttpResponse.json({
         ...ticket,
         description: "Money is missing",
-        reply: null,
-        repliedAt: null,
+        transaction: null,
+        remarks: [],
       }),
     ),
     http.post(origin + "/v1/support/tickets/:id/status", async ({ request }) => {
@@ -1043,8 +1044,16 @@ it("replies to a complaint and moves it to resolved", async () => {
         ...ticket,
         status: "resolved",
         description: "Money is missing",
-        reply: "Fixed",
-        repliedAt: "2026-11-21T05:00:00.000Z",
+        transaction: null,
+        remarks: [
+          {
+            id: 1,
+            authorKind: "staff",
+            staffName: "Support",
+            text: "Fixed",
+            createdAt: ticket.createdAt,
+          },
+        ],
       });
     }),
   );
@@ -1053,9 +1062,9 @@ it("replies to a complaint and moves it to resolved", async () => {
   const dialog = within(await screen.findByRole("dialog", { name: "Complaint" }));
   expect(await dialog.findByText("Money is missing")).toBeVisible();
   fireEvent.change(dialog.getByLabelText("Move to"), { target: { value: "resolved" } });
-  fireEvent.change(dialog.getByLabelText("Reply to agent"), { target: { value: "Fixed" } });
+  fireEvent.change(dialog.getByTestId("complaints-remark-input"), { target: { value: "Fixed" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(body).toEqual({ status: "resolved", reply: "Fixed" }));
+  await waitFor(() => expect(body).toEqual({ status: "resolved", remark: "Fixed" }));
 });
 
 it.each([true, false])(
@@ -1341,7 +1350,8 @@ it("steps prev/next through complaints in DetailDrawer", async () => {
     agent: { id: agent.id, name: agent.name, mobileMasked: "******0003" },
     subject: "Settlement delayed",
     status: "open" as const,
-    hasReply: false,
+    serviceCode: null,
+    transactionRef: null,
     createdAt: "2026-11-20T05:00:00.000Z",
   };
   const second = {
@@ -1358,8 +1368,8 @@ it("steps prev/next through complaints in DetailDrawer", async () => {
       HttpResponse.json({
         ...(params.id === second.id ? second : first),
         description: params.id === second.id ? "Second description" : "First description",
-        reply: null,
-        repliedAt: null,
+        transaction: null,
+        remarks: [],
       }),
     ),
   );

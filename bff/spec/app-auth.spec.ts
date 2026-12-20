@@ -158,6 +158,9 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
     return { status: "ok" as const, app, agentCode, biometricOffer: !device.biometricPublicKey };
   }
   const repository: AppRepository = {
+    async rotateSession() {
+      return { status: "stale" as const };
+    },
     async simBinding() {
       return sim ? "required" : "off";
     },

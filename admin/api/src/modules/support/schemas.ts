@@ -16,20 +16,38 @@ const ticketSummary = z.object({
   agent: z.object({ id: z.uuid(), name: z.string(), mobileMasked: z.string() }),
   subject: z.string(),
   status,
-  hasReply: z.boolean(),
+  serviceCode: z.string().nullable(),
+  transactionRef: z.string().nullable(),
   createdAt: z.iso.datetime(),
 });
 export const ticketView = ticketSummary.extend({
   description: z.string(),
-  reply: z.string().nullable(),
-  repliedAt: z.iso.datetime().nullable(),
+  transaction: z
+    .object({
+      amount: z.number().int().nonnegative(),
+      status: z.enum(["pending", "success", "failed", "reversed"]),
+      createdAt: z.iso.datetime(),
+    })
+    .nullable(),
+  remarks: z.array(
+    z.object({
+      id: z.number().int(),
+      authorKind: z.enum(["agent", "staff"]),
+      staffName: z.string().nullable(),
+      text: z.string(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
 });
 export const ticketPage = z.object({ items: z.array(ticketSummary), hasMore: z.boolean() });
 
-// Tickets only move forward; a reply is optional and replaces the previous one.
+const remarkText = z.string().trim().min(2).max(2000);
+export const remarkInput = z.strictObject({ text: remarkText });
+
+// Tickets only move forward. Staff can append a remark in the same transaction.
 export const statusInput = z.strictObject({
   status: z.enum(["in_review", "resolved"]),
-  reply: z.string().trim().min(1).max(2000).optional(),
+  remark: remarkText.optional(),
 });
 
 export const requestIdParams = z.object({

@@ -691,6 +691,16 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/v1/support/tickets/${encodeURIComponent(String(queryArg.id))}`,
       }),
     }),
+    postV1SupportTicketsByIdRemarks: build.mutation<
+      PostV1SupportTicketsByIdRemarksApiResponse,
+      PostV1SupportTicketsByIdRemarksApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/support/tickets/${encodeURIComponent(String(queryArg.id))}/remarks`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     postV1SupportTicketsByIdStatus: build.mutation<
       PostV1SupportTicketsByIdStatusApiResponse,
       PostV1SupportTicketsByIdStatusApiArg
@@ -3287,10 +3297,11 @@ export type GetV1SupportTicketsApiResponse = /** status 200 Default Response */ 
       name: string;
     };
     createdAt: string;
-    hasReply: boolean;
     id: string;
+    serviceCode: string | null;
     status: "open" | "in_review" | "resolved";
     subject: string;
+    transactionRef: string | null;
   }[];
 };
 export type GetV1SupportTicketsApiArg = {
@@ -3308,15 +3319,58 @@ export type GetV1SupportTicketsByIdApiResponse = /** status 200 Default Response
   };
   createdAt: string;
   description: string;
-  hasReply: boolean;
   id: string;
-  repliedAt: string | null;
-  reply: string | null;
+  remarks: {
+    authorKind: "agent" | "staff";
+    createdAt: string;
+    id: number;
+    staffName: string | null;
+    text: string;
+  }[];
+  serviceCode: string | null;
   status: "open" | "in_review" | "resolved";
   subject: string;
+  transaction: {
+    amount: number;
+    createdAt: string;
+    status: "pending" | "success" | "failed" | "reversed";
+  } | null;
+  transactionRef: string | null;
 };
 export type GetV1SupportTicketsByIdApiArg = {
   id: string;
+};
+export type PostV1SupportTicketsByIdRemarksApiResponse = /** status 200 Default Response */ {
+  agent: {
+    id: string;
+    mobileMasked: string;
+    name: string;
+  };
+  createdAt: string;
+  description: string;
+  id: string;
+  remarks: {
+    authorKind: "agent" | "staff";
+    createdAt: string;
+    id: number;
+    staffName: string | null;
+    text: string;
+  }[];
+  serviceCode: string | null;
+  status: "open" | "in_review" | "resolved";
+  subject: string;
+  transaction: {
+    amount: number;
+    createdAt: string;
+    status: "pending" | "success" | "failed" | "reversed";
+  } | null;
+  transactionRef: string | null;
+};
+export type PostV1SupportTicketsByIdRemarksApiArg = {
+  id: string;
+  body: {
+    text: string;
+  };
 };
 export type PostV1SupportTicketsByIdStatusApiResponse = /** status 200 Default Response */ {
   agent: {
@@ -3326,17 +3380,28 @@ export type PostV1SupportTicketsByIdStatusApiResponse = /** status 200 Default R
   };
   createdAt: string;
   description: string;
-  hasReply: boolean;
   id: string;
-  repliedAt: string | null;
-  reply: string | null;
+  remarks: {
+    authorKind: "agent" | "staff";
+    createdAt: string;
+    id: number;
+    staffName: string | null;
+    text: string;
+  }[];
+  serviceCode: string | null;
   status: "open" | "in_review" | "resolved";
   subject: string;
+  transaction: {
+    amount: number;
+    createdAt: string;
+    status: "pending" | "success" | "failed" | "reversed";
+  } | null;
+  transactionRef: string | null;
 };
 export type PostV1SupportTicketsByIdStatusApiArg = {
   id: string;
   body: {
-    reply?: string;
+    remark?: string;
     status: "in_review" | "resolved";
   };
 };
@@ -3477,6 +3542,7 @@ export const {
   useGetV1SupportRequestsByRequestIdQuery,
   useGetV1SupportTicketsQuery,
   useGetV1SupportTicketsByIdQuery,
+  usePostV1SupportTicketsByIdRemarksMutation,
   usePostV1SupportTicketsByIdStatusMutation,
   useGetV1UsersQuery,
   usePostV1UsersMutation,

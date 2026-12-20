@@ -6,6 +6,13 @@ import com.application.rdagent.common.SessionState
 import com.application.rdagent.common.api.generated.AppAcceptProfileTermsRequest
 import com.application.rdagent.common.api.generated.AppAcceptProfileTermsRequestDocument
 import com.application.rdagent.common.api.generated.AppAcceptProfileTermsResponse
+import com.application.rdagent.common.api.generated.AppChangePasswordRequest
+import com.application.rdagent.common.api.generated.AppChangePasswordResponse
+import com.application.rdagent.common.api.generated.AppChangeTpinRequest
+import com.application.rdagent.common.api.generated.AppChangeTpinResponse
+import com.application.rdagent.common.api.generated.AppIssueTpinChangeOtpResponse
+import com.application.rdagent.common.api.generated.AppSetupTpinRequest
+import com.application.rdagent.common.api.generated.AppSetupTpinResponse
 import com.application.rdagent.common.api.generated.AppGetCommissionEarningsResponse
 import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponse
 import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponse
@@ -979,6 +986,307 @@ class DevicesViewModel(private val host: AgentHost) {
                     loading = false,
                     error = t.toUiError(),
                 )
+            }
+        }
+    }
+}
+
+data class SecurityChangeUiState(
+    val busy: Boolean = false,
+    val otpSending: Boolean = false,
+    val otpChallengeId: String? = null,
+    val otpResendInSeconds: Int? = null,
+    val otpSendsLeft: Int? = null,
+    val currentPasswordError: String? = null,
+    val newPasswordError: String? = null,
+    val confirmPasswordError: String? = null,
+    val otpError: String? = null,
+    val newTpinError: String? = null,
+    val confirmTpinError: String? = null,
+    val outcomeSuccessTitle: String? = null,
+    val outcomeSuccessMessage: String? = null,
+    val outcomeError: UiError? = null,
+)
+
+class SecurityChangeViewModel(private val host: AgentHost) {
+    private val _state = MutableStateFlow(SecurityChangeUiState())
+    val state: StateFlow<SecurityChangeUiState> = _state.asStateFlow()
+
+    fun clearPasswordErrors() {
+        _state.update {
+            it.copy(
+                currentPasswordError = null,
+                newPasswordError = null,
+                confirmPasswordError = null,
+            )
+        }
+    }
+
+    fun clearTpinErrors() {
+        _state.update {
+            it.copy(
+                otpError = null,
+                newTpinError = null,
+                confirmTpinError = null,
+            )
+        }
+    }
+
+    fun tickResendTimer() {
+        _state.update { current ->
+            val left = current.otpResendInSeconds ?: return@update current
+            if (left <= 1) current.copy(otpResendInSeconds = null)
+            else current.copy(otpResendInSeconds = left - 1)
+        }
+    }
+
+    fun dismissOutcome() {
+        _state.update {
+            it.copy(
+                outcomeSuccessTitle = null,
+                outcomeSuccessMessage = null,
+                outcomeError = null,
+            )
+        }
+    }
+
+    suspend fun submitPasswordChange(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String,
+        lang: String = host.language.value,
+    ): Boolean {
+        if (_state.value.busy) return false
+        val strings = SecurityChangeStrings.forLang(lang)
+        val currentErr = if (currentPassword.isEmpty()) strings.currentPasswordRequired else null
+        val newErr = if (newPassword.length < 12) strings.newPasswordTooShort else null
+        val confirmErr = if (confirmPassword != newPassword) strings.confirmPasswordMismatch else null
+        if (currentErr != null || newErr != null || confirmErr != null) {
+            _state.update {
+                it.copy(
+                    currentPasswordError = currentErr,
+                    newPasswordError = newErr,
+                    confirmPasswordError = confirmErr,
+                )
+            }
+            return false
+        }
+        _state.update {
+            it.copy(
+                busy = true,
+                currentPasswordError = null,
+                newPasswordError = null,
+                confirmPasswordError = null,
+                outcomeError = null,
+            )
+        }
+        return try {
+            val body = AppJson.encodeToString(AppChangePasswordRequest(currentPassword, newPassword))
+            val res = host.call(
+                AppRoutes.appChangePassword(),
+                AppChangePasswordResponse.serializer(),
+                jsonBody = body,
+            )
+            host.session.updateTokens(res.accessToken, res.refreshToken, res.expiresIn, res.agentCode)
+            _state.update {
+                it.copy(
+                    busy = false,
+                    outcomeSuccessTitle = strings.passwordChangedTitle,
+                    outcomeSuccessMessage = strings.passwordChangedMessage,
+                )
+            }
+            true
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            applyPasswordError(t, strings)
+            false
+        }
+    }
+
+    suspend fun sendTpinOtp() {
+        if (_state.value.otpSending || _state.value.busy) return
+        _state.update { it.copy(otpSending = true, otpError = null, outcomeError = null) }
+        try {
+            val res = host.call(
+                AppRoutes.appIssueTpinChangeOtp(),
+                AppIssueTpinChangeOtpResponse.serializer(),
+            )
+            _state.update {
+                it.copy(
+                    otpSending = false,
+                    otpChallengeId = res.id,
+                    otpResendInSeconds = res.resendIn?.toInt(),
+                    otpSendsLeft = res.sendsLeft.toInt(),
+                    otpError = null,
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    otpSending = false,
+                    outcomeError = t.toUiError(),
+                )
+            }
+        }
+    }
+
+    suspend fun submitTpinChange(
+        otp: String,
+        newTpin: String,
+        confirmTpin: String,
+        lang: String = host.language.value,
+    ): Boolean {
+        if (_state.value.busy) return false
+        val strings = SecurityChangeStrings.forLang(lang)
+        val challengeId = _state.value.otpChallengeId
+        val otpErr = when {
+            challengeId == null -> strings.tpinChangeOtpHelp
+            otp.length != 6 || !otp.all(Char::isDigit) -> strings.otpRequiredError
+            else -> null
+        }
+        val newErr = if (newTpin.length != 6 || !newTpin.all(Char::isDigit)) strings.tpinSixDigitsError else null
+        val confirmErr = if (confirmTpin != newTpin) strings.tpinConfirmMismatchError else null
+        if (otpErr != null || newErr != null || confirmErr != null) {
+            _state.update {
+                it.copy(
+                    otpError = otpErr,
+                    newTpinError = newErr,
+                    confirmTpinError = confirmErr,
+                )
+            }
+            return false
+        }
+        _state.update {
+            it.copy(
+                busy = true,
+                otpError = null,
+                newTpinError = null,
+                confirmTpinError = null,
+                outcomeError = null,
+            )
+        }
+        return try {
+            val body = AppJson.encodeToString(AppChangeTpinRequest(id = challengeId!!, code = otp, newTpin = newTpin))
+            val res = host.call(
+                AppRoutes.appChangeTpin(),
+                AppChangeTpinResponse.serializer(),
+                jsonBody = body,
+            )
+            host.session.updateTokens(res.accessToken, res.refreshToken, res.expiresIn, res.agentCode)
+            host.onTpinConfigured()
+            _state.update {
+                it.copy(
+                    busy = false,
+                    otpChallengeId = null,
+                    outcomeSuccessTitle = strings.tpinChangedTitle,
+                    outcomeSuccessMessage = strings.tpinChangedMessage,
+                )
+            }
+            true
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            applyTpinError(t, strings)
+            false
+        }
+    }
+
+    suspend fun submitTpinSetup(
+        newTpin: String,
+        confirmTpin: String,
+        lang: String = host.language.value,
+    ): Boolean {
+        if (_state.value.busy) return false
+        val strings = SecurityChangeStrings.forLang(lang)
+        val newErr = if (newTpin.length != 6 || !newTpin.all(Char::isDigit)) strings.tpinSixDigitsError else null
+        val confirmErr = if (confirmTpin != newTpin) strings.tpinConfirmMismatchError else null
+        if (newErr != null || confirmErr != null) {
+            _state.update {
+                it.copy(
+                    newTpinError = newErr,
+                    confirmTpinError = confirmErr,
+                )
+            }
+            return false
+        }
+        _state.update {
+            it.copy(
+                busy = true,
+                newTpinError = null,
+                confirmTpinError = null,
+                outcomeError = null,
+            )
+        }
+        return try {
+            val body = AppJson.encodeToString(AppSetupTpinRequest(tpin = newTpin))
+            val res = host.call(
+                AppRoutes.appSetupTpin(),
+                AppSetupTpinResponse.serializer(),
+                jsonBody = body,
+            )
+            host.session.updateTokens(res.accessToken, res.refreshToken, res.expiresIn, res.agentCode)
+            host.onTpinConfigured()
+            _state.update {
+                it.copy(
+                    busy = false,
+                    outcomeSuccessTitle = strings.tpinSetupTitleSuccess,
+                    outcomeSuccessMessage = strings.tpinSetupMessageSuccess,
+                )
+            }
+            true
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            applyTpinError(t, strings)
+            false
+        }
+    }
+
+    private fun applyPasswordError(t: Throwable, strings: SecurityChangeMessageSet) {
+        val ex = t as? AgentCallException
+        val currentField = ex?.fieldErrors?.get("currentPassword")?.firstOrNull()
+        val newField = ex?.fieldErrors?.get("newPassword")?.firstOrNull()
+        val baseMsg = ex?.message?.takeIf { it.isNotBlank() }
+        val withAttempts = if (baseMsg != null && ex?.attemptsLeft != null) {
+            "$baseMsg (${String.format(strings.attemptsLeftFormat, ex.attemptsLeft)})"
+        } else {
+            baseMsg
+        }
+        when {
+            currentField != null || ex?.code == "INVALID_CREDENTIALS" -> _state.update {
+                it.copy(busy = false, currentPasswordError = currentField ?: withAttempts)
+            }
+            newField != null || ex?.code == "WEAK_PASSWORD" -> _state.update {
+                it.copy(busy = false, newPasswordError = newField ?: baseMsg)
+            }
+            else -> _state.update {
+                it.copy(busy = false, outcomeError = t.toUiError())
+            }
+        }
+    }
+
+    private fun applyTpinError(t: Throwable, strings: SecurityChangeMessageSet) {
+        val ex = t as? AgentCallException
+        val otpField = ex?.fieldErrors?.get("code")?.firstOrNull()
+        val tpinField = ex?.fieldErrors?.get("newTpin")?.firstOrNull()
+            ?: ex?.fieldErrors?.get("tpin")?.firstOrNull()
+        val baseMsg = ex?.message?.takeIf { it.isNotBlank() }
+        val withAttempts = if (baseMsg != null && ex?.attemptsLeft != null) {
+            "$baseMsg (${String.format(strings.attemptsLeftFormat, ex.attemptsLeft)})"
+        } else {
+            baseMsg
+        }
+        when {
+            ex?.code == "OTP_LIMIT_REACHED" -> _state.update {
+                it.copy(busy = false, otpChallengeId = null, outcomeError = t.toUiError())
+            }
+            otpField != null || ex?.code == "OTP_INVALID" || ex?.code == "OTP_EXPIRED" -> _state.update {
+                it.copy(busy = false, otpError = otpField ?: withAttempts)
+            }
+            tpinField != null || ex?.code == "PIN_TOO_WEAK" || ex?.code == "TPIN_SAME_AS_PIN" -> _state.update {
+                it.copy(busy = false, newTpinError = tpinField ?: baseMsg)
+            }
+            else -> _state.update {
+                it.copy(busy = false, outcomeError = t.toUiError())
             }
         }
     }

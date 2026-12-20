@@ -35,11 +35,20 @@ private class FakeDashboardHost(
 ) : AgentHost {
     var sessionExpiredCalls = 0
     var signOutCalls = 0
+    var tpinConfiguredCalls = 0
+    var updatedTokens: List<String>? = null
     val openedRoutes = mutableListOf<Pair<String, String?>>()
 
     override val session: AgentSession = object : AgentSession {
         override val state: StateFlow<SessionState> = MutableStateFlow(SessionState.Active("10000001"))
         override suspend fun authHeaders(): Map<String, String> = mapOf("Authorization" to "Bearer test")
+        override fun updateTokens(accessToken: String, refreshToken: String, expiresIn: Long, agentCode: String) {
+            updatedTokens = listOf(accessToken, refreshToken, agentCode)
+        }
+    }
+
+    override fun onTpinConfigured() {
+        tpinConfiguredCalls += 1
     }
 
     override val transport: AppTransport = object : AppTransport {
@@ -384,5 +393,56 @@ class DashboardViewModelsTest {
         assertNull(validateDateRange("2026-12-01", "2026-12-31"))
         assertEquals(DashboardStrings.dateRangeTooLong, validateDateRange("2026-11-01", "2026-12-15"))
         assertEquals(DashboardStrings.invalidDateRange, validateDateRange("2026-12-15", "2026-12-01"))
+    }
+
+    @Test
+    fun securityChangeValidatesAndRotatesTokensOnSuccess() = runTest {
+        val host = FakeDashboardHost(
+            handler = { path ->
+                when (path) {
+                    "/app/auth/v1/password/change" -> okJson(
+                        """{"status":"ok","accessToken":"app_new","refreshToken":"apr_new","expiresIn":600,"agentCode":"10000001"}""",
+                    )
+                    "/app/auth/v1/tpin/change/otp" -> okJson(
+                        """{"id":"11111111-1111-1111-1111-111111111111","expiresIn":300,"resendIn":30,"sendsLeft":2}""",
+                    )
+                    "/app/auth/v1/tpin/change" -> RawHttpResponse(
+                        422,
+                        """{"code":"OTP_INVALID","detail":"Invalid OTP","attemptsLeft":4}""".toByteArray(Charsets.UTF_8),
+                        null,
+                        "req-1",
+                        5,
+                    )
+                    "/app/auth/v1/tpin/setup" -> okJson(
+                        """{"status":"ok","accessToken":"app_tpin","refreshToken":"apr_tpin","expiresIn":600,"agentCode":"10000001"}""",
+                    )
+                    else -> errJson(404, "NOT_FOUND", "Not found")
+                }
+            },
+        )
+        val vm = SecurityChangeViewModel(host)
+
+        // Multi-field password validation sets all errors at once
+        assertFalse(vm.submitPasswordChange("", "short", "mismatch", "en"))
+        assertNotNull(vm.state.value.currentPasswordError)
+        assertNotNull(vm.state.value.newPasswordError)
+        assertNotNull(vm.state.value.confirmPasswordError)
+
+        // Valid password change updates tokens
+        assertTrue(vm.submitPasswordChange("Current#Pass2026", "Fresh#Unique2026", "Fresh#Unique2026", "en"))
+        assertEquals(listOf("app_new", "apr_new", "10000001"), host.updatedTokens)
+        assertNotNull(vm.state.value.outcomeSuccessMessage)
+        vm.dismissOutcome()
+
+        // TPIN OTP + attemptsLeft error mapping
+        vm.sendTpinOtp()
+        assertEquals("11111111-1111-1111-1111-111111111111", vm.state.value.otpChallengeId)
+        assertFalse(vm.submitTpinChange("000000", "847261", "847261", "en"))
+        assertTrue(vm.state.value.otpError?.contains("4 attempts left") == true)
+
+        // TPIN setup updates tokens and clears tpinSetupRequired
+        assertTrue(vm.submitTpinSetup("847261", "847261", "en"))
+        assertEquals(listOf("app_tpin", "apr_tpin", "10000001"), host.updatedTokens)
+        assertEquals(1, host.tpinConfiguredCalls)
     }
 }

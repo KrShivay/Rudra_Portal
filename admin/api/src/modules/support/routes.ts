@@ -6,6 +6,7 @@ import { authenticatedErrors, idParams, targetErrors } from "../../platform/sche
 import type { AuthService } from "../auth/routes.js";
 import type { createSupportRepository } from "./repository.js";
 import {
+  remarkInput,
   requestIdParams,
   requestLookupResponse,
   statusInput,
@@ -72,6 +73,26 @@ export function registerSupportRoutes(
         auditContext(request, request.staff!.user),
         request.params.id,
         request.body,
+        request.staff!.user.name,
+      ),
+  );
+  api.post(
+    "/support/tickets/:id/remarks",
+    {
+      preHandler: act,
+      bodyLimit: 16 * 1024,
+      schema: {
+        params: idParams,
+        body: remarkInput,
+        response: { 200: ticketView, ...targetErrors, 413: problemSchema },
+      },
+    },
+    (request) =>
+      repository.update(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        { remark: request.body.text },
+        request.staff!.user.name,
       ),
   );
 }

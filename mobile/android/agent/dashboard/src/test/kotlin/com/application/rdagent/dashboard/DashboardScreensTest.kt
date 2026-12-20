@@ -602,6 +602,100 @@ class DashboardScreensTest {
         )
     }
 
+    @Test
+    fun profileSecurityAndChangeScreensRenderAndTriggerActions() {
+        var openedPassword = false
+        var openedTpin = false
+        val profileState = ProfileUiState(
+            profile = AppGetProfileResponse(
+                id = "a1",
+                name = "Test Agent",
+                mobile = "9000000001",
+                status = "active",
+                role = "agent",
+                createdAt = "2026-01-01T00:00:00Z",
+                entitlements = emptyList(),
+                factors = AppGetProfileResponseFactors(
+                    pinSet = true,
+                    tpinSet = true,
+                    tpinChangedAt = "2026-12-01T10:00:00Z",
+                ),
+                moneyBlockedUntil = null,
+            ),
+            sessionAgentCode = "10000001",
+        )
+        rule.setContent {
+            KitTheme {
+                ProfileSecurityScreen(
+                    state = profileState,
+                    biometricState = null,
+                    onSetBiometricEnabled = {},
+                    onBack = {},
+                    onOpenChangePassword = { openedPassword = true },
+                    onOpenChangeTpin = { openedTpin = true },
+                )
+            }
+        }
+        rule.onNodeWithTag("profile-security-screen").assertIsDisplayed()
+        rule.onNodeWithTag("profile-security-change-password").performScrollTo().performClick()
+        rule.onNodeWithTag("profile-security-change-tpin").performScrollTo().performClick()
+        assertTrue(openedPassword)
+        assertTrue(openedTpin)
+    }
+
+    @Test
+    fun changePasswordAndTpinScreensExposeTestTagsAndOutcomeDialogs() {
+        var submittedPassword = false
+        rule.setContent {
+            KitTheme {
+                ProfileChangePasswordScreen(
+                    state = SecurityChangeUiState(
+                        currentPasswordError = "Invalid credentials",
+                        outcomeSuccessMessage = "Password updated",
+                    ),
+                    agentCode = "10000001",
+                    onSubmit = { _, _, _ -> submittedPassword = true },
+                    onBack = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("change-password-screen").assertIsDisplayed()
+        rule.onNodeWithTag("change-password-current-input").assertIsDisplayed()
+        rule.onNodeWithTag("change-password-new-input").assertIsDisplayed()
+        rule.onNodeWithTag("change-password-confirm-input").assertIsDisplayed()
+        rule.onNodeWithTag("change-password-submit").performScrollTo().performClick()
+        assertTrue(submittedPassword)
+        rule.onNodeWithTag("change-password-outcome-dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun changeTpinScreenRendersOtpAndTpinInputsWhenChallengeIssued() {
+        var sentOtp = false
+        rule.setContent {
+            KitTheme {
+                ProfileChangeTpinScreen(
+                    state = SecurityChangeUiState(
+                        otpChallengeId = "challenge-1",
+                        otpSendsLeft = 2,
+                    ),
+                    tpinSet = true,
+                    agentCode = "10000001",
+                    onSendOtp = { sentOtp = true },
+                    onSubmitChange = { _, _, _ -> },
+                    onSubmitSetup = { _, _ -> },
+                    onBack = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("change-tpin-screen").assertIsDisplayed()
+        rule.onNodeWithTag("change-tpin-send-otp").performScrollTo().performClick()
+        assertTrue(sentOtp)
+        rule.onNodeWithTag("change-tpin-otp-input").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("change-tpin-new-input").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("change-tpin-confirm-input").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("change-tpin-submit").performScrollTo().assertIsDisplayed()
+    }
+
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
         var cur = node.parent
         while (cur != null) {

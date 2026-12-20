@@ -44,6 +44,7 @@ interface AgentHost {
      * screen or an Activity recreation does not cancel a payment in flight.
      */
     val scope: CoroutineScope get() = AgentProcessScope
+    fun onTpinConfigured() {}
 }
 
 interface AgentBiometric {
@@ -68,6 +69,7 @@ interface AgentSession {
     val state: StateFlow<SessionState>
     /** Headers for a BFF request, or null when signed out/locked. */
     suspend fun authHeaders(): Map<String, String>?
+    fun updateTokens(accessToken: String, refreshToken: String, expiresIn: Long, agentCode: String) {}
 }
 sealed interface SessionState {
     data object SignedOut : SessionState

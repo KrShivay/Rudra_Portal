@@ -63,7 +63,8 @@ const budgets = {
   // P9 Languages + translator (11 Dec 2026, lazy, admin-only): +~8.3 KB
   // BO-3 entities & config pages migrated onto DataTable + FilterBar + DetailDrawer and
   // AdminTable.tsx retired (14 Dec 2026): 280,473 B gzip (+2.2 KB net across 8 pages); ~1% headroom.
-  "admin-web": { initial: 8000, async: 283500 },
+  // CORE-6a support remarks thread + transaction snapshot (20 Dec 2026, owner approved): +~1 KB.
+  "admin-web": { initial: 8000, async: 285000 },
 };
 
 const jsAssets = ({ assets: { js } }) => [...js.sync, ...js.async];

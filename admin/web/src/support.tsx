@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Skeleton, TableCell, TableRow, TextField } from "@mui/material";
 import {
   Alert,
+  Amount,
   Box,
   Button,
   DataTable,
@@ -14,17 +15,18 @@ import {
   StatusBadge,
   StatusFilters,
   Typography,
-  monoSx,
+  useLanguage,
 } from "@rd/ui";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   useGetV1SupportTicketsByIdQuery,
   useGetV1SupportTicketsQuery,
   usePostV1SupportTicketsByIdStatusMutation,
+  usePostV1SupportTicketsByIdRemarksMutation,
   type GetV1SupportTicketsApiArg,
 } from "./api/generated-api";
 import { field, formatIstDateTime, QueryError, useSubmission } from "./forms";
-import { describeError, messages as m } from "./messages";
+import { complaintMessages, describeError, messages as m } from "./messages";
 import { showOutcome } from "./outcome";
 
 type Status = "open" | "in_review" | "resolved";
@@ -66,30 +68,43 @@ function TicketDrawer({
   const formId = useId();
   const query = useGetV1SupportTicketsByIdQuery({ id: id ?? "" }, { skip: !id });
   const [update] = usePostV1SupportTicketsByIdStatusMutation();
+  const [addRemark] = usePostV1SupportTicketsByIdRemarksMutation();
+  const { language } = useLanguage();
+  const msg = complaintMessages[language];
+  const [invalidId, setInvalidId] = useState<string>();
+  const remarkError = id && invalidId === id ? msg.remarkLength : undefined;
   const { busy, error, run } = useSubmission();
-  const ticket = id ? query.data : undefined;
+  const ticket = query.currentData;
   const options = ticket ? next[ticket.status] : [];
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!id) return;
-    const data = new FormData(event.currentTarget);
-    const reply = field(data, "reply").trim();
-    const nextStatus = field(data, "status") as "in_review" | "resolved";
+    if (!id || busy) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const remark = field(data, "remark").trim();
+    const status = field(data, "status") as "" | "in_review" | "resolved";
+    if ((!status || remark) && remark.length < 2) {
+      setInvalidId(id);
+      form.querySelector("textarea")?.focus();
+      return;
+    }
+    setInvalidId(undefined);
     void run(async () => {
-      await update({
-        id,
-        body: {
-          status: nextStatus,
-          ...(reply && { reply }),
-        },
-      }).unwrap();
-      showOutcome({
-        severity: "success",
-        title: "Ticket updated",
-        message: `Support ticket marked ${badges[nextStatus].label.toLowerCase()}.`,
-      });
-      saved();
+      if (status) {
+        await update({ id, body: { status, ...(remark && { remark }) } }).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Ticket updated",
+          message: `Support ticket marked ${badges[status].label.toLowerCase()}.`,
+        });
+        saved();
+      } else {
+        await addRemark({ id, body: { text: remark } }).unwrap();
+        form.reset();
+        void query.refetch();
+        showOutcome({ severity: "success", title: msg.remarkSaved, message: msg.remarkSaved });
+      }
     });
   }
 
@@ -117,22 +132,42 @@ function TicketDrawer({
       copyLinkLabel="Copy complaint link"
       footer={
         <Stack direction="row" flexWrap="wrap" justifyContent="space-between" gap={1}>
-          <Button variant="outlined" onClick={close} disabled={busy}>
+          <Button
+            variant="outlined"
+            onClick={close}
+            disabled={busy}
+            data-testid="complaints-detail-close"
+          >
             {m.close}
           </Button>
-          {canAct && options.length > 0 && (
-            <Button type="submit" form={formId} variant="contained" disabled={busy}>
+          {canAct && ticket && (
+            <Button
+              type="submit"
+              form={formId}
+              variant="contained"
+              disabled={busy}
+              data-testid="complaints-detail-save"
+            >
               {m.save}
             </Button>
           )}
         </Stack>
       }
     >
-      <Stack spacing={2}>
+      <Stack spacing={2} data-testid="complaints-detail">
         {query.isError && <QueryError error={query.error} retry={() => void query.refetch()} />}
-        {error && <Alert severity="error">{error.text}</Alert>}
+        {error && (
+          <Alert severity="error" data-testid="complaints-detail-error">
+            {error.text}
+          </Alert>
+        )}
         {!ticket && !query.isError && (
-          <Stack role="status" aria-label={m.loading} spacing={2}>
+          <Stack
+            role="status"
+            aria-label={m.loading}
+            spacing={2}
+            data-testid="complaints-detail-loading"
+          >
             <Skeleton variant="rounded" animation={false} height={112} />
             <Skeleton variant="rounded" animation={false} height={76} />
           </Stack>
@@ -150,15 +185,33 @@ function TicketDrawer({
                   { label: "Subject", value: ticket.subject },
                   {
                     label: m.complaintId,
-                    value: (
-                      <Box component="span" sx={monoSx}>
-                        {ticket.id}
-                      </Box>
-                    ),
+                    value: ticket.id,
                     copyText: ticket.id,
                   },
                   { label: m.status, value: <StatusBadge {...badges[ticket.status]} /> },
                   { label: "Submitted (IST)", value: format(ticket.createdAt) },
+                  ...(ticket.serviceCode
+                    ? [
+                        {
+                          label: msg.service,
+                          value: msg.services[ticket.serviceCode] ?? ticket.serviceCode,
+                        },
+                        { label: msg.transactionId, value: ticket.transactionRef },
+                      ]
+                    : []),
+                  ...(ticket.transaction
+                    ? [
+                        {
+                          label: msg.amount,
+                          value: <Amount value={ticket.transaction.amount / 100} />,
+                        },
+                        {
+                          label: msg.status,
+                          value: <StatusBadge status={ticket.transaction.status} />,
+                        },
+                        { label: msg.date, value: format(ticket.transaction.createdAt) },
+                      ]
+                    : []),
                 ]}
               />
             </Paper>
@@ -170,51 +223,62 @@ function TicketDrawer({
                 {ticket.description}
               </Typography>
             </Paper>
-            {ticket.reply && (
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
-                  Reply from support
-                  {ticket.repliedAt ? ` (${format(ticket.repliedAt)})` : ""}
-                </Typography>
-                <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                  {ticket.reply}
-                </Typography>
-              </Paper>
-            )}
-            {canAct && options.length > 0 && (
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Stack
-                  key={id}
-                  id={formId}
-                  component="form"
-                  autoComplete="off"
-                  onSubmit={submit}
-                  spacing={2}
-                >
+            <Stack spacing={1} data-testid="complaints-remarks-thread">
+              <Typography variant="subtitle2">{msg.remarks}</Typography>
+              {ticket.remarks.map((remark) => (
+                <Box key={remark.id} data-testid={`complaints-remark-${remark.id}`}>
+                  <Typography variant="caption" fontWeight={700}>
+                    {remark.authorKind === "agent" ? msg.agent : (remark.staffName ?? msg.staff)}
+                    {" · "}
+                    {format(remark.createdAt)}
+                  </Typography>
+                  <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                    {remark.text}
+                  </Typography>
+                </Box>
+              ))}
+            </Stack>
+            {canAct && (
+              <Stack
+                key={id}
+                id={formId}
+                component="form"
+                autoComplete="off"
+                onSubmit={submit}
+                spacing={2}
+                data-testid="complaints-remark-form"
+              >
+                {options.length > 0 && (
                   <TextField
                     select
-                    SelectProps={{ native: true }}
+                    SelectProps={{
+                      native: true,
+                      inputProps: { "data-testid": "complaints-status-select" },
+                    }}
                     name="status"
                     label="Move to"
                     size="small"
-                    defaultValue={options[0]}
+                    defaultValue=""
                   >
+                    <option value="">{msg.keepStatus}</option>
                     {options.map((value) => (
                       <option key={value} value={value}>
                         {badges[value].label}
                       </option>
                     ))}
                   </TextField>
-                  <TextField
-                    name="reply"
-                    label="Reply to agent"
-                    multiline
-                    minRows={3}
-                    inputProps={{ maxLength: 2000 }}
-                    helperText="Shown to the agent on their support page. Optional."
-                  />
-                </Stack>
-              </Paper>
+                )}
+                <TextField
+                  name="remark"
+                  label={msg.remark}
+                  multiline
+                  minRows={3}
+                  inputProps={{ maxLength: 2000, "data-testid": "complaints-remark-input" }}
+                  error={Boolean(remarkError)}
+                  helperText={remarkError}
+                  onChange={() => setInvalidId(undefined)}
+                />
+              </Stack>
             )}
           </>
         )}
@@ -224,6 +288,8 @@ function TicketDrawer({
 }
 
 export function SupportTickets({ role }: { role: string }) {
+  const { language } = useLanguage();
+  const msg = complaintMessages[language];
   const [filters, setFilters] = useState<Omit<GetV1SupportTicketsApiArg, "page">>({});
   const [page, setPage] = useState(1);
   const [formKey, setFormKey] = useState(0);
@@ -276,14 +342,14 @@ export function SupportTickets({ role }: { role: string }) {
   const hasNext = selectedIndex >= 0 && selectedIndex < items.length - 1;
 
   return (
-    <Stack spacing={2.5}>
+    <Stack spacing={2.5} data-testid="complaints-page">
       <PageHeader
         title="Complaints"
         subtitle="Track agent support tickets, respond to inquiries, and resolve open issues."
       />
       <DataTable
         title="Complaints"
-        columns={["Agent", "Subject", m.status, "Reply", "Submitted (IST)", m.actions]}
+        columns={[m.agent, "Subject", m.status, "Submitted (IST)", m.actions]}
         mobileCards
         showCompactToggle
         loading={query.isFetching && !data}
@@ -348,6 +414,7 @@ export function SupportTickets({ role }: { role: string }) {
         {items.map((row) => (
           <TableRow
             key={row.id}
+            data-testid={`complaints-row-${row.id}`}
             hover
             selected={row.id === selected}
             onClick={(event) => {
@@ -367,18 +434,23 @@ export function SupportTickets({ role }: { role: string }) {
                 </Typography>
               </Stack>
             </TableCell>
-            <TableCell>{row.subject}</TableCell>
             <TableCell>
-              <StatusBadge {...badges[row.status]} />
+              {row.subject}
+              {row.serviceCode && (
+                <Typography variant="caption" display="block" sx={{ overflowWrap: "anywhere" }}>
+                  {msg.services[row.serviceCode] ?? row.serviceCode} · {row.transactionRef}
+                </Typography>
+              )}
             </TableCell>
             <TableCell>
-              {row.hasReply ? <StatusBadge status="info" label="Replied" /> : "—"}
+              <StatusBadge {...badges[row.status]} />
             </TableCell>
             <TableCell sx={{ whiteSpace: "nowrap" }}>{format(row.createdAt)}</TableCell>
             <TableCell>
               <Button
                 size="small"
                 aria-label={`Open complaint ${row.subject}`}
+                data-testid={`complaints-open-${row.id}`}
                 onClick={() => openDrawer(row.id)}
                 sx={{ whiteSpace: "nowrap" }}
               >

@@ -897,6 +897,8 @@ it("validates a complaint, submits it and refreshes the agent's status list", as
     reference,
     subject: "Settlement query",
     status: "open",
+    serviceCode: null,
+    transactionRef: null,
     createdAt: "2026-11-21T10:00:00Z",
     updatedAt: "2026-11-21T10:00:00Z",
   };
@@ -904,7 +906,8 @@ it("validates a complaint, submits it and refreshes the agent's status list", as
     reference: "7d3e9f10-4b1a-4c9e-9d2a-111111111111",
     subject: "Replied query",
     status: "resolved",
-    reply: "Credited to wallet.",
+    serviceCode: null,
+    transactionRef: null,
     createdAt: "2026-11-20T09:00:00Z",
     updatedAt: "2026-11-21T11:30:00Z",
   };
@@ -1092,52 +1095,121 @@ it("shows both service reasons in mobile navigation and search", async () => {
   expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
-it.each(["settlement", "credit"])(
-  "prefills a %s complaint with only its reference and shows ticket copy and escalation",
-  async (service) => {
-    const url = "http://localhost:3001/v1/support/tickets";
-    const submit = vi.fn();
-    const ticket = {
-      reference: "complaint-one",
-      subject: "Payment query",
-      status: "in_review",
-      reply: "We are investigating.",
-      createdAt: "2026-11-21T10:00:00Z",
-      updatedAt: "2026-11-21T10:30:00Z",
-    };
-    server.use(
-      http.get(url, () => HttpResponse.json({ items: [ticket], hasMore: false })),
-      http.post(url, async ({ request }) => {
-        submit(await request.json());
-        return HttpResponse.json(ticket, { status: 201 });
-      }),
-    );
-    fixture(
-      runtimeWithServices(),
-      `/support?reference=request-one&service=${service}&description=DO_NOT_PREFILL&amount=12345&account=987654321`,
-    );
-    const description = await screen.findByRole("textbox", { name: /^Description/ });
-    expect(description).toHaveValue(`Service: ${service}. Reference: request-one.`);
-    fireEvent.change(screen.getByRole("textbox", { name: /^Subject/ }), {
-      target: { value: "Payment query" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Submit complaint" }));
-    await waitFor(() =>
-      expect(submit).toHaveBeenCalledWith({
-        subject: "Payment query",
-        description: `Service: ${service}. Reference: request-one.`,
-      }),
-    );
-    const reference = await screen.findByText("Reference complaint-one");
-    const entry = within(reference.closest("li")!);
-    expect(entry.getByRole("button", { name: "Copy complaint reference" })).toBeVisible();
-    expect(entry.getByText("We are investigating.")).toBeVisible();
-    expect(entry.getByRole("link", { name: "Escalate an unresolved complaint" })).toHaveAttribute(
-      "href",
-      "/legal/grievance",
-    );
-  },
-);
+it("prefills service and transaction ID from Reports, saves the verified reference and opens the remarks thread", async () => {
+  const url = "http://localhost:3001/v1/support/tickets";
+  const submit = vi.fn();
+  const append = vi.fn();
+  const transaction = {
+    serviceCode: "settlement",
+    transactionRef: "12d5bb6e-4d8a-4fce-8a80-a387269f65d6",
+    amount: 10000,
+    status: "success",
+    createdAt: "2026-11-21T10:00:00Z",
+  };
+  const ticket = {
+    reference: "complaint-one",
+    subject: "Payment query",
+    status: "in_review",
+    serviceCode: transaction.serviceCode,
+    transactionRef: transaction.transactionRef,
+    createdAt: transaction.createdAt,
+    updatedAt: "2026-11-21T10:30:00Z",
+  };
+  const description = "Payment has not arrived.";
+  const detail = {
+    ...ticket,
+    description,
+    transaction,
+    remarks: [
+      {
+        id: 1,
+        authorKind: "staff",
+        staffName: "Support officer",
+        text: "We are investigating.",
+        createdAt: ticket.updatedAt,
+      },
+    ],
+  };
+  server.use(
+    http.get(
+      `http://localhost:3001/v1/support/transactions/settlement/${transaction.transactionRef}`,
+      () => HttpResponse.json(transaction),
+    ),
+    http.get(url, () => HttpResponse.json({ items: [ticket], hasMore: false })),
+    http.get(`${url}/:id`, () => HttpResponse.json(detail)),
+    http.post(`${url}/:id/remarks`, async ({ request }) => {
+      append(await request.json());
+      return HttpResponse.json(
+        {
+          ...detail,
+          remarks: [
+            ...detail.remarks,
+            {
+              id: 2,
+              authorKind: "agent",
+              staffName: null,
+              text: "Still waiting.",
+              createdAt: ticket.updatedAt,
+            },
+          ],
+        },
+        { status: 201 },
+      );
+    }),
+    http.post(url, async ({ request }) => {
+      submit(await request.json());
+      return HttpResponse.json(ticket, { status: 201 });
+    }),
+  );
+  fixture(
+    runtimeWithServices(),
+    `/support?reference=${transaction.transactionRef}&service=settlement&description=DO_NOT_PREFILL&amount=12345`,
+  );
+  expect(await screen.findByTestId("support-transaction-id-input")).toHaveValue(
+    transaction.transactionRef,
+  );
+  expect(screen.getByRole("combobox", { name: "Service" })).toHaveValue("Settlement");
+  expect(screen.getByTestId("support-description-input")).toHaveValue("");
+  fireEvent.change(screen.getByTestId("support-subject-input"), {
+    target: { value: ticket.subject },
+  });
+  fireEvent.change(screen.getByTestId("support-description-input"), {
+    target: { value: description },
+  });
+  fireEvent.click(screen.getByTestId("support-ticket-submit"));
+  expect(submit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByTestId("support-transaction-lookup"));
+  expect(await screen.findByTestId("support-transaction-summary")).toHaveTextContent("100");
+  fireEvent.click(screen.getByTestId("support-ticket-submit"));
+  await waitFor(() =>
+    expect(submit).toHaveBeenCalledWith({
+      subject: ticket.subject,
+      description,
+      serviceCode: "settlement",
+      transactionRef: transaction.transactionRef,
+    }),
+  );
+  const entry = within(screen.getByTestId(`support-ticket-row-${ticket.reference}`));
+  expect(entry.getByRole("button", { name: "Copy complaint reference" })).toBeVisible();
+  expect(entry.getByTestId("support-ticket-escalate")).toHaveAttribute("href", "/legal/grievance");
+  fireEvent.click(entry.getByTestId(`support-ticket-view-${ticket.reference}`));
+  expect(await entry.findByTestId("support-remark-1")).toHaveTextContent("We are investigating.");
+  fireEvent.change(entry.getByTestId("support-remark-input"), {
+    target: { value: "  Still waiting.  " },
+  });
+  fireEvent.click(entry.getByTestId("support-remark-submit"));
+  await waitFor(() => expect(append).toHaveBeenCalledWith({ text: "Still waiting." }));
+  expect(await entry.findByTestId("support-remark-2")).toHaveTextContent("Still waiting.");
+});
+
+it("retains the reference as general complaint context for credit requests", async () => {
+  fixture(runtimeWithServices(), "/support?reference=request-one&service=credit");
+  expect(await screen.findByTestId("support-description-input")).toHaveValue(
+    "Service: credit. Reference: request-one.",
+  );
+  expect(screen.queryByTestId("support-transaction-id-input")).not.toBeInTheDocument();
+});
+
 it("ignores unsupported complaint context and arbitrary description URL parameters", async () => {
   server.use(
     http.get("http://localhost:3001/v1/support/tickets", () =>

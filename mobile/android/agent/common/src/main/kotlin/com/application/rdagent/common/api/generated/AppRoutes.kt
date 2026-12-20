@@ -27,6 +27,10 @@ object AppRoutes {
     /** POST /app/settlement/v1/accounts */
     fun appAddSettlementAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/accounts", requiresAuth = true)
 
+    /** POST /app/support/v1/tickets/{id}/remarks */
+    fun appAddSupportRemark(id: String): AppRoute =
+        AppRoute(AppHttpMethod.POST, "/app/support/v1/tickets/${pathSegment(id)}/remarks", requiresAuth = true)
+
     /** POST /app/aeps/v1/authenticate */
     fun appAuthenticateAepsAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/authenticate", requiresAuth = true)
 
@@ -50,6 +54,12 @@ object AppRoutes {
     /** GET /app/auth/v1/challenge/{challengeId} */
     fun appChallenge(challengeId: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/auth/v1/challenge/${pathSegment(challengeId)}", requiresAuth = false)
+
+    /** POST /app/auth/v1/password/change */
+    fun appChangePassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/password/change", requiresAuth = true)
+
+    /** POST /app/auth/v1/tpin/change */
+    fun appChangeTpin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change", requiresAuth = true)
 
     /** POST /app/pg/v1/imps/beneficiaries */
     fun appConfirmPgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/beneficiaries", requiresAuth = true)
@@ -83,6 +93,9 @@ object AppRoutes {
 
     /** POST /app/pg/v1/add-funds/sessions */
     fun appCreatePgTopUp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/add-funds/sessions", requiresAuth = true)
+
+    /** POST /app/support/v1/tickets */
+    fun appCreateSupportTicket(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/support/v1/tickets", requiresAuth = true)
 
     /** POST /app/transactions/v1/transactions */
     fun appCreateTransaction(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/transactions/v1/transactions", requiresAuth = true)
@@ -265,6 +278,10 @@ object AppRoutes {
      */
     fun appGetRechargeSuggestions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/suggestions", requiresAuth = true)
 
+    /** GET /app/support/v1/tickets/{id} */
+    fun appGetSupportTicket(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets/${pathSegment(id)}", requiresAuth = true)
+
     /** GET /app/transactions/v1/transactions/{id} */
     fun appGetTransaction(id: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/transactions/v1/transactions/${pathSegment(id)}", requiresAuth = true)
@@ -284,6 +301,9 @@ object AppRoutes {
      * // query: from, to, cursor, limit, sort, direction
      */
     fun appGetWalletStatement(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet/statement", requiresAuth = true)
+
+    /** POST /app/auth/v1/tpin/change/otp */
+    fun appIssueTpinChangeOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change/otp", requiresAuth = true)
 
     /** GET /app/aeps/v1/banks */
     fun appListAepsBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/banks", requiresAuth = true)
@@ -438,6 +458,12 @@ object AppRoutes {
     fun appListSettlementBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks", requiresAuth = true)
 
     /**
+     * GET /app/support/v1/tickets
+     * // query: page
+     */
+    fun appListSupportTickets(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets", requiresAuth = true)
+
+    /**
      * GET /app/transactions/v1/transactions
      * // query: from, to, cursor, service
      */
@@ -490,6 +516,10 @@ object AppRoutes {
     /** GET /app/settlement/v1/ifsc/{ifsc} */
     fun appLookupSettlementIfsc(ifsc: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/settlement/v1/ifsc/${pathSegment(ifsc)}", requiresAuth = true)
+
+    /** GET /app/support/v1/transactions/{serviceCode}/{transactionRef} */
+    fun appLookupSupportTransaction(serviceCode: String, transactionRef: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/support/v1/transactions/${pathSegment(serviceCode)}/${pathSegment(transactionRef)}", requiresAuth = true)
 
     /** POST /app/auth/v1/nonce */
     fun appNonce(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/nonce", requiresAuth = false)
@@ -582,6 +612,9 @@ object AppRoutes {
 
     /** POST /app/auth/v1/pin/setup */
     fun appSetupPin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/pin/setup", requiresAuth = false)
+
+    /** POST /app/auth/v1/tpin/setup */
+    fun appSetupTpin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/setup", requiresAuth = true)
 
     /** POST /app/aeps/v1/intents */
     fun appStartAepsIntent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/intents", requiresAuth = true)

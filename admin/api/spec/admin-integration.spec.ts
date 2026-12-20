@@ -1655,12 +1655,23 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     ).toBe(403);
     const reviewing = await call("POST", `/support/tickets/${id}/status`, cookies.support, {
       status: "in_review",
-      reply: "Looking into it",
+      remark: "  Looking into it  ",
     });
-    expect(reviewing.json()).toMatchObject({ status: "in_review", reply: "Looking into it" });
+    expect(reviewing.json()).toMatchObject({
+      status: "in_review",
+      remarks: [{ authorKind: "staff", staffName: expect.any(String), text: "Looking into it" }],
+    });
     await expectAudit(reviewing, "support.ticket.in_review", support.id, "support", id);
-    const [stored] = await portal`select reply_enc from support_tickets where id = ${id}`;
-    expect(sealer.unseal(String(stored!.reply_enc))).toBe("Looking into it");
+    const [stored] = await portal`select text_enc from support_remarks where ticket_id = ${id}`;
+    expect(sealer.unseal(String(stored!.text_enc))).toBe("Looking into it");
+    const standalone = await call("POST", `/support/tickets/${id}/remarks`, cookies.support, {
+      text: "Bank confirmed receipt.",
+    });
+    expect(standalone.json()).toMatchObject({
+      status: "in_review",
+      remarks: [{ text: "Looking into it" }, { text: "Bank confirmed receipt." }],
+    });
+    await expectAudit(standalone, "support.ticket.remark_added", support.id, "support", id);
     const resolved = await call("POST", `/support/tickets/${id}/status`, cookies.manager, {
       status: "resolved",
     });

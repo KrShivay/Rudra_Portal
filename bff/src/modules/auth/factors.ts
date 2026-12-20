@@ -488,9 +488,154 @@ export function createFactorService(
     });
     return { status: "ok" as const };
   }
+  const resolveTarget = (
+    target: { id?: string; request?: FastifyRequest },
+    active: boolean,
+    allowSetup = false,
+    tpinChange = false,
+  ) =>
+    target.request
+      ? currentFor(target.request, active as true, allowSetup, tpinChange)
+      : current(target.id, active as true, allowSetup, tpinChange);
+  const tpinBindingFor = (target: { id?: string; request?: FastifyRequest }) =>
+    target.request?.appSession
+      ? `tpin-change:app:${target.request.appSession.familyId}:${target.request.appSession.deviceId}`
+      : tpinBinding((target.id ?? target.request?.cookies[sessionCookie])!);
+  async function finishFactorMutation(
+    target: { id?: string; request?: FastifyRequest },
+    agentId: string,
+    generation: number,
+  ) {
+    if (target.request?.appSession) return { kind: "app" as const, generation };
+    const id = target.id ?? target.request?.cookies[sessionCookie];
+    return { kind: "web" as const, rotated: await rotate(id!, agentId, { generation }) };
+  }
+  async function runSetup(
+    kind: FactorKind,
+    target: { id?: string; request?: FastifyRequest },
+    value: string,
+    context: AuthContext,
+  ) {
+    const { session, profile } = await resolveTarget(target, true, true);
+    if (profile.required.includes("password_change"))
+      throw new ApplicationError(403, "SETUP_REQUIRED", "Change your password first", {
+        reason: "AUTH_FACTOR_SETUP_PASSWORD_CHANGE_REQUIRED",
+        required: profile.required,
+      });
+    if (isWeakPin(value))
+      throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak", {
+        reason: "AUTH_FACTOR_SETUP_PIN_TOO_WEAK",
+      });
+    const result = await repository.setFactor(kind, session.agentId, value, session.generation);
+    if (result.status === "stale")
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "WEB_FACTOR_SETUP_STALE",
+        session: { agentId: session.agentId, deviceId: session.deviceId },
+      });
+    if (result.status === "already_set")
+      throw new ApplicationError(409, "ALREADY_SET", "Already set", {
+        reason: "AUTH_FACTOR_SETUP_ALREADY_COMPLETED",
+      });
+    if (result.status === "same_as_other")
+      throw new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN", {
+        reason: "AUTH_FACTOR_SETUP_MATCHES_OTHER_FACTOR",
+      });
+    await audit({ ...context, actorId: session.agentId, action: `auth.${kind}.setup` });
+    if (result.tpinReplaced) await alerts.send(session.agentId, "tpin_changed");
+    return finishFactorMutation(target, session.agentId, result.generation);
+  }
+  async function runChangePassword(
+    target: { id?: string; request?: FastifyRequest },
+    currentPassword: string,
+    newPassword: string,
+    context: AuthContext,
+  ) {
+    const { session, identity } = await resolveTarget(target, true, true);
+    const result = await repository.changePassword(
+      session.agentId,
+      currentPassword,
+      newPassword,
+      session.generation,
+      identity,
+    );
+    if (result.status === "invalid") {
+      if (result.wrong) await alerts.send(session.agentId, "wrong_password");
+      if (result.justLocked) await alerts.send(session.agentId, "factor_locked");
+      throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
+        reason: "AUTH_CURRENT_PASSWORD_REJECTED",
+      });
+    }
+    if (result.status === "weak") throw weakPassword("AUTH_PASSWORD_CHANGE_POLICY_REJECTED");
+    if (result.status !== "ok")
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
+        reason: "WEB_PASSWORD_CHANGE_STALE",
+        session: { agentId: session.agentId, deviceId: session.deviceId },
+      });
+    await audit({ ...context, actorId: session.agentId, action: "auth.password.changed" });
+    return finishFactorMutation(target, session.agentId, result.generation);
+  }
+  async function runIssueTpinChange(
+    target: { id?: string; request?: FastifyRequest },
+    context: AuthContext,
+  ) {
+    const { session, identity } = await resolveTarget(target, true);
+    ensureSms();
+    await otpIssueLimits(session.agentId, context.ip);
+    const challenge = await otp.issue(
+      tpinBindingFor(target),
+      JSON.stringify({ agentId: session.agentId }),
+    );
+    await audit({ ...context, actorId: session.agentId, action: "auth.otp.issued" });
+    return deliver(identity.mobile, challenge);
+  }
+  async function runChangeTpin(
+    target: { id?: string; request?: FastifyRequest },
+    challengeId: string,
+    code: string,
+    newTpin: string,
+    context: AuthContext,
+  ) {
+    const { session } = await resolveTarget(target, true, false, true);
+    await consumeOtp(challengeId, code, tpinBindingFor(target), async () => session.agentId);
+    newPinPolicy(newTpin);
+    const result = await repository.changeFactor(
+      "tpin",
+      session.agentId,
+      newTpin,
+      session.generation,
+    );
+    if (result.status === "same_as_other") throw sameAsOther("AUTH_TPIN_CHANGE_MATCHES_PIN");
+    if (result.status !== "ok") return rejectFactor("tpin", result);
+    await audit({ ...context, actorId: session.agentId, action: "auth.tpin.changed" });
+    await alerts.send(session.agentId, "tpin_changed");
+    return finishFactorMutation(target, session.agentId, result.generation);
+  }
   return {
     current,
     currentFor,
+    setupFor(kind: FactorKind, request: FastifyRequest, value: string, context: AuthContext) {
+      return runSetup(kind, { request }, value, context);
+    },
+    changePasswordFor(
+      request: FastifyRequest,
+      currentPassword: string,
+      newPassword: string,
+      context: AuthContext,
+    ) {
+      return runChangePassword({ request }, currentPassword, newPassword, context);
+    },
+    issueTpinChangeFor(request: FastifyRequest, context: AuthContext) {
+      return runIssueTpinChange({ request }, context);
+    },
+    changeTpinFor(
+      request: FastifyRequest,
+      challengeId: string,
+      code: string,
+      newTpin: string,
+      context: AuthContext,
+    ) {
+      return runChangeTpin({ request }, challengeId, code, newTpin, context);
+    },
     async issueOtp(id: string | undefined, context: AuthContext) {
       ensureSms();
       const { session, identity } = await pending(id);
@@ -552,33 +697,7 @@ export function createFactorService(
       });
     },
     async setup(kind: FactorKind, id: string | undefined, value: string, context: AuthContext) {
-      const { session, profile } = await current(id, true, true);
-      if (profile.required.includes("password_change"))
-        throw new ApplicationError(403, "SETUP_REQUIRED", "Change your password first", {
-          reason: "AUTH_FACTOR_SETUP_PASSWORD_CHANGE_REQUIRED",
-          required: profile.required,
-        });
-      if (isWeakPin(value))
-        throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN too weak", {
-          reason: "AUTH_FACTOR_SETUP_PIN_TOO_WEAK",
-        });
-      const result = await repository.setFactor(kind, session.agentId, value, session.generation);
-      if (result.status === "stale")
-        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
-          reason: "WEB_FACTOR_SETUP_STALE",
-          session: { agentId: session.agentId, deviceId: session.deviceId },
-        });
-      if (result.status === "already_set")
-        throw new ApplicationError(409, "ALREADY_SET", "Already set", {
-          reason: "AUTH_FACTOR_SETUP_ALREADY_COMPLETED",
-        });
-      if (result.status === "same_as_other")
-        throw new ApplicationError(422, "TPIN_SAME_AS_PIN", "TPIN must differ from PIN", {
-          reason: "AUTH_FACTOR_SETUP_MATCHES_OTHER_FACTOR",
-        });
-      await audit({ ...context, actorId: session.agentId, action: `auth.${kind}.setup` });
-      if (result.tpinReplaced) await alerts.send(session.agentId, "tpin_changed");
-      return rotate(id!, session.agentId, { generation: result.generation });
+      return (await runSetup(kind, { id }, value, context)).rotated!;
     },
     async verifySessionRevoke(session: Session, tpin: string, context: AuthContext) {
       await factorLimits(session, context, async () => {
@@ -629,29 +748,7 @@ export function createFactorService(
       newPassword: string,
       context: AuthContext,
     ) {
-      const { session, identity } = await current(id, true, true);
-      const result = await repository.changePassword(
-        session.agentId,
-        currentPassword,
-        newPassword,
-        session.generation,
-        identity,
-      );
-      if (result.status === "invalid") {
-        if (result.wrong) await alerts.send(session.agentId, "wrong_password");
-        if (result.justLocked) await alerts.send(session.agentId, "factor_locked");
-        throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
-          reason: "AUTH_CURRENT_PASSWORD_REJECTED",
-        });
-      }
-      if (result.status === "weak") throw weakPassword("AUTH_PASSWORD_CHANGE_POLICY_REJECTED");
-      if (result.status !== "ok")
-        throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
-          reason: "WEB_PASSWORD_CHANGE_STALE",
-          session: { agentId: session.agentId, deviceId: session.deviceId },
-        });
-      await audit({ ...context, actorId: session.agentId, action: "auth.password.changed" });
-      return rotate(id!, session.agentId, { generation: result.generation });
+      return (await runChangePassword({ id }, currentPassword, newPassword, context)).rotated!;
     },
     async changePin(
       id: string | undefined,
@@ -682,15 +779,7 @@ export function createFactorService(
       return rotate(id!, session.agentId, { generation: result.generation });
     },
     async issueTpinChange(id: string | undefined, context: AuthContext) {
-      const { session, identity } = await current(id, true);
-      ensureSms();
-      await otpIssueLimits(session.agentId, context.ip);
-      const challenge = await otp.issue(
-        tpinBinding(id!),
-        JSON.stringify({ agentId: session.agentId }),
-      );
-      await audit({ ...context, actorId: session.agentId, action: "auth.otp.issued" });
-      return deliver(identity.mobile, challenge);
+      return runIssueTpinChange({ id }, context);
     },
     async changeTpin(
       id: string | undefined,
@@ -699,20 +788,7 @@ export function createFactorService(
       newTpin: string,
       context: AuthContext,
     ) {
-      const { session } = await current(id, true, false, true);
-      await consumeOtp(challengeId, code, tpinBinding(id!), async () => session.agentId);
-      newPinPolicy(newTpin);
-      const result = await repository.changeFactor(
-        "tpin",
-        session.agentId,
-        newTpin,
-        session.generation,
-      );
-      if (result.status === "same_as_other") throw sameAsOther("AUTH_TPIN_CHANGE_MATCHES_PIN");
-      if (result.status !== "ok") return rejectFactor("tpin", result);
-      await audit({ ...context, actorId: session.agentId, action: "auth.tpin.changed" });
-      await alerts.send(session.agentId, "tpin_changed");
-      return rotate(id!, session.agentId, { generation: result.generation });
+      return (await runChangeTpin({ id }, challengeId, code, newTpin, context)).rotated!;
     },
     async recoverPassword(
       mobile: string,

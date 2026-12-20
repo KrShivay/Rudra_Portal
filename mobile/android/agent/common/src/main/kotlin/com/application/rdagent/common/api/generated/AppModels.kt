@@ -205,6 +205,12 @@ data class AppAddSettlementAccountRequestOtp(
 )
 
 @Serializable
+data class AppAddSupportRemarkRequest(
+    /** length 2..2000 */
+    val text: String,
+)
+
+@Serializable
 data class AppAuthenticateAepsAgentRequest(
     /** length 1..20000 */
     val pidData: String,
@@ -493,6 +499,46 @@ enum class AppChallengeResponseStatus {
     @SerialName("expired")
     EXPIRED,
 }
+
+@Serializable
+data class AppChangePasswordRequest(
+    /** length 1..1024 */
+    val currentPassword: String,
+    /** length 12..128 */
+    val newPassword: String,
+)
+
+@Serializable
+data class AppChangePasswordResponse(
+    /** Always "ok" */
+    val status: String,
+    val accessToken: String,
+    val refreshToken: String,
+    /** value 0..9007199254740991 */
+    val expiresIn: Long,
+    val agentCode: String,
+)
+
+@Serializable
+data class AppChangeTpinRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** pattern ^\d{6}$ */
+    val code: String,
+    /** pattern ^\d{6}$ */
+    val newTpin: String,
+)
+
+@Serializable
+data class AppChangeTpinResponse(
+    /** Always "ok" */
+    val status: String,
+    val accessToken: String,
+    val refreshToken: String,
+    /** value 0..9007199254740991 */
+    val expiresIn: Long,
+    val agentCode: String,
+)
 
 @Serializable
 data class AppConfirmPgImpsBeneficiaryRequest(
@@ -1311,6 +1357,31 @@ enum class AppCreatePgTopUpResponseStatus {
     FAILED,
     @SerialName("expired")
     EXPIRED,
+}
+
+@Serializable
+data class AppCreateSupportTicketRequest(
+    /** length 3..120 */
+    val subject: String,
+    /** length 10..2000 */
+    val description: String,
+    val serviceCode: AppCreateSupportTicketRequestServiceCode? = null,
+    /** length 1..120 */
+    val transactionRef: String? = null,
+)
+
+@Serializable
+enum class AppCreateSupportTicketRequestServiceCode {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
 }
 
 @Serializable
@@ -3465,6 +3536,105 @@ data class AppGetRechargeSuggestionsResponsePopularItem(
 )
 
 @Serializable
+data class AppGetSupportTicketResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val reference: String,
+    val subject: String,
+    val status: AppGetSupportTicketResponseStatus,
+    val serviceCode: AppGetSupportTicketResponseServiceCode?,
+    /** length 1..120 */
+    val transactionRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val description: String,
+    val transaction: AppGetSupportTicketResponseTransaction?,
+    val remarks: List<AppGetSupportTicketResponseRemarksItem>,
+)
+
+@Serializable
+enum class AppGetSupportTicketResponseStatus {
+    @SerialName("open")
+    OPEN,
+    @SerialName("in_review")
+    IN_REVIEW,
+    @SerialName("resolved")
+    RESOLVED,
+}
+
+@Serializable
+enum class AppGetSupportTicketResponseServiceCode {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+data class AppGetSupportTicketResponseTransaction(
+    val serviceCode: AppGetSupportTicketResponseTransactionServiceCode,
+    /** length 1..120 */
+    val transactionRef: String,
+    /** value 0..9007199254740991 */
+    val amount: Long,
+    val status: AppGetSupportTicketResponseTransactionStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class AppGetSupportTicketResponseTransactionServiceCode {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+enum class AppGetSupportTicketResponseTransactionStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("reversed")
+    REVERSED,
+}
+
+@Serializable
+data class AppGetSupportTicketResponseRemarksItem(
+    /** value -9007199254740991..9007199254740991 */
+    val id: Long,
+    val authorKind: AppGetSupportTicketResponseRemarksItemAuthorKind,
+    val staffName: String?,
+    val text: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class AppGetSupportTicketResponseRemarksItemAuthorKind {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("staff")
+    STAFF,
+}
+
+@Serializable
 data class AppGetTransactionResponse(
     val dmtChunks: List<AppGetTransactionResponseDmtChunksItem>? = null,
     val handoff: AppGetTransactionResponseHandoff? = null,
@@ -3967,6 +4137,18 @@ enum class AppGetWalletStatementResponseItemsItemService {
     @SerialName("aeps")
     AEPS,
 }
+
+@Serializable
+data class AppIssueTpinChangeOtpResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** value -9007199254740991..9007199254740991 */
+    val expiresIn: Long,
+    /** value -9007199254740991..9007199254740991 */
+    val resendIn: Long?,
+    /** value 0..9007199254740991 */
+    val sendsLeft: Long,
+)
 
 @Serializable
 data class AppListAepsBanksResponse(
@@ -5599,6 +5781,51 @@ data class AppListSettlementBanksResponseItemsItem(
 )
 
 @Serializable
+data class AppListSupportTicketsResponse(
+    val items: List<AppListSupportTicketsResponseItemsItem>,
+    val hasMore: Boolean,
+)
+
+@Serializable
+data class AppListSupportTicketsResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val reference: String,
+    val subject: String,
+    val status: AppListSupportTicketsResponseItemsItemStatus,
+    val serviceCode: AppListSupportTicketsResponseItemsItemServiceCode?,
+    /** length 1..120 */
+    val transactionRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+)
+
+@Serializable
+enum class AppListSupportTicketsResponseItemsItemStatus {
+    @SerialName("open")
+    OPEN,
+    @SerialName("in_review")
+    IN_REVIEW,
+    @SerialName("resolved")
+    RESOLVED,
+}
+
+@Serializable
+enum class AppListSupportTicketsResponseItemsItemServiceCode {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
 data class AppListTransactionsResponse(
     val items: List<AppListTransactionsResponseItemsItem>,
     val nextCursor: String?,
@@ -6045,6 +6272,44 @@ data class AppLookupSettlementIfscResponse(
     /** length 1..80 */
     val branch: String,
 )
+
+@Serializable
+data class AppLookupSupportTransactionResponse(
+    val serviceCode: AppLookupSupportTransactionResponseServiceCode,
+    /** length 1..120 */
+    val transactionRef: String,
+    /** value 0..9007199254740991 */
+    val amount: Long,
+    val status: AppLookupSupportTransactionResponseStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class AppLookupSupportTransactionResponseServiceCode {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+enum class AppLookupSupportTransactionResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("reversed")
+    REVERSED,
+}
 
 @Serializable
 data class AppNonceRequest(
@@ -6819,6 +7084,23 @@ data class AppSetupPinResponse(
     val expiresIn: Long,
     val agentCode: String,
     val biometricOffer: Boolean,
+)
+
+@Serializable
+data class AppSetupTpinRequest(
+    /** pattern ^\d{6}$ */
+    val tpin: String,
+)
+
+@Serializable
+data class AppSetupTpinResponse(
+    /** Always "ok" */
+    val status: String,
+    val accessToken: String,
+    val refreshToken: String,
+    /** value 0..9007199254740991 */
+    val expiresIn: Long,
+    val agentCode: String,
 )
 
 @Serializable

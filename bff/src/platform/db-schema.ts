@@ -101,8 +101,14 @@ export const supportTickets = pgTable(
     subjectEnc: text("subject_enc").notNull(),
     descriptionEnc: text("description_enc").notNull(),
     status: text().$type<"open" | "in_review" | "resolved">().notNull().default("open"),
-    replyEnc: text("reply_enc"),
-    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    serviceCode: text("service_code").$type<"recharge" | "bbps" | "bc" | "settlement" | "aeps">(),
+    transactionRef: text("transaction_ref"),
+    transactionSummary: jsonb("transaction_summary").$type<{
+      amount: number;
+      status: "pending" | "success" | "failed" | "reversed";
+      createdAt: string;
+    }>(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -114,6 +120,17 @@ export const supportTickets = pgTable(
     ),
   ],
 );
+
+export const supportRemarks = pgTable("support_remarks", {
+  id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  ticketId: uuid("ticket_id")
+    .notNull()
+    .references(() => supportTickets.id),
+  authorKind: text("author_kind").$type<"agent" | "staff">().notNull(),
+  staffName: text("staff_name"),
+  textEnc: text("text_enc").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const agentCredentials = pgTable(
   "agent_credentials",

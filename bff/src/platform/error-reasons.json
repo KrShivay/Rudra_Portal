@@ -260,6 +260,16 @@
     "meaning": "App refresh state changed."
   },
   {
+    "reason": "APP_ROTATE_SESSION_STATE_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "App session state changed during credential rotation."
+  },
+  {
+    "reason": "APP_FACTOR_UNEXPECTED_SESSION_KIND",
+    "code": "INTERNAL_ERROR",
+    "meaning": "App factor route received a non-app session."
+  },
+  {
     "reason": "APP_REFRESH_TOKEN_EXPIRED",
     "code": "SESSION_EXPIRED",
     "meaning": "App refresh token expired."
@@ -4217,6 +4227,36 @@
     "reason": "SUBAGENT_REQUEST_REPLAY_MISMATCH",
     "code": "IDEMPOTENCY_CONFLICT",
     "meaning": "Subagent request replay mismatch."
+  },
+  {
+    "reason": "SUPPORT_CREATE_TRANSACTION_FIELDS_INCOMPLETE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A ticket supplied only one of the transaction lookup fields."
+  },
+  {
+    "reason": "SUPPORT_LOOKUP_SERVICE_DISABLED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The selected payment service is disabled for the agent."
+  },
+  {
+    "reason": "SUPPORT_LOOKUP_TRANSACTION_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "No transaction matches the agent, service and reference."
+  },
+  {
+    "reason": "SUPPORT_TICKET_DETAIL_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "No ticket with this ID belongs to the agent."
+  },
+  {
+    "reason": "SUPPORT_TICKET_REMARK_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "The ticket targeted by a remark is missing or belongs to another agent."
+  },
+  {
+    "reason": "SUPPORT_TICKET_REMARK_RESOLVED",
+    "code": "SUPPORT_TICKET_RESOLVED",
+    "meaning": "An agent tried to add a remark after resolution."
   },
   {
     "reason": "SUPPORT_ROUTE_QUOTA_EXCEEDED",

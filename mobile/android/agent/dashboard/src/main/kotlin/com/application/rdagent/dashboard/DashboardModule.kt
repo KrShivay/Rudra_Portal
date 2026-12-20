@@ -102,6 +102,59 @@ object DashboardModule : AgentModule {
                 biometricState = biometricState,
                 onSetBiometricEnabled = { enabled -> scope.launch { vm.setBiometricEnabled(enabled) } },
                 onBack = host.navigator::back,
+                onOpenChangePassword = {
+                    host.navigator.openService(id, DashboardRoutes.PROFILE_CHANGE_PASSWORD)
+                },
+                onOpenChangeTpin = {
+                    host.navigator.openService(id, DashboardRoutes.PROFILE_CHANGE_TPIN)
+                },
+            )
+        }
+
+        graph.composable(DashboardRoutes.PROFILE_CHANGE_PASSWORD) {
+            val sessionState by host.session.state.collectAsState()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+            val vm = remember(host) { SecurityChangeViewModel(host) }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            ProfileChangePasswordScreen(
+                state = state,
+                agentCode = agentCode,
+                onSubmit = { currentPassword, newPassword, confirmPassword ->
+                    scope.launch { vm.submitPasswordChange(currentPassword, newPassword, confirmPassword) }
+                },
+                onClearErrors = vm::clearPasswordErrors,
+                onDismissOutcome = vm::dismissOutcome,
+                onSuccessDone = host.navigator::back,
+                onBack = host.navigator::back,
+            )
+        }
+
+        graph.composable(DashboardRoutes.PROFILE_CHANGE_TPIN) {
+            val sessionState by host.session.state.collectAsState()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+            val profileVm = remember(host) { ProfileViewModel(host) }
+            val profileState by profileVm.state.collectAsState()
+            val vm = remember(host) { SecurityChangeViewModel(host) }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(profileVm) { profileVm.load() }
+            ProfileChangeTpinScreen(
+                state = state,
+                tpinSet = profileState.profile?.factors?.tpinSet ?: true,
+                agentCode = agentCode,
+                onSendOtp = { scope.launch { vm.sendTpinOtp() } },
+                onTickTimer = vm::tickResendTimer,
+                onSubmitChange = { otp, newTpin, confirmTpin ->
+                    scope.launch { vm.submitTpinChange(otp, newTpin, confirmTpin) }
+                },
+                onSubmitSetup = { newTpin, confirmTpin ->
+                    scope.launch { vm.submitTpinSetup(newTpin, confirmTpin) }
+                },
+                onClearErrors = vm::clearTpinErrors,
+                onDismissOutcome = vm::dismissOutcome,
+                onSuccessDone = host.navigator::back,
+                onBack = host.navigator::back,
             )
         }
 

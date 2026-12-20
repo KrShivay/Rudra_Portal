@@ -1,16 +1,31 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { sessionCookie, sessionCookieOptions } from "../../platform/session.js";
+import type { AppSession } from "../app-auth/repository.js";
 import { dobValue, panValue } from "./proofs.js";
 import type { createFactorService } from "./factors.js";
 import { summarizeDevice } from "./login-activity.js";
 
+export type AppFactorTokens = {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  agentCode: string;
+};
+
+export type FactorRouteOptions = {
+  appSurface?: boolean;
+  rotateAppSession?: (session: AppSession, generation: number) => Promise<AppFactorTokens>;
+};
+
 export async function registerFactorRoutes(
   app: FastifyInstance,
   service: ReturnType<typeof createFactorService>,
+  options: FactorRouteOptions = {},
 ) {
+  const appSurface = options.appSurface ?? false;
   const api = app.withTypeProvider<ZodTypeProvider>();
   const errors = {
     401: problemSchema,
@@ -23,6 +38,13 @@ export async function registerFactorRoutes(
   const code = z.string().regex(/^\d{6}$/);
   const context = (r: { id: string; ip: string }) => ({ requestId: r.id, ip: r.ip });
   const ok = z.object({ status: z.literal("ok") });
+  const appRotated = z.object({
+    status: z.literal("ok"),
+    accessToken: z.string(),
+    refreshToken: z.string(),
+    expiresIn: z.number().int().positive(),
+    agentCode: z.string(),
+  });
   const active = z.object({ state: z.literal("active") });
   const challenge = z.object({
     id: z.uuid(),
@@ -30,8 +52,69 @@ export async function registerFactorRoutes(
     resendIn: z.number().int().nullable(),
     sendsLeft: z.number().int().min(0),
   });
+  const newPassword = z.string().min(12).max(128);
+  const passwordProblemResponse = problemSchema.describe(
+    "Invalid request or a replacement password rejected as WEAK_PASSWORD.",
+  );
+  const otpAnswer = { id: z.uuid(), code };
   const sessionMaxAge = (expiresAt: number) =>
     Math.max(1, Math.floor((expiresAt - Date.now()) / 1000));
+  if (appSurface) {
+    const appRotatedRoute = <T extends z.ZodType>(
+      path: string,
+      operationId: string,
+      body: T,
+      run: (
+        request: FastifyRequest,
+        input: z.output<T>,
+        ctx: ReturnType<typeof context>,
+      ) => Promise<{ kind: "app"; generation: number } | { kind: "web"; rotated: unknown }>,
+      validation = problemSchema,
+    ) =>
+      api.post(
+        path,
+        {
+          schema: { operationId, body, response: { 200: appRotated, ...errors, 422: validation } },
+        },
+        async (r) => {
+          const res = await run(r, r.body as z.output<T>, context(r));
+          if (res.kind !== "app")
+            throw new ApplicationError(500, "INTERNAL_ERROR", "Unexpected session kind", {
+              reason: "APP_FACTOR_UNEXPECTED_SESSION_KIND",
+            });
+          const tokens = await options.rotateAppSession!(r.appSession!, res.generation);
+          return {
+            status: "ok" as const,
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expiresIn: tokens.expiresIn,
+            agentCode: tokens.agentCode,
+          };
+        },
+      );
+    appRotatedRoute("/tpin/setup", "setupTpin", z.strictObject({ tpin: code }), (r, body, ctx) =>
+      service.setupFor("tpin", r, body.tpin, ctx),
+    );
+    appRotatedRoute(
+      "/password/change",
+      "changePassword",
+      z.strictObject({ currentPassword: z.string().min(1).max(1024), newPassword }),
+      (r, body, ctx) => service.changePasswordFor(r, body.currentPassword, body.newPassword, ctx),
+      passwordProblemResponse,
+    );
+    api.post(
+      "/tpin/change/otp",
+      { schema: { operationId: "issueTpinChangeOtp", response: { 200: challenge, ...errors } } },
+      async (r) => service.issueTpinChangeFor(r, context(r)),
+    );
+    appRotatedRoute(
+      "/tpin/change",
+      "changeTpin",
+      z.strictObject({ ...otpAnswer, newTpin: code }),
+      (r, body, ctx) => service.changeTpinFor(r, body.id, body.code, body.newTpin, ctx),
+    );
+    return;
+  }
   // An exhausted OTP flow revokes the pending login: drop the cookie so the agent restarts.
   const clearOnLimit =
     (reply: { clearCookie: (name: string, options: object) => unknown }) =>
@@ -143,11 +226,6 @@ export async function registerFactorRoutes(
     );
   setupRoute("pin", "setupPin", z.strictObject({ pin: code }));
   setupRoute("tpin", "setupTpin", z.strictObject({ tpin: code }));
-  const newPassword = z.string().min(12).max(128);
-  const passwordProblemResponse = problemSchema.describe(
-    "Invalid request or a replacement password rejected as WEAK_PASSWORD.",
-  );
-  const otpAnswer = { id: z.uuid(), code };
   const resetToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
   const panProof = z.strictObject({ type: z.literal("pan"), value: panValue });
   const dobProof = z.strictObject({ type: z.literal("dob"), value: dobValue });

@@ -106,6 +106,21 @@ export const createHandlers = (baseUrl: string) => [
   http.delete(baseUrl.replace(/\/$/, "") + "/v1/push-tokens", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
+  http.get(
+    baseUrl.replace(/\/$/, "") +
+      "/v1/support/transactions/{serviceCode}/{transactionRef}",
+    () =>
+      HttpResponse.json(
+        {
+          serviceCode: "recharge",
+          transactionRef: "",
+          amount: 0,
+          status: "pending",
+          createdAt: "",
+        },
+        { status: 200 },
+      ),
+  ),
   http.get(baseUrl.replace(/\/$/, "") + "/v1/support/tickets", () =>
     HttpResponse.json({ items: [], hasMore: false }, { status: 200 }),
   ),
@@ -115,12 +130,61 @@ export const createHandlers = (baseUrl: string) => [
         reference: "",
         subject: "",
         status: "open",
-        reply: "",
+        serviceCode: "recharge",
+        transactionRef: "",
         createdAt: "",
         updatedAt: "",
       },
       { status: 201 },
     ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/support/tickets/{id}", () =>
+    HttpResponse.json(
+      {
+        reference: "",
+        subject: "",
+        status: "open",
+        serviceCode: "recharge",
+        transactionRef: "",
+        createdAt: "",
+        updatedAt: "",
+        description: "",
+        transaction: {
+          serviceCode: "recharge",
+          transactionRef: "",
+          amount: 0,
+          status: "pending",
+          createdAt: "",
+        },
+        remarks: [],
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/v1/support/tickets/{id}/remarks",
+    () =>
+      HttpResponse.json(
+        {
+          reference: "",
+          subject: "",
+          status: "open",
+          serviceCode: "recharge",
+          transactionRef: "",
+          createdAt: "",
+          updatedAt: "",
+          description: "",
+          transaction: {
+            serviceCode: "recharge",
+            transactionRef: "",
+            amount: 0,
+            status: "pending",
+            createdAt: "",
+          },
+          remarks: [],
+        },
+        { status: 201 },
+      ),
   ),
   http.post(baseUrl.replace(/\/$/, "") + "/v1/transactions", () =>
     HttpResponse.json(

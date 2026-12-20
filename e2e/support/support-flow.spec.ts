@@ -18,7 +18,7 @@ test("legal pages are public", async ({ page }) => {
   }
 });
 
-test("an agent files a complaint and sees the support reply", async ({
+test("an agent files a complaint and exchanges remarks with support", async ({
   page,
   browser,
   credentials,
@@ -31,21 +31,21 @@ test("an agent files a complaint and sees the support reply", async ({
   await footer.getByRole("link", { name: "Help & support" }).click();
 
   // Empty submit does not create a complaint.
-  await page.getByRole("button", { name: "Submit complaint" }).click();
+  await page.getByTestId("support-ticket-submit").click();
   await expect(page.getByRole("region", { name: "My complaints" })).toBeVisible();
 
   const subject = `Settlement question ${Date.now()}`;
-  await page.getByRole("textbox", { name: "Subject" }).fill(subject);
-  await page.getByRole("textbox", { name: "Description" }).fill("The bank credit has not arrived.");
+  await page.getByTestId("support-subject-input").fill(subject);
+  await page.getByTestId("support-description-input").fill("The bank credit has not arrived.");
   const submitted = page.waitForResponse(
     (response) =>
       response.url().endsWith("/v1/support/tickets") && response.request().method() === "POST",
   );
-  await page.getByRole("button", { name: "Submit complaint" }).click();
+  await page.getByTestId("support-ticket-submit").click();
   const response = await submitted;
   expect(response.status()).toBe(201);
   const { reference } = await response.json();
-  await expect(page.getByText(/Complaint submitted/)).toContainText(reference);
+  await expect(page.getByTestId("support-ticket-created")).toContainText(reference);
 
   await page.reload();
   const tickets = page.getByRole("region", { name: "My complaints" });
@@ -53,7 +53,14 @@ test("an agent files a complaint and sees the support reply", async ({
   await expect(entry).toContainText(reference);
   await expect(entry.getByText("Open", { exact: true })).toBeVisible();
 
-  // Back office replies and resolves it.
+  await entry.getByTestId(`support-ticket-view-${reference}`).click();
+  await entry.getByTestId("support-remark-input").fill("I checked the account again.");
+  await entry.getByTestId("support-remark-submit").click();
+  await expect(entry.getByTestId("support-remarks-thread")).toContainText(
+    "I checked the account again.",
+  );
+
+  // Back office adds a remark and resolves it.
   const staff = await browser.newContext({ baseURL: adminOrigin(), ignoreHTTPSErrors: true });
   const admin = await staff.newPage();
   await signInStaff(admin, credentials, "support");
@@ -61,12 +68,14 @@ test("an agent files a complaint and sees the support reply", async ({
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Complaints" })
     .click();
-  await admin.getByRole("button", { name: `Open complaint ${subject}` }).click();
+  await admin.getByTestId(`complaints-open-${reference}`).click();
   const dialog = admin.getByRole("dialog", { name: "Complaint" });
   await expect(dialog.getByText("The bank credit has not arrived.")).toBeVisible();
-  await dialog.getByLabel("Move to").selectOption({ label: "Resolved" });
-  await dialog.getByLabel("Reply to agent").fill("Your settlement was credited on the next cycle.");
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByTestId("complaints-status-select").selectOption("resolved");
+  await dialog
+    .getByTestId("complaints-remark-input")
+    .fill("Your settlement was credited on the next cycle.");
+  await dialog.getByTestId("complaints-detail-save").click();
   await expect(dialog).toBeHidden();
   await staff.close();
 
@@ -76,5 +85,9 @@ test("an agent files a complaint and sees the support reply", async ({
     .getByRole("listitem")
     .filter({ hasText: subject });
   await expect(answered.getByText("Resolved", { exact: true })).toBeVisible();
-  await expect(answered).toContainText("Your settlement was credited on the next cycle.");
+  await answered.getByTestId(`support-ticket-view-${reference}`).click();
+  await expect(answered.getByTestId("support-remarks-thread")).toContainText(
+    "Your settlement was credited on the next cycle.",
+  );
+  await expect(answered.getByTestId("support-remark-input")).toHaveCount(0);
 });

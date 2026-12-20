@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, ilike, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
-import { agents, auditLog, supportTickets } from "../../platform/db-schema.js";
+import { agents, auditLog, supportRemarks, supportTickets } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import type { Sealer } from "../../platform/sealed.js";
 import { appDevices } from "../agents/app-device-schema.js";
@@ -17,8 +17,9 @@ const columns = {
   subjectEnc: supportTickets.subjectEnc,
   descriptionEnc: supportTickets.descriptionEnc,
   status: supportTickets.status,
-  replyEnc: supportTickets.replyEnc,
-  repliedAt: supportTickets.repliedAt,
+  serviceCode: supportTickets.serviceCode,
+  transactionRef: supportTickets.transactionRef,
+  transaction: supportTickets.transactionSummary,
   createdAt: supportTickets.createdAt,
   agentId: agents.id,
   agentName: agents.name,
@@ -42,17 +43,29 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
     },
     subject: sealer.unseal(row.subjectEnc),
     status: row.status,
-    hasReply: row.replyEnc !== null,
+    serviceCode: row.serviceCode,
+    transactionRef: row.transactionRef,
     createdAt: row.createdAt.toISOString(),
   });
   async function get(id: string) {
     const [row] = await select().where(eq(supportTickets.id, id));
     if (!row) throw notFound("STAFF_SUPPORT_TICKET_DETAIL_ID_UNKNOWN");
+    const remarks = await db
+      .select()
+      .from(supportRemarks)
+      .where(eq(supportRemarks.ticketId, id))
+      .orderBy(supportRemarks.id);
     return {
       ...summary(row),
       description: sealer.unseal(row.descriptionEnc),
-      reply: row.replyEnc === null ? null : sealer.unseal(row.replyEnc),
-      repliedAt: row.repliedAt?.toISOString() ?? null,
+      transaction: row.transaction,
+      remarks: remarks.map(({ id, authorKind, staffName, textEnc, createdAt }) => ({
+        id,
+        authorKind,
+        staffName,
+        text: sealer.unseal(textEnc),
+        createdAt: createdAt.toISOString(),
+      })),
     };
   }
 
@@ -91,36 +104,46 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
       return { items: rows.slice(0, pageSize).map(summary), hasMore: rows.length > pageSize };
     },
     get,
-    update: (context: AuditContext, id: string, input: StatusInput) =>
-      db
-        .transaction(async (tx) => {
-          const [current] = await tx
-            .select({ status: supportTickets.status })
-            .from(supportTickets)
-            .where(eq(supportTickets.id, id))
-            .for("update");
-          if (!current) throw notFound("STAFF_SUPPORT_TICKET_STATUS_CHANGE_ID_UNKNOWN");
-          if (!(next[current.status] as readonly string[]).includes(input.status))
-            throw new ApplicationError(
-              409,
-              "INVALID_TRANSITION",
-              "Ticket cannot move to this status",
-              undefined,
-              { reason: "STAFF_SUPPORT_TICKET_STATUS_CHANGE_DISALLOWED" },
-            );
-          await tx
-            .update(supportTickets)
-            .set({
-              status: input.status,
-              ...(input.reply && {
-                replyEnc: sealer.seal(input.reply),
-                repliedAt: sql`now()`,
-              }),
-            })
-            .where(eq(supportTickets.id, id));
-          await appendAudit(tx, context, `support.ticket.${input.status}`, id, undefined);
-        })
-        .then(() => get(id)),
+    async update(
+      context: AuditContext,
+      id: string,
+      input: Partial<StatusInput>,
+      staffName: string,
+    ) {
+      await db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({ status: supportTickets.status })
+          .from(supportTickets)
+          .where(eq(supportTickets.id, id))
+          .for("update");
+        if (!current) throw notFound("STAFF_SUPPORT_TICKET_STATUS_CHANGE_ID_UNKNOWN");
+        if (input.status && !(next[current.status] as readonly string[]).includes(input.status))
+          throw new ApplicationError(
+            409,
+            "INVALID_TRANSITION",
+            "Ticket cannot move to this status",
+            undefined,
+            { reason: "STAFF_SUPPORT_TICKET_STATUS_CHANGE_DISALLOWED" },
+          );
+        const [row] = await tx
+          .update(supportTickets)
+          .set({ status: input.status, updatedAt: sql`clock_timestamp()` })
+          .where(eq(supportTickets.id, id))
+          .returning({ updatedAt: supportTickets.updatedAt });
+        if (input.remark) {
+          await tx.insert(supportRemarks).values({
+            ticketId: id,
+            authorKind: "staff",
+            staffName,
+            textEnc: sealer.seal(input.remark),
+            createdAt: row!.updatedAt!,
+          });
+          await appendAudit(tx, context, "support.ticket.remark_added", id);
+        }
+        if (input.status) await appendAudit(tx, context, `support.ticket.${input.status}`, id);
+      });
+      return get(id);
+    },
     async lookupRequest(context: AuditContext, requestId: string) {
       const rows = await db
         .select({

@@ -13,6 +13,8 @@ object DashboardRoutes {
     const val PROFILE = "dashboard/profile"
     const val PROFILE_DETAILS = "dashboard/profile/details"
     const val PROFILE_SECURITY = "dashboard/profile/security"
+    const val PROFILE_CHANGE_PASSWORD = "dashboard/profile/security/password"
+    const val PROFILE_CHANGE_TPIN = "dashboard/profile/security/tpin"
     const val PROFILE_DEVICES = "dashboard/profile/devices"
     const val PROFILE_COMMISSION = "dashboard/profile/commission"
     const val PROFILE_TERMS = "dashboard/profile/terms"
@@ -401,6 +403,45 @@ object DashboardStrings {
     const val biometricErrorTitle = "Unable to update biometric unlock"
     const val forgotPinTitle = "Forgot app PIN?"
     const val forgotPinHelp = "Sign out and complete the full sign-in flow (password and OTP) on this device to set a new app PIN."
+    const val changePasswordTitle = "Change password"
+    const val changePasswordSubtitle = "Update your portal and sign-in password"
+    const val changePasswordHelp = "Use at least 12 characters. Avoid common words or your mobile number."
+    const val currentPasswordLabel = "Current password"
+    const val newPasswordLabel = "New password"
+    const val confirmPasswordLabel = "Confirm new password"
+    const val changePasswordSubmit = "Update password"
+    const val changingPasswordLabel = "Updating…"
+    const val currentPasswordRequired = "Enter your current password."
+    const val newPasswordTooShort = "Use at least 12 characters."
+    const val confirmPasswordMismatch = "Passwords do not match."
+    const val passwordChangedTitle = "Password changed"
+    const val passwordChangedMessage = "Your password has been updated. All other sessions have been signed out."
+    const val changeTpinTitle = "Change TPIN"
+    const val changeTpinSubtitle = "Verify with SMS OTP and set a new 6-digit TPIN"
+    const val setupTpinTitle = "Set up TPIN"
+    const val setupTpinSubtitle = "Set a 6-digit transaction PIN for money transfers"
+    const val tpinChangeOtpHelp = "Send a 6-digit OTP to your registered mobile number, then enter your new 6-digit TPIN."
+    const val tpinSetupHelp = "Choose a 6-digit transaction PIN. Avoid repeated or sequential digits and do not reuse your sign-in PIN."
+    const val sendOtpLabel = "Send OTP"
+    const val sendingOtpLabel = "Sending…"
+    const val resendOtpLabel = "Resend OTP"
+    const val resendInFormat = "Resend in %ds"
+    const val sendsLeftFormat = "%d OTP sends left"
+    const val otpLabel = "SMS OTP"
+    const val newTpinLabel = "New 6-digit TPIN"
+    const val confirmTpinLabel = "Confirm 6-digit TPIN"
+    const val changeTpinSubmit = "Update TPIN"
+    const val changingTpinLabel = "Updating…"
+    const val setupTpinSubmit = "Save TPIN"
+    const val settingUpTpinLabel = "Saving…"
+    const val otpRequiredError = "Enter the 6-digit OTP."
+    const val tpinSixDigitsError = "Enter a 6-digit TPIN."
+    const val tpinConfirmMismatchError = "TPINs do not match."
+    const val tpinChangedTitle = "TPIN changed"
+    const val tpinChangedMessage = "Your TPIN has been updated. All other sessions have been signed out."
+    const val tpinSetupTitleSuccess = "TPIN set up"
+    const val tpinSetupMessageSuccess = "Your TPIN is now active. All other sessions have been signed out."
+    const val attemptsLeftFormat = "%d attempts left"
     const val signOutLabel = "Sign out"
     const val signOutConfirmTitle = "Sign out?"
     const val signOutConfirmBody = "You will need your password and OTP or app PIN to sign in again."
@@ -858,4 +899,141 @@ object DashboardServiceLabels {
             else -> code.replaceFirstChar { it.uppercaseChar() }
         }
     }
+}
+
+data class SecurityChangeMessageSet(
+    val changePasswordTitle: String,
+    val changePasswordSubtitle: String,
+    val changePasswordHelp: String,
+    val currentPasswordLabel: String,
+    val newPasswordLabel: String,
+    val confirmPasswordLabel: String,
+    val changePasswordSubmit: String,
+    val changingPasswordLabel: String,
+    val currentPasswordRequired: String,
+    val newPasswordTooShort: String,
+    val confirmPasswordMismatch: String,
+    val passwordChangedTitle: String,
+    val passwordChangedMessage: String,
+    val changeTpinTitle: String,
+    val changeTpinSubtitle: String,
+    val setupTpinTitle: String,
+    val setupTpinSubtitle: String,
+    val tpinChangeOtpHelp: String,
+    val tpinSetupHelp: String,
+    val sendOtpLabel: String,
+    val sendingOtpLabel: String,
+    val resendOtpLabel: String,
+    val resendInFormat: String,
+    val sendsLeftFormat: String,
+    val otpLabel: String,
+    val newTpinLabel: String,
+    val confirmTpinLabel: String,
+    val changeTpinSubmit: String,
+    val changingTpinLabel: String,
+    val setupTpinSubmit: String,
+    val settingUpTpinLabel: String,
+    val otpRequiredError: String,
+    val tpinSixDigitsError: String,
+    val tpinConfirmMismatchError: String,
+    val tpinChangedTitle: String,
+    val tpinChangedMessage: String,
+    val tpinSetupTitleSuccess: String,
+    val tpinSetupMessageSuccess: String,
+    val attemptsLeftFormat: String,
+)
+
+object SecurityChangeStrings {
+    val en = SecurityChangeMessageSet(
+        changePasswordTitle = DashboardStrings.changePasswordTitle,
+        changePasswordSubtitle = DashboardStrings.changePasswordSubtitle,
+        changePasswordHelp = DashboardStrings.changePasswordHelp,
+        currentPasswordLabel = DashboardStrings.currentPasswordLabel,
+        newPasswordLabel = DashboardStrings.newPasswordLabel,
+        confirmPasswordLabel = DashboardStrings.confirmPasswordLabel,
+        changePasswordSubmit = DashboardStrings.changePasswordSubmit,
+        changingPasswordLabel = DashboardStrings.changingPasswordLabel,
+        currentPasswordRequired = DashboardStrings.currentPasswordRequired,
+        newPasswordTooShort = DashboardStrings.newPasswordTooShort,
+        confirmPasswordMismatch = DashboardStrings.confirmPasswordMismatch,
+        passwordChangedTitle = DashboardStrings.passwordChangedTitle,
+        passwordChangedMessage = DashboardStrings.passwordChangedMessage,
+        changeTpinTitle = DashboardStrings.changeTpinTitle,
+        changeTpinSubtitle = DashboardStrings.changeTpinSubtitle,
+        setupTpinTitle = DashboardStrings.setupTpinTitle,
+        setupTpinSubtitle = DashboardStrings.setupTpinSubtitle,
+        tpinChangeOtpHelp = DashboardStrings.tpinChangeOtpHelp,
+        tpinSetupHelp = DashboardStrings.tpinSetupHelp,
+        sendOtpLabel = DashboardStrings.sendOtpLabel,
+        sendingOtpLabel = DashboardStrings.sendingOtpLabel,
+        resendOtpLabel = DashboardStrings.resendOtpLabel,
+        resendInFormat = DashboardStrings.resendInFormat,
+        sendsLeftFormat = DashboardStrings.sendsLeftFormat,
+        otpLabel = DashboardStrings.otpLabel,
+        newTpinLabel = DashboardStrings.newTpinLabel,
+        confirmTpinLabel = DashboardStrings.confirmTpinLabel,
+        changeTpinSubmit = DashboardStrings.changeTpinSubmit,
+        changingTpinLabel = DashboardStrings.changingTpinLabel,
+        setupTpinSubmit = DashboardStrings.setupTpinSubmit,
+        settingUpTpinLabel = DashboardStrings.settingUpTpinLabel,
+        otpRequiredError = DashboardStrings.otpRequiredError,
+        tpinSixDigitsError = DashboardStrings.tpinSixDigitsError,
+        tpinConfirmMismatchError = DashboardStrings.tpinConfirmMismatchError,
+        tpinChangedTitle = DashboardStrings.tpinChangedTitle,
+        tpinChangedMessage = DashboardStrings.tpinChangedMessage,
+        tpinSetupTitleSuccess = DashboardStrings.tpinSetupTitleSuccess,
+        tpinSetupMessageSuccess = DashboardStrings.tpinSetupMessageSuccess,
+        attemptsLeftFormat = DashboardStrings.attemptsLeftFormat,
+    )
+
+    val hi = SecurityChangeMessageSet(
+        changePasswordTitle = "पासवर्ड बदलें",
+        changePasswordSubtitle = "अपना पोर्टल और साइन-इन पासवर्ड अपडेट करें",
+        changePasswordHelp = "कम से कम 12 अक्षर उपयोग करें। सामान्य शब्द या अपना मोबाइल नंबर न डालें।",
+        currentPasswordLabel = "वर्तमान पासवर्ड",
+        newPasswordLabel = "नया पासवर्ड",
+        confirmPasswordLabel = "नया पासवर्ड दोहराएँ",
+        changePasswordSubmit = "पासवर्ड अपडेट करें",
+        changingPasswordLabel = "अपडेट हो रहा है…",
+        currentPasswordRequired = "अपना वर्तमान पासवर्ड दर्ज करें।",
+        newPasswordTooShort = "कम से कम 12 अक्षर दर्ज करें।",
+        confirmPasswordMismatch = "दोनों पासवर्ड मेल नहीं खाते।",
+        passwordChangedTitle = "पासवर्ड बदल गया",
+        passwordChangedMessage = "आपका पासवर्ड अपडेट हो गया है। अन्य सभी सत्र साइन आउट कर दिए गए हैं।",
+        changeTpinTitle = "TPIN बदलें",
+        changeTpinSubtitle = "SMS OTP से सत्यापित करें और नया 6-अंकीय TPIN सेट करें",
+        setupTpinTitle = "TPIN सेट करें",
+        setupTpinSubtitle = "लेनदेन के लिए 6-अंकीय TPIN सेट करें",
+        tpinChangeOtpHelp = "अपने पंजीकृत मोबाइल नंबर पर 6-अंकीय OTP भेजें, फिर अपना नया 6-अंकीय TPIN दर्ज करें।",
+        tpinSetupHelp = "6-अंकीय लेनदेन पिन चुनें। दोहराए या क्रमिक अंक न डालें और अपना साइन-इन PIN दोबारा न उपयोग करें।",
+        sendOtpLabel = "OTP भेजें",
+        sendingOtpLabel = "भेजा जा रहा है…",
+        resendOtpLabel = "OTP पुनः भेजें",
+        resendInFormat = "%d सेकंड में पुनः भेजें",
+        sendsLeftFormat = "%d OTP शेष",
+        otpLabel = "SMS OTP",
+        newTpinLabel = "नया 6-अंकीय TPIN",
+        confirmTpinLabel = "6-अंकीय TPIN दोहराएँ",
+        changeTpinSubmit = "TPIN अपडेट करें",
+        changingTpinLabel = "अपडेट हो रहा है…",
+        setupTpinSubmit = "TPIN सहेजें",
+        settingUpTpinLabel = "सहेजा जा रहा है…",
+        otpRequiredError = "6-अंकीय OTP दर्ज करें।",
+        tpinSixDigitsError = "6-अंकीय TPIN दर्ज करें।",
+        tpinConfirmMismatchError = "दोनों TPIN मेल नहीं खाते।",
+        tpinChangedTitle = "TPIN बदल गया",
+        tpinChangedMessage = "आपका TPIN अपडेट हो गया है। अन्य सभी सत्र साइन आउट कर दिए गए हैं।",
+        tpinSetupTitleSuccess = "TPIN सेट हो गया",
+        tpinSetupMessageSuccess = "आपका TPIN अब सक्रिय है। अन्य सभी सत्र साइन आउट कर दिए गए हैं।",
+        attemptsLeftFormat = "%d प्रयास शेष",
+    )
+
+    fun forLang(lang: String): SecurityChangeMessageSet =
+        if (lang.equals("hi", ignoreCase = true)) hi else en
+}
+
+@Composable
+fun rememberSecurityChangeStrings(): SecurityChangeMessageSet {
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
+    return SecurityChangeStrings.forLang(lang)
 }

@@ -358,6 +358,13 @@
       "when": 1797314679017,
       "tag": "0050_money_parity",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797777600000,
+      "tag": "0051_support_remarks",
+      "breakpoints": true
     }
   ]
 }

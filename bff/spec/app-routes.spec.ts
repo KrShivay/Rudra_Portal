@@ -1193,7 +1193,8 @@ describe("app service routes", () => {
   it("documents unique bearer-secured app operations and excludes portal session routes", async () => {
     const { app, headers } = await fixture();
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
-    expect(operations).toHaveLength(161);
+    expect(operations.filter(({ path }) => path.startsWith("/app/support/v1/"))).toHaveLength(5);
+    expect(operations).toHaveLength(166);
     const ids = new Set<string>();
     for (const { path, method, operation } of operations) {
       expect(operation.operationId, `${method} ${path}`).toMatch(/^app[A-Z]/);

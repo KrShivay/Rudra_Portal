@@ -84,6 +84,7 @@ import { createRechargeCatalogue } from "./modules/recharge/catalogue.js";
 import { createRechargeReceiptReader, withRechargeReceipts } from "./modules/recharge/receipts.js";
 import { registerRechargeRoutes } from "./modules/recharge/routes.js";
 import { registerReportRoutes } from "./modules/reports/routes.js";
+import { requireReportAccess } from "./modules/refunds/access.js";
 import { registerRefundRoutes } from "./modules/refunds/routes.js";
 import { registerCommissionRoutes } from "./modules/commission/routes.js";
 import { loadSettlementLimits } from "./config.js";
@@ -609,7 +610,15 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     alerts,
     logAlertFailure,
   );
-  await app.register(async (api) => registerFactorRoutes(api, factors), { prefix: "/v1" });
+  await mountService(
+    "auth",
+    (api, appSurface) =>
+      registerFactorRoutes(api, factors, {
+        appSurface,
+        rotateAppSession: appSurface ? appAuth.rotateSession : undefined,
+      }),
+    "/v1",
+  );
   await app.register(
     async (api) =>
       registerLoginHistoryRoutes(api, {
@@ -633,17 +642,6 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   const bbps = createBbpsCatalogue(dependencies.redis, core);
   const aeps = createAepsCatalogue(dependencies.redis, core, dependencies.database as Database);
   const keyring = createKeyring(config);
-  await app.register(
-    async (api) =>
-      registerSupportRoutes(api, {
-        current: (id) => factors.current(id, true),
-        redis: dependencies.redis,
-        repository: dependencies.database.db
-          ? createSupportRepository(dependencies.database.db, keyring)
-          : { create: unavailable, list: unavailable },
-      }),
-    { prefix: "/v1/support" },
-  );
   const dmtQuotes = createDmtQuotes(dependencies.redis);
   const settlementQuotes = createSettlementQuotes(dependencies.redis);
   const events = queueConnection
@@ -699,6 +697,19 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         "subscriber",
       ),
     sse,
+  );
+  await mountService(
+    "support",
+    (api) =>
+      registerSupportRoutes(api, {
+        access: (request) => requireReportAccess(request, factors),
+        redis: dependencies.redis,
+        transactions,
+        repository: dependencies.database.db
+          ? createSupportRepository(dependencies.database.db, keyring)
+          : { create: unavailable, list: unavailable, get: unavailable, addRemark: unavailable },
+      }),
+    "/v1/support",
   );
   await mountService("transactions", (api, appSurface) =>
     registerTransactionRoutes(

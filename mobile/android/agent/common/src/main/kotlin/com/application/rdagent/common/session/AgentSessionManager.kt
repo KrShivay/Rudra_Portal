@@ -138,6 +138,12 @@ class AgentSessionManager(
         }
     }
 
+    override fun updateTokens(accessToken: String, refreshToken: String, expiresIn: Long, agentCode: String) {
+        synchronized(localState) {
+            activate(accessToken, refreshToken, expiresIn, agentCode)
+        }
+    }
+
     suspend fun registerBiometric() = operations.withLock {
         val headers = activeHeaders() ?: throw expired()
         val bound = requireBinding()

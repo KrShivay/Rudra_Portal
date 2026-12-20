@@ -18,7 +18,9 @@ GRANT SELECT ON public.credit_requests, public.credit_slips TO admin_app;
 GRANT SELECT, INSERT ON public.credit_decisions TO admin_app;
 -- Staff replies to support tickets and reviews IIBF certificates.
 GRANT SELECT ON public.support_tickets TO admin_app;
-GRANT UPDATE (status, reply_enc, replied_at) ON public.support_tickets TO admin_app;
+GRANT UPDATE (status, reply_enc, replied_at, updated_at) ON public.support_tickets TO admin_app;
+GRANT SELECT, INSERT ON public.support_remarks TO admin_app;
+GRANT USAGE ON SEQUENCE public.support_remarks_id_seq TO admin_app;
 GRANT SELECT ON public.agent_iibf_certificates TO admin_app;
 GRANT UPDATE (status, review_reason, reviewed_at) ON public.agent_iibf_certificates TO admin_app;
 -- KYC review summaries, assignment history and the shared Core scan cursor.

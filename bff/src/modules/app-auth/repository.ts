@@ -395,6 +395,52 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
         };
       });
     },
+    async rotateSession(app: AppSession, newGeneration: number, tokenHash: string) {
+      return db.transaction(async (tx) => {
+        const identity = await activeDevice(tx, app.agentId, app.deviceId);
+        if (!identity || identity.credential.generation !== newGeneration)
+          return { status: "stale" as const };
+        const [current] = await tx
+          .select()
+          .from(appRefreshTokens)
+          .where(
+            and(
+              eq(appRefreshTokens.familyId, app.familyId),
+              eq(appRefreshTokens.deviceId, app.deviceId),
+              eq(appRefreshTokens.agentId, app.agentId),
+              eq(appRefreshTokens.status, "active"),
+              eq(appRefreshTokens.generation, app.generation),
+            ),
+          )
+          .orderBy(desc(appRefreshTokens.createdAt))
+          .limit(1);
+        const now = clock();
+        if (!current || current.expiresAt <= now) return { status: "stale" as const };
+        const [first] = await tx
+          .select({ createdAt: appRefreshTokens.createdAt })
+          .from(appRefreshTokens)
+          .where(eq(appRefreshTokens.familyId, app.familyId))
+          .orderBy(asc(appRefreshTokens.createdAt))
+          .limit(1);
+        const nextApp: AppAccess = {
+          agentId: app.agentId,
+          deviceId: app.deviceId,
+          familyId: app.familyId,
+          generation: newGeneration,
+        };
+        await tx
+          .update(appRefreshTokens)
+          .set({ status: "rotated", rotatedAt: now })
+          .where(eq(appRefreshTokens.id, current.id));
+        await addToken(tx, nextApp, tokenHash, now, first!.createdAt);
+        return {
+          status: "ok" as const,
+          app: nextApp,
+          agentCode: String(identity.agent.agentCode),
+          biometricOffer: !identity.device.biometricPublicKey,
+        };
+      });
+    },
     async revokeFamily(app: AppSession) {
       await db.transaction(async (tx) => {
         await lockAgent(tx, app.agentId);

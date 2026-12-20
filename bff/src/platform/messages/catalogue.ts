@@ -1008,6 +1008,22 @@ export const messages = {
     en: "We couldn't load the requested KYC details. Try again later.",
     hi: "माँगी गई KYC जानकारी नहीं खुल सकी। बाद में फिर कोशिश करें।",
   },
+  FIELD_SUPPORT_SERVICE: {
+    en: "Choose an enabled payment service.",
+    hi: "कोई चालू भुगतान सेवा चुनें।",
+  },
+  FIELD_SUPPORT_TRANSACTION_REQUIRED: {
+    en: "Enter the transaction ID.",
+    hi: "लेनदेन आईडी दर्ज करें।",
+  },
+  FIELD_SUPPORT_TRANSACTION_NOT_FOUND: {
+    en: "No transaction with this ID was found for the selected service.",
+    hi: "चुनी गई सेवा में इस आईडी का कोई लेनदेन नहीं मिला।",
+  },
+  SUPPORT_TICKET_RESOLVED: {
+    en: "This complaint is resolved. You can no longer add remarks.",
+    hi: "यह शिकायत हल हो चुकी है। अब आप टिप्पणी नहीं जोड़ सकते।",
+  },
   VALIDATION_ERROR: {
     en: "Check the information you submitted and try again.",
     hi: "आपने जो जानकारी भरी है उसे जाँचें और फिर कोशिश करें।",

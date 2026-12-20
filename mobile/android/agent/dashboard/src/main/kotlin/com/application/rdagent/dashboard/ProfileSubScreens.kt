@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -24,8 +28,21 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.application.rdagent.common.ui.AgentOutcomeDialog
+import com.application.rdagent.common.ui.ReceiptStatus
+import com.application.rdagent.common.ui.SupportDetails
+import dev.rd.kit.ui.components.KitDigitInput
+import dev.rd.kit.ui.components.KitMaskedTextField
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +91,7 @@ fun ProfileDetailsScreen(
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
@@ -175,9 +193,12 @@ fun ProfileSecurityScreen(
     biometricState: BiometricState?,
     onSetBiometricEnabled: (Boolean) -> Unit,
     onBack: () -> Unit,
+    onOpenChangePassword: () -> Unit = {},
+    onOpenChangeTpin: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
@@ -264,13 +285,359 @@ fun ProfileSecurityScreen(
                         )
                     }
                     KitDivider()
-                    KitAlertBanner(
-                        severity = KitAlertSeverity.Info,
-                        message = strings.passwordTpinWebNote,
+                    SecurityActionRow(
+                        title = securityStrings.changePasswordTitle,
+                        subtitle = securityStrings.changePasswordSubtitle,
+                        onClick = onOpenChangePassword,
+                        modifier = Modifier.testTag("profile-security-change-password"),
+                    )
+                    KitDivider()
+                    val tpinSet = state.profile?.factors?.tpinSet ?: true
+                    SecurityActionRow(
+                        title = if (tpinSet) securityStrings.changeTpinTitle else securityStrings.setupTpinTitle,
+                        subtitle = if (tpinSet) securityStrings.changeTpinSubtitle else securityStrings.setupTpinSubtitle,
+                        onClick = onOpenChangeTpin,
+                        modifier = Modifier.testTag("profile-security-change-tpin"),
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SecurityActionRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = KitTheme.colors
+    val spacing = KitTheme.spacing
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = KitTheme.type.bodyMedium,
+                color = colors.textPrimary,
+            )
+            Text(
+                text = subtitle,
+                style = KitTheme.type.caption,
+                color = colors.textSecondary,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+fun ProfileChangePasswordScreen(
+    state: SecurityChangeUiState,
+    agentCode: String? = null,
+    onSubmit: (currentPassword: String, newPassword: String, confirmPassword: String) -> Unit,
+    onClearErrors: () -> Unit = {},
+    onDismissOutcome: () -> Unit = {},
+    onSuccessDone: () -> Unit = {},
+    onBack: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val dashStrings = rememberDashboardStrings()
+    val strings = rememberSecurityChangeStrings()
+    val spacing = KitTheme.spacing
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+
+    val submit = {
+        onSubmit(currentPassword, newPassword, confirmPassword)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .testTag("change-password-screen"),
+    ) {
+        KitTopAppBar(
+            title = strings.changePasswordTitle,
+            onBack = onBack,
+            backContentDescription = dashStrings.backLabel,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+        ) {
+            item(key = "change-password-form") {
+                KitCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = strings.changePasswordHelp,
+                        style = KitTheme.type.caption,
+                        color = colors.textSecondary,
+                    )
+                    KitMaskedTextField(
+                        value = currentPassword,
+                        onValueChange = {
+                            currentPassword = it
+                            onClearErrors()
+                        },
+                        label = strings.currentPasswordLabel,
+                        error = state.currentPasswordError,
+                        enabled = !state.busy,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("change-password-current-input"),
+                    )
+                    KitMaskedTextField(
+                        value = newPassword,
+                        onValueChange = {
+                            newPassword = it
+                            onClearErrors()
+                        },
+                        label = strings.newPasswordLabel,
+                        error = state.newPasswordError,
+                        enabled = !state.busy,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("change-password-new-input"),
+                    )
+                    KitMaskedTextField(
+                        value = confirmPassword,
+                        onValueChange = {
+                            confirmPassword = it
+                            onClearErrors()
+                        },
+                        label = strings.confirmPasswordLabel,
+                        error = state.confirmPasswordError,
+                        enabled = !state.busy,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { if (!state.busy) submit() }),
+                        modifier = Modifier.fillMaxWidth().testTag("change-password-confirm-input"),
+                    )
+                    KitButton(
+                        label = strings.changePasswordSubmit,
+                        busyLabel = strings.changingPasswordLabel,
+                        loading = state.busy,
+                        onClick = submit,
+                        modifier = Modifier.fillMaxWidth().testTag("change-password-submit"),
+                    )
+                }
+            }
+        }
+    }
+
+    state.outcomeSuccessMessage?.let { message ->
+        AgentOutcomeDialog(
+            status = ReceiptStatus.SUCCESS,
+            title = state.outcomeSuccessTitle ?: strings.passwordChangedTitle,
+            message = message,
+            support = SupportDetails(agentCode = agentCode),
+            onClose = {
+                currentPassword = ""
+                newPassword = ""
+                confirmPassword = ""
+                onDismissOutcome()
+                onSuccessDone()
+            },
+            modifier = Modifier.testTag("change-password-outcome-dialog"),
+        )
+    }
+
+    state.outcomeError?.let { error ->
+        AgentOutcomeDialog(
+            status = ReceiptStatus.FAILED,
+            title = dashStrings.errorTitle,
+            message = error.message,
+            support = SupportDetails(agentCode = agentCode, requestId = error.requestId),
+            onClose = onDismissOutcome,
+            modifier = Modifier.testTag("change-password-outcome-dialog"),
+        )
+    }
+}
+
+@Composable
+fun ProfileChangeTpinScreen(
+    state: SecurityChangeUiState,
+    tpinSet: Boolean,
+    agentCode: String? = null,
+    onSendOtp: () -> Unit,
+    onTickTimer: () -> Unit = {},
+    onSubmitChange: (otp: String, newTpin: String, confirmTpin: String) -> Unit,
+    onSubmitSetup: (newTpin: String, confirmTpin: String) -> Unit,
+    onClearErrors: () -> Unit = {},
+    onDismissOutcome: () -> Unit = {},
+    onSuccessDone: () -> Unit = {},
+    onBack: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val dashStrings = rememberDashboardStrings()
+    val strings = rememberSecurityChangeStrings()
+    val spacing = KitTheme.spacing
+    var otp by remember { mutableStateOf("") }
+    var newTpin by remember { mutableStateOf("") }
+    var confirmTpin by remember { mutableStateOf("") }
+
+    LaunchedEffect(state.otpResendInSeconds) {
+        if ((state.otpResendInSeconds ?: 0) > 0) {
+            delay(1_000)
+            onTickTimer()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .testTag("change-tpin-screen"),
+    ) {
+        KitTopAppBar(
+            title = if (tpinSet) strings.changeTpinTitle else strings.setupTpinTitle,
+            onBack = onBack,
+            backContentDescription = dashStrings.backLabel,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+        ) {
+            item(key = "change-tpin-form") {
+                KitCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = if (tpinSet) strings.tpinChangeOtpHelp else strings.tpinSetupHelp,
+                        style = KitTheme.type.caption,
+                        color = colors.textSecondary,
+                    )
+                    if (tpinSet) {
+                        val resendLeft = state.otpResendInSeconds
+                        val otpButtonLabel = when {
+                            state.otpChallengeId == null -> strings.sendOtpLabel
+                            resendLeft != null && resendLeft > 0 ->
+                                String.format(strings.resendInFormat, resendLeft)
+                            else -> strings.resendOtpLabel
+                        }
+                        KitButton(
+                            label = otpButtonLabel,
+                            busyLabel = strings.sendingOtpLabel,
+                            loading = state.otpSending,
+                            enabled = !state.busy && !state.otpSending && (resendLeft == null || resendLeft <= 0),
+                            variant = if (state.otpChallengeId == null) KitButtonVariant.Primary else KitButtonVariant.Outline,
+                            onClick = onSendOtp,
+                            modifier = Modifier.fillMaxWidth().testTag("change-tpin-send-otp"),
+                        )
+                        state.otpSendsLeft?.let { sendsLeft ->
+                            Text(
+                                text = String.format(strings.sendsLeftFormat, sendsLeft),
+                                style = KitTheme.type.caption,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        if (state.otpChallengeId != null) {
+                            KitDigitInput(
+                                value = otp,
+                                onValueChange = {
+                                    otp = it
+                                    onClearErrors()
+                                },
+                                label = strings.otpLabel,
+                                length = 6,
+                                masked = false,
+                                error = state.otpError,
+                                enabled = !state.busy,
+                                modifier = Modifier.testTag("change-tpin-otp-input"),
+                            )
+                        }
+                    }
+                    if (!tpinSet || state.otpChallengeId != null) {
+                        KitDigitInput(
+                            value = newTpin,
+                            onValueChange = {
+                                newTpin = it
+                                onClearErrors()
+                            },
+                            label = strings.newTpinLabel,
+                            length = 6,
+                            masked = true,
+                            error = state.newTpinError,
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag("change-tpin-new-input"),
+                        )
+                        KitDigitInput(
+                            value = confirmTpin,
+                            onValueChange = {
+                                confirmTpin = it
+                                onClearErrors()
+                            },
+                            label = strings.confirmTpinLabel,
+                            length = 6,
+                            masked = true,
+                            error = state.confirmTpinError,
+                            enabled = !state.busy,
+                            modifier = Modifier.testTag("change-tpin-confirm-input"),
+                        )
+                        KitButton(
+                            label = if (tpinSet) strings.changeTpinSubmit else strings.setupTpinSubmit,
+                            busyLabel = if (tpinSet) strings.changingTpinLabel else strings.settingUpTpinLabel,
+                            loading = state.busy,
+                            onClick = {
+                                if (tpinSet) onSubmitChange(otp, newTpin, confirmTpin)
+                                else onSubmitSetup(newTpin, confirmTpin)
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("change-tpin-submit"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    state.outcomeSuccessMessage?.let { message ->
+        AgentOutcomeDialog(
+            status = ReceiptStatus.SUCCESS,
+            title = state.outcomeSuccessTitle ?: if (tpinSet) strings.tpinChangedTitle else strings.tpinSetupTitleSuccess,
+            message = message,
+            support = SupportDetails(agentCode = agentCode),
+            onClose = {
+                otp = ""
+                newTpin = ""
+                confirmTpin = ""
+                onDismissOutcome()
+                onSuccessDone()
+            },
+            modifier = Modifier.testTag("change-tpin-outcome-dialog"),
+        )
+    }
+
+    state.outcomeError?.let { error ->
+        AgentOutcomeDialog(
+            status = ReceiptStatus.FAILED,
+            title = dashStrings.errorTitle,
+            message = error.message,
+            support = SupportDetails(agentCode = agentCode, requestId = error.requestId),
+            onClose = onDismissOutcome,
+            modifier = Modifier.testTag("change-tpin-outcome-dialog"),
+        )
     }
 }
 
@@ -487,6 +854,7 @@ fun ProfileTermsScreen(
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
@@ -582,6 +950,7 @@ fun ProfileIibfScreen(
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
@@ -660,6 +1029,7 @@ fun ProfileSupportScreen(
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
     val context = LocalContext.current
@@ -739,6 +1109,7 @@ fun ProfileReferralsScreen(
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 
@@ -840,6 +1211,7 @@ fun ProfileCommissionScreen(
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val securityStrings = rememberSecurityChangeStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
 

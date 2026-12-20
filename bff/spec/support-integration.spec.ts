@@ -12,7 +12,15 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
-import { agentCredentials, agents, auditLog, supportTickets } from "../src/platform/db-schema.js";
+import {
+  agentCredentials,
+  agents,
+  auditLog,
+  entitlements,
+  supportRemarks,
+  supportTickets,
+  transactions,
+} from "../src/platform/db-schema.js";
 import { createKeyring } from "../src/platform/keyring.js";
 import { createRedis } from "../src/platform/redis.js";
 import { seal, unseal } from "../src/platform/sealed.js";
@@ -78,6 +86,11 @@ describe.skipIf(!available)("Support tickets with PostgreSQL and Redis", () => {
         tpinHash: "fixture-tpin",
       })),
     );
+    await owner.db
+      .insert(entitlements)
+      .values(
+        [agentId, otherId].map((id) => ({ agentId: id, serviceCode: "settlement", enabled: true })),
+      );
     redis = createRedis(config);
     await redis.connect();
     const sessions = createSessionStore(redis, config);
@@ -123,25 +136,101 @@ describe.skipIf(!available)("Support tickets with PostgreSQL and Redis", () => {
     const list = await app.inject({ url: route, headers: { cookie } });
     expect(list.statusCode).toBe(200);
     expect(list.json()).toEqual({ items: [created.json()], hasMore: false });
-    const repliedAt = new Date("2026-11-22T12:30:00.000Z");
-    await owner.db
-      .update(supportTickets)
-      .set({
-        replyEnc: seal(createKeyring(config), "We fixed it"),
-        status: "resolved",
-        repliedAt,
-      })
-      .where(eq(supportTickets.id, ticket.reference));
-    const answered = await app.inject({ url: route, headers: { cookie } });
-    expect(answered.json().items[0]).toMatchObject({
-      status: "resolved",
-      reply: "We fixed it",
-      updatedAt: repliedAt.toISOString(),
-    });
     const other = await app.inject({ url: route, headers: { cookie: otherCookie } });
     expect(other.statusCode).toBe(200);
     expect(other.json()).toEqual({ items: [], hasMore: false });
     expect((await app.inject({ url: route })).statusCode).toBe(401);
+  });
+
+  it("stores the owned transaction snapshot, appends ordered remarks, and rejects remarks after resolution", async () => {
+    const transactionRef = randomUUID();
+    await owner.db.insert(transactions).values({
+      id: transactionRef,
+      agentId,
+      service: "settlement",
+      amount: 12345,
+      state: "pending",
+      deadlineAt: new Date(),
+    });
+    const lookup = `/v1/support/transactions/settlement/${transactionRef}`;
+    expect((await app.inject({ url: lookup, headers: { cookie: otherCookie } })).statusCode).toBe(
+      422,
+    );
+    expect((await app.inject({ url: lookup, headers: { cookie } })).json()).toMatchObject({
+      serviceCode: "settlement",
+      transactionRef,
+      amount: 12345,
+      status: "pending",
+    });
+    const post = (url: string, payload: object, session = cookie) =>
+      app.inject({
+        method: "POST",
+        url,
+        payload,
+        headers: { cookie: session, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
+      });
+    const creation = await post(route, { ...body, serviceCode: "settlement", transactionRef });
+    expect(creation.statusCode).toBe(201);
+    const { reference } = creation.json();
+    const ticketUrl = `${route}/${reference}`;
+    const remarksUrl = `${ticketUrl}/remarks`;
+    expect(
+      (await app.inject({ url: ticketUrl, headers: { cookie: otherCookie } })).statusCode,
+    ).toBe(404);
+    expect((await post(remarksUrl, { text: "Not mine" }, otherCookie)).statusCode).toBe(404);
+    expect((await post(remarksUrl, { text: "Still waiting" })).statusCode).toBe(201);
+    expect((await post(remarksUrl, { text: "Please update" })).statusCode).toBe(201);
+    const stored = await owner.db
+      .select()
+      .from(supportRemarks)
+      .where(eq(supportRemarks.ticketId, reference));
+    expect(stored).toHaveLength(2);
+    expect(stored[0]!.textEnc).not.toContain("Still waiting");
+    await owner.db
+      .update(transactions)
+      .set({ state: "success" })
+      .where(eq(transactions.id, transactionRef));
+    await owner.db
+      .update(supportTickets)
+      .set({ status: "resolved" })
+      .where(eq(supportTickets.id, reference));
+    expect((await post(remarksUrl, { text: "Late remark" })).statusCode).toBe(409);
+    const detail = await app.inject({ url: ticketUrl, headers: { cookie } });
+    expect(detail.json()).toMatchObject({
+      status: "resolved",
+      transaction: { transactionRef, status: "pending", amount: 12345 },
+      remarks: [
+        { authorKind: "agent", staffName: null, text: "Still waiting" },
+        { authorKind: "agent", staffName: null, text: "Please update" },
+      ],
+    });
+  });
+
+  it("backfills encrypted legacy replies once and restores the latest staff remark for rollback", async () => {
+    const sql = postgres(config.DATABASE_URL, { max: 1 });
+    const run = async (path: string) =>
+      sql.unsafe(await readFile(new URL(path, import.meta.url), "utf8")).simple();
+    const sealer = createKeyring(config);
+    const id = randomUUID();
+    const legacy = seal(sealer, "Legacy reply");
+    const latest = seal(sealer, "Latest staff remark");
+    const repliedAt = new Date("2026-11-22T12:30:00.000Z");
+    try {
+      await sql`insert into support_tickets (id, agent_id, subject_enc, description_enc, reply_enc, replied_at)
+        values (${id}, ${agentId}, ${seal(sealer, body.subject)}, ${seal(sealer, body.description)}, ${legacy}, ${repliedAt})`;
+      for (let i = 0; i < 2; i++) await run("../drizzle/0051_support_remarks.sql");
+      const [migrated] =
+        await sql`select text_enc, staff_name, created_at from support_remarks where ticket_id = ${id}`;
+      expect(migrated).toMatchObject({ text_enc: legacy, staff_name: null, created_at: repliedAt });
+      await sql`insert into support_remarks (ticket_id, author_kind, text_enc) values (${id}, 'staff', ${latest})`;
+      await run("../drizzle/down/0051_support_remarks.sql");
+      await run("../drizzle/0051_support_remarks.sql");
+      const [rolledBack] = await sql`select reply_enc from support_tickets where id = ${id}`;
+      expect(rolledBack?.reply_enc).toBe(latest);
+      expect(await sql`select id from support_remarks where ticket_id = ${id}`).toHaveLength(2);
+    } finally {
+      await sql.end();
+    }
   });
 
   it("limits concurrent writes per agent", async () => {

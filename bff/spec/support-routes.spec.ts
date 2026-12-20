@@ -14,7 +14,8 @@ const ticket = {
   ...body,
   reference,
   status: "open" as const,
-  reply: null,
+  serviceCode: null,
+  transactionRef: null,
   createdAt: "2026-11-21T10:00:00Z",
   updatedAt: "2026-11-21T10:00:00Z",
 };
@@ -25,6 +26,13 @@ async function fixture() {
   const repository = {
     create: vi.fn(async () => ticket),
     list: vi.fn(async () => ({ items: [], hasMore: false })),
+    get: vi.fn(async () => ({ ...ticket, remarks: [], transaction: null })),
+    addRemark: vi.fn(async () => ({ ...ticket, remarks: [], transaction: null })),
+  };
+  const transactions = {
+    get: vi.fn<import("../src/modules/transactions/types.js").TransactionService["get"]>(
+      async () => null,
+    ),
   };
   const redis = { eval: vi.fn(async () => 1), ttl: vi.fn(async () => 3400) };
   app = Fastify();
@@ -41,17 +49,19 @@ async function fixture() {
       registerSupportRoutes(api, {
         redis,
         repository,
-        current: async (id) => {
+        transactions,
+        access: async (request) => {
+          const id = request.cookies[sessionCookie];
           if (!id)
             throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
               reason: "TEST_SESSION_EXPIRED",
             });
-          return { session: { agentId: id } };
+          return { agentId: id, services: ["settlement", "recharge"] };
         },
       }),
     { prefix: "/v1/support" },
   );
-  return { repository, redis };
+  return { repository, redis, transactions };
 }
 
 afterEach(() => app.close());
@@ -85,7 +95,8 @@ it("trims and validates a complaint, keeps its description out of the response a
     subject: body.subject,
     reference,
     status: "open",
-    reply: null,
+    serviceCode: null,
+    transactionRef: null,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
   });
@@ -108,4 +119,81 @@ it("returns Retry-After without writing a sixth complaint in an hour", async () 
     3600,
   );
   expect(repository.create).not.toHaveBeenCalled();
+});
+
+it("looks up only the selected service and stores a server-read snapshot", async () => {
+  const { repository, transactions } = await fixture();
+  const lookupUrl = `/v1/support/transactions/settlement/${reference}`;
+  const get = (url = lookupUrl) => app.inject({ url, headers });
+  const post = (payload: object) => app.inject({ url: route, method: "POST", headers, payload });
+  const stored = {
+    id: reference,
+    service: "settlement" as const,
+    amount: 12345,
+    state: "success" as const,
+    reason: null,
+    partnerRef: null,
+    createdAt: ticket.createdAt,
+    updatedAt: ticket.updatedAt,
+    completedAt: ticket.updatedAt,
+    reversedAt: null,
+  };
+  const absent = await get();
+  expect(absent.statusCode).toBe(422);
+  expect(absent.json().fieldErrors.transactionRef).toBeTruthy();
+  expect(transactions.get).toHaveBeenCalledWith("fixture-agent", reference);
+  transactions.get.mockResolvedValue(stored);
+  expect((await get(lookupUrl.replace("settlement", "recharge"))).statusCode).toBe(422);
+  expect(
+    (await get(lookupUrl.replace("settlement", "aeps"))).json().fieldErrors.serviceCode,
+  ).toBeTruthy();
+  expect(
+    (await post({ ...body, transactionRef: reference })).json().fieldErrors.serviceCode,
+  ).toBeTruthy();
+  expect(
+    (await post({ ...body, serviceCode: "settlement" })).json().fieldErrors.transactionRef,
+  ).toBeTruthy();
+  const snapshot = {
+    serviceCode: "settlement",
+    transactionRef: reference,
+    amount: 12345,
+    status: "success",
+    createdAt: ticket.createdAt,
+  };
+  expect((await get()).json()).toEqual(snapshot);
+  expect(
+    (await post({ ...body, serviceCode: "settlement", transactionRef: reference })).statusCode,
+  ).toBe(201);
+  expect(repository.create).toHaveBeenCalledWith(
+    "fixture-agent",
+    body,
+    expect.any(Object),
+    snapshot,
+  );
+});
+
+it("scopes detail and remark writes, trims text and uses a separate remark quota", async () => {
+  const { repository, redis } = await fixture();
+  const url = `${route}/${reference}`;
+  expect((await app.inject({ url, headers })).statusCode).toBe(200);
+  expect(repository.get).toHaveBeenCalledWith("fixture-agent", reference);
+  const post = (text: string) =>
+    app.inject({ url: `${url}/remarks`, method: "POST", headers, payload: { text } });
+  expect((await post("  x  ")).statusCode).toBe(422);
+  expect((await post("  Still waiting  ")).statusCode).toBe(201);
+  expect(redis.eval).toHaveBeenCalledWith(
+    expect.any(String),
+    1,
+    "rl:support:remark:fixture-agent",
+    3600,
+  );
+  expect(repository.addRemark).toHaveBeenCalledWith(
+    "fixture-agent",
+    reference,
+    "Still waiting",
+    expect.any(Object),
+  );
+  redis.eval.mockResolvedValueOnce(6);
+  expect((await post("Follow up")).statusCode).toBe(429);
+  expect(repository.addRemark).toHaveBeenCalledTimes(1);
 });

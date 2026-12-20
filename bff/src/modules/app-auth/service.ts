@@ -522,6 +522,16 @@ export function createAppAuthService({
       await event(context, "logout", app.agentId);
       return { status: "ok" as const };
     },
+    async rotateSession(app: AppSession, newGeneration: number) {
+      const refreshToken = newRefresh();
+      const result = await appRepo().rotateSession(app, newGeneration, hash(refreshToken));
+      if (result.status !== "ok")
+        throw sessionExpired("APP_ROTATE_SESSION_STATE_CHANGED", {
+          agentId: app.agentId,
+          deviceId: app.deviceId,
+        });
+      return tokens(result, refreshToken);
+    },
     async session(app: AppSession, context: AuthContext) {
       const live = await appRepo().liveSession(app);
       if ("error" in live) throw live.error;

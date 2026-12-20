@@ -54,6 +54,9 @@ GRANT SELECT, INSERT ON public.settlement_accounts, public.settlement_receipts T
 GRANT UPDATE (holder_name, verification_ref_enc, verification_ref_hash, utr) ON public.settlement_receipts TO app;
 
 GRANT SELECT, INSERT ON public.support_tickets TO app;
+GRANT UPDATE (updated_at) ON public.support_tickets TO app;
+GRANT SELECT, INSERT ON public.support_remarks TO app;
+GRANT USAGE ON SEQUENCE public.support_remarks_id_seq TO app;
 
 -- Agent profile, IIBF certificate, referrals and terms acceptance.
 GRANT SELECT, INSERT, UPDATE ON public.agent_profiles, public.agent_iibf_certificates TO app;

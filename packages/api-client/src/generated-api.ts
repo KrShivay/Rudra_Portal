@@ -196,6 +196,14 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    lookupSupportTransaction: build.query<
+      LookupSupportTransactionApiResponse,
+      LookupSupportTransactionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/support/transactions/${queryArg.serviceCode}/${queryArg.transactionRef}`,
+      }),
+    }),
     listSupportTickets: build.query<
       ListSupportTicketsApiResponse,
       ListSupportTicketsApiArg
@@ -213,6 +221,22 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/v1/support/tickets`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getSupportTicket: build.query<
+      GetSupportTicketApiResponse,
+      GetSupportTicketApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/support/tickets/${queryArg.id}` }),
+    }),
+    addSupportRemark: build.mutation<
+      AddSupportRemarkApiResponse,
+      AddSupportRemarkApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/support/tickets/${queryArg.id}/remarks`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -2891,12 +2915,25 @@ export type DeletePushTokenApiArg = {
     deviceId: string;
   };
 };
+export type LookupSupportTransactionApiResponse =
+  /** status 200 Default Response */ {
+    serviceCode: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
+    transactionRef: string;
+    amount: number;
+    status: "pending" | "success" | "failed" | "reversed";
+    createdAt: string;
+  };
+export type LookupSupportTransactionApiArg = {
+  serviceCode: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
+  transactionRef: string;
+};
 export type ListSupportTicketsApiResponse = /** status 200 Default Response */ {
   items: {
     reference: string;
     subject: string;
     status: "open" | "in_review" | "resolved";
-    reply: string | null;
+    serviceCode: ("recharge" | "bbps" | "bc" | "settlement" | "aeps") | null;
+    transactionRef: string | null;
     createdAt: string;
     updatedAt: string;
   }[];
@@ -2910,7 +2947,8 @@ export type CreateSupportTicketApiResponse =
     reference: string;
     subject: string;
     status: "open" | "in_review" | "resolved";
-    reply: string | null;
+    serviceCode: ("recharge" | "bbps" | "bc" | "settlement" | "aeps") | null;
+    transactionRef: string | null;
     createdAt: string;
     updatedAt: string;
   };
@@ -2918,6 +2956,65 @@ export type CreateSupportTicketApiArg = {
   body: {
     subject: string;
     description: string;
+    serviceCode?: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
+    transactionRef?: string;
+  };
+};
+export type GetSupportTicketApiResponse = /** status 200 Default Response */ {
+  reference: string;
+  subject: string;
+  status: "open" | "in_review" | "resolved";
+  serviceCode: ("recharge" | "bbps" | "bc" | "settlement" | "aeps") | null;
+  transactionRef: string | null;
+  createdAt: string;
+  updatedAt: string;
+  description: string;
+  transaction: {
+    serviceCode: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
+    transactionRef: string;
+    amount: number;
+    status: "pending" | "success" | "failed" | "reversed";
+    createdAt: string;
+  } | null;
+  remarks: {
+    id: number;
+    authorKind: "agent" | "staff";
+    staffName: string | null;
+    text: string;
+    createdAt: string;
+  }[];
+};
+export type GetSupportTicketApiArg = {
+  id: string;
+};
+export type AddSupportRemarkApiResponse = /** status 201 Default Response */ {
+  reference: string;
+  subject: string;
+  status: "open" | "in_review" | "resolved";
+  serviceCode: ("recharge" | "bbps" | "bc" | "settlement" | "aeps") | null;
+  transactionRef: string | null;
+  createdAt: string;
+  updatedAt: string;
+  description: string;
+  transaction: {
+    serviceCode: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
+    transactionRef: string;
+    amount: number;
+    status: "pending" | "success" | "failed" | "reversed";
+    createdAt: string;
+  } | null;
+  remarks: {
+    id: number;
+    authorKind: "agent" | "staff";
+    staffName: string | null;
+    text: string;
+    createdAt: string;
+  }[];
+};
+export type AddSupportRemarkApiArg = {
+  id: string;
+  body: {
+    text: string;
   };
 };
 export type CreateTransactionApiResponse =
@@ -20293,8 +20390,11 @@ export const {
   useRevokeSessionsMutation,
   useRegisterPushTokenMutation,
   useDeletePushTokenMutation,
+  useLookupSupportTransactionQuery,
   useListSupportTicketsQuery,
   useCreateSupportTicketMutation,
+  useGetSupportTicketQuery,
+  useAddSupportRemarkMutation,
   useCreateTransactionMutation,
   useListTransactionsQuery,
   useStreamTransactionsQuery,

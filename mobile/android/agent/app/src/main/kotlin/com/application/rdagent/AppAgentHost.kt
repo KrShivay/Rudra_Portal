@@ -82,6 +82,10 @@ class AppAgentHost(
     override val language: StateFlow<String>
         get() = graph.language
 
+    override fun onTpinConfigured() {
+        graph.setTpinSetupRequired(false)
+    }
+
     override val navigator: AgentNavigator = object : AgentNavigator {
         override fun openService(serviceId: String, route: String?) {
             val target = route ?: allAgentModules.firstOrNull { it.id == serviceId }?.startRoute ?: return

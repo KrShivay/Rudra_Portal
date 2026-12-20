@@ -34,6 +34,7 @@ import type {
   ChangePasswordApiArg,
   ChangePinApiArg,
   ChangeTpinApiArg,
+  CreateSupportTicketApiArg,
   CreateSupportTicketApiResponse,
   CreateTransactionApiArg,
   GetHomeApiResponse,
@@ -588,7 +589,7 @@ export function createHandlers(
         session("active") ??
         (auth.required.length ? problem(403, "SETUP_REQUIRED") : null);
       if (denied) return denied;
-      const body = (await request.json()) as { subject?: string; description?: string } | null;
+      const body = (await request.json()) as Partial<CreateSupportTicketApiArg["body"]> | null;
       const subject = typeof body?.subject === "string" ? body.subject.trim() : "";
       const description = typeof body?.description === "string" ? body.description.trim() : "";
       if (
@@ -603,7 +604,8 @@ export function createHandlers(
         reference: crypto.randomUUID(),
         subject,
         status: "open" as const,
-        reply: null,
+        serviceCode: body?.serviceCode ?? null,
+        transactionRef: body?.transactionRef ?? null,
         createdAt: nowIso,
         updatedAt: nowIso,
       };
