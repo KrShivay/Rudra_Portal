@@ -154,7 +154,7 @@ function BrandIdentity({
                 border: `1px solid ${cssVar("fx-status-info-border")}`,
                 bgcolor: cssVar("fx-status-info-bg"),
                 color: cssVar("fx-status-info-fg"),
-                fontSize: "0.6875rem",
+                fontSize: cssVar("fx-type-caption"),
                 fontWeight: 600,
                 letterSpacing: "0.03em",
                 textTransform: "uppercase",
@@ -345,7 +345,7 @@ export function BackofficeShell({
                                   ? cssVar("fx-primary-foreground")
                                   : cssVar("fx-foreground"),
                                 border: item.active ? "none" : `1px solid ${cssVar("fx-border")}`,
-                                fontSize: "0.75rem",
+                                fontSize: cssVar("fx-type-caption"),
                                 fontWeight: 600,
                                 flexShrink: 0,
                               }}
@@ -461,11 +461,9 @@ export function BackofficeShell({
                 onClick={(event) => setProfileAnchor(event.currentTarget)}
                 endIcon={<ExpandMoreOutlined fontSize="small" />}
                 sx={{
-                  minHeight: 36,
                   px: 1,
                   gap: 1,
                   color: cssVar("fx-foreground"),
-                  borderRadius: cssVar("fx-radius-control"),
                   "&:hover": { bgcolor: cssVar("fx-surface-raised") },
                 }}
               >
@@ -473,7 +471,7 @@ export function BackofficeShell({
                   sx={{
                     width: 26,
                     height: 26,
-                    fontSize: "0.75rem",
+                    fontSize: cssVar("fx-type-caption"),
                     fontWeight: 600,
                     bgcolor: cssVar("fx-brand-soft"),
                     color: cssVar("fx-brand-text"),

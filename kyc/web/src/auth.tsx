@@ -105,7 +105,7 @@ export function AuthForm({
             required
           />
         )}
-        <Button type="submit" variant="contained" size="large" disabled={auth.busy}>
+        <Button type="submit" variant="contained" disabled={auth.busy}>
           {title}
         </Button>
       </Stack>

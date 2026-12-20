@@ -281,7 +281,7 @@ export function Transfer({
                           px: 0.75,
                           bgcolor: "var(--rd-fx-brand-soft)",
                           color: "var(--rd-fx-brand-text)",
-                          fontSize: "0.6875rem",
+                          fontSize: "var(--rd-fx-type-caption)",
                         }}
                       >
                         Recommended

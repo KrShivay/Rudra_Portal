@@ -134,7 +134,12 @@ function RecentRow({
               · {transactionTime}
             </Typography>
           </Box>
-          <Stack component="span" alignItems="flex-end" gap={0.25} sx={{ fontSize: "0.875rem" }}>
+          <Stack
+            component="span"
+            alignItems="flex-end"
+            gap={0.25}
+            sx={{ fontSize: "var(--rd-fx-type-body)" }}
+          >
             <Amount value={item.amount / 100} />
             <StatusPill status={item.state} />
           </Stack>
@@ -208,7 +213,7 @@ function RecentRow({
             sx={{
               ...monoSx,
               minWidth: 0,
-              fontSize: "0.75rem",
+              fontSize: "var(--rd-fx-type-caption)",
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",

@@ -260,7 +260,7 @@ export function MobileDrawerNavigation({
               color: "primary.contrastText",
               width: 32,
               height: 32,
-              fontSize: "0.75rem",
+              fontSize: "var(--rd-fx-type-caption)",
             }}
           >
             {agent.initials}

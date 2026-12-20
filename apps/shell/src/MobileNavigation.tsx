@@ -53,7 +53,7 @@ const navItem = {
   lineHeight: 1.3,
   whiteSpace: "normal",
   overflowWrap: "anywhere",
-  fontSize: "0.6875rem",
+  fontSize: "var(--rd-fx-type-caption)",
   fontWeight: 500,
   "& .MuiSvgIcon-root": { fontSize: 22 },
   "&[aria-current=page]": { color: "var(--rd-fx-brand-text)", fontWeight: 600 },

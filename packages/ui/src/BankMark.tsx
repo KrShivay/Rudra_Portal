@@ -24,8 +24,8 @@ export type BankMarkProps = {
 };
 
 const DIMENSIONS = {
-  small: { px: 24, fontSize: "0.6875rem" },
-  medium: { px: 32, fontSize: cssVar("fx-type-caption") },
+  small: 24,
+  medium: 32,
 } as const;
 
 /** Decorative bank mark (logo image when registered, otherwise two-letter initials badge). */
@@ -33,7 +33,7 @@ export function BankMark({ name, code, size = "small" }: BankMarkProps) {
   const [brokenSrc, setBrokenSrc] = useState<string>();
   const logo = bankLogoUrl(name, code);
   const showLogo = Boolean(logo && brokenSrc !== logo);
-  const { px, fontSize } = DIMENSIONS[size];
+  const px = DIMENSIONS[size];
 
   return (
     <Box
@@ -51,7 +51,7 @@ export function BankMark({ name, code, size = "small" }: BankMarkProps) {
         borderColor: showLogo ? cssVar("fx-border") : cssVar("fx-status-neutral-border"),
         bgcolor: showLogo ? cssVar("fx-surface") : cssVar("fx-status-neutral-bg"),
         color: cssVar("fx-status-neutral-fg"),
-        fontSize,
+        fontSize: cssVar("fx-type-caption"),
         fontWeight: 600,
         lineHeight: 1,
         letterSpacing: "0.02em",

@@ -58,8 +58,16 @@ export function Withdraw({
   );
   const { language } = useLanguage();
   const msg = upiMessages[language];
-  const { formRef, errorFor, helperFor, validate, showErrors, clearError, clearAll } =
-    useFieldErrors<"mobile" | "amount" | "consent">();
+  const {
+    formRef,
+    errorFor,
+    helperFor,
+    validate,
+    showErrors,
+    setFieldError,
+    clearError,
+    clearAll,
+  } = useFieldErrors<"mobile" | "amount" | "consent">();
   const [quote, setQuote] = useState<Quote>();
   const [consent, setConsent] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -220,8 +228,10 @@ export function Withdraw({
                         .replace(/^0+/, "")
                         .replace(/^91(?=\d{10})/, "")
                         .slice(0, 10);
-                      setMobile(/^[6-9]/.test(d) ? d : "");
-                      clearError("mobile");
+                      setMobile(d);
+                      // Keep the digits; flag a wrong first digit at once instead of clearing.
+                      if (d && !/^[6-9]/.test(d)) setFieldError("mobile", msg.mobileInvalid);
+                      else clearError("mobile");
                     }}
                     inputProps={{ inputMode: "numeric", maxLength: 16 }}
                     error={errorFor("mobile")}

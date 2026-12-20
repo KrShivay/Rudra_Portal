@@ -86,7 +86,7 @@ export function BarChart({
                     textAnchor={horizontal ? "end" : "middle"}
                     dominantBaseline={horizontal ? "middle" : undefined}
                     fill="currentColor"
-                    fontSize="12"
+                    fontSize={cssVar("fx-type-caption")}
                   >
                     {shortChartLabel(label, horizontal ? 17 : 8)}
                   </text>

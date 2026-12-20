@@ -50,7 +50,7 @@ const istOffset = 330 * 60_000;
 const dayMs = 86_400_000;
 const money = (paise: number) => formatInr(paise / 100);
 const dateTime = formatIstDateTime;
-const decisionButtonSx = { minHeight: 40, borderRadius: "var(--rd-fx-radius-pill)" };
+const decisionButtonSx = { borderRadius: "var(--rd-fx-radius-pill)" };
 
 function defaultFilters(): Filters {
   const now = Date.now() + istOffset;

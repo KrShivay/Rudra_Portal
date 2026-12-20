@@ -3,6 +3,8 @@ import { CssBaseline, ThemeProvider as MuiThemeProvider, type PaletteMode } from
 import { createTheme } from "@mui/material/styles";
 import { cssVar, fintech, fintechCssVariables, tokens } from "@rd/tokens";
 
+const shared = fintech.shared;
+
 /** Align digits in amounts, balances, dates and counts. */
 export const tabularNumerals = {
   fontVariantNumeric: "tabular-nums",
@@ -10,13 +12,12 @@ export const tabularNumerals = {
 } as const;
 export const monoSx = {
   fontFamily: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace',
-  fontSize: "0.75rem",
+  fontSize: shared["type-caption"],
   letterSpacing: "-.01em",
   fontFeatureSettings: "normal",
 } as const;
 
 const { color, fontSize, fontWeight } = tokens;
-const shared = fintech.shared;
 const cardRadius = cssVar("fx-radius-card");
 const controlRadius = cssVar("fx-radius-control");
 const border = `1px solid ${cssVar("fx-border")}`;
@@ -97,6 +98,13 @@ export function createPortalTheme(mode: PaletteMode = "light") {
             "--rd-indigo-a080": color.indigoA080,
           },
           body: tabularNumerals,
+          kbd: {
+            fontFamily: "inherit",
+            fontSize: shared["type-caption"],
+            border,
+            borderRadius: tokens.radius.xs,
+            paddingInline: 4,
+          },
           ":focus-visible": focusRing,
           "@media (prefers-reduced-motion: reduce)": {
             "*, *::before, *::after": {
@@ -112,13 +120,12 @@ export function createPortalTheme(mode: PaletteMode = "light") {
         defaultProps: { disableElevation: true },
         styleOverrides: {
           root: {
-            minHeight: 36,
+            minHeight: 44,
             borderRadius: controlRadius,
             paddingInline: 14,
             "&.Mui-focusVisible": focusRing,
           },
           sizeSmall: { minHeight: 36, paddingInline: 12, fontSize: shared["type-small"] },
-          sizeLarge: { minHeight: 48 },
           outlined: { borderColor: strongBorder },
           textPrimary: { color: brandText },
           outlinedPrimary: { color: brandText },

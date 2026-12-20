@@ -317,12 +317,10 @@ export function ServicePaymentReceipt({
             variant={resolvedStatusAction ? "outlined" : "contained"}
             aria-keyshortcuts="N"
             onClick={onNew}
+            endIcon={<kbd aria-hidden="true">N</kbd>}
             sx={{ flexBasis: "100%", borderRadius: "var(--rd-fx-radius-pill)" }}
           >
-            {newLabel ?? msg.newTransaction}{" "}
-            <Box component="kbd" aria-hidden="true" sx={{ ml: 1 }}>
-              N
-            </Box>
+            {newLabel ?? msg.newTransaction}
           </Button>
         )}
         {resolvedStatusAction}

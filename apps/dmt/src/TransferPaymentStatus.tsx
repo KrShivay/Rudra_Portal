@@ -390,12 +390,10 @@ export function TransferPaymentStatus({
               variant={pending ? "outlined" : "contained"}
               aria-keyshortcuts="N"
               onClick={onNew}
+              endIcon={<kbd aria-hidden="true">N</kbd>}
               sx={{ flexBasis: "100%", borderRadius: "var(--rd-fx-radius-pill)" }}
             >
-              New transfer{" "}
-              <Box component="kbd" aria-hidden="true" sx={{ ml: 1 }}>
-                N
-              </Box>
+              New transfer
             </Button>
             {pending &&
               !chunks &&

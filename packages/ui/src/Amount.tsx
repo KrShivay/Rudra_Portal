@@ -45,7 +45,7 @@ export function Amount({ value, variant = "default", sign }: AmountProps) {
           <Box
             component="span"
             sx={{
-              fontSize: ".6em",
+              fontSize: `max(${cssVar("fx-type-caption")}, .6em)`,
               color: color ?? secondary,
               fontWeight: 500,
               mr: "3px",
@@ -59,7 +59,11 @@ export function Amount({ value, variant = "default", sign }: AmountProps) {
           {decimalStart !== -1 && (
             <Box
               component="span"
-              sx={{ fontSize: ".7em", color: color ?? secondary, fontWeight: 500 }}
+              sx={{
+                fontSize: `max(${cssVar("fx-type-caption")}, .7em)`,
+                color: color ?? secondary,
+                fontWeight: 500,
+              }}
             >
               {formatted.slice(decimalStart)}
             </Box>

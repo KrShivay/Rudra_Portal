@@ -154,7 +154,7 @@ export function ServiceShortcuts({
                             flexDirection: "column",
                             gap: 0.5,
                             textAlign: "center",
-                            fontSize: "0.75rem",
+                            fontSize: "var(--rd-fx-type-caption)",
                           },
                         }}
                       >
@@ -192,13 +192,7 @@ export function ServiceShortcuts({
                           <Box
                             component="kbd"
                             aria-hidden="true"
-                            sx={{
-                              px: 0.5,
-                              border: 1,
-                              borderColor: "divider",
-                              borderRadius: "4px",
-                              [mobile]: { display: "none" },
-                            }}
+                            sx={{ [mobile]: { display: "none" } }}
                           >
                             {shortcut}
                           </Box>

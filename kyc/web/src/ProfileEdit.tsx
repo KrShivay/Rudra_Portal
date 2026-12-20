@@ -409,7 +409,7 @@ export function ProfileEdit({ api }: { api: KycApi }) {
               type="submit"
               variant="contained"
               disabled={lookup.busy}
-              sx={{ alignSelf: "start", minHeight: 40, whiteSpace: "nowrap" }}
+              sx={{ alignSelf: "start", whiteSpace: "nowrap" }}
             >
               Search
             </Button>

@@ -327,7 +327,6 @@ export function Payout({
                     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
                       <WalletBalance amount={available} label="Available to settle" />
                       <Button
-                        size="small"
                         variant="outlined"
                         disabled={busy}
                         onClick={() => {

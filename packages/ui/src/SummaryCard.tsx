@@ -57,12 +57,11 @@ export function SummaryCard({
         </Typography>
         <Button
           type="button"
-          size="small"
           aria-label={`Change ${title}`}
           disabled={changeDisabled}
           onClick={onChange}
           data-testid={testId ? `${testId}-change` : undefined}
-          sx={{ minWidth: 0, minHeight: 24, padding: 0, fontSize: cssVar("fx-type-caption") }}
+          sx={{ minWidth: 0, fontSize: cssVar("fx-type-caption") }}
         >
           Change
         </Button>
@@ -86,7 +85,7 @@ export function SummaryCard({
           {avatar ?? (initials || <PersonOutline fontSize="small" />)}
         </Avatar>
         <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
-          <Typography sx={{ fontSize: "0.9375rem", fontWeight: 600 }}>{name}</Typography>
+          <Typography sx={{ fontSize: cssVar("fx-type-body"), fontWeight: 600 }}>{name}</Typography>
           {detail != null && (
             <Typography component="div" variant="body2" color="text.secondary">
               {detail}

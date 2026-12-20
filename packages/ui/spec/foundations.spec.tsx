@@ -55,8 +55,8 @@ it("uses smaller, muted spans for the hero currency symbol and paise", () => {
   const currency = screen.getByText("₹");
   const paise = screen.getByText(".75");
   expect(currency.parentElement).toHaveTextContent("₹48,250.75");
-  expect(currency).toHaveStyle({ fontSize: ".6em" });
-  expect(paise).toHaveStyle({ fontSize: ".7em" });
+  expect(currency).toHaveStyle({ fontSize: `max(${cssVar("fx-type-caption")}, .6em)` });
+  expect(paise).toHaveStyle({ fontSize: `max(${cssVar("fx-type-caption")}, .7em)` });
   expect(currency).toHaveStyle({ color: `var(--rd-kpi-muted, ${cssVar("fx-text-tertiary")})` });
   expect(paise).toHaveStyle({ color: `var(--rd-kpi-muted, ${cssVar("fx-text-tertiary")})` });
 });

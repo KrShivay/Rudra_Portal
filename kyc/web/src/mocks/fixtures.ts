@@ -84,7 +84,11 @@ export function fixtureCases(): CaseDetail[] {
         {
           key: "applicant",
           title: "Applicant",
-          fields: [{ key: "name", label: "Name", value: "Demo Applicant", masked: false }],
+          fields: [
+            { key: "name", label: "Name", value: "Demo Applicant", masked: false },
+            { key: "dob", label: "Dob", value: "01-01-1990", masked: false },
+            { key: "pan", label: "pan", value: "ABCDE1234F", masked: false },
+          ],
         },
         {
           key: "business",

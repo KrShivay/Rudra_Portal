@@ -143,12 +143,33 @@ function sentenceCase(value: string) {
     .replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
+const fieldLabels: Record<string, string> = {
+  dob: "Date of birth",
+  pan: "PAN number",
+  gstin: "GSTIN",
+  ifsc: "IFSC code",
+  aadhaar: "Aadhaar number",
+  pincode: "Pincode",
+};
+
+// Unknown captured keys may be dotted ("kyc.dob"); label the last segment.
+function fieldLabel(key: string, label?: string) {
+  const last = key.split(".").at(-1)!;
+  return fieldLabels[last.replace(/[_-]/g, "").toLowerCase()] ?? (label || sentenceCase(last));
+}
+
+// Only enum-like codes (pending_review, selfDeclared) are prettified; data such as
+// PAN, GSTIN, emails or addresses is shown exactly as captured.
+const codeValue = /^[a-z]+(?:[_-][a-z]+|[A-Z][a-z]+)*$/;
+
 function formatValue(value: string | boolean) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (value.toLowerCase() === "true") return "Yes";
   if (value.toLowerCase() === "false") return "No";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)))
-    return formatDate(value);
+  const isoDate = /^(\d{4}-\d{2}-\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(value)?.[1];
+  const dmyDate = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(value);
+  const date = isoDate ?? (dmyDate && `${dmyDate[3]}-${dmyDate[2]}-${dmyDate[1]}`);
+  if (date && Number.isFinite(Date.parse(date))) return formatDate(date);
   const known: Record<string, string> = {
     match: "Matches",
     mismatch: "Does not match",
@@ -157,14 +178,14 @@ function formatValue(value: string | boolean) {
     agent: "Agent",
     active: statusLabel("active"),
   };
-  return known[value.toLowerCase()] ?? sentenceCase(value);
+  return known[value.toLowerCase()] ?? (codeValue.test(value) ? sentenceCase(value) : value);
 }
 
 function capturedRows(section: CaseDetail["captured"][number]) {
   const knownFields = sectionFields[section.key];
   if (!knownFields) {
     return section.fields.map((field) => ({
-      label: field.label || sentenceCase(field.key),
+      label: fieldLabel(field.key, field.label),
       value: formatValue(field.value),
     }));
   }
@@ -178,7 +199,7 @@ function capturedRows(section: CaseDetail["captured"][number]) {
   return rows.concat(
     section.fields
       .filter((field) => !knownKeys.has(normalizeKey(field.key)))
-      .map((field) => ({ label: sentenceCase(field.key), value: formatValue(field.value) })),
+      .map((field) => ({ label: fieldLabel(field.key), value: formatValue(field.value) })),
   );
 }
 

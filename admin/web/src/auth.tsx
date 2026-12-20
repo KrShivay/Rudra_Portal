@@ -126,7 +126,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
             inputProps={{ minLength: 12, maxLength: 128 }}
           />
         )}
-        <Button type="submit" size="large" variant="contained" disabled={busy}>
+        <Button type="submit" variant="contained" disabled={busy}>
           {mustChange ? m.changePassword : m.login}
         </Button>
       </Stack>

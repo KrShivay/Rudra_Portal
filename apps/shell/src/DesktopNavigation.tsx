@@ -14,7 +14,7 @@ const navItem = {
   borderRadius: "var(--rd-fx-radius-pill)",
   px: { md: 1.5, lg: 2 },
   minHeight: 48,
-  fontSize: "0.9375rem",
+  fontSize: "var(--rd-fx-type-body)",
   fontWeight: 500,
   color: "color-mix(in srgb, var(--rd-text-inverse) 80%, transparent)",
   whiteSpace: "nowrap",

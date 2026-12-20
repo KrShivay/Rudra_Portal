@@ -146,6 +146,14 @@ describe("case actions", () => {
     expect(within(businessCard).getByText("Retail")).toBeVisible();
     expect(within(businessCard).getByText("GSTIN status")).toBeVisible();
     expect(within(businessCard).getByText("Active")).toBeVisible();
+    const applicant = screen
+      .getByRole("heading", { name: "Applicant" })
+      .closest(".MuiPaper-root") as HTMLElement;
+    expect(within(applicant).getByText("Date of birth")).toBeVisible();
+    expect(within(applicant).queryByText("Dob")).not.toBeInTheDocument();
+    expect(within(applicant).queryByText(/1990 01|01 01 1990/)).not.toBeInTheDocument();
+    expect(within(applicant).getByText("PAN number")).toBeVisible();
+    expect(within(applicant).getByText("ABCDE1234F")).toBeVisible();
     const declarations = screen
       .getByRole("heading", { name: "Declarations" })
       .closest(".MuiPaper-root") as HTMLElement;

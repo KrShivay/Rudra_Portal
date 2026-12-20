@@ -345,15 +345,7 @@ function Hero({
             disabled={paused}
             aria-keyshortcuts={paused ? undefined : "N"}
             startIcon={<AddOutlined />}
-            endIcon={
-              <Box
-                component="kbd"
-                aria-hidden="true"
-                sx={{ px: 0.5, border: "1px solid currentColor", borderRadius: "4px" }}
-              >
-                N
-              </Box>
-            }
+            endIcon={<kbd aria-hidden="true">N</kbd>}
           >
             New transaction
           </Button>
@@ -412,7 +404,7 @@ function CompactHero({
               height: 36,
               bgcolor: "var(--rd-fx-band-tile-border)",
               color: "inherit",
-              fontSize: "0.8125rem",
+              fontSize: "var(--rd-fx-type-small)",
               fontWeight: 600,
             }}
           >

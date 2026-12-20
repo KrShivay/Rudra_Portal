@@ -94,7 +94,7 @@ export function StatusBadge({ status, label }: StatusBadgeProps) {
         fontWeight: 500,
       }}
     >
-      <Icon aria-hidden="true" sx={{ fontSize: 13, flexShrink: 0 }} />
+      <Icon aria-hidden="true" sx={{ fontSize: cssVar("fx-type-small"), flexShrink: 0 }} />
       {label ?? statusLabel(status, language)}
     </Box>
   );

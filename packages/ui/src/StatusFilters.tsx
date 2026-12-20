@@ -47,10 +47,8 @@ export function StatusFilters<T extends string>({
           onClick={() => onChange(option.value)}
           aria-pressed={value === option.value}
           sx={{
-            minHeight: 28,
             minWidth: 0,
             px: 1,
-            py: 0,
             color: "text.secondary",
             border: "1px solid transparent",
             borderRadius: "calc(var(--rd-fx-radius-control) - 2px)",

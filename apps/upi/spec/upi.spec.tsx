@@ -139,8 +139,10 @@ it("validates the mobile number and the amount before quoting", async () => {
   expect(screen.getByText(/Enter withdrawal amount/)).toBeVisible();
   expect(document.activeElement).toBe(screen.getByLabelText("Customer mobile number"));
   fill("Customer mobile number", "5123456789");
-  expect(screen.getByLabelText("Customer mobile number")).toHaveValue("");
+  expect(screen.getByLabelText("Customer mobile number")).toHaveValue("5123456789");
+  expect(screen.getByText(/starting with 6, 7, 8 or 9/)).toBeVisible();
   fill("Customer mobile number", "9876543210");
+  expect(screen.queryByText(/starting with 6, 7, 8 or 9/)).not.toBeInTheDocument();
   fill("Amount (₹)", "150");
   fireEvent.click(button("Review"));
   expect(await screen.findByText(/in steps of ₹100.00/)).toBeVisible();

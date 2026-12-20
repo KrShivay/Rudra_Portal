@@ -38,7 +38,7 @@ export function FilterBar({
         gap: compact ? 1 : { xs: 1, md: 1.5 },
         minWidth: 0,
         width: "100%",
-        // Normalize outlined inputs, selects, and buttons onto a consistent 36px baseline.
+        // Align outlined inputs and selects with small buttons.
         "& .MuiFormControl-root": {
           minWidth: 0,
         },
@@ -55,10 +55,7 @@ export function FilterBar({
         "& .MuiSelect-select": {
           py: "7.5px",
         },
-        "& .MuiButton-root": {
-          minHeight: 36,
-          whiteSpace: "nowrap",
-        },
+        "& .MuiButton-root": { whiteSpace: "nowrap" },
       }}
     >
       <Stack

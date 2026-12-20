@@ -217,7 +217,7 @@ export function AdminFrame({
               height: 32,
               bgcolor: "var(--rd-fx-primary)",
               color: "var(--rd-fx-primary-foreground)",
-              fontSize: "0.75rem",
+              fontSize: "var(--rd-fx-type-caption)",
               fontWeight: 700,
             }}
           >
@@ -289,7 +289,6 @@ export function AdminFrame({
       sx={{
         gap: 1,
         minWidth: 36,
-        minHeight: 36,
         px: { xs: 1, sm: 1.5 },
         borderColor: "var(--rd-fx-border)",
         borderRadius: "var(--rd-fx-radius-pill)",
@@ -305,15 +304,11 @@ export function AdminFrame({
       <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
         {m.search}
       </Box>
-      <Typography
+      <Box
         component="kbd"
-        variant="caption"
         aria-hidden="true"
         sx={{
           display: { xs: "none", sm: "inline-flex" },
-          px: 0.5,
-          border: "1px solid var(--rd-fx-border)",
-          borderRadius: 0.5,
           color: "var(--rd-fx-text-tertiary)",
           // CSS text keeps the hint out of the visible label (WCAG 2.5.3 label in name).
           "&::after": { content: '"⌘K"' },

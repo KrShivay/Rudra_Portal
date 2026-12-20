@@ -216,7 +216,7 @@ export function ToolPage({
                 type="submit"
                 variant="contained"
                 disabled={submission.busy}
-                sx={{ alignSelf: "start", minHeight: 40, whiteSpace: "nowrap" }}
+                sx={{ alignSelf: "start", whiteSpace: "nowrap" }}
               >
                 {verification ? "Open review" : "Search"}
               </Button>

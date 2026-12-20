@@ -81,9 +81,9 @@ export function HomeBand({
             "& > section": {
               p: 1,
               gap: 0.25,
-              "& > h2": { fontSize: "0.6875rem" },
+              "& > h2": { fontSize: "var(--rd-fx-type-caption)" },
               "& > div:first-of-type": {
-                fontSize: "clamp(0.6875rem, 3.8vw, 1.0625rem)",
+                fontSize: "clamp(var(--rd-fx-type-caption), 3.8vw, 1.0625rem)",
                 lineHeight: 1.4,
               },
               "& > div.MuiStack-root": { display: "none" },

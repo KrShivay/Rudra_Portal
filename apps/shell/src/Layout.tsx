@@ -116,7 +116,7 @@ function AccountMenu({
               height: 32,
               bgcolor: "primary.main",
               color: "primary.contrastText",
-              fontSize: "0.75rem",
+              fontSize: "var(--rd-fx-type-caption)",
             }}
           >
             {agent.initials}
@@ -420,7 +420,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           px: 1.25,
           py: 0.5,
           borderRadius: 999,
-          fontSize: "0.8125rem",
+          fontSize: "var(--rd-fx-type-small)",
           fontWeight: 600,
           ...(mobile
             ? { border: "1px solid var(--rd-fx-border)" }

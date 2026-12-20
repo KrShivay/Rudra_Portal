@@ -61,7 +61,7 @@ function TransferProgress({ step }: { step: number }) {
           aria-current={index === step ? "step" : undefined}
           sx={{
             color: index <= step ? "text.primary" : "text.secondary",
-            fontSize: "0.8125rem",
+            fontSize: "var(--rd-fx-type-small)",
             fontWeight: index === step ? 700 : 500,
           }}
         >
@@ -367,7 +367,7 @@ function MoneyTransfer({
         inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 10 }}
         fullWidth
       />
-      <Button aria-keyshortcuts="Enter" type="submit" variant="contained" sx={{ minHeight: 56 }}>
+      <Button aria-keyshortcuts="Enter" type="submit" variant="contained">
         Look up
       </Button>
     </Stack>

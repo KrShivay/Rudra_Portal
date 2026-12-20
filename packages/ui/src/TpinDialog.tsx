@@ -138,7 +138,7 @@ export function TpinDialog({
           sx={{
             p: "20px",
             gap: "10px",
-            "& .MuiButton-root": { minHeight: 44, borderRadius: cssVar("fx-radius-pill") },
+            "& .MuiButton-root": { borderRadius: cssVar("fx-radius-pill") },
           }}
         >
           <Button
