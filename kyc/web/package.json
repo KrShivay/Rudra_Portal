@@ -24,7 +24,6 @@
     "@mui/system": "5.18.0",
     "@mui/styled-engine": "5.18.0",
     "msw": "2.12.14",
-    "@rd/tokens": "workspace:*",
     "@mui/icons-material": "5.14.1",
     "@reduxjs/toolkit": "2.14.0"
   },

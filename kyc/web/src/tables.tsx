@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { StatusBadge, formatDateTime } from "@rd/ui";
 import type { CaseStatus } from "./api";
 import { statuses } from "./messages";
@@ -23,13 +22,3 @@ export function caseAge(date: string, now = Date.now()) {
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
-export function useCursor() {
-  const [pages, setPages] = useState<string[]>([]);
-  return {
-    current: pages.at(-1),
-    number: pages.length + 1,
-    previous: () => setPages(pages.slice(0, -1)),
-    next: (cursor: string) => setPages([...pages, cursor]),
-    reset: () => setPages([]),
-  };
-}

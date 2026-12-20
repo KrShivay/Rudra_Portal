@@ -121,8 +121,6 @@ export const dynamicQrPageSchema = upiCollectionPageSchema.extend({
   items: z.array(dynamicQrSchema),
 });
 export type CreateDynamicQr = z.infer<typeof createDynamicQrSchema>;
-export type DynamicQr = z.infer<typeof dynamicQrSchema>;
-
 export type UpiLimits = z.infer<typeof upiLimitsSchema>;
 export type UpiQuoteRequest = z.infer<typeof upiQuoteRequestSchema>;
 export type UpiQuote = z.infer<typeof upiQuoteSchema>;

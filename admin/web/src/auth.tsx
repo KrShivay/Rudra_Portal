@@ -10,7 +10,7 @@ import { field, useSubmission } from "./forms";
 import { messages as m } from "./messages";
 import { signedIn, useAdminDispatch } from "./store";
 
-export function AdminBrand({ markSize = 36 }: { markSize?: number }) {
+function AdminBrand({ markSize = 36 }: { markSize?: number }) {
   return (
     <Stack direction="row" alignItems="center" gap={0.75}>
       <Box

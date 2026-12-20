@@ -8,7 +8,7 @@ import { dobValue, panValue } from "./proofs.js";
 import type { createFactorService } from "./factors.js";
 import { summarizeDevice } from "./login-activity.js";
 
-export type AppFactorTokens = {
+type AppFactorTokens = {
   accessToken: string;
   refreshToken: string;
   expiresIn: number;

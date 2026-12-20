@@ -15,7 +15,7 @@ export const pgCardSchema = z.object({
   type: pgCardTypeSchema,
   network: z.string().min(1).max(40),
 });
-export const pgCategorySchema = z.enum(
+const pgCategorySchema = z.enum(
   ["TRAVEL", "UTILITY", "FASTAG", "EDUCATION"],
   "FIELD_PG_CATEGORY",
 );
@@ -74,7 +74,7 @@ export const pgQuoteSchema = z.object({
   category: pgCategorySchema.nullable().optional(),
   last4: pgLast4Schema.nullable().optional(),
 });
-export const pgDestinationFields = {
+const pgDestinationFields = {
   accountNumber: pgAccountNumberSchema.nullable().optional(),
   holderName: z.string().nullable().optional(),
   bankName: z.string().nullable().optional(),

@@ -465,14 +465,14 @@ export const bbpsConsentStatusSchema = z.object({
 export const bbpsConsentSubmitSchema = z.strictObject({
   accepted: z.literal(true),
 });
-export const bbpsComplaintReasonSchema = z.object({
+const bbpsComplaintReasonSchema = z.object({
   code: z.string().min(1).max(64),
   label: z.string().min(1).max(200),
 });
 export const bbpsComplaintReasonsSchema = z.object({
   items: z.array(bbpsComplaintReasonSchema),
 });
-export const bbpsComplaintStatusSchema = z.enum(["open", "in_progress", "resolved", "rejected"]);
+const bbpsComplaintStatusSchema = z.enum(["open", "in_progress", "resolved", "rejected"]);
 export const bbpsRaiseComplaintRequestSchema = z.strictObject({
   transactionId: z.uuid(),
   disposition: z.string().min(1).max(64),
@@ -827,7 +827,7 @@ export const aepsIntentSchema = aepsIntentParamsSchema.extend({
   ekycRequired: z.boolean(),
   expiresAt: timestamp,
 });
-export const aepsOtpSchema = z.strictObject({
+const aepsOtpSchema = z.strictObject({
   otp: z.string({ error: "FIELD_SMS_OTP" }).regex(/^\d{6}$/, "FIELD_SMS_OTP"),
 });
 export const aepsProofInputSchema = z.discriminatedUnion("action", [

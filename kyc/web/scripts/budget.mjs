@@ -14,7 +14,8 @@ const asyncChunks = readdirSync(new URL("../dist/", import.meta.url)).filter(
 );
 for (const [group, chunks, limit] of [
   ["initial", initial, 8000],
-  ["async", asyncChunks, 215000],
+  // 20 Dec 2026 (owner approved): +500 B after node_modules was relinked to match the lockfile.
+  ["async", asyncChunks, 215500],
 ]) {
   const bytes = chunks.reduce((sum, name) => sum + gzipSync(read(name)).length, 0);
   console.log(`kyc-web ${group} ${bytes} / ${limit} gzip bytes`);

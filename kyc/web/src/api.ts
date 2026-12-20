@@ -40,28 +40,18 @@ const dayMs = 86_400_000;
 
 const panPattern = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/;
 const agentCodePattern = /^[0-9]{8}$/;
-const mobileOrPanPattern = /^(?:[6-9][0-9]{9}|[A-Za-z]{5}[0-9]{4}[A-Za-z])$/;
 const agentIdentifierPattern = /^(?:[6-9][0-9]{9}|[0-9]{8}|[A-Za-z]{5}[0-9]{4}[A-Za-z])$/;
-export const mobileOrPanInputPattern = "(?:[6-9][0-9]{9}|[A-Za-z]{5}[0-9]{4}[A-Za-z])";
 export const agentIdentifierInputPattern = "(?:[6-9][0-9]{9}|[0-9]{8}|[A-Za-z]{5}[0-9]{4}[A-Za-z])";
-export const mobileOrPanHint =
-  "Enter a 10-digit mobile number or 10-character PAN (e.g. ABCDE1234F).";
 export const agentIdentifierHint =
   "Enter a 10-digit mobile number, 8-digit agent code, or 10-character PAN.";
-export const mobileOrPanError =
-  "Enter a 10-digit mobile starting with 6, 7, 8 or 9, or a 10-character PAN (e.g. ABCDE1234F).";
 export const agentIdentifierError =
   "Enter a 10-digit mobile starting with 6–9, an 8-digit agent code, or a 10-character PAN.";
-
-export function isMobileOrPan(value: string): boolean {
-  return mobileOrPanPattern.test(value.trim());
-}
 
 export function isAgentIdentifier(value: string): boolean {
   return agentIdentifierPattern.test(value.trim());
 }
 
-export function normalizeMobileOrPan(value: string): string {
+function normalizeMobileOrPan(value: string): string {
   const trimmed = value.trim();
   return panPattern.test(trimmed) ? trimmed.toUpperCase() : trimmed;
 }
@@ -70,7 +60,7 @@ export function normalizeAgentIdentifier(value: string): string {
   return normalizeMobileOrPan(value);
 }
 
-export function agentIdentifierParams(raw?: string): {
+function agentIdentifierParams(raw?: string): {
   agentMobile?: string;
   agentPan?: string;
   agentCode?: string;

@@ -14,8 +14,8 @@ const listFields = {
   limit: z.coerce.number().int().min(1).max(100).default(25),
 };
 const renewalStatus = z.enum(["due", "overdue", "renewed"]);
-export const insurancePartnerCodeSchema = z.enum(["zopper", "insurancedekho", "gibl"]);
-export const insurancePartnerSchema = z.object({
+const insurancePartnerCodeSchema = z.enum(["zopper", "insurancedekho", "gibl"]);
+const insurancePartnerSchema = z.object({
   code: insurancePartnerCodeSchema,
   name: z.string().min(1).max(80),
   countdownSeconds: z.number().int().min(1).max(30),

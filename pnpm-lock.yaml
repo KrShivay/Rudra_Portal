@@ -1368,9 +1368,6 @@ importers:
       '@mui/system':
         specifier: 5.18.0
         version: 5.18.0(@emotion/react@11.11.1(@types/react@18.2.17)(react@18.3.1))(@emotion/styled@11.11.0(@emotion/react@11.11.1(@types/react@18.2.17)(react@18.3.1))(@types/react@18.2.17)(react@18.3.1))(@types/react@18.2.17)(react@18.3.1)
-      '@rd/tokens':
-        specifier: workspace:*
-        version: link:../../packages/tokens
       '@rd/ui':
         specifier: workspace:*
         version: link:../../packages/ui

@@ -93,7 +93,7 @@ export function checkSlip(file: File, language: Language = "en") {
   if (file.size > 1_048_576) return msg.slipSize;
 }
 
-export const validRemarks = (value: string) => /^[A-Za-z0-9,. ]{1,140}$/.test(value.trim());
+const validRemarks = (value: string) => /^[A-Za-z0-9,. ]{1,140}$/.test(value.trim());
 
 export function depositErrors(
   draft: Pick<Draft, "depositDate" | "branchName" | "branchCode" | "remarks" | "utr" | "mode">,
