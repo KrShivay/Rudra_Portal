@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   cmsBillersSchema,
+  cmsDepositionSchema,
+  cmsEmployeeSchema,
   cmsHistorySchema,
   cmsPaymentSchema,
   cmsQuoteSchema,
@@ -210,6 +212,46 @@ describe.skipIf(!runtimeAvailable)("Core CMS conformance", () => {
   );
 
   describe.skipIf(Boolean(externalUrl))("CMS (simulator fixtures)", () => {
+    it("issues an employee challenge and includes settled cash pickup in CMS history", async () => {
+      const agent = randomUUID();
+      const url = base(agent);
+      const clientRef = randomUUID();
+      await call(
+        simulatorControlPaths.wallets,
+        200,
+        walletSchema,
+        json("POST", { agentId: agent, balance: 500_000 }),
+      );
+      expect(
+        (await call(`${url}/employees/1234567`, 200, cmsEmployeeSchema)).body.maskedMobile,
+      ).toMatch(/^\*{6}\d{4}$/);
+      const input = { employeeCode: "1234567", rupees: 1000, expectedTotal: 100_000, clientRef };
+      const { body: pending } = await call(
+        `${url}/depositions`,
+        201,
+        cmsDepositionSchema,
+        post(input),
+      );
+      expect(pending.kind).toBe("cash_pickup");
+      expect(pending.challenge?.attemptsLeft).toBe(3);
+      const result = await call(
+        `${url}/depositions/${pending.id}/verify`,
+        200,
+        cmsDepositionSchema,
+        json("POST", {
+          challengeId: pending.challenge!.challengeId,
+          attemptsLeft: 3,
+          otp: "123456",
+        }),
+      );
+      expect(result.body.status).toBe("success");
+      const date = istToday();
+      const { body } = await call(`${url}/payments?from=${date}&to=${date}`, 200, cmsHistorySchema);
+      expect(body.items).toContainEqual(
+        expect.objectContaining({ id: pending.id, kind: "cash_pickup" }),
+      );
+    });
+
     const fetchLoan = (agentId: string, loanRef: string) =>
       call(
         `${base(agentId)}/fetch`,

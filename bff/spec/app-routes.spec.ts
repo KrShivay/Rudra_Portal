@@ -1213,7 +1213,10 @@ describe("app service routes", () => {
     const { app, headers } = await fixture();
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
     expect(operations.filter(({ path }) => path.startsWith("/app/support/v1/"))).toHaveLength(5);
-    expect(operations).toHaveLength(172);
+    expect(operations).toHaveLength(179);
+    expect(
+      operations.filter(({ path }) => path.startsWith("/app/cms/v1/depositions")),
+    ).toHaveLength(6);
     expect(
       operations.filter(({ path }) => path.startsWith("/app/network/v1/reversals")),
     ).toHaveLength(3);

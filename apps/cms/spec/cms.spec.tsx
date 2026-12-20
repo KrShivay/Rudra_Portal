@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { http, HttpResponse, type RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { createHandlers } from "@rd/api-client/mocks";
 import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
-import { ThemeProvider, ToastProvider } from "@rd/ui";
+import { setLanguage, ThemeProvider, ToastProvider } from "@rd/ui";
 import { routes } from "../src/routes";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
@@ -24,6 +24,7 @@ const apiUrl = "http://localhost:3001";
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  act(() => setLanguage("en"));
   server.resetHandlers();
   server.events.removeAllListeners();
 });
@@ -329,4 +330,177 @@ it("shows required field error on empty submit, focuses first invalid field, and
   fireEvent.click(await screen.findByRole("button", { name: "Next" }));
   expect(await screen.findByText("Loan account not found")).toBeVisible();
   expect(document.activeElement).toBe(loanInput);
+});
+
+const pickupBase = `${apiUrl}/v1/cms`;
+const pickupId = "c574747c-e29c-4bec-8e90-44786ed179b4";
+const employeeFixture = {
+  code: "1234567",
+  name: "Example employee",
+  branch: "Central",
+  hub: "Mumbai",
+  state: "Maharashtra",
+  maskedMobile: "******4321",
+};
+
+function pickupFixture() {
+  const now = new Date().toISOString();
+  return {
+    id: pickupId,
+    kind: "cash_pickup",
+    billerId: "cash_pickup",
+    billerName: "Cash pickup",
+    reference: employeeFixture.code,
+    amount: 12300,
+    fee: 0,
+    total: 12300,
+    status: "pending",
+    reason: null,
+    providerRef: null,
+    createdAt: now,
+    completedAt: null,
+    message: "Checking cash pickup status",
+    challenge: {
+      challengeId: "2e4fefcc-cbdc-4816-885b-f5fef62b340b",
+      attemptsLeft: 3,
+      resendsLeft: 2,
+      resendAt: new Date(Date.now() + 30000).toISOString(),
+      expiresAt: new Date(Date.now() + 300000).toISOString(),
+    },
+  };
+}
+
+const editPickup = (field: string, value: string) =>
+  fireEvent.change(screen.getByTestId(`cms-pickup-${field}-input`), { target: { value } });
+const pickupLookup = http.get(`${pickupBase}/employees/1234567`, () =>
+  HttpResponse.json(employeeFixture),
+);
+const pickupQuote = http.post(`${pickupBase}/depositions/quote`, () =>
+  HttpResponse.json({
+    employeeCode: employeeFixture.code,
+    rupees: 123,
+    amount: 12300,
+    fee: 0,
+    total: 12300,
+  }),
+);
+
+async function pickupTpin() {
+  await screen.findByTestId("cms-pickup-employee-input");
+  editPickup("employee", "123456");
+  expect(screen.queryByTestId("cms-pickup-employee")).toBeNull();
+  editPickup("employee", "1234567");
+  expect(await screen.findByTestId("cms-pickup-employee")).toHaveTextContent("******4321");
+  editPickup("amount", "00123");
+  expect(screen.getByTestId("cms-pickup-amount-input")).toHaveValue("123");
+  expect(screen.getByText("One hundred twenty-three rupees")).toBeVisible();
+  fireEvent.click(screen.getByTestId("cms-pickup-next"));
+  expect(await screen.findByTestId("cms-pickup-tpin")).toBeVisible();
+  editPickup("tpin", "135790");
+  fireEvent.click(screen.getByTestId("cms-pickup-tpin-confirm"));
+}
+
+it("recovers a pending initiation by key, verifies the employee OTP and shows the receipt", async () => {
+  const deposition = pickupFixture();
+  const submitted = vi.fn();
+  const tracked = vi.fn();
+  const verified = vi.fn();
+  await open("/cms?tab=pickup", [
+    pickupLookup,
+    pickupQuote,
+    http.post(`${pickupBase}/depositions`, async ({ request }) => {
+      submitted(request.headers.get("idempotency-key"), await request.json());
+      return HttpResponse.json(
+        { status: "pending", requestId: "test-reference", message: "Checking cash pickup status" },
+        { status: 202 },
+      );
+    }),
+    http.get(`${pickupBase}/depositions/by-key/:key`, ({ params }) => {
+      tracked(params.key);
+      return HttpResponse.json({ deposition });
+    }),
+    http.post(`${pickupBase}/depositions/${pickupId}/verify`, async ({ request }) => {
+      verified(await request.json());
+      return HttpResponse.json({
+        ...deposition,
+        status: "success",
+        providerRef: "CMS-PICKUP-1",
+        completedAt: new Date().toISOString(),
+        challenge: null,
+        message: "Cash pickup completed.",
+      });
+    }),
+  ]);
+  await pickupTpin();
+  const attempts = await screen.findByTestId("cms-pickup-otp-attempts");
+  expect(attempts).toHaveTextContent("Attempts left: 3");
+  expect(screen.getByTestId("cms-pickup-otp-resend")).toBeDisabled();
+  expect(submitted).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+    employeeCode: employeeFixture.code,
+    expectedTotal: 12300,
+    rupees: 123,
+    tpin: "135790",
+  });
+  expect(tracked).toHaveBeenCalledWith(submitted.mock.calls[0]![0]);
+  editPickup("otp", "123456");
+  fireEvent.click(screen.getByTestId("cms-pickup-otp-verify"));
+  const receipt = await screen.findByRole("dialog", { name: "Payment receipt" });
+  expect(verified).toHaveBeenCalledExactlyOnceWith({
+    challengeId: deposition.challenge.challengeId,
+    attemptsLeft: 3,
+    otp: "123456",
+  });
+  expect(receipt).toHaveTextContent(employeeFixture.code);
+  expect(within(receipt).getByTestId("payment-receipt-complaint")).toHaveAttribute(
+    "href",
+    `/support?service=cms&reference=${pickupId}`,
+  );
+});
+
+it("shows Hindi employee OTP feedback and restarts the pickup after exhaustion", async () => {
+  act(() => setLanguage("hi"));
+  const deposition = pickupFixture();
+  const rejected = vi.fn();
+  await open("/cms?tab=pickup", [
+    pickupLookup,
+    pickupQuote,
+    http.post(`${pickupBase}/depositions`, () => HttpResponse.json(deposition, { status: 201 })),
+    http.post(`${pickupBase}/depositions/${pickupId}/verify`, () => {
+      rejected();
+      if (rejected.mock.calls.length < 3)
+        return HttpResponse.json({
+          ...deposition,
+          reason: "CMS_DEPOSITION_OTP_INVALID",
+          message: "कर्मचारी का OTP गलत है।",
+          challenge: { ...deposition.challenge, attemptsLeft: 3 - rejected.mock.calls.length },
+        });
+      return HttpResponse.json({
+        ...deposition,
+        status: "failed",
+        completedAt: new Date().toISOString(),
+        reason: "CMS_DEPOSITION_RESTART",
+        challenge: null,
+        message: "नया नकद पिकअप शुरू करें।",
+      });
+    }),
+  ]);
+  await pickupTpin();
+  expect(screen.getByTestId("cms-navigation-tab-pickup")).toHaveTextContent("नकद पिकअप");
+  for (const left of [2, 1, 0]) {
+    await screen.findByTestId("cms-pickup-otp-input");
+    editPickup("otp", "000000");
+    fireEvent.click(screen.getByTestId("cms-pickup-otp-verify"));
+    if (left) {
+      await waitFor(() =>
+        expect(screen.getByTestId("cms-pickup-otp-attempts")).toHaveTextContent(
+          `शेष प्रयास: ${left}`,
+        ),
+      );
+      expect(screen.getByText("कर्मचारी का OTP गलत है।")).toBeVisible();
+    }
+  }
+  expect(await screen.findByText("नया नकद पिकअप शुरू करें।")).toBeVisible();
+  const result = screen.getByTestId("payment-receipt");
+  fireEvent.click(within(result).getByRole("button", { name: "हो गया" }));
+  expect(screen.getByTestId("cms-pickup-employee-input")).toHaveValue("");
 });

@@ -43,7 +43,7 @@ const expected = {
   upi: ["customerMobile", "amount", "fee", "total", "commission", "walletCredit", "id", "utr"],
   pg: ["accountNumber", "amount", "kind", "fee", "settlementAmount", "id", "reference"],
   insurance: ["policyNumber", "amount", "fee", "total", "id", "reference"],
-  cms: ["biller", "amount", "account", "fee", "total", "id", "reference"],
+  cms: ["cmsKind", "biller", "amount", "account", "fee", "total", "id", "reference"],
   network: [
     "counterpartyName",
     "amount",

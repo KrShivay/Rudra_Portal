@@ -121,6 +121,7 @@ const buildColumns = (msg: HistoryMessages) => {
     ],
     cms: [
       dateTime,
+      { key: "cmsKind", label: msg.type, format: "text" },
       { key: "biller", label: msg.biller, format: "text" },
       amount,
       { key: "account", label: msg.customerReference, format: "text" },

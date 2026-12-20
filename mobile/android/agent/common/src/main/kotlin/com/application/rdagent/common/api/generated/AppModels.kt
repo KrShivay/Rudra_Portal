@@ -1957,6 +1957,66 @@ data class AppFetchCmsReferenceResponse(
 )
 
 @Serializable
+data class AppFindCmsDepositionResponse(
+    val deposition: AppFindCmsDepositionResponseDeposition?,
+)
+
+@Serializable
+data class AppFindCmsDepositionResponseDeposition(
+    /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
+    val billerId: String,
+    /** length 1..80 */
+    val billerName: String,
+    /** length 1..64 */
+    val reference: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** Always "cash_pickup" */
+    val kind: String,
+    /** value 0..10099999900 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 0..10099999900 */
+    val total: Long,
+    val status: AppFindCmsDepositionResponseDepositionStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** length 1..64 */
+    val providerRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val challenge: AppFindCmsDepositionResponseDepositionChallenge?,
+    val message: String,
+)
+
+@Serializable
+enum class AppFindCmsDepositionResponseDepositionStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+data class AppFindCmsDepositionResponseDepositionChallenge(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 1..3 */
+    val attemptsLeft: Long,
+    /** value 0..2 */
+    val resendsLeft: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+)
+
+@Serializable
 data class AppFindNetworkReversalResponse(
     val transfer: AppFindNetworkReversalResponseTransfer?,
     val failed: AppFindNetworkReversalResponseFailed? = null,
@@ -2064,6 +2124,61 @@ enum class AppGetBbpsConsentResponseStatus {
 }
 
 @Serializable
+data class AppGetCmsDepositionResponse(
+    /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
+    val billerId: String,
+    /** length 1..80 */
+    val billerName: String,
+    /** length 1..64 */
+    val reference: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** Always "cash_pickup" */
+    val kind: String,
+    /** value 0..10099999900 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 0..10099999900 */
+    val total: Long,
+    val status: AppGetCmsDepositionResponseStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** length 1..64 */
+    val providerRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val challenge: AppGetCmsDepositionResponseChallenge?,
+    val message: String,
+)
+
+@Serializable
+enum class AppGetCmsDepositionResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+data class AppGetCmsDepositionResponseChallenge(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 1..3 */
+    val attemptsLeft: Long,
+    /** value 0..2 */
+    val resendsLeft: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+)
+
+@Serializable
 data class AppGetCmsPaymentResponse(
     /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
     val billerId: String,
@@ -2073,11 +2188,13 @@ data class AppGetCmsPaymentResponse(
     val reference: String,
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val id: String,
-    /** value 0..100000000 */
+    /** Always "cash_pickup" */
+    val kind: String? = null,
+    /** value 0..10099999900 */
     val amount: Long,
     /** value 0..100000000 */
     val fee: Long,
-    /** value 0..200000000 */
+    /** value 0..10099999900 */
     val total: Long,
     val status: AppGetCmsPaymentResponseStatus,
     /** length 1..64 */
@@ -4395,6 +4512,73 @@ enum class AppGetWalletStatementResponseItemsItemService {
 }
 
 @Serializable
+data class AppInitiateCmsDepositionRequest(
+    /** pattern ^\d{7}$ */
+    val employeeCode: String,
+    /** value 1..99999999 */
+    val rupees: Long,
+    /** value 0..10099999900 */
+    val expectedTotal: Long,
+    /** pattern ^\d{6}$ */
+    val tpin: String? = null,
+)
+
+@Serializable
+data class AppInitiateCmsDepositionResponse(
+    /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
+    val billerId: String,
+    /** length 1..80 */
+    val billerName: String,
+    /** length 1..64 */
+    val reference: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** Always "cash_pickup" */
+    val kind: String,
+    /** value 0..10099999900 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 0..10099999900 */
+    val total: Long,
+    val status: AppInitiateCmsDepositionResponseStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** length 1..64 */
+    val providerRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val challenge: AppInitiateCmsDepositionResponseChallenge?,
+    val message: String,
+)
+
+@Serializable
+enum class AppInitiateCmsDepositionResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+data class AppInitiateCmsDepositionResponseChallenge(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 1..3 */
+    val attemptsLeft: Long,
+    /** value 0..2 */
+    val resendsLeft: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+)
+
+@Serializable
 data class AppIssueNetworkConsentOtpRequest(
     /** length 1..32 */
     val termsVersion: String,
@@ -4623,11 +4807,13 @@ data class AppListCmsPaymentsResponseItemsItem(
     val reference: String,
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val id: String,
-    /** value 0..100000000 */
+    /** Always "cash_pickup" */
+    val kind: String? = null,
+    /** value 0..10099999900 */
     val amount: Long,
     /** value 0..100000000 */
     val fee: Long,
-    /** value 0..200000000 */
+    /** value 0..10099999900 */
     val total: Long,
     val status: AppListCmsPaymentsResponseItemsItemStatus,
     /** length 1..64 */
@@ -5771,6 +5957,8 @@ data class AppListReportResponseItemsItem(
     val operator: String? = null,
     val circle: String? = null,
     val number: String? = null,
+    /** Always "cash_pickup" */
+    val cmsKind: String? = null,
     val biller: String? = null,
     val category: String? = null,
     val customerName: String? = null,
@@ -6366,6 +6554,22 @@ data class AppLogoutResponse(
 )
 
 @Serializable
+data class AppLookupCmsEmployeeResponse(
+    /** pattern ^\d{7}$ */
+    val code: String,
+    /** length 1..80 */
+    val name: String,
+    /** length 1..80 */
+    val branch: String,
+    /** length 1..80 */
+    val hub: String,
+    /** length 1..80 */
+    val state: String,
+    /** pattern ^\*{6}\d{4}$ */
+    val maskedMobile: String,
+)
+
+@Serializable
 data class AppLookupDmtIfscResponse(
     /** pattern ^[A-Z]{4}0[A-Z0-9]{6}$ */
     val ifsc: String,
@@ -6664,11 +6868,13 @@ data class AppPayCmsResponse(
     val reference: String,
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val id: String,
-    /** value 0..100000000 */
+    /** Always "cash_pickup" */
+    val kind: String? = null,
+    /** value 0..10099999900 */
     val amount: Long,
     /** value 0..100000000 */
     val fee: Long,
-    /** value 0..200000000 */
+    /** value 0..10099999900 */
     val total: Long,
     val status: AppPayCmsResponseStatus,
     /** length 1..64 */
@@ -6726,6 +6932,28 @@ data class AppQuoteBbpsPaymentResponse(
     val payerRequired: Boolean,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val expiresAt: String,
+)
+
+@Serializable
+data class AppQuoteCmsDepositionRequest(
+    /** pattern ^\d{7}$ */
+    val employeeCode: String,
+    /** value 1..99999999 */
+    val rupees: Long,
+)
+
+@Serializable
+data class AppQuoteCmsDepositionResponse(
+    /** pattern ^\d{7}$ */
+    val employeeCode: String,
+    /** value 1..99999999 */
+    val rupees: Long,
+    /** value 0..10099999900 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 0..10099999900 */
+    val total: Long,
 )
 
 @Serializable
@@ -7199,6 +7427,67 @@ enum class AppRegisterPushTokenRequestPlatform {
 data class AppRegisterPushTokenResponse(
     /** Always "ok" */
     val status: String,
+)
+
+@Serializable
+data class AppResendCmsDepositionOtpRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+)
+
+@Serializable
+data class AppResendCmsDepositionOtpResponse(
+    /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
+    val billerId: String,
+    /** length 1..80 */
+    val billerName: String,
+    /** length 1..64 */
+    val reference: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** Always "cash_pickup" */
+    val kind: String,
+    /** value 0..10099999900 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 0..10099999900 */
+    val total: Long,
+    val status: AppResendCmsDepositionOtpResponseStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** length 1..64 */
+    val providerRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val challenge: AppResendCmsDepositionOtpResponseChallenge?,
+    val message: String,
+)
+
+@Serializable
+enum class AppResendCmsDepositionOtpResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+data class AppResendCmsDepositionOtpResponseChallenge(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 1..3 */
+    val attemptsLeft: Long,
+    /** value 0..2 */
+    val resendsLeft: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
 )
 
 @Serializable
@@ -7688,6 +7977,71 @@ data class AppUpdateProfileDetailsResponseAddress(
     val postOffice: String,
     val district: String,
     val state: String,
+)
+
+@Serializable
+data class AppVerifyCmsDepositionRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 1..3 */
+    val attemptsLeft: Long,
+    /** pattern ^\d{6}$ */
+    val otp: String,
+)
+
+@Serializable
+data class AppVerifyCmsDepositionResponse(
+    /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
+    val billerId: String,
+    /** length 1..80 */
+    val billerName: String,
+    /** length 1..64 */
+    val reference: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** Always "cash_pickup" */
+    val kind: String,
+    /** value 0..10099999900 */
+    val amount: Long,
+    /** value 0..100000000 */
+    val fee: Long,
+    /** value 0..10099999900 */
+    val total: Long,
+    val status: AppVerifyCmsDepositionResponseStatus,
+    /** length 1..64 */
+    val reason: String?,
+    /** length 1..64 */
+    val providerRef: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val completedAt: String?,
+    val challenge: AppVerifyCmsDepositionResponseChallenge?,
+    val message: String,
+)
+
+@Serializable
+enum class AppVerifyCmsDepositionResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+data class AppVerifyCmsDepositionResponseChallenge(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val challengeId: String,
+    /** value 1..3 */
+    val attemptsLeft: Long,
+    /** value 0..2 */
+    val resendsLeft: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
 )
 
 @Serializable

@@ -13,6 +13,8 @@ import {
   tabularNumerals,
   Typography,
 } from "@rd/ui";
+import { useLanguage } from "@rd/platform";
+import { pickupMessages } from "./pickup-messages";
 import { money, type Payment } from "./payment";
 import { PaymentResult } from "./PaymentResult";
 
@@ -31,6 +33,7 @@ const columns: readonly PaymentReportColumn<Payment>[] = [
 ];
 
 function MobileCmsReports() {
+  const msg = pickupMessages[useLanguage().language];
   const today = istToday();
   const [cursors, setCursors] = useState<string[]>([]);
   const [selected, setSelected] = useState<Payment>();
@@ -66,9 +69,15 @@ function MobileCmsReports() {
           />
         )}
         {!!query.currentData?.items.length && (
-          <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+          <Stack
+            component="ul"
+            aria-label="Cash collection reports"
+            spacing={1.5}
+            sx={{ listStyle: "none", m: 0, p: 0 }}
+          >
             {query.currentData.items.map((payment) => (
               <Paper
+                data-testid="cms-today-row"
                 component="li"
                 key={payment.id}
                 variant="outlined"
@@ -82,7 +91,8 @@ function MobileCmsReports() {
                   </Stack>
                   <Box>
                     <Typography variant="body2">
-                      {payment.billerName} · {payment.reference}
+                      {payment.kind === "cash_pickup" ? msg.title : payment.billerName} ·{" "}
+                      {payment.reference}
                     </Typography>
                     <Typography variant="caption" color="text.secondary" display="block">
                       {formatDateTime(payment.createdAt)}
@@ -127,13 +137,21 @@ function MobileCmsReports() {
 }
 
 export function CmsReports() {
+  const msg = pickupMessages[useLanguage().language];
   const mobile = useMediaQuery(useTheme().breakpoints.down("sm"));
   if (mobile) return <MobileCmsReports />;
   return (
     <PaymentReports
       title="Today’s collections"
       tableLabel="Cash collection reports"
-      columns={columns}
+      columns={[
+        {
+          key: "kind",
+          label: msg.type,
+          render: (payment) => (payment.kind === "cash_pickup" ? msg.title : msg.collection),
+        },
+        ...columns,
+      ]}
       useQuery={useListCmsPaymentsQuery}
       renderAction={(payment, open) => (
         <Button onClick={() => open(payment)}>

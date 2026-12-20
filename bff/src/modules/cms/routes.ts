@@ -29,6 +29,12 @@ import { moneyProblemSchema } from "../../platform/errors.js";
 import { outcomeMessage } from "../../platform/messages/index.js";
 import { callMoneySubmit } from "../../platform/money-create.js";
 
+import {
+  cmsDepositionMessage,
+  registerCmsDepositionRoutes,
+  type CmsDepositionCore,
+} from "./deposition-routes.js";
+
 const coreMessages = new Map([
   ["CMS_BILLER_NOT_FOUND", "Biller not found"],
   ["CMS_REFERENCE_NOT_FOUND", "No customer reference matches these details"],
@@ -56,12 +62,15 @@ export async function registerCmsRoutes(
       | "payCms"
       | "listCmsPayments"
       | "getCmsPayment"
-    >;
+    > &
+      CmsDepositionCore;
   },
 ) {
   const { core, config } = deps;
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const { agentId, executeIdempotent } = createServiceContext(api, "cms", deps);
+  const context = createServiceContext(api, "cms", deps);
+  const { agentId, executeIdempotent } = context;
+  registerCmsDepositionRoutes(api, deps, context);
 
   api.get(
     "/billers",
@@ -129,12 +138,10 @@ export async function registerCmsRoutes(
       );
       return {
         ...payment,
-        message: outcomeMessage(
-          "cms",
-          payment.status,
-          r.headers["accept-language"],
-          payment.reason,
-        ),
+        message:
+          payment.kind === "cash_pickup"
+            ? cmsDepositionMessage(payment, r.headers["accept-language"])
+            : outcomeMessage("cms", payment.status, r.headers["accept-language"], payment.reason),
       };
     },
   );

@@ -17,6 +17,13 @@ import type {
   networkConsentSchema,
 } from "./network.js";
 import type {
+  cmsEmployeeSchema,
+  cmsDepositionQuoteRequestSchema,
+  cmsDepositionQuoteSchema,
+  coreCmsDepositionRequestSchema,
+  cmsDepositionVerifySchema,
+  cmsDepositionResendSchema,
+  cmsDepositionSchema,
   cmsBillersSchema,
   cmsFetchRequestSchema,
   cmsReferenceSchema,
@@ -516,6 +523,38 @@ export interface CoreClient {
     context: CoreCallContext,
   ): Promise<z.infer<typeof networkConsentSchema>>;
   setNetworkReversalConsent: CoreClient["setNetworkConsent"];
+  lookupCmsEmployee(
+    agentId: string,
+    code: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof cmsEmployeeSchema>>;
+  quoteCmsDeposition(
+    agentId: string,
+    body: z.infer<typeof cmsDepositionQuoteRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof cmsDepositionQuoteSchema>>;
+  initiateCmsDeposition(
+    agentId: string,
+    body: z.infer<typeof coreCmsDepositionRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<{ deposition: z.infer<typeof cmsDepositionSchema>; replayed: boolean }>;
+  getCmsDeposition(
+    agentId: string,
+    id: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof cmsDepositionSchema>>;
+  verifyCmsDeposition(
+    agentId: string,
+    id: string,
+    body: z.infer<typeof cmsDepositionVerifySchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof cmsDepositionSchema>>;
+  resendCmsDepositionOtp(
+    agentId: string,
+    id: string,
+    body: z.infer<typeof cmsDepositionResendSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof cmsDepositionSchema>>;
   listCmsBillers(
     agentId: string,
     context: CoreCallContext,

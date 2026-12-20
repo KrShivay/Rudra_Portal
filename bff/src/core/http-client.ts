@@ -540,6 +540,30 @@ export function createHttpCoreClient(
       networkCall("setNetworkConsent", context, { agentId }, undefined, body),
     setNetworkReversalConsent: (agentId, body, context) =>
       networkCall("setNetworkReversalConsent", context, { agentId }, undefined, body),
+    lookupCmsEmployee: (agentId, code, context) =>
+      cmsCall("lookupCmsEmployee", context, { agentId, code }),
+    quoteCmsDeposition: (agentId, body, context) =>
+      cmsCall("quoteCmsDeposition", context, { agentId }, undefined, body),
+    async initiateCmsDeposition(agentId, body, context) {
+      const { value, status } = await call(
+        "initiateCmsDeposition",
+        "cms",
+        context,
+        { agentId },
+        undefined,
+        body,
+      );
+      return {
+        deposition: value as Awaited<ReturnType<CoreClient["initiateCmsDeposition"]>>["deposition"],
+        replayed: status === 200,
+      };
+    },
+    getCmsDeposition: (agentId, id, context) =>
+      cmsCall("getCmsDeposition", context, { agentId, id }),
+    verifyCmsDeposition: (agentId, id, body, context) =>
+      cmsCall("verifyCmsDeposition", context, { agentId, id }, undefined, body),
+    resendCmsDepositionOtp: (agentId, id, body, context) =>
+      cmsCall("resendCmsDepositionOtp", context, { agentId, id }, undefined, body),
     listCmsBillers: (agentId, context) => cmsCall("listCmsBillers", context, { agentId }),
     fetchCmsReference: (agentId, body, context) =>
       cmsCall("fetchCmsReference", context, { agentId }, undefined, body),

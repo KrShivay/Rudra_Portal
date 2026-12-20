@@ -22,7 +22,7 @@ import {
 } from "@rd/ui";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { skipToken } from "@reduxjs/toolkit/query";
-import { appDeviceRevocationMessages } from "../../../bff/src/platform/messages/catalogue";
+import { appDeviceRevocationMessages } from "../../../bff/src/platform/messages/app-device";
 import {
   api,
   useGetV1AgentsQuery,

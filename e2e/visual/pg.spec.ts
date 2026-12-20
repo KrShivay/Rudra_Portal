@@ -41,7 +41,6 @@ for (const [amount, outcome] of [
         .getByRole("dialog", { name: "Payment receipt" })
         .getByRole("button", { name: "Close" })
         .click();
-      await main(page).getByRole("link", { name: "Back to payments" }).click();
       await expect(main(page).getByRole("tab", { name: "Today", selected: true })).toBeVisible();
       await expect(
         main(page).getByRole(test.info().project.name.startsWith("mobile") ? "list" : "table", {

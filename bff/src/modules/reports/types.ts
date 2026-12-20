@@ -233,6 +233,7 @@ export const reportRowSchema = z.object({
   number: optionalText.describe(
     "Full recharge number. Older receipts without a stored full number show only the last four characters.",
   ),
+  cmsKind: z.literal("cash_pickup").optional().describe("CMS employee cash pickup"),
   biller: optionalText.describe("BBPS or CMS biller"),
   category: optionalText.describe("BBPS biller category"),
   customerName: optionalText.describe("BBPS customer name"),

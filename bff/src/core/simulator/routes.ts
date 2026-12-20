@@ -1,3 +1,4 @@
+import { defaultCmsDepositionConfig } from "./config.js";
 import { defaultDmtConfig, getDmtChunk, listDmtBanks } from "./bc.js";
 import { createDynamicQr, getDynamicQr, getDynamicQrLimits, listDynamicQr } from "./upi.js";
 import { isPgTransferOperation, runPgTransferOperation } from "./pg-transfer-routes.js";
@@ -26,11 +27,20 @@ import type {
 } from "../contract/network.js";
 import type {
   CoreCmsPay,
+  CoreCmsDepositionRequest,
+  CmsDepositionQuoteRequest,
+  CmsDepositionVerify,
   CmsFetchRequest,
   CmsHistoryQuery,
   CmsQuoteRequest,
 } from "../contract/cms.js";
 import {
+  lookupCmsEmployee,
+  quoteCmsDeposition,
+  initiateCmsDeposition,
+  getCmsDeposition,
+  verifyCmsDeposition,
+  resendCmsDepositionOtp,
   listCmsBillers,
   fetchCmsReference,
   quoteCmsPayment,
@@ -480,6 +490,48 @@ export function registerSimulatorRoutes(
               params.agentId!,
               request.body as z.infer<typeof networkConsentInputSchema>,
               key === "setNetworkReversalConsent",
+            );
+          case "lookupCmsEmployee":
+            return lookupCmsEmployee(params.code!);
+          case "quoteCmsDeposition":
+            return quoteCmsDeposition(
+              request.body as CmsDepositionQuoteRequest,
+              config.SIM_CMS_DEPOSITION_CONFIG ?? defaultCmsDepositionConfig,
+            );
+          case "initiateCmsDeposition": {
+            const body = request.body as CoreCmsDepositionRequest;
+            if (request.headers["idempotency-key"] !== body.clientRef)
+              throw new ApplicationError(
+                422,
+                "VALIDATION_ERROR",
+                "Idempotency key must match clientRef",
+                {
+                  reason: "SIM_CMS_DEPOSITION_KEY_MISMATCH",
+                },
+              );
+            const result = await initiateCmsDeposition(
+              store.sql,
+              params.agentId!,
+              body,
+              config.SIM_CMS_DEPOSITION_CONFIG ?? defaultCmsDepositionConfig,
+            );
+            return reply.code(result.replayed ? 200 : 201).send(result.deposition);
+          }
+          case "getCmsDeposition":
+            return getCmsDeposition(store.sql, params.agentId!, params.id!);
+          case "verifyCmsDeposition":
+            return verifyCmsDeposition(
+              store.sql,
+              params.agentId!,
+              params.id!,
+              request.body as CmsDepositionVerify,
+            );
+          case "resendCmsDepositionOtp":
+            return resendCmsDepositionOtp(
+              store.sql,
+              params.agentId!,
+              params.id!,
+              (request.body as { challengeId: string }).challengeId,
             );
           case "listCmsBillers":
             return listCmsBillers();

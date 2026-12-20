@@ -1,6 +1,10 @@
 /** @param {OnboardingConfig} config */
 export function onboardingConfigChecksum(config: OnboardingConfig): string;
-/** Fills field keys added after a config was saved with their defaults. */
+/** Config for a field key a stored version predates: the default, optional unless Core-required. */
+export function missingFieldDefault(
+  key: import("./onboarding-config.js").OnboardingFieldKey,
+): import("./onboarding-config.js").OnboardingFieldConfig;
+/** Fills field keys and sections added after a config was saved. */
 export function withDefaultFields<T>(body: T): T;
 /** @param {string} deployEnv */
 export function onboardingConfigChannel(deployEnv: string): string;

@@ -43,6 +43,7 @@ const servicePrefixes = {
   pg: "PG",
   insurance: "INSURANCE",
   cms: "CMS",
+  cms_deposition: "CMS_DEPOSITION",
   network: "NETWORK",
   network_reversal: "NETWORK_REVERSAL",
   device_booking: "DEVICE_BOOKING",

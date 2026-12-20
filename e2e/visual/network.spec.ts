@@ -36,7 +36,9 @@ for (const [amount, outcome] of [
         .getByRole("dialog", { name: /receipt/i })
         .getByRole("button", { name: "Close" })
         .click();
-      await expect(main(page).getByRole("table")).toContainText("Asha Fictional");
+      await expect(
+        main(page).getByRole(test.info().project.name.startsWith("mobile-") ? "list" : "table"),
+      ).toContainText("Asha Fictional");
       await capture(page, "network", "history");
     }
   });

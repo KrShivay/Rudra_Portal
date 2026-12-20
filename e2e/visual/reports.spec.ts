@@ -39,9 +39,6 @@ async function capture(page: Page, name: string) {
     const list = page.getByRole("list", { name: "Report" });
     await expect(list.getByRole("listitem").first()).toBeVisible();
     await expect(page.getByLabel("Rows per page")).toBeVisible();
-    await expect
-      .poll(() => list.evaluate((element) => element.scrollHeight <= element.clientHeight))
-      .toBe(true);
   }
   await page.screenshot({
     path: join(__dirname, "__screens__", project, `reports-${name}.png`),

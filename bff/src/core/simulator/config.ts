@@ -26,6 +26,21 @@ const optionalJson = <T extends z.ZodType>(schema: T) =>
     }
   }, schema.optional());
 
+const cmsDepositionConfigSchema = z
+  .object({
+    minRupees: z.number().int().min(1).max(99_999_999),
+    maxRupees: z.number().int().min(1).max(99_999_999),
+    feePaise: z.number().int().min(0).max(100_000_000),
+  })
+  .refine(({ minRupees, maxRupees }) => minRupees <= maxRupees);
+
+export type CmsDepositionConfig = z.infer<typeof cmsDepositionConfigSchema>;
+export const defaultCmsDepositionConfig: CmsDepositionConfig = {
+  minRupees: 1,
+  maxRupees: 5000,
+  feePaise: 0,
+};
+
 export const simulatorConfigSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DEPLOY_ENV: z.enum(["local", "test", "production"]).default("local"),
@@ -43,6 +58,7 @@ export const simulatorConfigSchema = z.object({
     .nonnegative()
     .max(Number.MAX_SAFE_INTEGER)
     .default(1_000_000),
+  SIM_CMS_DEPOSITION_CONFIG: optionalJson(cmsDepositionConfigSchema),
   SIM_DMT_CONFIG: optionalJson(dmtConfigSchema),
   SIM_AEPS_CONFIG: optionalJson(aepsConfigSchema),
   SIM_DYNAMIC_QR_CONFIG: optionalJson(dynamicQrLimitsSchema),

@@ -763,6 +763,7 @@ async function listCoreReport(
       mapped = items.map((item) => ({
         id: item.id,
         service: "cms",
+        cmsKind: item.kind,
         createdAt: item.createdAt,
         completedAt: item.completedAt,
         amount: item.amount,

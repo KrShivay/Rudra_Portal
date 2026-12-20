@@ -1,5 +1,6 @@
 import { useHistoryMessages } from "./i18n";
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useStore } from "react-redux";
 import { api } from "@rd/api-client";
 import {
@@ -37,6 +38,7 @@ export type ServicePaymentResultProps<T extends ServicePaymentRecord> = {
   paymentTitle: string;
   referenceLabel: string;
   declinedMessage: string;
+  complaintService?: "cms";
   support?: OutcomeSupport;
   receiptRows: (payment: T) => Array<{ label: string; value: string }>;
 };
@@ -51,6 +53,7 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
   paymentTitle,
   referenceLabel,
   declinedMessage,
+  complaintService,
   support,
   receiptRows,
 }: ServicePaymentResultProps<T>) {
@@ -96,6 +99,16 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
         })}
       >
         <KeyValueList rows={rows} />
+        {complaintService && (
+          <Button
+            component={Link}
+            to={`/support?service=${complaintService}&reference=${encodeURIComponent(payment.id)}`}
+            onClick={onClose}
+            data-testid="payment-receipt-complaint"
+          >
+            {msg.raiseComplaint}
+          </Button>
+        )}
       </ServicePaymentReceipt>
     );
   }

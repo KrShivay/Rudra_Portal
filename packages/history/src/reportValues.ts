@@ -19,6 +19,8 @@ export function reportValue({ key }: ReportColumn, row: ReportRow, msg = english
       return row.senderName || row.senderMobile;
     case "counterpartyName":
       return row.counterpartyName || row.counterpartyId;
+    case "cmsKind":
+      return row.cmsKind === "cash_pickup" ? msg.cashPickup : msg.cashCollectionPayment;
     case "kind":
       if (row.service === "pg" && row.cardNetwork && row.cardType)
         return `${row.cardNetwork} ${row.cardType}`;

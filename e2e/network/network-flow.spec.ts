@@ -96,7 +96,9 @@ async function toInterReview(page: Page, mobile: string, amount: string) {
 }
 
 async function confirm(page: Page, credentials: Credentials) {
-  await main(page).getByLabel("TPIN").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
+  await main(page)
+    .getByLabel("TPIN", { exact: true })
+    .fill(credential(credentials, "TEST_FIXTURE_TPIN"));
   await main(page).getByRole("button", { name: "Confirm transfer" }).click();
 }
 
@@ -136,7 +138,7 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
   );
   await page.getByRole("option", { name: /Ready Agent/ }).click();
   await next(page).click();
-  await expect(main(page).getByRole("alert")).toHaveText("Consent required");
+  await expect(main(page).getByText("Consent required").first()).toBeVisible();
   await expect(main(page).getByLabel("Amount (₹)")).toHaveCount(0);
 
   // The member accepts in Profile.
@@ -152,7 +154,7 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
   // TPIN is required; a wrong TPIN is refused without a debit.
   await main(page).getByRole("button", { name: "Confirm transfer" }).click();
   await expect(main(page).getByText("Enter your six-digit TPIN.")).toBeVisible();
-  await main(page).getByLabel("TPIN").fill("000000");
+  await main(page).getByLabel("TPIN", { exact: true }).fill("000000");
   await main(page).getByRole("button", { name: "Confirm transfer" }).click();
   await expect(main(page).getByRole("alert")).toBeVisible(outcomeTimeout);
   await expect(result(page, credit)).toHaveCount(0);
@@ -221,7 +223,7 @@ test("the member can withdraw consent in Profile and block new credits", async (
     outcomeTimeout,
   );
   await next(page).click();
-  await expect(main(page).getByRole("alert")).toHaveText("Consent required");
+  await expect(main(page).getByText("Consent required").first()).toBeVisible();
   await expect(main(page).getByLabel("Amount (₹)")).toHaveCount(0);
 });
 

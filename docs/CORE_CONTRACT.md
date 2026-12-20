@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.42`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.43`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -37,6 +37,7 @@ English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
 
+- `1.0.0-draft.43` adds CMS employee lookup and employee OTP cash pickup authorization, settlement, and history.
 - `1.0.0-draft.42` adds direct-member network reversals, available member balances and separate, versioned reversal consent.
 - `1.0.0-draft.41` sets the DMT transfer minimum to ₹100: `POST /v1/dmt/quote` with `kind: transfer` requires `amount` ≥ 10,000 paise (owner, 18 Dec 2026; was any positive amount).
 - `1.0.0-draft.40` adds an optional `context` (`counterpartyId`, `remainingPaise`) to the `pull` action of the PG Inter FT report, so the portal no longer reads display columns (question 100).
@@ -1400,6 +1401,43 @@ or transition, a removed or renamed field, or a changed meaning is breaking and 
 `/v2`.
 
 ## Cash collection (CMS)
+
+### Employee cash pickup / drop (draft 43)
+
+Paths are relative to `/v1/agents/{agentId}/cms`.
+
+| Method and path                 | Purpose                                                                                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /employees/{code}`         | Look up an active seven-digit employee code. Return name, branch, hub, state and masked mobile. Unknown and inactive employees return distinct errors.           |
+| `POST /depositions/quote`       | Validate employee and whole-rupee amount against Core limits. Return principal, fee and total in paise.                                                          |
+| `POST /depositions`             | Authorize cash pickup for the confirmed total and issue the employee SMS OTP. Match the `Idempotency-Key` to `clientRef`. Return 201 on create or 200 on replay. |
+| `GET /depositions/{id}`         | Read the authorized pickup and current challenge or final result for its agent.                                                                                  |
+| `POST /depositions/{id}/verify` | Check the six-digit OTP for the challenge ID and current attempts version. Finalize the authorized debit at most once and return the current state.              |
+| `POST /depositions/{id}/resend` | Replace the challenge for the current challenge ID. Maintain the attempt budget and enforce a cooldown and send limit.                                           |
+
+The BFF verifies fresh TPIN on every initiation or replay. Core owns SMS and binds
+the challenge to the immutable authorization for that agent, employee and total.
+TPIN stays in the BFF. OTP confirmation completes that authorization. A stale
+answer returns the current state without consuming another attempt. The simulator
+allows three attempts across two resends, with a 30-second cooldown and five-minute
+OTP life within a 15-minute authorization. OTP exhaustion or final expiry requires
+a fresh authorization. The simulator uses fixture employee codes and simulates SMS
+locally. Default quote config is ₹1–₹5,000, zero fee.
+
+The simulator checks spendable balance under the wallet lock at confirmation and
+posts the debit and final status atomically. Successful pickups enter the existing
+CMS list with `kind: "cash_pickup"` and appear in the ledger as “Cash pickup”.
+When initialization times out, the BFF finds the authorization via its stored
+Core client reference. The simulator uses `clientRef` as the deposition ID.
+Provider SMS failure must reach the API with a localized, actionable error.
+
+**Questions for the Java team**
+
+Confirm configured production limits and fees, the employee directory and SMS
+delivery failure codes, and support lookup by the BFF client reference. Confirm
+whether a wallet hold is required while the employee OTP is outstanding.
+
+### Biller collections
 
 Draft `1.0.0-draft.17` adds six agent-scoped operations under `/v1/agents/{agentId}/cms`.
 

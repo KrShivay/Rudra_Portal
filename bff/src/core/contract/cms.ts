@@ -12,6 +12,12 @@ const reference = z.string().min(1).max(64);
 const amount = z.number().int().positive().max(100_000_000);
 const fee = z.number().int().nonnegative().max(100_000_000);
 const total = z.number().int().positive().max(200_000_000);
+const pickupRupees = z
+  .number({ error: "FIELD_CMS_DEPOSITION_AMOUNT_LIMIT" })
+  .int("FIELD_CMS_DEPOSITION_AMOUNT_LIMIT")
+  .min(1, "FIELD_CMS_DEPOSITION_AMOUNT_LIMIT")
+  .max(99_999_999, "FIELD_CMS_DEPOSITION_AMOUNT_LIMIT");
+const pickupTotal = z.number().int().positive().max(10_099_999_900);
 const timestamp = z.iso.datetime();
 
 const cmsFieldSchema = z.object({
@@ -58,9 +64,10 @@ export const cmsPaymentIdSchema = z.object({ id: z.uuid() });
 export const coreCmsPaymentIdSchema = agentParamsSchema.extend(cmsPaymentIdSchema.shape);
 export const cmsPaymentSchema = billerReference.extend({
   ...cmsPaymentIdSchema.shape,
-  amount,
+  kind: z.literal("cash_pickup").optional(),
+  amount: pickupTotal,
   fee,
-  total,
+  total: pickupTotal,
   status,
   reason: z.string().min(1).max(64).nullable(),
   providerRef: z.string().min(1).max(64).nullable(),
@@ -84,3 +91,50 @@ export type CmsQuoteRequest = z.infer<typeof cmsQuoteRequestSchema>;
 export type CmsReference = z.infer<typeof cmsReferenceSchema>;
 export type CoreCmsPay = z.infer<typeof coreCmsPaySchema>;
 export type CmsHistoryQuery = z.output<typeof cmsHistoryQuerySchema>;
+
+const employeeCode = z.string().regex(/^\d{7}$/, "FIELD_CMS_EMPLOYEE_CODE");
+export const cmsEmployeeParamsSchema = z.object({ code: employeeCode });
+export const cmsEmployeeSchema = cmsEmployeeParamsSchema.extend({
+  name: z.string().min(1).max(80),
+  branch: z.string().min(1).max(80),
+  hub: z.string().min(1).max(80),
+  state: z.string().min(1).max(80),
+  maskedMobile: z.string().regex(/^\*{6}\d{4}$/),
+});
+export const cmsDepositionQuoteRequestSchema = z.strictObject({
+  employeeCode,
+  rupees: pickupRupees,
+});
+export const cmsDepositionQuoteSchema = cmsDepositionQuoteRequestSchema.extend({
+  amount: pickupTotal,
+  fee,
+  total: pickupTotal,
+});
+export const cmsDepositionRequestSchema = cmsDepositionQuoteRequestSchema.extend({
+  expectedTotal: pickupTotal,
+});
+export const coreCmsDepositionRequestSchema = cmsDepositionRequestSchema.extend({
+  clientRef: z.uuid(),
+});
+export const cmsDepositionVerifySchema = z.strictObject({
+  challengeId: z.uuid(),
+  attemptsLeft: z.number().int().min(1).max(3),
+  otp: z.string().regex(/^\d{6}$/, "FIELD_SMS_OTP"),
+});
+export const cmsDepositionResendSchema = z.strictObject({ challengeId: z.uuid() });
+export const cmsDepositionSchema = cmsPaymentSchema.extend({
+  kind: z.literal("cash_pickup"),
+  challenge: z
+    .object({
+      challengeId: z.uuid(),
+      attemptsLeft: z.number().int().min(1).max(3),
+      resendsLeft: z.number().int().min(0).max(2),
+      resendAt: timestamp,
+      expiresAt: timestamp,
+    })
+    .nullable(),
+});
+export type CmsDeposition = z.infer<typeof cmsDepositionSchema>;
+export type CmsDepositionQuoteRequest = z.infer<typeof cmsDepositionQuoteRequestSchema>;
+export type CoreCmsDepositionRequest = z.infer<typeof coreCmsDepositionRequestSchema>;
+export type CmsDepositionVerify = z.infer<typeof cmsDepositionVerifySchema>;

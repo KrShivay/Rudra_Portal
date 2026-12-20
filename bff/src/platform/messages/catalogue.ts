@@ -1,5 +1,9 @@
 import { validationMessages } from "@rd/server-kit/validation-fields";
 import type { CoreErrorCode } from "../../core/contract/schemas.js";
+import { appDeviceRevocationMessages } from "./app-device.js";
+
+// Admin web imports app-device.js directly so it does not bundle this whole catalogue.
+export { appDeviceRevocationMessages };
 
 export type MessageLanguage = "en" | "hi";
 
@@ -10,17 +14,6 @@ export const bbpsCategoryNames: ReadonlyMap<string, Record<MessageLanguage, stri
   ["broadband", { en: "Broadband", hi: "ब्रॉडबैंड" }],
   ["credit_card", { en: "Credit card", hi: "क्रेडिट कार्ड" }],
 ]);
-
-export const appDeviceRevocationMessages = {
-  APP_DEVICE_REVOKED: {
-    en: "The agent’s app device has been revoked.",
-    hi: "एजेंट के ऐप डिवाइस का एक्सेस हटा दिया गया है।",
-  },
-  APP_DEVICE_NOT_BOUND: {
-    en: "No app device bound",
-    hi: "कोई ऐप डिवाइस जुड़ा नहीं है",
-  },
-};
 
 export const messages = {
   AEPS_INTENT_REQUIRED: {
@@ -257,6 +250,52 @@ export const messages = {
   CMS_PAYMENT_IN_PROGRESS: {
     en: "A payment is already pending for this collection. Check its status before paying again.",
     hi: "इस कलेक्शन का भुगतान पहले से लंबित है। दोबारा भुगतान से पहले उसकी स्थिति देखें।",
+  },
+  CMS_EMPLOYEE_NOT_FOUND: {
+    en: "Employee not found. Check the employee ID.",
+    hi: "कर्मचारी नहीं मिला। कर्मचारी आईडी जाँचें।",
+  },
+  CMS_EMPLOYEE_INACTIVE: { en: "This employee is inactive.", hi: "यह कर्मचारी सक्रिय नहीं है।" },
+  CMS_DEPOSITION_AMOUNT_LIMIT: {
+    en: "The amount is outside the cash pickup limits.",
+    hi: "राशि नकद पिकअप की सीमा से बाहर है।",
+  },
+  CMS_DEPOSITION_RESEND_EARLY: {
+    en: "Wait before requesting another employee OTP.",
+    hi: "कर्मचारी का OTP दोबारा मँगाने से पहले प्रतीक्षा करें।",
+  },
+  CMS_DEPOSITION_RESEND_LIMIT: {
+    en: "No employee OTP resends remain.",
+    hi: "कर्मचारी का OTP दोबारा भेजने की सीमा पूरी हो गई है।",
+  },
+  CMS_DEPOSITION_SMS_FAILED: {
+    en: "The employee SMS could not be sent. Try again or check the employee ID.",
+    hi: "कर्मचारी को SMS नहीं भेजा जा सका। फिर कोशिश करें या कर्मचारी आईडी जाँचें।",
+  },
+  CMS_DEPOSITION_OTP_INVALID: {
+    en: "The employee OTP is incorrect.",
+    hi: "कर्मचारी का OTP गलत है।",
+  },
+  CMS_DEPOSITION_RESTART: {
+    en: "The employee OTP can no longer be verified. Start a new cash pickup.",
+    hi: "कर्मचारी का OTP अब सत्यापित नहीं किया जा सकता। नया नकद पिकअप शुरू करें।",
+  },
+  CMS_DEPOSITION_PENDING: {
+    en: "We are checking the cash pickup status.",
+    hi: "हम नकद पिकअप की स्थिति जाँच रहे हैं।",
+  },
+  CMS_DEPOSITION_SUCCESS: { en: "Cash pickup completed.", hi: "नकद पिकअप पूरा हुआ।" },
+  CMS_DEPOSITION_FAILED: {
+    en: "Cash pickup could not be completed.",
+    hi: "नकद पिकअप पूरा नहीं हो सका।",
+  },
+  FIELD_CMS_EMPLOYEE_CODE: {
+    en: "Enter a seven-digit employee ID.",
+    hi: "सात अंकों की कर्मचारी आईडी दर्ज करें।",
+  },
+  FIELD_CMS_DEPOSITION_AMOUNT_LIMIT: {
+    en: "Enter an amount within the cash pickup limits.",
+    hi: "नकद पिकअप की सीमा के भीतर राशि दर्ज करें।",
   },
   CMS_PAYMENT_NOT_FOUND: {
     en: "We couldn't find that collection payment.",

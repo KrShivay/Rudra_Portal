@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { onboardingConfigSchema } from "./onboarding-config.js";
+import { CORE_REQUIRED_FIELD_KEYS, onboardingConfigSchema } from "./onboarding-config.js";
 
 /** @typedef {import("./onboarding-config.js").OnboardingConfig} OnboardingConfig */
 
@@ -330,15 +330,31 @@ const rawDefaultOnboardingConfig = {
 export const defaultOnboardingConfig = onboardingConfigSchema.parse(rawDefaultOnboardingConfig);
 
 /**
- * Fills field keys added after a config was saved (e.g. address.city) with their defaults,
- * so stored versions still parse under the current strict schema.
+ * Config for a field key a stored version predates: the default, but optional unless Core
+ * requires it, since that version never collected the field.
+ * @param {import("./onboarding-config.js").OnboardingFieldKey} key
+ */
+export function missingFieldDefault(key) {
+  const field = defaultOnboardingConfig.fields[key];
+  return CORE_REQUIRED_FIELD_KEYS.has(key) ? field : { ...field, required: false };
+}
+
+/**
+ * Fills what was added after a config was saved (e.g. address.city, business.areaType,
+ * documents) so stored versions still parse under the current strict schema.
  * @template T
  * @param {T} body
  * @returns {T}
  */
 export function withDefaultFields(body) {
   if (!body || typeof body !== "object" || !("fields" in body) || !body.fields) return body;
-  return { ...body, fields: { ...defaultOnboardingConfig.fields, ...body.fields } };
+  const fields = /** @type {Record<string, unknown>} */ (body.fields);
+  const missing = Object.fromEntries(
+    Object.keys(defaultOnboardingConfig.fields)
+      .filter((key) => !(key in fields))
+      .map((key) => [key, missingFieldDefault(/** @type {any} */ (key))]),
+  );
+  return { ...defaultOnboardingConfig, ...body, fields: { ...missing, ...fields } };
 }
 
 /** @param {OnboardingConfig} config */

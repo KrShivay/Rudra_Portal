@@ -16,6 +16,9 @@ const key = randomUUID();
 const tpin = "246810";
 const lookup = { billerId: "loan", fields: { loan_ref: "LOAN1000", mobile: "9000000000" } };
 const payload = { fetchRef, amount: 125000, expectedTotal: 125500, tpin };
+const employeeCode = "1234567";
+const pickup = { employeeCode, rupees: 1250, expectedTotal: 125000, tpin };
+const challengeId = randomUUID();
 const now = "2026-11-21T09:00:00.000Z";
 const reference = {
   billerId: "loan",
@@ -42,6 +45,24 @@ const payment = {
   completedAt: now,
 };
 
+const deposition = {
+  ...payment,
+  kind: "cash_pickup",
+  status: "pending",
+  reference: employeeCode,
+  fee: 0,
+  total: 125000,
+  completedAt: null,
+  providerRef: null,
+  challenge: {
+    challengeId,
+    attemptsLeft: 3,
+    resendsLeft: 2,
+    resendAt: now,
+    expiresAt: now,
+  },
+};
+
 let app: FastifyInstance;
 afterEach(async () => app?.close());
 
@@ -50,7 +71,11 @@ async function setup(enabled = true) {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   app.setErrorHandler((error, request, reply) => {
-    const problem = mapError(error, request.id);
+    const problem = mapError(
+      error,
+      request.id,
+      request.headers["accept-language"] === "hi" ? "hi" : "en",
+    );
     void reply.code(problem.status).send(problem);
   });
   await app.register(cookie);
@@ -74,6 +99,20 @@ async function setup(enabled = true) {
   const core = {
     fetchCmsReference: vi.fn().mockResolvedValue(reference),
     payCms: vi.fn().mockResolvedValue({ payment, replayed: false }),
+    getCmsPayment: vi.fn().mockResolvedValue(payment),
+    lookupCmsEmployee: vi.fn().mockResolvedValue({
+      code: employeeCode,
+      name: "Example employee",
+      branch: "Central",
+      hub: "Mumbai",
+      state: "Maharashtra",
+      maskedMobile: "******4321",
+    }),
+    quoteCmsDeposition: vi.fn(),
+    initiateCmsDeposition: vi.fn().mockResolvedValue({ deposition, replayed: false }),
+    getCmsDeposition: vi.fn().mockResolvedValue(deposition),
+    verifyCmsDeposition: vi.fn(),
+    resendCmsDepositionOtp: vi.fn(),
   };
   const factors = {
     current: vi.fn().mockResolvedValue({
@@ -181,4 +220,100 @@ it("uses generic Core lookup errors without echoing the submitted reference", as
   expect(response.statusCode).toBe(404);
   expect(response.json().code).toBe("CMS_REFERENCE_NOT_FOUND");
   expect(response.body).not.toContain(lookup.fields.loan_ref);
+});
+
+const pickupPath = "/v1/cms/depositions";
+const startPickup = (body: object = pickup) =>
+  app.inject({
+    method: "POST",
+    url: pickupPath,
+    headers: { "idempotency-key": key },
+    payload: body,
+  });
+
+it("validates employee codes and returns a masked lookup with Hindi errors", async () => {
+  const { core } = await setup();
+  const invalid = await app.inject({
+    url: "/v1/cms/employees/1234",
+    headers: { "accept-language": "hi" },
+  });
+  expect(invalid.statusCode).toBe(422);
+  expect(core.lookupCmsEmployee).not.toHaveBeenCalled();
+  expect((await app.inject(`/v1/cms/employees/${employeeCode}`)).json().maskedMobile).toBe(
+    "******4321",
+  );
+  core.lookupCmsEmployee.mockRejectedValueOnce(new CoreProblemError(404, "CMS_EMPLOYEE_INACTIVE"));
+  const inactive = await app.inject({
+    url: `/v1/cms/employees/${employeeCode}`,
+    headers: { "accept-language": "hi" },
+  });
+  expect(inactive.json().detail).toBe("यह कर्मचारी सक्रिय नहीं है।");
+});
+
+it("keeps the authorized details and key on an unknown pickup initiation", async () => {
+  const { core, factors, audit } = await setup();
+  core.initiateCmsDeposition.mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout"));
+  expect((await startPickup()).json()).toMatchObject({
+    status: "pending",
+    requestId: expect.any(String),
+  });
+  expect((await app.inject(`${pickupPath}/by-key/${key}`)).json().deposition).toMatchObject({
+    challenge: { challengeId },
+  });
+  expect((await startPickup({ ...pickup, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
+  expect((await startPickup()).statusCode).toBe(200);
+  expect(factors.verifyTpin).toHaveBeenCalledTimes(3);
+  const [first, second] = core.initiateCmsDeposition.mock.calls;
+  expect(first?.[1]).toEqual(second?.[1]);
+  expect(first?.[1]).toEqual({
+    employeeCode,
+    rupees: 1250,
+    expectedTotal: 125000,
+    clientRef: expect.any(String),
+  });
+  expect(audit).toEqual([
+    expect.objectContaining({ action: "cms.deposition.requested", meta: { total: 125000 } }),
+  ]);
+  expect((await startPickup({ ...pickup, rupees: 1300 })).json().code).toBe("IDEMPOTENCY_CONFLICT");
+});
+
+it("routes OTP verification as a continuation and turns ambiguous delivery into a pending response", async () => {
+  const { core, factors } = await setup();
+  const answer = { challengeId, attemptsLeft: 3, otp: "123456" };
+  const verify = (payload = answer) =>
+    app.inject({
+      method: "POST",
+      url: `${pickupPath}/${id}/verify`,
+      payload,
+    });
+  expect((await verify({ ...answer, otp: "12345" })).statusCode).toBe(422);
+  core.verifyCmsDeposition.mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout"));
+  expect((await verify()).statusCode).toBe(202);
+  expect(core.verifyCmsDeposition).toHaveBeenCalledExactlyOnceWith(
+    agentId,
+    id,
+    answer,
+    expect.anything(),
+  );
+  expect(factors.verifyTpin).not.toHaveBeenCalled();
+});
+
+it("presents a localized cash pickup result through the shared CMS payment read", async () => {
+  const { core } = await setup();
+  core.getCmsPayment.mockResolvedValueOnce({
+    ...deposition,
+    status: "failed",
+    reason: "CMS_DEPOSITION_RESTART",
+    completedAt: now,
+  });
+  const response = await app.inject({
+    url: `/v1/cms/payments/${id}`,
+    headers: { "accept-language": "hi" },
+  });
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toMatchObject({
+    kind: "cash_pickup",
+    status: "failed",
+    message: expect.stringContaining("नया नकद पिकअप शुरू करें।"),
+  });
 });

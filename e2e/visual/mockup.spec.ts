@@ -256,7 +256,7 @@ test("mobile bottom navigation and services sheet", async ({ page }, info) => {
   const sheet = page.getByRole("dialog", { name: "Services" });
   await expect(sheet.getByRole("menuitem", { name: "Recharge", exact: true })).toBeVisible();
   await capture(page, "mobile-services-sheet");
-  await page.keyboard.press("Escape");
+  await sheet.getByRole("menuitem").first().press("Escape");
   await expect(sheet).toBeHidden();
 });
 

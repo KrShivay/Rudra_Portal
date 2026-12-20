@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import postgres from "postgres";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { getContainerRuntimeClient } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -50,6 +51,95 @@ describe.skipIf(!docker)("Cash collection simulator", () => {
       payload,
       headers: { "idempotency-key": payload.clientRef },
     });
+
+  function initiatePickup(agent: string, clientRef = randomUUID(), rupees = 1000) {
+    return app.inject({
+      method: "POST",
+      url: `${base(agent)}/depositions`,
+      headers: { "idempotency-key": clientRef },
+      payload: { employeeCode: "1234567", rupees, expectedTotal: rupees * 100, clientRef },
+    });
+  }
+
+  it("validates pickup limits, rotates the employee challenge and posts a single debit", async () => {
+    const agent = randomUUID();
+    await post("/_sim/wallets", { agentId: agent, balance: 500000 });
+    expect((await app.inject(`${base(agent)}/employees/1234567`)).json().maskedMobile).toBe(
+      "******4321",
+    );
+    expect((await app.inject(`${base(agent)}/employees/1234568`)).json().code).toBe(
+      "CMS_EMPLOYEE_INACTIVE",
+    );
+    expect((await app.inject(`${base(agent)}/employees/1234569`)).json().code).toBe(
+      "CMS_EMPLOYEE_NOT_FOUND",
+    );
+    expect((await initiatePickup(agent, randomUUID(), 5001)).json().code).toBe(
+      "CMS_DEPOSITION_AMOUNT_LIMIT",
+    );
+    const clientRef = randomUUID();
+    const first = await initiatePickup(agent, clientRef);
+    expect(first.statusCode).toBe(201);
+    const { challenge } = first.json();
+    expect((await initiatePickup(agent, clientRef)).json().challenge).toEqual(challenge);
+    const path = `${base(agent)}/depositions/${clientRef}`;
+    const wallet = `/v1/agents/${agent}/wallet`;
+    expect((await app.inject(wallet)).json()).toMatchObject({ balance: 500000, held: 0 });
+    expect((await app.inject(`${base(randomUUID())}/depositions/${clientRef}`)).statusCode).toBe(
+      404,
+    );
+    expect((await post(`${path}/resend`, { challengeId: challenge.challengeId })).statusCode).toBe(
+      429,
+    );
+
+    const answer = { challengeId: challenge.challengeId, attemptsLeft: 3, otp: "000000" };
+    expect((await post(`${path}/verify`, answer)).json().challenge.attemptsLeft).toBe(2);
+    expect((await post(`${path}/verify`, answer)).json().challenge.attemptsLeft).toBe(2);
+    const sql = postgres(container.getConnectionUri());
+    try {
+      await sql`update cms_payments set employee_challenge = jsonb_set(employee_challenge, '{resendAt}',
+        to_jsonb('2000-01-01T00:00:00.000Z'::text)) where id=${clientRef}`;
+    } finally {
+      await sql.end();
+    }
+    const rotated = (await post(`${path}/resend`, { challengeId: challenge.challengeId })).json()
+      .challenge;
+    expect(rotated).toMatchObject({ attemptsLeft: 2, resendsLeft: 1 });
+    expect(rotated.challengeId).not.toBe(challenge.challengeId);
+    expect(
+      (await post(`${path}/verify`, { ...answer, attemptsLeft: 2, otp: "123456" })).json().status,
+    ).toBe("pending");
+
+    const verified = { challengeId: rotated.challengeId, attemptsLeft: 2, otp: "234567" };
+    const results = await Promise.all([
+      post(`${path}/verify`, verified),
+      post(`${path}/verify`, verified),
+    ]);
+    for (const response of results)
+      expect(response.json()).toMatchObject({ id: clientRef, status: "success", challenge: null });
+    expect((await app.inject(wallet)).json()).toMatchObject({ balance: 400000, held: 0 });
+    const day = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
+    const list = await app.inject({
+      url: `${base(agent)}/payments`,
+      query: { from: day, to: day },
+    });
+    expect(list.json().items).toEqual([
+      expect.objectContaining({ id: clientRef, kind: "cash_pickup" }),
+    ]);
+  });
+
+  it("requires a new pickup after three incorrect OTPs", async () => {
+    const agent = randomUUID();
+    const clientRef = randomUUID();
+    const { challenge } = (await initiatePickup(agent, clientRef)).json();
+    const path = `${base(agent)}/depositions/${clientRef}`;
+    const answer = { challengeId: challenge.challengeId, otp: "000000" };
+    for (const attemptsLeft of [3, 2, 1])
+      expect((await post(`${path}/verify`, { ...answer, attemptsLeft })).statusCode).toBe(200);
+    expect(
+      (await post(`${path}/verify`, { ...answer, attemptsLeft: 1, otp: "123456" })).json(),
+    ).toMatchObject({ status: "failed", reason: "CMS_DEPOSITION_RESTART", challenge: null });
+    expect((await initiatePickup(agent)).statusCode).toBe(201);
+  });
 
   it("holds and debits a pending collection once, even with concurrent requests", async () => {
     const agent = randomUUID();

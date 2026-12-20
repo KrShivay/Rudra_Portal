@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.42";
+export const coreContractVersion = "1.0.0-draft.43";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -124,6 +124,12 @@ export const coreErrorCodes = [
   "CMS_ALREADY_PAID",
   "CMS_PAYMENT_IN_PROGRESS",
   "CMS_PAYMENT_NOT_FOUND",
+  "CMS_EMPLOYEE_NOT_FOUND",
+  "CMS_EMPLOYEE_INACTIVE",
+  "CMS_DEPOSITION_AMOUNT_LIMIT",
+  "CMS_DEPOSITION_SMS_FAILED",
+  "CMS_DEPOSITION_RESEND_EARLY",
+  "CMS_DEPOSITION_RESEND_LIMIT",
   "LIC_POLICY_NOT_FOUND",
   "LIC_ALREADY_PAID",
   "LIC_PAYMENT_IN_PROGRESS",

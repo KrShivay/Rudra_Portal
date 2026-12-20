@@ -589,6 +589,8 @@ export const cmsPayments = pgTable(
     agentId: uuid("agent_id").notNull(),
     clientRef: uuid("client_ref").notNull(),
     fetchRef: uuid("fetch_ref").notNull(),
+    kind: text().notNull().default("biller"),
+    employeeChallenge: jsonb("employee_challenge"),
     billerId: text("biller_id").notNull(),
     reference: text().notNull(),
     amount: money("amount").notNull(),

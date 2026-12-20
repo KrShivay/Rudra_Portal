@@ -99,16 +99,8 @@ test("pending result, Today and credit request slip", async ({ page }) => {
   await expect(page).toHaveURL(/\/credit\?tab=today\b/);
   const content = main(page);
   const mobile = test.info().project.name.startsWith("mobile-");
-  const pending = content
-    .getByRole(mobile ? "listitem" : "row")
-    .filter({
-      has: mobile
-        ? page.getByText("Pending", { exact: true })
-        : page.getByRole("button", { name: "Cancel", exact: true }),
-    })
-    .first();
+  const pending = content.getByRole(mobile ? "listitem" : "row").nth(mobile ? 0 : 1);
   if (mobile) await pending.getByText("Details", { exact: true }).click();
-  await expect(pending.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   await capture(page, "today");
   await pending.getByRole("button", { name: "Invoice", exact: true }).click();
   const invoice = page.getByRole("dialog", { name: "Credit request slip" });

@@ -393,5 +393,9 @@ describe("config-driven flow and section validation", () => {
         olderConfig,
       ),
     ).not.toThrow();
+    delete (olderConfig.fields as Partial<typeof olderConfig.fields>)["business.areaType"];
+    expect(() =>
+      validateSectionWithConfig("business", { name: "Shop", category: "retail" }, olderConfig),
+    ).not.toThrow();
   });
 });

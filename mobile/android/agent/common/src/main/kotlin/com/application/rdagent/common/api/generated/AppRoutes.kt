@@ -149,6 +149,10 @@ object AppRoutes {
     /** POST /app/cms/v1/fetch */
     fun appFetchCmsReference(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/fetch", requiresAuth = true)
 
+    /** GET /app/cms/v1/depositions/by-key/{key} */
+    fun appFindCmsDeposition(key: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/by-key/${pathSegment(key)}", requiresAuth = true)
+
     /** GET /app/network/v1/reversals/by-key/{key} */
     fun appFindNetworkReversal(key: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/by-key/${pathSegment(key)}", requiresAuth = true)
@@ -161,6 +165,10 @@ object AppRoutes {
 
     /** GET /app/bbps/v1/consent */
     fun appGetBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/consent", requiresAuth = true)
+
+    /** GET /app/cms/v1/depositions/{id} */
+    fun appGetCmsDeposition(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/${pathSegment(id)}", requiresAuth = true)
 
     /** GET /app/cms/v1/payments/{id} */
     fun appGetCmsPayment(id: String): AppRoute =
@@ -316,6 +324,9 @@ object AppRoutes {
      * // query: from, to, cursor, limit, sort, direction
      */
     fun appGetWalletStatement(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet/statement", requiresAuth = true)
+
+    /** POST /app/cms/v1/depositions */
+    fun appInitiateCmsDeposition(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions", requiresAuth = true)
 
     /** POST /app/network/v1/consent/otp */
     fun appIssueNetworkConsentOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent/otp", requiresAuth = true)
@@ -499,6 +510,10 @@ object AppRoutes {
     /** POST /app/auth/v1/logout */
     fun appLogout(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/logout", requiresAuth = true)
 
+    /** GET /app/cms/v1/employees/{code} */
+    fun appLookupCmsEmployee(code: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/employees/${pathSegment(code)}", requiresAuth = true)
+
     /** GET /app/dmt/v1/ifsc/{ifsc} */
     fun appLookupDmtIfsc(ifsc: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/dmt/v1/ifsc/${pathSegment(ifsc)}", requiresAuth = true)
@@ -560,6 +575,9 @@ object AppRoutes {
     /** POST /app/bbps/v1/payments/quote */
     fun appQuoteBbpsPayment(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/payments/quote", requiresAuth = true)
 
+    /** POST /app/cms/v1/depositions/quote */
+    fun appQuoteCmsDeposition(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/quote", requiresAuth = true)
+
     /** POST /app/cms/v1/quote */
     fun appQuoteCmsPayment(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/quote", requiresAuth = true)
 
@@ -607,6 +625,10 @@ object AppRoutes {
 
     /** POST /app/push/v1/push-tokens */
     fun appRegisterPushToken(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/push/v1/push-tokens", requiresAuth = true)
+
+    /** POST /app/cms/v1/depositions/{id}/resend */
+    fun appResendCmsDepositionOtp(id: String): AppRoute =
+        AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/resend", requiresAuth = true)
 
     /** POST /app/pg/v1/inter-ft/agents/search */
     fun appSearchPgInterAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/inter-ft/agents/search", requiresAuth = true)
@@ -674,6 +696,10 @@ object AppRoutes {
 
     /** POST /app/settlement/v1/slips */
     fun appUploadSettlementSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/slips", requiresAuth = true)
+
+    /** POST /app/cms/v1/depositions/{id}/verify */
+    fun appVerifyCmsDeposition(id: String): AppRoute =
+        AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/verify", requiresAuth = true)
 
     /** POST /app/dmt/v1/senders/kyc/otp/verify */
     fun appVerifyDmtKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/otp/verify", requiresAuth = true)

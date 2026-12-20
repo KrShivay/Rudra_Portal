@@ -646,6 +646,11 @@
       "CMS_BILLER_NOT_FOUND",
       "CMS_PAYMENT_IN_PROGRESS",
       "CMS_PAYMENT_NOT_FOUND",
+      "CMS_EMPLOYEE_NOT_FOUND",
+      "CMS_EMPLOYEE_INACTIVE",
+      "CMS_DEPOSITION_RESEND_EARLY",
+      "CMS_DEPOSITION_RESEND_LIMIT",
+      "CMS_DEPOSITION_SMS_FAILED",
       "CMS_REFERENCE_NOT_FOUND",
       "INSUFFICIENT_BALANCE",
       "LIC_ALREADY_PAID",
@@ -4598,5 +4603,60 @@
     "reason": "WEB_TEMPORARY_CREDENTIAL_EXPIRED",
     "code": "TEMPORARY_PASSWORD_EXPIRED",
     "meaning": "Web temporary credential expired."
+  },
+  {
+    "reason": "CMS_DEPOSITION_AMOUNT_OUTSIDE_LIMIT",
+    "code": "CMS_DEPOSITION_AMOUNT_LIMIT",
+    "meaning": "The amount is outside the configured cash pickup limits."
+  },
+  {
+    "reason": "SIM_CMS_EMPLOYEE_INACTIVE",
+    "code": "CMS_EMPLOYEE_INACTIVE",
+    "meaning": "Employee exists but is inactive."
+  },
+  {
+    "reason": "SIM_CMS_EMPLOYEE_CODE_UNKNOWN",
+    "code": "CMS_EMPLOYEE_NOT_FOUND",
+    "meaning": "No employee matches the code."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_AMOUNT_OUTSIDE_LIMIT",
+    "code": "CMS_DEPOSITION_AMOUNT_LIMIT",
+    "meaning": "The amount does not meet the simulator limits."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "The client reference was used with different cash pickup details."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_QUOTE_CHANGED",
+    "code": "QUOTE_INVALID",
+    "meaning": "The submitted expected total differs from the current quote."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_SMS_DELIVERY_FAILED",
+    "code": "CMS_DEPOSITION_SMS_FAILED",
+    "meaning": "The simulated partner could not send the employee SMS."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_ID_UNKNOWN",
+    "code": "CMS_PAYMENT_NOT_FOUND",
+    "meaning": "No cash pickup belongs to this agent and ID."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_OTP_RESEND_EXHAUSTED",
+    "code": "CMS_DEPOSITION_RESEND_LIMIT",
+    "meaning": "The challenge has no remaining sends."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_OTP_RESEND_TOO_EARLY",
+    "code": "CMS_DEPOSITION_RESEND_EARLY",
+    "meaning": "The resend cooldown has not elapsed."
+  },
+  {
+    "reason": "SIM_CMS_DEPOSITION_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The Core idempotency key differs from the client reference."
   }
 ]

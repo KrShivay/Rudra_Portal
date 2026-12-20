@@ -458,12 +458,17 @@ function CmsInvoice({ id, onClose }: { id: string; onClose: () => void }) {
       onClose={onClose}
       tag="Cms"
       useGetQuery={useGetCmsPaymentQuery}
-      paymentTitle={msg.cashCollectionPayment}
+      paymentTitle={payment.kind === "cash_pickup" ? msg.cashPickup : msg.cashCollectionPayment}
+      complaintService={payment.kind === "cash_pickup" ? "cms" : undefined}
       referenceLabel={msg.providerReference}
       declinedMessage={msg.billerDeclined}
       receiptRows={(item) => [
-        { label: msg.biller, value: item.billerName },
-        { label: msg.customerReference, value: item.reference },
+        ...(item.kind === "cash_pickup"
+          ? [{ label: msg.employeeId, value: item.reference }]
+          : [
+              { label: msg.biller, value: item.billerName },
+              { label: msg.customerReference, value: item.reference },
+            ]),
         { label: msg.collectedAmount, value: amountLabel(item.amount) },
         ...(item.fee ? [{ label: msg.serviceFee, value: amountLabel(item.fee) }] : []),
       ]}

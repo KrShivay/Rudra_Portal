@@ -1539,6 +1539,69 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({ url: `/v1/pg/credit/requests/${queryArg.id}` }),
     }),
+    lookupCmsEmployee: build.query<
+      LookupCmsEmployeeApiResponse,
+      LookupCmsEmployeeApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/cms/employees/${queryArg.code}` }),
+    }),
+    quoteCmsDeposition: build.mutation<
+      QuoteCmsDepositionApiResponse,
+      QuoteCmsDepositionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/cms/depositions/quote`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    initiateCmsDeposition: build.mutation<
+      InitiateCmsDepositionApiResponse,
+      InitiateCmsDepositionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/cms/depositions`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    findCmsDeposition: build.query<
+      FindCmsDepositionApiResponse,
+      FindCmsDepositionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/cms/depositions/by-key/${queryArg.key}`,
+      }),
+    }),
+    getCmsDeposition: build.query<
+      GetCmsDepositionApiResponse,
+      GetCmsDepositionApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/cms/depositions/${queryArg.id}` }),
+    }),
+    verifyCmsDeposition: build.mutation<
+      VerifyCmsDepositionApiResponse,
+      VerifyCmsDepositionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/cms/depositions/${queryArg.id}/verify`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    resendCmsDepositionOtp: build.mutation<
+      ResendCmsDepositionOtpApiResponse,
+      ResendCmsDepositionOtpApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/cms/depositions/${queryArg.id}/resend`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     listCmsBillers: build.query<
       ListCmsBillersApiResponse,
       ListCmsBillersApiArg
@@ -3425,6 +3488,8 @@ export type ListReportApiResponse = /** status 200 Default Response */ {
     circle?: string | null;
     /** Full recharge number. Older receipts without a stored full number show only the last four characters. */
     number?: string | null;
+    /** CMS employee cash pickup */
+    cmsKind?: "cash_pickup";
     /** BBPS or CMS biller */
     biller?: string | null;
     /** BBPS biller category */
@@ -6872,6 +6937,212 @@ export type GetPgCreditRequestApiResponse = /** status 200 Default Response */ {
 export type GetPgCreditRequestApiArg = {
   id: string;
 };
+export type LookupCmsEmployeeApiResponse = /** status 200 Default Response */ {
+  code: string;
+  name: string;
+  branch: string;
+  hub: string;
+  state: string;
+  maskedMobile: string;
+};
+export type LookupCmsEmployeeApiArg = {
+  code: string;
+};
+export type QuoteCmsDepositionApiResponse = /** status 200 Default Response */ {
+  employeeCode: string;
+  rupees: number;
+  amount: number;
+  fee: number;
+  total: number;
+};
+export type QuoteCmsDepositionApiArg = {
+  body: {
+    employeeCode: string;
+    rupees: number;
+  };
+};
+export type InitiateCmsDepositionApiResponse =
+  | /** status 200 Default Response */ {
+      billerId: string;
+      billerName: string;
+      reference: string;
+      id: string;
+      kind: "cash_pickup";
+      amount: number;
+      fee: number;
+      total: number;
+      status: "pending" | "success" | "failed";
+      reason: string | null;
+      providerRef: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      challenge: {
+        challengeId: string;
+        attemptsLeft: number;
+        resendsLeft: number;
+        resendAt: string;
+        expiresAt: string;
+      } | null;
+      message: string;
+    }
+  | /** status 201 Default Response */ {
+      billerId: string;
+      billerName: string;
+      reference: string;
+      id: string;
+      kind: "cash_pickup";
+      amount: number;
+      fee: number;
+      total: number;
+      status: "pending" | "success" | "failed";
+      reason: string | null;
+      providerRef: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      challenge: {
+        challengeId: string;
+        attemptsLeft: number;
+        resendsLeft: number;
+        resendAt: string;
+        expiresAt: string;
+      } | null;
+      message: string;
+    }
+  | /** status 202 Default Response */ {
+      status: "pending";
+      message: string;
+      requestId: string;
+    };
+export type InitiateCmsDepositionApiArg = {
+  "idempotency-key": string;
+  body: {
+    employeeCode: string;
+    rupees: number;
+    expectedTotal: number;
+    tpin?: string;
+  };
+};
+export type FindCmsDepositionApiResponse = /** status 200 Default Response */ {
+  deposition: {
+    billerId: string;
+    billerName: string;
+    reference: string;
+    id: string;
+    kind: "cash_pickup";
+    amount: number;
+    fee: number;
+    total: number;
+    status: "pending" | "success" | "failed";
+    reason: string | null;
+    providerRef: string | null;
+    createdAt: string;
+    completedAt: string | null;
+    challenge: {
+      challengeId: string;
+      attemptsLeft: number;
+      resendsLeft: number;
+      resendAt: string;
+      expiresAt: string;
+    } | null;
+    message: string;
+  } | null;
+};
+export type FindCmsDepositionApiArg = {
+  key: string;
+};
+export type GetCmsDepositionApiResponse = /** status 200 Default Response */ {
+  billerId: string;
+  billerName: string;
+  reference: string;
+  id: string;
+  kind: "cash_pickup";
+  amount: number;
+  fee: number;
+  total: number;
+  status: "pending" | "success" | "failed";
+  reason: string | null;
+  providerRef: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  challenge: {
+    challengeId: string;
+    attemptsLeft: number;
+    resendsLeft: number;
+    resendAt: string;
+    expiresAt: string;
+  } | null;
+  message: string;
+};
+export type GetCmsDepositionApiArg = {
+  id: string;
+};
+export type VerifyCmsDepositionApiResponse =
+  | /** status 200 Default Response */ {
+      billerId: string;
+      billerName: string;
+      reference: string;
+      id: string;
+      kind: "cash_pickup";
+      amount: number;
+      fee: number;
+      total: number;
+      status: "pending" | "success" | "failed";
+      reason: string | null;
+      providerRef: string | null;
+      createdAt: string;
+      completedAt: string | null;
+      challenge: {
+        challengeId: string;
+        attemptsLeft: number;
+        resendsLeft: number;
+        resendAt: string;
+        expiresAt: string;
+      } | null;
+      message: string;
+    }
+  | /** status 202 Default Response */ {
+      status: "pending";
+      message: string;
+      requestId: string;
+    };
+export type VerifyCmsDepositionApiArg = {
+  id: string;
+  body: {
+    challengeId: string;
+    attemptsLeft: number;
+    otp: string;
+  };
+};
+export type ResendCmsDepositionOtpApiResponse =
+  /** status 200 Default Response */ {
+    billerId: string;
+    billerName: string;
+    reference: string;
+    id: string;
+    kind: "cash_pickup";
+    amount: number;
+    fee: number;
+    total: number;
+    status: "pending" | "success" | "failed";
+    reason: string | null;
+    providerRef: string | null;
+    createdAt: string;
+    completedAt: string | null;
+    challenge: {
+      challengeId: string;
+      attemptsLeft: number;
+      resendsLeft: number;
+      resendAt: string;
+      expiresAt: string;
+    } | null;
+    message: string;
+  };
+export type ResendCmsDepositionOtpApiArg = {
+  id: string;
+  body: {
+    challengeId: string;
+  };
+};
 export type ListCmsBillersApiResponse = /** status 200 Default Response */ {
   items: {
     id: string;
@@ -6933,6 +7204,7 @@ export type ListCmsPaymentsApiResponse = /** status 200 Default Response */ {
     billerName: string;
     reference: string;
     id: string;
+    kind?: "cash_pickup";
     amount: number;
     fee: number;
     total: number;
@@ -6958,6 +7230,7 @@ export type PayCmsApiResponse =
       billerName: string;
       reference: string;
       id: string;
+      kind?: "cash_pickup";
       amount: number;
       fee: number;
       total: number;
@@ -6973,6 +7246,7 @@ export type PayCmsApiResponse =
       billerName: string;
       reference: string;
       id: string;
+      kind?: "cash_pickup";
       amount: number;
       fee: number;
       total: number;
@@ -6997,6 +7271,7 @@ export type GetCmsPaymentApiResponse = /** status 200 Default Response */ {
   billerName: string;
   reference: string;
   id: string;
+  kind?: "cash_pickup";
   amount: number;
   fee: number;
   total: number;
@@ -20761,6 +21036,13 @@ export const {
   useUploadPgCreditSlipMutation,
   useCreatePgCreditRequestMutation,
   useGetPgCreditRequestQuery,
+  useLookupCmsEmployeeQuery,
+  useQuoteCmsDepositionMutation,
+  useInitiateCmsDepositionMutation,
+  useFindCmsDepositionQuery,
+  useGetCmsDepositionQuery,
+  useVerifyCmsDepositionMutation,
+  useResendCmsDepositionOtpMutation,
   useListCmsBillersQuery,
   useFetchCmsReferenceMutation,
   useQuoteCmsPaymentMutation,

@@ -102,6 +102,7 @@ const columns = {
   ],
   cms: [
     dateTime,
+    ["cmsKind", "Type"],
     ["biller", "Biller"],
     amount,
     ["account", "Customer reference"],

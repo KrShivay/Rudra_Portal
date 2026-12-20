@@ -1,3 +1,4 @@
+import { hashPassword } from "@rd/server-kit/password";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
@@ -59,6 +60,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
   let store: ReturnType<typeof createSimulatorStore>;
   let cookie: string;
   let otherCookie: string;
+  let losePickupReply = false;
 
   const config = testConfig();
   const keyring = createKeyring(config);
@@ -117,8 +119,18 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
         const url = new URL(String(input));
         const result = await simulator.inject({
           url: url.pathname + url.search,
+          method: init?.method as "GET" | "POST" | undefined,
+          ...(typeof init?.body === "string" && { payload: init.body }),
           headers: Object.fromEntries(new Headers(init?.headers)),
         });
+        if (
+          losePickupReply &&
+          url.pathname.endsWith("/cms/depositions") &&
+          result.statusCode === 201
+        ) {
+          losePickupReply = false;
+          throw new Error("Simulated disconnect after Core commit");
+        }
         return new Response(result.body, {
           status: result.statusCode,
           headers: result.headers as HeadersInit,
@@ -646,6 +658,62 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     expect(exported.statusCode).toBe(200);
     expect(exported.body).toContain("9876543210");
     expect(exported.body).toContain("UPI000000000001");
+  });
+
+  it("recovers a lost pickup initiation, requires fresh TPIN on replay and reports the settled debit", async () => {
+    const tpin = "246810";
+    await owner.db
+      .update(agentCredentials)
+      .set({ tpinHash: await hashPassword(tpin) })
+      .where(eq(agentCredentials.agentId, agentId));
+    await simulator.inject({
+      method: "POST",
+      url: "/_sim/wallets",
+      payload: { agentId, balance: 500000 },
+    });
+    const key = randomUUID();
+    const postHeaders = {
+      cookie,
+      origin: "http://localhost:3000",
+      "x-requested-with": "portal",
+      "idempotency-key": key,
+    };
+    const input = { employeeCode: "1234567", rupees: 250, expectedTotal: 25000 };
+    const start = (proof?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/cms/depositions",
+        headers: postHeaders,
+        payload: { ...input, tpin: proof },
+      });
+    losePickupReply = true;
+    expect((await start(tpin)).statusCode).toBe(202);
+    const tracked = await app.inject({
+      url: `/v1/cms/depositions/by-key/${key}`,
+      headers: { cookie },
+    });
+    const { deposition } = tracked.json();
+    expect(deposition).toMatchObject({
+      kind: "cash_pickup",
+      status: "pending",
+      challenge: { attemptsLeft: 3 },
+    });
+    expect((await start()).json().code).toBe("TPIN_REQUIRED");
+    expect((await start(tpin)).json()).toMatchObject({
+      id: deposition.id,
+      challenge: deposition.challenge,
+    });
+    const result = await app.inject({
+      method: "POST",
+      url: `/v1/cms/depositions/${deposition.id}/verify`,
+      headers: postHeaders,
+      payload: { challengeId: deposition.challenge.challengeId, attemptsLeft: 3, otp: "123456" },
+    });
+    expect(result.json()).toMatchObject({ id: deposition.id, status: "success" });
+    const day = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
+    expect((await report("cms", { from: day, to: day })).page.items).toContainEqual(
+      expect.objectContaining({ id: deposition.id, cmsKind: "cash_pickup", amount: 25000 }),
+    );
   });
 
   it("supports pg, insurance, cms and network reports with filters, search and masking rules", async () => {

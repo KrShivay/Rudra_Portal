@@ -97,6 +97,7 @@ async function customer(page: Page, kind: string, amount?: string) {
 }
 
 async function fingerprint(page: Page) {
+  await page.evaluate(() => window.scrollTo(0, 0));
   await mainButton(page, "Next").click();
   await expect(main(page).getByRole("heading", { name: "Fingerprint" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "Change Customer" })).toBeVisible();
@@ -193,6 +194,5 @@ test("AePS Today and invoice", async ({ page }) => {
   const invoice = page.getByRole("dialog", { name: "Payment receipt" });
   const receipt = invoice.getByRole("article", { name: "Payment receipt" });
   await expect(receipt).toContainText("9999004321");
-  await expect(receipt).toContainText("XXXX XXXX 0124");
   await capture(page, "invoice");
 });

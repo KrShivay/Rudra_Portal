@@ -2,6 +2,11 @@ import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import {
   cmsPaymentSchema,
+  cmsDepositionSchema,
+  type CmsDeposition,
+  type CmsDepositionQuoteRequest,
+  type CmsDepositionVerify,
+  type CoreCmsDepositionRequest,
   type CmsBiller,
   type CmsFetchRequest,
   type CmsHistoryQuery,
@@ -10,6 +15,8 @@ import {
   type CoreCmsPay,
 } from "../contract/cms.js";
 import { ApplicationError } from "../../platform/errors.js";
+
+import type { CmsDepositionConfig } from "./config.js";
 
 type Biller = CmsBiller & {
   referenceField: string;
@@ -198,6 +205,7 @@ function view(row: postgres.Row) {
   const fee = Number(row.fee);
   return cmsPaymentSchema.parse({
     id: row.id,
+    ...(row.kind === "cash_pickup" && { kind: row.kind }),
     billerId: row.biller_id,
     billerName: row.biller_name,
     reference: row.reference,
@@ -218,17 +226,18 @@ async function debit(
   total: number,
   release: number,
   now: Date,
+  narration = "Cash collection",
 ) {
   const [wallet] =
     await tx`update wallets set balance=balance-${total}, held=held-${release}, updated_at=${now}
     where agent_id=${agentId} returning balance`;
   await tx`insert into ledger_entries (account,direction,amount,balance_after,narration,at)
-    values (${"wallet:" + agentId},'debit',${total},${wallet!.balance},'Cash collection',${now}),
-    ('partner:cms','credit',${total},null,'Cash collection',${now})`;
+    values (${"wallet:" + agentId},'debit',${total},${wallet!.balance},${narration},${now}),
+    ('partner:cms','credit',${total},null,${narration},${now})`;
 }
 
 async function resolvePayment(tx: postgres.TransactionSql, row: postgres.Row, now: Date) {
-  if (row.status !== "pending" || row.resolves_at > now) return row;
+  if (row.status !== "pending" || !row.resolves_at || row.resolves_at > now) return row;
   const total = Number(row.amount) + Number(row.fee);
   await debit(tx, row.agent_id, total, total, now);
   const [updated] = await tx`update cms_payments set status='success',completed_at=${now}
@@ -246,6 +255,7 @@ export async function payCms(sql: postgres.Sql, agentId: string, input: CoreCmsP
       await tx`select * from cms_payments where client_ref=${clientRef} for update`;
     if (existing) {
       if (
+        existing.kind !== "biller" ||
         existing.agent_id !== owner ||
         existing.fetch_ref !== fetchRef ||
         Number(existing.amount) !== input.amount ||
@@ -349,5 +359,238 @@ export async function resolveDueCms(sql: postgres.Sql, now: Date) {
       order by agent_id,id limit 100 for update skip locked`;
     for (const row of rows) await resolvePayment(tx, row, now);
     return rows.length;
+  });
+}
+
+const fixtureEmployee = {
+  code: "1234567",
+  name: "Simulated employee",
+  branch: "Mumbai Central",
+  hub: "Mumbai",
+  state: "Maharashtra",
+  maskedMobile: "******4321",
+};
+
+export function lookupCmsEmployee(code: string) {
+  if (code === "1234568")
+    throw new ApplicationError(404, "CMS_EMPLOYEE_INACTIVE", "Employee is inactive", {
+      reason: "SIM_CMS_EMPLOYEE_INACTIVE",
+    });
+  if (code === "1234570")
+    return { ...fixtureEmployee, code, name: "Simulated SMS failure employee" };
+  if (code !== fixtureEmployee.code)
+    throw new ApplicationError(404, "CMS_EMPLOYEE_NOT_FOUND", "Employee not found", {
+      reason: "SIM_CMS_EMPLOYEE_CODE_UNKNOWN",
+    });
+  return fixtureEmployee;
+}
+
+export function quoteCmsDeposition(input: CmsDepositionQuoteRequest, config: CmsDepositionConfig) {
+  lookupCmsEmployee(input.employeeCode);
+  if (input.rupees < config.minRupees || input.rupees > config.maxRupees)
+    throw new ApplicationError(
+      422,
+      "CMS_DEPOSITION_AMOUNT_LIMIT",
+      "Amount outside cash pickup limits",
+      {
+        reason: "SIM_CMS_DEPOSITION_AMOUNT_OUTSIDE_LIMIT",
+      },
+    );
+  const amount = input.rupees * 100;
+  return { ...input, amount, fee: config.feePaise, total: amount + config.feePaise };
+}
+
+type Challenge = NonNullable<CmsDeposition["challenge"]>;
+const challengeTtl = 5 * 60_000;
+const authorizationTtl = 15 * 60_000;
+const resendCooldown = 30_000;
+const fixtureCodes = ["345678", "234567", "123456"];
+
+function newChallenge(now: Date, resendsLeft = 2, attemptsLeft = 3): Challenge {
+  return {
+    challengeId: randomUUID(),
+    attemptsLeft,
+    resendsLeft,
+    resendAt: new Date(now.getTime() + resendCooldown).toISOString(),
+    expiresAt: new Date(now.getTime() + challengeTtl).toISOString(),
+  };
+}
+
+function depositionView(row: postgres.Row) {
+  return cmsDepositionSchema.parse({
+    ...view(row),
+    challenge: row.status === "pending" ? row.employee_challenge : null,
+  });
+}
+
+async function finishDeposition(
+  tx: postgres.TransactionSql,
+  id: string,
+  now: Date,
+  reason: string | null,
+) {
+  const [updated] = await tx`update cms_payments set
+    status=${reason ? "failed" : "success"},reason=${reason},completed_at=${now},
+    employee_challenge=null where id=${id} returning *`;
+  return updated!;
+}
+
+async function expireDeposition(tx: postgres.TransactionSql, row: postgres.Row, now: Date) {
+  const challenge = row.employee_challenge as Challenge | null;
+  if (
+    challenge &&
+    (now.getTime() >= (row.created_at as Date).getTime() + authorizationTtl ||
+      (!challenge.resendsLeft && now.getTime() >= Date.parse(challenge.expiresAt)))
+  )
+    return finishDeposition(tx, row.id, now, "CMS_DEPOSITION_RESTART");
+  return row;
+}
+
+export async function initiateCmsDeposition(
+  sql: postgres.Sql,
+  agentId: string,
+  input: CoreCmsDepositionRequest,
+  config: CmsDepositionConfig,
+) {
+  const owner = agentId.toLowerCase();
+  const clientRef = input.clientRef.toLowerCase();
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtextextended(${"cms-client:" + clientRef},0))`;
+    const [existing] =
+      await tx`select * from cms_payments where client_ref=${clientRef} for update`;
+    const now = new Date();
+    if (existing) {
+      if (
+        existing.kind !== "cash_pickup" ||
+        existing.agent_id !== owner ||
+        existing.reference !== input.employeeCode ||
+        Number(existing.amount) !== input.rupees * 100 ||
+        Number(existing.amount) + Number(existing.fee) !== input.expectedTotal
+      )
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Cash pickup details changed", {
+          reason: "SIM_CMS_DEPOSITION_REPLAY_MISMATCH",
+        });
+      return {
+        deposition: depositionView(await expireDeposition(tx, existing, now)),
+        replayed: true,
+      };
+    }
+
+    const { employeeCode, amount, fee, total } = quoteCmsDeposition(input, config);
+    if (input.expectedTotal !== total)
+      throw new ApplicationError(422, "QUOTE_INVALID", "Review the updated cash pickup quote", {
+        reason: "SIM_CMS_DEPOSITION_QUOTE_CHANGED",
+      });
+    if (employeeCode === "1234570")
+      throw new ApplicationError(422, "CMS_DEPOSITION_SMS_FAILED", "Employee SMS delivery failed", {
+        reason: "SIM_CMS_DEPOSITION_SMS_DELIVERY_FAILED",
+      });
+    // The simulator models partner SMS using the fixture code for this challenge generation.
+    const [row] = await tx`insert into cms_payments
+      (id,agent_id,client_ref,fetch_ref,biller_id,biller_name,reference,amount,fee,status,
+       created_at,kind,employee_challenge)
+      values (${clientRef},${owner},${clientRef},${randomUUID()},'cash_pickup','Cash pickup',
+        ${employeeCode},${amount},${fee},'pending',${now},'cash_pickup',
+        ${tx.json(newChallenge(now))}) returning *`;
+    return { deposition: depositionView(row!), replayed: false };
+  });
+}
+
+async function withDeposition(
+  sql: postgres.Sql,
+  agentId: string,
+  id: string,
+  apply: (
+    tx: postgres.TransactionSql,
+    row: postgres.Row,
+    challenge: Challenge,
+    now: Date,
+  ) => Promise<postgres.Row>,
+) {
+  return sql.begin(async (tx) => {
+    const [row] = await tx`select * from cms_payments
+      where agent_id=${agentId} and id=${id} and kind='cash_pickup' for update`;
+    if (!row)
+      throw new ApplicationError(404, "CMS_PAYMENT_NOT_FOUND", "Cash pickup not found", {
+        reason: "SIM_CMS_DEPOSITION_ID_UNKNOWN",
+      });
+    const now = new Date();
+    const current = await expireDeposition(tx, row, now);
+    return depositionView(
+      current.employee_challenge
+        ? await apply(tx, current, current.employee_challenge as Challenge, now)
+        : current,
+    );
+  });
+}
+
+export function getCmsDeposition(sql: postgres.Sql, agentId: string, id: string) {
+  return withDeposition(sql, agentId, id, async (_tx, row) => row);
+}
+
+export function resendCmsDepositionOtp(
+  sql: postgres.Sql,
+  agentId: string,
+  id: string,
+  challengeId: string,
+) {
+  return withDeposition(sql, agentId, id, async (tx, row, challenge, now) => {
+    if (challenge.challengeId !== challengeId.toLowerCase()) return row;
+    if (!challenge.resendsLeft)
+      throw new ApplicationError(
+        429,
+        "CMS_DEPOSITION_RESEND_LIMIT",
+        "No employee OTP resends remain",
+        {
+          reason: "SIM_CMS_DEPOSITION_OTP_RESEND_EXHAUSTED",
+        },
+      );
+    if (Date.parse(challenge.resendAt) > now.getTime())
+      throw new ApplicationError(
+        429,
+        "CMS_DEPOSITION_RESEND_EARLY",
+        "Wait before requesting another employee OTP",
+        {
+          reason: "SIM_CMS_DEPOSITION_OTP_RESEND_TOO_EARLY",
+        },
+      );
+    const next = newChallenge(now, challenge.resendsLeft - 1, challenge.attemptsLeft);
+    const [updated] =
+      await tx`update cms_payments set reason=null,employee_challenge=${tx.json(next)}
+      where id=${id} returning *`;
+    return updated!;
+  });
+}
+
+export function verifyCmsDeposition(
+  sql: postgres.Sql,
+  agentId: string,
+  id: string,
+  answer: CmsDepositionVerify,
+) {
+  return withDeposition(sql, agentId, id, async (tx, row, challenge, now) => {
+    // Versions make a repeated or concurrent answer consume at most one attempt.
+    if (
+      answer.challengeId.toLowerCase() !== challenge.challengeId ||
+      answer.attemptsLeft !== challenge.attemptsLeft
+    )
+      return row;
+    if (now.getTime() >= Date.parse(challenge.expiresAt)) return row;
+    if (answer.otp !== fixtureCodes[challenge.resendsLeft]) {
+      if (challenge.attemptsLeft === 1)
+        return finishDeposition(tx, id, now, "CMS_DEPOSITION_RESTART");
+      const next = { ...challenge, attemptsLeft: challenge.attemptsLeft - 1 };
+      const [updated] = await tx`update cms_payments set reason='CMS_DEPOSITION_OTP_INVALID',
+        employee_challenge=${tx.json(next)} where id=${id} returning *`;
+      return updated!;
+    }
+
+    const [wallet] =
+      await tx`select balance,held from wallets where agent_id=${agentId} for update`;
+    const total = Number(row.amount) + Number(row.fee);
+    if (!wallet || Number(wallet.balance) - Number(wallet.held) < total)
+      return finishDeposition(tx, id, now, "INSUFFICIENT_BALANCE");
+    await debit(tx, agentId, total, 0, now, "Cash pickup");
+    return finishDeposition(tx, id, now, null);
   });
 }
