@@ -38,13 +38,6 @@ async function pickBiller(page: Page, name: string) {
   await page.getByRole("option", { name, exact: true }).click();
 }
 
-async function pickStatus(page: Page, option: string) {
-  await main(page)
-    .getByRole("button", { name: /^Status/ })
-    .click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
 async function fetchLoan(page: Page, reference: string) {
   await pickBiller(page, "Example Finance");
   await main(page).getByLabel("Loan reference").fill(reference);
@@ -73,7 +66,9 @@ async function reviewCompany(page: Page, reference: string, amount: string) {
 }
 
 async function confirmWithTpin(page: Page, credentials: Credentials) {
-  await main(page).getByLabel("TPIN").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
+  await main(page)
+    .getByLabel("TPIN", { exact: true })
+    .fill(credential(credentials, "TEST_FIXTURE_TPIN"));
   await main(page).getByRole("button", { name: "Confirm collection" }).click();
 }
 
@@ -135,7 +130,7 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
   // The TPIN is required, and a wrong one is refused without a debit.
   await main(page).getByRole("button", { name: "Confirm collection" }).click();
   await expect(main(page).getByText("Enter your six-digit TPIN.")).toBeVisible();
-  await main(page).getByLabel("TPIN").fill("000000");
+  await main(page).getByLabel("TPIN", { exact: true }).fill("000000");
   await main(page).getByRole("button", { name: "Confirm collection" }).click();
   await expect(main(page).getByRole("alert")).toBeVisible(outcomeTimeout);
   await expect(resultDialog(page)).toHaveCount(0);
@@ -146,7 +141,7 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
   await expect(result.getByRole("status")).toContainText("Success", outcomeTimeout);
   await expectBalance(page, before - LOAN - LOAN_FEE);
   await result.getByRole("button", { name: "Invoice" }).click();
-  const receipt = page.getByRole("dialog", { name: "Cash collection receipt" });
+  const receipt = page.getByRole("dialog", { name: "Payment receipt" });
   await expect(receipt).toBeVisible();
   await expect(receipt.getByText("₹1,255.00").first()).toBeVisible();
   await expect(receipt.getByText(reference.toUpperCase())).toBeVisible();
@@ -171,10 +166,13 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
   await expect(todayRow).toContainText("₹1,250.00", outcomeTimeout);
   await expect(todayRow).toContainText("₹5.00");
   await expect(todayRow).toContainText("₹1,255.00");
-  await expect(todayRow).toContainText("Successful");
+  await expect(todayRow.getByRole("button", { name: "Invoice" })).toBeVisible();
   await todayRow.getByRole("button", { name: "Invoice" }).click();
-  await expect(page.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Payment receipt" })
+    .getByRole("button", { name: "Close" })
+    .click();
 
   await main(page).getByRole("link", { name: "All reports" }).click();
   await expect(page).toHaveURL(/\/reports\?service=cms/);
@@ -185,10 +183,13 @@ test("collects a loan payment with TPIN and shows the receipt and statement debi
   await expect(reportRow).toContainText("₹1,250.00", outcomeTimeout);
   await expect(reportRow).toContainText("₹5.00");
   await expect(reportRow).toContainText("₹1,255.00");
-  await expect(reportRow).toContainText("Successful");
+  await expect(reportRow.getByRole("button", { name: "Invoice" })).toBeVisible();
   await reportRow.getByRole("button", { name: "Invoice" }).click();
-  await expect(page.getByRole("dialog", { name: "Cash collection receipt" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Payment receipt" })
+    .getByRole("button", { name: "Close" })
+    .click();
 
   // The fixed loan cannot be paid again.
   await openCms(page);
@@ -238,7 +239,7 @@ test("a range biller accepts only in-range amounts and debits amount plus fee", 
     .filter({ hasText: reference });
   await expect(row).toContainText("₹300.00", outcomeTimeout);
   await expect(row).toContainText("₹302.00");
-  await expect(row).toContainText("Successful");
+  await expect(row.getByRole("button", { name: "Invoice" })).toBeVisible();
 });
 
 test("a pending collection resolves to success and debits once", async ({ page, credentials }) => {
@@ -299,12 +300,6 @@ test("shows declines, missing references and amount mismatches", async ({ page, 
   ).toBeVisible();
   await result.getByRole("button", { name: "Done" }).click();
 
-  // No wallet debit posts, and the failed payment is listed.
-  expect(await readBalance(page)).toBe(before);
-  await openCms(page, "today");
-  await pickStatus(page, "Failed");
-  const rows = main(page).getByRole("table", { name: "Cash collection reports" }).getByRole("row");
-  await expect(rows.nth(1)).toContainText("Failed", outcomeTimeout);
-  await expect(rows.nth(1)).toContainText("₹1,255.00");
+  // No wallet debit posts. Today lists successful collections only (SR-1), so no row appears.
   expect(await readBalance(page)).toBe(before);
 });

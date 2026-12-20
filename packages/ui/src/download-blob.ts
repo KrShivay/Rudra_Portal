@@ -6,6 +6,7 @@ export function downloadBlob(blob: Blob, filename: string) {
     link.download = filename;
     link.click();
   } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    // Chromium reads the URL and download name after click(); revoking at once can lose the name.
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 }

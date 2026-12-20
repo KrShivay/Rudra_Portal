@@ -351,6 +351,7 @@ it("exports filtered rows with full IDs, account numbers, UTRs and escaped CSV v
       onInvoice={vi.fn()}
     />,
   );
+  const timeout = vi.spyOn(globalThis, "setTimeout");
   fireEvent.click(button("Export this page"));
 
   expect(click).toHaveBeenCalledOnce();
@@ -384,7 +385,12 @@ it("exports filtered rows with full IDs, account numbers, UTRs and escaped CSV v
   expect(csv).toContain('"\'=1+1"');
   expect(csv).not.toContain("EXCLUDE-NEXT-PAGE-UTR");
   expect(csv).not.toContain('"Invoice"');
-  await vi.waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:report"));
+  // The blob URL is released later so the browser keeps the download name.
+  const revoke = timeout.mock.calls.find(([, delay]) => delay === 30_000)?.[0] as () => void;
+  timeout.mockRestore();
+  expect(revokeObjectURL).not.toHaveBeenCalled();
+  revoke();
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:report");
 });
 
 it("paginates a complete result set with an exact range and 10, 20 or 50 rows per page", () => {

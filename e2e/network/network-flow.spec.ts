@@ -121,6 +121,7 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
   const sender = await newAgentPage(browser, credentials, fixtures.distributor);
   await seedWallet(sender.id, 1_000_000);
   const page = sender.page;
+  await page.reload();
 
   await (
     await openServicesMenu(page)
@@ -177,7 +178,7 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
   await openNetwork(page);
   const sentRow = table(page).getByRole("row").filter({ hasText: "Ready Agent" }).first();
   await expect(sentRow).toContainText("−₹100.00", outcomeTimeout);
-  await expect(sentRow).toContainText("Successful");
+  await expect(sentRow.getByRole("button", { name: "Invoice" })).toBeVisible();
   await page.goto("/statement");
   await expect(main(page).getByText(credit).first()).toBeVisible(outcomeTimeout);
 
@@ -206,6 +207,7 @@ test("the member can withdraw consent in Profile and block new credits", async (
   const sender = await newAgentPage(browser, credentials, fixtures.distributor);
   await seedWallet(sender.id, 1_000_000);
   const page = sender.page;
+  await page.reload();
 
   await setConsent(ready.page, "Accept consent");
   await openNetwork(page);
@@ -235,6 +237,7 @@ test("credit shows declined, insufficient balance and pending outcomes", async (
   const sender = await newAgentPage(browser, credentials, fixtures.distributor);
   await seedWallet(sender.id, 1_000_000);
   const page = sender.page;
+  await page.reload();
   await setConsent(ready.page, "Accept consent");
   await ready.page.goto("/");
   const readyBefore = await readBalance(ready.page);
@@ -296,9 +299,9 @@ test("an inter-network transfer shows the fee and covers success, declined and p
   await openNetwork(page, "inter_network");
   await main(page).getByLabel("Agent ID or mobile number").fill("12345");
   await next(page).click();
-  await expect(main(page).getByRole("alert")).toHaveText(
-    "Enter a valid agent ID or 10-digit mobile number.",
-  );
+  await expect(
+    main(page).getByText("Enter a valid agent ID or 10-digit mobile number."),
+  ).toBeVisible();
   await main(page).getByLabel("Agent ID or mobile number").fill("9999000002");
   await next(page).click();
   const notFoundDialog = page.getByRole("alertdialog", { name: "Request failed" });

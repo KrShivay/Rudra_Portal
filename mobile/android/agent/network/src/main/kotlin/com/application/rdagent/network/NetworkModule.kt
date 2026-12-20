@@ -62,14 +62,14 @@ object NetworkModule : AgentModule {
             LaunchedEffect(state.kind, state.profileLoaded, state.canSend) {
                 if (state.profileLoaded) {
                     vm.loadHistory()
-                    if (state.canSend && state.kind == NetworkKind.CREDIT) {
+                    if (state.canSend && (state.kind == NetworkKind.CREDIT || state.kind == NetworkKind.REVERSAL)) {
                         vm.searchMembers()
                     }
                 }
             }
 
             LaunchedEffect(state.memberSearch) {
-                if (state.profileLoaded && state.canSend && state.kind == NetworkKind.CREDIT) {
+                if (state.profileLoaded && state.canSend && (state.kind == NetworkKind.CREDIT || state.kind == NetworkKind.REVERSAL)) {
                     delay(300L)
                     vm.searchMembers(search = state.memberSearch, cursor = null)
                 }
@@ -102,6 +102,8 @@ object NetworkModule : AgentModule {
                 onMemberSearchChange = vm::updateMemberSearch,
                 onRetryMembers = { scope.launch { vm.searchMembers() } },
                 onSelectMember = vm::selectMember,
+                onSelectReversalMember = vm::selectReversalMember,
+                onClearReversalMember = vm::clearReversalMember,
                 onNextMembersPage = { scope.launch { vm.nextMembersPage() } },
                 onResetMembersPage = { scope.launch { vm.resetMembersPage() } },
                 onIdentifierChange = vm::updateIdentifier,
@@ -174,15 +176,16 @@ object NetworkModule : AgentModule {
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onCheckStatus = {
-                    val transferId = state.pending?.transferId
+                    val pending = state.pending
                     host.scope.launch {
-                        if (transferId != null) {
-                            vm.checkPendingStatusById(transferId)
+                        if (pending?.transferId != null || pending?.isReversal == true) {
+                            vm.checkPendingStatus()
                         } else {
                             vm.resumePending()
                         }
                     }
                 },
+                onRetryReversal = { host.scope.launch { vm.retryPendingReversal() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
             )
         }

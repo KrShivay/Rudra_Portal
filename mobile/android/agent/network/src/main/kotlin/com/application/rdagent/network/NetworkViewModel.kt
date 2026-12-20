@@ -1,9 +1,15 @@
 package com.application.rdagent.network
 
 import com.application.rdagent.common.AgentHost
+import com.application.rdagent.common.api.generated.AppCreateNetworkReversalRequest
+import com.application.rdagent.common.api.generated.AppCreateNetworkReversalResponseStatus
 import com.application.rdagent.common.api.generated.AppCreateNetworkTransferRequest
 import com.application.rdagent.common.api.generated.AppCreateNetworkTransferResponse
 import com.application.rdagent.common.api.generated.AppCreateNetworkTransferResponseStatus
+import com.application.rdagent.common.api.generated.AppFindNetworkReversalResponse
+import com.application.rdagent.common.api.generated.AppFindNetworkReversalResponseTransferStatus
+import com.application.rdagent.common.api.generated.AppGetNetworkReversalResponse
+import com.application.rdagent.common.api.generated.AppGetNetworkReversalResponseStatus
 import com.application.rdagent.common.api.generated.AppGetNetworkTransferResponse
 import com.application.rdagent.common.api.generated.AppGetNetworkTransferResponseStatus
 import com.application.rdagent.common.api.generated.AppGetProfileResponse
@@ -28,6 +34,7 @@ import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.common.ui.ReceiptStatus
 import java.net.URLEncoder
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +50,8 @@ data class NetworkOutcomeDialogState(
 
 data class NetworkPendingState(
     val transferId: String? = null,
+    val idempotencyKey: String? = null,
+    val isReversal: Boolean = false,
     val message: String,
     val requestId: String? = null,
     val checking: Boolean = false,
@@ -101,6 +110,7 @@ class NetworkViewModel(
     val lastNavEvent: StateFlow<NetworkNavEvent?> = _lastNavEvent.asStateFlow()
 
     private var lastTransferAction: MoneyAction<AppCreateNetworkTransferRequest, AppCreateNetworkTransferResponse>? = null
+    private var lastReversalAction: MoneyAction<AppCreateNetworkReversalRequest, NetworkReversalSubmitResponse>? = null
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -202,6 +212,30 @@ class NetworkViewModel(
         }
     }
 
+    fun selectReversalMember(member: AppListNetworkMembersResponseItemsItem) {
+        if (member.status != AppListNetworkMembersResponseItemsItemStatus.ACTIVE || !member.reversible) return
+        _state.update {
+            it.copy(
+                selectedMember = member,
+                amountInput = "",
+                remarksInput = "",
+                fieldErrors = NetworkFieldErrors(),
+            )
+        }
+    }
+
+    fun clearReversalMember() {
+        _state.update {
+            it.copy(
+                selectedMember = null,
+                amountInput = "",
+                remarksInput = "",
+                fieldErrors = NetworkFieldErrors(),
+                quote = null,
+            )
+        }
+    }
+
     fun updateIdentifier(input: String) {
         _state.update {
             it.copy(
@@ -212,6 +246,16 @@ class NetworkViewModel(
     }
 
     fun updateAmount(input: String) {
+        if (_state.value.kind == NetworkKind.REVERSAL) {
+            val cleaned = input.filter { it.isDigit() }.take(6)
+            _state.update {
+                it.copy(
+                    amountInput = cleaned,
+                    fieldErrors = it.fieldErrors.copy(amount = null),
+                )
+            }
+            return
+        }
         val cleaned = input.filter { it.isDigit() || it == '.' }
         if (cleaned.count { it == '.' } > 1) return
         _state.update {
@@ -223,7 +267,13 @@ class NetworkViewModel(
     }
 
     fun updateRemarks(input: String) {
-        _state.update { it.copy(remarksInput = input.take(140)) }
+        val maxLen = if (_state.value.kind == NetworkKind.REVERSAL) 30 else 140
+        _state.update {
+            it.copy(
+                remarksInput = input.take(maxLen),
+                fieldErrors = it.fieldErrors.copy(remarks = null),
+            )
+        }
     }
 
     suspend fun nextMembersPage() {
@@ -239,86 +289,131 @@ class NetworkViewModel(
 
     suspend fun reviewAndQuote(): Boolean {
         val current = _state.value
-        val paise = NetworkValidation.parsePaise(current.amountInput)
-        val amountErr = if (paise == null || paise < 100L) {
-            "Enter at least ₹1, with up to two decimal places."
+        val isReversal = current.kind == NetworkKind.REVERSAL
+        val paise = if (isReversal) {
+            NetworkValidation.parseWholeRupeesPaise(current.amountInput)
+        } else {
+            NetworkValidation.parsePaise(current.amountInput)
+        }
+        val amountErr = if (isReversal) {
+            if (paise == null) "Enter a whole rupee amount between ₹1 and ₹5,000." else null
+        } else {
+            if (paise == null || paise < 100L) "Enter at least ₹1, with up to two decimal places." else null
+        }
+        val remarksErr = if (isReversal && !NetworkValidation.isValidReversalRemarks(current.remarksInput)) {
+            "Use up to 30 English letters, digits or spaces."
         } else {
             null
         }
 
-        val resolvedRecipient: NetworkRecipient? = if (current.kind == NetworkKind.CREDIT) {
-            val member = current.selectedMember
-            when {
-                member == null -> {
-                    _state.update {
-                        it.copy(fieldErrors = NetworkFieldErrors("Select a network agent.", amountErr))
+        val resolvedRecipient: NetworkRecipient? = when (current.kind) {
+            NetworkKind.CREDIT -> {
+                val member = current.selectedMember
+                when {
+                    member == null -> {
+                        _state.update {
+                            it.copy(fieldErrors = NetworkFieldErrors("Select a network agent.", amountErr, remarksErr))
+                        }
+                        null
                     }
-                    null
+                    member.status != AppListNetworkMembersResponseItemsItemStatus.ACTIVE || !member.consented -> {
+                        _state.update {
+                            it.copy(
+                                fieldErrors = NetworkFieldErrors(
+                                    NetworkValidation.memberStatusLabel(member.status, member.consented),
+                                    amountErr,
+                                    remarksErr,
+                                ),
+                            )
+                        }
+                        null
+                    }
+                    else -> NetworkRecipient(member.id, member.name, member.mobile)
                 }
-                member.status != AppListNetworkMembersResponseItemsItemStatus.ACTIVE || !member.consented -> {
+            }
+            NetworkKind.REVERSAL -> {
+                val member = current.selectedMember
+                when {
+                    member == null -> {
+                        _state.update {
+                            it.copy(fieldErrors = NetworkFieldErrors("Select a network agent.", amountErr, remarksErr))
+                        }
+                        null
+                    }
+                    member.status != AppListNetworkMembersResponseItemsItemStatus.ACTIVE || !member.reversible -> {
+                        _state.update {
+                            it.copy(
+                                fieldErrors = NetworkFieldErrors(
+                                    NetworkValidation.memberStatusLabel(member.status, member.reversible),
+                                    amountErr,
+                                    remarksErr,
+                                ),
+                            )
+                        }
+                        null
+                    }
+                    else -> NetworkRecipient(member.id, member.name, member.mobile)
+                }
+            }
+            NetworkKind.INTER_NETWORK -> {
+                val trimmed = current.identifierInput.trim()
+                if (!NetworkValidation.IDENTIFIER_REGEX.matches(trimmed)) {
                     _state.update {
                         it.copy(
                             fieldErrors = NetworkFieldErrors(
-                                NetworkValidation.memberStatusLabel(member.status, member.consented),
+                                "Enter a valid agent ID or 10-digit mobile number.",
                                 amountErr,
+                                remarksErr,
                             ),
                         )
                     }
                     null
-                }
-                else -> NetworkRecipient(member.id, member.name, member.mobile)
-            }
-        } else {
-            val trimmed = current.identifierInput.trim()
-            if (!NetworkValidation.IDENTIFIER_REGEX.matches(trimmed)) {
-                _state.update {
-                    it.copy(
-                        fieldErrors = NetworkFieldErrors(
-                            "Enter a valid agent ID or 10-digit mobile number.",
-                            amountErr,
-                        ),
-                    )
-                }
-                null
-            } else {
-                _state.update { it.copy(quoting = true, fieldErrors = NetworkFieldErrors(null, amountErr)) }
-                try {
-                    val req = NetworkRequests.lookupRecipientBody(trimmed)
-                    val found = host.call(
-                        route = AppRoutes.appLookupNetworkRecipient(),
-                        responseSerializer = AppLookupNetworkRecipientResponse.serializer(),
-                        jsonBody = AppJson.encodeToString(AppLookupNetworkRecipientRequest.serializer(), req),
-                    )
-                    if (found.status != AppLookupNetworkRecipientResponseStatus.ACTIVE) {
+                } else {
+                    _state.update { it.copy(quoting = true, fieldErrors = NetworkFieldErrors(null, amountErr, remarksErr)) }
+                    try {
+                        val req = NetworkRequests.lookupRecipientBody(trimmed)
+                        val found = host.call(
+                            route = AppRoutes.appLookupNetworkRecipient(),
+                            responseSerializer = AppLookupNetworkRecipientResponse.serializer(),
+                            jsonBody = AppJson.encodeToString(AppLookupNetworkRecipientRequest.serializer(), req),
+                        )
+                        if (found.status != AppLookupNetworkRecipientResponseStatus.ACTIVE) {
+                            _state.update {
+                                it.copy(
+                                    quoting = false,
+                                    fieldErrors = NetworkFieldErrors("This agent is inactive.", amountErr, remarksErr),
+                                )
+                            }
+                            null
+                        } else {
+                            NetworkRecipient(found.id, found.name, found.mobile)
+                        }
+                    } catch (error: AgentCallException) {
+                        if (error.isSessionExpired) {
+                            host.navigator.sessionExpired()
+                            return false
+                        }
                         _state.update {
                             it.copy(
                                 quoting = false,
-                                fieldErrors = NetworkFieldErrors("This agent is inactive.", amountErr),
+                                fieldErrors = NetworkFieldErrors(error.message, amountErr, remarksErr),
                             )
                         }
                         null
-                    } else {
-                        NetworkRecipient(found.id, found.name, found.mobile)
                     }
-                } catch (error: AgentCallException) {
-                    if (error.isSessionExpired) {
-                        host.navigator.sessionExpired()
-                        return false
-                    }
-                    _state.update {
-                        it.copy(
-                            quoting = false,
-                            fieldErrors = NetworkFieldErrors(error.message, amountErr),
-                        )
-                    }
-                    null
                 }
             }
         }
 
-        if (resolvedRecipient == null || amountErr != null || paise == null) {
-            if (amountErr != null && _state.value.fieldErrors.amount == null) {
-                _state.update { it.copy(fieldErrors = it.fieldErrors.copy(amount = amountErr)) }
+        if (resolvedRecipient == null || amountErr != null || remarksErr != null || paise == null) {
+            _state.update {
+                it.copy(
+                    quoting = false,
+                    fieldErrors = it.fieldErrors.copy(
+                        amount = amountErr ?: it.fieldErrors.amount,
+                        remarks = remarksErr ?: it.fieldErrors.remarks,
+                    ),
+                )
             }
             return false
         }
@@ -345,16 +440,28 @@ class NetworkViewModel(
                 host.navigator.sessionExpired()
                 return false
             }
-            _state.update {
-                it.copy(
-                    quoting = false,
-                    outcomeDialog = NetworkOutcomeDialogState(
-                        status = ReceiptStatus.FAILED,
-                        title = "Quote failed",
-                        message = error.message,
-                        requestId = error.requestId,
-                    ),
-                )
+            val amountFieldErr = error.fieldErrors["amount"]?.firstOrNull()
+                ?: if (isReversal && error.code == "NETWORK_LIMIT_EXCEEDED") error.message else null
+            val remarksFieldErr = error.fieldErrors["remarks"]?.firstOrNull()
+            if (amountFieldErr != null || remarksFieldErr != null) {
+                _state.update {
+                    it.copy(
+                        quoting = false,
+                        fieldErrors = NetworkFieldErrors(amount = amountFieldErr, remarks = remarksFieldErr),
+                    )
+                }
+            } else {
+                _state.update {
+                    it.copy(
+                        quoting = false,
+                        outcomeDialog = NetworkOutcomeDialogState(
+                            status = ReceiptStatus.FAILED,
+                            title = "Quote failed",
+                            message = error.message,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
             }
             false
         }
@@ -364,6 +471,71 @@ class NetworkViewModel(
         val current = _state.value
         val quote = current.quote ?: return
         if (current.submitting) return
+
+        if (current.kind == NetworkKind.REVERSAL) {
+            val key = UUID.randomUUID().toString()
+            val action = MoneyAction(
+                serviceId = "network",
+                route = AppRoutes.appCreateNetworkReversal(),
+                title = "Authorize network reversal",
+                amountPaise = quote.total,
+                buildBody = { tpin ->
+                    NetworkRequests.createReversalBody(
+                        quoteId = quote.id,
+                        expectedTotal = quote.total,
+                        remarks = current.remarksInput,
+                        tpin = tpin,
+                    )
+                },
+                serializer = AppCreateNetworkReversalRequest.serializer(),
+                responseSerializer = NetworkReversalSubmitResponseSerializer,
+                stateOf = { resp ->
+                    when (resp) {
+                        is NetworkReversalSubmitResponse.AcceptedPending -> TxnState.PENDING
+                        is NetworkReversalSubmitResponse.Confirmed -> when (resp.transfer.status) {
+                            AppCreateNetworkReversalResponseStatus.SUCCESS -> TxnState.SUCCESS
+                            AppCreateNetworkReversalResponseStatus.PENDING -> TxnState.PENDING
+                            AppCreateNetworkReversalResponseStatus.FAILED -> TxnState.FAILED
+                        }
+                    }
+                },
+                referenceOf = { (it as? NetworkReversalSubmitResponse.Confirmed)?.transfer?.id },
+                messageOf = {
+                    when (it) {
+                        is NetworkReversalSubmitResponse.Confirmed -> it.transfer.message
+                        is NetworkReversalSubmitResponse.AcceptedPending -> it.message
+                    }
+                },
+                poll = { prev ->
+                    if (prev !is NetworkReversalSubmitResponse.Confirmed) {
+                        prev
+                    } else {
+                        val latest = host.call(
+                            route = AppRoutes.appGetNetworkReversal(prev.transfer.id),
+                            responseSerializer = AppGetNetworkReversalResponse.serializer(),
+                        )
+                        NetworkReversalSubmitResponse.Confirmed(
+                            prev.transfer.copy(
+                                status = when (latest.status) {
+                                    AppGetNetworkReversalResponseStatus.SUCCESS -> AppCreateNetworkReversalResponseStatus.SUCCESS
+                                    AppGetNetworkReversalResponseStatus.PENDING -> AppCreateNetworkReversalResponseStatus.PENDING
+                                    AppGetNetworkReversalResponseStatus.FAILED -> AppCreateNetworkReversalResponseStatus.FAILED
+                                },
+                                completedAt = latest.completedAt,
+                                reason = latest.reason,
+                                message = latest.message,
+                            ),
+                        )
+                    }
+                },
+                tpinRequired = true,
+            )
+            lastReversalAction = action
+            _state.update { it.copy(submitting = true, outcomeDialog = null) }
+            val outcome = host.money.submit(action, key)
+            handleReversalOutcome(outcome, key)
+            return
+        }
 
         val action = MoneyAction(
             serviceId = "network",
@@ -442,14 +614,129 @@ class NetworkViewModel(
         handleMoneyOutcome(outcome)
     }
 
+    suspend fun retryPendingReversal() {
+        val pendingState = _state.value.pending ?: return
+        val key = pendingState.idempotencyKey ?: return
+        val action = lastReversalAction ?: return
+        if (_state.value.submitting) return
+        _state.update { it.copy(submitting = true, outcomeDialog = null) }
+        val outcome = host.money.submit(action, key)
+        handleReversalOutcome(outcome, key)
+    }
+
+    suspend fun checkPendingStatus() {
+        val pendingState = _state.value.pending ?: return
+        val transferId = pendingState.transferId
+        if (transferId != null) {
+            checkPendingStatusById(transferId)
+            return
+        }
+        val key = pendingState.idempotencyKey ?: return
+        if (!pendingState.isReversal) return
+        _state.update { it.copy(pending = pendingState.copy(checking = true)) }
+        try {
+            val found = host.call(
+                route = AppRoutes.appFindNetworkReversal(key),
+                responseSerializer = AppFindNetworkReversalResponse.serializer(),
+            )
+            val transfer = found.transfer
+            val failed = found.failed
+            when {
+                transfer != null -> when (transfer.status) {
+                    AppFindNetworkReversalResponseTransferStatus.SUCCESS -> {
+                        val mapped = transfer.toGetTransferResponse()
+                        _state.update {
+                            it.copy(
+                                pending = null,
+                                submitting = false,
+                                receiptTransfer = mapped,
+                                selectedMember = null,
+                                identifierInput = "",
+                                amountInput = "",
+                                remarksInput = "",
+                                recipient = null,
+                                quote = null,
+                            )
+                        }
+                        _lastNavEvent.value = NetworkNavEvent.OpenReceipt(mapped.id)
+                    }
+                    AppFindNetworkReversalResponseTransferStatus.PENDING -> {
+                        _state.update {
+                            it.copy(
+                                pending = pendingState.copy(
+                                    transferId = transfer.id,
+                                    checking = false,
+                                    message = transfer.message ?: pendingState.message,
+                                ),
+                            )
+                        }
+                    }
+                    AppFindNetworkReversalResponseTransferStatus.FAILED -> {
+                        _state.update {
+                            it.copy(
+                                pending = null,
+                                submitting = false,
+                                outcomeDialog = NetworkOutcomeDialogState(
+                                    status = ReceiptStatus.FAILED,
+                                    title = "Reversal failed",
+                                    message = transfer.message ?: "The reversal could not be completed.",
+                                ),
+                            )
+                        }
+                    }
+                }
+                failed != null -> {
+                    _state.update {
+                        it.copy(
+                            pending = null,
+                            submitting = false,
+                            outcomeDialog = NetworkOutcomeDialogState(
+                                status = ReceiptStatus.FAILED,
+                                title = "Reversal failed",
+                                message = failed.message,
+                                requestId = failed.requestId,
+                            ),
+                        )
+                    }
+                }
+                else -> {
+                    _state.update { it.copy(pending = pendingState.copy(checking = false)) }
+                }
+            }
+        } catch (error: AgentCallException) {
+            if (error.isSessionExpired) {
+                host.navigator.sessionExpired()
+                return
+            }
+            _state.update {
+                it.copy(
+                    pending = pendingState.copy(checking = false),
+                    outcomeDialog = NetworkOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = "Status check failed",
+                        message = error.message,
+                        requestId = error.requestId,
+                    ),
+                )
+            }
+        }
+    }
+
     suspend fun checkPendingStatusById(transferId: String) {
         val pendingState = _state.value.pending ?: return
         _state.update { it.copy(pending = pendingState.copy(checking = true)) }
         try {
-            val latest = host.call(
-                route = AppRoutes.appGetNetworkTransfer(transferId),
-                responseSerializer = AppGetNetworkTransferResponse.serializer(),
-            )
+            val latest = if (pendingState.isReversal) {
+                host.call(
+                    route = AppRoutes.appGetNetworkReversal(transferId),
+                    responseSerializer = AppGetNetworkReversalResponse.serializer(),
+                ).toGetTransferResponse()
+            } else {
+                host.call(
+                    route = AppRoutes.appGetNetworkTransfer(transferId),
+                    responseSerializer = AppGetNetworkTransferResponse.serializer(),
+                )
+            }
             when (latest.status) {
                 AppGetNetworkTransferResponseStatus.SUCCESS -> {
                     _state.update {
@@ -528,7 +815,7 @@ class NetworkViewModel(
         _state.update { it.copy(loadingHistory = true, historyError = null) }
         try {
             val today = NetworkValidation.istToday(clock())
-            val direction = if (!current.canSend && current.profileLoaded) {
+            val direction = if (!current.canSend && current.profileLoaded && current.kind != NetworkKind.REVERSAL) {
                 "received"
             } else {
                 current.directionFilter.apiValue
@@ -597,6 +884,87 @@ class NetworkViewModel(
                 return
             }
             _state.update { it.copy(loadingReceipt = false, receiptError = error.message) }
+        }
+    }
+
+    private fun handleReversalOutcome(
+        outcome: MoneyOutcome<NetworkReversalSubmitResponse>,
+        idempotencyKey: String,
+    ) {
+        when (outcome) {
+            is MoneyOutcome.Success -> {
+                val transfer = (outcome.response as? NetworkReversalSubmitResponse.Confirmed)?.transfer?.toGetTransferResponse()
+                _state.update {
+                    it.copy(
+                        submitting = false,
+                        pending = null,
+                        availablePendingRecord = null,
+                        receiptTransfer = transfer ?: it.receiptTransfer,
+                        selectedMember = null,
+                        identifierInput = "",
+                        amountInput = "",
+                        remarksInput = "",
+                        recipient = null,
+                        quote = null,
+                    )
+                }
+                if (transfer != null) {
+                    _lastNavEvent.value = NetworkNavEvent.OpenReceipt(transfer.id)
+                }
+            }
+            is MoneyOutcome.Pending -> {
+                val confirmed = (outcome.response as? NetworkReversalSubmitResponse.Confirmed)?.transfer
+                val accepted = outcome.response as? NetworkReversalSubmitResponse.AcceptedPending
+                val msg = outcome.message
+                    ?: accepted?.message
+                    ?: "The reversal status is pending. Check its status or enter a fresh TPIN to retry the same request."
+                _state.update {
+                    it.copy(
+                        submitting = false,
+                        availablePendingRecord = null,
+                        pending = NetworkPendingState(
+                            transferId = confirmed?.id,
+                            idempotencyKey = idempotencyKey,
+                            isReversal = true,
+                            message = msg,
+                            requestId = accepted?.requestId ?: outcome.requestId,
+                            record = pendingRecordsProvider().firstOrNull { r -> r.serviceId == "network" },
+                        ),
+                    )
+                }
+                _lastNavEvent.value = NetworkNavEvent.OpenPending
+            }
+            is MoneyOutcome.Failed -> {
+                val amountErr = outcome.fieldErrors["amount"]?.firstOrNull()
+                val remarksErr = outcome.fieldErrors["remarks"]?.firstOrNull()
+                if (amountErr != null || remarksErr != null) {
+                    _state.update {
+                        it.copy(
+                            submitting = false,
+                            fieldErrors = NetworkFieldErrors(amount = amountErr, remarks = remarksErr),
+                        )
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            submitting = false,
+                            outcomeDialog = NetworkOutcomeDialogState(
+                                status = ReceiptStatus.FAILED,
+                                title = "Reversal failed",
+                                message = outcome.message ?: "The reversal could not be completed.",
+                                requestId = outcome.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+            MoneyOutcome.Cancelled -> {
+                _state.update { it.copy(submitting = false) }
+            }
+            MoneyOutcome.SessionExpired -> {
+                _state.update { it.copy(submitting = false) }
+                host.navigator.sessionExpired()
+            }
         }
     }
 

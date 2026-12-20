@@ -17,6 +17,7 @@ object DashboardRoutes {
     const val PROFILE_CHANGE_TPIN = "dashboard/profile/security/tpin"
     const val PROFILE_DEVICES = "dashboard/profile/devices"
     const val PROFILE_COMMISSION = "dashboard/profile/commission"
+    const val PROFILE_NETWORK_CONSENT = "dashboard/profile/network-consent"
     const val PROFILE_TERMS = "dashboard/profile/terms"
     const val TERMS_ARG_DOC = "doc"
     const val PROFILE_TERMS_READ_PATTERN = "dashboard/profile/terms/{$TERMS_ARG_DOC}"
@@ -137,6 +138,8 @@ data class DashboardMessageSet(
     val devicesTitle: String,
     val devicesSubtitle: String,
     val termsTitle: String,
+    val networkConsentTitle: String = "Network consent",
+    val networkConsentSubtitle: String = "Credit and reversal consent",
     val termsSubtitle: String,
     val iibfTitle: String,
     val iibfSubtitle: String,
@@ -694,6 +697,8 @@ object DashboardStrings {
         devicesTitle = "डिवाइस",
         devicesSubtitle = "लिंक किया गया डिवाइस और सत्र स्थिति",
         termsTitle = "नियम एवं शर्तें",
+        networkConsentTitle = "नेटवर्क सहमति",
+        networkConsentSubtitle = "क्रेडिट और रिवर्सल सहमति",
         termsSubtitle = "उपयोग की शर्तें और रेफ़रल नियम",
         iibfTitle = "IIBF प्रमाणपत्र",
         iibfSubtitle = "प्रमाणपत्र स्थिति",

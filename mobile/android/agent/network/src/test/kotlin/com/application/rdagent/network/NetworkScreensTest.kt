@@ -141,6 +141,63 @@ class NetworkScreensTest {
         )
     }
 
+    @Test
+    fun reversalScreensAllClickableNodesHaveTestTags() {
+        val member1 = AppListNetworkMembersResponseItemsItem(
+            id = "m-1",
+            name = "Aarav Telecom",
+            mobile = "9811122233",
+            status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
+            consented = true,
+            balance = 250000L,
+            reversible = true,
+        )
+        composeRule.setContent {
+            KitTheme {
+                NetworkHomeScreen(
+                    state = NetworkUiState(
+                        kind = NetworkKind.REVERSAL,
+                        canSend = true,
+                        profileLoaded = true,
+                        members = listOf(member1),
+                        selectedMember = member1,
+                        amountInput = "500",
+                    ),
+                    wallet = WalletBalance(100_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectKind = {},
+                    onMemberSearchChange = {},
+                    onRetryMembers = {},
+                    onSelectMember = {},
+                    onSelectReversalMember = {},
+                    onClearReversalMember = {},
+                    onNextMembersPage = {},
+                    onResetMembersPage = {},
+                    onIdentifierChange = {},
+                    onAmountChange = {},
+                    onRemarksChange = {},
+                    onReviewAndQuote = {},
+                    onSelectDirectionFilter = {},
+                    onRefreshHistory = {},
+                    onPreviousHistoryPage = {},
+                    onNextHistoryPage = {},
+                    onOpenTransfer = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes in reversal screen: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
         var cur = node.parent
         while (cur != null) {

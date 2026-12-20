@@ -51,6 +51,17 @@ object CmsModule : AgentModule {
                 }
             }
 
+            LaunchedEffect(state.activeTab, state.pickupCode) {
+                if (state.activeTab == CmsTab.CASH_PICKUP &&
+                    state.pickupCode.length == 7 &&
+                    state.pickupEmployee == null &&
+                    !state.pickupLookingUp &&
+                    state.pickupDeposition == null
+                ) {
+                    vm.lookupPickupEmployee()
+                }
+            }
+
             LaunchedEffect(navEvent) {
                 when (navEvent) {
                     CmsNavEvent.OpenAmount -> {
@@ -69,11 +80,19 @@ object CmsModule : AgentModule {
                 }
             }
 
+            val gatedPickupProceed = rememberLocationSubmitGate {
+                host.scope.launch { vm.proceedPickupToTpin() }
+            }
+            val gatedPickupRetry = rememberLocationSubmitGate {
+                host.scope.launch { vm.retryPickupDeposition() }
+            }
+
             CmsHomeScreen(
                 state = state,
                 wallet = wallet,
                 agentCode = agentCode,
                 onBack = host.navigator::back,
+                onSelectTab = vm::selectTab,
                 onRetryBillers = { scope.launch { vm.loadBillers() } },
                 onSelectBiller = vm::selectBiller,
                 onFieldChange = vm::updateField,
@@ -82,6 +101,16 @@ object CmsModule : AgentModule {
                 onResumePending = { host.scope.launch { vm.resumePending() } },
                 onDismissPendingBanner = vm::dismissPendingBanner,
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onPickupCodeChange = vm::updatePickupCode,
+                onPickupAmountChange = vm::updatePickupAmount,
+                onPickupProceed = gatedPickupProceed,
+                onPickupBack = vm::resetPickup,
+                onPickupRetryTpin = gatedPickupRetry,
+                onPickupCheckPending = { scope.launch { vm.checkPickupByKey() } },
+                onPickupOtpChange = vm::updatePickupOtp,
+                onPickupVerifyOtp = { scope.launch { vm.verifyPickupOtp() } },
+                onPickupResendOtp = { scope.launch { vm.resendPickupOtp() } },
+                onPickupRestart = vm::resetPickup,
             )
         }
 

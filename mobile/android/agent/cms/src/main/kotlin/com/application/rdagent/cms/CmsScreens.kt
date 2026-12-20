@@ -15,7 +15,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.common.WalletBalance
+import com.application.rdagent.common.api.generated.AppGetCmsDepositionResponseStatus
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItemFormat
 import com.application.rdagent.common.ui.AgentAmountField
@@ -36,11 +39,15 @@ import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.rememberAgentStrings
+import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
 import dev.rd.kit.ui.components.KitButton
+import dev.rd.kit.ui.components.KitButtonSize
+import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
+import dev.rd.kit.ui.components.KitDigitInput
 import dev.rd.kit.ui.components.KitEmptyState
 import dev.rd.kit.ui.components.KitErrorState
 import dev.rd.kit.ui.components.KitIconButton
@@ -55,6 +62,7 @@ import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.theme.KitTheme
+import kotlinx.coroutines.delay
 
 @Composable
 fun CmsHomeScreen(
@@ -70,6 +78,17 @@ fun CmsHomeScreen(
     onResumePending: () -> Unit,
     onDismissPendingBanner: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onSelectTab: (CmsTab) -> Unit = {},
+    onPickupCodeChange: (String) -> Unit = {},
+    onPickupAmountChange: (String) -> Unit = {},
+    onPickupProceed: () -> Unit = {},
+    onPickupBack: () -> Unit = {},
+    onPickupRetryTpin: () -> Unit = {},
+    onPickupCheckPending: () -> Unit = {},
+    onPickupOtpChange: (String) -> Unit = {},
+    onPickupVerifyOtp: () -> Unit = {},
+    onPickupResendOtp: () -> Unit = {},
+    onPickupRestart: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberCmsStrings()
@@ -90,17 +109,19 @@ fun CmsHomeScreen(
             )
         },
         bottomBar = {
-            KitStickyBottomBar {
-                KitButton(
-                    label = strings.fetchReference,
-                    onClick = onFetchReference,
-                    loading = state.fetchingReference,
-                    busyLabel = strings.fetching,
-                    enabled = !state.billersLoading && !state.fetchingReference,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("cms-fetch-button"),
-                )
+            if (state.activeTab == CmsTab.COLLECTION) {
+                KitStickyBottomBar {
+                    KitButton(
+                        label = strings.fetchReference,
+                        onClick = onFetchReference,
+                        loading = state.fetchingReference,
+                        busyLabel = strings.fetching,
+                        enabled = !state.billersLoading && !state.fetchingReference,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("cms-fetch-button"),
+                    )
+                }
             }
         },
     ) { padding ->
@@ -123,72 +144,107 @@ fun CmsHomeScreen(
                 }
             }
 
-            if (state.availablePendingRecord != null) {
-                item(key = "pending-banner") {
-                    KitAlertBanner(
-                        severity = KitAlertSeverity.Warning,
-                        title = strings.unfinishedTitle,
-                        message = strings.unfinishedMessage,
-                        actionLabel = strings.resume,
-                        onAction = onResumePending,
-                        modifier = Modifier.testTag("cms-pending-banner"),
-                    )
-                }
+            item(key = "cms-tabs") {
+                KitSegmentedTabs(
+                    tabs = CmsTab.entries,
+                    selected = state.activeTab,
+                    onSelect = onSelectTab,
+                    tabLabel = { tab ->
+                        when (tab) {
+                            CmsTab.COLLECTION -> strings.collectionTabLabel
+                            CmsTab.CASH_PICKUP -> strings.cashPickupTitle
+                        }
+                    },
+                    tabTestTag = { tab -> "cms-tab-${tab.name.lowercase()}" },
+                    modifier = Modifier.testTag("cms-tabs"),
+                )
             }
 
-            item(key = "biller-section") {
-                when {
-                    state.billersLoading && state.billers.isEmpty() -> KitSkeletonCard()
-                    state.billersError != null && state.billers.isEmpty() -> KitErrorState(
-                        title = strings.billersUnavailable,
-                        message = state.billersError,
-                        retryLabel = strings.retry,
-                        onRetry = onRetryBillers,
-                        modifier = Modifier.testTag("cms-billers-error"),
+            if (state.activeTab == CmsTab.CASH_PICKUP) {
+                item(key = "cash-pickup") {
+                    CashPickupSection(
+                        state = state,
+                        strings = strings,
+                        onCodeChange = onPickupCodeChange,
+                        onAmountChange = onPickupAmountChange,
+                        onProceed = onPickupProceed,
+                        onBack = onPickupBack,
+                        onRetryTpin = onPickupRetryTpin,
+                        onCheckPending = onPickupCheckPending,
+                        onOtpChange = onPickupOtpChange,
+                        onVerifyOtp = onPickupVerifyOtp,
+                        onResendOtp = onPickupResendOtp,
+                        onRestart = onPickupRestart,
                     )
-                    else -> {
-                        KitSearchSelect(
-                            label = strings.billerLabel,
-                            options = state.billers,
-                            selected = state.selectedBiller,
-                            onSelect = onSelectBiller,
-                            optionLabel = { it.name },
-                            placeholder = strings.selectBillerPlaceholder,
-                            error = state.billerError,
-                            enabled = !state.fetchingReference,
-                            modifier = Modifier.testTag("cms-biller-select"),
+                }
+            } else {
+                if (state.availablePendingRecord != null) {
+                    item(key = "pending-banner") {
+                        KitAlertBanner(
+                            severity = KitAlertSeverity.Warning,
+                            title = strings.unfinishedTitle,
+                            message = strings.unfinishedMessage,
+                            actionLabel = strings.resume,
+                            onAction = onResumePending,
+                            modifier = Modifier.testTag("cms-pending-banner"),
                         )
                     }
                 }
-            }
 
-            val selectedBiller = state.selectedBiller
-            if (selectedBiller != null) {
-                items(
-                    count = selectedBiller.fields.size,
-                    key = { idx -> "field-${selectedBiller.fields[idx].id}" },
-                ) { idx ->
-                    val field = selectedBiller.fields[idx]
-                    val keyboardType = when (field.format) {
-                        AppListCmsBillersResponseItemsItemFieldsItemFormat.DIGITS,
-                        AppListCmsBillersResponseItemsItemFieldsItemFormat.MOBILE,
-                        -> KeyboardType.Number
-                        AppListCmsBillersResponseItemsItemFieldsItemFormat.ALPHANUMERIC -> KeyboardType.Text
+                item(key = "biller-section") {
+                    when {
+                        state.billersLoading && state.billers.isEmpty() -> KitSkeletonCard()
+                        state.billersError != null && state.billers.isEmpty() -> KitErrorState(
+                            title = strings.billersUnavailable,
+                            message = state.billersError,
+                            retryLabel = strings.retry,
+                            onRetry = onRetryBillers,
+                            modifier = Modifier.testTag("cms-billers-error"),
+                        )
+                        else -> {
+                            KitSearchSelect(
+                                label = strings.billerLabel,
+                                options = state.billers,
+                                selected = state.selectedBiller,
+                                onSelect = onSelectBiller,
+                                optionLabel = { it.name },
+                                placeholder = strings.selectBillerPlaceholder,
+                                error = state.billerError,
+                                enabled = !state.fetchingReference,
+                                modifier = Modifier.testTag("cms-biller-select"),
+                            )
+                        }
                     }
-                    KitTextField(
-                        value = state.fieldValues[field.id].orEmpty(),
-                        onValueChange = { onFieldChange(field.id, it) },
-                        label = if (field.required) "${field.label} *" else field.label,
-                        error = state.fieldErrors[field.id],
-                        enabled = !state.fetchingReference,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = keyboardType,
-                            autoCorrectEnabled = false,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("cms-field-${field.id}"),
-                    )
+                }
+
+                val selectedBiller = state.selectedBiller
+                if (selectedBiller != null) {
+                    items(
+                        count = selectedBiller.fields.size,
+                        key = { idx -> "field-${selectedBiller.fields[idx].id}" },
+                    ) { idx ->
+                        val field = selectedBiller.fields[idx]
+                        val keyboardType = when (field.format) {
+                            AppListCmsBillersResponseItemsItemFieldsItemFormat.DIGITS,
+                            AppListCmsBillersResponseItemsItemFieldsItemFormat.MOBILE,
+                            -> KeyboardType.Number
+                            AppListCmsBillersResponseItemsItemFieldsItemFormat.ALPHANUMERIC -> KeyboardType.Text
+                        }
+                        KitTextField(
+                            value = state.fieldValues[field.id].orEmpty(),
+                            onValueChange = { onFieldChange(field.id, it) },
+                            label = if (field.required) "${field.label} *" else field.label,
+                            error = state.fieldErrors[field.id],
+                            enabled = !state.fetchingReference,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = keyboardType,
+                                autoCorrectEnabled = false,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("cms-field-${field.id}"),
+                        )
+                    }
                 }
             }
         }
@@ -202,6 +258,222 @@ fun CmsHomeScreen(
             onClose = onDismissOutcome,
             support = SupportDetails(agentCode = agentCode, requestId = dialog.requestId),
         )
+    }
+}
+
+@Composable
+private fun CashPickupSection(
+    state: CmsUiState,
+    strings: CmsMessageSet,
+    onCodeChange: (String) -> Unit,
+    onAmountChange: (String) -> Unit,
+    onProceed: () -> Unit,
+    onBack: () -> Unit,
+    onRetryTpin: () -> Unit,
+    onCheckPending: () -> Unit,
+    onOtpChange: (String) -> Unit,
+    onVerifyOtp: () -> Unit,
+    onResendOtp: () -> Unit,
+    onRestart: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val spacing = KitTheme.spacing
+    val deposition = state.pickupDeposition
+    val challenge = deposition?.challenge
+
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(challenge?.challengeId, challenge?.resendAt, challenge?.expiresAt) {
+        nowMs = System.currentTimeMillis()
+        while (challenge != null) {
+            delay(1000L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+
+    val resendAtMs = challenge?.let { parseIsoMillis(it.resendAt) } ?: 0L
+    val expiresAtMs = challenge?.let { parseIsoMillis(it.expiresAt) } ?: 0L
+    val cooldownSeconds = ((resendAtMs - nowMs) / 1000L).coerceAtLeast(0L).toInt()
+    val expiresSeconds = ((expiresAtMs - nowMs) / 1000L).coerceAtLeast(0L).toInt()
+    val busy = state.pickupQuoting || state.submitting || state.pickupVerifying || state.pickupResending
+
+    KitCard(modifier = Modifier.fillMaxWidth().testTag("cms-pickup")) {
+        if (deposition == null) {
+            KitTextField(
+                value = state.pickupCode,
+                onValueChange = onCodeChange,
+                label = strings.employeeIdLabel,
+                placeholder = strings.employeeIdPlaceholder,
+                error = state.pickupCodeError,
+                enabled = state.pickupEmployee == null && state.pickupPendingKey == null && !busy,
+                maxLength = 7,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.testTag("cms-pickup-employee-input"),
+            )
+
+            if (state.pickupLookingUp) {
+                Text(
+                    text = strings.employeeLookupLabel,
+                    style = KitTheme.type.small,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("cms-pickup-lookup"),
+                )
+            }
+
+            state.pickupEmployee?.let { employee ->
+                KitKeyValueList(
+                    rows = listOf(
+                        KitKeyValueRow(strings.employeeNameLabel, employee.name),
+                        KitKeyValueRow(strings.employeeBranchLabel, employee.branch),
+                        KitKeyValueRow(strings.employeeHubLabel, employee.hub),
+                        KitKeyValueRow(strings.employeeStateLabel, employee.state),
+                        KitKeyValueRow(strings.employeeMobileLabel, employee.maskedMobile),
+                    ),
+                    modifier = Modifier.testTag("cms-pickup-employee"),
+                )
+
+                AgentAmountField(
+                    value = state.pickupAmount,
+                    onValueChange = onAmountChange,
+                    label = strings.pickupAmountLabel,
+                    placeholder = strings.pickupAmountError,
+                    error = state.pickupAmountError,
+                    enabled = state.pickupPendingKey == null && !busy,
+                    maxLength = 8,
+                    modifier = Modifier.testTag("cms-pickup-amount-input"),
+                )
+
+                val rupees = CmsValidation.parsePickupRupees(state.pickupAmount)
+                if (rupees != null) {
+                    Text(
+                        text = rememberAmountInWords(rupees * 100L),
+                        style = KitTheme.type.caption,
+                        color = colors.textSecondary,
+                        modifier = Modifier.testTag("cms-pickup-amount-words"),
+                    )
+                }
+            }
+
+            if (state.pickupPendingKey != null) {
+                KitAlertBanner(
+                    severity = KitAlertSeverity.Warning,
+                    message = strings.pickupCheckingStatus,
+                    modifier = Modifier.testTag("cms-pickup-pending"),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                if (state.pickupEmployee != null && state.pickupPendingKey == null) {
+                    KitButton(
+                        label = strings.pickupBackLabel,
+                        onClick = onBack,
+                        variant = KitButtonVariant.Outline,
+                        enabled = !busy,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("cms-pickup-back"),
+                    )
+                }
+                if (state.pickupPendingKey != null) {
+                    KitButton(
+                        label = strings.checkStatus,
+                        onClick = onCheckPending,
+                        loading = state.pickupCheckingPending,
+                        variant = KitButtonVariant.Outline,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("cms-pickup-check-status"),
+                    )
+                    KitButton(
+                        label = strings.pickupRetryTpinLabel,
+                        onClick = onRetryTpin,
+                        loading = state.submitting,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("cms-pickup-retry"),
+                    )
+                } else {
+                    KitButton(
+                        label = strings.pickupProceedLabel,
+                        onClick = onProceed,
+                        loading = state.pickupQuoting || state.submitting,
+                        enabled = !busy && !state.pickupLookingUp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("cms-pickup-next"),
+                    )
+                }
+            }
+        } else if (deposition.status == AppGetCmsDepositionResponseStatus.FAILED) {
+            KitAlertBanner(
+                severity = KitAlertSeverity.Error,
+                message = deposition.message.ifBlank { strings.pickupDeclined },
+                modifier = Modifier.testTag("cms-pickup-declined"),
+            )
+            KitButton(
+                label = strings.pickupRestartLabel,
+                onClick = onRestart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cms-pickup-restart"),
+            )
+        } else if (challenge != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cms-pickup-otp"),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                KitDigitInput(
+                    value = state.pickupOtp,
+                    onValueChange = onOtpChange,
+                    length = 6,
+                    label = strings.pickupOtpLabel,
+                    error = state.pickupOtpError ?: if (expiresSeconds == 0) strings.pickupOtpExpired else null,
+                    enabled = expiresSeconds > 0 && !busy && !state.pickupCheckingPending,
+                    modifier = Modifier.testTag("cms-pickup-otp-input"),
+                )
+                Text(
+                    text = strings.pickupAttemptsLeft(challenge.attemptsLeft),
+                    style = KitTheme.type.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("cms-pickup-otp-attempts"),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    KitButton(
+                        label = strings.pickupVerifyOtp,
+                        onClick = onVerifyOtp,
+                        loading = state.pickupVerifying,
+                        enabled = !busy && expiresSeconds > 0 && !state.pickupCheckingPending,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("cms-pickup-otp-verify"),
+                    )
+                    KitButton(
+                        label = when {
+                            challenge.resendsLeft <= 0L -> strings.pickupResendLimit
+                            cooldownSeconds > 0 -> strings.pickupResendIn(cooldownSeconds)
+                            else -> strings.pickupResendOtp
+                        },
+                        onClick = onResendOtp,
+                        loading = state.pickupResending,
+                        variant = KitButtonVariant.Outline,
+                        enabled = !busy && !state.pickupCheckingPending && cooldownSeconds == 0 && challenge.resendsLeft > 0L,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("cms-pickup-otp-resend"),
+                    )
+                }
+                if (expiresSeconds == 0 && challenge.resendsLeft <= 0L && !state.pickupCheckingPending) {
+                    KitButton(
+                        label = strings.pickupRestartLabel,
+                        onClick = onRestart,
+                        variant = KitButtonVariant.Outline,
+                        modifier = Modifier.testTag("cms-pickup-restart"),
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -2,9 +2,6 @@ import { validationMessages } from "@rd/server-kit/validation-fields";
 import type { CoreErrorCode } from "../../core/contract/schemas.js";
 import { appDeviceRevocationMessages } from "./app-device.js";
 
-// Admin web imports app-device.js directly so it does not bundle this whole catalogue.
-export { appDeviceRevocationMessages };
-
 export type MessageLanguage = "en" | "hi";
 
 export const bbpsCategoryNames: ReadonlyMap<string, Record<MessageLanguage, string>> = new Map([

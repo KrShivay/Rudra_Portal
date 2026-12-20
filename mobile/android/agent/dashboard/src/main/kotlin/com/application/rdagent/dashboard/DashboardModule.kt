@@ -187,6 +187,29 @@ object DashboardModule : AgentModule {
             )
         }
 
+        graph.composable(DashboardRoutes.PROFILE_NETWORK_CONSENT) {
+            val sessionState by host.session.state.collectAsState()
+            val agentCode = (sessionState as? SessionState.Active)?.agentCode
+            val vm = remember(host) { NetworkConsentViewModel(host) }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(vm) { vm.load() }
+            ProfileNetworkConsentScreen(
+                state = state,
+                agentCode = agentCode,
+                onBack = host.navigator::back,
+                onRetry = { scope.launch { vm.load() } },
+                onToggleCreditConsent = { scope.launch { vm.toggleCreditConsent() } },
+                onOtpCodeChange = vm::updateOtpCode,
+                onSendReversalOtp = { scope.launch { vm.sendReversalOtp() } },
+                onVerifyReversalOtp = { scope.launch { vm.verifyReversalConsent() } },
+                onWithdrawReversal = { scope.launch { vm.withdrawReversalConsent() } },
+                onCancelOtp = vm::cancelOtp,
+                onPollDelivery = { vm.pollOtpDelivery() },
+                onDismissDialogError = vm::dismissDialogError,
+            )
+        }
+
         graph.composable(DashboardRoutes.PROFILE_TERMS) {
             val vm = remember(host) { ProfileViewModel(host) }
             val state by vm.state.collectAsState()
@@ -512,5 +535,6 @@ fun DashboardProfileRoute(
         onOpenIibf = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_IIBF) },
         onOpenSupport = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_SUPPORT) },
         onOpenReferrals = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_REFERRALS) },
+        onOpenNetworkConsent = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_NETWORK_CONSENT) },
     )
 }

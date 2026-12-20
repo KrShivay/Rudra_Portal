@@ -36,6 +36,7 @@ import com.application.rdagent.common.api.generated.AppGetNetworkTransferRespons
 import com.application.rdagent.common.api.generated.AppGetNetworkTransferResponseKind
 import com.application.rdagent.common.api.generated.AppGetNetworkTransferResponseStatus
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItemStatus
 import com.application.rdagent.common.api.generated.AppListNetworkTransfersResponseItemsItemDirection
 import com.application.rdagent.common.api.generated.AppListNetworkTransfersResponseItemsItemStatus
 import com.application.rdagent.common.ui.AgentAmountField
@@ -84,6 +85,8 @@ fun NetworkHomeScreen(
     onMemberSearchChange: (String) -> Unit,
     onRetryMembers: () -> Unit,
     onSelectMember: (AppListNetworkMembersResponseItemsItem) -> Unit,
+    onSelectReversalMember: (AppListNetworkMembersResponseItemsItem) -> Unit = {},
+    onClearReversalMember: () -> Unit = {},
     onNextMembersPage: () -> Unit,
     onResetMembersPage: () -> Unit,
     onIdentifierChange: (String) -> Unit,
@@ -110,10 +113,10 @@ fun NetworkHomeScreen(
             )
         },
         bottomBar = {
-            if (state.canSend) {
+            if (state.canSend && !(state.kind == NetworkKind.REVERSAL && state.selectedMember == null)) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = strings.reviewTransferButton,
+                        label = if (state.kind == NetworkKind.REVERSAL) strings.reviewReversalButton else strings.reviewTransferButton,
                         onClick = onReviewAndQuote,
                         loading = state.quoting,
                         busyLabel = "Getting quote…",
@@ -163,7 +166,7 @@ fun NetworkHomeScreen(
                     tabs = NetworkKind.entries,
                     selected = state.kind,
                     onSelect = onSelectKind,
-                    tabLabel = { it.label },
+                    tabLabel = { strings.kindLabel(it) },
                     tabTestTag = { "network-kind-${it.name.lowercase()}" },
                     modifier = Modifier.testTag("network-kind-tabs"),
                 )
@@ -176,6 +179,21 @@ fun NetworkHomeScreen(
                     KitAlertBanner(
                         severity = KitAlertSeverity.Info,
                         message = "See wallet credits received from your network.",
+                    )
+                }
+            } else if (state.kind == NetworkKind.REVERSAL) {
+                item {
+                    ReversalSectionCard(
+                        state = state,
+                        strings = strings,
+                        onMemberSearchChange = onMemberSearchChange,
+                        onRetryMembers = onRetryMembers,
+                        onSelectReversalMember = onSelectReversalMember,
+                        onClearReversalMember = onClearReversalMember,
+                        onNextMembersPage = onNextMembersPage,
+                        onResetMembersPage = onResetMembersPage,
+                        onAmountChange = onAmountChange,
+                        onRemarksChange = onRemarksChange,
                     )
                 }
             } else {
@@ -201,7 +219,11 @@ fun NetworkHomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (state.canSend) "Transfer history" else "Received credits",
+                        text = when {
+                            state.kind == NetworkKind.REVERSAL -> strings.reversalHistoryTitle
+                            state.canSend -> strings.transferHistoryTitle
+                            else -> "Received credits"
+                        },
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
                     )
@@ -266,8 +288,8 @@ fun NetworkHomeScreen(
             } else if (state.historyItems.isEmpty()) {
                 item {
                     KitEmptyState(
-                        title = strings.noTransfersTitle,
-                        description = strings.noTransfersDescription,
+                        title = if (state.kind == NetworkKind.REVERSAL) strings.noReversalsTitle else strings.noTransfersTitle,
+                        description = if (state.kind == NetworkKind.REVERSAL) strings.noReversalsDescription else strings.noTransfersDescription,
                         modifier = Modifier.testTag("network-history-empty"),
                     )
                 }
@@ -347,6 +369,8 @@ private fun SendTransferFormCard(
     strings: NetworkMessageSet,
     onRetryMembers: () -> Unit,
     onSelectMember: (AppListNetworkMembersResponseItemsItem) -> Unit,
+    onSelectReversalMember: (AppListNetworkMembersResponseItemsItem) -> Unit = {},
+    onClearReversalMember: () -> Unit = {},
     onNextMembersPage: () -> Unit,
     onResetMembersPage: () -> Unit,
     onIdentifierChange: (String) -> Unit,
@@ -441,6 +465,173 @@ private fun SendTransferFormCard(
 }
 
 @Composable
+private fun ReversalSectionCard(
+    state: NetworkUiState,
+    strings: NetworkMessageSet,
+    onMemberSearchChange: (String) -> Unit,
+    onRetryMembers: () -> Unit,
+    onSelectReversalMember: (AppListNetworkMembersResponseItemsItem) -> Unit,
+    onClearReversalMember: () -> Unit,
+    onNextMembersPage: () -> Unit,
+    onResetMembersPage: () -> Unit,
+    onAmountChange: (String) -> Unit,
+    onRemarksChange: (String) -> Unit,
+) {
+    val colors = KitTheme.colors
+    val member = state.selectedMember
+    KitCard(modifier = Modifier.testTag("network-reversal")) {
+        if (member == null) {
+            Text(
+                text = strings.reversalMembersTitle,
+                style = KitTheme.type.sectionTitle,
+                color = colors.textPrimary,
+            )
+            KitTextField(
+                value = state.memberSearch,
+                onValueChange = onMemberSearchChange,
+                label = strings.searchAgentPlaceholder,
+                placeholder = strings.searchAgentPlaceholder,
+                maxLength = 100,
+                modifier = Modifier.testTag("network-members-search"),
+            )
+            when {
+                state.loadingMembers && state.members.isEmpty() -> {
+                    KitSkeletonCard(modifier = Modifier.testTag("network-members-loading"))
+                }
+                state.membersError != null -> {
+                    KitErrorState(
+                        title = strings.couldNotLoadAgents,
+                        message = state.membersError,
+                        retryLabel = "Retry",
+                        onRetry = onRetryMembers,
+                        modifier = Modifier.testTag("network-members-error"),
+                    )
+                }
+                state.members.isEmpty() -> {
+                    KitEmptyState(
+                        title = strings.noMatchingAgents,
+                        description = strings.searchAgentPlaceholder,
+                        modifier = Modifier.testTag("network-members-empty"),
+                    )
+                }
+                else -> {
+                    Column(
+                        modifier = Modifier.testTag("network-members"),
+                        verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                    ) {
+                        state.members.forEachIndexed { index, item ->
+                            val canReverse = item.status == AppListNetworkMembersResponseItemsItemStatus.ACTIVE && item.reversible
+                            val consentLabel = if (item.reversible) strings.consentAcceptedLabel else strings.consentRequiredLabel
+                            KitListItem(
+                                title = "${item.name} · ${item.mobile}",
+                                subtitle = "${strings.memberBalanceLabel}: ${formatRupees(item.balance)} · $consentLabel",
+                                trailing = if (canReverse) {
+                                    {
+                                        KitButton(
+                                            label = strings.reverseActionLabel,
+                                            onClick = { onSelectReversalMember(item) },
+                                            size = KitButtonSize.Sm,
+                                            modifier = Modifier.testTag("network-members-reverse-$index"),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.testTag("network-members-row-$index"),
+                            )
+                        }
+                    }
+                }
+            }
+            if (state.membersCursorStack.isNotEmpty() || state.membersNextCursor != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+                ) {
+                    if (state.membersCursorStack.isNotEmpty()) {
+                        KitButton(
+                            label = strings.firstMatchesLabel,
+                            onClick = onResetMembersPage,
+                            variant = KitButtonVariant.Outline,
+                            size = KitButtonSize.Sm,
+                            modifier = Modifier.testTag("network-members-first"),
+                        )
+                    }
+                    if (state.membersNextCursor != null) {
+                        KitButton(
+                            label = strings.moreMatchesLabel,
+                            onClick = onNextMembersPage,
+                            variant = KitButtonVariant.Outline,
+                            size = KitButtonSize.Sm,
+                            modifier = Modifier.testTag("network-members-more"),
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("network-reversal-member"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = member.name,
+                        style = KitTheme.type.sectionTitle,
+                        color = colors.textPrimary,
+                    )
+                    Text(
+                        text = "${member.mobile} · ${formatRupees(member.balance)}",
+                        style = KitTheme.type.small,
+                        color = colors.textSecondary,
+                    )
+                }
+                KitButton(
+                    label = strings.changeMemberLabel,
+                    onClick = onClearReversalMember,
+                    variant = KitButtonVariant.Outline,
+                    size = KitButtonSize.Sm,
+                    enabled = !state.quoting && !state.submitting,
+                    modifier = Modifier.testTag("network-reversal-change-member"),
+                )
+            }
+
+            AgentAmountField(
+                value = state.amountInput,
+                onValueChange = onAmountChange,
+                label = strings.amountLabel,
+                placeholder = strings.reversalAmountPlaceholder,
+                error = state.fieldErrors.amount,
+                maxLength = 6,
+                modifier = Modifier.testTag("network-amount-input"),
+            )
+
+            val previewPaise = NetworkValidation.parseWholeRupeesPaise(state.amountInput)
+            if (previewPaise != null) {
+                Text(
+                    text = rememberAmountInWords(previewPaise),
+                    style = KitTheme.type.caption,
+                    color = colors.textSecondary,
+                    modifier = Modifier.testTag("network-amount-words"),
+                )
+            }
+
+            KitTextField(
+                value = state.remarksInput,
+                onValueChange = onRemarksChange,
+                label = strings.remarksLabel,
+                placeholder = strings.reversalRemarksPlaceholder,
+                error = state.fieldErrors.remarks,
+                maxLength = 30,
+                modifier = Modifier.testTag("network-remarks-input"),
+            )
+        }
+    }
+}
+
+@Composable
 fun NetworkConfirmScreen(
     state: NetworkUiState,
     agentCode: String?,
@@ -451,12 +642,13 @@ fun NetworkConfirmScreen(
     val colors = KitTheme.colors
     val strings = rememberNetworkStrings()
     val quote = state.quote
+    val isReversal = state.kind == NetworkKind.REVERSAL
 
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = strings.reviewTransferButton,
+                title = if (isReversal) strings.reviewReversalButton else strings.reviewTransferButton,
                 onBack = onBack,
             )
         },
@@ -464,7 +656,7 @@ fun NetworkConfirmScreen(
             if (quote != null) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = strings.continueToTpinButton,
+                        label = if (isReversal) strings.confirmReversalButton else strings.continueToTpinButton,
                         onClick = onAuthorizeTransfer,
                         loading = state.submitting,
                         busyLabel = "Submitting…",
@@ -509,12 +701,20 @@ fun NetworkConfirmScreen(
 
                 KitCard {
                     val rows = buildList {
-                        add(KitKeyValueRow("Transfer type", state.kind.label))
-                        add(KitKeyValueRow("Recipient", quote.recipient.name))
+                        add(KitKeyValueRow("Transfer type", strings.kindLabel(state.kind)))
+                        add(KitKeyValueRow(if (isReversal) "Member" else "Recipient", quote.recipient.name))
                         add(KitKeyValueRow("Mobile number", quote.recipient.mobile))
                         add(KitKeyValueRow("Amount", formatRupees(quote.amount)))
                         add(KitKeyValueRow("Service fee", formatRupees(quote.fee)))
-                        add(KitKeyValueRow("Total wallet debit", formatRupees(quote.total)))
+                        add(
+                            KitKeyValueRow(
+                                if (isReversal) strings.walletCreditLabel else "Total wallet debit",
+                                formatRupees(quote.total),
+                            ),
+                        )
+                        if (isReversal) {
+                            add(KitKeyValueRow(strings.memberDebitLabel, formatRupees(quote.total)))
+                        }
                         add(
                             KitKeyValueRow(
                                 "Transfer limits",
@@ -529,7 +729,7 @@ fun NetworkConfirmScreen(
                 }
 
                 Text(
-                    text = "You will be asked to enter your 6-digit TPIN to authorize this transfer.",
+                    text = if (isReversal) strings.reversalTpinHint else "You will be asked to enter your 6-digit TPIN to authorize this transfer.",
                     style = KitTheme.type.caption,
                     color = colors.textSecondary,
                 )
@@ -557,33 +757,49 @@ fun NetworkPendingScreen(
     agentCode: String?,
     onBack: () -> Unit,
     onCheckStatus: () -> Unit,
+    onRetryReversal: (() -> Unit)? = null,
     onDismissOutcome: () -> Unit,
 ) {
     val colors = KitTheme.colors
     val strings = rememberNetworkStrings()
     val pending = state.pending
+    val isReversal = pending?.isReversal == true
 
     Scaffold(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = strings.transferPendingTitle,
+                title = if (isReversal) strings.reversalPendingTitle else strings.transferPendingTitle,
                 onBack = onBack,
             )
         },
         bottomBar = {
             KitStickyBottomBar {
-                KitButton(
-                    label = strings.checkStatusButton,
-                    onClick = onCheckStatus,
-                    loading = pending?.checking == true,
-                    busyLabel = "Checking…",
-                    leadingIcon = Icons.Filled.Refresh,
-                    size = KitButtonSize.Lg,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("network-check-status"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
+                    KitButton(
+                        label = strings.checkStatusButton,
+                        onClick = onCheckStatus,
+                        loading = pending?.checking == true,
+                        busyLabel = "Checking…",
+                        leadingIcon = Icons.Filled.Refresh,
+                        size = KitButtonSize.Lg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("network-check-status"),
+                    )
+                    if (isReversal && pending?.idempotencyKey != null && onRetryReversal != null) {
+                        KitButton(
+                            label = strings.retryWithTpinButton,
+                            onClick = onRetryReversal,
+                            variant = KitButtonVariant.Outline,
+                            enabled = !state.submitting && pending.checking != true,
+                            size = KitButtonSize.Lg,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("network-retry-reversal"),
+                        )
+                    }
+                }
             }
         },
     ) { padding ->
@@ -697,10 +913,10 @@ private fun buildNetworkReceiptModel(
     agentStrings: com.application.rdagent.common.ui.AgentMessageSet = AgentStrings.en,
 ): ReceiptModel {
     val sent = transfer.direction == AppGetNetworkTransferResponseDirection.SENT
-    val serviceLabel = if (transfer.kind == AppGetNetworkTransferResponseKind.CREDIT) {
-        strings.serviceCreditToNetwork
-    } else {
-        strings.serviceInterNetwork
+    val serviceLabel = when (transfer.kind) {
+        AppGetNetworkTransferResponseKind.CREDIT -> strings.serviceCreditToNetwork
+        AppGetNetworkTransferResponseKind.INTER_NETWORK -> strings.serviceInterNetwork
+        AppGetNetworkTransferResponseKind.REVERSAL -> strings.serviceNetworkReversal
     }
     val status = when (transfer.status) {
         AppGetNetworkTransferResponseStatus.SUCCESS -> ReceiptStatus.SUCCESS

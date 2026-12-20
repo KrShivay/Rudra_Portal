@@ -41,12 +41,10 @@ for (const [amount, outcome] of [
         .getByRole("dialog", { name: "Payment receipt" })
         .getByRole("button", { name: "Close" })
         .click();
+      await resultDialog.getByRole("button", { name: "Close" }).click();
       await expect(main(page).getByRole("tab", { name: "Today", selected: true })).toBeVisible();
-      await expect(
-        main(page).getByRole(test.info().project.name.startsWith("mobile") ? "list" : "table", {
-          name: "Card payment reports",
-        }),
-      ).toBeVisible();
+      // Today shows the day's summary with a link to the full reports.
+      await expect(main(page).getByRole("region", { name: "Today" })).toBeVisible();
       await capture(page, "pg", "today");
     }
   });

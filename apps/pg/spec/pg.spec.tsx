@@ -497,13 +497,19 @@ it("preserves report order and renders dynamic rows, labels, filters, cursor pag
     expect(calls.at(-1)?.searchParams.get("cursor")).toBe("pg-cursor-example");
     fireEvent.click(button("Previous page"));
     expect(await screen.findByText("device-1")).toBeVisible();
+    const timeout = vi.spyOn(globalThis, "setTimeout");
     fireEvent.click(button("Export CSV"));
     await waitFor(() => expect(clickLink).toHaveBeenCalledOnce());
     expect(createUrl.mock.calls[0]?.[0]).toMatchObject({ type: "text/csv;charset=utf-8" });
     expect(calls.at(-1)?.pathname).toBe("/v1/pg/reports/zeta/export");
     expect(calls.at(-1)?.searchParams.get("searchField")).toBe("mobile");
     expect(calls.at(-1)?.searchParams.get("cursor")).toBeNull();
-    await waitFor(() => expect(revokeUrl).toHaveBeenCalled());
+    // Released later so the browser keeps the download name.
+    const revoke = timeout.mock.calls.find(([, delay]) => delay === 30_000)?.[0] as () => void;
+    timeout.mockRestore();
+    expect(revokeUrl).not.toHaveBeenCalled();
+    revoke();
+    expect(revokeUrl).toHaveBeenCalled();
   } finally {
     createUrl.mockRestore();
     revokeUrl.mockRestore();

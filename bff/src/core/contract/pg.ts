@@ -15,10 +15,7 @@ export const pgCardSchema = z.object({
   type: pgCardTypeSchema,
   network: z.string().min(1).max(40),
 });
-const pgCategorySchema = z.enum(
-  ["TRAVEL", "UTILITY", "FASTAG", "EDUCATION"],
-  "FIELD_PG_CATEGORY",
-);
+const pgCategorySchema = z.enum(["TRAVEL", "UTILITY", "FASTAG", "EDUCATION"], "FIELD_PG_CATEGORY");
 const pgLast4Schema = z.string("FIELD_PG_LAST4").regex(/^\d{4}$/, "FIELD_PG_LAST4");
 const pgCustomerMobileSchema = z.string("FIELD_PG_MOBILE").regex(/^[6-9]\d{9}$/, "FIELD_PG_MOBILE");
 const pgIfscSchema = z.string().regex(/^[A-Z]{4}[A-Z0-9]{7}$/, "FIELD_PG_IFSC");

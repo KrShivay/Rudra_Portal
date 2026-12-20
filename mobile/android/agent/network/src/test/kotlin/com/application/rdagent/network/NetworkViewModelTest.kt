@@ -321,4 +321,77 @@ class NetworkViewModelTest {
         assertEquals(NetworkNavEvent.OpenReceipt("tr-resumed"), resumedVm.lastNavEvent.value)
         assertNull(resumedVm.state.value.availablePendingRecord)
     }
+
+    @Test
+    fun reversalHappyPathSucceedsAndOpensReceipt() = runTest {
+        val reversalQuoteJson = """{"kind":"reversal","recipientId":"m-1","amount":50000,"id":"q-rev-1","recipient":{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233"},"fee":0,"total":50000,"minAmount":100,"maxAmount":500000,"expiresAt":"2099-12-12T10:15:00Z"}"""
+        val reversalSuccessJson = """{"id":"rev-1","kind":"reversal","direction":"received","counterparty":{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233"},"amount":50000,"fee":0,"total":50000,"remarks":"Excess credit","status":"success","reason":null,"createdAt":"2026-12-12T10:00:00Z","completedAt":"2026-12-12T10:00:01Z","message":"Reversal completed."}"""
+        val host = FakeNetworkHost(
+            postHandler = { path, _, _ ->
+                when (path) {
+                    "/app/network/v1/members/search" -> ok(membersJson)
+                    "/app/network/v1/quote" -> ok(reversalQuoteJson)
+                    "/app/network/v1/reversals" -> ok(reversalSuccessJson)
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = NetworkViewModel(host)
+        vm.selectKind(NetworkKind.REVERSAL)
+        vm.searchMembers()
+        vm.selectReversalMember(vm.state.value.members.first())
+        vm.updateAmount("500")
+        vm.updateRemarks("Excess credit")
+        assertTrue(vm.reviewAndQuote())
+        assertEquals(NetworkNavEvent.OpenConfirm, vm.lastNavEvent.value)
+
+        vm.submitTransfer()
+        assertEquals(NetworkNavEvent.OpenReceipt("rev-1"), vm.lastNavEvent.value)
+        assertEquals("rev-1", vm.state.value.receiptTransfer?.id)
+        assertNull(vm.state.value.pending)
+    }
+
+    @Test
+    fun reversal202PendingResolvesViaByKey() = runTest {
+        val reversalQuoteJson = """{"kind":"reversal","recipientId":"m-1","amount":50000,"id":"q-rev-2","recipient":{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233"},"fee":0,"total":50000,"minAmount":100,"maxAmount":500000,"expiresAt":"2099-12-12T10:15:00Z"}"""
+        val host = FakeNetworkHost(
+            getHandler = { path ->
+                when {
+                    path.startsWith("/app/network/v1/reversals/by-key/") -> ok(
+                        """{"transfer":{"id":"rev-2","kind":"reversal","direction":"received","counterparty":{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233"},"amount":50000,"fee":0,"total":50000,"remarks":null,"status":"success","reason":null,"createdAt":"2026-12-12T10:00:00Z","completedAt":"2026-12-12T10:00:05Z","message":"Reversal completed."}}""",
+                    )
+                    else -> ok("{}")
+                }
+            },
+            postHandler = { path, _, _ ->
+                when (path) {
+                    "/app/network/v1/members/search" -> ok(membersJson)
+                    "/app/network/v1/quote" -> ok(reversalQuoteJson)
+                    "/app/network/v1/reversals" -> RawHttpResponse(
+                        status = 202,
+                        body = """{"message":"Reversal submitted and pending confirmation.","requestId":"req-202"}""".toByteArray(Charsets.UTF_8),
+                        etag = null,
+                        requestId = "req-202",
+                        durationMs = 5L,
+                    )
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = NetworkViewModel(host)
+        vm.selectKind(NetworkKind.REVERSAL)
+        vm.searchMembers()
+        vm.selectReversalMember(vm.state.value.members.first())
+        vm.updateAmount("500")
+        assertTrue(vm.reviewAndQuote())
+        vm.submitTransfer()
+
+        assertEquals(NetworkNavEvent.OpenPending, vm.lastNavEvent.value)
+        assertNotNull(vm.state.value.pending?.idempotencyKey)
+        assertNull(vm.state.value.pending?.transferId)
+
+        vm.checkPendingStatus()
+        assertEquals(NetworkNavEvent.OpenReceipt("rev-2"), vm.lastNavEvent.value)
+        assertNull(vm.state.value.pending)
+    }
 }

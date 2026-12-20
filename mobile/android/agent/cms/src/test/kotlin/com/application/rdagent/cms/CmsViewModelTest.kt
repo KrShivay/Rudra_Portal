@@ -324,4 +324,89 @@ class CmsViewModelTest {
         assertNull(vm.state.value.reportsError)
         assertTrue(vm.state.value.reports.isEmpty())
     }
+
+    @Test
+    fun cashPickupOtpThreeWrongAnswersExhaustsAndRestartResets() = runTest {
+        var verifyAttempt = 0
+        val employeeJson = """{"code":"1234567","name":"Ravi Kumar","branch":"Indiranagar","hub":"Bengaluru","state":"Karnataka","maskedMobile":"******4321"}"""
+        val quoteJson = """{"employeeCode":"1234567","rupees":500,"amount":50000,"fee":0,"total":50000}"""
+        fun depJson(status: String, attemptsLeft: Int?, reason: String?, message: String): String {
+            val challengeBlock = if (attemptsLeft != null) {
+                """{"challengeId":"33333333-3333-4333-8333-333333333333","attemptsLeft":$attemptsLeft,"resendsLeft":2,"resendAt":"2099-12-12T10:00:30Z","expiresAt":"2099-12-12T10:05:00Z"}"""
+            } else {
+                "null"
+            }
+            val reasonJson = reason?.let { "\"$it\"" } ?: "null"
+            return """{"billerId":"cash_pickup","billerName":"Ravi Kumar","reference":"1234567","id":"44444444-4444-4444-8444-444444444444","kind":"cash_pickup","amount":50000,"fee":0,"total":50000,"status":"$status","reason":$reasonJson,"providerRef":null,"createdAt":"2026-12-12T10:00:00Z","completedAt":null,"challenge":$challengeBlock,"message":"$message"}"""
+        }
+
+        val host = FakeCmsHost(
+            getHandler = { path ->
+                when (path) {
+                    "/app/cms/v1/employees/1234567" -> ok(employeeJson)
+                    else -> ok(billersJson)
+                }
+            },
+            postHandler = { path, _, _ ->
+                when (path) {
+                    "/app/cms/v1/depositions/quote" -> ok(quoteJson)
+                    "/app/cms/v1/depositions" -> ok(depJson("pending", 3, null, "OTP sent."))
+                    "/app/cms/v1/depositions/44444444-4444-4444-8444-444444444444/verify" -> {
+                        verifyAttempt++
+                        when (verifyAttempt) {
+                            1 -> ok(depJson("pending", 2, "CMS_DEPOSITION_OTP_INVALID", "Incorrect OTP. 2 attempts left."))
+                            2 -> ok(depJson("pending", 1, "CMS_DEPOSITION_OTP_INVALID", "Incorrect OTP. 1 attempt left."))
+                            else -> ok(depJson("failed", null, "CMS_DEPOSITION_OTP_EXHAUSTED", "OTP attempts exhausted."))
+                        }
+                    }
+                    else -> ok("{}")
+                }
+            },
+        )
+
+        val vm = CmsViewModel(host)
+        vm.selectTab(CmsTab.CASH_PICKUP)
+        vm.updatePickupCode("1234567")
+        vm.lookupPickupEmployee()
+        assertEquals("Ravi Kumar", vm.state.value.pickupEmployee?.name)
+
+        vm.updatePickupAmount("500")
+        vm.proceedPickupToTpin()
+        assertEquals(3L, vm.state.value.pickupDeposition?.challenge?.attemptsLeft)
+
+        vm.updatePickupOtp("000001")
+        vm.verifyPickupOtp()
+        assertEquals(2L, vm.state.value.pickupDeposition?.challenge?.attemptsLeft)
+        assertEquals("Incorrect OTP. 2 attempts left.", vm.state.value.pickupOtpError)
+
+        vm.updatePickupOtp("000002")
+        vm.verifyPickupOtp()
+        assertEquals(1L, vm.state.value.pickupDeposition?.challenge?.attemptsLeft)
+
+        vm.updatePickupOtp("000003")
+        vm.verifyPickupOtp()
+        assertEquals(
+            com.application.rdagent.common.api.generated.AppGetCmsDepositionResponseStatus.FAILED,
+            vm.state.value.pickupDeposition?.status,
+        )
+        assertNull(vm.state.value.pickupDeposition?.challenge)
+
+        vm.resetPickup()
+        assertNull(vm.state.value.pickupDeposition)
+        assertNull(vm.state.value.pickupEmployee)
+        assertEquals("", vm.state.value.pickupCode)
+    }
+
+    @Test
+    fun cashPickupReportRowUsesCashPickupTitle() = runTest {
+        val host = FakeCmsHost(
+            getHandler = {
+                ok("""{"items":[{"billerId":"cash_pickup","billerName":"Ravi Kumar","reference":"1234567","id":"dep-1","kind":"cash_pickup","amount":50000,"fee":0,"total":50000,"status":"success","reason":null,"providerRef":"PR-1","createdAt":"2026-12-12T10:00:00Z","completedAt":"2026-12-12T10:00:05Z"}],"nextCursor":null}""")
+            },
+        )
+        val vm = CmsViewModel(host)
+        vm.loadReports()
+        assertEquals(1, vm.state.value.reports.size)
+        assertEquals("Cash pickup", vm.state.value.reports.first().title)
+    }
 }

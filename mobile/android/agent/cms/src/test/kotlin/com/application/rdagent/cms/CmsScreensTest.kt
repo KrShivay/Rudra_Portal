@@ -133,6 +133,49 @@ class CmsScreensTest {
         )
     }
 
+    @Test
+    fun cashPickupAllClickableNodesHaveTestTags() {
+        val employee = com.application.rdagent.common.api.generated.AppLookupCmsEmployeeResponse(
+            code = "1234567",
+            name = "Ravi Kumar",
+            branch = "Indiranagar",
+            hub = "Bengaluru",
+            state = "Karnataka",
+            maskedMobile = "******4321",
+        )
+        rule.setContent {
+            KitTheme {
+                CmsHomeScreen(
+                    state = CmsUiState(
+                        activeTab = CmsTab.CASH_PICKUP,
+                        pickupCode = "1234567",
+                        pickupEmployee = employee,
+                        pickupAmount = "500",
+                    ),
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryBillers = {},
+                    onSelectBiller = {},
+                    onFieldChange = { _, _ -> },
+                    onFetchReference = {},
+                    onOpenReports = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes in Cash pickup: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
         var cur = node.parent
         while (cur != null) {

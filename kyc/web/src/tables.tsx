@@ -21,4 +21,3 @@ export function caseAge(date: string, now = Date.now()) {
   const hours = Math.floor(minutes / 60);
   return hours < 24 ? `${hours} h` : `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
-

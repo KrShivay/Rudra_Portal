@@ -40,7 +40,8 @@
       "duplicates"
     ],
     "bff/src/core/contract/schemas.ts": ["duplicates"],
-    "bff/src/core/contract/simulator-control.ts": ["duplicates"]
+    "bff/src/core/contract/simulator-control.ts": ["duplicates"],
+    "packages/ui/src/format.ts": ["duplicates"]
   },
   "workspaces": {
     ".": {

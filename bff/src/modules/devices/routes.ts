@@ -181,78 +181,78 @@ export async function registerDeviceRoutes(
   if (!appSurface) {
     api.post(
       "/bookings",
-    {
-      bodyLimit: 8 * 1024,
-      schema: {
-        operationId: "createDeviceBooking",
-        headers: z
-          .object({ "idempotency-key": z.uuid(), traceparent: z.string().optional() })
-          .passthrough(),
-        // Optional so a missing TPIN maps to TPIN_REQUIRED, like createTransaction.
-        body: deviceBookingInputSchema.extend({
-          tpin: z
-            .string()
-            .regex(/^\d{6}$/)
-            .optional(),
-        }),
-        response: {
-          200: deviceBookingResponseSchema,
-          201: deviceBookingResponseSchema,
-          ...errors,
-          500: moneyProblemSchema,
+      {
+        bodyLimit: 8 * 1024,
+        schema: {
+          operationId: "createDeviceBooking",
+          headers: z
+            .object({ "idempotency-key": z.uuid(), traceparent: z.string().optional() })
+            .passthrough(),
+          // Optional so a missing TPIN maps to TPIN_REQUIRED, like createTransaction.
+          body: deviceBookingInputSchema.extend({
+            tpin: z
+              .string()
+              .regex(/^\d{6}$/)
+              .optional(),
+          }),
+          response: {
+            200: deviceBookingResponseSchema,
+            201: deviceBookingResponseSchema,
+            ...errors,
+            500: moneyProblemSchema,
+          },
         },
       },
-    },
-    async (r, reply) => {
-      const { agentId, session } = access.get(r)!;
-      const key = r.headers["idempotency-key"];
-      const { tpin, ...input } = r.body;
-      // Verified on every request, including idempotent retries; never hashed, stored or logged.
-      await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, key);
-      return submitMoney({
-        agentId,
-        key,
-        operation,
-        input,
-        audit: (clientRef) => ({
-          actorId: agentId,
-          action: operation,
-          ip: r.ip,
-          requestId: r.id,
-          meta: {
-            bookingId: clientRef,
-            modelId: input.modelId,
-            quantity: input.quantity,
-            total: input.total,
-          },
-        }),
-        reply,
-        schema: deviceBookingResponseSchema,
-        present: (booking) => ({
-          ...booking,
-          message: outcomeMessage("device_booking", booking.status, r.headers["accept-language"]),
-        }),
-        conflictMessage: "Idempotency conflict",
-        submit: async (clientRef) => {
-          const result = await coreDeviceCall(() =>
-            callMoneySubmit(() =>
-              core.createDeviceBooking(
-                {
-                  ...input,
-                  agentId,
-                  clientRef,
-                  deadline: new Date(
-                    Date.now() + config.CORE_CREATE_DEADLINE_SECONDS * 1000,
-                  ).toISOString(),
-                },
-                context(r),
+      async (r, reply) => {
+        const { agentId, session } = access.get(r)!;
+        const key = r.headers["idempotency-key"];
+        const { tpin, ...input } = r.body;
+        // Verified on every request, including idempotent retries; never hashed, stored or logged.
+        await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, key);
+        return submitMoney({
+          agentId,
+          key,
+          operation,
+          input,
+          audit: (clientRef) => ({
+            actorId: agentId,
+            action: operation,
+            ip: r.ip,
+            requestId: r.id,
+            meta: {
+              bookingId: clientRef,
+              modelId: input.modelId,
+              quantity: input.quantity,
+              total: input.total,
+            },
+          }),
+          reply,
+          schema: deviceBookingResponseSchema,
+          present: (booking) => ({
+            ...booking,
+            message: outcomeMessage("device_booking", booking.status, r.headers["accept-language"]),
+          }),
+          conflictMessage: "Idempotency conflict",
+          submit: async (clientRef) => {
+            const result = await coreDeviceCall(() =>
+              callMoneySubmit(() =>
+                core.createDeviceBooking(
+                  {
+                    ...input,
+                    agentId,
+                    clientRef,
+                    deadline: new Date(
+                      Date.now() + config.CORE_CREATE_DEADLINE_SECONDS * 1000,
+                    ).toISOString(),
+                  },
+                  context(r),
+                ),
               ),
-            ),
-          );
-          return { resource: result.booking, replayed: result.replayed };
-        },
-      });
-    },
-  );
+            );
+            return { resource: result.booking, replayed: result.replayed };
+          },
+        });
+      },
+    );
   }
 }

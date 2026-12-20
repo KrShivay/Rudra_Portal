@@ -205,6 +205,7 @@ export function MobileNavigation({
         </Button>
       </Stack>
       <Dialog
+        dismissible
         data-portal-chrome
         open={open}
         onClose={close}

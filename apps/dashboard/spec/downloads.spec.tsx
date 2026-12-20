@@ -49,13 +49,19 @@ it("saves the POST response as a file and releases the object URL", async () => 
       }),
     ],
   });
+  const timeout = vi.spyOn(globalThis, "setTimeout");
   fireEvent.click(await screen.findByRole("button", { name: "Download Bank deposit form" }));
   await waitFor(() => expect(save).toHaveBeenCalledWith("Bank deposit form.pdf", "blob:fixture"));
   expect(send).toHaveBeenCalledWith("POST", "portal", "");
   expect(createObjectURL).toHaveBeenCalledWith(
     expect.objectContaining({ type: "application/pdf" }),
   );
-  await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:fixture"));
+  // Released later so the browser keeps the download name.
+  const revoke = timeout.mock.calls.find(([, delay]) => delay === 30_000)?.[0] as () => void;
+  timeout.mockRestore();
+  expect(revokeObjectURL).not.toHaveBeenCalled();
+  revoke();
+  expect(revokeObjectURL).toHaveBeenCalledWith("blob:fixture");
 });
 
 it("shows a retryable failure when the file is no longer available", async () => {

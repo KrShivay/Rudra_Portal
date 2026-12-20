@@ -257,11 +257,7 @@ export const profileLookupResult = kycReviewDetailSchema
     reasons: kycReviewReasonsSchema.shape.items,
   });
 
-const quickUploadImageTypes = [
-  "employee_photo_with_owner",
-  "bank_proof",
-  "pan_card",
-] as const;
+const quickUploadImageTypes = ["employee_photo_with_owner", "bank_proof", "pan_card"] as const;
 const maxQuickUploadBytes = 3 * 1024 * 1024;
 const quickUploadFileSchema = z.strictObject({
   filename: z.string().min(1).max(100),

@@ -1512,6 +1512,7 @@ fun ProfileScreen(
     onOpenIibf: () -> Unit = {},
     onOpenSupport: () -> Unit = {},
     onOpenReferrals: () -> Unit = {},
+    onOpenNetworkConsent: () -> Unit = {},
 ) {
     val strings = rememberDashboardStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -1657,6 +1658,14 @@ fun ProfileScreen(
                                 icon = Icons.AutoMirrored.Filled.List,
                                 onClick = onOpenTerms,
                                 testTag = "profile-nav-terms",
+                            )
+                            KitDivider()
+                            ProfileHubItem(
+                                title = strings.networkConsentTitle,
+                                subtitle = strings.networkConsentSubtitle,
+                                icon = Icons.Filled.Share,
+                                onClick = onOpenNetworkConsent,
+                                testTag = "profile-nav-network-consent",
                             )
                             KitDivider()
                             ProfileHubItem(

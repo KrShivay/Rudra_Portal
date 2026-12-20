@@ -109,10 +109,15 @@ test("submitted onboarding application appears in manager open cases and exactly
       await main(page).getByRole("searchbox", { name: "Case reference" }).fill(reviewId);
       await main(page).getByRole("button", { name: "Search" }).click();
       await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
-      if (await main(page).getByRole("cell", { name: reviewId, exact: true }).isVisible()) {
+      const rowCell = main(page).getByRole("cell", { name: reviewId, exact: true });
+      const elsewhereText = main(page).getByText("This case is assigned to another officer.");
+      await expect(rowCell.or(elsewhereText)).toBeVisible();
+      if (await rowCell.isVisible()) {
         visibleTo.push(email);
         await main(page).getByRole("button", { name: "Clear filters" }).click();
-        await main(page).getByRole("searchbox", { name: "Mobile or PAN" }).fill(mobile);
+        await main(page)
+          .getByRole("searchbox", { name: "Mobile, agent code, or PAN" })
+          .fill(mobile);
         await main(page).getByRole("button", { name: "Search" }).click();
         await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
         await expect(main(page).getByRole("cell", { name: reviewId, exact: true })).toBeVisible();
