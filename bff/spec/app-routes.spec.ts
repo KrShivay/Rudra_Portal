@@ -452,6 +452,65 @@ async function fixture() {
       payerRequired: false,
       expiresAt,
     }),
+    getCommissionPlan: async () => ({
+      items: [
+        { service: "recharge", label: "Recharge", slabs: [] },
+        { service: "aeps", label: "AePS", slabs: [] },
+      ],
+    }),
+    getCommissionEarnings: async () => ({
+      from: "2026-01-01",
+      to: "2026-01-01",
+      earned: 12500,
+      items: [{ service: "recharge", earned: 12500, transactionCount: 3 }],
+    }),
+    listDeviceCatalogue: async () => ({
+      items: [
+        {
+          id: "rd-scan",
+          name: "RD Scanner",
+          kind: "rd",
+          price: 150000,
+          deposit: 0,
+          subscription: null,
+          gst: 27000,
+          total: 177000,
+          available: true,
+        },
+      ],
+    }),
+    listDeviceBookings: async () => ({ items: [], nextCursor: null }),
+    getDeviceBooking: async (_agentId: string, id: string) => ({
+      id,
+      model: {
+        id: "rd-scan",
+        name: "RD Scanner",
+        kind: "rd",
+        price: 150000,
+        deposit: 0,
+        subscription: null,
+        gst: 27000,
+        total: 177000,
+        available: true,
+      },
+      quantity: 1,
+      total: 177000,
+      status: "booked",
+      createdAt: createdAt.toISOString(),
+      courier: null,
+      trackingNumber: null,
+      dispatchedAt: null,
+      deliveredAt: null,
+      payment: { id: "pay-1", state: "success", reason: null },
+      address: {
+        recipient: "Example Agent",
+        line1: "12 Example Road",
+        city: "Pune",
+        state: "Maharashtra",
+        postalCode: "411001",
+      },
+      events: [{ status: "booked", at: createdAt.toISOString() }],
+    }),
     close: async () => {},
   } as unknown as CoreClient;
   vi.spyOn(redis, "publish").mockResolvedValue(0);
@@ -488,10 +547,12 @@ async function fixture() {
               mobile,
               role: "distributor",
               status: "active",
-              entitlements: ["network", "upi", "cms", "pg"].map((serviceCode) => ({
-                serviceCode,
-                enabled,
-              })),
+              entitlements: ["network", "upi", "cms", "pg", "recharge", "aeps"].map(
+                (serviceCode) => ({
+                  serviceCode,
+                  enabled,
+                }),
+              ),
               required,
               moneyBlockedUntil: null,
               tpinChangedAt: null,
@@ -1132,7 +1193,7 @@ describe("app service routes", () => {
   it("documents unique bearer-secured app operations and excludes portal session routes", async () => {
     const { app, headers } = await fixture();
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
-    expect(operations).toHaveLength(156);
+    expect(operations).toHaveLength(161);
     const ids = new Set<string>();
     for (const { path, method, operation } of operations) {
       expect(operation.operationId, `${method} ${path}`).toMatch(/^app[A-Z]/);
@@ -1150,5 +1211,49 @@ describe("app service routes", () => {
       headers,
     });
     expect(upload.statusCode).toBe(415);
+    expect(app.hasRoute({ method: "POST", url: "/app/devices/v1/bookings" })).toBe(false);
+  });
+
+  it("shares commission and read-only device routes with the portal and enforces entitlements", async () => {
+    const { app, headers, cookie, disableEntitlement } = await fixture();
+    const bookingId = "booking-1";
+    for (const [portalPath, appPath] of [
+      ["/v1/commission/plan", "/app/commission/v1/commission/plan"],
+      [
+        "/v1/commission/earnings?from=2026-01-01&to=2026-01-01",
+        "/app/commission/v1/commission/earnings?from=2026-01-01&to=2026-01-01",
+      ],
+      ["/v1/devices/catalogue", "/app/devices/v1/catalogue"],
+      ["/v1/devices/bookings", "/app/devices/v1/bookings"],
+      [`/v1/devices/bookings/${bookingId}`, `/app/devices/v1/bookings/${bookingId}`],
+    ]) {
+      const portal = await app.inject({ url: portalPath, headers: { cookie } });
+      const mobile = await app.inject({ url: appPath, headers });
+      expect(portal.statusCode, portalPath).toBe(200);
+      expect(mobile.statusCode, appPath).toBe(200);
+      expect(mobile.json(), appPath).toEqual(portal.json());
+    }
+
+    const hi = await app.inject({
+      url: `/app/devices/v1/bookings/${bookingId}`,
+      headers: { ...headers, "accept-language": "hi" },
+    });
+    const en = await app.inject({
+      url: `/app/devices/v1/bookings/${bookingId}`,
+      headers: { ...headers, "accept-language": "en" },
+    });
+    expect(hi.statusCode).toBe(200);
+    expect(en.statusCode).toBe(200);
+    expect(hi.json().message).toBeTruthy();
+    expect(hi.json().message).not.toBe(en.json().message);
+
+    disableEntitlement();
+    const blockedDevice = await app.inject({ url: "/app/devices/v1/bookings", headers });
+    expect(blockedDevice.statusCode).toBe(403);
+    expect(blockedDevice.json().code).toBe("SERVICE_NOT_ENABLED");
+
+    const emptyPlan = await app.inject({ url: "/app/commission/v1/commission/plan", headers });
+    expect(emptyPlan.statusCode).toBe(200);
+    expect(emptyPlan.json()).toEqual({ items: [] });
   });
 });

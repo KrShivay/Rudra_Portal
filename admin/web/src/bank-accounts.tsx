@@ -15,7 +15,6 @@ import {
   CopyableId,
   DataTable,
   DetailDrawer,
-  FilterBar,
   KeyValueList,
   PageHeader,
   PagePagination,
@@ -158,21 +157,14 @@ export function BankAccounts() {
             </Button>
           )
         }
-        toolbar={
-          <FilterBar
-            key={formKey}
-            label="Filter bank accounts"
-            hasActiveFilters={hasActiveFilters}
-            onClear={clearFilters}
-          >
-            <Stack
-              component="form"
-              onSubmit={submitSearch}
-              direction={{ xs: "column", sm: "row" }}
-              flexWrap={{ xs: "wrap", sm: "nowrap" }}
-              alignItems={{ sm: "center" }}
-              gap={1}
-            >
+        filters={{
+          label: "Filter bank accounts",
+          testId: "bank-accounts-filters",
+          hasActiveFilters: hasActiveFilters,
+          onClear: clearFilters,
+          form: { onSubmit: submitSearch, label: m.search, key: formKey },
+          children: (
+            <>
               <TextField
                 id="bank-account-search"
                 name="search"
@@ -184,20 +176,18 @@ export function BankAccounts() {
                 inputProps={{ maxLength: 160 }}
                 sx={{ minWidth: { sm: 260 }, width: { xs: "100%", sm: 280 } }}
               />
-              <Button type="submit" size="small" variant="outlined">
-                {m.search}
-              </Button>
-            </Stack>
-            <StatusFilters
-              options={activeFilters}
-              value={status}
-              onChange={(next) => {
-                setStatus(next);
-                setCursors([]);
-              }}
-            />
-          </FilterBar>
-        }
+
+              <StatusFilters
+                options={activeFilters}
+                value={status}
+                onChange={(next) => {
+                  setStatus(next);
+                  setCursors([]);
+                }}
+              />
+            </>
+          ),
+        }}
         pagination={
           (!!page?.items.length || cursors.length > 0) && (
             <PagePagination

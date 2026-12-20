@@ -1,6 +1,11 @@
 package com.application.rdagent.network
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +16,7 @@ import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItemStatus
 import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,5 +89,60 @@ class NetworkScreensTest {
         composeRule.onNodeWithTag("network-home-list").performScrollToNode(hasTestTag("network-history-empty"))
         composeRule.onNodeWithText("No transfers today").assertIsDisplayed()
         composeRule.onNodeWithText("Transfers from today appear here.").assertIsDisplayed()
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        val member = AppListNetworkMembersResponseItemsItem(
+            id = "m-1",
+            name = "Aarav Telecom",
+            mobile = "9811122233",
+            status = AppListNetworkMembersResponseItemsItemStatus.ACTIVE,
+            consented = true,
+        )
+        composeRule.setContent {
+            KitTheme {
+                NetworkHomeScreen(
+                    state = NetworkUiState(canSend = true, profileLoaded = true, members = listOf(member), selectedMember = member),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectKind = {},
+                    onMemberSearchChange = {},
+                    onRetryMembers = {},
+                    onSelectMember = {},
+                    onNextMembersPage = {},
+                    onResetMembersPage = {},
+                    onIdentifierChange = {},
+                    onAmountChange = {},
+                    onRemarksChange = {},
+                    onReviewAndQuote = {},
+                    onSelectDirectionFilter = {},
+                    onRefreshHistory = {},
+                    onPreviousHistoryPage = {},
+                    onNextHistoryPage = {},
+                    onOpenTransfer = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

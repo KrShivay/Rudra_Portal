@@ -124,6 +124,12 @@ it("shows the masked sender and the saved beneficiaries", async () => {
   expect(screen.getByRole("region", { name: "Sender" })).toHaveTextContent("Meera Fictional");
   fireEvent.click(button("Next"));
   expect(await screen.findByText("Select a beneficiary to continue.")).toBeVisible();
+  act(() => setLanguage("hi"));
+  try {
+    expect(screen.getByText("आगे बढ़ने के लिए लाभार्थी चुनें।")).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
   const search = main().getByRole("combobox", { name: "Search beneficiaries" });
   expect(search).toHaveValue("");
   expect(search).toHaveAttribute("autocomplete", "off");
@@ -1273,6 +1279,14 @@ it("shows all required field errors on empty Add beneficiary submit, focuses fir
   const mobileInput = await screen.findByLabelText("Customer mobile number");
   fireEvent.click(button("Look up"));
   expect(await screen.findByText(/Enter a 10-digit mobile number/i)).toBeVisible();
+  act(() => setLanguage("hi"));
+  try {
+    expect(
+      screen.getByText("6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।"),
+    ).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
   expect(document.activeElement).toBe(mobileInput);
 
   await openSender();

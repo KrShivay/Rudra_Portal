@@ -25,6 +25,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)
     debugImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.junit)
     testImplementation(libs.coroutines.test)
     testImplementation(libs.robolectric)

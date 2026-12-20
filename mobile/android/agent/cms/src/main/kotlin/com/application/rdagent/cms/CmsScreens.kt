@@ -84,6 +84,7 @@ fun CmsHomeScreen(
                         icon = Icons.AutoMirrored.Filled.List,
                         contentDescription = strings.reportsContentDescription,
                         onClick = onOpenReports,
+                        modifier = Modifier.testTag("cms-reports-button"),
                     )
                 },
             )
@@ -130,6 +131,7 @@ fun CmsHomeScreen(
                         message = strings.unfinishedMessage,
                         actionLabel = strings.resume,
                         onAction = onResumePending,
+                        modifier = Modifier.testTag("cms-pending-banner"),
                     )
                 }
             }
@@ -142,6 +144,7 @@ fun CmsHomeScreen(
                         message = state.billersError,
                         retryLabel = strings.retry,
                         onRetry = onRetryBillers,
+                        modifier = Modifier.testTag("cms-billers-error"),
                     )
                     else -> {
                         KitSearchSelect(
@@ -247,7 +250,11 @@ fun CmsAmountScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             if (ref == null || rule == null) {
-                KitEmptyState(title = strings.noReferenceTitle, description = strings.noReferenceDesc)
+                KitEmptyState(
+                    title = strings.noReferenceTitle,
+                    description = strings.noReferenceDesc,
+                    modifier = Modifier.testTag("cms-amount-empty"),
+                )
             } else {
                 val rows = buildList {
                     add(KitKeyValueRow(strings.billerLabel, ref.billerName))
@@ -336,7 +343,11 @@ fun CmsConfirmScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             if (ref == null || quote == null) {
-                KitEmptyState(title = strings.quoteUnavailableTitle, description = strings.quoteUnavailableDesc)
+                KitEmptyState(
+                    title = strings.quoteUnavailableTitle,
+                    description = strings.quoteUnavailableDesc,
+                    modifier = Modifier.testTag("cms-confirm-empty"),
+                )
             } else {
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     KitKeyValueList(
@@ -457,7 +468,9 @@ fun CmsReceiptScreen(
         if (receipt == null) {
             KitEmptyState(
                 title = strings.receiptUnavailable,
-                modifier = Modifier.padding(padding),
+                modifier = Modifier
+                    .padding(padding)
+                    .testTag("cms-receipt-empty"),
             )
         } else {
             ReceiptScreen(
@@ -495,6 +508,7 @@ fun CmsReportsScreen(
                         icon = Icons.Filled.Refresh,
                         contentDescription = strings.refresh,
                         onClick = onRetry,
+                        modifier = Modifier.testTag("cms-reports-refresh"),
                     )
                 },
             )
@@ -513,6 +527,7 @@ fun CmsReportsScreen(
                     onFilterChange(if (tab == "all") null else tab)
                 },
                 tabLabel = { tab -> strings.reportTabLabel(tab) },
+                tabTestTag = { tab -> "cms-reports-tab-$tab" },
                 modifier = Modifier.padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.sm),
             )
             ReportList(

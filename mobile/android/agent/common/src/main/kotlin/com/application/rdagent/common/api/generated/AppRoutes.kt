@@ -146,6 +146,15 @@ object AppRoutes {
     fun appGetCmsPayment(id: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/cms/v1/payments/${pathSegment(id)}", requiresAuth = true)
 
+    /**
+     * GET /app/commission/v1/commission/earnings
+     * // query: from, to
+     */
+    fun appGetCommissionEarnings(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/commission/v1/commission/earnings", requiresAuth = true)
+
+    /** GET /app/commission/v1/commission/plan */
+    fun appGetCommissionPlan(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/commission/v1/commission/plan", requiresAuth = true)
+
     /** GET /app/credit/v1/accounts */
     fun appGetCreditAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/accounts", requiresAuth = true)
 
@@ -155,6 +164,10 @@ object AppRoutes {
 
     /** GET /app/dashboard/v1/dashboard/summary */
     fun appGetDashboardSummary(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/dashboard/summary", requiresAuth = true)
+
+    /** GET /app/devices/v1/bookings/{id} */
+    fun appGetDeviceBooking(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings/${pathSegment(id)}", requiresAuth = true)
 
     /** GET /app/dmt/v1/transfers/{clientRef}/chunks/{chunkId} */
     fun appGetDmtChunk(clientRef: String, chunkId: String): AppRoute =
@@ -317,6 +330,15 @@ object AppRoutes {
      * // query: from, to, state, cursor
      */
     fun appListCreditRequests(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/requests", requiresAuth = true)
+
+    /**
+     * GET /app/devices/v1/bookings
+     * // query: cursor, limit
+     */
+    fun appListDeviceBookings(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings", requiresAuth = true)
+
+    /** GET /app/devices/v1/catalogue */
+    fun appListDeviceCatalogue(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/catalogue", requiresAuth = true)
 
     /** GET /app/dmt/v1/banks */
     fun appListDmtBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dmt/v1/banks", requiresAuth = true)

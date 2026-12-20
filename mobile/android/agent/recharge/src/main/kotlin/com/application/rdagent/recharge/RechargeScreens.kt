@@ -155,6 +155,7 @@ fun RechargeHomeScreen(
                         message = strings.pendingBannerMessage,
                         actionLabel = strings.checkStatus,
                         onAction = onResumePending,
+                        modifier = Modifier.testTag("recharge-pending-banner"),
                     )
                 }
             }
@@ -176,6 +177,7 @@ fun RechargeHomeScreen(
                     selected = state.kind,
                     onSelect = onSelectKind,
                     tabLabel = { RechargeStrings.kindLabel(it, strings) },
+                    tabTestTag = { "recharge-kind-${it.name.lowercase()}" },
                     modifier = Modifier.testTag("recharge-kind-tabs"),
                 )
             }
@@ -190,6 +192,7 @@ fun RechargeHomeScreen(
                         message = state.catalogueError,
                         retryLabel = strings.retry,
                         onRetry = onRetryCatalogue,
+                        modifier = Modifier.testTag("recharge-catalogue-error"),
                     )
                 }
             } else {
@@ -503,18 +506,23 @@ fun RechargePlansScreen(
                         message = state.plansError,
                         retryLabel = "Retry",
                         onRetry = onRetry,
-                        modifier = Modifier.padding(KitTheme.spacing.lg),
+                        modifier = Modifier
+                            .padding(KitTheme.spacing.lg)
+                            .testTag("recharge-plans-error"),
                     )
                 }
                 state.filteredPlans.isEmpty() -> {
                     KitEmptyState(
                         title = strings.noMatchingPlans,
                         description = strings.noMatchingPlansHint,
+                        modifier = Modifier.testTag("recharge-plans-empty"),
                     )
                 }
                 else -> {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("recharge-plans-list"),
                         contentPadding = PaddingValues(KitTheme.spacing.lg),
                         verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                     ) {

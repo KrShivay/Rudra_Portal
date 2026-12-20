@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAutofill
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -72,7 +73,11 @@ internal fun KitWithoutAutofill(content: @Composable () -> Unit) {
 @Composable
 internal fun KitRevealButton(revealed: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val kitStrings = LocalKitStrings.current
-    IconButton(enabled = enabled, onClick = onClick) {
+    IconButton(
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.testTag("kit-reveal-button"),
+    ) {
         Icon(
             painter = painterResource(if (revealed) R.drawable.rd_kit_eye_off else R.drawable.rd_kit_eye),
             contentDescription = if (revealed) kitStrings.hide else kitStrings.show,

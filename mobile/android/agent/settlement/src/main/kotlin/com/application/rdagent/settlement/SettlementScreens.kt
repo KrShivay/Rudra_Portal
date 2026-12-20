@@ -195,6 +195,7 @@ fun SettlementHomeScreen(
                     selected = state.tab,
                     onSelect = onSelectTab,
                     tabLabel = { it.label(strings) },
+                    tabTestTag = { "settlement-tab-${it.name.lowercase()}" },
                     modifier = Modifier.testTag("settlement-tabs"),
                 )
             }
@@ -1018,6 +1019,7 @@ fun AddAccountScreen(
                     selected = state.addMode,
                     onSelect = onSelectAddMode,
                     tabLabel = { it.label(strings) },
+                    tabTestTag = { "add-account-mode-${it.name.lowercase()}" },
                     modifier = Modifier.testTag("add-account-mode-tabs"),
                 )
             }

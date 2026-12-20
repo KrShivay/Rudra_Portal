@@ -15,7 +15,6 @@ import {
   DataTable,
   DetailDrawer,
   Dialog,
-  FilterBar,
   ImageThumbnailButton,
   KeyValueList,
   MediaViewerDialog,
@@ -453,8 +452,10 @@ export function IibfCertificates({ role }: { role: string }) {
             </Button>
           ) : undefined
         }
-        toolbar={
-          <FilterBar label="Filter IIBF certificates">
+        filters={{
+          label: "Filter IIBF certificates",
+          testId: "iibf-filters",
+          children: (
             <StatusFilters
               options={statusOptions}
               value={status}
@@ -464,8 +465,8 @@ export function IibfCertificates({ role }: { role: string }) {
                 setStatus(next || "pending_review");
               }}
             />
-          </FilterBar>
-        }
+          ),
+        }}
         pagination={<PagePagination page={page} hasMore={data?.hasMore} onPageChange={setPage} />}
       >
         {items.map((row) => (

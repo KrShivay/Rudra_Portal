@@ -27,7 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.createSavedStateHandle
@@ -147,6 +150,7 @@ internal class OnboardingActivity : ComponentActivity() {
             }
         }
 
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -216,7 +220,7 @@ internal class OnboardingActivity : ComponentActivity() {
                         launched
                     },
                 ) {
-                    Surface(Modifier.fillMaxSize()) {
+                    Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
                         val onWelcome = state.step?.currentStep == OnboardingStep.GET_STARTED
                         when {
                             state.result != null -> Unit

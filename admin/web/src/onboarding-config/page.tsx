@@ -5,7 +5,6 @@ import {
   Button,
   CopyableId,
   DataTable,
-  FilterBar,
   PageHeader,
   Stack,
   StatusBadge,
@@ -236,29 +235,31 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
               </Button>
             ) : undefined
           }
-          toolbar={
-            <FilterBar
-              label="Filter onboarding config versions"
-              hasActiveFilters={table.hasActiveFilters}
-              onClear={table.clearFilters}
-            >
-              <TextField
-                id={searchId}
-                label="Search"
-                type="search"
-                size="small"
-                autoComplete="off"
-                value={table.term}
-                onChange={(event) => table.setTerm(event.target.value)}
-                sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
-              />
-              <StatusFilters
-                options={statusOptions}
-                value={table.status}
-                onChange={table.setStatus}
-              />
-            </FilterBar>
-          }
+          filters={{
+            label: "Filter onboarding config versions",
+            testId: "onboarding-config-filters",
+            hasActiveFilters: table.hasActiveFilters,
+            onClear: table.clearFilters,
+            children: (
+              <>
+                <TextField
+                  id={searchId}
+                  label="Search"
+                  type="search"
+                  size="small"
+                  autoComplete="off"
+                  value={table.term}
+                  onChange={(event) => table.setTerm(event.target.value)}
+                  sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+                />
+                <StatusFilters
+                  options={statusOptions}
+                  value={table.status}
+                  onChange={table.setStatus}
+                />
+              </>
+            ),
+          }}
           pagination={table.pagination}
         >
           {table.pagedRows.map((item) => (

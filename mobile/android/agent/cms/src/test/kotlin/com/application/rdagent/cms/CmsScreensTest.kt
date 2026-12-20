@@ -1,6 +1,11 @@
 package com.application.rdagent.cms
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -82,5 +87,58 @@ class CmsScreensTest {
 
         val en = CmsStrings.forLocale(Locale.ENGLISH)
         assertEquals("Cash collection", en.title)
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        val biller = AppListCmsBillersResponseItemsItem(
+            id = "bajaj_finserv",
+            name = "Bajaj Finserv EMI",
+            fields = listOf(
+                AppListCmsBillersResponseItemsItemFieldsItem(
+                    id = "loan_account",
+                    label = "Loan account number",
+                    format = AppListCmsBillersResponseItemsItemFieldsItemFormat.DIGITS,
+                    required = true,
+                    minLength = 8,
+                    maxLength = 16,
+                ),
+            ),
+        )
+        rule.setContent {
+            KitTheme {
+                CmsHomeScreen(
+                    state = CmsUiState(billers = listOf(biller), selectedBiller = biller),
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryBillers = {},
+                    onSelectBiller = {},
+                    onFieldChange = { _, _ -> },
+                    onFetchReference = {},
+                    onOpenReports = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

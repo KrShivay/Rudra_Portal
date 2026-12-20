@@ -21,8 +21,7 @@ import type { Database } from "../../platform/db.js";
 import { ApplicationError, moneyProblemSchema, problemSchema } from "../../platform/errors.js";
 import { outcomeMessage } from "../../platform/messages/index.js";
 import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
 const errors = {
   401: problemSchema,
@@ -81,10 +80,13 @@ export async function registerDeviceRoutes(
     database: Database;
     redis: Redis;
     config: Config;
-    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
   },
+  appSurface = false,
 ) {
   const { core, redis, config } = deps;
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const submitMoney = createMoneySubmitter(deps.database, redis, config, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
   const access = new WeakMap<
@@ -98,7 +100,7 @@ export async function registerDeviceRoutes(
   // Devices are sold to AePS agents (RD and mATM hardware), so the AePS entitlement gates them.
   api.addHook("preValidation", async (request, reply) => {
     const write = request.method === "POST";
-    const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session, profile } = await currentFor(request, true);
     if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "aeps"))
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
         reason: "DEVICES_AEPS_SERVICE_DISABLED",
@@ -176,8 +178,9 @@ export async function registerDeviceRoutes(
     },
   );
 
-  api.post(
-    "/bookings",
+  if (!appSurface) {
+    api.post(
+      "/bookings",
     {
       bodyLimit: 8 * 1024,
       schema: {
@@ -251,4 +254,5 @@ export async function registerDeviceRoutes(
       });
     },
   );
+  }
 }

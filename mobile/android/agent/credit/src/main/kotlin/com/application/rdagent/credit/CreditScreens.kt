@@ -189,6 +189,7 @@ fun CreditHomeScreen(
                         variant = KitButtonVariant.Text,
                         size = KitButtonSize.Sm,
                         onClick = onOpenDepositBanks,
+                        modifier = Modifier.testTag("credit-deposit-banks-button"),
                     )
                 },
             )
@@ -238,6 +239,7 @@ fun CreditHomeScreen(
                             CreditTab.TODAY -> strings.tabToday
                         }
                     },
+                    tabTestTag = { tab -> "credit-tab-${tab.name.lowercase().replace('_', '-')}" },
                 )
             }
 

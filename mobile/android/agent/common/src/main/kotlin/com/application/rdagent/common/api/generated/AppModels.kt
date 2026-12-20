@@ -1879,6 +1879,90 @@ enum class AppGetCmsPaymentResponseStatus {
 }
 
 @Serializable
+data class AppGetCommissionEarningsResponse(
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val from: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val to: String,
+    /** value 0..9007199254740991 */
+    val earned: Long,
+    val items: List<AppGetCommissionEarningsResponseItemsItem>,
+)
+
+@Serializable
+data class AppGetCommissionEarningsResponseItemsItem(
+    val service: AppGetCommissionEarningsResponseItemsItemService,
+    /** value 0..9007199254740991 */
+    val earned: Long,
+    /** value 0..9007199254740991 */
+    val transactionCount: Long,
+)
+
+@Serializable
+enum class AppGetCommissionEarningsResponseItemsItemService {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+data class AppGetCommissionPlanResponse(
+    val items: List<AppGetCommissionPlanResponseItemsItem>,
+)
+
+@Serializable
+data class AppGetCommissionPlanResponseItemsItem(
+    val service: AppGetCommissionPlanResponseItemsItemService,
+    /** length 1..80 */
+    val label: String,
+    val slabs: List<AppGetCommissionPlanResponseItemsItemSlabsItem>,
+)
+
+@Serializable
+enum class AppGetCommissionPlanResponseItemsItemService {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+data class AppGetCommissionPlanResponseItemsItemSlabsItem(
+    /** value 0..9007199254740991 */
+    val minAmount: Long,
+    /** value 0..9007199254740991 */
+    val maxAmount: Long?,
+    val kind: AppGetCommissionPlanResponseItemsItemSlabsItemKind,
+    // fallback: oneOf
+    val rate: kotlinx.serialization.json.JsonElement,
+    /** maximum length 200 */
+    val gstNote: String?,
+    /** maximum length 200 */
+    val tdsNote: String?,
+)
+
+@Serializable
+enum class AppGetCommissionPlanResponseItemsItemSlabsItemKind {
+    @SerialName("commission")
+    COMMISSION,
+    @SerialName("charge")
+    CHARGE,
+}
+
+@Serializable
 data class AppGetCreditAccountsResponse(
     val accounts: List<AppGetCreditAccountsResponseAccountsItem>,
     val limits: AppGetCreditAccountsResponseLimits,
@@ -2074,6 +2158,179 @@ enum class AppGetDashboardSummaryResponseServiceMixItemService {
     SETTLEMENT,
     @SerialName("aeps")
     AEPS,
+}
+
+@Serializable
+data class AppGetDeviceBookingResponse(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    val model: AppGetDeviceBookingResponseModel,
+    /** value 1..10 */
+    val quantity: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    val status: AppGetDeviceBookingResponseStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** maximum length 100 */
+    val courier: String?,
+    /** maximum length 64 */
+    val trackingNumber: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val dispatchedAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val deliveredAt: String?,
+    val payment: AppGetDeviceBookingResponsePayment,
+    val address: AppGetDeviceBookingResponseAddress,
+    val events: List<AppGetDeviceBookingResponseEventsItem>,
+    val message: String? = null,
+)
+
+@Serializable
+data class AppGetDeviceBookingResponseModel(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    /** length 1..100 */
+    val name: String,
+    val kind: AppGetDeviceBookingResponseModelKind,
+    /** value 0..100000000 */
+    val price: Long,
+    /** value 0..100000000 */
+    val deposit: Long,
+    val subscription: AppGetDeviceBookingResponseModelSubscription?,
+    /** value 0..100000000 */
+    val gst: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    val available: Boolean,
+)
+
+@Serializable
+enum class AppGetDeviceBookingResponseModelKind {
+    @SerialName("rd")
+    RD,
+    @SerialName("matm")
+    MATM,
+}
+
+@Serializable
+data class AppGetDeviceBookingResponseModelSubscription(
+    /** length 1..100 */
+    val name: String,
+    /** value 0..9007199254740991 */
+    val durationMonths: Long,
+    /** value 0..100000000 */
+    val price: Long,
+)
+
+@Serializable
+enum class AppGetDeviceBookingResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("booked")
+    BOOKED,
+    @SerialName("dispatched")
+    DISPATCHED,
+    @SerialName("delivered")
+    DELIVERED,
+    @SerialName("cancelled")
+    CANCELLED,
+    @SerialName("refunded")
+    REFUNDED,
+}
+
+@Serializable
+data class AppGetDeviceBookingResponsePayment(
+    /** maximum length 64 */
+    val id: String,
+    val state: AppGetDeviceBookingResponsePaymentState,
+    val reason: AppGetDeviceBookingResponsePaymentReason?,
+)
+
+@Serializable
+enum class AppGetDeviceBookingResponsePaymentState {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("reversed")
+    REVERSED,
+}
+
+@Serializable
+data class AppGetDeviceBookingResponsePaymentReason(
+    val code: AppGetDeviceBookingResponsePaymentReasonCode,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+enum class AppGetDeviceBookingResponsePaymentReasonCode {
+    @SerialName("INSUFFICIENT_BALANCE")
+    INSUFFICIENT_BALANCE,
+    @SerialName("LIMIT_EXCEEDED")
+    LIMIT_EXCEEDED,
+    @SerialName("PARTNER_DECLINED")
+    PARTNER_DECLINED,
+    @SerialName("PARTNER_TIMEOUT")
+    PARTNER_TIMEOUT,
+    @SerialName("PARTNER_REVERSED")
+    PARTNER_REVERSED,
+    @SerialName("DEADLINE_EXCEEDED")
+    DEADLINE_EXCEEDED,
+    @SerialName("UTR_NOT_FOUND")
+    UTR_NOT_FOUND,
+    @SerialName("AMOUNT_MISMATCH")
+    AMOUNT_MISMATCH,
+    @SerialName("DUPLICATE_UTR")
+    DUPLICATE_UTR,
+    @SerialName("CANCELLED")
+    CANCELLED,
+}
+
+@Serializable
+data class AppGetDeviceBookingResponseAddress(
+    /** length 1..100 */
+    val recipient: String,
+    /** length 1..160 */
+    val line1: String,
+    /** maximum length 160 */
+    val line2: String? = null,
+    /** length 1..80 */
+    val city: String,
+    /** length 1..80 */
+    val state: String,
+    /** pattern ^[1-9][0-9]{5}$ */
+    val postalCode: String,
+)
+
+@Serializable
+data class AppGetDeviceBookingResponseEventsItem(
+    val status: AppGetDeviceBookingResponseEventsItemStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val at: String,
+)
+
+@Serializable
+enum class AppGetDeviceBookingResponseEventsItemStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("booked")
+    BOOKED,
+    @SerialName("dispatched")
+    DISPATCHED,
+    @SerialName("delivered")
+    DELIVERED,
+    @SerialName("cancelled")
+    CANCELLED,
+    @SerialName("refunded")
+    REFUNDED,
 }
 
 @Serializable
@@ -4103,6 +4360,184 @@ enum class AppListCreditRequestsResponseItemsItemReasonCode {
     @SerialName("CORE_UNAVAILABLE")
     CORE_UNAVAILABLE,
 }
+
+@Serializable
+data class AppListDeviceBookingsResponse(
+    val items: List<AppListDeviceBookingsResponseItemsItem>,
+    /** maximum length 200 */
+    val nextCursor: String?,
+)
+
+@Serializable
+data class AppListDeviceBookingsResponseItemsItem(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    val model: AppListDeviceBookingsResponseItemsItemModel,
+    /** value 1..10 */
+    val quantity: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    val status: AppListDeviceBookingsResponseItemsItemStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** maximum length 100 */
+    val courier: String?,
+    /** maximum length 64 */
+    val trackingNumber: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val dispatchedAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val deliveredAt: String?,
+    val payment: AppListDeviceBookingsResponseItemsItemPayment,
+)
+
+@Serializable
+data class AppListDeviceBookingsResponseItemsItemModel(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    /** length 1..100 */
+    val name: String,
+    val kind: AppListDeviceBookingsResponseItemsItemModelKind,
+    /** value 0..100000000 */
+    val price: Long,
+    /** value 0..100000000 */
+    val deposit: Long,
+    val subscription: AppListDeviceBookingsResponseItemsItemModelSubscription?,
+    /** value 0..100000000 */
+    val gst: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    val available: Boolean,
+)
+
+@Serializable
+enum class AppListDeviceBookingsResponseItemsItemModelKind {
+    @SerialName("rd")
+    RD,
+    @SerialName("matm")
+    MATM,
+}
+
+@Serializable
+data class AppListDeviceBookingsResponseItemsItemModelSubscription(
+    /** length 1..100 */
+    val name: String,
+    /** value 0..9007199254740991 */
+    val durationMonths: Long,
+    /** value 0..100000000 */
+    val price: Long,
+)
+
+@Serializable
+enum class AppListDeviceBookingsResponseItemsItemStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("booked")
+    BOOKED,
+    @SerialName("dispatched")
+    DISPATCHED,
+    @SerialName("delivered")
+    DELIVERED,
+    @SerialName("cancelled")
+    CANCELLED,
+    @SerialName("refunded")
+    REFUNDED,
+}
+
+@Serializable
+data class AppListDeviceBookingsResponseItemsItemPayment(
+    /** maximum length 64 */
+    val id: String,
+    val state: AppListDeviceBookingsResponseItemsItemPaymentState,
+    val reason: AppListDeviceBookingsResponseItemsItemPaymentReason?,
+)
+
+@Serializable
+enum class AppListDeviceBookingsResponseItemsItemPaymentState {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("reversed")
+    REVERSED,
+}
+
+@Serializable
+data class AppListDeviceBookingsResponseItemsItemPaymentReason(
+    val code: AppListDeviceBookingsResponseItemsItemPaymentReasonCode,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+enum class AppListDeviceBookingsResponseItemsItemPaymentReasonCode {
+    @SerialName("INSUFFICIENT_BALANCE")
+    INSUFFICIENT_BALANCE,
+    @SerialName("LIMIT_EXCEEDED")
+    LIMIT_EXCEEDED,
+    @SerialName("PARTNER_DECLINED")
+    PARTNER_DECLINED,
+    @SerialName("PARTNER_TIMEOUT")
+    PARTNER_TIMEOUT,
+    @SerialName("PARTNER_REVERSED")
+    PARTNER_REVERSED,
+    @SerialName("DEADLINE_EXCEEDED")
+    DEADLINE_EXCEEDED,
+    @SerialName("UTR_NOT_FOUND")
+    UTR_NOT_FOUND,
+    @SerialName("AMOUNT_MISMATCH")
+    AMOUNT_MISMATCH,
+    @SerialName("DUPLICATE_UTR")
+    DUPLICATE_UTR,
+    @SerialName("CANCELLED")
+    CANCELLED,
+}
+
+@Serializable
+data class AppListDeviceCatalogueResponse(
+    val items: List<AppListDeviceCatalogueResponseItemsItem>,
+)
+
+@Serializable
+data class AppListDeviceCatalogueResponseItemsItem(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    /** length 1..100 */
+    val name: String,
+    val kind: AppListDeviceCatalogueResponseItemsItemKind,
+    /** value 0..100000000 */
+    val price: Long,
+    /** value 0..100000000 */
+    val deposit: Long,
+    val subscription: AppListDeviceCatalogueResponseItemsItemSubscription?,
+    /** value 0..100000000 */
+    val gst: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    val available: Boolean,
+)
+
+@Serializable
+enum class AppListDeviceCatalogueResponseItemsItemKind {
+    @SerialName("rd")
+    RD,
+    @SerialName("matm")
+    MATM,
+}
+
+@Serializable
+data class AppListDeviceCatalogueResponseItemsItemSubscription(
+    /** length 1..100 */
+    val name: String,
+    /** value 0..9007199254740991 */
+    val durationMonths: Long,
+    /** value 0..100000000 */
+    val price: Long,
+)
 
 @Serializable
 data class AppListDmtBanksResponse(

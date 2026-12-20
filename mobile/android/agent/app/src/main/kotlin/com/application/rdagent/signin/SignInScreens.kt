@@ -485,6 +485,7 @@ private fun SimBindingUnavailableScreen(onBack: () -> Unit) {
                 message = strings.simBindingUnavailableMessage,
                 retryLabel = strings.backLabel,
                 onRetry = onBack,
+                modifier = Modifier.testTag("sim-binding-unavailable-error"),
             )
         }
     }

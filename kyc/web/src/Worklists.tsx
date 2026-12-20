@@ -203,22 +203,14 @@ export function Queue({ api }: { api: KycApi }) {
         error={errorText(query.error)}
         onRetry={query.reload}
         retryLabel={m.retry}
-        toolbar={
-          <FilterBar
-            label="Filter my queue"
-            hasActiveFilters={filtered || Boolean(search || mobileSearch)}
-            onClear={clear}
-          >
-            <Stack
-              component="form"
-              onSubmit={applySearch}
-              autoComplete="off"
-              direction="row"
-              alignItems="center"
-              flexWrap="wrap"
-              gap={1}
-              sx={{ minWidth: 0 }}
-            >
+        filters={{
+          label: "Filter my queue",
+          testId: "kyc-queue-filters",
+          hasActiveFilters: filtered || Boolean(search || mobileSearch),
+          onClear: clear,
+          form: { onSubmit: applySearch, label: "Search", disabled: !searchValid || !mobileValid },
+          children: (
+            <>
               <TextField
                 select
                 label="Sort"
@@ -270,17 +262,9 @@ export function Queue({ api }: { api: KycApi }) {
                 label="Actionable cases only"
                 sx={{ mr: 0.5 }}
               />
-              <Button
-                type="submit"
-                size="small"
-                variant="contained"
-                disabled={!searchValid || !mobileValid}
-              >
-                Search
-              </Button>
-            </Stack>
-          </FilterBar>
-        }
+            </>
+          ),
+        }}
         pagination={
           query.data && (
             <PagePagination
@@ -598,8 +582,9 @@ export function Dashboard({ api }: { api: KycApi }) {
         }
       />
       <FilterBar
-        compact
         label="Filter dashboard"
+        testId="kyc-dashboard-filters"
+        form={{ onSubmit: applyRange, label: "Apply", disabled: !rangeValid }}
         hasActiveFilters={
           appliedRange.submittedFrom !== defaultRange.submittedFrom ||
           appliedRange.submittedTo !== defaultRange.submittedTo ||
@@ -611,59 +596,46 @@ export function Dashboard({ api }: { api: KycApi }) {
           setAppliedRange(defaultRange);
         }}
       >
-        <Stack
-          component="form"
-          onSubmit={applyRange}
-          autoComplete="off"
-          direction="row"
-          alignItems="center"
-          flexWrap="wrap"
-          gap={1}
-        >
-          <TextField
-            label="From (IST)"
-            type="date"
-            size="small"
-            value={draftRange.submittedFrom}
-            required
-            InputLabelProps={{ shrink: true }}
-            inputProps={{ max: istToday() }}
-            onChange={(event) => {
-              const from = event.target.value;
-              const adjusted =
-                draftRange.submittedTo && draftRange.submittedTo < from
-                  ? from
-                  : draftRange.submittedTo && draftRange.submittedTo > addDays(from, 30)
-                    ? [addDays(from, 30), istToday()].sort()[0]!
-                    : draftRange.submittedTo;
-              setDraftRange({ submittedFrom: from, submittedTo: adjusted });
-            }}
-            sx={{ width: 148 }}
-          />
-          <TextField
-            label="To (IST)"
-            type="date"
-            size="small"
-            value={draftRange.submittedTo}
-            required
-            error={!!rangeError}
-            InputLabelProps={{ shrink: true }}
-            inputProps={{ min: draftRange.submittedFrom, max: maxTo }}
-            onChange={(event) => setDraftRange({ ...draftRange, submittedTo: event.target.value })}
-            sx={{ width: 148 }}
-          />
-          <Button type="submit" size="small" variant="contained" disabled={!rangeValid}>
-            Apply
-          </Button>
-          <TextField
-            label="Search officer"
-            type="search"
-            size="small"
-            value={officerSearch}
-            onChange={(event) => setOfficerSearch(event.target.value)}
-            sx={{ width: { xs: "100%", sm: 200 } }}
-          />
-        </Stack>
+        <TextField
+          label="From (IST)"
+          type="date"
+          size="small"
+          value={draftRange.submittedFrom}
+          required
+          InputLabelProps={{ shrink: true }}
+          inputProps={{ max: istToday() }}
+          onChange={(event) => {
+            const from = event.target.value;
+            const adjusted =
+              draftRange.submittedTo && draftRange.submittedTo < from
+                ? from
+                : draftRange.submittedTo && draftRange.submittedTo > addDays(from, 30)
+                  ? [addDays(from, 30), istToday()].sort()[0]!
+                  : draftRange.submittedTo;
+            setDraftRange({ submittedFrom: from, submittedTo: adjusted });
+          }}
+          sx={{ width: 148 }}
+        />
+        <TextField
+          label="To (IST)"
+          type="date"
+          size="small"
+          value={draftRange.submittedTo}
+          required
+          error={!!rangeError}
+          InputLabelProps={{ shrink: true }}
+          inputProps={{ min: draftRange.submittedFrom, max: maxTo }}
+          onChange={(event) => setDraftRange({ ...draftRange, submittedTo: event.target.value })}
+          sx={{ width: 148 }}
+        />
+        <TextField
+          label="Search officer"
+          type="search"
+          size="small"
+          value={officerSearch}
+          onChange={(event) => setOfficerSearch(event.target.value)}
+          sx={{ width: { xs: "100%", sm: 200 } }}
+        />
       </FilterBar>
       {rangeError && (
         <Typography variant="caption" color="error" role="alert">
@@ -771,44 +743,46 @@ export function OpenCases({ api }: { api: KycApi }) {
         error={errorText(query.error)}
         onRetry={query.reload}
         retryLabel={m.retry}
-        toolbar={
-          <FilterBar
-            label="Filter open cases"
-            hasActiveFilters={filtered}
-            onClear={() => filters.update({ officer: "", pages: [] })}
-          >
-            <TextField
-              select
-              label="Sort"
-              size="small"
-              value={sort}
-              onChange={(event) => changeSort(event.target.value as QueueSort)}
-              sx={{ minWidth: 220 }}
-            >
-              {Object.entries(sortOptions).map(([value, label]) => (
-                <MenuItem key={value} value={value}>
-                  {label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              select
-              label="Officer"
-              size="small"
-              value={officer}
-              onChange={(event) => filters.update({ officer: event.target.value, pages: [] })}
-              sx={{ minWidth: 200 }}
-            >
-              <MenuItem value="">All officers</MenuItem>
-              <MenuItem value="unassigned">Unassigned</MenuItem>
-              {officers.data?.map((person) => (
-                <MenuItem key={person.id} value={person.id}>
-                  {person.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          </FilterBar>
-        }
+        filters={{
+          label: "Filter open cases",
+          testId: "kyc-open-cases-filters",
+          hasActiveFilters: filtered,
+          onClear: () => filters.update({ officer: "", pages: [] }),
+          children: (
+            <>
+              <TextField
+                select
+                label="Sort"
+                size="small"
+                value={sort}
+                onChange={(event) => changeSort(event.target.value as QueueSort)}
+                sx={{ minWidth: 220 }}
+              >
+                {Object.entries(sortOptions).map(([value, label]) => (
+                  <MenuItem key={value} value={value}>
+                    {label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                select
+                label="Officer"
+                size="small"
+                value={officer}
+                onChange={(event) => filters.update({ officer: event.target.value, pages: [] })}
+                sx={{ minWidth: 200 }}
+              >
+                <MenuItem value="">All officers</MenuItem>
+                <MenuItem value="unassigned">Unassigned</MenuItem>
+                {officers.data?.map((person) => (
+                  <MenuItem key={person.id} value={person.id}>
+                    {person.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </>
+          ),
+        }}
         pagination={
           query.data && (
             <PagePagination

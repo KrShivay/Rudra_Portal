@@ -108,9 +108,29 @@ object DashboardModule : AgentModule {
         graph.composable(DashboardRoutes.PROFILE_DEVICES) {
             val sessionState by host.session.state.collectAsState()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
+            val vm = remember(host) { DevicesViewModel(host) }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(vm) { vm.load() }
             ProfileDevicesScreen(
                 agentCode = agentCode,
+                state = state,
                 onBack = host.navigator::back,
+                onRefresh = { scope.launch { vm.load() } },
+            )
+        }
+
+        graph.composable(DashboardRoutes.PROFILE_COMMISSION) {
+            val vm = remember(host) { CommissionViewModel(host) }
+            val state by vm.state.collectAsState()
+            val scope = rememberCoroutineScope()
+            LaunchedEffect(vm) { vm.load() }
+            ProfileCommissionScreen(
+                state = state,
+                onBack = host.navigator::back,
+                onSelectTab = vm::selectTab,
+                onSelectPreset = { preset -> scope.launch { vm.load(preset) } },
+                onRefresh = { scope.launch { vm.load() } },
             )
         }
 
@@ -389,6 +409,7 @@ fun DashboardProfileRoute(
         onOpenDetails = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_DETAILS) },
         onOpenSecurity = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_SECURITY) },
         onOpenDevices = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_DEVICES) },
+        onOpenCommission = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_COMMISSION) },
         onOpenTerms = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_TERMS) },
         onOpenIibf = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_IIBF) },
         onOpenSupport = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_SUPPORT) },

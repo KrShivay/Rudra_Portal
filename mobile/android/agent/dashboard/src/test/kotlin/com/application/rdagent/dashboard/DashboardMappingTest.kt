@@ -11,6 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
 class DashboardMappingTest {
 
@@ -247,5 +249,39 @@ class DashboardMappingTest {
         assertEquals("सफल", row.statusLabel)
         assertTrue(row.fields.any { it.label == DashboardStrings.hi.billerLabel && it.value == "BESCOM" })
         assertTrue(row.fields.any { it.label == DashboardStrings.hi.customerLabel && it.value == "Ramesh" })
+    }
+
+    @Test
+    fun istGreetingUsesEnglishAndHindiCataloguesAcrossTimeBands() {
+        // 03:30 UTC == 09:00 IST (morning), 08:30 UTC == 14:00 IST (afternoon), 13:30 UTC == 19:00 IST (evening)
+        val morning = parseIsoMillis("2026-12-16T03:30:00Z")
+        val afternoon = parseIsoMillis("2026-12-16T08:30:00Z")
+        val evening = parseIsoMillis("2026-12-16T13:30:00Z")
+
+        assertEquals("Good morning", istGreeting(morning, "en"))
+        assertEquals("Good afternoon", istGreeting(afternoon, "en"))
+        assertEquals("Good evening", istGreeting(evening, "en"))
+
+        assertEquals("सुप्रभात", istGreeting(morning, "hi"))
+        assertEquals("नमस्कार", istGreeting(afternoon, "hi"))
+        assertEquals("शुभ संध्या", istGreeting(evening, "hi"))
+    }
+
+    @Test
+    fun commissionFormattersRenderFlatAndPercentRates() {
+        val flat = buildJsonObject {
+            put("type", JsonPrimitive("flat"))
+            put("amount", JsonPrimitive(500))
+        }
+        val pct = buildJsonObject {
+            put("type", JsonPrimitive("percent"))
+            put("basisPoints", JsonPrimitive(125))
+            put("maxAmount", JsonPrimitive(2500))
+        }
+        assertEquals("₹5.00", formatCommissionRate(flat))
+        assertEquals("1.25% (max ₹25.00)", formatCommissionRate(pct))
+        assertEquals("₹100.00 – ₹1,000.00", formatCommissionSlabRange(10_000, 100_000, "en"))
+        assertEquals("Above ₹1,000.00", formatCommissionSlabRange(100_000, null, "en"))
+        assertEquals("₹1,000.00 से अधिक", formatCommissionSlabRange(100_000, null, "hi"))
     }
 }

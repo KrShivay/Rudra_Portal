@@ -3,7 +3,12 @@ package com.application.rdagent.upi
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -309,5 +314,49 @@ class UpiScreensTest {
         rule.onNodeWithText(UpiStrings.hi.tabHistory).assertIsDisplayed()
         rule.onNodeWithText(UpiStrings.hi.reviewAction).assertIsDisplayed()
         rule.onNodeWithText(UpiStrings.hi.customerMobileLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                UpiHomeScreen(
+                    state = UpiUiState(),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectTab = {},
+                    onRetryLimits = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmountSelect = {},
+                    onReview = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onRetryHistory = {},
+                    onFilterHistory = {},
+                    onLoadMoreHistory = {},
+                    onOpenHistoryItem = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

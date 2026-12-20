@@ -1,6 +1,11 @@
 package com.application.rdagent.signin
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,6 +15,7 @@ import com.application.rdagent.AppStrings
 import com.application.rdagent.DebugSettingsStrings
 import com.application.rdagent.createBackendFactory
 import dev.rd.kit.ui.theme.KitTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,5 +200,52 @@ class SignInScreensTest {
         }
         composeRule.onNodeWithTag("brand-mark-dev-trigger").assertDoesNotExist()
         composeRule.onNodeWithText(DebugSettingsStrings.devActiveBadge).assertDoesNotExist()
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = SignInUiState(
+                        step = SignInStep.SIGN_IN,
+                        captchaId = "c-1",
+                        captchaChallenge = "4 + 5",
+                    ),
+                    developerPanel = null,
+                    appVersionLabel = "v1.0.0",
+                    agentCode = null,
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

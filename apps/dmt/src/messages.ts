@@ -37,6 +37,8 @@ export const dmtMessages = {
     ifsc: "IFSC",
     mode: "Mode",
 
+    lookupMobileInvalid: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
+    beneficiarySelectionRequired: "Select a beneficiary to continue.",
     senderNameRequired: "Enter the customer's name.",
     consentRequired: "Consent is required to continue.",
     beneficiaryNameRequired: "Enter the beneficiary's name.",
@@ -81,6 +83,8 @@ export const dmtMessages = {
     ifsc: "IFSC",
     mode: "मोड",
 
+    lookupMobileInvalid: "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।",
+    beneficiarySelectionRequired: "आगे बढ़ने के लिए लाभार्थी चुनें।",
     senderNameRequired: "ग्राहक का नाम दर्ज करें।",
     consentRequired: "आगे बढ़ने के लिए सहमति आवश्यक है।",
     beneficiaryNameRequired: "लाभार्थी का नाम दर्ज करें।",

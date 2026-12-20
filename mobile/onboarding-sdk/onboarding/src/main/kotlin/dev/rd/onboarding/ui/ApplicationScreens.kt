@@ -165,7 +165,11 @@ internal fun ApplicationStep(
                     onBack = back, submit = { submit(it) }, draft = form,
                 )
             } else if (LocalPrimaryBar.current == null) {
-                TextButton(onClick = back, enabled = !busy) { Text(stringResource(R.string.rd_back)) }
+                TextButton(
+                    onClick = back,
+                    enabled = !busy,
+                    modifier = Modifier.testTag("bank-back"),
+                ) { Text(stringResource(R.string.rd_back)) }
             }
         }
         PENNY_DROP -> PennyDrop(step, busy, model) { submit() }
@@ -512,7 +516,7 @@ private fun HostedScreen(
                         onClick = { model.poll(current) },
                         enabled = !busy,
                         shape = FieldShape,
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
+                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("hosted-check-status"),
                     ) {
                         Text(stringResource(R.string.rd_check_status))
                     }
@@ -520,7 +524,7 @@ private fun HostedScreen(
                 TextButton(
                     onClick = { model.abandonHosted(current) },
                     enabled = !busy,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("hosted-cancel"),
                 ) {
                     Text(stringResource(R.string.rd_cancel))
                 }
@@ -613,7 +617,7 @@ private fun PennyDrop(step: StepState, busy: Boolean, model: OnboardingViewModel
                     enabled = !busy,
                     onClick = { model.poll(PENNY_DROP) },
                     shape = FieldShape,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("penny-drop-check-status"),
                 ) {
                     Text(stringResource(R.string.rd_check_status))
                 }

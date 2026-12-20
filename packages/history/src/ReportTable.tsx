@@ -1,5 +1,5 @@
 import { useHistoryMessages, type HistoryMessages } from "./i18n";
-import { useState, type ReactNode } from "react";
+import { useState, type HTMLAttributes, type ReactNode } from "react";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import type { SxProps, Theme } from "@mui/material/styles";
 import {
@@ -80,6 +80,11 @@ export type ReportPagination = {
 
 export type ReportTableProps = {
   fill?: boolean;
+  filters?: ReactNode;
+  resultsRegion?: Pick<
+    HTMLAttributes<HTMLDivElement>,
+    "id" | "role" | "aria-label" | "aria-labelledby"
+  >;
   range?: RangeTools & {
     search: string;
     onExport: () => void;
@@ -239,6 +244,8 @@ function MobileReportRow({
 
 function ReportTableContent({
   fill,
+  filters,
+  resultsRegion,
   range: rangeTools,
   service,
   rows,
@@ -314,6 +321,7 @@ function ReportTableContent({
       {!today && (
         <ReportToolbar
           range={rangeTools}
+          filters={filters}
           columns={columns}
           visible={visible}
           search={rangeTools?.search ?? search}
@@ -344,207 +352,211 @@ function ReportTableContent({
           mobile={xs}
         />
       )}
-      {xs && rangeTools && (
-        <Box sx={{ p: 1.5 }}>
-          <SortSelect
-            options={sortOptionsFor(msg)}
-            sort={rangeTools.sort}
-            direction={rangeTools.direction}
-            onSort={rangeTools.onSort}
-          />
-        </Box>
-      )}
-      {loading && xs ? (
-        <Stack spacing={1} p={2} role="status" aria-label={msg.loadingReport} sx={fillBody}>
-          {skeletonRows.map((index) => (
-            <Skeleton key={index} height={48} variant="rounded" />
-          ))}
-        </Stack>
-      ) : !loading && (failed || pageRows.length === 0) ? (
-        <Stack alignItems="center" sx={{ ...fillBody, pb: failed ? 2 : 0 }}>
-          <EmptyState
-            title={
-              failed
-                ? msg.reportUnavailable
-                : term || rangeTools?.search
-                  ? msg.noMatchingRecords
-                  : msg.noRecords
-            }
-            description={failed ? msg.retryReport : msg.tryAnotherFilter}
-            action={
-              failed && retry ? (
-                <Button onClick={retry}>{msg.retry}</Button>
-              ) : term || rangeTools?.search ? (
-                <Button
-                  onClick={() => {
-                    setSearch("");
-                    setLocalPage(1);
-                    rangeTools?.onSearch("");
-                  }}
-                >
-                  {msg.clearSearch}
-                </Button>
-              ) : retry ? (
-                <Button onClick={retry}>{msg.refresh}</Button>
-              ) : pagination && page > 1 ? (
-                <Button onClick={pagination.onPrevious}>{msg.previousResults}</Button>
-              ) : undefined
-            }
-          />
-        </Stack>
-      ) : xs ? (
-        <Box
-          component="ul"
-          aria-label={msg.report}
-          tabIndex={0}
-          sx={{
-            ...fillBody,
-            maxHeight: "min(28rem, 55dvh)",
-            overflowY: "auto",
-            p: 0,
-            m: 0,
-            listStyle: "none",
-          }}
-        >
-          {pageRows.map((row) => (
-            <Box
-              component="li"
-              key={row.id}
-              sx={{ px: 1.25, pt: 0.75, "& + &": { borderTop: 1, borderColor: "divider" } }}
-            >
-              <MobileReportRow row={row} columns={columns} actions={actions(row)} />
-            </Box>
-          ))}
-        </Box>
-      ) : (
-        <TableContainer
-          role="region"
-          aria-label={msg.reportRows}
-          tabIndex={0}
-          sx={{
-            ...(fillBody ?? { maxHeight: 480, overflowX: "auto" }),
-            scrollPaddingInlineEnd: "var(--rd-report-invoice-width)",
-            "--rd-report-invoice-width": renderActions ? "11rem" : "6rem",
-          }}
-        >
-          <Table
-            stickyHeader
-            size="small"
+      <Stack {...resultsRegion} sx={fill ? { flex: 1, minHeight: 0 } : undefined}>
+        {xs && rangeTools && (
+          <Box sx={{ p: 1.5 }}>
+            <SortSelect
+              options={sortOptionsFor(msg)}
+              sort={rangeTools.sort}
+              direction={rangeTools.direction}
+              onSort={rangeTools.onSort}
+            />
+          </Box>
+        )}
+        {loading && xs ? (
+          <Stack spacing={1} p={2} role="status" aria-label={msg.loadingReport} sx={fillBody}>
+            {skeletonRows.map((index) => (
+              <Skeleton key={index} height={48} variant="rounded" />
+            ))}
+          </Stack>
+        ) : !loading && (failed || pageRows.length === 0) ? (
+          <Stack alignItems="center" sx={{ ...fillBody, pb: failed ? 2 : 0 }}>
+            <EmptyState
+              title={
+                failed
+                  ? msg.reportUnavailable
+                  : term || rangeTools?.search
+                    ? msg.noMatchingRecords
+                    : msg.noRecords
+              }
+              description={failed ? msg.retryReport : msg.tryAnotherFilter}
+              action={
+                failed && retry ? (
+                  <Button onClick={retry}>{msg.retry}</Button>
+                ) : term || rangeTools?.search ? (
+                  <Button
+                    onClick={() => {
+                      setSearch("");
+                      setLocalPage(1);
+                      rangeTools?.onSearch("");
+                    }}
+                  >
+                    {msg.clearSearch}
+                  </Button>
+                ) : retry ? (
+                  <Button onClick={retry}>{msg.refresh}</Button>
+                ) : pagination && page > 1 ? (
+                  <Button onClick={pagination.onPrevious}>{msg.previousResults}</Button>
+                ) : undefined
+              }
+            />
+          </Stack>
+        ) : xs ? (
+          <Box
+            component="ul"
             aria-label={msg.report}
-            aria-busy={loading}
+            tabIndex={0}
             sx={{
-              width: "max-content",
-              minWidth: "100%",
-              "& th, & td": { whiteSpace: "nowrap", py: compact ? 0.25 : 0.75, px: 1 },
-              "& tbody tr": { height: compact ? 36 : 44 },
+              ...fillBody,
+              maxHeight: "min(28rem, 55dvh)",
+              overflowY: "auto",
+              p: 0,
+              m: 0,
+              listStyle: "none",
             }}
           >
-            <TableHead>
-              <TableRow>
-                {visible.map((column) => {
-                  const sort = sortColumns[column.key];
-                  const active = Boolean(rangeTools && sort && rangeTools.sort === sort);
-                  return (
-                    <TableCell
-                      key={column.key}
-                      scope="col"
-                      align={column.format === "money" ? "right" : "left"}
-                      sortDirection={active ? rangeTools?.direction : false}
-                      sx={columnStyle(column, true)}
-                    >
-                      {rangeTools && sort ? (
-                        <TableSortLabel
-                          active={active}
-                          direction={active ? rangeTools.direction : "asc"}
-                          onClick={() =>
-                            rangeTools.onSort(
-                              sort,
-                              active && rangeTools.direction === "asc" ? "desc" : "asc",
-                            )
-                          }
-                        >
-                          {column.label}
-                        </TableSortLabel>
-                      ) : (
-                        column.label
-                      )}
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {loading
-                ? skeletonRows.map((index) => (
-                    <TableRow key={index} aria-hidden>
-                      {visible.map((column) => (
-                        <TableCell key={column.key} sx={columnStyle(column)}>
-                          <Skeleton width={56} />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
-                : pageRows.map((row) => (
-                    <TableRow key={row.id} hover>
-                      {visible.map((column) => (
-                        <TableCell
-                          key={column.key}
-                          component={column.key === "id" ? "th" : "td"}
-                          scope={column.key === "id" ? "row" : undefined}
-                          align={column.format === "money" ? "right" : "left"}
-                          sx={columnStyle(column)}
-                        >
-                          {column.key === "invoice" ? actions(row) : cellContent(column, row, msg)}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-      <Box
-        sx={{
-          flexShrink: 0,
-          px: 1.5,
-          borderTop: 1,
-          borderColor: "divider",
-          "& nav .MuiIconButton-root": { minWidth: 44, minHeight: 44 },
-        }}
-      >
-        {pagination ? (
-          <CursorPaginationBar
-            page={page}
-            limit={limit}
-            rows={pageRows.length}
-            total={total}
-            filteredPageSize={cursorFiltered ? rows.length : undefined}
-            hasNext={!loading && !failed && hasNext}
-            onNext={pagination.onNext}
-            onPrevious={pagination.onPrevious}
-            onLimitChange={(size) => {
-              const next = cursorLimits.find((value) => value === size);
-              if (next !== undefined) pagination.onLimitChange(next);
-            }}
-          />
+            {pageRows.map((row) => (
+              <Box
+                component="li"
+                key={row.id}
+                sx={{ px: 1.25, pt: 0.75, "& + &": { borderTop: 1, borderColor: "divider" } }}
+              >
+                <MobileReportRow row={row} columns={columns} actions={actions(row)} />
+              </Box>
+            ))}
+          </Box>
         ) : (
-          <PaginationBar
-            label={msg.reportPagination}
-            page={page - 1}
-            rowsPerPage={limit}
-            total={filtered.length}
-            rowsPerPageOptions={localLimits}
-            onPageChange={(nextPage) => setLocalPage(nextPage + 1)}
-            onRowsPerPageChange={(size) => {
-              const next = localLimits.find((value) => value === size);
-              if (next !== undefined) {
-                setLocalLimit(next);
-                setLocalPage(1);
-              }
+          <TableContainer
+            role="region"
+            aria-label={msg.reportRows}
+            tabIndex={0}
+            sx={{
+              ...(fillBody ?? { maxHeight: 480, overflowX: "auto" }),
+              scrollPaddingInlineEnd: "var(--rd-report-invoice-width)",
+              "--rd-report-invoice-width": renderActions ? "11rem" : "6rem",
             }}
-          />
+          >
+            <Table
+              stickyHeader
+              size="small"
+              aria-label={msg.report}
+              aria-busy={loading}
+              sx={{
+                width: "max-content",
+                minWidth: "100%",
+                "& th, & td": { whiteSpace: "nowrap", py: compact ? 0.25 : 0.75, px: 1 },
+                "& tbody tr": { height: compact ? 36 : 44 },
+              }}
+            >
+              <TableHead>
+                <TableRow>
+                  {visible.map((column) => {
+                    const sort = sortColumns[column.key];
+                    const active = Boolean(rangeTools && sort && rangeTools.sort === sort);
+                    return (
+                      <TableCell
+                        key={column.key}
+                        scope="col"
+                        align={column.format === "money" ? "right" : "left"}
+                        sortDirection={active ? rangeTools?.direction : false}
+                        sx={columnStyle(column, true)}
+                      >
+                        {rangeTools && sort ? (
+                          <TableSortLabel
+                            active={active}
+                            direction={active ? rangeTools.direction : "asc"}
+                            onClick={() =>
+                              rangeTools.onSort(
+                                sort,
+                                active && rangeTools.direction === "asc" ? "desc" : "asc",
+                              )
+                            }
+                          >
+                            {column.label}
+                          </TableSortLabel>
+                        ) : (
+                          column.label
+                        )}
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {loading
+                  ? skeletonRows.map((index) => (
+                      <TableRow key={index} aria-hidden>
+                        {visible.map((column) => (
+                          <TableCell key={column.key} sx={columnStyle(column)}>
+                            <Skeleton width={56} />
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))
+                  : pageRows.map((row) => (
+                      <TableRow key={row.id} hover>
+                        {visible.map((column) => (
+                          <TableCell
+                            key={column.key}
+                            component={column.key === "id" ? "th" : "td"}
+                            scope={column.key === "id" ? "row" : undefined}
+                            align={column.format === "money" ? "right" : "left"}
+                            sx={columnStyle(column)}
+                          >
+                            {column.key === "invoice"
+                              ? actions(row)
+                              : cellContent(column, row, msg)}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
-      </Box>
+        <Box
+          sx={{
+            flexShrink: 0,
+            px: 1.5,
+            borderTop: 1,
+            borderColor: "divider",
+            "& nav .MuiIconButton-root": { minWidth: 44, minHeight: 44 },
+          }}
+        >
+          {pagination ? (
+            <CursorPaginationBar
+              page={page}
+              limit={limit}
+              rows={pageRows.length}
+              total={total}
+              filteredPageSize={cursorFiltered ? rows.length : undefined}
+              hasNext={!loading && !failed && hasNext}
+              onNext={pagination.onNext}
+              onPrevious={pagination.onPrevious}
+              onLimitChange={(size) => {
+                const next = cursorLimits.find((value) => value === size);
+                if (next !== undefined) pagination.onLimitChange(next);
+              }}
+            />
+          ) : (
+            <PaginationBar
+              label={msg.reportPagination}
+              page={page - 1}
+              rowsPerPage={limit}
+              total={filtered.length}
+              rowsPerPageOptions={localLimits}
+              onPageChange={(nextPage) => setLocalPage(nextPage + 1)}
+              onRowsPerPageChange={(size) => {
+                const next = localLimits.find((value) => value === size);
+                if (next !== undefined) {
+                  setLocalLimit(next);
+                  setLocalPage(1);
+                }
+              }}
+            />
+          )}
+        </Box>
+      </Stack>
     </Paper>
   );
 }

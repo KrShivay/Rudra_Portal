@@ -447,10 +447,13 @@ it("uses range totals and delegates reference search, sorting and export", () =>
   expect(amount).toHaveAttribute("aria-sort", "descending");
   fireEvent.click(within(amount).getByRole("button", { name: "Amount" }));
   expect(onSort).toHaveBeenCalledWith("amount", "asc");
-  expect(button("Search")).toHaveClass("MuiButton-text");
-  expect(button("Columns")).toHaveClass("MuiButton-text");
-  expect(button("Compact rows")).toHaveClass("MuiButton-text");
-  expect(button("Export CSV (all 37 results)")).toHaveClass("MuiButton-contained");
+  expect(button("Search")).toHaveClass("MuiButton-contained");
+  expect(button("Columns")).toHaveClass("MuiButton-outlined");
+  expect(button("Compact rows")).toHaveClass("MuiButton-outlined");
+  const exportButton = button("Export CSV (all 37 results)");
+  expect(exportButton).toHaveClass("MuiButton-outlined");
+  expect(exportButton.parentElement).toBe(button("Columns").parentElement);
+  expect(exportButton.parentElement).toBe(button("Compact rows").parentElement);
   fireEvent.click(button("Export CSV (all 37 results)"));
   expect(onExport).toHaveBeenCalledOnce();
 });

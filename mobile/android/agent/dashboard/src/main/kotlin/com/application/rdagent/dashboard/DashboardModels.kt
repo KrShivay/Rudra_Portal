@@ -14,6 +14,7 @@ object DashboardRoutes {
     const val PROFILE_DETAILS = "dashboard/profile/details"
     const val PROFILE_SECURITY = "dashboard/profile/security"
     const val PROFILE_DEVICES = "dashboard/profile/devices"
+    const val PROFILE_COMMISSION = "dashboard/profile/commission"
     const val PROFILE_TERMS = "dashboard/profile/terms"
     const val TERMS_ARG_DOC = "doc"
     const val PROFILE_TERMS_READ_PATTERN = "dashboard/profile/terms/{$TERMS_ARG_DOC}"
@@ -258,6 +259,36 @@ data class DashboardMessageSet(
     val openMenuContentDescription: String = "Open menu",
     val reportsEmptyDesc: String = "Successful transactions for this period will appear here.",
     val reportsEmptyFilteredDesc: String = "No successful transactions match the selected filters.",
+    val greetingMorning: String = "Good morning",
+    val greetingAfternoon: String = "Good afternoon",
+    val greetingEvening: String = "Good evening",
+    val commissionTitle: String = "Commission",
+    val commissionSubtitle: String = "Commission plan and earnings",
+    val commissionPlanTab: String = "Plan",
+    val commissionEarningsTab: String = "Earnings",
+    val commissionTotalEarnedLabel: String = "Total earned",
+    val commissionTransactionsLabel: String = "Transactions",
+    val commissionSlabsEmptyTitle: String = "No commission slabs",
+    val commissionSlabsEmptyDesc: String = "Commission slabs for your enabled services will appear here.",
+    val commissionEarningsEmptyTitle: String = "No earnings in this period",
+    val commissionEarningsEmptyDesc: String = "Commission earned for this period will appear here.",
+    val commissionSlabRangeLabel: String = "Amount range",
+    val commissionSlabRateLabel: String = "Rate",
+    val commissionKindCommission: String = "Commission",
+    val commissionKindCharge: String = "Charge",
+    val commissionAbovePrefix: String = "Above",
+    val deviceBookingsSection: String = "Device bookings",
+    val deviceCatalogueSection: String = "Available devices",
+    val deviceBookingsEmptyTitle: String = "No device bookings",
+    val deviceBookingsEmptyDesc: String = "Your RD and mATM device bookings will appear here.",
+    val deviceCatalogueEmptyTitle: String = "No devices in catalogue",
+    val deviceStatusAvailable: String = "Available",
+    val deviceStatusUnavailable: String = "Unavailable",
+    val deviceQuantityLabel: String = "Quantity",
+    val deviceCourierLabel: String = "Courier",
+    val deviceTrackingLabel: String = "Tracking",
+    val deviceKindRd: String = "RD Scanner",
+    val deviceKindMatm: String = "mATM",
 )
 
 object DashboardStrings {
@@ -743,6 +774,36 @@ object DashboardStrings {
         openMenuContentDescription = "मेनू खोलें",
         reportsEmptyDesc = "इस अवधि के सफल लेनदेन यहाँ दिखाई देंगे।",
         reportsEmptyFilteredDesc = "चयनित फ़िल्टर से मेल खाने वाला कोई सफल लेनदेन नहीं।",
+        greetingMorning = "सुप्रभात",
+        greetingAfternoon = "नमस्कार",
+        greetingEvening = "शुभ संध्या",
+        commissionTitle = "कमीशन",
+        commissionSubtitle = "कमीशन प्लान और कमाई",
+        commissionPlanTab = "प्लान",
+        commissionEarningsTab = "कमाई",
+        commissionTotalEarnedLabel = "कुल कमाई",
+        commissionTransactionsLabel = "लेनदेन",
+        commissionSlabsEmptyTitle = "कोई कमीशन स्लैब नहीं",
+        commissionSlabsEmptyDesc = "आपकी सक्रिय सेवाओं के कमीशन स्लैब यहाँ दिखाई देंगे।",
+        commissionEarningsEmptyTitle = "इस अवधि में कोई कमाई नहीं",
+        commissionEarningsEmptyDesc = "इस अवधि में अर्जित कमीशन यहाँ दिखाई देगा।",
+        commissionSlabRangeLabel = "राशि सीमा",
+        commissionSlabRateLabel = "दर",
+        commissionKindCommission = "कमीशन",
+        commissionKindCharge = "शुल्क",
+        commissionAbovePrefix = "से अधिक",
+        deviceBookingsSection = "डिवाइस बुकिंग",
+        deviceCatalogueSection = "उपलब्ध डिवाइस",
+        deviceBookingsEmptyTitle = "कोई डिवाइस बुकिंग नहीं",
+        deviceBookingsEmptyDesc = "आपकी RD और mATM डिवाइस बुकिंग यहाँ दिखाई देंगी।",
+        deviceCatalogueEmptyTitle = "कैटलॉग में कोई डिवाइस नहीं",
+        deviceStatusAvailable = "उपलब्ध",
+        deviceStatusUnavailable = "अनुपलब्ध",
+        deviceQuantityLabel = "मात्रा",
+        deviceCourierLabel = "कूरियर",
+        deviceTrackingLabel = "ट्रैकिंग",
+        deviceKindRd = "RD स्कैनर",
+        deviceKindMatm = "mATM",
     )
 
     fun forLang(lang: String): DashboardMessageSet =

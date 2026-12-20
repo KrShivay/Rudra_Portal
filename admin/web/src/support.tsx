@@ -6,7 +6,6 @@ import {
   Button,
   DataTable,
   DetailDrawer,
-  FilterBar,
   KeyValueList,
   PageHeader,
   PagePagination,
@@ -300,22 +299,14 @@ export function SupportTickets({ role }: { role: string }) {
             </Button>
           ) : undefined
         }
-        toolbar={
-          <FilterBar
-            key={formKey}
-            label="Filter complaints"
-            hasActiveFilters={hasActiveFilters}
-            onClear={clearFilters}
-          >
-            <Stack
-              component="form"
-              autoComplete="off"
-              onSubmit={search}
-              direction={{ xs: "column", sm: "row" }}
-              flexWrap="wrap"
-              gap={1}
-              alignItems={{ sm: "center" }}
-            >
+        filters={{
+          label: "Filter complaints",
+          testId: "complaints-filters",
+          hasActiveFilters,
+          onClear: clearFilters,
+          form: { onSubmit: search, label: m.search, key: formKey },
+          children: (
+            <>
               <TextField
                 name="agent"
                 size="small"
@@ -340,20 +331,18 @@ export function SupportTickets({ role }: { role: string }) {
                 defaultValue={filters.to ?? ""}
                 InputLabelProps={{ shrink: true }}
               />
-              <Button type="submit" variant="outlined" size="small">
-                {m.search}
-              </Button>
-            </Stack>
-            <StatusFilters
-              options={statusOptions}
-              value={filters.status ?? ""}
-              onChange={(status) => {
-                setPage(1);
-                setFilters({ ...filters, status: status || undefined });
-              }}
-            />
-          </FilterBar>
-        }
+
+              <StatusFilters
+                options={statusOptions}
+                value={filters.status ?? ""}
+                onChange={(status) => {
+                  setPage(1);
+                  setFilters({ ...filters, status: status || undefined });
+                }}
+              />
+            </>
+          ),
+        }}
         pagination={<PagePagination page={page} hasMore={data?.hasMore} onPageChange={setPage} />}
       >
         {items.map((row) => (

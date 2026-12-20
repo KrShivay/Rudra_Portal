@@ -6,7 +6,6 @@ import {
   CopyableId,
   DataTable,
   DetailDrawer,
-  FilterBar,
   KeyValueList,
   PageHeader,
   Stack,
@@ -238,29 +237,31 @@ export function Downloads() {
             </Button>
           ) : undefined
         }
-        toolbar={
-          <FilterBar
-            label="Filter downloads"
-            hasActiveFilters={table.hasActiveFilters}
-            onClear={table.clearFilters}
-          >
-            <TextField
-              id={searchId}
-              label="Search"
-              type="search"
-              size="small"
-              autoComplete="off"
-              value={table.term}
-              onChange={(event) => table.setTerm(event.target.value)}
-              sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
-            />
-            <StatusFilters
-              options={activeFilters}
-              value={table.status}
-              onChange={table.setStatus}
-            />
-          </FilterBar>
-        }
+        filters={{
+          label: "Filter downloads",
+          testId: "downloads-filters",
+          hasActiveFilters: table.hasActiveFilters,
+          onClear: table.clearFilters,
+          children: (
+            <>
+              <TextField
+                id={searchId}
+                label="Search"
+                type="search"
+                size="small"
+                autoComplete="off"
+                value={table.term}
+                onChange={(event) => table.setTerm(event.target.value)}
+                sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+              />
+              <StatusFilters
+                options={activeFilters}
+                value={table.status}
+                onChange={table.setStatus}
+              />
+            </>
+          ),
+        }}
         pagination={table.pagination}
       >
         {table.pagedRows.map((row) => (

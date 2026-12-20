@@ -1,6 +1,11 @@
 package com.application.rdagent.settlement
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -208,5 +213,48 @@ class SettlementScreensTest {
         composeRule.onNodeWithText(SettlementStrings.hi.neftMaximumLabel).assertExists()
         composeRule.onNodeWithText(SettlementStrings.hi.dailyRemainingLabel).assertExists()
         org.junit.Assert.assertEquals("समाप्ति:", SettlementStrings.hi.otpExpiresInPrefix)
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        composeRule.setContent {
+            KitTheme {
+                SettlementHomeScreen(
+                    state = SettlementUiState(),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onSelectTab = {},
+                    onRetryAccounts = {},
+                    onRefreshToday = {},
+                    onSelectAccount = {},
+                    onAmountChange = {},
+                    onApplyAvailable = {},
+                    onSelectMode = {},
+                    onReviewPayout = {},
+                    onOpenAddAccount = {},
+                    onOpenTransaction = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

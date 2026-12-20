@@ -348,7 +348,11 @@ internal fun OtpScreen(
         if (deliveryError != null) {
             StepErrorText(deliveryError)
             if (onChangeNumber != null) {
-                TextButton(onClick = onChangeNumber, enabled = !busy) {
+                TextButton(
+                    onClick = onChangeNumber,
+                    enabled = !busy,
+                    modifier = Modifier.testTag("otp-change-number"),
+                ) {
                     Text(stringResource(R.string.rd_otp_change_number))
                 }
             }
@@ -366,6 +370,7 @@ internal fun OtpScreen(
             TextButton(
                 onClick = onResend,
                 enabled = remainingSeconds == 0 && !busy && canResend,
+                modifier = Modifier.testTag("otp-resend"),
             ) {
                 Text(
                     if (remainingSeconds == 0) stringResource(R.string.rd_resend)

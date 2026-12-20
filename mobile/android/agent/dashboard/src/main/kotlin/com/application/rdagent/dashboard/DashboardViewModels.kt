@@ -6,6 +6,8 @@ import com.application.rdagent.common.SessionState
 import com.application.rdagent.common.api.generated.AppAcceptProfileTermsRequest
 import com.application.rdagent.common.api.generated.AppAcceptProfileTermsRequestDocument
 import com.application.rdagent.common.api.generated.AppAcceptProfileTermsResponse
+import com.application.rdagent.common.api.generated.AppGetCommissionEarningsResponse
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponse
 import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponse
 import com.application.rdagent.common.api.generated.AppGetHomeResponse
 import com.application.rdagent.common.api.generated.AppGetIibfCertificateResponse
@@ -20,6 +22,8 @@ import com.application.rdagent.common.api.generated.AppGetWalletResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItem
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItemDirection
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponse
+import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponse
 import com.application.rdagent.common.api.generated.AppListReportResponse
 import com.application.rdagent.common.api.generated.AppListReportResponseCounts
 import com.application.rdagent.common.api.generated.AppListReportResponseFiltersItem
@@ -846,6 +850,127 @@ class ReceiptViewModel(private val host: AgentHost) {
                     receipt = response.toReceiptModel(host.language.value),
                     error = null,
                 )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = t.toUiError(),
+                )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Commission & Devices
+// ---------------------------------------------------------------------------
+
+enum class CommissionTab {
+    PLAN,
+    EARNINGS,
+}
+
+data class CommissionUiState(
+    val loading: Boolean = false,
+    val selectedTab: CommissionTab = CommissionTab.PLAN,
+    val preset: DatePreset = DatePreset.THIS_MONTH,
+    val range: IstDateRange = istRange(DatePreset.THIS_MONTH),
+    val plan: AppGetCommissionPlanResponse? = null,
+    val earnings: AppGetCommissionEarningsResponse? = null,
+    val error: UiError? = null,
+)
+
+class CommissionViewModel(private val host: AgentHost) {
+    private val _state = MutableStateFlow(CommissionUiState())
+    val state: StateFlow<CommissionUiState> = _state.asStateFlow()
+
+    fun selectTab(tab: CommissionTab) {
+        _state.update { it.copy(selectedTab = tab) }
+    }
+
+    suspend fun load(preset: DatePreset = _state.value.preset) {
+        if (_state.value.loading) return
+        val range = istRange(preset)
+        _state.update { it.copy(loading = true, preset = preset, range = range, error = null) }
+        try {
+            coroutineScope {
+                val planDef = async {
+                    host.call(AppRoutes.appGetCommissionPlan(), AppGetCommissionPlanResponse.serializer())
+                }
+                val earningsPath = buildQueryPath(
+                    AppRoutes.appGetCommissionEarnings().path,
+                    listOf("from" to range.from, "to" to range.to),
+                )
+                val earningsDef = async {
+                    host.call(
+                        AppRoutes.appGetCommissionEarnings(),
+                        AppGetCommissionEarningsResponse.serializer(),
+                        pathOverride = earningsPath,
+                    )
+                }
+                val plan = planDef.await()
+                val earnings = earningsDef.await()
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        plan = plan,
+                        earnings = earnings,
+                        error = null,
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    loading = false,
+                    error = t.toUiError(),
+                )
+            }
+        }
+    }
+}
+
+data class DevicesUiState(
+    val loading: Boolean = false,
+    val bookings: AppListDeviceBookingsResponse? = null,
+    val catalogue: AppListDeviceCatalogueResponse? = null,
+    val error: UiError? = null,
+)
+
+class DevicesViewModel(private val host: AgentHost) {
+    private val _state = MutableStateFlow(DevicesUiState())
+    val state: StateFlow<DevicesUiState> = _state.asStateFlow()
+
+    suspend fun load() {
+        if (_state.value.loading) return
+        _state.update { it.copy(loading = true, error = null) }
+        try {
+            coroutineScope {
+                val bookingsDef = async {
+                    host.call(
+                        AppRoutes.appListDeviceBookings(),
+                        AppListDeviceBookingsResponse.serializer(),
+                    )
+                }
+                val catalogueDef = async {
+                    host.call(
+                        AppRoutes.appListDeviceCatalogue(),
+                        AppListDeviceCatalogueResponse.serializer(),
+                    )
+                }
+                val bookings = bookingsDef.await()
+                val catalogue = catalogueDef.await()
+                _state.update {
+                    it.copy(
+                        loading = false,
+                        bookings = bookings,
+                        catalogue = catalogue,
+                        error = null,
+                    )
+                }
             }
         } catch (t: Throwable) {
             handlePossibleExpiry(host, t)

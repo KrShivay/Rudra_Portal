@@ -487,14 +487,15 @@ it("shows the temporary password once and drops it when the dialog closes", asyn
   }
 });
 
-it("gives Create agent primary emphasis and keeps search secondary for managers", async () => {
+it("keeps the create action and uses the small primary toolbar search for managers", async () => {
   server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))));
   open("/agents");
   expect(await screen.findByRole("button", { name: "Create agent" })).toHaveClass(
     "MuiButton-contained",
   );
-  expect(within(screen.getByRole("main")).getByRole("button", { name: "Search" })).toHaveClass(
-    "MuiButton-outlined",
+  expect(screen.getByTestId("agents-filters-submit")).toHaveClass(
+    "MuiButton-contained",
+    "MuiButton-sizeSmall",
   );
 });
 

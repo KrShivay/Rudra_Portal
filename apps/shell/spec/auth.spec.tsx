@@ -581,9 +581,18 @@ it("offers a new sign-in when the final OTP expires and no other factor is avail
   expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeInTheDocument();
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301_000);
   try {
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Sign in again" }, { timeout: 2000 }),
+    const signInAgain = await screen.findByRole(
+      "button",
+      { name: "Sign in again" },
+      { timeout: 2000 },
     );
+    act(() => setLanguage("hi"));
+    try {
+      expect(signInAgain).toHaveAccessibleName("फिर से साइन इन करें");
+    } finally {
+      act(() => setLanguage("en"));
+    }
+    fireEvent.click(signInAgain);
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
     expect(screen.getByRole("status")).toHaveTextContent("You have signed out.");
   } finally {

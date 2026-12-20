@@ -1,6 +1,6 @@
 import { TransactionDetails } from "./TransactionDetails";
 import { supportHref, transactionHref } from "./transaction-links";
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useDispatch } from "react-redux";
 import { downloadReportFile, type createApiStore } from "@rd/api-client";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
@@ -18,6 +18,7 @@ import {
   type ReportRow,
   type ReportService,
   type ReportSort,
+  type ReportTableProps,
   type SortDirection,
   type UseReportArgs,
 } from "@rd/history";
@@ -27,7 +28,7 @@ import {
   Button,
   downloadBlob,
   PageHeader,
-  Panel,
+  FilterBar,
   SegmentedTabs,
   ServiceIcon,
   Stack,
@@ -169,6 +170,8 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
 
 function ReportResults({
   filters,
+  filterControls,
+  resultsRegion,
   limit,
   onLimitChange,
   onSearch,
@@ -176,6 +179,8 @@ function ReportResults({
   onFiltersChange,
 }: {
   filters: Omit<UseReportArgs, "limit">;
+  filterControls?: ReactNode;
+  resultsRegion: ReportTableProps["resultsRegion"];
   limit: ReportLimit;
   onLimitChange: (limit: ReportLimit) => void;
   onSearch: (search: string) => void;
@@ -254,6 +259,8 @@ function ReportResults({
     <>
       <ReportTable
         fill
+        filters={filterControls}
+        resultsRegion={resultsRegion}
         range={{
           counts: report.counts,
           search: search ?? "",
@@ -388,119 +395,128 @@ function Reports({ available }: { available: readonly ReportService[] }) {
     </Stack>
   );
   const fields = (
-    <Stack spacing={1.5} id={filterId}>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        gap={1.5}
-        alignItems={{ xs: "stretch", sm: "center" }}
-        flexWrap="wrap"
+    <>
+      <TextField
+        id="report-service"
+        InputLabelProps={{ shrink: true }}
+        data-testid="report-service-select"
+        label="Service"
+        select
+        size="small"
+        value={service}
+        sx={{ minWidth: { sm: 175 } }}
+        onChange={(event) => {
+          const next = event.target.value as ReportService;
+          update({
+            service: next,
+            ...clearedServiceFilters,
+          });
+        }}
       >
+        {available.map((value) => (
+          <MenuItem key={value} value={value}>
+            <Stack component="span" direction="row" gap={0.75} alignItems="center">
+              <ServiceIcon name={serviceIcons[value]} />
+              {reportServiceLabel(value)}
+            </Stack>
+          </MenuItem>
+        ))}
+      </TextField>
+      {serviceFilters.map((filter) => (
         <TextField
-          id="report-service"
-          label="Service"
+          key={filter.key}
+          id={`report-filter-${filter.key}`}
+          InputLabelProps={{ shrink: true }}
+          SelectProps={{ displayEmpty: true }}
+          data-testid={`report-filter-${filter.key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}-select`}
+          label={filter.label}
           select
           size="small"
-          value={service}
-          sx={{ minWidth: { sm: 175 } }}
-          onChange={(event) => {
-            const next = event.target.value as ReportService;
-            update({
-              service: next,
-              ...clearedServiceFilters,
-            });
-          }}
+          value={
+            filter.options.some(({ value }) => value === activeServiceFilters[filter.key])
+              ? (activeServiceFilters[filter.key] ?? "")
+              : ""
+          }
+          sx={{ minWidth: { sm: 145 } }}
+          onChange={(event) => update({ [filter.key]: event.target.value || null })}
         >
-          {available.map((value) => (
-            <MenuItem key={value} value={value}>
-              <Stack component="span" direction="row" gap={0.75} alignItems="center">
-                <ServiceIcon name={serviceIcons[value]} />
-                {reportServiceLabel(value)}
-              </Stack>
+          <MenuItem value="">All</MenuItem>
+          {filter.options.map((option) => (
+            <MenuItem key={option.value} value={option.value}>
+              {option.label}
             </MenuItem>
           ))}
         </TextField>
-        {serviceFilters.map((filter) => (
-          <TextField
-            key={filter.key}
-            id={`report-filter-${filter.key}`}
-            label={filter.label}
-            select
-            size="small"
-            value={
-              filter.options.some(({ value }) => value === activeServiceFilters[filter.key])
-                ? (activeServiceFilters[filter.key] ?? "")
-                : ""
-            }
-            sx={{ minWidth: { sm: 145 } }}
-            onChange={(event) => update({ [filter.key]: event.target.value || null })}
-          >
-            <MenuItem value="">All</MenuItem>
-            {filter.options.map((option) => (
-              <MenuItem key={option.value} value={option.value}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </TextField>
-        ))}
-        <Box sx={{ minWidth: 0, maxWidth: "100%" }}>
-          <SegmentedTabs
-            revealOptions
-            label="Date range"
-            value={period}
-            tabs={datePresets.map((value) => ({
-              value,
-              label: periods[value],
-              id: `report-period-${value}`,
-              panelId: "report-period-results",
-            }))}
-            onChange={(value) =>
-              value === "custom"
-                ? update({ period: value, from: range.from, to: range.to })
-                : update({ period: value, from: null, to: null })
-            }
-          />
-        </Box>
-      </Stack>
-      {custom && (
-        <CustomRange
-          key={`${range.from}/${range.to}`}
-          range={range}
-          apply={({ from, to }) => update({ from, to })}
+      ))}
+      <Box
+        sx={{
+          minWidth: 0,
+          maxWidth: "100%",
+          "& .rd-segmented-tabs .MuiTab-root": { height: 34, minHeight: 34, py: 0 },
+        }}
+      >
+        <SegmentedTabs
+          testId="report-range"
+          revealOptions
+          label="Date range"
+          value={period}
+          tabs={datePresets.map((value) => ({
+            value,
+            label: periods[value],
+            id: `report-period-${value}`,
+            panelId: "report-period-results",
+          }))}
+          onChange={(value) =>
+            value === "custom"
+              ? update({ period: value, from: range.from, to: range.to })
+              : update({ period: value, from: null, to: null })
+          }
         />
-      )}
-    </Stack>
+      </Box>
+    </>
   );
+  const ready = !custom || !reportRangeError(range);
+  const resultsRegion = {
+    id: "report-period-results",
+    ...(mobile && !filtersOpen
+      ? { role: "region", "aria-label": "Report results" }
+      : { role: "tabpanel", "aria-labelledby": `report-period-${period}` }),
+  };
 
   return (
     <>
-      <Box sx={{ flexShrink: 0 }}>
-        {mobile ? (
-          <Stack gap={1} alignItems="start">
+      <Stack gap={1} sx={{ flexShrink: 0 }}>
+        {mobile && (
+          <Box>
             <FilterToggle
               expanded={filtersOpen}
               controls={filterId}
               onToggle={() => setFiltersOpen(!filtersOpen)}
             />
-            {scope}
-            {filtersOpen && fields}
-          </Stack>
-        ) : (
-          <Panel title="Filters" dense>
-            {fields}
-            {scope}
-          </Panel>
+          </Box>
         )}
-      </Box>
-      <Stack
-        id="report-period-results"
-        role={mobile && !filtersOpen ? "region" : "tabpanel"}
-        aria-label={mobile && !filtersOpen ? "Report results" : undefined}
-        aria-labelledby={mobile && !filtersOpen ? undefined : `report-period-${period}`}
-        sx={{ flex: 1, minHeight: { xs: 260, md: 160 } }}
-      >
-        {(!custom || !reportRangeError(range)) && (
+        {((mobile && filtersOpen) || (!mobile && !ready)) && (
+          <Box id={filterId}>
+            <FilterBar label="Filters" fieldHeight={44}>
+              {fields}
+            </FilterBar>
+          </Box>
+        )}
+        {scope}
+        {custom && (!mobile || filtersOpen) && (
+          <CustomRange
+            key={`${range.from}/${range.to}`}
+            range={range}
+            apply={({ from, to }) => update({ from, to })}
+          />
+        )}
+      </Stack>
+      <Stack sx={{ flex: 1, minHeight: { xs: 260, md: 160 } }}>
+        {ready ? (
           <ReportResults
             key={service}
+            filterControls={mobile ? undefined : fields}
+            resultsRegion={resultsRegion}
             filters={{
               service,
               ...range,
@@ -518,6 +534,8 @@ function Reports({ available }: { available: readonly ReportService[] }) {
             onSort={(sort, direction) => update({ sort, direction })}
             onFiltersChange={setServiceFilters}
           />
+        ) : (
+          <Box {...resultsRegion} />
         )}
       </Stack>
     </>

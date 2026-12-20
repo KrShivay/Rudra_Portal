@@ -10,7 +10,6 @@ import {
   Chip,
   CopyableId,
   DataTable,
-  FilterBar,
   KeyValueList,
   PageHeader,
   Panel,
@@ -168,21 +167,14 @@ export function Agents({ role }: { role: AgentRole }) {
             </Button>
           ) : undefined
         }
-        toolbar={
-          <FilterBar
-            label="Filter agents"
-            hasActiveFilters={Boolean(table.status)}
-            onClear={table.clearFilters}
-          >
-            <Stack
-              component="form"
-              autoComplete="off"
-              onSubmit={search}
-              noValidate
-              direction={{ xs: "column", sm: "row" }}
-              alignItems={{ sm: "flex-start" }}
-              gap={1}
-            >
+        filters={{
+          label: "Filter agents",
+          testId: "agents-filters",
+          hasActiveFilters: Boolean(table.status),
+          onClear: table.clearFilters,
+          form: { onSubmit: search, label: m.search, noValidate: true },
+          children: (
+            <>
               <TextField
                 id="agent-mobile-search"
                 name="mobile"
@@ -203,23 +195,17 @@ export function Agents({ role }: { role: AgentRole }) {
                 inputProps={{ pattern: agentSearchHtmlPattern, maxLength: 10 }}
                 sx={{ minWidth: { sm: 260 } }}
               />
-              <Button
-                type="submit"
-                size="small"
-                variant={role === "manager" ? "outlined" : "contained"}
-              >
-                {m.search}
-              </Button>
-            </Stack>
-            {statusOptions.length > 1 && (
-              <StatusFilters
-                options={statusOptions}
-                value={table.status}
-                onChange={table.setStatus}
-              />
-            )}
-          </FilterBar>
-        }
+
+              {statusOptions.length > 1 && (
+                <StatusFilters
+                  options={statusOptions}
+                  value={table.status}
+                  onChange={table.setStatus}
+                />
+              )}
+            </>
+          ),
+        }}
         pagination={table.pagination}
       >
         {table.pagedRows.map((agent) => (

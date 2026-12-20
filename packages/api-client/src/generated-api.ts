@@ -3954,6 +3954,7 @@ export type QuoteDmtApiArg = {
     | {
         kind: "transfer";
         senderMobile: string;
+        /** Transfer amount in paise; minimum ₹100 (10,000 paise) */
         amount: number;
         mode: "imps" | "neft";
       };

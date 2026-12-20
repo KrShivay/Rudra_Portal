@@ -29,6 +29,7 @@ import {
 } from "@mui/material";
 import { cssVar } from "@rd/tokens";
 import { EmptyState } from "./home";
+import { FilterBar, type FilterBarProps } from "./FilterBar";
 import { tabularNumerals } from "./theme";
 
 export type DataTableColumn =
@@ -119,6 +120,7 @@ export type DataTableProps = {
   testId?: string;
   columns: readonly DataTableColumn[];
   toolbar?: ReactNode;
+  filters?: FilterBarProps;
   actions?: ReactNode;
   loading?: boolean;
   error?: ReactNode | string | boolean;
@@ -156,6 +158,7 @@ export function DataTable({
   testId,
   columns,
   toolbar,
+  filters,
   actions,
   loading = false,
   error,
@@ -177,7 +180,8 @@ export function DataTable({
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const compact = controlledCompact ?? uncontrolledCompact;
-  const hasToolbarArea = Boolean(toolbar || actions || showCompactToggle || error);
+  const hasControls = filters || actions || showCompactToggle;
+  const hasToolbarArea = Boolean(hasControls || toolbar || error);
 
   function toggleCompact() {
     const next = !compact;
@@ -189,9 +193,10 @@ export function DataTable({
 
   return (
     <Paper variant="outlined" sx={{ minWidth: 0, overflow: "hidden" }}>
-      {mobileCards && (toolbar || actions) && (
+      {mobileCards && (filters || toolbar || actions) && (
         <Button
           size="small"
+          data-testid={filters?.testId && `${filters.testId}-toggle`}
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((open) => !open)}
           sx={{ display: { xs: "inline-flex", sm: "none" }, m: 1 }}
@@ -209,33 +214,20 @@ export function DataTable({
             py: 1.75,
           }}
         >
-          {(toolbar || actions || showCompactToggle) && (
-            <Stack
-              direction="row"
-              flexWrap="wrap"
-              alignItems="center"
-              gap={1.5}
-              sx={{ minWidth: 0, "& > *": { maxWidth: "100%", minWidth: 0 } }}
-            >
-              {toolbar}
-              {(showCompactToggle || actions) && (
-                <Stack
-                  direction="row"
-                  alignItems="center"
-                  flexWrap="wrap"
-                  gap={1}
-                  sx={{
-                    marginInlineStart: { sm: "auto" },
-                    ...(mobileCards && { display: { xs: "none", sm: "flex" } }),
-                  }}
-                >
+          {hasControls && (
+            <FilterBar
+              {...filters}
+              actions={
+                <>
                   {showCompactToggle && (
                     <Button
                       size="small"
                       variant="outlined"
                       aria-pressed={compact}
                       onClick={toggleCompact}
+                      data-testid={filters?.testId && `${filters.testId}-density`}
                       sx={{
+                        ...(mobileCards && { display: { xs: "none", sm: "inline-flex" } }),
                         '&[aria-pressed="true"]': {
                           bgcolor: cssVar("fx-brand-soft"),
                           borderColor: cssVar("fx-primary"),
@@ -247,10 +239,12 @@ export function DataTable({
                     </Button>
                   )}
                   {actions}
-                </Stack>
-              )}
-            </Stack>
+                  {filters?.actions}
+                </>
+              }
+            />
           )}
+          {toolbar}
 
           {Boolean(error) && (
             <Alert

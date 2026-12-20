@@ -1,16 +1,6 @@
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import { MenuItem, TableCell, TableRow, TextField } from "@mui/material";
-import FileDownloadOutlined from "@mui/icons-material/FileDownloadOutlined";
-import {
-  Alert,
-  Button,
-  DataTable,
-  FilterBar,
-  PageHeader,
-  PagePagination,
-  Stack,
-  Typography,
-} from "@rd/ui";
+import { Alert, Button, DataTable, PageHeader, PagePagination, Stack, Typography } from "@rd/ui";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   ApiError,
@@ -262,120 +252,109 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
             </Button>
           ) : undefined
         }
-        toolbar={
-          <Stack gap={1} sx={{ width: "100%" }}>
-            <FilterBar
-              compact
-              label={`Filter ${title.toLowerCase()}`}
-              hasActiveFilters={hasActiveFilters}
-              onClear={clearFilters}
-            >
-              <Stack
-                ref={formRef}
-                component="form"
-                onSubmit={apply}
-                autoComplete="off"
-                direction="row"
-                alignItems="center"
-                flexWrap="wrap"
-                gap={1}
-                sx={{ minWidth: 0 }}
+        filters={{
+          label: `Filter ${title.toLowerCase()}`,
+          testId: "kyc-report-filters",
+          hasActiveFilters,
+          onClear: clearFilters,
+          form: { onSubmit: apply, label: "Apply filters", disabled: !valid, ref: formRef },
+          children: (
+            <>
+              <TextField
+                select
+                label="Status"
+                size="small"
+                value={draft.status ?? ""}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    status: (event.target.value || undefined) as ReportFilters["status"],
+                  })
+                }
+                sx={{ minWidth: 140 }}
               >
+                <MenuItem value="">All statuses</MenuItem>
+                {Object.entries(statuses).map(([value, label]) => (
+                  <MenuItem key={value} value={value}>
+                    {label}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                label="From (IST)"
+                type="date"
+                size="small"
+                value={draft.submittedFrom}
+                required
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ max: istToday() }}
+                onChange={(event) => changeFrom(event.target.value)}
+                sx={{ width: 148 }}
+              />
+              <TextField
+                label="To (IST)"
+                error={!!rangeError}
+                type="date"
+                size="small"
+                value={draft.submittedTo}
+                required
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ min: draft.submittedFrom, max: maxTo }}
+                onChange={(event) => {
+                  setNotice(undefined);
+                  setDraft({ ...draft, submittedTo: event.target.value });
+                }}
+                sx={{ width: 148 }}
+              />
+              <TextField
+                label="Mobile, agent code, or PAN"
+                type="search"
+                size="small"
+                placeholder="Mobile, code, or PAN"
+                value={draft.agentMobile ?? ""}
+                error={!agentValid}
+                helperText={!agentValid ? agentIdentifierError : undefined}
+                inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
+                onChange={(event) =>
+                  setDraft({ ...draft, agentMobile: event.target.value || undefined })
+                }
+                sx={{ width: { xs: "100%", sm: 200 } }}
+              />
+              {manager && officers.data && (
                 <TextField
                   select
-                  label="Status"
+                  label="Officer"
                   size="small"
-                  value={draft.status ?? ""}
+                  value={draft.officerId ?? ""}
                   onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      status: (event.target.value || undefined) as ReportFilters["status"],
-                    })
+                    setDraft({ ...draft, officerId: event.target.value || undefined })
                   }
-                  sx={{ minWidth: 140 }}
+                  sx={{ minWidth: 160 }}
                 >
-                  <MenuItem value="">All statuses</MenuItem>
-                  {Object.entries(statuses).map(([value, label]) => (
-                    <MenuItem key={value} value={value}>
-                      {label}
+                  <MenuItem value="">All officers</MenuItem>
+                  {officers.data.map((officer) => (
+                    <MenuItem key={officer.id} value={officer.id}>
+                      {officer.name}
                     </MenuItem>
                   ))}
                 </TextField>
-                <TextField
-                  label="From (IST)"
-                  type="date"
-                  size="small"
-                  value={draft.submittedFrom}
-                  required
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ max: istToday() }}
-                  onChange={(event) => changeFrom(event.target.value)}
-                  sx={{ width: 148 }}
-                />
-                <TextField
-                  label="To (IST)"
-                  error={!!rangeError}
-                  type="date"
-                  size="small"
-                  value={draft.submittedTo}
-                  required
-                  InputLabelProps={{ shrink: true }}
-                  inputProps={{ min: draft.submittedFrom, max: maxTo }}
-                  onChange={(event) => {
-                    setNotice(undefined);
-                    setDraft({ ...draft, submittedTo: event.target.value });
-                  }}
-                  sx={{ width: 148 }}
-                />
-                <TextField
-                  label="Mobile, agent code, or PAN"
-                  type="search"
-                  size="small"
-                  placeholder="Mobile, code, or PAN"
-                  value={draft.agentMobile ?? ""}
-                  error={!agentValid}
-                  helperText={!agentValid ? agentIdentifierError : undefined}
-                  inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
-                  onChange={(event) =>
-                    setDraft({ ...draft, agentMobile: event.target.value || undefined })
-                  }
-                  sx={{ width: { xs: "100%", sm: 200 } }}
-                />
-                {manager && officers.data && (
-                  <TextField
-                    select
-                    label="Officer"
-                    size="small"
-                    value={draft.officerId ?? ""}
-                    onChange={(event) =>
-                      setDraft({ ...draft, officerId: event.target.value || undefined })
-                    }
-                    sx={{ minWidth: 160 }}
-                  >
-                    <MenuItem value="">All officers</MenuItem>
-                    {officers.data.map((officer) => (
-                      <MenuItem key={officer.id} value={officer.id}>
-                        {officer.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                )}
-                <Button type="submit" size="small" variant="contained" disabled={!valid}>
-                  Apply filters
-                </Button>
-                {manager && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<FileDownloadOutlined fontSize="small" />}
-                    onClick={exportCsv}
-                    disabled={!query.data || query.data.syncPending || filterChanged || csv.busy}
-                  >
-                    Export CSV
-                  </Button>
-                )}
-              </Stack>
-            </FilterBar>
+              )}
+            </>
+          ),
+          actions: manager && (
+            <Button
+              size="small"
+              variant="outlined"
+              data-testid="kyc-report-export"
+              onClick={exportCsv}
+              disabled={!query.data || query.data.syncPending || filterChanged || csv.busy}
+            >
+              Export CSV
+            </Button>
+          ),
+        }}
+        toolbar={
+          <>
             <Typography variant="caption" color="text.secondary">
               IST calendar days (max 7 days, inclusive). CSV timestamps are UTC.
             </Typography>
@@ -395,7 +374,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
               </Alert>
             )}
             {!!csv.error && <RequestError error={csv.error} />}
-          </Stack>
+          </>
         }
         pagination={
           query.data && <PagePagination cursor={cursor} nextCursor={query.data.nextCursor} />

@@ -1,26 +1,34 @@
-import type { PropsWithChildren, ReactNode } from "react";
-import ClearOutlined from "@mui/icons-material/ClearOutlined";
+import type { FormEventHandler, PropsWithChildren, ReactNode, Ref } from "react";
 import { Box, Button, Stack } from "@mui/material";
 import { cssVar } from "@rd/tokens";
 
 export type FilterBarProps = PropsWithChildren<{
   actions?: ReactNode;
+  form?: {
+    onSubmit: FormEventHandler<HTMLFormElement>;
+    label: string;
+    disabled?: boolean;
+    noValidate?: boolean;
+    ref?: Ref<HTMLFormElement>;
+    key?: string | number;
+  };
   onClear?: () => void;
   clearLabel?: string;
   hasActiveFilters?: boolean;
-  compact?: boolean;
+  fieldHeight?: 36 | 44;
   label?: string;
   testId?: string;
 }>;
 
-/** Consistent back-office filter toolbar with aligned 36px controls, wrapping, and right-aligned actions. */
+/** Filters wrap on the left while the secondary actions move together to the next line. */
 export function FilterBar({
   children,
   actions,
+  form,
   onClear,
   clearLabel = "Clear filters",
   hasActiveFilters = false,
-  compact = false,
+  fieldHeight = 36,
   label = "Filters",
   testId,
 }: FilterBarProps) {
@@ -35,58 +43,67 @@ export function FilterBar({
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
-        gap: compact ? 1 : { xs: 1, md: 1.5 },
+        gap: 1,
         minWidth: 0,
-        width: "100%",
-        // Align outlined inputs and selects with small buttons.
         "& .MuiFormControl-root": {
-          minWidth: 0,
+          maxWidth: "100%",
         },
         "& .MuiInputBase-root": {
-          minHeight: 36,
-          fontSize: cssVar("fx-type-small"),
+          minHeight: fieldHeight,
         },
-        "& .MuiInputLabel-root": {
+        "& .MuiInputBase-root, & .MuiInputLabel-root": {
           fontSize: cssVar("fx-type-small"),
         },
         "& .MuiOutlinedInput-input": {
           py: "7.5px",
         },
-        "& .MuiSelect-select": {
-          py: "7.5px",
-        },
-        "& .MuiButton-root": { whiteSpace: "nowrap" },
       }}
     >
-      <Stack
+      <Stack<"form" | "div">
+        key={form?.key}
+        component={form ? "form" : "div"}
+        autoComplete={form && "off"}
+        onSubmit={form?.onSubmit}
+        noValidate={form?.noValidate}
+        ref={form?.ref}
         direction="row"
         flexWrap="wrap"
         alignItems="center"
-        gap={compact ? 1 : { xs: 1, md: 1.5 }}
+        gap={1}
         sx={{ minWidth: 0, flex: "1 1 auto" }}
       >
         {children}
+        {form && (
+          <Button
+            type="submit"
+            size="small"
+            variant="contained"
+            disabled={form.disabled}
+            data-testid={testId && `${testId}-submit`}
+          >
+            {form.label}
+          </Button>
+        )}
+        {showClear && (
+          <Button
+            size="small"
+            variant="text"
+            onClick={onClear}
+            data-testid={testId && `${testId}-clear`}
+            sx={{ whiteSpace: "nowrap" }}
+          >
+            {clearLabel}
+          </Button>
+        )}
       </Stack>
 
-      {(showClear || actions) && (
+      {actions && (
         <Stack
           direction="row"
-          flexWrap="wrap"
           alignItems="center"
           gap={1}
-          sx={{ marginInlineStart: { sm: "auto" }, flexShrink: 0 }}
+          sx={{ marginInlineStart: "auto", minWidth: 0 }}
         >
-          {showClear && (
-            <Button
-              type="button"
-              size="small"
-              variant="text"
-              startIcon={<ClearOutlined fontSize="small" />}
-              onClick={onClear}
-            >
-              {clearLabel}
-            </Button>
-          )}
           {actions}
         </Stack>
       )}

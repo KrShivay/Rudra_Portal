@@ -825,7 +825,7 @@ internal fun StepButtons(
             Text(stringResource(continueLabel))
         }
         if (onBack != null) {
-            TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth().height(48.dp).testTag("step-back")) {
                 Text(stringResource(backLabel))
             }
         }

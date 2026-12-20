@@ -240,10 +240,9 @@ function MoneyTransfer({
   }, [quote]);
 
   register("mobile", {
-    validate: (value) =>
-      isMobile(value) || "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
+    validate: (value) => isMobile(value) || msg.lookupMobileInvalid,
   });
-  register("beneficiaryId", { required: "Select a beneficiary to continue." });
+  register("beneficiaryId", { required: msg.beneficiarySelectionRequired });
   register("amount", {
     validate: (value) => amountError(value, sender?.limits.available ?? 0, balance) ?? true,
   });
@@ -363,7 +362,7 @@ function MoneyTransfer({
           clearErrors("mobile");
         }}
         error={Boolean(errors.mobile)}
-        helperText={errors.mobile?.message ?? "10-digit mobile starting with 6–9"}
+        helperText={errors.mobile ? msg.lookupMobileInvalid : "10-digit mobile starting with 6–9"}
         inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 10 }}
         fullWidth
       />
@@ -549,7 +548,7 @@ function MoneyTransfer({
                   onAccountAdded={(id, account) =>
                     setAccounts((previous) => ({ ...previous, [id]: account }))
                   }
-                  error={errors.beneficiaryId?.message}
+                  error={errors.beneficiaryId ? msg.beneficiarySelectionRequired : undefined}
                 />
               ),
               validate: () => trigger(["beneficiaryId"]),

@@ -468,6 +468,16 @@ it("renders dynamic BFF filters for aeps, recharge, bbps, and credit and preserv
     requireActive: true,
   });
   await screen.findByRole("columnheader", { name: "Customer mobile" });
+  const toolbar = screen.getByTestId("report-filters");
+  expect(toolbar).toContainElement(select("Service"));
+  expect(toolbar).toContainElement(select("Type"));
+  expect(toolbar).toContainElement(screen.getByRole("tablist", { name: "Date range" }));
+  expect(select("Type")).toHaveTextContent("All");
+  expect(document.getElementById("report-service-label")).toHaveAttribute("data-shrink", "true");
+  expect(document.getElementById("report-filter-kind-label")).toHaveAttribute(
+    "data-shrink",
+    "true",
+  );
   await choose("Type", "Aadhaar Pay");
   expect(new URLSearchParams(router.state.location.search).get("kind")).toBe("aadhaar_pay");
   expect(await screen.findByText(/Type: Aadhaar Pay/)).toBeVisible();

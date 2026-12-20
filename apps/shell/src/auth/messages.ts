@@ -42,6 +42,7 @@ export const signInMessages = {
   en: {
     ...messages,
     description: "Use your registered mobile number to continue.",
+    signInAgain: "Sign in again",
     showPassword: "Show password",
     hidePassword: "Hide password",
   },
@@ -50,6 +51,7 @@ export const signInMessages = {
     description: "आगे बढ़ने के लिए अपना पंजीकृत मोबाइल नंबर इस्तेमाल करें।",
     mobile: "मोबाइल नंबर",
     password: "पासवर्ड",
+    signInAgain: "फिर से साइन इन करें",
     showPassword: "पासवर्ड दिखाएँ",
     hidePassword: "पासवर्ड छिपाएँ",
     captcha: "कैप्चा का जवाब",

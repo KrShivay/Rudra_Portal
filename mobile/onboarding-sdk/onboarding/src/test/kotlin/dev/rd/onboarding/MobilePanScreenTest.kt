@@ -1,7 +1,12 @@
 package dev.rd.onboarding
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -11,6 +16,7 @@ import dev.rd.onboarding.theme.OnboardingTheme
 import dev.rd.onboarding.ui.MobilePanScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,5 +53,32 @@ class MobilePanScreenTest {
         compose.onNodeWithText(panError).assertDoesNotExist()
         compose.onNodeWithText("Continue").performClick()
         compose.runOnIdle { assertEquals("9876543210" to "ABCDE1234F", submitted) }
+    }
+
+    @Test fun allClickableNodesHaveTestTags() {
+        compose.setContent {
+            OnboardingTheme {
+                Column {
+                    MobilePanScreen("", "", false, { _, _ -> }, {})
+                }
+            }
+        }
+        val untagged = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

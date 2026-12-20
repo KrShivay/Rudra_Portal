@@ -530,7 +530,9 @@ private fun ServicesTabContent(
     val modules = visibleModules(allAgentModules, services)
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("services-grid"),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -541,6 +543,7 @@ private fun ServicesTabContent(
                 icon = module.icon,
                 selected = false,
                 onClick = { onOpenModule(module) },
+                modifier = Modifier.testTag("service-tile-${module.id}"),
             )
         }
     }

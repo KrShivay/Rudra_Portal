@@ -5,7 +5,6 @@ import {
   Button,
   DataTable,
   DetailDrawer,
-  FilterBar,
   PageHeader,
   Stack,
   StatusBadge,
@@ -155,29 +154,31 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
             </Button>
           ) : undefined
         }
-        toolbar={
-          <FilterBar
-            label="Filter languages"
-            hasActiveFilters={table.hasActiveFilters}
-            onClear={table.clearFilters}
-          >
-            <TextField
-              id={searchId}
-              label={m.search}
-              type="search"
-              size="small"
-              autoComplete="off"
-              value={table.term}
-              onChange={(event) => table.setTerm(event.target.value)}
-              sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
-            />
-            <StatusFilters
-              options={localeStatusOptions}
-              value={table.status}
-              onChange={table.setStatus}
-            />
-          </FilterBar>
-        }
+        filters={{
+          label: "Filter languages",
+          testId: "languages-filters",
+          hasActiveFilters: table.hasActiveFilters,
+          onClear: table.clearFilters,
+          children: (
+            <>
+              <TextField
+                id={searchId}
+                label={m.search}
+                type="search"
+                size="small"
+                autoComplete="off"
+                value={table.term}
+                onChange={(event) => table.setTerm(event.target.value)}
+                sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
+              />
+              <StatusFilters
+                options={localeStatusOptions}
+                value={table.status}
+                onChange={table.setStatus}
+              />
+            </>
+          ),
+        }}
         pagination={table.pagination}
       >
         {table.pagedRows.map((item) => {

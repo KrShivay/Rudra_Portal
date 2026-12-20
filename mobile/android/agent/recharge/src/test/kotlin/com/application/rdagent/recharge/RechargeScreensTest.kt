@@ -1,6 +1,11 @@
 package com.application.rdagent.recharge
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -232,5 +237,49 @@ class RechargeScreensTest {
         rule.onNodeWithTag("recharge-home-list").performScrollToNode(hasTestTag("recharge-dth-info-card"))
         rule.onNodeWithText("Ramesh Verma").assertIsDisplayed()
         rule.onNodeWithText("Hindi Family HD").assertIsDisplayed()
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                RechargeHomeScreen(
+                    state = RechargeUiState(),
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryCatalogue = {},
+                    onSelectKind = {},
+                    onNumberChange = {},
+                    onSelectOperator = {},
+                    onSelectCircle = {},
+                    onAmountChange = {},
+                    onApplySuggestion = {},
+                    onCheckDthInfo = {},
+                    onBrowsePlans = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

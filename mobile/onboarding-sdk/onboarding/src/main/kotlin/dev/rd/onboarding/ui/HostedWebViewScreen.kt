@@ -436,7 +436,7 @@ internal fun HostedWebViewScreen(
                             OutlinedButton(
                                 onClick = { showLeaveConfirm = true },
                                 shape = FieldShape,
-                                modifier = Modifier.fillMaxWidth().height(44.dp),
+                                modifier = Modifier.fillMaxWidth().height(44.dp).testTag("hosted-webview-cancel"),
                             ) {
                                 Text(stringResource(R.string.rd_cancel))
                             }

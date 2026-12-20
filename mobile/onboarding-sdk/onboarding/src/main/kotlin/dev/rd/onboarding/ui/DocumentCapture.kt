@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.rd.onboarding.R
 import dev.rd.onboarding.flow.Correction
 import dev.rd.onboarding.flow.DOCUMENT_MAX_BYTES
@@ -116,7 +117,7 @@ internal fun DocumentCaptureList(
     var viewingKind by remember { mutableStateOf<DocumentKind?>(null) }
     var viewingBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var viewingExample by remember { mutableStateOf<DocumentSubtypeConfigDto?>(null) }
-    val locale = model.state.value.locale
+    val locale = model.state.collectAsStateWithLifecycle().value.locale
     val scope = rememberCoroutineScope()
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -155,9 +156,12 @@ internal fun DocumentCaptureList(
     if (denied) {
         RdSectionCard {
             StepErrorText(stringResource(R.string.rd_camera_denied))
-            TextButton(onClick = {
-                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
-            }) { Text(stringResource(R.string.rd_open_settings)) }
+            TextButton(
+                onClick = {
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                },
+                modifier = Modifier.testTag("doc-open-settings"),
+            ) { Text(stringResource(R.string.rd_open_settings)) }
         }
     }
 
@@ -563,7 +567,11 @@ internal fun FullScreenPreviewDestination(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
-            IconButton(onClick = onClose, enabled = !busy) {
+            IconButton(
+                onClick = onClose,
+                enabled = !busy,
+                modifier = Modifier.testTag("doc-camera-close"),
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.rd_ic_close),
                     contentDescription = stringResource(R.string.rd_cancel),
@@ -733,7 +741,10 @@ internal fun CameraPreview(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.testTag("doc-preview-close"),
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.rd_ic_close),
                     contentDescription = stringResource(R.string.rd_cancel),

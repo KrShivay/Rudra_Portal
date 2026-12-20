@@ -204,11 +204,13 @@ fun PgHomeScreen(
                         icon = Icons.Filled.AccountBox,
                         contentDescription = strings.accountsAction,
                         onClick = onOpenAccounts,
+                        modifier = Modifier.testTag("pg-topbar-accounts-button"),
                     )
                     KitIconButton(
                         icon = Icons.AutoMirrored.Filled.List,
                         contentDescription = strings.reportsAction,
                         onClick = onOpenReports,
+                        modifier = Modifier.testTag("pg-topbar-reports-button"),
                     )
                 },
             )

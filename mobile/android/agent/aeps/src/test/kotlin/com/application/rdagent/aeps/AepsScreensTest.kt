@@ -3,7 +3,14 @@ package com.application.rdagent.aeps
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -20,6 +27,7 @@ import com.application.rdagent.common.api.generated.AppListAepsBanksResponseItem
 import com.application.rdagent.common.api.generated.AppListAepsBanksResponseRecentItem
 import dev.rd.kit.ui.theme.KitTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,10 +91,12 @@ class AepsScreensTest {
         }
 
         rule.onNodeWithTag("aeps-home-list").performScrollToNode(hasTestTag("aeps-aadhaar"))
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("aeps-aadhaar")))
-            .performTextInput("999999990019")
+        val aadhaarInput = rule.onNode(hasSetTextAction() and hasAnyAncestor(hasTestTag("aeps-aadhaar")))
+        aadhaarInput.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        aadhaarInput.performTextInput("999999990019")
         rule.waitForIdle()
         assertEquals("999999990019", aadhaar)
+        aadhaarInput.assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         rule.onNodeWithText("Show Aadhaar").assertDoesNotExist()
     }
 
@@ -196,5 +206,50 @@ class AepsScreensTest {
         }
         rule.onNodeWithText(AepsStrings.kindLabel(AepsKind.WITHDRAWAL, "hi")).assertIsDisplayed()
         rule.onNodeWithText(AepsStrings.kindLabel(AepsKind.CASH_DEPOSIT, "hi")).assertIsDisplayed()
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                AepsHomeScreen(
+                    state = sampleState(),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onRetryInit = {},
+                    onPerformDailyAuth = {},
+                    onSelectKind = {},
+                    onSelectBank = { _, _ -> },
+                    onAadhaarChange = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmount = {},
+                    onConsentChange = {},
+                    onSelectDeviceProfile = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

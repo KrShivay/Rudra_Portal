@@ -186,7 +186,9 @@ fun KitTopAppBar(
                 if (onBack != null) {
                     androidx.compose.material3.IconButton(
                         onClick = onBack,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("kit-top-bar-back"),
                     ) {
                         androidx.compose.material3.Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -246,7 +248,9 @@ fun KitBandHeader(
                 if (onBack != null) {
                     androidx.compose.material3.IconButton(
                         onClick = onBack,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("kit-band-header-back"),
                     ) {
                         androidx.compose.material3.Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,

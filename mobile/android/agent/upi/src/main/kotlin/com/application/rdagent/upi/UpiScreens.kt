@@ -219,7 +219,10 @@ private fun UpiDynamicQrContent(
     when {
         state.loadingDynamicQrLimits && limits == null -> {
             Column(
-                modifier = Modifier.fillMaxSize().padding(KitTheme.spacing.lg),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(KitTheme.spacing.lg)
+                    .testTag("upi-dynamic-qr-error"),
                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
             ) {
                 KitSkeletonCard()
@@ -232,7 +235,10 @@ private fun UpiDynamicQrContent(
                 message = state.dynamicQrLimitsError,
                 retryLabel = upiStrings.retryAction,
                 onRetry = onRetryLimits,
-                modifier = Modifier.fillMaxSize().padding(KitTheme.spacing.lg),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(KitTheme.spacing.lg)
+                    .testTag("upi-dynamic-qr-error"),
             )
         }
         limits != null -> {
@@ -712,7 +718,9 @@ fun UpiQrPanelScreen(
                         },
                         variant = if (status == "success") KitButtonVariant.Secondary else KitButtonVariant.Primary,
                         onClick = onDone,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("upi-qr-done"),
                     )
                 }
             }
@@ -755,6 +763,9 @@ private fun UpiHistoryContent(
                         selected = state.historyStatusFilter == filterStatus,
                         onClick = { onFilterHistory(filterStatus) },
                         label = { Text(label) },
+                        modifier = Modifier.testTag(
+                            "upi-history-filter-${filterStatus?.name?.lowercase() ?: "all"}",
+                        ),
                     )
                 }
             }
@@ -772,6 +783,7 @@ private fun UpiHistoryContent(
                         message = state.historyError,
                         retryLabel = upiStrings.retryAction,
                         onRetry = onRetryHistory,
+                        modifier = Modifier.testTag("upi-history-error"),
                     )
                 }
             }
@@ -780,6 +792,7 @@ private fun UpiHistoryContent(
                     KitEmptyState(
                         title = upiStrings.historyEmptyTitle,
                         description = upiStrings.historyEmptyDescription,
+                        modifier = Modifier.testTag("upi-history-empty"),
                     )
                 }
             }
@@ -835,6 +848,7 @@ private fun UpiHistoryContent(
                             variant = KitButtonVariant.Secondary,
                             size = KitButtonSize.Sm,
                             onClick = { onOpenHistoryItem(item) },
+                            modifier = Modifier.testTag("upi-history-item-action-${item.id}"),
                         )
                     }
                 }
@@ -845,7 +859,9 @@ private fun UpiHistoryContent(
                             variant = KitButtonVariant.Secondary,
                             loading = state.loadingHistory,
                             onClick = onLoadMoreHistory,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("upi-history-load-more"),
                         )
                     }
                 }
@@ -873,7 +889,10 @@ fun UpiReceiptScreen(
                     .padding(padding)
                     .padding(KitTheme.spacing.lg),
             ) {
-                KitEmptyState(title = upiStrings.noReceiptTitle)
+                KitEmptyState(
+                    title = upiStrings.noReceiptTitle,
+                    modifier = Modifier.testTag("upi-receipt-empty"),
+                )
             }
         } else {
             val timestampIso = collection.completedAt ?: collection.updatedAt

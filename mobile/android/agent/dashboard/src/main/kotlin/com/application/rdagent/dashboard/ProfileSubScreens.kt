@@ -19,6 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.LocalConfiguration
@@ -31,10 +34,15 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.application.rdagent.common.BiometricState
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponseItemsItemSlabsItemKind
 import com.application.rdagent.common.api.generated.AppGetIibfCertificateResponseStatus
 import com.application.rdagent.common.api.generated.AppGetProfileTermsResponseDocumentsItemDocument
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemModelKind
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemStatus
+import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItemKind
 import com.application.rdagent.common.legal.LegalDocument
 import com.application.rdagent.common.legal.LegalDocumentScreen
+import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
 import dev.rd.kit.ui.components.KitButton
@@ -269,11 +277,12 @@ fun ProfileSecurityScreen(
 @Composable
 fun ProfileDevicesScreen(
     agentCode: String?,
+    state: DevicesUiState = DevicesUiState(),
     onBack: () -> Unit,
+    onRefresh: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
-    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val spacing = KitTheme.spacing
     val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android device" }
 
@@ -289,12 +298,12 @@ fun ProfileDevicesScreen(
             backContentDescription = strings.backLabel,
         )
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth().testTag("profile-devices-list"),
             contentPadding = PaddingValues(spacing.lg),
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
             item(key = "current-device") {
-                KitCard(modifier = Modifier.fillMaxWidth()) {
+                KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-devices-current-card")) {
                     Text(
                         text = strings.currentDeviceLabel,
                         style = KitTheme.type.sectionTitle,
@@ -314,6 +323,156 @@ fun ProfileDevicesScreen(
                         severity = KitAlertSeverity.Info,
                         message = strings.devicePolicyNote,
                     )
+                }
+            }
+
+            when {
+                state.loading && state.bookings == null && state.catalogue == null -> {
+                    item(key = "devices-loading") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().testTag("profile-devices-loading"),
+                            verticalArrangement = Arrangement.spacedBy(spacing.md),
+                        ) {
+                            repeat(2) { KitSkeletonCard() }
+                        }
+                    }
+                }
+                state.error != null && state.bookings == null && state.catalogue == null -> {
+                    item(key = "devices-error") {
+                        KitErrorState(
+                            title = strings.errorTitle,
+                            message = state.error.message,
+                            retryLabel = strings.retryLabel,
+                            onRetry = onRefresh,
+                            modifier = Modifier.testTag("profile-devices-error"),
+                        )
+                    }
+                }
+                else -> {
+                    item(key = "bookings-heading") {
+                        Text(
+                            text = strings.deviceBookingsSection,
+                            style = KitTheme.type.sectionTitle,
+                            color = colors.textPrimary,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                    }
+                    val bookings = state.bookings?.items.orEmpty()
+                    if (bookings.isEmpty()) {
+                        item(key = "bookings-empty") {
+                            KitEmptyState(
+                                title = strings.deviceBookingsEmptyTitle,
+                                description = strings.deviceBookingsEmptyDesc,
+                                icon = Icons.Filled.Phone,
+                                modifier = Modifier.testTag("profile-devices-bookings-empty"),
+                            )
+                        }
+                    } else {
+                        items(bookings, key = { "booking-${it.id}" }) { booking ->
+                            val statusTone = when (booking.status) {
+                                AppListDeviceBookingsResponseItemsItemStatus.DELIVERED,
+                                AppListDeviceBookingsResponseItemsItemStatus.BOOKED,
+                                AppListDeviceBookingsResponseItemsItemStatus.DISPATCHED,
+                                -> KitStatus.Success
+                                AppListDeviceBookingsResponseItemsItemStatus.PENDING -> KitStatus.Pending
+                                AppListDeviceBookingsResponseItemsItemStatus.FAILED,
+                                AppListDeviceBookingsResponseItemsItemStatus.CANCELLED,
+                                -> KitStatus.Failed
+                                AppListDeviceBookingsResponseItemsItemStatus.REFUNDED -> KitStatus.Neutral
+                            }
+                            val kindLabel = when (booking.model.kind) {
+                                AppListDeviceBookingsResponseItemsItemModelKind.RD -> strings.deviceKindRd
+                                AppListDeviceBookingsResponseItemsItemModelKind.MATM -> strings.deviceKindMatm
+                            }
+                            KitCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile-device-booking-${booking.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = booking.model.name,
+                                            style = KitTheme.type.bodyMedium,
+                                            color = colors.textPrimary,
+                                        )
+                                        Text(
+                                            text = "$kindLabel · ${formatIstDateTimeSafe(booking.createdAt)}",
+                                            style = KitTheme.type.caption,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+                                    KitStatusPill(
+                                        status = statusTone,
+                                        label = booking.status.name.lowercase().replaceFirstChar { it.uppercaseChar() },
+                                    )
+                                }
+                                KitDivider()
+                                KitKeyValueList(
+                                    rows = buildList {
+                                        add(KitKeyValueRow(strings.deviceQuantityLabel, booking.quantity.toString()))
+                                        add(KitKeyValueRow(strings.totalLabel, formatRupees(booking.total)))
+                                        booking.courier?.takeIf { it.isNotBlank() }?.let {
+                                            add(KitKeyValueRow(strings.deviceCourierLabel, it))
+                                        }
+                                        booking.trackingNumber?.takeIf { it.isNotBlank() }?.let {
+                                            add(KitKeyValueRow(strings.deviceTrackingLabel, it))
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    val models = state.catalogue?.items.orEmpty()
+                    if (models.isNotEmpty()) {
+                        item(key = "catalogue-heading") {
+                            Text(
+                                text = strings.deviceCatalogueSection,
+                                style = KitTheme.type.sectionTitle,
+                                color = colors.textPrimary,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                        }
+                        items(models, key = { "model-${it.id}" }) { model ->
+                            val kindLabel = when (model.kind) {
+                                AppListDeviceCatalogueResponseItemsItemKind.RD -> strings.deviceKindRd
+                                AppListDeviceCatalogueResponseItemsItemKind.MATM -> strings.deviceKindMatm
+                            }
+                            KitCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("profile-device-model-${model.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = model.name,
+                                            style = KitTheme.type.bodyMedium,
+                                            color = colors.textPrimary,
+                                        )
+                                        Text(
+                                            text = "$kindLabel · ${formatRupees(model.total)}",
+                                            style = KitTheme.type.caption,
+                                            color = colors.textSecondary,
+                                        )
+                                    }
+                                    KitStatusPill(
+                                        status = if (model.available) KitStatus.Success else KitStatus.Neutral,
+                                        label = if (model.available) strings.deviceStatusAvailable else strings.deviceStatusUnavailable,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -661,6 +820,266 @@ fun ProfileReferralsScreen(
                                         status = if (item.status.equals("active", ignoreCase = true)) KitStatus.Success else KitStatus.Neutral,
                                         label = item.status.replaceFirstChar { it.uppercaseChar() },
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileCommissionScreen(
+    state: CommissionUiState,
+    onBack: () -> Unit,
+    onSelectTab: (CommissionTab) -> Unit,
+    onSelectPreset: (DatePreset) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val strings = rememberDashboardStrings()
+    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
+    val spacing = KitTheme.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .testTag("profile-commission-screen"),
+    ) {
+        KitTopAppBar(
+            title = strings.commissionTitle,
+            onBack = onBack,
+            backContentDescription = strings.backLabel,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg, vertical = spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            FilterChip(
+                selected = state.selectedTab == CommissionTab.PLAN,
+                onClick = { onSelectTab(CommissionTab.PLAN) },
+                label = { Text(strings.commissionPlanTab) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.primarySubtle,
+                    selectedLabelColor = colors.primary,
+                ),
+                modifier = Modifier.testTag("commission-tab-plan"),
+            )
+            FilterChip(
+                selected = state.selectedTab == CommissionTab.EARNINGS,
+                onClick = { onSelectTab(CommissionTab.EARNINGS) },
+                label = { Text(strings.commissionEarningsTab) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.primarySubtle,
+                    selectedLabelColor = colors.primary,
+                ),
+                modifier = Modifier.testTag("commission-tab-earnings"),
+            )
+        }
+        when {
+            state.loading && state.plan == null && state.earnings == null -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(spacing.lg)
+                        .testTag("commission-loading"),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    repeat(2) { KitSkeletonCard() }
+                }
+            }
+            state.error != null && state.plan == null && state.earnings == null -> {
+                KitErrorState(
+                    title = strings.errorTitle,
+                    message = state.error.message,
+                    retryLabel = strings.retryLabel,
+                    onRetry = onRefresh,
+                    modifier = Modifier.padding(spacing.lg).testTag("commission-error"),
+                )
+            }
+            state.selectedTab == CommissionTab.PLAN -> {
+                val items = state.plan?.items.orEmpty()
+                if (items.isEmpty()) {
+                    KitEmptyState(
+                        title = strings.commissionSlabsEmptyTitle,
+                        description = strings.commissionSlabsEmptyDesc,
+                        icon = Icons.Filled.Info,
+                        modifier = Modifier.padding(spacing.lg).testTag("commission-empty"),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("commission-plan-list"),
+                        contentPadding = PaddingValues(spacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                    ) {
+                        items(items, key = { "plan-${it.service.name}" }) { servicePlan ->
+                            val serviceCode = servicePlan.service.name.lowercase()
+                            KitCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("commission-plan-item-$serviceCode"),
+                            ) {
+                                Text(
+                                    text = DashboardServiceLabels.label(serviceCode, lang),
+                                    style = KitTheme.type.sectionTitle,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                                if (servicePlan.slabs.isEmpty()) {
+                                    KitDivider()
+                                    Text(
+                                        text = strings.commissionSlabsEmptyTitle,
+                                        style = KitTheme.type.caption,
+                                        color = colors.textSecondary,
+                                    )
+                                } else {
+                                    servicePlan.slabs.forEach { slab ->
+                                        KitDivider()
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = formatCommissionSlabRange(slab.minAmount, slab.maxAmount, lang),
+                                                    style = KitTheme.type.bodyMedium,
+                                                    color = colors.textPrimary,
+                                                )
+                                                Text(
+                                                    text = "${strings.commissionSlabRateLabel}: ${formatCommissionRate(slab.rate)}",
+                                                    style = KitTheme.type.caption,
+                                                    color = colors.textSecondary,
+                                                )
+                                            }
+                                            KitStatusPill(
+                                                status = if (slab.kind == AppGetCommissionPlanResponseItemsItemSlabsItemKind.COMMISSION) {
+                                                    KitStatus.Success
+                                                } else {
+                                                    KitStatus.Neutral
+                                                },
+                                                label = if (slab.kind == AppGetCommissionPlanResponseItemsItemSlabsItemKind.COMMISSION) {
+                                                    strings.commissionKindCommission
+                                                } else {
+                                                    strings.commissionKindCharge
+                                                },
+                                            )
+                                        }
+                                        slab.gstNote?.takeIf { it.isNotBlank() }?.let { note ->
+                                            Text(
+                                                text = note,
+                                                style = KitTheme.type.caption,
+                                                color = colors.textSecondary,
+                                            )
+                                        }
+                                        slab.tdsNote?.takeIf { it.isNotBlank() }?.let { note ->
+                                            Text(
+                                                text = note,
+                                                style = KitTheme.type.caption,
+                                                color = colors.textSecondary,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("commission-earnings-list"),
+                    contentPadding = PaddingValues(spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                ) {
+                    item(key = "earnings-presets") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        ) {
+                            listOf(
+                                DatePreset.THIS_MONTH to "commission-preset-this-month",
+                                DatePreset.LAST_7_DAYS to "commission-preset-last-7-days",
+                                DatePreset.TODAY to "commission-preset-today",
+                            ).forEach { (preset, tag) ->
+                                FilterChip(
+                                    selected = state.preset == preset,
+                                    onClick = { onSelectPreset(preset) },
+                                    label = { Text(preset.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = colors.primarySubtle,
+                                        selectedLabelColor = colors.primary,
+                                    ),
+                                    modifier = Modifier.testTag(tag),
+                                )
+                            }
+                        }
+                    }
+                    state.earnings?.let { earnings ->
+                        item(key = "earnings-summary") {
+                            KitCard(modifier = Modifier.fillMaxWidth().testTag("commission-earnings-summary")) {
+                                Text(
+                                    text = strings.commissionTotalEarnedLabel,
+                                    style = KitTheme.type.caption,
+                                    color = colors.textSecondary,
+                                )
+                                Text(
+                                    text = formatRupees(earnings.earned),
+                                    style = KitTheme.type.numeric,
+                                    color = colors.textPrimary,
+                                )
+                                Text(
+                                    text = "${earnings.from} – ${earnings.to}",
+                                    style = KitTheme.type.caption,
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                        if (earnings.items.isEmpty()) {
+                            item(key = "earnings-empty") {
+                                KitEmptyState(
+                                    title = strings.commissionEarningsEmptyTitle,
+                                    description = strings.commissionEarningsEmptyDesc,
+                                    icon = Icons.Filled.Info,
+                                    modifier = Modifier.testTag("commission-empty"),
+                                )
+                            }
+                        } else {
+                            items(earnings.items, key = { "earned-${it.service.name}" }) { item ->
+                                val serviceCode = item.service.name.lowercase()
+                                KitCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("commission-earnings-item-$serviceCode"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = DashboardServiceLabels.label(serviceCode, lang),
+                                                style = KitTheme.type.bodyMedium,
+                                                color = colors.textPrimary,
+                                            )
+                                            Text(
+                                                text = "${strings.commissionTransactionsLabel}: ${item.transactionCount}",
+                                                style = KitTheme.type.caption,
+                                                color = colors.textSecondary,
+                                            )
+                                        }
+                                        Text(
+                                            text = formatRupees(item.earned),
+                                            style = KitTheme.type.bodyMedium,
+                                            color = colors.textPrimary,
+                                        )
+                                    }
                                 }
                             }
                         }

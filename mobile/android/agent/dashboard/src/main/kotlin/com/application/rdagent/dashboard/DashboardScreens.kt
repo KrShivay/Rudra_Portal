@@ -333,7 +333,7 @@ fun HomeScreen(
                 item(key = "hero") {
                     KitCard(modifier = Modifier.fillMaxWidth().testTag("home-hero-card")) {
                         Text(
-                            text = istGreeting(),
+                            text = istGreeting(lang = lang),
                             style = KitTheme.type.caption,
                             color = colors.textSecondary,
                         )
@@ -1507,6 +1507,7 @@ fun ProfileScreen(
     onOpenDetails: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
     onOpenDevices: () -> Unit = {},
+    onOpenCommission: () -> Unit = {},
     onOpenTerms: () -> Unit = {},
     onOpenIibf: () -> Unit = {},
     onOpenSupport: () -> Unit = {},
@@ -1640,6 +1641,14 @@ fun ProfileScreen(
                                 icon = Icons.Filled.Phone,
                                 onClick = onOpenDevices,
                                 testTag = "profile-nav-devices",
+                            )
+                            KitDivider()
+                            ProfileHubItem(
+                                title = strings.commissionTitle,
+                                subtitle = strings.commissionSubtitle,
+                                icon = Icons.Filled.Info,
+                                onClick = onOpenCommission,
+                                testTag = "profile-nav-commission",
                             )
                             KitDivider()
                             ProfileHubItem(

@@ -3,7 +3,12 @@ package com.application.rdagent.pg
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -664,5 +669,63 @@ class PgScreensTest {
             }
         }
         assertEquals(2, rule.onAllNodesWithText("तुरंत सेटल रिपोर्ट").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                PgHomeScreen(
+                    state = PgUiState(),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryInitial = {},
+                    onRefreshWallet = {},
+                    onOpenSettle = {},
+                    onOpenAccounts = {},
+                    onOpenReports = {},
+                    onSelectStatsPeriod = {},
+                    onSelectMode = {},
+                    onCustomerMobileChange = {},
+                    onLookupCustomer = {},
+                    onChangeCustomer = {},
+                    onSendOnboardingOtp = {},
+                    onOnboardingOtpChange = {},
+                    onVerifyOnboardingOtp = {},
+                    onStartKyc = {},
+                    onCheckKycStatus = {},
+                    onCustomerEmailChange = {},
+                    onSaveCustomerEmail = {},
+                    onSelectCustomerAccount = {},
+                    onAddCustomerAccount = {},
+                    onPayerMobileChange = {},
+                    onSelectMethod = {},
+                    onSelectCategory = {},
+                    onBinChange = {},
+                    onLast4Change = {},
+                    onAmountChange = {},
+                    onSelectSuggestedAmount = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

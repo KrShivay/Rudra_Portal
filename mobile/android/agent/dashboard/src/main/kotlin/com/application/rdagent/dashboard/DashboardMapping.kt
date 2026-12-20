@@ -32,9 +32,11 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 
 val IST_ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
@@ -44,12 +46,13 @@ private val IST_DATETIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern
 fun istToday(nowEpochMs: Long = System.currentTimeMillis()): LocalDate =
     Instant.ofEpochMilli(nowEpochMs).atZone(IST_ZONE).toLocalDate()
 
-fun istGreeting(nowEpochMs: Long = System.currentTimeMillis()): String {
+fun istGreeting(nowEpochMs: Long = System.currentTimeMillis(), lang: String = "en"): String {
+    val s = DashboardStrings.forLang(lang)
     val hour = Instant.ofEpochMilli(nowEpochMs).atZone(IST_ZONE).hour
     return when {
-        hour < 12 -> "Good morning"
-        hour < 17 -> "Good afternoon"
-        else -> "Good evening"
+        hour < 12 -> s.greetingMorning
+        hour < 17 -> s.greetingAfternoon
+        else -> s.greetingEvening
     }
 }
 
@@ -527,4 +530,38 @@ private fun AppListReportResponseItemsItemMode.toDisplayLabel(s: DashboardMessag
     AppListReportResponseItemsItemMode.RTGS -> "RTGS"
     AppListReportResponseItemsItemMode.IMPS -> "IMPS"
     AppListReportResponseItemsItemMode.CASH -> s.cashDepositLabel
+}
+
+fun formatCommissionSlabRange(minAmount: Long, maxAmount: Long?, lang: String = "en"): String {
+    val min = formatRupees(minAmount)
+    return if (maxAmount != null) {
+        "$min – ${formatRupees(maxAmount)}"
+    } else {
+        val above = DashboardStrings.forLang(lang).commissionAbovePrefix
+        if (lang.equals("hi", ignoreCase = true)) "$min $above" else "$above $min"
+    }
+}
+
+fun formatCommissionRate(rate: JsonElement): String {
+    val obj = rate as? JsonObject ?: return "—"
+    val type = (obj["type"] as? JsonPrimitive)?.contentOrNull
+    return when (type) {
+        "flat" -> {
+            val amount = (obj["amount"] as? JsonPrimitive)?.longOrNull ?: return "—"
+            formatRupees(amount)
+        }
+        "percent" -> {
+            val bps = (obj["basisPoints"] as? JsonPrimitive)?.longOrNull ?: return "—"
+            val pct = bps / 100.0
+            val pctStr = if (pct % 1.0 == 0.0) "${pct.toInt()}%" else String.format(Locale.ENGLISH, "%.2f%%", pct)
+            val base = (obj["baseAmount"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0L }
+            val max = (obj["maxAmount"] as? JsonPrimitive)?.longOrNull?.takeIf { it > 0L }
+            buildString {
+                append(pctStr)
+                if (base != null) append(" + ${formatRupees(base)}")
+                if (max != null) append(" (max ${formatRupees(max)})")
+            }
+        }
+        else -> "—"
+    }
 }

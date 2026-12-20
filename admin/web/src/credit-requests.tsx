@@ -12,7 +12,6 @@ import {
   CopyableId,
   DataTable,
   DetailDrawer,
-  FilterBar,
   KeyValueList,
   PageHeader,
   PagePagination,
@@ -292,92 +291,73 @@ export function CreditRequests({
               </Button>
             ) : undefined
           }
-          toolbar={
-            <FilterBar
-              key={formKey}
-              label="Filter credit requests"
-              hasActiveFilters={hasActiveFilters}
-              onClear={clearFilters}
-            >
-              <Stack
-                component="form"
-                autoComplete="off"
-                onSubmit={search}
-                gap={1}
-                sx={{ minWidth: 0 }}
-              >
+          filters={{
+            label: "Filter credit requests",
+            testId: "credit-requests-filters",
+            hasActiveFilters,
+            onClear: clearFilters,
+            form: { onSubmit: search, label: m.search, key: formKey },
+            children: (
+              <>
+                <TextField
+                  id="credit-agent-search"
+                  name="agent"
+                  size="small"
+                  label={m.agentSearch}
+                  defaultValue={filters.agent ?? ""}
+                  inputProps={{ maxLength: 120 }}
+                  sx={{ minWidth: { sm: 200 } }}
+                />
                 <Stack
+                  component="div"
+                  role="group"
+                  aria-label={m.creationDateRange}
                   direction={{ xs: "column", sm: "row" }}
-                  flexWrap="wrap"
                   gap={1}
-                  alignItems={{ sm: "center" }}
                 >
                   <TextField
-                    id="credit-agent-search"
-                    name="agent"
+                    id="credit-date-from"
+                    name="from"
+                    label={m.dateFrom}
                     size="small"
-                    label={m.agentSearch}
-                    defaultValue={filters.agent ?? ""}
-                    inputProps={{ maxLength: 120 }}
-                    sx={{ minWidth: { sm: 200 } }}
+                    type="date"
+                    defaultValue={filters.from}
+                    required
+                    error={invalidDates}
+                    InputLabelProps={{ shrink: true }}
+                    sx={{ flex: 1, minWidth: 0 }}
                   />
-                  <Stack
-                    component="div"
-                    role="group"
-                    aria-label={m.creationDateRange}
-                    direction={{ xs: "column", sm: "row" }}
-                    gap={1}
-                  >
-                    <TextField
-                      id="credit-date-from"
-                      name="from"
-                      label={m.dateFrom}
-                      size="small"
-                      type="date"
-                      defaultValue={filters.from}
-                      required
-                      error={invalidDates}
-                      InputLabelProps={{ shrink: true }}
-                      sx={{ flex: 1, minWidth: 0 }}
-                    />
-                    <TextField
-                      id="credit-date-to"
-                      name="to"
-                      label={m.dateTo}
-                      size="small"
-                      type="date"
-                      defaultValue={filters.to}
-                      required
-                      error={invalidDates}
-                      InputLabelProps={{ shrink: true }}
-                      sx={{ flex: 1, minWidth: 0 }}
-                    />
-                  </Stack>
-                  <Button
-                    type="submit"
-                    variant="outlined"
+                  <TextField
+                    id="credit-date-to"
+                    name="to"
+                    label={m.dateTo}
                     size="small"
-                    sx={{ alignSelf: { xs: "start", sm: "center" } }}
-                  >
-                    {m.search}
-                  </Button>
+                    type="date"
+                    defaultValue={filters.to}
+                    required
+                    error={invalidDates}
+                    InputLabelProps={{ shrink: true }}
+                    sx={{ flex: 1, minWidth: 0 }}
+                  />
                 </Stack>
-                {invalidDates && (
-                  <Typography role="alert" variant="caption" color="error">
-                    {m.dateWindow}
-                  </Typography>
-                )}
-              </Stack>
-              <StatusFilters
-                all={m.allStates}
-                options={stateFilters}
-                value={filters.state ?? ""}
-                onChange={(state) => {
-                  setCursors([]);
-                  setFilters({ ...filters, state: state || undefined });
-                }}
-              />
-            </FilterBar>
+                <StatusFilters
+                  all={m.allStates}
+                  options={stateFilters}
+                  value={filters.state ?? ""}
+                  onChange={(state) => {
+                    setCursors([]);
+                    setFilters({ ...filters, state: state || undefined });
+                  }}
+                />
+              </>
+            ),
+          }}
+          toolbar={
+            invalidDates && (
+              <Typography role="alert" variant="caption" color="error">
+                {m.dateWindow}
+              </Typography>
+            )
           }
           pagination={
             (!!page?.items.length || cursors.length > 0) && (

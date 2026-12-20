@@ -185,6 +185,7 @@ fun BbpsCategoriesScreen(
                                 BbpsHomeTab.COMPLAINTS -> strings.tabComplaints
                             }
                         },
+                        tabTestTag = { tab -> "bbps-tab-${tab.name.lowercase()}" },
                         modifier = Modifier
                             .padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.sm)
                             .testTag("bbps-home-tabs"),

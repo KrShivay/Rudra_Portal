@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
-import { TableCell, TableRow, TextField } from "@mui/material";
+import { Button, TableCell, TableRow, TextField } from "@mui/material";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BackofficeShell,
@@ -189,7 +189,6 @@ describe("FilterBar", () => {
         <FilterBar
           onClear={onClear}
           hasActiveFilters
-          compact
           actions={<button type="button">Export</button>}
         >
           <TextField label="Search" size="small" />
@@ -211,6 +210,12 @@ describe("DataTable", () => {
         <DataTable
           title="Credit requests"
           showCompactToggle
+          filters={{
+            testId: "credit-filters",
+            form: { label: "Search", onSubmit: (event) => event.preventDefault() },
+            children: <TextField label="Agent" size="small" />,
+            actions: <Button variant="outlined">Export CSV</Button>,
+          }}
           columns={[
             { label: "Submitted", minWidth: 160 },
             { label: "Amount", numeric: true, minWidth: 120 },
@@ -238,6 +243,12 @@ describe("DataTable", () => {
     expect(amountHeader).toHaveStyle({ textAlign: "right" });
 
     const compactBtn = screen.getByRole("button", { name: "Compact rows" });
+    const search = screen.getByTestId("credit-filters-submit");
+    const exportButton = screen.getByRole("button", { name: "Export CSV" });
+    expect(search).toHaveClass("MuiButton-contained", "MuiButton-sizeSmall");
+    expect(search.closest("form")).toContainElement(screen.getByLabelText("Agent"));
+    expect(search.closest("form")).not.toContainElement(exportButton);
+    expect(exportButton.parentElement).toBe(compactBtn.parentElement);
     expect(compactBtn).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(compactBtn);
     expect(compactBtn).toHaveAttribute("aria-pressed", "true");

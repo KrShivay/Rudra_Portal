@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -106,7 +107,9 @@ fun KitEmptyState(
                 onClick = onAction,
                 variant = KitButtonVariant.Outline,
                 size = KitButtonSize.Sm,
-                modifier = Modifier.padding(top = KitTheme.spacing.xs),
+                modifier = Modifier
+                    .padding(top = KitTheme.spacing.xs)
+                    .testTag("kit-empty-action"),
             )
         }
     }
@@ -170,7 +173,9 @@ fun KitErrorState(
                     onClick = onRetry,
                     variant = KitButtonVariant.Primary,
                     size = KitButtonSize.Sm,
-                    modifier = Modifier.padding(top = KitTheme.spacing.xs),
+                    modifier = Modifier
+                        .padding(top = KitTheme.spacing.xs)
+                        .testTag("kit-error-retry"),
                 )
             }
         }

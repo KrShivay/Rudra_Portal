@@ -732,9 +732,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await app.register(async (api) => registerRefundRoutes(api, { factors, core }), {
     prefix: "/v1",
   });
-  await app.register(async (api) => registerCommissionRoutes(api, { factors, core }), {
-    prefix: "/v1",
-  });
+  await mountService("commission", (api) => registerCommissionRoutes(api, { factors, core }));
   await mountService("wallet", (api) =>
     registerWalletRoutes(api, {
       factors,
@@ -806,16 +804,21 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       }),
     "/v1/aeps",
   );
-  await app.register(
-    async (api) =>
-      registerDeviceRoutes(api, {
-        core,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        config,
-        factors,
-      }),
-    { prefix: "/v1/devices" },
+  await mountService(
+    "devices",
+    (api, appSurface) =>
+      registerDeviceRoutes(
+        api,
+        {
+          core,
+          database: dependencies.database as Database,
+          redis: dependencies.redis,
+          config,
+          factors,
+        },
+        appSurface,
+      ),
+    "/v1/devices",
   );
   await app.register(
     async (api) =>

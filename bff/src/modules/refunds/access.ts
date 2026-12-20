@@ -6,10 +6,10 @@ import {
 } from "../../core/contract/client.js";
 import { paymentServiceCodes } from "../../core/contract/schemas.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
-export type ReportFactors = Pick<ReturnType<typeof createFactorService>, "current">;
+export type ReportFactors = Pick<ReturnType<typeof createFactorService>, "current"> &
+  Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
 export const reportErrors = {
   401: problemSchema,
   403: problemSchema,
@@ -21,7 +21,8 @@ export const reportUnavailable = (reason: string) =>
   new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service unavailable", { reason });
 
 export async function requireReportAccess(request: FastifyRequest, factors: ReportFactors) {
-  const { session, profile } = await factors.current(request.cookies[sessionCookie], true);
+  const currentFor = resolveCurrentFor(factors.current, factors.currentFor);
+  const { session, profile } = await currentFor(request, true);
   const services = paymentServiceCodes.filter((code) =>
     profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === code),
   );

@@ -1,6 +1,11 @@
 package com.application.rdagent.bbps
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -251,5 +256,47 @@ class BbpsScreensTest {
         rule.onNodeWithText("Transaction failed, amount debited").assertIsDisplayed()
         rule.onNodeWithTag("bbps-complaints-load-more").performClick()
         assertTrue(loadMoreClicked)
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                BbpsCategoriesScreen(
+                    state = BbpsUiState(
+                        consentStatus = BbpsConsentStatus.ACCEPTED,
+                        categories = listOf(
+                            AppListBbpsCategoriesResponseItemsItem(
+                                code = "electricity",
+                                name = "Electricity",
+                            ),
+                        ),
+                    ),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetry = {},
+                    onSelectCategory = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

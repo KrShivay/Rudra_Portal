@@ -2,7 +2,12 @@ package com.application.rdagent.dashboard
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +16,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import com.application.rdagent.common.api.generated.AppGetCommissionEarningsResponse
+import com.application.rdagent.common.api.generated.AppGetCommissionEarningsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppGetCommissionEarningsResponseItemsItemService
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponse
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponseItemsItem
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponseItemsItemService
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponseItemsItemSlabsItem
+import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponseItemsItemSlabsItemKind
 import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponse
 import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponseToday
 import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponseYesterday
@@ -23,7 +36,19 @@ import com.application.rdagent.common.api.generated.AppGetProfileResponseFactors
 import com.application.rdagent.common.api.generated.AppGetWalletResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItem
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItemDirection
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponse
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemModel
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemModelKind
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemPayment
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemPaymentState
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemStatus
+import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponse
+import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItemKind
 import com.application.rdagent.common.api.generated.AppListReportResponseCounts
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.ReportRow
 import dev.rd.kit.ui.theme.KitTheme
@@ -409,5 +434,180 @@ class DashboardScreensTest {
             }
         }
         rule.onNodeWithText("All · 18 Dec 2026").assertIsDisplayed()
+    }
+
+    @Test
+    fun allClickableNodesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                HomeScreen(
+                    state = HomeUiState(),
+                    enabledServiceCodes = listOf("recharge", "bbps", "credit"),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRefresh = {},
+                    onSelectRecentFilter = {},
+                    onOpenService = {},
+                    onOpenStatement = {},
+                    onOpenReports = {},
+                    onOpenReceipt = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
+    }
+
+    @Test
+    fun profileCommissionAndDevicesRenderAndHaveTestTags() {
+        val commissionState = CommissionUiState(
+            selectedTab = CommissionTab.PLAN,
+            plan = AppGetCommissionPlanResponse(
+                items = listOf(
+                    AppGetCommissionPlanResponseItemsItem(
+                        service = AppGetCommissionPlanResponseItemsItemService.RECHARGE,
+                        label = "Recharge",
+                        slabs = listOf(
+                            AppGetCommissionPlanResponseItemsItemSlabsItem(
+                                minAmount = 10_000,
+                                maxAmount = 100_000,
+                                kind = AppGetCommissionPlanResponseItemsItemSlabsItemKind.COMMISSION,
+                                rate = buildJsonObject {
+                                    put("type", JsonPrimitive("flat"))
+                                    put("amount", JsonPrimitive(500))
+                                },
+                                gstNote = null,
+                                tdsNote = null,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            earnings = AppGetCommissionEarningsResponse(
+                from = "2026-12-01",
+                to = "2026-12-20",
+                earned = 25_000,
+                items = listOf(
+                    AppGetCommissionEarningsResponseItemsItem(
+                        service = AppGetCommissionEarningsResponseItemsItemService.RECHARGE,
+                        earned = 25_000,
+                        transactionCount = 4,
+                    ),
+                ),
+            ),
+        )
+        rule.setContent {
+            KitTheme {
+                ProfileCommissionScreen(
+                    state = commissionState,
+                    onBack = {},
+                    onSelectTab = {},
+                    onSelectPreset = {},
+                    onRefresh = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("profile-commission-screen").assertIsDisplayed()
+        rule.onNodeWithTag("commission-plan-item-recharge").assertIsDisplayed()
+        val untaggedCommission = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes in ProfileCommissionScreen: ${untaggedCommission.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untaggedCommission.isEmpty(),
+        )
+    }
+
+    @Test
+    fun profileDevicesScreenRendersBookingsAndCatalogueWithTestTags() {
+        val model = AppListDeviceBookingsResponseItemsItemModel(
+            id = "rd-scan",
+            name = "RD Scanner",
+            kind = AppListDeviceBookingsResponseItemsItemModelKind.RD,
+            price = 150_000,
+            deposit = 0,
+            subscription = null,
+            gst = 27_000,
+            total = 177_000,
+            available = true,
+        )
+        val devicesState = DevicesUiState(
+            bookings = AppListDeviceBookingsResponse(
+                items = listOf(
+                    AppListDeviceBookingsResponseItemsItem(
+                        id = "bk-1",
+                        model = model,
+                        quantity = 1,
+                        total = 177_000,
+                        status = AppListDeviceBookingsResponseItemsItemStatus.BOOKED,
+                        createdAt = "2026-12-20T09:00:00Z",
+                        courier = null,
+                        trackingNumber = null,
+                        dispatchedAt = null,
+                        deliveredAt = null,
+                        payment = AppListDeviceBookingsResponseItemsItemPayment(
+                            id = "pay-1",
+                            state = AppListDeviceBookingsResponseItemsItemPaymentState.SUCCESS,
+                            reason = null,
+                        ),
+                    ),
+                ),
+                nextCursor = null,
+            ),
+            catalogue = AppListDeviceCatalogueResponse(
+                items = listOf(
+                    AppListDeviceCatalogueResponseItemsItem(
+                        id = "rd-scan",
+                        name = "RD Scanner",
+                        kind = AppListDeviceCatalogueResponseItemsItemKind.RD,
+                        price = 150_000,
+                        deposit = 0,
+                        subscription = null,
+                        gst = 27_000,
+                        total = 177_000,
+                        available = true,
+                    ),
+                ),
+            ),
+        )
+        rule.setContent {
+            KitTheme {
+                ProfileDevicesScreen(
+                    agentCode = "10000001",
+                    state = devicesState,
+                    onBack = {},
+                    onRefresh = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("profile-devices-screen").assertIsDisplayed()
+        rule.onNodeWithTag("profile-devices-list")
+            .performScrollToNode(hasTestTag("profile-device-booking-bk-1"))
+        rule.onNodeWithTag("profile-device-booking-bk-1").assertIsDisplayed()
+        val untaggedDevices = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes in ProfileDevicesScreen: ${untaggedDevices.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untaggedDevices.isEmpty(),
+        )
+    }
+
+    private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
+        var cur = node.parent
+        while (cur != null) {
+            if (SemanticsProperties.TestTag in cur.config) return true
+            cur = cur.parent
+        }
+        return false
     }
 }

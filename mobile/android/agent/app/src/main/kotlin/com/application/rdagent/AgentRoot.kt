@@ -20,7 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
@@ -45,6 +48,7 @@ import dev.rd.kit.core.log.Diagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AgentRoot(activity: FragmentActivity? = null) {
     val context = LocalContext.current
@@ -120,7 +124,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
 
     ProvideAppLanguage(language = language) {
         val appStrings = rememberAppStrings()
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         if (!signInState.authenticated) {
             val knownAgentCode = (sessionState as? SessionState.Active)?.agentCode
             SignInFlowScreen(

@@ -164,6 +164,7 @@ fun NetworkHomeScreen(
                     selected = state.kind,
                     onSelect = onSelectKind,
                     tabLabel = { it.label },
+                    tabTestTag = { "network-kind-${it.name.lowercase()}" },
                     modifier = Modifier.testTag("network-kind-tabs"),
                 )
             }
@@ -210,6 +211,7 @@ fun NetworkHomeScreen(
                         variant = KitButtonVariant.Outline,
                         leadingIcon = Icons.Filled.Refresh,
                         size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("network-history-refresh"),
                     )
                 }
             }
@@ -308,6 +310,7 @@ fun NetworkHomeScreen(
                                 variant = KitButtonVariant.Outline,
                                 enabled = state.historyCursorStack.isNotEmpty(),
                                 size = KitButtonSize.Sm,
+                                modifier = Modifier.testTag("network-history-prev"),
                             )
                             KitButton(
                                 label = strings.nextButton,
@@ -315,6 +318,7 @@ fun NetworkHomeScreen(
                                 variant = KitButtonVariant.Outline,
                                 enabled = state.historyNextCursor != null,
                                 size = KitButtonSize.Sm,
+                                modifier = Modifier.testTag("network-history-next"),
                             )
                         }
                     }
@@ -357,6 +361,7 @@ private fun SendTransferFormCard(
                     message = state.membersError,
                     retryLabel = "Retry",
                     onRetry = onRetryMembers,
+                    modifier = Modifier.testTag("network-members-error"),
                 )
             } else {
                 KitSearchSelect(
@@ -387,6 +392,7 @@ private fun SendTransferFormCard(
                             onClick = onResetMembersPage,
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
+                            modifier = Modifier.testTag("network-members-first"),
                         )
                     }
                     if (state.membersNextCursor != null) {
@@ -395,6 +401,7 @@ private fun SendTransferFormCard(
                             onClick = onNextMembersPage,
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
+                            modifier = Modifier.testTag("network-members-more"),
                         )
                     }
                 }

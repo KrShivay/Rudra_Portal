@@ -237,6 +237,7 @@ type FactorChallenge = IssueFactorOtpApiResponse & { issuedAt: number };
 const otpExpired = "This code has expired.";
 
 export function FactorPage() {
+  const { language } = useLanguage();
   const session = useSession();
   const { refresh, logout } = useSessionActions();
   const location = useLocation();
@@ -459,8 +460,12 @@ export function FactorPage() {
         !canResend &&
         (expired || invalidChallenge) &&
         usableMethods.length === 1 && (
-          <Button disabled={busy} onClick={() => void logout().catch(() => {})}>
-            Sign in again
+          <Button
+            data-testid="factor-sign-in-again"
+            disabled={busy}
+            onClick={() => void logout().catch(() => {})}
+          >
+            {signInMessages[language].signInAgain}
           </Button>
         )}
     </AuthFrame>
