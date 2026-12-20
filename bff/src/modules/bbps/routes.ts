@@ -12,6 +12,8 @@ import { coreOperations } from "../../core/contract/paths.js";
 import type { Database } from "../../platform/db.js";
 import { entitlements } from "../../platform/db-schema.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
+import { selectMessageLanguage } from "../../platform/messages/index.js";
+import { bbpsCategoryNames } from "../../platform/messages/catalogue.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { BbpsCatalogue } from "./catalogue.js";
 
@@ -135,7 +137,24 @@ export async function registerBbpsRoutes(
         response: { ...errors, 200: categories.responses[200] },
       },
     },
-    (r, reply) => read(() => deps.catalogue.categories(context(r)), r, reply),
+    (r, reply) =>
+      read(
+        async () => {
+          const { items } = await deps.catalogue.categories(context(r));
+          const language = selectMessageLanguage(r.headers["accept-language"]);
+          const vary = reply.getHeader("Vary");
+          reply.header("Vary", vary ? `${vary}, Accept-Language` : "Accept-Language");
+          reply.header("Content-Language", language);
+          return {
+            items: items.map((item) => ({
+              ...item,
+              name: bbpsCategoryNames.get(item.code)?.[language] ?? item.name,
+            })),
+          };
+        },
+        r,
+        reply,
+      ),
   );
   const billers = coreOperations.listBbpsBillers;
   api.get(

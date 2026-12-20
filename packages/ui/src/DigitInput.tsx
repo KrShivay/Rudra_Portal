@@ -9,6 +9,7 @@ import {
 import { Box, Button, FormHelperText, Stack, Typography } from "@mui/material";
 import { cssVar } from "@rd/tokens";
 import { digitsOnly } from "./AadhaarField";
+import { useUiMessages } from "./messages";
 
 type DigitInputProps = {
   label: string;
@@ -44,6 +45,7 @@ function DigitInput({
   transaction?: boolean;
   trailing?: ReactNode;
 }) {
+  const copy = useUiMessages();
   const id = useId();
   const [visible, setVisible] = useState(false);
   const [selection, setSelection] = useState<{ start: number; end: number }>();
@@ -182,11 +184,12 @@ function DigitInput({
           type="button"
           size="small"
           disabled={readOnly}
-          aria-label={`${visible ? "Hide" : "Show"} ${label}`}
+          aria-label={visible ? copy.hideField(label) : copy.showField(label)}
+          data-testid={testId ? `${testId}-visibility` : undefined}
           onClick={() => setVisible(!visible)}
           sx={{ position: "absolute", top: 0, insetInlineEnd: 0, "&&": { mt: 0 } }}
         >
-          {visible ? "Hide" : "Show"}
+          {visible ? copy.hide : copy.show}
         </Button>
       )}
       {(feedback || trailing) && (

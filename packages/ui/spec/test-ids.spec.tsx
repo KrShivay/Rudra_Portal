@@ -91,7 +91,7 @@ const fixtures: Array<{
     name: "PinInput",
     component: (id) => <PinInput testId={id} label="PIN" value="" onChange={onChange} />,
     tag: "INPUT",
-    children: digits,
+    children: [...digits, `${testId}-visibility`],
   },
   {
     name: "OtpForm",

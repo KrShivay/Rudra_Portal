@@ -1,9 +1,12 @@
 import type { Redis } from "ioredis";
+import Fastify from "fastify";
+import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { describe, expect, it, vi } from "vitest";
 import { allowedBbpsAmount } from "../src/core/contract/bbps.js";
 import type { CoreClient } from "../src/core/contract/client.js";
 import type { BbpsBiller, BbpsFetch } from "../src/core/contract/schemas.js";
 import { createBbpsCatalogue } from "../src/modules/bbps/catalogue.js";
+import { registerBbpsRoutes } from "../src/modules/bbps/routes.js";
 
 const context = { requestId: "bbps-catalogue-spec" };
 const start = Date.parse("2026-11-19T12:00:00Z");
@@ -38,6 +41,68 @@ const payer = {
   documentNumber: "AAAAA1234A",
 } as const;
 const input = { billerId: biller.id, params: { account: "12345678" } };
+
+it("localizes category names per request without changing codes or the shared cache", async () => {
+  const app = Fastify();
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  const english = [
+    { code: "electricity", name: "Electricity" },
+    { code: "water", name: "Water" },
+    { code: "gas", name: "Gas" },
+    { code: "broadband", name: "Broadband" },
+    { code: "credit_card", name: "Credit card" },
+    { code: "new_category", name: "New category" },
+  ];
+  const hindi = ["बिजली", "पानी", "गैस", "ब्रॉडबैंड", "क्रेडिट कार्ड", "New category"];
+  const listBbpsCategories = vi.fn(async () => ({ items: english }));
+  let cached: string | null = null;
+  const redis = {
+    eval: vi.fn().mockResolvedValue(1),
+    get: vi.fn(async () => cached),
+    set: vi.fn(async (_key: string, value: string) => {
+      cached = value;
+    }),
+  } as unknown as Redis;
+  await registerBbpsRoutes(app, {
+    catalogue: createBbpsCatalogue(redis, { listBbpsCategories } as unknown as CoreClient),
+    database: {
+      db: {
+        select: () => ({
+          from: () => ({ where: () => ({ limit: async () => [{ enabled: true }] }) }),
+        }),
+      },
+    } as never,
+    redis,
+    factors: {
+      current: vi.fn(),
+      currentFor: vi.fn().mockResolvedValue({ session: { agentId: "agent-one" } }),
+    },
+  });
+  try {
+    for (const [header, language] of [
+      ["hi-IN", "hi"],
+      ["en", "en"],
+      ["fr", "en"],
+    ]) {
+      const response = await app.inject({
+        url: "/categories",
+        headers: { "accept-language": header },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers["content-language"]).toBe(language);
+      expect(response.headers.vary).toBe("Accept-Language");
+      expect(response.json().items).toEqual(
+        language === "hi"
+          ? english.map(({ code }, index) => ({ code, name: hindi[index] }))
+          : english,
+      );
+    }
+    expect(listBbpsCategories).toHaveBeenCalledOnce();
+  } finally {
+    await app.close();
+  }
+});
 
 describe("BBPS bill quotes", () => {
   it("checks biller, account, agent, expiry and exact amount", async () => {

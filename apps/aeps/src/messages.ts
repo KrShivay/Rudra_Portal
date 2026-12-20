@@ -5,6 +5,7 @@ export const aepsMessages = {
     amountLimits: (min: string, max: string, step: string) =>
       `${min} to ${max} in steps of ${step}`,
     limitsLoading: "Loading bank limits…",
+    historyLoading: "Loading history…",
     limitsUnavailable: "Bank limits unavailable",
     retry: "Retry",
     cashDeposit: "Cash deposit",
@@ -31,6 +32,7 @@ export const aepsMessages = {
     amountLimits: (min: string, max: string, step: string) =>
       `${min} से ${max} तक, ${step} के गुणज में`,
     limitsLoading: "बैंक की सीमाएँ लोड हो रही हैं…",
+    historyLoading: "लेन-देन का इतिहास लोड हो रहा है…",
     limitsUnavailable: "बैंक की सीमाएँ उपलब्ध नहीं हैं",
     retry: "फिर कोशिश करें",
     cashDeposit: "नकद जमा",

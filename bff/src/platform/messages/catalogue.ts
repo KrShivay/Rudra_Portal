@@ -3,6 +3,14 @@ import type { CoreErrorCode } from "../../core/contract/schemas.js";
 
 export type MessageLanguage = "en" | "hi";
 
+export const bbpsCategoryNames: ReadonlyMap<string, Record<MessageLanguage, string>> = new Map([
+  ["electricity", { en: "Electricity", hi: "बिजली" }],
+  ["water", { en: "Water", hi: "पानी" }],
+  ["gas", { en: "Gas", hi: "गैस" }],
+  ["broadband", { en: "Broadband", hi: "ब्रॉडबैंड" }],
+  ["credit_card", { en: "Credit card", hi: "क्रेडिट कार्ड" }],
+]);
+
 export const appDeviceRevocationMessages = {
   APP_DEVICE_REVOKED: {
     en: "The agent’s app device has been revoked.",

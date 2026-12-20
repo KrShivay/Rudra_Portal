@@ -24,7 +24,7 @@ import {
   useResetPasswordMutation,
   useResetPinMutation,
 } from "@rd/api-client";
-import { isInlineApiError, RequirePending, useSessionActions } from "@rd/platform";
+import { isInlineApiError, RequirePending, useLanguage, useSessionActions } from "@rd/platform";
 import {
   authFeedback,
   fieldMessage,
@@ -33,7 +33,7 @@ import {
   problemCode,
   retryLabel,
 } from "../feedback";
-import { messages as m } from "../messages";
+import { credentialMessages, messages as m } from "../messages";
 import { AuthFrame } from "../AuthFrame";
 import { useLoginCaptcha } from "../useLoginCaptcha";
 import { legalPages } from "../../support/links";
@@ -47,6 +47,9 @@ const stepLabels = {
 const stepIndex = { request: 0, otp: 1, resend: 1, reset: 2, success: 2 };
 
 function RecoveryPage({ kind }: { kind: Kind }) {
+  const { language } = useLanguage();
+  const copy = credentialMessages[language];
+  const tpinLabel = copy.setupLabels.tpin_setup;
   const { refresh, logout } = useSessionActions();
   const [step, setStep] = useState<Step>("request");
   const [mobile, setMobile] = useState("");
@@ -379,7 +382,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             )}
             <TextField
               select
-              label="Proof type"
+              label={copy.proofType}
               value={proofType}
               onChange={(event) => {
                 const type = event.target.value;
@@ -389,13 +392,13 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 }
               }}
             >
-              {kind === "pin" && <MenuItem value="tpin">Transaction PIN (TPIN)</MenuItem>}
-              <MenuItem value="pan">PAN</MenuItem>
-              <MenuItem value="dob">Date of birth</MenuItem>
+              {kind === "pin" && <MenuItem value="tpin">{tpinLabel}</MenuItem>}
+              <MenuItem value="pan">{copy.pan}</MenuItem>
+              <MenuItem value="dob">{copy.dateOfBirth}</MenuItem>
             </TextField>
             {proofType === "tpin" ? (
               <PinInput
-                label="Transaction PIN (TPIN)"
+                label={tpinLabel}
                 value={proofValue}
                 onChange={setProofValue}
                 error={proofError}
@@ -404,7 +407,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             ) : (
               <TextField
                 key={proofType}
-                label={proofType === "pan" ? "PAN" : "Date of birth"}
+                label={proofType === "pan" ? copy.pan : copy.dateOfBirth}
                 type={proofType === "dob" ? "date" : "password"}
                 InputLabelProps={proofType === "dob" ? { shrink: true } : undefined}
                 value={proofValue}

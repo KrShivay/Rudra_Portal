@@ -43,7 +43,7 @@ import {
   problemCode,
   retryLabel,
 } from "./feedback";
-import { messages as m, signInMessages } from "./messages";
+import { credentialMessages, messages as m, signInMessages } from "./messages";
 import { AuthFrame } from "./AuthFrame";
 import { SupportFooter } from "../support/SupportFooter";
 import { useLoginCaptcha } from "./useLoginCaptcha";
@@ -468,11 +468,6 @@ export function FactorPage() {
 }
 
 const setupOrder = ["password_change", "pin_setup", "tpin_setup"] as const;
-const setupLabels = {
-  password_change: "Password",
-  pin_setup: "Sign-in PIN",
-  tpin_setup: "Transaction PIN (TPIN)",
-};
 
 export function SetupPage() {
   const session = useSession();
@@ -491,6 +486,8 @@ export function SetupPage() {
 }
 
 function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
+  const { language } = useLanguage();
+  const copy = credentialMessages[language];
   const { refresh, logout } = useSessionActions();
   const [changePassword, passwordChangeState] = useChangePasswordMutation();
   const [setupPin] = useSetupPinMutation();
@@ -542,7 +539,7 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
   return (
     <AuthFrame title={title} description={password ? undefined : pin ? m.pinHelp : m.tpinHelp}>
       <FlowStepper
-        steps={steps.map((step) => setupLabels[step])}
+        steps={steps.map((step) => copy.setupLabels[step])}
         activeStep={steps.indexOf(next)}
       />
       <Box component="form" autoComplete="off" onSubmit={(e: FormEvent) => void submit(e)}>
@@ -591,10 +588,10 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
                 readOnly={busy}
               />
               <PinInput
-                label={pin ? "Confirm sign-in PIN" : "Confirm transaction PIN (TPIN)"}
+                label={pin ? copy.confirmPin : copy.confirmTpin}
                 value={confirmation}
                 onChange={setConfirmation}
-                error={mismatch ? "Enter the same code in both fields." : undefined}
+                error={mismatch ? shellMessages[language].codeMismatch : undefined}
                 readOnly={busy}
               />
             </>

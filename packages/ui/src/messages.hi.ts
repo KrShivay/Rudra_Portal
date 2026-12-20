@@ -18,4 +18,8 @@ export const hindi: typeof english = {
   retry: "फिर कोशिश करें",
   retryIn: (seconds) => `${seconds} सेकंड में फिर कोशिश करें`,
   close: "बंद करें",
+  show: "दिखाएँ",
+  hide: "छिपाएँ",
+  showField: (label) => `${label} दिखाएँ`,
+  hideField: (label) => `${label} छिपाएँ`,
 };

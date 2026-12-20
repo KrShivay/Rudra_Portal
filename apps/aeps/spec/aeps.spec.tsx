@@ -18,7 +18,7 @@ import {
   useTransactionEvents,
 } from "@rd/platform";
 import { istToday } from "@rd/history";
-import { formatDateTime, ThemeProvider, ToastProvider, useToast } from "@rd/ui";
+import { formatDateTime, setLanguage, ThemeProvider, ToastProvider, useToast } from "@rd/ui";
 import { kindLabel } from "../src/aeps";
 import { createHandlers, type AuthMockScenario } from "@rd/api-client/mocks";
 import { routes } from "../src/routes";
@@ -256,7 +256,15 @@ it("shows authentication details and three recent transactions in the service ov
   expect(overview.getByText("Agent authentication")).toBeVisible();
   expect(overview.getByText("Valid until")).toBeVisible();
   expect(await overview.findAllByRole("listitem")).toHaveLength(3);
-  fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+  act(() => setLanguage("hi"));
+  try {
+    fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+    expect(screen.getByTestId("aeps-history-loading")).toHaveTextContent(
+      "लेन-देन का इतिहास लोड हो रहा है…",
+    );
+  } finally {
+    act(() => setLanguage("en"));
+  }
   await screen.findByRole("tabpanel");
   expect(screen.queryByRole("heading", { name: "Service overview" })).toBeNull();
 });

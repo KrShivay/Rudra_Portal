@@ -63,3 +63,30 @@ export const signInMessages = {
     loggedOut: "आपने साइन आउट कर लिया है।",
   },
 } as const;
+
+export const credentialMessages = {
+  en: {
+    setupLabels: {
+      password_change: messages.password,
+      pin_setup: messages.pinCode,
+      tpin_setup: "Transaction PIN (TPIN)",
+    },
+    confirmPin: "Confirm sign-in PIN",
+    confirmTpin: "Confirm transaction PIN (TPIN)",
+    proofType: "Proof type",
+    pan: "PAN",
+    dateOfBirth: "Date of birth",
+  },
+  hi: {
+    setupLabels: {
+      password_change: signInMessages.hi.password,
+      pin_setup: "साइन-इन PIN",
+      tpin_setup: "लेन-देन PIN (TPIN)",
+    },
+    confirmPin: "साइन-इन PIN की पुष्टि करें",
+    confirmTpin: "लेन-देन PIN (TPIN) की पुष्टि करें",
+    proofType: "प्रमाण का प्रकार",
+    pan: "पैन",
+    dateOfBirth: "जन्म तिथि",
+  },
+} as const;

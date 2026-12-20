@@ -2,6 +2,10 @@ export const dashboardMessages = {
   en: {
     businessNameRequired: "Enter at least 2 characters.",
     notEnabled: "Not enabled",
+    serviceAccessSupport: "Contact support about service access",
+    greetingMorning: "Good morning",
+    greetingAfternoon: "Good afternoon",
+    greetingEvening: "Good evening",
     emailInvalid: "Enter a valid email address.",
     line1Required: "Enter at least 3 characters.",
     pinCodeInvalid: "Enter a 6 digit PIN code.",
@@ -14,6 +18,10 @@ export const dashboardMessages = {
   hi: {
     businessNameRequired: "कम से कम 2 अक्षर दर्ज करें।",
     notEnabled: "सक्षम नहीं",
+    serviceAccessSupport: "सेवा चालू कराने के लिए सहायता टीम से संपर्क करें",
+    greetingMorning: "सुप्रभात",
+    greetingAfternoon: "नमस्कार",
+    greetingEvening: "शुभ संध्या",
     emailInvalid: "मान्य ईमेल पता दर्ज करें।",
     line1Required: "कम से कम 3 अक्षर दर्ज करें।",
     pinCodeInvalid: "6 अंकों का पिन कोड दर्ज करें।",

@@ -10,7 +10,7 @@ import {
   SessionProvider,
   useSessionActions,
 } from "@rd/platform";
-import { ThemeModeProvider, ToastProvider } from "@rd/ui";
+import { setLanguage, ThemeModeProvider, ToastProvider } from "@rd/ui";
 import { Shell } from "../src/Shell";
 import { fieldMessage } from "../src/auth/feedback";
 import { Link } from "react-router-dom";
@@ -411,6 +411,23 @@ it("holds a first login on PIN then TPIN setup before the portal", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Set transaction PIN (TPIN)" }));
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
 });
+it("localizes the setup steps and PIN confirmation in Hindi", async () => {
+  start("first-login");
+  await login();
+  await screen.findByRole("heading", { name: "Set sign-in PIN" });
+  act(() => setLanguage("hi"));
+  try {
+    expect(screen.getByText("लेन-देन PIN (TPIN)")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("New sign-in PIN"), { target: { value: "246810" } });
+    fireEvent.change(screen.getByLabelText("साइन-इन PIN की पुष्टि करें"), {
+      target: { value: "135790" },
+    });
+    expect(screen.getByText("दोनों फ़ील्ड में एक ही कोड दर्ज करें।")).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});
+
 it("shows a rejected weak PIN and stays on the setup step", async () => {
   start("first-login");
   await login();

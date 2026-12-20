@@ -313,9 +313,12 @@ function Hero({
   openServices: () => void;
   compact: boolean;
 }) {
+  const { language } = useLanguage();
+  const copy = dashboardMessages[language];
   const now = new Date();
   const hour = Number(istHour.format(now));
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const greeting =
+    hour < 12 ? copy.greetingMorning : hour < 17 ? copy.greetingAfternoon : copy.greetingEvening;
   if (compact)
     return (
       <CompactHero walletState={walletState} summary={summary} name={name} greeting={greeting} />
@@ -893,8 +896,13 @@ export function Component() {
         </Panel>
       )}
       {tiles?.some(({ available }) => !available) && (
-        <Link component={RouterLink} to="/support" variant="body2">
-          Contact support about service access
+        <Link
+          component={RouterLink}
+          to="/support"
+          variant="body2"
+          data-testid="home-service-access-support"
+        >
+          {dashboardMessages[language].serviceAccessSupport}
         </Link>
       )}
       <Dialog

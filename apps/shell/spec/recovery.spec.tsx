@@ -1,4 +1,4 @@
-import { ThemeModeProvider, ToastProvider } from "@rd/ui";
+import { setLanguage, ThemeModeProvider, ToastProvider } from "@rd/ui";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
@@ -219,6 +219,25 @@ it("resets the PIN and refreshes the revoked session", async () => {
   expect(await screen.findByRole("status")).toHaveTextContent("Your sign-in PIN has been reset");
   expect(screen.getByRole("link", { name: "Go to login" })).toHaveAttribute("href", "/login");
 });
+it("localizes the PIN recovery proof field and its choices in Hindi", async () => {
+  fixture("pin");
+  fireEvent.click(await screen.findByRole("button", { name: "Send OTP" }));
+  await screen.findByLabelText(/OTP/);
+  await verify();
+  await screen.findByRole("button", { name: /Proof type/ });
+  act(() => setLanguage("hi"));
+  try {
+    expect(
+      screen.getByLabelText("लेन-देन PIN (TPIN)", { selector: "input[type=password]" }),
+    ).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole("button", { name: /प्रमाण का प्रकार/ }));
+    expect(await screen.findByRole("option", { name: "जन्म तिथि" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "पैन" })).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});
+
 it("displays captcha errors and fetches a fresh question", async () => {
   const captcha = vi.fn(() => HttpResponse.json({ id, challenge: "1 + 2", expiresIn: 180 }));
   server.use(

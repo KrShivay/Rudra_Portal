@@ -13,7 +13,7 @@ import {
   SessionProvider,
   useTransactionEvents,
 } from "@rd/platform";
-import { amountInWords, ThemeProvider, ToastProvider } from "@rd/ui";
+import { amountInWords, setLanguage, ThemeProvider, ToastProvider } from "@rd/ui";
 import { amountError } from "../src/Transfer";
 import { isValidAadhaar } from "@rd/ui";
 import { routes } from "../src/routes";
@@ -290,9 +290,7 @@ it("requires consent and a valid Aadhaar number before anything is sent", async 
 });
 
 it("requires at least ₹100 per transfer", () => {
-  expect(amountError("99.99", 1_000_000)).toBe(
-    "Enter an amount of at least ₹100 with up to two decimal places.",
-  );
+  expect(amountError("99.99", 1_000_000)).toBe("DMT_AMOUNT_MINIMUM");
   expect(amountError("100", 1_000_000)).toBeUndefined();
 });
 
@@ -509,6 +507,22 @@ async function getFee(amount = "1000") {
   await screen.findByLabelText("Amount (₹)");
   fill("Amount (₹)", amount);
 }
+
+it("shows the amount validation message in English and Hindi", async () => {
+  await open();
+  await openSender();
+  await getFee("99.99");
+  fireEvent.click(button(/Review and confirm/));
+  expect(
+    await screen.findByText("Enter an amount of at least ₹100 with up to two decimal places."),
+  ).toBeVisible();
+  act(() => setLanguage("hi"));
+  try {
+    expect(screen.getByText("कम से कम ₹100 की राशि दर्ज करें (अधिकतम दो दशमलव)।")).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});
 
 async function review() {
   await getFee();

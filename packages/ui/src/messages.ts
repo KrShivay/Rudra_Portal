@@ -18,6 +18,10 @@ export const english = {
   retry: "Retry",
   retryIn: (seconds: number) => `Try again in ${seconds} s`,
   close: "Close",
+  show: "Show",
+  hide: "Hide",
+  showField: (label: string) => `Show ${label}`,
+  hideField: (label: string) => `Hide ${label}`,
 };
 
 const messages = lazyMessages(english, async () => (await import("./messages.hi")).hindi);

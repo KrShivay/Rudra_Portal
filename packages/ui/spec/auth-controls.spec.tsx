@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { FlowStepper, OtpInput, PinInput, ResendTimer, ThemeProvider } from "../src";
+import { FlowStepper, OtpInput, PinInput, ResendTimer, setLanguage, ThemeProvider } from "../src";
 
 afterEach(() => vi.useRealTimers());
 
@@ -63,6 +63,19 @@ it("masks PIN digits and gives the show/hide button a distinct accessible name",
   expect(screen.queryByText("•")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Hide PIN" }));
   expect(field).toHaveAttribute("type", "password");
+});
+
+it("localizes the PIN visibility action and its accessible name in Hindi", async () => {
+  render(<Field pin />);
+  act(() => setLanguage("hi"));
+  try {
+    const show = await screen.findByRole("button", { name: "PIN दिखाएँ" });
+    expect(show).toHaveTextContent("दिखाएँ");
+    fireEvent.click(show);
+    expect(screen.getByRole("button", { name: "PIN छिपाएँ" })).toHaveTextContent("छिपाएँ");
+  } finally {
+    act(() => setLanguage("en"));
+  }
 });
 
 it("counts down, permits a resend at zero seconds, and starts the next countdown", () => {

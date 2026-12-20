@@ -172,7 +172,13 @@ function Aeps() {
           sx={{ minWidth: 0, outline: "none" }}
         >
           {tab === "today" ? (
-            <Suspense fallback={<Typography role="status">Loading history…</Typography>}>
+            <Suspense
+              fallback={
+                <Typography role="status" data-testid="aeps-history-loading">
+                  {msg.historyLoading}
+                </Typography>
+              }
+            >
               <TodayHistory
                 service="aeps"
                 transactionHref={({ id: rowId }) =>

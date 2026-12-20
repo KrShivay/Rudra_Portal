@@ -5,6 +5,7 @@ import { useStore } from "react-redux";
 import { apiUrl, open } from "./harness";
 import { api, subscribeApiErrors, type GetHomeApiResponse } from "@rd/api-client";
 import { istRange } from "@rd/history";
+import { setLanguage } from "@rd/ui";
 import { Component } from "../src/DashboardPage";
 import { Component as Profile } from "../src/ProfilePage";
 
@@ -59,6 +60,22 @@ it("masks the available wallet balance by default and reveals on toggle, showing
   expect(screen.queryByText(/Not enabled for your account/)).toBeNull();
   const critical = within(screen.getByRole("region", { name: "Critical notices" }));
   expect(critical.queryByRole("link", { name: /AePS/i })).toBeNull();
+});
+
+it("uses the Hindi afternoon greeting and service access link on Home", async () => {
+  vi.setSystemTime(new Date("2026-12-20T09:30:00Z"));
+  setLanguage("hi");
+  try {
+    await open(Component, { auth: "settlement-not-enabled" });
+    expect(await screen.findByText(/नमस्कार, Fictional/)).toBeVisible();
+    expect(screen.getByTestId("home-service-access-support")).toHaveTextContent(
+      "सेवा चालू कराने के लिए सहायता टीम से संपर्क करें",
+    );
+    expect(screen.getByTestId("service-shortcut-tag-settlement")).toHaveTextContent("सक्षम नहीं");
+  } finally {
+    act(() => setLanguage("en"));
+    vi.useRealTimers();
+  }
 });
 
 it("shows mobile shortcuts and opens a receipt from the filtered recent list", async () => {

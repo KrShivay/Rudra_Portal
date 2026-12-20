@@ -36,12 +36,9 @@ import {
 
 export function amountError(amount: string, available: number, balance?: number) {
   const paise = parseRupees(amount);
-  if (paise === undefined || paise < 10_000)
-    return "Enter an amount of at least ₹100 with up to two decimal places.";
-  if (paise > available)
-    return `The amount is over the sender's available limit of ${amountLabel(available)}.`;
-  if (balance !== undefined && paise > balance)
-    return "The amount is over the available wallet balance.";
+  if (paise === undefined || paise < 10_000) return "DMT_AMOUNT_MINIMUM";
+  if (paise > available) return "DMT_AMOUNT_SENDER_LIMIT";
+  if (balance !== undefined && paise > balance) return "DMT_AMOUNT_WALLET_LIMIT";
 }
 
 export function useTransferQuote(
@@ -197,6 +194,13 @@ export function Transfer({
   onAmount: (amount: string) => void;
   onMode: (mode: Mode) => void;
 }) {
+  const { language } = useLanguage();
+  const copy = dmtMessages[language];
+  let validationMessage = error;
+  if (error === "DMT_AMOUNT_MINIMUM") validationMessage = copy.amountMinimum;
+  if (error === "DMT_AMOUNT_SENDER_LIMIT")
+    validationMessage = copy.amountSenderLimit(amountLabel(senderLimit ?? available));
+  if (error === "DMT_AMOUNT_WALLET_LIMIT") validationMessage = copy.amountWalletLimit;
   const paise = parseRupees(amount);
   const words = paise === undefined ? undefined : amountInWords(paise);
 
@@ -210,7 +214,7 @@ export function Transfer({
           onChange={(event) => onAmount(event.target.value)}
           error={Boolean(error || pricing.error)}
           helperText={
-            error ??
+            validationMessage ??
             pricing.error ??
             (senderLimit === undefined ? undefined : `Up to ${amountLabel(senderLimit)}`)
           }

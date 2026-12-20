@@ -2,6 +2,10 @@ export const dmtMessages = {
   en: {
     partialSuccess: "Transfer partially successful",
     insufficientWallet: "The amount and fee exceed the available wallet balance.",
+    amountMinimum: "Enter an amount of at least ₹100 with up to two decimal places.",
+    amountSenderLimit: (limit: string) =>
+      `The amount is over the sender's available limit of ${limit}.`,
+    amountWalletLimit: "The amount is over the available wallet balance.",
     address: "Address",
     dateOfBirth: "Date of birth",
     pincode: "Pincode",
@@ -43,6 +47,9 @@ export const dmtMessages = {
   hi: {
     partialSuccess: "ट्रांसफ़र आंशिक रूप से सफल हुआ",
     insufficientWallet: "राशि और शुल्क उपलब्ध वॉलेट बैलेंस से अधिक हैं।",
+    amountMinimum: "कम से कम ₹100 की राशि दर्ज करें (अधिकतम दो दशमलव)।",
+    amountSenderLimit: (limit: string) => `राशि प्रेषक की उपलब्ध सीमा ${limit} से अधिक है।`,
+    amountWalletLimit: "राशि उपलब्ध वॉलेट बैलेंस से अधिक है।",
     address: "पता",
     dateOfBirth: "जन्म तिथि",
     pincode: "पिनकोड",
