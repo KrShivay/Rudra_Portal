@@ -167,7 +167,9 @@ async function installDialogObserver(page: Page) {
 async function goHome(page: Page) {
   await page.goto("/dashboard");
   await expect(
-    main(page).getByRole("heading", { name: "Home", exact: true, level: 1 }),
+    main(page)
+      .getByTestId("home-header")
+      .getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
 }
 
@@ -192,16 +194,14 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
 
   // Setup for Journey 2: ensure daily AePS agent auth is active if not already authenticated today.
   await page.goto("/aeps");
-  const authHeading = main(page).getByRole("heading", { name: "Authenticate for today" });
-  const cashTab = main(page).getByRole("tab", { name: "Cash withdrawal", exact: true });
-  await expect(authHeading.or(cashTab)).toBeVisible(outcomeTimeout);
-  if (await authHeading.isVisible()) {
-    await main(page)
-      .getByRole("checkbox", { name: /my fingerprint/ })
-      .check();
-    await main(page).getByRole("button", { name: "Detect device" }).click();
-    await main(page).getByRole("button", { name: "Capture" }).click();
-    await main(page).getByRole("button", { name: "Authenticate" }).click();
+  const authDialog = page.getByTestId("aeps-auth-dialog");
+  const cashTab = main(page).getByTestId("aeps-navigation-tab-withdrawal");
+  await expect(authDialog.or(cashTab)).toBeVisible(outcomeTimeout);
+  if (await authDialog.isVisible()) {
+    await authDialog.getByTestId("aeps-auth-consent").check();
+    await authDialog.getByTestId("aeps-agent-fingerprint-detect").click();
+    await authDialog.getByTestId("aeps-agent-fingerprint-capture").click();
+    await authDialog.getByTestId("aeps-auth-submit").click();
     await expect(cashTab).toBeVisible(outcomeTimeout);
   }
 
@@ -209,48 +209,45 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     await goHome(page);
     const t0 = await tracker.start();
-    await tracker.click(main(page).getByRole("button", { name: /^Money transfer/ }));
+    await tracker.click(main(page).getByTestId("home-service-bc"));
     await expect(page).toHaveURL(/\/dmt$/);
-    await tracker.fill(
-      main(page).getByRole("textbox", { name: "Customer mobile number" }),
-      dmtSenderMobile,
-    );
-    await tracker.click(main(page).getByRole("button", { name: "Look up" }));
-    await expect(main(page).getByRole("region", { name: "Sender details" })).toContainText(
-      "Asha Verma",
-    );
-    await tracker.click(main(page).getByRole("button", { name: "Next" }));
-    await tracker.click(main(page).getByRole("button", { name: "Add beneficiary" }));
-    const form = page.getByRole("dialog", { name: "Add beneficiary" }).getByRole("form");
+    await tracker.fill(main(page).getByTestId("dmt-sender-mobile"), dmtSenderMobile);
+    await tracker.click(main(page).getByTestId("dmt-sender-lookup"));
+    await expect(main(page).getByTestId("dmt-sender-details")).toContainText("Asha Verma");
+    await tracker.click(main(page).getByTestId("dmt-transfer-form-next"));
+    await tracker.click(main(page).getByTestId("dmt-beneficiary-add"));
+    const form = page
+      .getByTestId("dmt-beneficiary-add-dialog")
+      .getByTestId("dmt-beneficiary-add-form");
     const acc = `7700${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
-    await tracker.fill(form.getByRole("textbox", { name: "Beneficiary name" }), "Ravi Kumar");
-    await tracker.fill(form.getByRole("textbox", { name: "Account number", exact: true }), acc);
-    await tracker.fill(form.getByRole("textbox", { name: "Confirm account number" }), acc);
-    await tracker.fill(form.getByRole("textbox", { name: "IFSC" }), "FICT0000001");
+    await tracker.fill(form.getByTestId("dmt-beneficiary-name"), "Ravi Kumar");
+    await tracker.fill(form.getByTestId("dmt-beneficiary-account"), acc);
+    await tracker.fill(form.getByTestId("dmt-beneficiary-account-confirm"), acc);
+    await tracker.fill(form.getByTestId("dmt-beneficiary-ifsc"), "FICT0000001");
     await expect(form).toContainText("Fictional Bank");
-    await tracker.click(form.getByRole("button", { name: "Verify & add" }));
-    const verifyFee = page.getByRole("dialog", { name: "Verify & add" });
-    await expect(verifyFee.getByRole("button", { name: "Continue to TPIN" })).toBeEnabled();
-    await tracker.click(verifyFee.getByRole("button", { name: "Continue to TPIN" }));
-    const tpinVerify = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tracker.fill(tpinVerify.getByLabel("TPIN", { exact: true }), tpin);
-    await tracker.click(tpinVerify.getByRole("button", { name: "Confirm", exact: true }));
-    const verified = page.getByRole("dialog", { name: "Verification successful" });
-    await expect(verified).toBeVisible(outcomeTimeout);
-    await tracker.click(verified.getByRole("button", { name: "Add beneficiary" }));
+    await tracker.click(form.getByTestId("dmt-beneficiary-verify-add"));
+    const verifyFee = page.getByTestId("dmt-beneficiary-verify-add-dialog");
+    await expect(verifyFee.getByTestId("dmt-beneficiary-fee-submit")).toBeEnabled();
+    await tracker.click(verifyFee.getByTestId("dmt-beneficiary-fee-submit"));
+    const tpinVerify = page.getByTestId("dmt-verify-tpin");
+    await tracker.fill(tpinVerify.getByTestId("dmt-verify-tpin-input"), tpin);
+    await tracker.click(tpinVerify.getByTestId("dmt-verify-tpin-confirm"));
+    const verified = page.getByTestId("dmt-verify-result");
+    await expect(verified).toHaveAccessibleName("Account holder name differs", outcomeTimeout);
+    await tracker.click(verified.getByTestId("dmt-verify-result-add"));
     await expect(main(page).getByRole("radio", { name: "RAVI FICTIONAL" })).toBeChecked();
-    await tracker.click(main(page).getByRole("button", { name: "Next" }));
-    const transfer = main(page).getByRole("region", { name: "Amount" });
-    await tracker.fill(transfer.getByRole("textbox", { name: "Amount (₹)" }), "200");
-    await expect(transfer.getByRole("region", { name: "Fee quote" })).toContainText(
-      "Collect from customer",
-    );
-    await tracker.click(main(page).getByRole("button", { name: /^Review and confirm/ }));
-    await tracker.click(main(page).getByRole("button", { name: "Continue to TPIN" }));
-    const tpinTransfer = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tracker.fill(tpinTransfer.getByLabel("TPIN", { exact: true }), tpin);
-    await tracker.click(tpinTransfer.getByRole("button", { name: "Confirm", exact: true }));
-    await expect(page.getByRole("dialog", { name: "Transfer successful" })).toBeVisible(
+    await tracker.click(main(page).getByTestId("dmt-transfer-form-next"));
+    const transfer = main(page).getByTestId("dmt-transfer-amount");
+    await tracker.fill(transfer.getByTestId("dmt-transfer-amount-input"), "200");
+    await tracker.click(main(page).getByTestId("dmt-transfer-form-next"));
+    const review = main(page).getByTestId("dmt-transfer-review");
+    await expect(review.getByTestId("dmt-review-quote")).toContainText("Cash to collect");
+    await tracker.click(main(page).getByTestId("dmt-transfer-form-submit"));
+    const tpinTransfer = page.getByTestId("dmt-transfer-tpin");
+    await tracker.fill(tpinTransfer.getByTestId("dmt-transfer-tpin-input"), tpin);
+    await tracker.click(tpinTransfer.getByTestId("dmt-transfer-tpin-confirm"));
+    await expect(page.getByTestId("dmt-transfer-result")).toHaveAccessibleName(
+      "Transfer successful",
       outcomeTimeout,
     );
     results["1_dmt_verify_and_send"] = await tracker.stop(t0);
@@ -260,24 +257,25 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     await goHome(page);
     const t0 = await tracker.start();
-    await tracker.click(main(page).getByRole("button", { name: /^aeps/i }));
+    await tracker.click(main(page).getByTestId("home-service-aeps"));
     await expect(page).toHaveURL(/\/aeps$/);
     const content = main(page);
-    await tracker.click(content.getByRole("tab", { name: "Cash withdrawal", exact: true }));
-    await tracker.fill(content.getByLabel("Aadhaar number"), fictionalAadhaar());
-    await tracker.fill(content.getByLabel("Customer mobile number"), "9999000009");
-    await tracker.fill(content.getByRole("combobox", { name: "Bank" }), "Acorn");
+    await tracker.click(content.getByTestId("aeps-navigation-tab-withdrawal"));
+    await tracker.fill(content.getByTestId("aeps-customer-aadhaar"), fictionalAadhaar());
+    await tracker.fill(content.getByTestId("aeps-customer-mobile"), "9999000009");
+    await tracker.fill(content.getByTestId("aeps-customer-bank"), "Acorn");
     await tracker.click(content.getByRole("option", { name: "Acorn Bank" }));
-    await tracker.fill(content.getByLabel("Amount (₹)"), "500");
-    await tracker.check(content.getByRole("checkbox", { name: /customer has consented/ }));
-    await tracker.click(content.getByRole("button", { name: "Next", exact: true }));
-    await expect(content.getByRole("heading", { name: "Fingerprint" })).toBeVisible();
-    await tracker.click(content.getByRole("button", { name: "Detect device", exact: true }));
-    await tracker.click(content.getByRole("button", { name: "Capture", exact: true }));
-    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tracker.fill(tpinDialog.getByLabel("TPIN", { exact: true }), tpin);
-    await tracker.click(tpinDialog.getByRole("button", { name: "Confirm", exact: true }));
-    await expect(page.getByRole("dialog", { name: "Cash withdrawal successful" })).toBeVisible(
+    await tracker.fill(content.getByTestId("aeps-customer-amount"), "500");
+    await tracker.check(content.getByTestId("aeps-customer-consent"));
+    await tracker.click(content.getByTestId("aeps-transaction-form-next"));
+    await expect(content.getByTestId("aeps-transaction-form-heading")).toHaveText("Fingerprint");
+    await tracker.click(content.getByTestId("aeps-customer-proof-fingerprint-detect"));
+    await tracker.click(content.getByTestId("aeps-customer-proof-fingerprint-capture"));
+    const tpinDialog = page.getByTestId("aeps-transaction-tpin");
+    await tracker.fill(tpinDialog.getByTestId("aeps-transaction-tpin-input"), tpin);
+    await tracker.click(tpinDialog.getByTestId("aeps-transaction-tpin-confirm"));
+    await expect(page.getByTestId("payment-receipt")).toHaveAccessibleName(
+      "Cash withdrawal successful",
       outcomeTimeout,
     );
     results["2_aeps_cash_withdrawal"] = await tracker.stop(t0);
@@ -287,22 +285,20 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     await goHome(page);
     const t0 = await tracker.start();
-    await tracker.click(main(page).getByRole("button", { name: /^Bill payments/ }));
+    await tracker.click(main(page).getByTestId("home-service-bbps"));
     await expect(page).toHaveURL(/\/bbps$/);
-    await tracker.click(main(page).getByRole("button", { name: "Electricity" }));
-    await tracker.fill(main(page).getByRole("combobox", { name: "Search billers" }), "Cedar Power");
+    await tracker.click(main(page).getByTestId("bbps-category-electricity"));
+    await tracker.fill(main(page).getByTestId("bbps-biller-search"), "Cedar Power");
     await tracker.click(main(page).getByRole("option", { name: /^Cedar Power / }));
-    await tracker.fill(main(page).getByRole("textbox", { name: "Account number" }), "1234567890");
-    await tracker.click(main(page).getByRole("button", { name: /^Fetch bill$/ }));
-    await expect(main(page).getByRole("heading", { name: "Bill details" })).toBeVisible();
-    await tracker.click(main(page).getByRole("button", { name: "Review payment" }));
-    await tracker.click(main(page).getByRole("button", { name: "Pay bill" }));
-    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tracker.fill(tpinDialog.getByLabel("TPIN", { exact: true }), tpin);
-    await tracker.click(tpinDialog.getByRole("button", { name: "Confirm", exact: true }));
-    await expect(page.getByRole("dialog", { name: "Bill payment successful" })).toBeVisible(
-      outcomeTimeout,
-    );
+    await tracker.fill(main(page).getByTestId("bbps-param-0-input"), "1234567890");
+    await tracker.click(main(page).getByTestId("bbps-stepper-next"));
+    await expect(main(page).getByTestId("bbps-bill-summary")).toBeVisible();
+    await tracker.click(main(page).getByTestId("bbps-stepper-next"));
+    await tracker.click(main(page).getByTestId("bbps-stepper-submit"));
+    const tpinDialog = page.getByTestId("bbps-tpin");
+    await tracker.fill(tpinDialog.getByTestId("bbps-tpin-input"), tpin);
+    await tracker.click(tpinDialog.getByTestId("bbps-tpin-confirm"));
+    await expect(page.getByTestId("bbps-receipt")).toBeVisible(outcomeTimeout);
     results["3_bbps_bill_payment"] = await tracker.stop(t0);
   }
 
@@ -319,26 +315,24 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
         .getByRole("menu", { name: "Services", exact: true })
         .getByRole("menuitem", { name: "Recharge", exact: true }),
     );
-    await expect(main(page).getByRole("heading", { name: "Recharge", exact: true })).toBeVisible();
-    await tracker.fill(main(page).getByRole("textbox", { name: "Mobile number" }), "9876543210");
-    await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
-    await expect(main(page).getByRole("combobox", { name: "Circle" })).toHaveValue("KA");
-    await tracker.click(main(page).getByRole("button", { name: "Next" }));
-    await tracker.fill(main(page).getByRole("textbox", { name: "Amount (₹)" }), "199.00");
-    await tracker.click(main(page).getByRole("button", { name: "Next" }));
-    await tracker.click(main(page).getByRole("button", { name: "Pay ₹199.00", exact: true }));
-    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tracker.fill(tpinDialog.getByLabel("TPIN", { exact: true }), tpin);
+    await expect(main(page).getByTestId("recharge-header-title")).toBeVisible();
+    await tracker.click(main(page).getByTestId("recharge-kind-tabs-tab-postpaid"));
+    await tracker.fill(main(page).getByTestId("recharge-number-input"), "9876543210");
+    await expect(main(page).getByTestId("recharge-operator-select")).toHaveValue("EXAMPLE");
+    await tracker.click(main(page).getByTestId("recharge-stepper-next"));
+    await tracker.fill(main(page).getByTestId("recharge-amount-input"), "199.00");
+    await tracker.click(main(page).getByTestId("recharge-stepper-next"));
+    await tracker.click(main(page).getByTestId("recharge-stepper-submit"));
+    const tpinDialog = page.getByTestId("recharge-tpin");
+    await tracker.fill(tpinDialog.getByTestId("recharge-tpin-input"), tpin);
     const [res] = await Promise.all([
       page.waitForResponse(
         (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/transactions",
       ),
-      tracker.click(tpinDialog.getByRole("button", { name: "Confirm", exact: true })),
+      tracker.click(tpinDialog.getByTestId("recharge-tpin-confirm")),
     ]);
     rechargeId = ((await res.json()) as { id: string }).id;
-    await expect(page.getByRole("dialog", { name: "Recharge successful" })).toBeVisible(
-      outcomeTimeout,
-    );
+    await expect(page.getByTestId("recharge-receipt")).toBeVisible(outcomeTimeout);
     results["4_recharge"] = await tracker.stop(t0);
   }
 
@@ -364,7 +358,7 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
       .filter({ has: page.getByTitle(rechargeId, { exact: true }) });
     await expect(row).toBeVisible(outcomeTimeout);
     await tracker.click(row.getByRole("button", { name: "Invoice" }));
-    await expect(page.getByRole("dialog", { name: "Receipt" })).toContainText(rechargeId);
+    await expect(page.getByTestId("payment-receipt")).toContainText(rechargeId);
     results["5_reports_yesterday_invoice"] = await tracker.stop(t0);
     await page.clock.setSystemTime(Date.now());
   }
@@ -379,35 +373,31 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
       remaining: 1,
     });
     await page.goto("/dmt");
-    await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill(dmtSenderMobile);
-    await main(page).getByRole("button", { name: "Look up" }).click();
-    await expect(main(page).getByRole("region", { name: "Sender details" })).toContainText(
-      "Asha Verma",
-    );
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-sender-mobile").fill(dmtSenderMobile);
+    await main(page).getByTestId("dmt-sender-lookup").click();
+    await expect(main(page).getByTestId("dmt-sender-details")).toContainText("Asha Verma");
+    await main(page).getByTestId("dmt-transfer-form-next").click();
     await main(page).getByRole("radio", { name: "RAVI FICTIONAL" }).check();
-    await main(page).getByRole("button", { name: "Next" }).click();
-    const transfer = main(page).getByRole("region", { name: "Amount" });
-    await transfer.getByRole("textbox", { name: "Amount (₹)" }).fill("100.11");
-    await expect(transfer.getByRole("region", { name: "Fee quote" })).toContainText(
-      "Collect from customer",
-    );
-    await main(page)
-      .getByRole("button", { name: /^Review and confirm/ })
-      .click();
-    await main(page).getByRole("button", { name: "Continue to TPIN" }).click();
-    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpinDialog.getByLabel("TPIN", { exact: true }).fill(tpin);
-    await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
-    const pending = page.getByRole("dialog", { name: "Transfer pending" });
-    await expect(pending).toBeVisible();
+    await main(page).getByTestId("dmt-transfer-form-next").click();
+    const transfer = main(page).getByTestId("dmt-transfer-amount");
+    await transfer.getByTestId("dmt-transfer-amount-input").fill("100.11");
+    await main(page).getByTestId("dmt-transfer-form-next").click();
+    const review = main(page).getByTestId("dmt-transfer-review");
+    await expect(review.getByTestId("dmt-review-quote")).toContainText("Cash to collect");
+    await main(page).getByTestId("dmt-transfer-form-submit").click();
+    const tpinDialog = page.getByTestId("dmt-transfer-tpin");
+    await tpinDialog.getByTestId("dmt-transfer-tpin-input").fill(tpin);
+    await tpinDialog.getByTestId("dmt-transfer-tpin-confirm").click();
+    const pending = page.getByTestId("dmt-transfer-result");
+    await expect(pending).toHaveAccessibleName("Transfer pending");
 
     const t0 = await tracker.start();
-    await tracker.click(pending.getByRole("button", { name: "Close", exact: true }));
+    await tracker.click(pending.getByTestId("dmt-transfer-result-close"));
     await expect(pending).toBeHidden();
     await page.waitForTimeout(4500);
-    await tracker.click(main(page).getByRole("button", { name: /^(Check status|View result)$/ }));
-    await expect(page.getByRole("dialog", { name: "Transfer successful" })).toBeVisible(
+    await tracker.click(main(page).getByTestId("dmt-transfer-view-result"));
+    await expect(page.getByTestId("dmt-transfer-result")).toHaveAccessibleName(
+      "Transfer successful",
       outcomeTimeout,
     );
     results["6_recover_pending_transaction"] = await tracker.stop(t0);

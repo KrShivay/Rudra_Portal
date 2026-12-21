@@ -109,38 +109,44 @@ export async function ensureVerifiedDmtSender(
   options: { clearBeneficiaries?: boolean } = {},
 ) {
   await page.goto("/dmt");
-  await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill(mobile);
-  await main(page).getByRole("button", { name: "Look up" }).click();
-  const senderDetails = main(page).getByRole("region", { name: "Sender details" });
-  const registerHeading = main(page).getByRole("heading", { name: "Register sender" });
+  await main(page).getByTestId("dmt-sender-mobile").fill(mobile);
+  await main(page).getByTestId("dmt-sender-lookup").click();
+  const senderDetails = main(page).getByTestId("dmt-sender-details");
+  const registerHeading = main(page).getByTestId("dmt-registration-heading");
   await expect(senderDetails.or(registerHeading)).toBeVisible(outcomeTimeout);
 
   if (await registerHeading.isVisible()) {
-    await page.getByRole("textbox", { name: "Customer name" }).fill("Asha Verma");
-    await main(page).getByRole("button", { name: "Register and send OTP" }).click();
-    await page.getByLabel(/^Customer OTP\b/).fill("123456");
-    await main(page).getByRole("button", { name: "Verify OTP" }).click();
-    const kyc = main(page).getByRole("region", { name: "Aadhaar KYC" });
+    await page.getByTestId("dmt-registration-name").fill("Asha Verma");
+    const address = page.getByTestId("dmt-registration-address");
+    if (await address.isVisible()) await address.fill("12 MG Road, Bengaluru");
+    const dob = page.getByTestId("dmt-registration-dob");
+    if (await dob.isVisible()) await dob.fill("1990-01-15");
+    const pincode = page.getByTestId("dmt-registration-pincode");
+    if (await pincode.isVisible()) await pincode.fill("560001");
+    await main(page).getByTestId("dmt-registration-submit").click();
+    await page.getByTestId("dmt-registration-otp-input").fill("123456");
+    await main(page).getByTestId("dmt-registration-otp-submit").click();
+    const kyc = main(page).getByTestId("dmt-kyc");
     await expect(kyc).toBeVisible(outcomeTimeout);
-    await kyc.getByRole("textbox", { name: "Aadhaar number" }).fill(fictionalAadhaar());
-    await kyc.getByRole("checkbox").check();
-    await main(page).getByRole("button", { name: "Send Aadhaar OTP" }).click();
-    await page.getByLabel(/^Aadhaar OTP\b/).fill("123456");
-    await main(page).getByRole("button", { name: "Verify e-KYC" }).click();
+    await kyc.getByTestId("dmt-kyc-aadhaar").fill(fictionalAadhaar());
+    await kyc.getByTestId("dmt-kyc-consent").check();
+    await main(page).getByTestId("dmt-kyc-send-otp").click();
+    await page.getByTestId("dmt-kyc-otp-input").fill("123456");
+    await main(page).getByTestId("dmt-kyc-otp-submit").click();
   }
 
   await expect(senderDetails).toContainText("KYC verified", outcomeTimeout);
 
   if (options.clearBeneficiaries) {
-    await main(page).getByRole("button", { name: "Next" }).click();
-    const deleteButtons = main(page).getByRole("button", { name: /^Delete / });
-    const empty = main(page).getByText("No beneficiaries yet");
+    await main(page).getByTestId("dmt-transfer-form-next").click();
+    const deleteButtons = main(page).getByTestId(/^dmt-beneficiary-delete-/);
+    const empty = main(page).getByTestId("dmt-beneficiary-empty");
     await expect(deleteButtons.first().or(empty)).toBeVisible(outcomeTimeout);
     while ((await deleteButtons.count()) > 0) {
       const before = await deleteButtons.count();
       await deleteButtons.first().click();
-      const dialog = page.getByRole("dialog", { name: "Delete beneficiary" });
-      await dialog.getByRole("button", { name: "Delete beneficiary", exact: true }).click();
+      const dialog = page.getByTestId("dmt-beneficiary-delete-dialog");
+      await dialog.getByTestId("dmt-beneficiary-delete-submit").click();
       await expect(dialog).toBeHidden(outcomeTimeout);
       await expect(deleteButtons).toHaveCount(before - 1, outcomeTimeout);
     }

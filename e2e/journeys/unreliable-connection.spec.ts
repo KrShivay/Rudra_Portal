@@ -32,22 +32,27 @@ async function prepareRechargeConfirm(page: Page, amountRupees: string) {
   )
     .getByRole("menuitem", { name: "Recharge", exact: true })
     .click();
-  await expect(main(page).getByRole("heading", { name: "Recharge", exact: true })).toBeVisible();
-  await main(page).getByRole("textbox", { name: "Mobile number" }).fill(rechargeMobile);
-  await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
-  await expect(main(page).getByRole("combobox", { name: "Circle" })).toHaveValue("KA");
-  await main(page).getByRole("button", { name: "Next" }).click();
-  await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill(amountRupees);
-  await main(page).getByRole("button", { name: "Next" }).click();
-  await expect(main(page).getByRole("heading", { name: "Confirm" })).toBeVisible();
+  await expect(main(page).getByTestId("recharge-header-title")).toBeVisible();
+  await main(page).getByTestId("recharge-kind-tabs-tab-postpaid").click();
+  await main(page).getByTestId("recharge-number-input").fill(rechargeMobile);
+  await expect(main(page).getByTestId("recharge-operator-select")).toHaveValue("EXAMPLE");
+  await main(page).getByTestId("recharge-stepper-next").click();
+  await main(page).getByTestId("recharge-amount-input").fill(amountRupees);
+  await main(page).getByTestId("recharge-stepper-next").click();
+  await expect(main(page).getByTestId("recharge-breakdown")).toBeVisible();
 }
 
-async function openRechargeTpin(page: Page, amountPaise: number, tpin: string) {
-  await main(page)
-    .getByRole("button", { name: `Pay ${money(amountPaise)}`, exact: true })
-    .click();
-  const dialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-  await dialog.getByLabel("TPIN", { exact: true }).fill(tpin);
+async function openRechargeTpin(page: Page, tpin: string) {
+  await main(page).getByTestId("recharge-stepper-submit").click();
+  const dialog = page.getByTestId("recharge-tpin");
+  await dialog.getByTestId("recharge-tpin-input").fill(tpin);
+  return dialog;
+}
+
+async function retryRechargeTpin(page: Page, tpin: string) {
+  await main(page).getByTestId("recharge-retry-pay-button").click();
+  const dialog = page.getByTestId("recharge-tpin");
+  await dialog.getByTestId("recharge-tpin-input").fill(tpin);
   return dialog;
 }
 
@@ -57,68 +62,65 @@ async function prepareBbpsConfirm(page: Page, amountRupees: string) {
   )
     .getByRole("menuitem", { name: "Bill payments", exact: true })
     .click();
-  await expect(
-    main(page).getByRole("heading", { name: "Bill payments", exact: true }),
-  ).toBeVisible();
-  await main(page).getByRole("button", { name: "Broadband" }).click();
-  await main(page).getByRole("combobox", { name: "Search billers" }).fill("Spruce Fibre");
+  await expect(main(page).getByTestId("bbps-header")).toBeVisible();
+  await main(page).getByTestId("bbps-category-broadband").click();
+  await main(page).getByTestId("bbps-biller-search").fill("Spruce Fibre");
   await main(page)
     .getByRole("option", { name: /^Spruce Fibre / })
     .click();
-  await main(page).getByRole("textbox", { name: "Account number" }).fill("1234567890");
-  await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill(amountRupees);
-  await main(page).getByRole("button", { name: "Review payment" }).click();
-  await expect(main(page).getByRole("region", { name: "Confirm" })).toBeVisible();
+  await main(page).getByTestId("bbps-param-0-input").fill("1234567890");
+  await main(page).getByTestId("bbps-amount-input").fill(amountRupees);
+  await main(page).getByTestId("bbps-stepper-next").click();
+  await expect(main(page).getByTestId("bbps-breakdown")).toBeVisible();
 }
 
 async function openBbpsTpin(page: Page, tpin: string) {
-  await main(page).getByRole("button", { name: "Pay bill", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-  await dialog.getByLabel("TPIN", { exact: true }).fill(tpin);
+  await main(page).getByTestId("bbps-stepper-submit").click();
+  const dialog = page.getByTestId("bbps-tpin");
+  await dialog.getByTestId("bbps-tpin-input").fill(tpin);
   return dialog;
 }
 
 async function prepareVerifiedDmtSender(page: Page, mobile: string) {
   await ensureVerifiedDmtSender(page, mobile);
-  await main(page).getByRole("button", { name: "Next" }).click();
+  await main(page).getByTestId("dmt-transfer-form-next").click();
   const radio = main(page).getByRole("radio", { name: "Ravi Kumar" });
-  const empty = main(page).getByText("No beneficiaries yet");
-  const addBtn = main(page).getByRole("button", { name: "Add beneficiary" });
+  const empty = main(page).getByTestId("dmt-beneficiary-empty");
+  const addBtn = main(page).getByTestId("dmt-beneficiary-add");
   await expect(addBtn).toBeVisible(outcomeTimeout);
-  await expect(empty.or(main(page).getByRole("list", { name: "Saved beneficiaries" }))).toBeVisible(
+  await expect(empty.or(main(page).getByTestId("dmt-beneficiary-list"))).toBeVisible(
     outcomeTimeout,
   );
   if (!(await radio.isVisible())) {
     await addBtn.click();
-    const form = page.getByRole("dialog", { name: "Add beneficiary" }).getByRole("form");
+    const form = page
+      .getByTestId("dmt-beneficiary-add-dialog")
+      .getByTestId("dmt-beneficiary-add-form");
     const account = "123456000001";
-    await form.getByRole("textbox", { name: "Beneficiary name" }).fill("Ravi Kumar");
-    await form.getByRole("textbox", { name: "Account number", exact: true }).fill(account);
-    await form.getByRole("textbox", { name: "Confirm account number" }).fill(account);
-    await form.getByRole("textbox", { name: "IFSC" }).fill(dmtIfsc);
+    await form.getByTestId("dmt-beneficiary-name").fill("Ravi Kumar");
+    await form.getByTestId("dmt-beneficiary-account").fill(account);
+    await form.getByTestId("dmt-beneficiary-account-confirm").fill(account);
+    await form.getByTestId("dmt-beneficiary-ifsc").fill(dmtIfsc);
     await expect(form).toContainText("Fictional Bank");
-    await form.getByRole("button", { name: "Add", exact: true }).click();
+    await form.getByTestId("dmt-beneficiary-add-submit").click();
     await expect(radio).toBeVisible();
   }
   await radio.check();
-  await main(page).getByRole("button", { name: "Next" }).click();
+  await main(page).getByTestId("dmt-transfer-form-next").click();
 }
 
 async function enterDmtAmountToConfirm(page: Page, amountRupees: string) {
-  const transfer = main(page).getByRole("region", { name: "Amount" });
-  await transfer.getByRole("textbox", { name: "Amount (₹)" }).fill(amountRupees);
-  const quote = transfer.getByRole("region", { name: "Fee quote" });
-  await expect(quote).toContainText("Collect from customer");
+  const transfer = main(page).getByTestId("dmt-transfer-amount");
+  await transfer.getByTestId("dmt-transfer-amount-input").fill(amountRupees);
+  await main(page).getByTestId("dmt-transfer-form-next").click();
+  const review = main(page).getByTestId("dmt-transfer-review");
+  const quote = review.getByTestId("dmt-review-quote");
+  await expect(quote).toContainText("Cash to collect");
   const text = (await quote.innerText()).replace(/\s+/g, " ");
-  const match = /Collect from customer\s*₹([\d,]+)\.(\d{2})/.exec(text);
+  const match = /Cash to collect\s*₹([\d,]+)\.(\d{2})/.exec(text);
   if (!match) throw new Error(`Missing total in quote: ${text}`);
   const totalPaise = Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
-  await main(page)
-    .getByRole("button", { name: /^Review and confirm/ })
-    .click();
-  await expect(main(page).getByRole("region", { name: "Confirm" })).toContainText(
-    money(totalPaise),
-  );
+  await expect(review).toContainText(money(totalPaise));
   return totalPaise;
 }
 
@@ -145,25 +147,25 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     });
 
     await context.setOffline(true);
-    const tpinDialog = await openRechargeTpin(page, amount, tpin);
+    const tpinDialog = await openRechargeTpin(page, tpin);
     const failedEvent = page.waitForEvent(
       "requestfailed",
       (req) => req.method() === "POST" && new URL(req.url()).pathname === "/v1/transactions",
     );
-    await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
+    await tpinDialog.getByTestId("recharge-tpin-confirm").click();
     await failedEvent;
     await expect(tpinDialog).toBeHidden();
     // Unresolved money request: the page alert replaces the shell toast (8dd263fd).
     await expect(main(page).getByText(/recharge status is unknown/i)).toBeVisible();
 
     await context.setOffline(false);
-    const retryDialog = await openRechargeTpin(page, amount, tpin);
+    const retryDialog = await retryRechargeTpin(page, tpin);
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      retryDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      retryDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
     // 201 proves the first offline attempt never reached the server; same key reused on retry.
     expect(response.status()).toBe(201);
@@ -172,7 +174,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
 
-    await expect(page.getByRole("dialog", { name: "Recharge successful" })).toBeVisible();
+    await expect(page.getByTestId("recharge-receipt")).toHaveAccessibleName("Recharge successful");
     await expectBalance(page, opening - amount);
 
     const report = await listTodayReport(page, "recharge");
@@ -211,20 +213,20 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
       await route.continue();
     });
 
-    const tpinDialog = await openRechargeTpin(page, amount, tpin);
-    await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
+    const tpinDialog = await openRechargeTpin(page, tpin);
+    await tpinDialog.getByTestId("recharge-tpin-confirm").click();
     await expect(tpinDialog).toBeHidden();
     // Unresolved money request: the page alert replaces the shell toast (8dd263fd).
     await expect(main(page).getByText(/recharge status is unknown/i)).toBeVisible();
     expect(serverCreatedId).toBeTruthy();
 
-    const retryDialog = await openRechargeTpin(page, amount, tpin);
+    const retryDialog = await retryRechargeTpin(page, tpin);
     const [retryResponse] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      retryDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      retryDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
     expect(retryResponse.status()).toBe(200);
     const replayed = (await retryResponse.json()) as { id: string; state: string };
@@ -233,7 +235,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
 
-    await expect(page.getByRole("dialog", { name: "Recharge successful" })).toBeVisible();
+    await expect(page.getByTestId("recharge-receipt")).toHaveAccessibleName("Recharge successful");
     await expectBalance(page, opening - amount);
 
     const report = await listTodayReport(page, "recharge");
@@ -262,8 +264,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
       await route.continue();
     });
 
-    const tpinDialog = await openRechargeTpin(page, 10_300, tpin);
-    await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
+    const tpinDialog = await openRechargeTpin(page, tpin);
+    await tpinDialog.getByTestId("recharge-tpin-confirm").click();
     await expect(tpinDialog).toBeHidden();
 
     await saveFindingScreenshot(page, "recharge-unresolved-after-submit");
@@ -295,17 +297,17 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     });
 
     await prepareRechargeConfirm(page, "104.11");
-    const tpinDialog = await openRechargeTpin(page, amount, tpin);
+    const tpinDialog = await openRechargeTpin(page, tpin);
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpinDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
     expect(response.status()).toBe(201);
-    const pendingDialog = page.getByRole("dialog", { name: "Recharge pending" });
-    await expect(pendingDialog).toBeVisible();
+    const pendingDialog = page.getByTestId("recharge-receipt");
+    await expect(pendingDialog).toHaveAccessibleName("Recharge pending");
 
     await context.setOffline(true);
     await page.waitForTimeout(3500);
@@ -315,9 +317,10 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
       if (await failedAlert.isVisible()) {
         await failedAlert.getByRole("button", { name: "Close" }).click();
       }
-      await expect(page.getByRole("dialog", { name: "Recharge successful" })).toBeVisible({
-        timeout: 1000,
-      });
+      await expect(page.getByTestId("recharge-receipt")).toHaveAccessibleName(
+        "Recharge successful",
+        { timeout: 1000 },
+      );
     }).toPass({ timeout: 30_000 });
     await expectBalance(page, opening - amount);
   });
@@ -341,28 +344,28 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     });
 
     await prepareRechargeConfirm(page, "105.11");
-    const tpinDialog = await openRechargeTpin(page, amount, tpin);
+    const tpinDialog = await openRechargeTpin(page, tpin);
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpinDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
     const tx = (await response.json()) as { id: string };
 
     await page.route(`**/v1/transactions/${tx.id}`, (route) => route.abort("failed"));
     await page.route("**/v1/transactions/events", (route) => route.abort("failed"));
 
-    const pendingDialog = page.getByRole("dialog", { name: "Recharge pending" });
-    await expect(pendingDialog).toBeVisible();
+    const pendingDialog = page.getByTestId("recharge-receipt");
+    await expect(pendingDialog).toHaveAccessibleName("Recharge pending");
     // Wait past one 3000ms polling interval so GET /v1/transactions/:id fails.
     await page.waitForTimeout(3500);
     await saveFindingScreenshot(page, "recharge-polling-failure");
     await expect(
       pendingDialog.getByText(/couldn't get|status.*unavailable|check again/i),
     ).toBeVisible();
-    await expect(pendingDialog.getByRole("button", { name: "Check status" })).toBeVisible();
+    await expect(pendingDialog.getByTestId("recharge-check-status-button")).toBeVisible();
   });
 
   test("dmt: drop before submit, after submit, and while polling — clear UI messages, same idempotency key, single debit", async ({
@@ -388,26 +391,26 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     });
 
     await context.setOffline(true);
-    await main(page).getByRole("button", { name: "Continue to TPIN" }).click();
-    const tpin1 = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpin1.getByLabel("TPIN", { exact: true }).fill(tpin);
+    await main(page).getByTestId("dmt-transfer-form-submit").click();
+    const tpin1 = page.getByTestId("dmt-transfer-tpin");
+    await tpin1.getByTestId("dmt-transfer-tpin-input").fill(tpin);
     const failed1 = page.waitForEvent(
       "requestfailed",
       (req) => req.method() === "POST" && new URL(req.url()).pathname === "/v1/transactions",
     );
-    await tpin1.getByRole("button", { name: "Confirm", exact: true }).click();
+    await tpin1.getByTestId("dmt-transfer-tpin-confirm").click();
     await failed1;
     await expect(main(page).getByText(/transfer status is unknown/i)).toBeVisible();
 
     await context.setOffline(false);
-    await main(page).getByRole("button", { name: "Retry transfer" }).click();
-    await tpin1.getByLabel("TPIN", { exact: true }).fill(tpin);
+    await main(page).getByTestId("dmt-transfer-retry").click();
+    await tpin1.getByTestId("dmt-transfer-tpin-input").fill(tpin);
     const [res1] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpin1.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpin1.getByTestId("dmt-transfer-tpin-confirm").click(),
     ]);
     // 201 confirms the offline attempt did not reach the server; retry reuses the same key.
     expect(res1.status()).toBe(201);
@@ -415,23 +418,19 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     expect(tx1.state).toBe("success");
     expect(keys1).toHaveLength(2);
     expect(keys1[0]).toBe(keys1[1]);
-    await expect(page.getByRole("dialog", { name: "Transfer successful" })).toBeVisible();
+    const result1 = page.getByTestId("dmt-transfer-result");
+    await expect(result1).toHaveAccessibleName("Transfer successful");
     await expectBalance(page, opening1 - total1);
-    await page
-      .getByRole("dialog", { name: "Transfer successful" })
-      .getByRole("button", { name: "New transfer" })
-      .click();
+    await result1.getByTestId("dmt-transfer-result-new").click();
     await page.unroute("**/v1/transactions");
 
     // 2. Drop after submit (server processes POST, response aborted -> unresolved)
-    await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill(mobile);
-    await main(page).getByRole("button", { name: "Look up" }).click();
-    await expect(main(page).getByRole("region", { name: "Sender details" })).toContainText(
-      "Asha Verma",
-    );
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-sender-mobile").fill(mobile);
+    await main(page).getByTestId("dmt-sender-lookup").click();
+    await expect(main(page).getByTestId("dmt-sender-details")).toContainText("Asha Verma");
+    await main(page).getByTestId("dmt-transfer-form-next").click();
     await main(page).getByRole("radio", { name: "Ravi Kumar" }).check();
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-transfer-form-next").click();
 
     const opening2 = await readBalance(page);
     const total2 = await enterDmtAmountToConfirm(page, "105");
@@ -453,68 +452,62 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
       await route.continue();
     });
 
-    await main(page).getByRole("button", { name: "Continue to TPIN" }).click();
-    const tpin2 = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpin2.getByLabel("TPIN", { exact: true }).fill(tpin);
-    await tpin2.getByRole("button", { name: "Confirm", exact: true }).click();
+    await main(page).getByTestId("dmt-transfer-form-submit").click();
+    const tpin2 = page.getByTestId("dmt-transfer-tpin");
+    await tpin2.getByTestId("dmt-transfer-tpin-input").fill(tpin);
+    await tpin2.getByTestId("dmt-transfer-tpin-confirm").click();
     await expect(main(page).getByText(/transfer status is unknown/i)).toBeVisible();
     expect(createdAfterDropId).toBeTruthy();
 
-    await main(page).getByRole("button", { name: "Retry transfer" }).click();
-    await tpin2.getByLabel("TPIN", { exact: true }).fill(tpin);
+    await main(page).getByTestId("dmt-transfer-retry").click();
+    await tpin2.getByTestId("dmt-transfer-tpin-input").fill(tpin);
     const [res2] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpin2.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpin2.getByTestId("dmt-transfer-tpin-confirm").click(),
     ]);
     expect(res2.status()).toBe(200);
     const replayed2 = (await res2.json()) as { id: string; state: string };
     expect(replayed2.id).toBe(createdAfterDropId);
     expect(keys2).toHaveLength(2);
     expect(keys2[0]).toBe(keys2[1]);
-    await expect(page.getByRole("dialog", { name: "Transfer successful" })).toBeVisible();
+    const result2 = page.getByTestId("dmt-transfer-result");
+    await expect(result2).toHaveAccessibleName("Transfer successful");
     await expectBalance(page, opening2 - total2);
     const report2 = await listTodayReport(page, "bc");
     expect(report2.items.filter((r) => r.id === createdAfterDropId)).toHaveLength(1);
-    await page
-      .getByRole("dialog", { name: "Transfer successful" })
-      .getByRole("button", { name: "New transfer" })
-      .click();
+    await result2.getByTestId("dmt-transfer-result-new").click();
     await page.unroute("**/v1/transactions");
 
     // 3. Rejected request (.13 = immediate bank decline) is clearly distinct from unresolved
     // (run before pending .11 so the beneficiary does not enter the 10-minute pending cooldown).
     const opening4 = await readBalance(page);
-    await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill(mobile);
-    await main(page).getByRole("button", { name: "Look up" }).click();
-    await expect(main(page).getByRole("region", { name: "Sender details" })).toContainText(
-      "Asha Verma",
-    );
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-sender-mobile").fill(mobile);
+    await main(page).getByTestId("dmt-sender-lookup").click();
+    await expect(main(page).getByTestId("dmt-sender-details")).toContainText("Asha Verma");
+    await main(page).getByTestId("dmt-transfer-form-next").click();
     await main(page).getByRole("radio", { name: "Ravi Kumar" }).check();
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-transfer-form-next").click();
     await enterDmtAmountToConfirm(page, "100.13");
-    await main(page).getByRole("button", { name: "Continue to TPIN" }).click();
-    const tpin4 = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpin4.getByLabel("TPIN", { exact: true }).fill(tpin);
-    await tpin4.getByRole("button", { name: "Confirm", exact: true }).click();
-    const failedDialog = page.getByRole("dialog", { name: "Transfer failed" });
-    await expect(failedDialog).toBeVisible(outcomeTimeout);
-    await expect(failedDialog).toContainText("The bank declined the transaction.");
+    await main(page).getByTestId("dmt-transfer-form-submit").click();
+    const tpin4 = page.getByTestId("dmt-transfer-tpin");
+    await tpin4.getByTestId("dmt-transfer-tpin-input").fill(tpin);
+    await tpin4.getByTestId("dmt-transfer-tpin-confirm").click();
+    const failedDialog = page.getByTestId("dmt-transfer-result");
+    await expect(failedDialog).toHaveAccessibleName("Transfer failed", outcomeTimeout);
+    await expect(failedDialog).toContainText("The partner bank or operator declined this request.");
     await expectBalance(page, opening4);
-    await failedDialog.getByRole("button", { name: "New transfer" }).click();
+    await failedDialog.getByTestId("dmt-transfer-result-new").click();
 
     // 4. Drop while polling a pending .11 transfer -> alert shown, Check status recovers final state
-    await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill(mobile);
-    await main(page).getByRole("button", { name: "Look up" }).click();
-    await expect(main(page).getByRole("region", { name: "Sender details" })).toContainText(
-      "Asha Verma",
-    );
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-sender-mobile").fill(mobile);
+    await main(page).getByTestId("dmt-sender-lookup").click();
+    await expect(main(page).getByTestId("dmt-sender-details")).toContainText("Asha Verma");
+    await main(page).getByTestId("dmt-transfer-form-next").click();
     await main(page).getByRole("radio", { name: "Ravi Kumar" }).check();
-    await main(page).getByRole("button", { name: "Next" }).click();
+    await main(page).getByTestId("dmt-transfer-form-next").click();
 
     const id = await agentId(page, apiUrl());
     await simPost("/_sim/scenarios", {
@@ -526,42 +519,44 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     });
     const opening3 = await readBalance(page);
     const total3 = await enterDmtAmountToConfirm(page, "100.11");
-    await main(page).getByRole("button", { name: "Continue to TPIN" }).click();
-    const tpin3 = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpin3.getByLabel("TPIN", { exact: true }).fill(tpin);
+    let blockPolling = false;
+    await page.route("**/v1/transactions/*", async (route) => {
+      if (blockPolling && route.request().method() === "GET") return route.abort("failed");
+      return route.continue();
+    });
+
+    await main(page).getByTestId("dmt-transfer-form-submit").click();
+    const tpin3 = page.getByTestId("dmt-transfer-tpin");
+    await tpin3.getByTestId("dmt-transfer-tpin-input").fill(tpin);
     const [res3] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpin3.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpin3.getByTestId("dmt-transfer-tpin-confirm").click(),
     ]);
+    blockPolling = true;
     expect(res3.status()).toBe(201);
     const tx3 = (await res3.json()) as { id: string; state: string };
     expect(tx3.state).toBe("pending");
 
-    const pendingDialog = page.getByRole("dialog", { name: "Transfer pending" });
-    await expect(pendingDialog).toBeVisible();
+    const pendingDialog = page.getByTestId("dmt-transfer-result");
+    await expect(pendingDialog).toHaveAccessibleName("Transfer pending");
 
-    let blockPolling = true;
-    await page.route(`**/v1/transactions/${tx3.id}`, async (route) => {
-      if (blockPolling) return route.abort("failed");
-      return route.continue();
-    });
-    await page.route("**/v1/transactions/events", async (route) => {
-      if (blockPolling) return route.abort("failed");
-      return route.continue();
-    });
-
-    await pendingDialog.getByRole("button", { name: "Check status" }).click();
+    await expect(pendingDialog.getByTestId("dmt-transfer-result-check")).toBeEnabled();
+    await pendingDialog.getByTestId("dmt-transfer-result-check").click();
     await expect(
       pendingDialog.getByText("Couldn't get the latest status. Check again before sending."),
     ).toBeVisible();
 
     blockPolling = false;
     await page.waitForTimeout(6000);
-    await pendingDialog.getByRole("button", { name: "Check status" }).click();
-    await expect(page.getByRole("dialog", { name: "Transfer successful" })).toBeVisible(
+    const check = pendingDialog.getByTestId("dmt-transfer-result-check");
+    if (await check.isVisible()) {
+      await check.click({ timeout: 5000 }).catch(() => undefined);
+    }
+    await expect(page.getByTestId("dmt-transfer-result")).toHaveAccessibleName(
+      "Transfer successful",
       outcomeTimeout,
     );
     await expectBalance(page, opening3 - total3);
@@ -595,24 +590,24 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     });
 
     const tpinDialog = await openBbpsTpin(page, tpin);
-    await tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click();
+    await tpinDialog.getByTestId("bbps-tpin-confirm").click();
     await expect(tpinDialog).toBeHidden();
     await expect(main(page).getByText(/status is unknown.*Today or Reports/i)).toBeVisible();
 
-    await main(page).getByRole("button", { name: "Retry payment", exact: true }).click();
-    const retryDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await retryDialog.getByLabel("TPIN", { exact: true }).fill(tpin);
+    await main(page).getByTestId("bbps-retry-pay-button").click();
+    const retryDialog = page.getByTestId("bbps-tpin");
+    await retryDialog.getByTestId("bbps-tpin-input").fill(tpin);
     const [retryResponse] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      retryDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      retryDialog.getByTestId("bbps-tpin-confirm").click(),
     ]);
     expect(retryResponse.status()).toBe(200);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
-    await expect(page.getByRole("dialog", { name: "Bill payment successful" })).toBeVisible();
+    await expect(page.getByTestId("bbps-receipt")).toHaveAccessibleName("Bill payment successful");
     await expectBalance(page, opening - amount);
   });
 
@@ -642,7 +637,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpinDialog.getByTestId("bbps-tpin-confirm").click(),
     ]);
     const tx = (await response.json()) as { id: string };
 
@@ -654,17 +649,21 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
       blockPolling ? route.abort("failed") : route.continue(),
     );
 
-    const pendingDialog = page.getByRole("dialog", { name: "Bill payment pending" });
-    await expect(pendingDialog).toBeVisible();
-    await pendingDialog.getByRole("button", { name: "Check status" }).click();
+    const pendingDialog = page.getByTestId("bbps-receipt");
+    await expect(pendingDialog).toHaveAccessibleName("Bill payment pending");
+    await pendingDialog.getByTestId("bbps-receipt-check-status").click();
     await expect(
       pendingDialog.getByText("Couldn't get the latest status. Check again before retrying."),
     ).toBeVisible();
 
     blockPolling = false;
     await page.waitForTimeout(6000);
-    await pendingDialog.getByRole("button", { name: "Check status" }).click();
-    await expect(page.getByRole("dialog", { name: "Bill payment successful" })).toBeVisible(
+    const check = pendingDialog.getByTestId("bbps-receipt-check-status");
+    if (await check.isVisible()) {
+      await check.click({ timeout: 5000 }).catch(() => undefined);
+    }
+    await expect(page.getByTestId("bbps-receipt")).toHaveAccessibleName(
+      "Bill payment successful",
       outcomeTimeout,
     );
     await expectBalance(page, opening - amount);

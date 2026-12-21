@@ -105,6 +105,7 @@ function BillPayments() {
             {tab === "today" && (
               <TodayHistory
                 service="bbps"
+                testId="bbps-today"
                 renderActions={({ id, account }) => (
                   <>
                     {account && (

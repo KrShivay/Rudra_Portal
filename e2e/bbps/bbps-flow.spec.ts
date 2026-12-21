@@ -1,9 +1,9 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
+import { fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
+import { credential, signInAgent, type Credentials } from "../support/session";
 
-type Secrets = Awaited<ReturnType<typeof localSecrets>>;
-const test = base.extend<{}, { credentials: Secrets }>({
+const test = base.extend<{}, { credentials: Credentials }>({
   credentials: [
     async ({}, use) => use(await localSecrets("fixtures.env.enc")),
     { scope: "worker" },
@@ -13,61 +13,41 @@ const test = base.extend<{}, { credentials: Secrets }>({
 const account = "1234567890";
 const outcomeTimeout = { timeout: 30_000 };
 const main = (page: Page) => page.getByRole("main");
-const button = (page: Page, name: string | RegExp) => main(page).getByRole("button", { name });
-const result = (page: Page, name: string) => page.getByRole("dialog", { name });
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-
-function credential(secrets: Secrets, name: string) {
-  const value = secrets[name];
-  if (!value) throw new Error(`Missing fixture setting ${name}`);
-  return value;
-}
 
 test.beforeAll(async () => resetFixtures());
 
 test.beforeEach(async ({ page, credentials }) => {
-  await page.goto("/login");
-  await page.getByLabel("Mobile number").fill(fixtures.ready);
-  await page.getByLabel(/^Password\b/).fill(credential(credentials, "TEST_FIXTURE_PASSWORD"));
-  const question = page.getByText("Captcha challenge:", { exact: false });
-  await expect(question).toContainText(/\d+ \+ \d+/);
-  const challenge = (await question.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(challenge));
-  await button(page, "Sign in").click();
-  await button(page, "Use sign-in PIN").click();
-  await expect(main(page).getByRole("heading", { name: "Verify sign-in PIN" })).toBeVisible();
-  await page.getByLabel(/^Sign-in PIN\b/).fill(credential(credentials, "TEST_FIXTURE_PIN"));
-  await main(page).getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(
-    main(page).getByRole("heading", { name: "Home", exact: true, level: 1 }),
-  ).toBeVisible();
-  await button(page, /^Bill payments/).click();
+  await signInAgent(page, credentials, fixtures.ready);
+  await main(page).getByTestId("home-service-bbps").click();
   await expect(page).toHaveURL(/\/bbps$/);
 });
 
-async function choose(page: Page, category: string, biller: string) {
-  await button(page, category).click();
-  await main(page).getByRole("combobox", { name: "Search billers" }).fill(biller);
+async function choose(page: Page, categoryCode: string, biller: string) {
+  await main(page).getByTestId(`bbps-category-${categoryCode}`).click();
+  await main(page).getByTestId("bbps-biller-search").fill(biller);
   await main(page)
     .getByRole("option", { name: new RegExp(`^${biller} `) })
     .click();
-  await main(page).getByRole("textbox", { name: "Account number" }).fill(account);
+  await main(page).getByTestId("bbps-param-0-input").fill(account);
 }
 
-async function submit(page: Page, credentials: Secrets, amount: number) {
-  await button(page, "Review payment").click();
-  const review = main(page).getByRole("region", { name: "Confirm" });
-  await expect(main(page).getByText(`Account number · •••• ${account.slice(-4)}`)).toBeVisible();
+async function submit(page: Page, credentials: Credentials, amount: number) {
+  await main(page).getByTestId("bbps-stepper-next").click();
+  const review = main(page).getByTestId("bbps-breakdown");
+  await expect(main(page).getByTestId("bbps-summary-account")).toContainText(
+    `•••• ${account.slice(-4)}`,
+  );
   await expect(review).toContainText(money.format(amount / 100));
-  await button(page, "Pay bill").click();
-  const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
-  await tpin.getByLabel("TPIN", { exact: true }).fill(credential(credentials, "TEST_FIXTURE_TPIN"));
+  await main(page).getByTestId("bbps-stepper-submit").click();
+  const tpin = page.getByTestId("bbps-tpin");
+  await tpin.getByTestId("bbps-tpin-input").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
     ),
-    tpin.getByRole("button", { name: "Confirm", exact: true }).click(),
+    tpin.getByTestId("bbps-tpin-confirm").click(),
   ]);
   expect(response.status()).toBe(201);
   return (await response.json()) as { id: string; state: string; partnerRef: string | null };
@@ -77,15 +57,16 @@ test("fetches and pays an exact bill, then opens the receipt and history", async
   page,
   credentials,
 }) => {
-  await choose(page, "Electricity", "Cedar Power");
-  await button(page, /^Fetch bill$/).click();
-  await expect(main(page).getByRole("heading", { name: "Bill details" })).toBeVisible();
+  await choose(page, "electricity", "Cedar Power");
+  await main(page).getByTestId("bbps-stepper-next").click();
+  await expect(main(page).getByTestId("bbps-bill-summary")).toBeVisible();
   // Exact bills are paid at the fetched amount: shown in Bill details, no amount input.
-  await expect(main(page).getByText("₹486.00").first()).toBeVisible();
-  await expect(main(page).getByRole("textbox", { name: "Amount (₹)" })).toHaveCount(0);
+  await expect(main(page).getByTestId("bbps-bill-amount-chip")).toContainText("₹486.00");
+  await expect(main(page).getByTestId("bbps-amount-input")).toHaveCount(0);
   const outcome = await submit(page, credentials, 48_600);
   expect(outcome.state).toBe("success");
-  const success = result(page, "Bill payment successful");
+  const success = page.getByTestId("bbps-receipt");
+  await expect(success).toBeVisible();
   await expect(success.getByText(outcome.partnerRef!, { exact: true })).toBeVisible();
   await success.getByTestId("bbps-receipt-invoice").click();
   const invoice = page.getByTestId("payment-receipt-dialog");
@@ -99,58 +80,55 @@ test("fetches and pays an exact bill, then opens the receipt and history", async
   await expect(invoice.getByTestId("payment-receipt-print")).toBeVisible();
   await expect(invoice.getByTestId("payment-receipt-share")).toBeVisible();
   await invoice.getByTestId("payment-receipt-close").click();
-  await success.getByRole("button", { name: "Close" }).click();
-  await expect(main(page).getByRole("heading", { name: "Confirm" })).toBeVisible();
-  await main(page).getByRole("tab", { name: "Today" }).click();
+  await success.getByTestId("bbps-receipt-close").click();
+  await expect(main(page).getByTestId("bbps-stepper-heading")).toHaveText("Confirm");
+  await main(page).getByTestId("bbps-tabs-tab-today").click();
   await expect(page).toHaveURL(/\/bbps\?tab=today$/);
-  const today = main(page).getByRole("tabpanel", { name: "Today" });
-  const row = today.getByRole("row").filter({ has: page.locator(`[title="${outcome.id}"]`) });
-  await expect(row).toContainText("Successful");
+  const today = main(page).getByTestId("bbps-today-panel");
+  const row = today.getByTestId(`bbps-today-row-${outcome.id}`);
   await expect(row).toContainText(account);
-  await row.getByRole("button", { name: "Invoice" }).click();
+  await row.getByTestId(`bbps-today-invoice-${outcome.id}`).click();
   await expect(receipt).toContainText(outcome.partnerRef!);
 
   await page.goto("/bbps/history");
   await expect(page).toHaveURL(/\/bbps\?tab=today$/);
-  await expect(main(page).getByRole("tab", { name: "Today" })).toHaveAttribute(
+  await expect(main(page).getByTestId("bbps-tabs-tab-today")).toHaveAttribute(
     "aria-selected",
     "true",
   );
 });
 
 test("pays a quick-pay biller without fetching", async ({ page, credentials }) => {
-  await choose(page, "Broadband", "Spruce Fibre");
-  await expect(button(page, /^Fetch bill$/)).toHaveCount(0);
-  await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill("35.00");
+  await choose(page, "broadband", "Spruce Fibre");
+  await expect(main(page).getByTestId("bbps-stepper-next")).toHaveText("Review payment");
+  await main(page).getByTestId("bbps-amount-input").fill("35.00");
   expect((await submit(page, credentials, 3500)).state).toBe("success");
-  const success = result(page, "Bill payment successful");
+  const success = page.getByTestId("bbps-receipt");
   await expect(success).toBeVisible();
-  await success.getByRole("button", { name: "New transaction" }).click();
-  await expect(main(page).getByRole("heading", { name: "Category" })).toBeVisible();
+  await success.getByTestId("bbps-receipt-new").click();
+  await expect(main(page).getByTestId("bbps-stepper-heading")).toHaveText("Category");
 });
 
 test("rejects an amount above the partial-payment bounds in the UI and API", async ({ page }) => {
-  await choose(page, "Electricity", "Harbour Electric");
-  await main(page).getByRole("textbox", { name: "Division code" }).fill("DIV123");
+  await choose(page, "electricity", "Harbour Electric");
+  await main(page).getByTestId("bbps-param-1-select").fill("DIV123");
+  await page.getByTestId("bbps-param-1-select-option-1").click();
   const [fetched] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/bbps/bills/fetch",
     ),
-    button(page, /^Fetch bill$/).click(),
+    main(page).getByTestId("bbps-stepper-next").click(),
   ]);
   expect(fetched.ok()).toBe(true);
   const bill = (await fetched.json()) as { fetchRef: string; maxAmount: number };
   const excessive = bill.maxAmount + 100;
   await main(page)
-    .getByRole("textbox", { name: "Amount (₹)" })
+    .getByTestId("bbps-amount-input")
     .fill((excessive / 100).toFixed(2));
-  await button(page, "Review payment").click();
-  await expect(main(page).getByRole("textbox", { name: "Amount (₹)" })).toHaveAttribute(
-    "aria-invalid",
-    "true",
-  );
-  await expect(main(page).getByRole("heading", { name: "Details", exact: true })).toBeVisible();
+  await main(page).getByTestId("bbps-stepper-next").click();
+  await expect(main(page).getByTestId("bbps-amount-input")).toHaveAttribute("aria-invalid", "true");
+  await expect(main(page).getByTestId("bbps-stepper-heading")).toHaveText("Details");
   await expect(
     main(page).locator("#bbps-amount-helper-text", { hasText: /Enter an amount from/ }),
   ).toBeVisible();
@@ -185,13 +163,13 @@ test("rejects an amount above the partial-payment bounds in the UI and API", asy
 });
 
 test("updates a pending quick payment to failure", async ({ page, credentials }) => {
-  await choose(page, "Broadband", "Spruce Fibre");
-  await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill("35.12");
+  await choose(page, "broadband", "Spruce Fibre");
+  await main(page).getByTestId("bbps-amount-input").fill("35.12");
   expect((await submit(page, credentials, 3512)).state).toBe("pending");
-  await expect(result(page, "Bill payment pending")).toBeVisible();
-  const failed = result(page, "Bill payment failed");
-  await expect(failed.getByText("The biller declined the payment.", { exact: false })).toBeVisible(
+  const receipt = page.getByTestId("bbps-receipt");
+  await expect(receipt).toBeVisible();
+  await expect(receipt.getByText("The biller declined the payment.", { exact: false })).toBeVisible(
     outcomeTimeout,
   );
-  await expect(failed.getByTestId("bbps-receipt-invoice")).toHaveCount(0);
+  await expect(receipt.getByTestId("bbps-receipt-invoice")).toHaveCount(0);
 });

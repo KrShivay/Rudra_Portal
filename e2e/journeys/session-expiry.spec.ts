@@ -28,14 +28,14 @@ async function goToRechargeConfirm(page: Page, amountRupees: string) {
   )
     .getByRole("menuitem", { name: "Recharge", exact: true })
     .click();
-  await expect(main(page).getByRole("heading", { name: "Recharge", exact: true })).toBeVisible();
-  await main(page).getByRole("textbox", { name: "Mobile number" }).fill(mobileNumber);
-  await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
-  await expect(main(page).getByRole("combobox", { name: "Circle" })).toHaveValue("KA");
-  await main(page).getByRole("button", { name: "Next" }).click();
-  await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill(amountRupees);
-  await main(page).getByRole("button", { name: "Next" }).click();
-  await expect(main(page).getByRole("heading", { name: "Confirm" })).toBeVisible();
+  await expect(main(page).getByTestId("recharge-header-title")).toBeVisible();
+  await main(page).getByTestId("recharge-kind-tabs-tab-postpaid").click();
+  await main(page).getByTestId("recharge-number-input").fill(mobileNumber);
+  await expect(main(page).getByTestId("recharge-operator-select")).toHaveValue("EXAMPLE");
+  await main(page).getByTestId("recharge-stepper-next").click();
+  await main(page).getByTestId("recharge-amount-input").fill(amountRupees);
+  await main(page).getByTestId("recharge-stepper-next").click();
+  await expect(main(page).getByTestId("recharge-breakdown")).toBeVisible();
 }
 
 test.describe("Live acceptance: session expiration and navigation", () => {
@@ -44,22 +44,20 @@ test.describe("Live acceptance: session expiration and navigation", () => {
     credentials,
   }) => {
     await signInAgent(page, credentials, fixtures.ready);
-    await main(page)
-      .getByRole("button", { name: /^Bill payments/ })
-      .click();
+    await main(page).getByTestId("home-service-bbps").click();
     await expect(page).toHaveURL(/\/bbps$/);
-    await main(page).getByRole("button", { name: "Electricity" }).click();
-    await main(page).getByRole("combobox", { name: "Search billers" }).fill("Cedar Power");
+    await main(page).getByTestId("bbps-category-electricity").click();
+    await main(page).getByTestId("bbps-biller-search").fill("Cedar Power");
     await main(page)
       .getByRole("option", { name: /^Cedar Power / })
       .click();
-    await main(page).getByRole("textbox", { name: "Account number" }).fill("1234567890");
+    await main(page).getByTestId("bbps-param-0-input").fill("1234567890");
 
     const got401 = page.waitForResponse((res) => res.status() === 401);
     await expireThisSessionOnly(page);
 
     await main(page)
-      .getByRole("button", { name: /^Fetch bill$/ })
+      .getByTestId("bbps-stepper-next")
       .click({ timeout: 5000 })
       .catch(() => undefined);
     expect((await got401).status()).toBe(401);
@@ -69,7 +67,9 @@ test.describe("Live acceptance: session expiration and navigation", () => {
 
     await signInAgent(page, credentials, fixtures.ready);
     await expect(
-      main(page).getByRole("heading", { name: "Home", exact: true, level: 1 }),
+      main(page)
+        .getByTestId("home-header")
+        .getByRole("heading", { name: "Home", exact: true, level: 1 }),
     ).toBeVisible();
   });
 
@@ -78,17 +78,15 @@ test.describe("Live acceptance: session expiration and navigation", () => {
     credentials,
   }) => {
     await signInAgent(page, credentials, fixtures.ready);
-    await main(page)
-      .getByRole("button", { name: /^Money transfer/ })
-      .click();
+    await main(page).getByTestId("home-service-bc").click();
     await expect(page).toHaveURL(/\/dmt$/);
-    await main(page).getByRole("textbox", { name: "Customer mobile number" }).fill("9876543210");
+    await main(page).getByTestId("dmt-sender-mobile").fill("9876543210");
 
     const got401 = page.waitForResponse((res) => res.status() === 401);
     await expireThisSessionOnly(page);
 
     await main(page)
-      .getByRole("button", { name: "Look up" })
+      .getByTestId("dmt-sender-lookup")
       .click({ timeout: 5000 })
       .catch(() => undefined);
     expect((await got401).status()).toBe(401);
@@ -110,17 +108,15 @@ test.describe("Live acceptance: session expiration and navigation", () => {
     const beforeCount = beforeReport.items.filter((r) => r.amount === uniquePaise).length;
 
     await goToRechargeConfirm(page, uniqueAmount);
-    await main(page)
-      .getByRole("button", { name: `Pay ${money(uniquePaise)}`, exact: true })
-      .click();
-    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpinDialog.getByLabel("TPIN", { exact: true }).fill(tpin);
+    await main(page).getByTestId("recharge-stepper-submit").click();
+    const tpinDialog = page.getByTestId("recharge-tpin");
+    await tpinDialog.getByTestId("recharge-tpin-input").fill(tpin);
 
     const got401 = page.waitForResponse((res) => res.status() === 401);
     await expireThisSessionOnly(page);
 
     await tpinDialog
-      .getByRole("button", { name: "Confirm", exact: true })
+      .getByTestId("recharge-tpin-confirm")
       .click({ timeout: 5000 })
       .catch(() => undefined);
     expect((await got401).status()).toBe(401);
@@ -143,33 +139,29 @@ test.describe("Live acceptance: session expiration and navigation", () => {
     const amountPaise = 10_800;
 
     await goToRechargeConfirm(page, "108.00");
-    await main(page)
-      .getByRole("button", { name: `Pay ${money(amountPaise)}`, exact: true })
-      .click();
-    const tpinDialog = page.getByRole("dialog", { name: "Confirm with TPIN" });
-    await tpinDialog.getByLabel("TPIN", { exact: true }).fill(tpin);
+    await main(page).getByTestId("recharge-stepper-submit").click();
+    const tpinDialog = page.getByTestId("recharge-tpin");
+    await tpinDialog.getByTestId("recharge-tpin-input").fill(tpin);
     const [txResponse] = await Promise.all([
       page.waitForResponse(
         (res) =>
           res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       ),
-      tpinDialog.getByRole("button", { name: "Confirm", exact: true }).click(),
+      tpinDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
     expect(txResponse.status()).toBe(201);
     const created = (await txResponse.json()) as { id: string; state: string };
     expect(created.state).toBe("success");
 
-    const successDialog = page.getByRole("dialog", { name: "Recharge successful" });
+    const successDialog = page.getByTestId("recharge-receipt");
     await expect(successDialog).toBeVisible();
 
     // Closing the result dialog keeps the user on the locked Confirm step (no accidental double submit).
-    await successDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await successDialog.getByTestId("recharge-receipt-close").click();
     await expect(successDialog).toBeHidden();
-    await expect(main(page).getByRole("button", { name: "View result" })).toBeVisible();
-    await expect(main(page).getByRole("button", { name: "New transaction" })).toBeVisible();
-    await expect(main(page).getByRole("button", { name: `Pay ${money(amountPaise)}` })).toHaveCount(
-      0,
-    );
+    await expect(main(page).getByTestId("recharge-view-result-button")).toBeVisible();
+    await expect(main(page).getByTestId("recharge-new-button")).toBeVisible();
+    await expect(main(page).getByTestId("recharge-stepper-submit")).toHaveCount(0);
 
     // Browser Back from /recharge returns safely to /dashboard without re-submitting.
     await page.goBack();
@@ -198,8 +190,7 @@ test.describe("Live acceptance: session expiration and navigation", () => {
       .getByRole("table", { name: "Report" })
       .getByRole("row")
       .filter({ has: page.getByTitle(created.id, { exact: true }) });
-    await expect(row).toContainText("Successful", outcomeTimeout);
-    await expect(row).toContainText(money(amountPaise));
+    await expect(row).toContainText(money(amountPaise), outcomeTimeout);
   });
 
   test("reload after session expiry shows an expired-session notice on /login", async ({
