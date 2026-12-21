@@ -101,7 +101,7 @@ export function OnboardingEditor({
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-onboarding-editor">
       <Tabs
         value={tab}
         onChange={(_event, next: string) => selectTab(next)}
@@ -111,6 +111,7 @@ export function OnboardingEditor({
         {save && (
           <Tab
             id="config-structured"
+            data-testid="admin-onboarding-tab-structured"
             aria-controls="config-panel"
             label="Structured"
             value="structured"
@@ -119,6 +120,7 @@ export function OnboardingEditor({
         )}
         <Tab
           id="config-json"
+          data-testid="admin-onboarding-tab-json"
           aria-controls="config-panel"
           label="JSON"
           value="json"
@@ -126,6 +128,7 @@ export function OnboardingEditor({
         />
         <Tab
           id="config-preview"
+          data-testid="admin-onboarding-tab-preview"
           aria-controls="config-panel"
           label="Preview"
           value="preview"
@@ -159,7 +162,12 @@ export function OnboardingEditor({
             maxRows={26}
             fullWidth
             value={raw}
-            inputProps={{ readOnly: !save, spellCheck: false, style: { fontFamily: "monospace" } }}
+            inputProps={{
+              readOnly: !save,
+              spellCheck: false,
+              style: { fontFamily: "monospace" },
+              "data-testid": "admin-onboarding-json-input",
+            }}
             disabled={submission.busy}
             onChange={(event) => {
               setRaw(event.target.value);
@@ -169,7 +177,7 @@ export function OnboardingEditor({
         )}
         {tab === "preview" && validation.config && <StepPreview config={validation.config} />}
         {validation.errors.length > 0 && (
-          <Alert severity="error">
+          <Alert severity="error" data-testid="admin-onboarding-json-error">
             <ul style={{ margin: 0, paddingInlineStart: 20 }}>
               {validation.errors.map((error, index) => (
                 <li key={index}>{error}</li>
@@ -178,7 +186,11 @@ export function OnboardingEditor({
           </Alert>
         )}
       </Stack>
-      {submission.error && <Alert severity="error">{submission.error.text}</Alert>}
+      {submission.error && (
+        <Alert severity="error" data-testid="admin-onboarding-save-error">
+          {submission.error.text}
+        </Alert>
+      )}
       <Stack
         direction="row"
         spacing={1}
@@ -192,11 +204,12 @@ export function OnboardingEditor({
           borderColor: "divider",
         }}
       >
-        <Button onClick={close} disabled={submission.busy}>
+        <Button testId="admin-onboarding-back" onClick={close} disabled={submission.busy}>
           {dirty ? "Discard changes" : "Back to versions"}
         </Button>
         {save && (
           <Button
+            testId="admin-onboarding-save-draft"
             variant="contained"
             disabled={!validation.config || !dirty || submission.busy}
             onClick={submit}
@@ -245,6 +258,11 @@ function StepEditor({ steps, change }: { steps: Step[]; change: (steps: Step[]) 
                     <Checkbox
                       disabled={locked}
                       checked={step.enabled}
+                      inputProps={
+                        {
+                          "data-testid": `admin-onboarding-step-${step.id}`,
+                        } as React.InputHTMLAttributes<HTMLInputElement>
+                      }
                       onChange={(_, enabled) => update({ enabled })}
                     />
                   }
@@ -335,6 +353,7 @@ function FieldEditor({
             SelectProps={{ native: true }}
             label="Section"
             value={section}
+            inputProps={{ "data-testid": "admin-onboarding-field-section" }}
             onChange={(event) => {
               const first = ONBOARDING_FIELD_KEYS.find((name) =>
                 name.startsWith(event.target.value + "."),
@@ -353,6 +372,7 @@ function FieldEditor({
             SelectProps={{ native: true }}
             label="Field"
             value={key}
+            inputProps={{ "data-testid": "admin-onboarding-field-select" }}
             onChange={(event) => setKey(event.target.value as OnboardingFieldKey)}
           >
             {ONBOARDING_FIELD_KEYS.filter((name) => name.startsWith(section + ".")).map((name) => (
@@ -393,11 +413,13 @@ function FieldEditor({
           <TextField
             label="Label (EN)"
             value={input.label.en}
+            inputProps={{ "data-testid": "admin-onboarding-field-label-en" }}
             onChange={(event) => update({ label: { ...input.label, en: event.target.value } })}
           />
           <TextField
             label="Label (HI)"
             value={input.label.hi}
+            inputProps={{ "data-testid": "admin-onboarding-field-label-hi" }}
             onChange={(event) => update({ label: { ...input.label, hi: event.target.value } })}
           />
           {numeric("minLength", "Min length")}
@@ -448,11 +470,13 @@ function OptionsEditor({
           <TextField
             label={`Option ${index + 1} code`}
             value={option.code}
+            inputProps={{ "data-testid": `admin-onboarding-option-code-${index}` }}
             onChange={(event) => update(index, { ...option, code: event.target.value })}
           />
           <TextField
             label={`Option ${index + 1} label (EN)`}
             value={option.label.en}
+            inputProps={{ "data-testid": `admin-onboarding-option-en-${index}` }}
             onChange={(event) =>
               update(index, { ...option, label: { ...option.label, en: event.target.value } })
             }
@@ -460,11 +484,13 @@ function OptionsEditor({
           <TextField
             label={`Option ${index + 1} label (HI)`}
             value={option.label.hi}
+            inputProps={{ "data-testid": `admin-onboarding-option-hi-${index}` }}
             onChange={(event) =>
               update(index, { ...option, label: { ...option.label, hi: event.target.value } })
             }
           />
           <Button
+            testId={`admin-onboarding-option-remove-${index}`}
             aria-label={`Remove option ${index + 1}`}
             onClick={() => {
               const remaining = options.filter((_, i) => i !== index);
@@ -476,6 +502,7 @@ function OptionsEditor({
         </Box>
       ))}
       <Button
+        testId="admin-onboarding-add-option"
         sx={{ alignSelf: "start" }}
         disabled={options.length >= 100}
         onClick={() => change({ options: [...options, { code: "", label: { en: "", hi: "" } }] })}

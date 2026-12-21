@@ -75,7 +75,14 @@ function Preview({ file, onClose }: { file: CertificateFile; onClose: () => void
   }, [blob]);
   const image = contentType.startsWith("image/");
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="md" aria-labelledby="iibf-preview-title">
+    <Dialog
+      testId="profile-iibf-preview"
+      open
+      onClose={onClose}
+      fullWidth
+      maxWidth="md"
+      aria-labelledby="iibf-preview-title"
+    >
       <DialogTitle id="iibf-preview-title">IIBF certificate</DialogTitle>
       <DialogContent>
         {!canPreview && <Alert severity="warning">This certificate cannot be previewed.</Alert>}
@@ -107,7 +114,9 @@ function Preview({ file, onClose }: { file: CertificateFile; onClose: () => void
             Download
           </Button>
         )}
-        <Button onClick={onClose}>Close</Button>
+        <Button testId="profile-iibf-close" onClick={onClose}>
+          Close
+        </Button>
       </DialogActions>
     </Dialog>
   );
@@ -200,7 +209,12 @@ function Certificate({ view }: { view: GetIibfCertificateApiResponse }) {
         )}
         {view.status !== "not_uploaded" && (
           <Box sx={{ mt: 2 }}>
-            <Button variant="outlined" onClick={() => void open()} disabled={viewing}>
+            <Button
+              variant="outlined"
+              testId="profile-iibf-view"
+              onClick={() => void open()}
+              disabled={viewing}
+            >
               View certificate
             </Button>
           </Box>
@@ -212,7 +226,11 @@ function Certificate({ view }: { view: GetIibfCertificateApiResponse }) {
       >
         <Stack spacing={2}>
           {done && <Alert severity="success">Certificate uploaded. It is pending review.</Alert>}
-          {error && <Alert severity="error">{error}</Alert>}
+          {error && (
+            <Alert severity="error" data-testid="profile-iibf-error">
+              {error}
+            </Alert>
+          )}
           {approved ? (
             <Alert severity="info">Your certificate is approved, so it cannot be replaced.</Alert>
           ) : (
@@ -221,12 +239,14 @@ function Certificate({ view }: { view: GetIibfCertificateApiResponse }) {
                 ref={input}
                 type="file"
                 aria-label="IIBF certificate file"
+                data-testid="profile-iibf-file"
                 accept="image/png,image/jpeg,application/pdf"
                 onChange={(event) => void choose(event)}
                 disabled={isLoading}
               />
               <Button
                 variant="contained"
+                testId="profile-iibf-upload"
                 onClick={() => void submit()}
                 disabled={!file || isLoading}
               >

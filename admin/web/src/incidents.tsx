@@ -78,6 +78,7 @@ export function Incidents() {
       [item.serviceCode, serviceName(item.serviceCode), item.incident?.message]
         .filter(Boolean)
         .join(" "),
+    testId: "admin-incidents-table",
   });
 
   const selectedIndex = selectedCode
@@ -146,10 +147,11 @@ export function Incidents() {
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-incidents-screen">
       <PageHeader title={m.incidents} />
       <DataTable
         title={m.incidents}
+        testId="admin-incidents-table"
         columns={[m.service, m.status, m.message, m.since, m.until, m.updated, m.actions]}
         showCompactToggle
         loading={query.isLoading}
@@ -247,7 +249,11 @@ export function Incidents() {
                 {formatIst(item.incident?.updatedAt)}
               </TableCell>
               <TableCell>
-                <Button size="small" onClick={() => setAction({ kind: "edit", item })}>
+                <Button
+                  size="small"
+                  testId={`admin-incident-edit-${item.serviceCode}`}
+                  onClick={() => setAction({ kind: "edit", item })}
+                >
                   {m.edit}
                 </Button>
               </TableCell>

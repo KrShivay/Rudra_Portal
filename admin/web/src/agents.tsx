@@ -93,6 +93,7 @@ export function Agents({ role }: { role: AgentRole }) {
   const table = useLocalTable({
     rows: query.currentData,
     getStatus: (agent) => agent.status,
+    testId: "admin-agents-table",
   });
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -135,12 +136,16 @@ export function Agents({ role }: { role: AgentRole }) {
       : undefined;
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-agents-screen">
       <PageHeader
         title={m.agents}
         actions={
           role === "manager" && (
-            <Button variant="contained" onClick={() => setCreate(true)}>
+            <Button
+              variant="contained"
+              testId="admin-agents-create"
+              onClick={() => setCreate(true)}
+            >
               {m.createAgent}
             </Button>
           )
@@ -148,6 +153,7 @@ export function Agents({ role }: { role: AgentRole }) {
       />
       <DataTable
         title={m.agents}
+        testId="admin-agents-table"
         columns={[m.name, m.mobile, m.agentId, m.status]}
         showCompactToggle
         loading={query.isFetching && !query.currentData}
@@ -162,7 +168,12 @@ export function Agents({ role }: { role: AgentRole }) {
         }
         emptyAction={
           table.status ? (
-            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+            <Button
+              size="small"
+              variant="outlined"
+              testId="admin-agents-clear-filters"
+              onClick={table.clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -192,7 +203,11 @@ export function Agents({ role }: { role: AgentRole }) {
                 type="search"
                 error={invalidSearch}
                 helperText={invalidSearch ? m.searchError : m.searchHint}
-                inputProps={{ pattern: agentSearchHtmlPattern, maxLength: 10 }}
+                inputProps={{
+                  pattern: agentSearchHtmlPattern,
+                  maxLength: 10,
+                  "data-testid": "admin-agents-search-input",
+                }}
                 sx={{ minWidth: { sm: 260 } }}
               />
 
@@ -213,6 +228,7 @@ export function Agents({ role }: { role: AgentRole }) {
             <TableCell component="th" scope="row">
               <Button
                 component={Link}
+                testId={`admin-agent-open-${agent.id}`}
                 to={`/agents/${agent.id}?${params.toString()}`}
                 sx={{ textAlign: "start" }}
               >
@@ -230,6 +246,7 @@ export function Agents({ role }: { role: AgentRole }) {
       {create && (
         <ActionDialog
           twoColumns
+          testId="admin-agent-create-dialog"
           title={m.createAgent}
           close={() => setCreate(false)}
           submit={createAgent}
@@ -241,7 +258,7 @@ export function Agents({ role }: { role: AgentRole }) {
                 label={m.name}
                 required
                 autoFocus
-                inputProps={{ maxLength: 120 }}
+                inputProps={{ maxLength: 120, "data-testid": "admin-agent-create-name" }}
                 error={fields.includes("name")}
               />
               <TextField
@@ -249,7 +266,12 @@ export function Agents({ role }: { role: AgentRole }) {
                 label={m.mobile}
                 type="tel"
                 required
-                inputProps={{ pattern: "[6-9][0-9]{9}", maxLength: 10, inputMode: "numeric" }}
+                inputProps={{
+                  pattern: "[6-9][0-9]{9}",
+                  maxLength: 10,
+                  inputMode: "numeric",
+                  "data-testid": "admin-agent-create-mobile",
+                }}
                 error={fields.includes("mobile")}
               />
               <Entitlements invalid={fields.includes("entitlements")} />
@@ -420,20 +442,32 @@ export function AgentDetail({ role }: { role: AgentRole }) {
   const hasRail = visible.length > 0 || canReset(role);
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-agent-detail-screen">
       <PageHeader
         title={agent?.name ?? m.agentDetails}
         status={agent && agentStatus(agent.status)}
         subtitle={agent ? `${agent.agentCode} · ${agent.mobile}` : undefined}
         breadcrumbs={
-          <Button component={Link} to={`/agents?${params.toString()}`} sx={{ alignSelf: "start" }}>
+          <Button
+            component={Link}
+            testId="admin-agent-back"
+            to={`/agents?${params.toString()}`}
+            sx={{ alignSelf: "start" }}
+          >
             {m.backToAgents}
           </Button>
         }
       />
-      {query.isError && <QueryError error={query.error} retry={query.refetch} />}
+      {query.isError && (
+        <QueryError testId="admin-agent-detail-error" error={query.error} retry={query.refetch} />
+      )}
       {query.isFetching && !agent && (
-        <Stack role="status" aria-label={m.loading} spacing={2}>
+        <Stack
+          role="status"
+          aria-label={m.loading}
+          spacing={2}
+          data-testid="admin-agent-detail-loading"
+        >
           <Skeleton variant="rounded" animation={false} height={112} />
           <Skeleton variant="rounded" animation={false} height={330} />
         </Stack>
@@ -450,7 +484,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
             alignItems: "start",
           }}
         >
-          <Stack spacing={2} sx={{ minWidth: 0 }}>
+          <Stack spacing={2} sx={{ minWidth: 0 }} data-testid="admin-agent-detail-content">
             <Paper variant="outlined" sx={{ p: 2 }}>
               <KeyValueList
                 layout="grid"
@@ -562,6 +596,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               <Stack spacing={1}>
                 <Button
                   variant="outlined"
+                  testId="admin-agent-kyc-toggle"
                   aria-expanded={showKyc}
                   startIcon={
                     showKyc ? (
@@ -595,6 +630,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                     {visible.map((key) => (
                       <Button
                         key={key}
+                        testId={`admin-agent-action-${key}`}
                         variant={key === "activate" ? "contained" : "outlined"}
                         fullWidth
                         onClick={() => setAction(key)}
@@ -617,6 +653,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                       {(["pin", "tpin", "password"] as const).map((key) => (
                         <Button
                           key={key}
+                          testId={`admin-agent-reset-${key}`}
                           color="error"
                           variant="outlined"
                           fullWidth
@@ -636,6 +673,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
       {action && agent && (
         <ActionDialog
           twoColumns={action === "proofs"}
+          testId={`admin-agent-dialog-${action}`}
           destructive={action === "pin" || action === "tpin" || action === "password"}
           title={m.confirmQuestion(actionLabels[action])}
           close={() => setAction(undefined)}
@@ -650,7 +688,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   name="pan"
                   label={m.pan}
                   autoComplete="off"
-                  inputProps={{ maxLength: 64 }}
+                  inputProps={{ maxLength: 64, "data-testid": "admin-agent-proofs-pan" }}
                   error={fields.includes("pan")}
                 />
                 <TextField
@@ -658,6 +696,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   label={m.dob}
                   type="date"
                   InputLabelProps={{ shrink: true }}
+                  inputProps={{ "data-testid": "admin-agent-proofs-dob" }}
                   error={fields.includes("dob")}
                 />
               </>

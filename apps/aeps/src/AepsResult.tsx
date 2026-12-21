@@ -24,10 +24,15 @@ export const waitForCashConfirmation = "Wait for confirmation before handing cas
 export type SubmissionError = { status: "failed" | "pending"; message: string };
 
 function MiniStatement({ rows }: { rows: MiniStatementRow[] }) {
-  if (rows.length === 0) return <Typography>No entries in the mini statement.</Typography>;
+  if (rows.length === 0)
+    return (
+      <Typography data-testid="aeps-mini-statement-empty">
+        No entries in the mini statement.
+      </Typography>
+    );
   return (
     <TableContainer component={Paper} variant="outlined">
-      <Table size="small" aria-label="Mini statement">
+      <Table size="small" aria-label="Mini statement" data-testid="aeps-mini-statement-list">
         <TableHead>
           <TableRow>
             <TableCell>Date</TableCell>
@@ -138,6 +143,7 @@ export function AepsResultDialog({
           (initial ? (
             <Button
               variant="contained"
+              testId="aeps-result-check-status"
               disabled={isFetching}
               onClick={() => void refetch()}
               sx={{ flexBasis: "100%" }}
@@ -147,6 +153,7 @@ export function AepsResultDialog({
           ) : (
             <Button
               component={Link}
+              testId="aeps-result-today"
               to="/aeps?tab=today"
               variant="contained"
               sx={{ flexBasis: "100%" }}
@@ -162,7 +169,7 @@ export function AepsResultDialog({
           </Typography>
         )}
         {pending && isError && (
-          <Typography role="alert">
+          <Typography role="alert" data-testid="aeps-result-status-error">
             Couldn't get the latest status. Check again before retrying.
           </Typography>
         )}
@@ -175,6 +182,7 @@ export function AepsResultDialog({
             <Button
               component={Link}
               variant="contained"
+              testId="aeps-result-upi"
               to={`/upi?amount=${result.handoff.amount}`}
             >
               {msg.upiHandoff}
@@ -199,13 +207,21 @@ export function AepsResultDialog({
               <MiniStatement rows={receipt.miniStatement} />
             )}
             {!receipt && isFetching && (kind === "balance" || kind === "mini_statement") && (
-              <Typography role="status">Loading transaction details…</Typography>
+              <Typography role="status" data-testid="aeps-result-loading">
+                Loading transaction details…
+              </Typography>
             )}
           </>
         )}
       </ServicePaymentReceipt>
       {showReceipt && invoiceOpen && (
-        <Suspense fallback={<Typography role="status">Loading receipt…</Typography>}>
+        <Suspense
+          fallback={
+            <Typography role="status" data-testid="aeps-receipt-loading">
+              Loading receipt…
+            </Typography>
+          }
+        >
           <InvoiceDialog service="aeps" id={showReceipt.id} onClose={() => setInvoiceOpen(false)} />
         </Suspense>
       )}

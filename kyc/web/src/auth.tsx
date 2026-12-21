@@ -85,13 +85,14 @@ export function AuthForm({
             name={emailName}
             type="email"
             autoComplete="off"
-            inputProps={{ maxLength: 254 }}
+            inputProps={{ maxLength: 254, "data-testid": "kyc-auth-email" }}
             required
           />
         )}
         <SensitiveInput
           label={mustChange ? "Current password" : m.password}
           name={passwordName}
+          testId="kyc-auth-password"
           autoComplete="new-password"
           inputProps={{ maxLength: 1024 }}
           required
@@ -105,7 +106,7 @@ export function AuthForm({
             required
           />
         )}
-        <Button type="submit" variant="contained" disabled={auth.busy}>
+        <Button type="submit" variant="contained" disabled={auth.busy} testId="kyc-auth-submit">
           {title}
         </Button>
       </Stack>

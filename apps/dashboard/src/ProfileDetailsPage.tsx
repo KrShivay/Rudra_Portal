@@ -98,12 +98,17 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
         <Stack
           ref={formRef}
           component="form"
+          data-testid="profile-details-form"
           onSubmit={(event) => void submit(event)}
           noValidate
           spacing={2}
           sx={{ maxWidth: formColumnSx.maxWidth }}
         >
-          {message && <Alert severity={message.severity}>{message.text}</Alert>}
+          {message && (
+            <Alert severity={message.severity} data-testid={`profile-details-${message.severity}`}>
+              {message.text}
+            </Alert>
+          )}
           <TextField
             name="businessName"
             label="Business or shop name"
@@ -114,7 +119,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               setBusinessName(event.target.value);
               clearError("businessName");
             }}
-            inputProps={{ maxLength: 80 }}
+            inputProps={{ maxLength: 80, "data-testid": "profile-details-business-name" }}
             error={errorFor("businessName")}
             helperText={helperFor("businessName")}
           />
@@ -142,7 +147,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               setLine1(event.target.value);
               clearError("line1");
             }}
-            inputProps={{ maxLength: 100 }}
+            inputProps={{ maxLength: 100, "data-testid": "profile-details-address-line-1" }}
             error={errorFor("line1")}
             helperText={helperFor("line1")}
           />
@@ -171,7 +176,11 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               clearError("pinCode");
               clearError("postOffice");
             }}
-            inputProps={{ inputMode: "numeric", maxLength: 6 }}
+            inputProps={{
+              inputMode: "numeric",
+              maxLength: 6,
+              "data-testid": "profile-details-pin-code",
+            }}
             sx={{ maxWidth: fieldWidth.pinCode }}
             error={errorFor("pinCode") || pinUnknown}
             helperText={pinUnknown ? msg.pinCodeNotFound : helperFor("pinCode")}
@@ -179,6 +188,11 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
           <TextField
             select
             name="postOffice"
+            SelectProps={{
+              SelectDisplayProps: {
+                "data-testid": "profile-details-post-office",
+              } as import("react").HTMLAttributes<HTMLDivElement>,
+            }}
             label="Post office"
             required
             value={office ? postOffice : ""}
@@ -198,10 +212,21 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
           </TextField>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="District" value={office?.district ?? ""} disabled sx={{ flex: 1 }} />
-            <TextField label="State" value={office?.state ?? ""} disabled sx={{ flex: 1 }} />
+            <TextField
+              inputProps={{ "data-testid": "profile-details-state" }}
+              label="State"
+              value={office?.state ?? ""}
+              disabled
+              sx={{ flex: 1 }}
+            />
           </Stack>
           <Box>
-            <Button type="submit" variant="contained" disabled={isLoading}>
+            <Button
+              testId="profile-details-save"
+              type="submit"
+              variant="contained"
+              disabled={isLoading}
+            >
               Save details
             </Button>
           </Box>
@@ -216,7 +241,7 @@ export function Component() {
     refetchOnMountOrArgChange: true,
   });
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3} data-testid="profile-details-screen">
       <PageHeader
         title="My details"
         description="Your business, contact and address details."

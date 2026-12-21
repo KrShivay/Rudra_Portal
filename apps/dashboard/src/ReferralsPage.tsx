@@ -51,6 +51,7 @@ export function Component() {
                 component="strong"
                 variant="h5"
                 aria-label="Referral code"
+                data-testid="profile-referral-code"
                 sx={{ letterSpacing: 2 }}
               >
                 {data.code}

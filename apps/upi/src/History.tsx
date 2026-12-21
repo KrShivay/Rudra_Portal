@@ -20,10 +20,16 @@ export function History({ onOpen }: { onOpen: (collection: Collection) => void }
 
   return (
     <Panel
+      testId="upi-history"
       title="UPI withdrawal history"
       dense
       actions={
-        <Button size="small" component={Link} to="/reports?service=upi">
+        <Button
+          testId="upi-history-reports"
+          size="small"
+          component={Link}
+          to="/reports?service=upi"
+        >
           All reports
         </Button>
       }
@@ -34,17 +40,24 @@ export function History({ onOpen }: { onOpen: (collection: Collection) => void }
         </Typography>
         {query.isError && !query.currentData ? (
           <EmptyState
+            testId="upi-history-error"
             title="Withdrawals unavailable"
             actionLabel="Retry"
             onAction={() => void query.refetch()}
           />
         ) : !query.currentData ? (
-          <Typography role="status">Loading withdrawals…</Typography>
+          <Typography role="status" data-testid="upi-history-loading">
+            Loading withdrawals…
+          </Typography>
         ) : !rows.length ? (
-          <EmptyState title="No withdrawals today" description="Check Reports." />
+          <EmptyState
+            testId="upi-history-empty"
+            title="No withdrawals today"
+            description="Check Reports."
+          />
         ) : (
           <TableContainer>
-            <Table size="small" aria-label="UPI withdrawal history">
+            <Table size="small" aria-label="UPI withdrawal history" data-testid="upi-history-list">
               <TableHead>
                 <TableRow>
                   <TableCell>Date and time (IST)</TableCell>
@@ -56,7 +69,7 @@ export function History({ onOpen }: { onOpen: (collection: Collection) => void }
               </TableHead>
               <TableBody>
                 {rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <TableRow key={row.id} data-testid={`upi-history-row-${row.id}`}>
                     <TableCell>{formatDateTime(row.createdAt)}</TableCell>
                     <TableCell>{row.customerMobile}</TableCell>
                     <TableCell align="right">{amountLabel(row.amount)}</TableCell>
@@ -64,6 +77,7 @@ export function History({ onOpen }: { onOpen: (collection: Collection) => void }
                     <TableCell align="right">
                       <Button
                         size="small"
+                        testId={`upi-history-${row.status === "success" ? "receipt" : "open"}-${row.id}`}
                         onClick={() => (row.status === "success" ? setReceipt(row) : onOpen(row))}
                       >
                         {row.status === "pending"
@@ -80,10 +94,18 @@ export function History({ onOpen }: { onOpen: (collection: Collection) => void }
           </TableContainer>
         )}
         <Stack direction="row" justifyContent="flex-end" gap={1}>
-          <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
+          <Button
+            testId="upi-history-previous"
+            disabled={!cursors.length}
+            onClick={() => setCursors(cursors.slice(0, -1))}
+          >
             Previous
           </Button>
-          <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
+          <Button
+            testId="upi-history-next"
+            disabled={!next}
+            onClick={() => next && setCursors([...cursors, next])}
+          >
             Next
           </Button>
         </Stack>

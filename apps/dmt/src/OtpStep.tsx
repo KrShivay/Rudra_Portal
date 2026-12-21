@@ -3,6 +3,7 @@ import { OtpForm } from "@rd/ui";
 
 export function OtpStep({
   label,
+  testId,
   submitLabel,
   issuedAt,
   sendsLeft,
@@ -12,6 +13,7 @@ export function OtpStep({
   onResend,
 }: {
   label: string;
+  testId: string;
   submitLabel: string;
   issuedAt: number;
   sendsLeft: number;
@@ -23,6 +25,7 @@ export function OtpStep({
   const [otp, setOtp] = useState("");
   return (
     <OtpForm
+      testId={testId}
       label={label}
       submitLabel={submitLabel}
       otp={otp}

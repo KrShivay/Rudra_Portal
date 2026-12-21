@@ -24,7 +24,7 @@ test("reads a seeded wallet reversal and commission from the dashboard", async (
   await page.getByLabel(/^Sign-in PIN\b/).fill(pin);
   await page.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(
-    page.getByRole("main").getByRole("heading", { name: "Home", exact: true, level: 1 }),
+    page.getByTestId("home-header").getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
   const profile = await page.request.get(`${apiUrl()}/v1/me`);
   expect(profile.ok()).toBe(true);
@@ -51,23 +51,24 @@ test("reads a seeded wallet reversal and commission from the dashboard", async (
     .getByRole("menuitem", { name: "Refunds", exact: true })
     .click();
   const refund = main
-    .getByRole("table", { name: "Refunds" })
-    .getByRole("row", { name: /Reversed/ })
+    .getByTestId("refunds-list")
+    .getByTestId(/^refunds-row-/)
+    .and(main.locator('[data-status="reversed"]'))
     .first();
-  await refund.getByRole("button", { name: /^Details for refund/ }).click();
-  const drawer = page.getByRole("dialog", { name: "Refund details" });
+  await refund.getByTestId(/^refunds-details-/).click();
+  const drawer = page.getByTestId("refund-details");
   await expect(drawer.getByText(/^SIM-RF-/)).toBeVisible();
   await expect(drawer.getByText("Credited to wallet (IST)", { exact: true })).toBeVisible();
-  await drawer.getByRole("button", { name: "Close", exact: true }).click();
+  await drawer.getByTestId("refund-details-close").click();
 
   await (
     await openServicesMenu(page)
   )
     .getByRole("menuitem", { name: "My commission", exact: true })
     .click();
-  await expect(main.getByRole("table", { name: "Bill payments slabs", exact: true })).toBeVisible();
-  const serviceEarnings = main.getByRole("table", { name: "Earnings by service", exact: true });
-  await expect(serviceEarnings.getByRole("row", { name: /Bill payments/ })).toContainText("7");
-  await main.getByRole("tab", { name: "This month", exact: true }).click();
-  await expect(serviceEarnings.getByRole("row", { name: /Bill payments/ })).toBeVisible();
+  await expect(main.getByTestId("commission-slabs-bbps")).toBeVisible();
+  const serviceEarnings = main.getByTestId("commission-earnings-list");
+  await expect(serviceEarnings.getByTestId("commission-earnings-row-bbps")).toContainText("₹2.00");
+  await main.getByTestId("commission-range-tab-thisMonth").click();
+  await expect(serviceEarnings.getByTestId("commission-earnings-row-bbps")).toBeVisible();
 });

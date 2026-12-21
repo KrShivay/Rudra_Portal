@@ -110,7 +110,7 @@ const fixtures: Array<{
       />
     ),
     tag: "FORM",
-    children: [`${testId}-input`, ...digits],
+    children: [`${testId}-input`, ...digits, `${testId}-submit`],
   },
   {
     name: "Dialog",

@@ -77,10 +77,16 @@ export function AepsProofs({
 
   const expired = intent && remaining === 0;
   return (
-    <Stack spacing={1.5}>
-      {error && <Alert severity="error">{error}</Alert>}
+    <Stack spacing={1.5} data-testid="aeps-proofs">
+      {error && (
+        <Alert severity="error" data-testid="aeps-proof-error">
+          {error}
+        </Alert>
+      )}
       {expired ? (
-        <Alert severity="warning">{msg.expired}</Alert>
+        <Alert severity="warning" data-testid="aeps-proof-expired">
+          {msg.expired}
+        </Alert>
       ) : intent?.ekycRequired && !ekycDone ? (
         <>
           <Typography component="h3" variant="subtitle2">
@@ -89,6 +95,7 @@ export function AepsProofs({
           {!busy && (
             <CustomerFingerprint
               key="ekyc"
+              testId="aeps-ekyc-proof-fingerprint"
               onCapture={(proof) =>
                 void prove({ action: "ekyc", ...proof }, () => setEkycDone(true))
               }
@@ -101,6 +108,7 @@ export function AepsProofs({
             spacing={1.5}
             ref={fields.formRef}
             component="form"
+            data-testid="aeps-proof-otp-form"
             noValidate
             onSubmit={(event) => {
               event.preventDefault();
@@ -118,7 +126,12 @@ export function AepsProofs({
               label={msg.otp}
               value={otp}
               disabled={busy}
-              inputProps={{ inputMode: "numeric", maxLength: 6, autoComplete: "off" }}
+              inputProps={{
+                inputMode: "numeric",
+                maxLength: 6,
+                "data-testid": "aeps-proof-otp",
+                autoComplete: "off",
+              }}
               error={fields.errorFor("otp")}
               helperText={fields.helperFor("otp")}
               onChange={(event) => {
@@ -126,7 +139,12 @@ export function AepsProofs({
                 fields.clearError("otp");
               }}
             />
-            <Button type="submit" variant="contained" disabled={busy}>
+            <Button
+              testId="aeps-proof-verify-otp"
+              type="submit"
+              variant="contained"
+              disabled={busy}
+            >
               {msg.verifyOtp}
             </Button>
           </Stack>
@@ -134,6 +152,7 @@ export function AepsProofs({
           <Button
             variant="contained"
             disabled={busy}
+            testId="aeps-proof-send-otp"
             onClick={() => void prove({ action: "send_otp" }, () => setSent(true))}
           >
             {msg.sendOtp}
@@ -146,6 +165,7 @@ export function AepsProofs({
           </Typography>
           <CustomerFingerprint
             key="agent"
+            testId="aeps-agent-proof-fingerprint"
             onCapture={(proof) => {
               agent.current = proof;
               setAgentReady(true);
@@ -161,6 +181,7 @@ export function AepsProofs({
           )}
           <CustomerFingerprint
             key="customer"
+            testId="aeps-customer-proof-fingerprint"
             onCapture={(proof) => {
               if (!authenticated) {
                 onAuthenticationRequired();

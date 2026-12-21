@@ -23,9 +23,10 @@ function MerchantHistoryDay({ today }: { today: string }) {
   const rows = query.currentData?.items;
   const next = query.currentData?.nextCursor;
   return (
-    <Panel title={msg.merchantHistory} dense>
+    <Panel testId="upi-merchant-history" title={msg.merchantHistory} dense>
       {query.isError && !rows ? (
         <EmptyState
+          testId="upi-merchant-history-error"
           title={msg.merchantUnavailable}
           action={
             <Button data-testid="upi-merchant-history-retry" onClick={query.refetch}>
@@ -70,7 +71,7 @@ function MerchantHistoryDay({ today }: { today: string }) {
           ))}
         </Stack>
       ) : (
-        <EmptyState title={msg.merchantHistoryEmpty} />
+        <EmptyState testId="upi-merchant-history-empty" title={msg.merchantHistoryEmpty} />
       )}
       {(cursors.length > 0 || next) && (
         <Stack direction="row" gap={1}>

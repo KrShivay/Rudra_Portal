@@ -258,6 +258,7 @@ function ReportResults({
   return (
     <>
       <ReportTable
+        testId="report-results"
         fill
         filters={filterControls}
         resultsRegion={resultsRegion}
@@ -551,6 +552,7 @@ export function Component() {
   return (
     <Stack
       data-reports-page
+      data-testid="report-screen"
       spacing={2}
       sx={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}
     >

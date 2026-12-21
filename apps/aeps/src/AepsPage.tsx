@@ -94,8 +94,9 @@ function Aeps() {
   }
 
   return (
-    <Stack spacing={2} sx={{ minWidth: 0 }}>
+    <Stack spacing={2} data-testid="aeps-screen" sx={{ minWidth: 0 }}>
       <ServicePaymentHeader
+        testId="aeps-header"
         icon={<ServiceIcon name="fingerprint" />}
         title="AePS"
         description="Offer Aadhaar-enabled banking services."
@@ -112,6 +113,7 @@ function Aeps() {
             >
               {authenticated && validUntil && (
                 <Chip
+                  data-testid="aeps-authenticated"
                   label={`Authenticated until ${formatDateTime(validUntil)}`}
                   color="success"
                   variant="outlined"
@@ -120,6 +122,7 @@ function Aeps() {
                 />
               )}
               <SegmentedTabs
+                testId="aeps-navigation"
                 revealOptions
                 label="AePS services"
                 value={tab}
@@ -142,7 +145,13 @@ function Aeps() {
         }
       />
       {transactionId && (
-        <Suspense fallback={<Typography role="status">Loading transaction…</Typography>}>
+        <Suspense
+          fallback={
+            <Typography role="status" data-testid="aeps-invoice-loading">
+              Loading transaction…
+            </Typography>
+          }
+        >
           <InvoiceDialog
             service="aeps"
             id={transactionId}
@@ -151,13 +160,21 @@ function Aeps() {
         </Suspense>
       )}
       {query.isLoading && !status ? (
-        <Typography role="status">Checking AePS authentication…</Typography>
+        <Typography role="status" data-testid="aeps-auth-loading">
+          Checking AePS authentication…
+        </Typography>
       ) : query.isError && !status ? (
         <EmptyState
+          testId="aeps-auth-error"
           title="AePS authentication unavailable"
           description="Could not verify your daily AePS authentication status."
           action={
-            <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
+            <Button
+              testId="aeps-auth-retry"
+              size="small"
+              variant="outlined"
+              onClick={() => void query.refetch()}
+            >
               Retry
             </Button>
           }
@@ -165,6 +182,7 @@ function Aeps() {
       ) : (
         <Stack
           ref={panelRef}
+          data-testid="aeps-panel"
           tabIndex={-1}
           id={id + "-panel"}
           role="tabpanel"
@@ -180,6 +198,7 @@ function Aeps() {
               }
             >
               <TodayHistory
+                testId="aeps-today"
                 service="aeps"
                 transactionHref={({ id: rowId }) =>
                   `/aeps?tab=today&transactionId=${encodeURIComponent(rowId)}`

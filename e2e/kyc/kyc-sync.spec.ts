@@ -27,9 +27,11 @@ async function signIn(
   heading: "My queue" | "Dashboard",
 ) {
   await page.goto("/login");
-  await page.getByRole("textbox", { name: "Staff email" }).fill(email);
-  await page.getByLabel(/^Password\b/).fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByTestId("kyc-auth-email").fill(email);
+  await page
+    .getByTestId("kyc-auth-password")
+    .fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
+  await page.getByTestId("kyc-auth-submit").click();
   await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
 }
 
@@ -87,9 +89,7 @@ test("submitted onboarding application appears in manager open cases and exactly
         { timeout: 30_000, intervals: [1_000, 2_000, 5_000] },
       )
       .toBe(true);
-    const openRow = main(managerPage)
-      .getByRole("row")
-      .filter({ has: managerPage.getByRole("cell", { name: reviewId, exact: true }) });
+    const openRow = main(managerPage).getByTestId(`kyc-open-table-row-${reviewId}`);
     await expect(openRow).toContainText(mobile);
   } finally {
     await managerContext.close();
@@ -106,21 +106,19 @@ test("submitted onboarding application appears in manager open cases and exactly
         .first();
       await signIn(page, credentials, email, "My queue");
       await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
-      await main(page).getByRole("searchbox", { name: "Case reference" }).fill(reviewId);
-      await main(page).getByRole("button", { name: "Search" }).click();
+      await main(page).getByTestId("kyc-queue-ref-input").fill(reviewId);
+      await main(page).getByTestId("kyc-queue-filters-submit").click();
       await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
-      const rowCell = main(page).getByRole("cell", { name: reviewId, exact: true });
+      const row = main(page).getByTestId(`kyc-queue-table-row-${reviewId}`);
       const elsewhereText = main(page).getByText("This case is assigned to another officer.");
-      await expect(rowCell.or(elsewhereText)).toBeVisible();
-      if (await rowCell.isVisible()) {
+      await expect(row.or(elsewhereText)).toBeVisible();
+      if (await row.isVisible()) {
         visibleTo.push(email);
-        await main(page).getByRole("button", { name: "Clear filters" }).click();
-        await main(page)
-          .getByRole("searchbox", { name: "Mobile, agent code, or PAN" })
-          .fill(mobile);
-        await main(page).getByRole("button", { name: "Search" }).click();
+        await main(page).getByTestId("kyc-queue-filters-clear").click();
+        await main(page).getByTestId("kyc-queue-agent-input").fill(mobile);
+        await main(page).getByTestId("kyc-queue-filters-submit").click();
         await expect(queueResults).not.toHaveAttribute("aria-busy", "true");
-        await expect(main(page).getByRole("cell", { name: reviewId, exact: true })).toBeVisible();
+        await expect(main(page).getByTestId(`kyc-queue-table-row-${reviewId}`)).toBeVisible();
       } else {
         await expect(
           main(page).getByText("This case is assigned to another officer."),

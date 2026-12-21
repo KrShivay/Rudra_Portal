@@ -37,40 +37,44 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
   try {
     await page.goto("/profile/security");
 
-    const sessionsTable = page.getByRole("table", { name: "Active sessions" });
-    await expect(sessionsTable.getByRole("row")).toHaveCount(3);
+    const sessionsTable = page.getByTestId("profile-security-sessions");
+    await expect(
+      sessionsTable.getByTestId(/^profile-security-(sessions-header|session-row)$/),
+    ).toHaveCount(3);
     await expect(sessionsTable.getByText("This device", { exact: true })).toHaveCount(1);
 
-    const historyTable = page.getByRole("table", { name: "Recent sign-in activity" });
+    const historyTable = page.getByTestId("profile-security-history");
     await expect(historyTable).toBeVisible();
     await expect(historyTable.getByText("Successful sign-in").first()).toBeVisible();
 
     const tpin = credential(credentials, "TEST_FIXTURE_TPIN");
     const wrongTpin = tpin === "111111" ? "222222" : "111111";
 
-    await page.getByRole("button", { name: "Log out all other devices" }).click();
-    const otherDialog = page.getByRole("dialog", { name: "Log out all other devices" });
-    await otherDialog.getByLabel("TPIN").fill(wrongTpin);
-    await otherDialog.getByRole("button", { name: "Confirm" }).click();
+    await page.getByTestId("profile-security-revoke-others").click();
+    const otherDialog = page.getByTestId("profile-security-tpin-others");
+    await otherDialog.getByTestId("profile-security-tpin-others-input").fill(wrongTpin);
+    await otherDialog.getByTestId("profile-security-tpin-others-confirm").click();
 
     await expect(otherDialog).toBeVisible();
     await expect(otherDialog.getByText(/attempts? left/i)).toBeVisible();
     await expect(
-      page
-        .getByRole("table", { name: "Active sessions", includeHidden: true })
-        .getByRole("row", { includeHidden: true }),
+      sessionsTable.getByTestId(/^profile-security-(sessions-header|session-row)$/),
     ).toHaveCount(3);
-    await expect(page.getByText("Other devices signed out.")).toHaveCount(0);
+    await expect(page.getByTestId("profile-security-revoked")).toHaveCount(0);
 
     const stillValid = await other.page.request.get(`${apiUrl()}/v1/me`);
     expect(stillValid.ok()).toBe(true);
 
-    await otherDialog.getByLabel("TPIN").fill(tpin);
-    await otherDialog.getByRole("button", { name: "Confirm" }).click();
+    await otherDialog.getByTestId("profile-security-tpin-others-input").fill(tpin);
+    await otherDialog.getByTestId("profile-security-tpin-others-confirm").click();
 
     await expect(otherDialog).toBeHidden();
-    await expect(page.getByText("Other devices signed out.")).toBeVisible();
-    await expect(sessionsTable.getByRole("row")).toHaveCount(2);
+    await expect(page.getByTestId("profile-security-revoked")).toHaveText(
+      "Other devices signed out.",
+    );
+    await expect(
+      sessionsTable.getByTestId(/^profile-security-(sessions-header|session-row)$/),
+    ).toHaveCount(2);
     await expect(sessionsTable.getByText("This device", { exact: true })).toBeVisible();
     await expect(historyTable.getByText("Other devices signed out")).toBeVisible();
     await expect(page).toHaveURL(/\/profile\/security$/);
@@ -84,10 +88,10 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
     expect(cookieHeader).not.toBe("");
 
-    await page.getByRole("button", { name: "Log out everywhere" }).click();
-    const allDialog = page.getByRole("dialog", { name: "Log out everywhere" });
-    await allDialog.getByLabel("TPIN").fill(tpin);
-    await allDialog.getByRole("button", { name: "Confirm" }).click();
+    await page.getByTestId("profile-security-revoke-all").click();
+    const allDialog = page.getByTestId("profile-security-tpin-all");
+    await allDialog.getByTestId("profile-security-tpin-all-input").fill(tpin);
+    await allDialog.getByTestId("profile-security-tpin-all-confirm").click();
 
     await expect(page).toHaveURL(/\/login$/);
 

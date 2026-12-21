@@ -194,7 +194,7 @@ export function CreditRequests({
 
   return (
     <>
-      <Stack spacing={2.5}>
+      <Stack spacing={2.5} data-testid="admin-credit-requests-screen">
         <PageHeader
           title={m.creditRequests}
           subtitle="Review agent deposit requests, reconcile UTRs, and record approval decisions."
@@ -266,6 +266,7 @@ export function CreditRequests({
 
         <DataTable
           title={m.creditRequests}
+          testId="admin-credit-requests-table"
           columns={[
             m.submittedAt,
             { label: m.amount, numeric: true },
@@ -305,7 +306,7 @@ export function CreditRequests({
                   size="small"
                   label={m.agentSearch}
                   defaultValue={filters.agent ?? ""}
-                  inputProps={{ maxLength: 120 }}
+                  inputProps={{ maxLength: 120, "data-testid": "admin-credit-agent-search" }}
                   sx={{ minWidth: { sm: 200 } }}
                 />
                 <Stack
@@ -325,6 +326,7 @@ export function CreditRequests({
                     required
                     error={invalidDates}
                     InputLabelProps={{ shrink: true }}
+                    inputProps={{ "data-testid": "admin-credit-date-from" }}
                     sx={{ flex: 1, minWidth: 0 }}
                   />
                   <TextField
@@ -337,6 +339,7 @@ export function CreditRequests({
                     required
                     error={invalidDates}
                     InputLabelProps={{ shrink: true }}
+                    inputProps={{ "data-testid": "admin-credit-date-to" }}
                     sx={{ flex: 1, minWidth: 0 }}
                   />
                 </Stack>
@@ -362,6 +365,7 @@ export function CreditRequests({
           pagination={
             (!!page?.items.length || cursors.length > 0) && (
               <PagePagination
+                testId="admin-credit-requests-pagination"
                 page={cursors.length + 1}
                 hasMore={!query.isFetching && !!page?.nextCursor}
                 range={page?.items.length ? `${offset + 1}–${offset + page.items.length}` : ""}
@@ -401,6 +405,7 @@ export function CreditRequests({
                     <Tooltip title={row.agent.name}>
                       <Button
                         size="small"
+                        testId={`admin-credit-request-open-${row.id}`}
                         sx={{ p: 0, minWidth: 0, maxWidth: "100%", justifyContent: "flex-start" }}
                         onClick={(event) => {
                           lastOpener.current = event.currentTarget;
@@ -635,7 +640,12 @@ function RequestDetailDrawer({
             justifyContent="space-between"
             gap={1}
           >
-            <Button variant="outlined" onClick={close} sx={decisionButtonSx}>
+            <Button
+              variant="outlined"
+              testId="admin-credit-request-close"
+              onClick={close}
+              sx={decisionButtonSx}
+            >
               {m.close}
             </Button>
             {canDecide && row && (
@@ -645,6 +655,7 @@ function RequestDetailDrawer({
                     <Button
                       variant="outlined"
                       color="error"
+                      testId="admin-credit-request-reject"
                       sx={decisionButtonSx}
                       onClick={() => setDecision("reject")}
                     >
@@ -652,6 +663,7 @@ function RequestDetailDrawer({
                     </Button>
                     <Button
                       variant="contained"
+                      testId="admin-credit-request-approve"
                       sx={decisionButtonSx}
                       onClick={() => setDecision("approve")}
                     >
@@ -669,14 +681,25 @@ function RequestDetailDrawer({
         }
       >
         {detail.isLoading && (
-          <Stack role="status" aria-label={m.loading} spacing={2}>
+          <Stack
+            role="status"
+            aria-label={m.loading}
+            spacing={2}
+            data-testid="admin-credit-request-detail-loading"
+          >
             <Skeleton variant="rounded" animation={false} height={112} />
             <Skeleton variant="rounded" animation={false} height={180} />
           </Stack>
         )}
-        {detail.isError && <QueryError error={detail.error} retry={detail.refetch} />}
+        {detail.isError && (
+          <QueryError
+            testId="admin-credit-request-detail-error"
+            error={detail.error}
+            retry={detail.refetch}
+          />
+        )}
         {row && (
-          <Stack spacing={2}>
+          <Stack spacing={2} data-testid="admin-credit-request-detail">
             {decisionAlerts}
             <RequestFields row={row} />
             <Panel title={m.slip}>
@@ -798,6 +821,7 @@ function DecisionDialog({
   if (decision === "approve") {
     return (
       <ActionDialog
+        testId="admin-credit-approve-dialog"
         title={m.approveQuestion(money(row.amount), row.agent.name)}
         label={m.approve}
         close={close}
@@ -824,6 +848,7 @@ function DecisionDialog({
   }
   return (
     <ActionDialog
+      testId="admin-credit-reject-dialog"
       title={m.rejectRequest}
       label={m.reject}
       close={close}
@@ -856,6 +881,7 @@ function DecisionDialog({
             label={m.reason}
             defaultValue=""
             required
+            inputProps={{ "data-testid": "admin-credit-reject-reason" }}
             onChange={() => setMissingReason(false)}
             error={missingReason || fields.includes("reasonCode")}
             helperText={missingReason || fields.includes("reasonCode") ? m.chooseReason : undefined}
@@ -871,7 +897,7 @@ function DecisionDialog({
             name="note"
             label={m.note}
             multiline
-            inputProps={{ maxLength: 200 }}
+            inputProps={{ maxLength: 200, "data-testid": "admin-credit-reject-note" }}
             error={fields.includes("note")}
           />
         </>

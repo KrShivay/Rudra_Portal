@@ -59,7 +59,12 @@ export function OtpForm({
         flexWrap="wrap"
         useFlexGap
       >
-        <Button type="submit" variant="contained" disabled={!canSubmit}>
+        <Button
+          data-testid={testId && `${testId}-submit`}
+          type="submit"
+          variant="contained"
+          disabled={!canSubmit}
+        >
           {busy ? "Verifying…" : submitLabel}
         </Button>
         <ResendTimer key={resendKey} {...resend} />

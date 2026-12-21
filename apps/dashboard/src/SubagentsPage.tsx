@@ -35,7 +35,7 @@ function Row({ item }: { item: Item }) {
   const { language } = useLanguage();
   const [tone, label] = subAgentStatus[item.status];
   return (
-    <Paper variant="outlined" sx={{ p: 2 }} component="li">
+    <Paper variant="outlined" sx={{ p: 2 }} component="li" data-testid={`subagents-row-${item.id}`}>
       <Stack
         direction="row"
         justifyContent="space-between"
@@ -67,6 +67,7 @@ function Row({ item }: { item: Item }) {
           <Button
             component={Link}
             to={`/subagents/${item.id}`}
+            testId={`subagents-view-${item.id}`}
             size="small"
             aria-label={`View ${item.name}`}
           >
@@ -105,12 +106,12 @@ export function Component() {
   }
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3} data-testid="subagents-screen">
       <PageHeader
         title="Sub-agents"
         description="Add and manage the field officers who work under you."
         actions={
-          <Button variant="contained" onClick={() => setCreating(true)}>
+          <Button variant="contained" testId="subagents-add" onClick={() => setCreating(true)}>
             Add sub-agent
           </Button>
         }
@@ -130,38 +131,45 @@ export function Component() {
           label="Search by name or mobile"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          inputProps={{ maxLength: 50 }}
+          inputProps={{ maxLength: 50, "data-testid": "subagents-search-input" }}
           sx={{ flex: 1 }}
         />
         <TextField
           select
           size="small"
           label="Status"
+          SelectProps={{
+            SelectDisplayProps: {
+              "data-testid": "subagents-status",
+            } as import("react").HTMLAttributes<HTMLDivElement>,
+          }}
           value={status}
           onChange={(event) => filter({ status: event.target.value as "" | Item["status"] })}
           sx={{ minWidth: 160 }}
         >
-          <MenuItem value="">All</MenuItem>
+          <MenuItem value="" data-testid="subagents-status-all">
+            All
+          </MenuItem>
           {Object.entries(subAgentStatus).map(([value, [, label]]) => (
-            <MenuItem key={value} value={value}>
+            <MenuItem key={value} value={value} data-testid={`subagents-status-${value}`}>
               {label}
             </MenuItem>
           ))}
         </TextField>
-        <Button type="submit" variant="outlined">
+        <Button testId="subagents-search-submit" type="submit" variant="outlined">
           Search
         </Button>
       </Stack>
       {list.isError ? (
         errorCode(list.error) === "SUBAGENT_NOT_MANAGER" ? (
-          <EmptyState title="Sub-agents are not available">
+          <EmptyState testId="subagents-forbidden" title="Sub-agents are not available">
             Your account does not manage sub-agents.
           </EmptyState>
         ) : (
           <ErrorState title="Sub-agents unavailable" onRetry={list.refetch} />
         )
       ) : !page ? (
-        <div role="status" aria-label="Loading sub-agents">
+        <div role="status" aria-label="Loading sub-agents" data-testid="subagents-loading">
           <Skeleton sx={{ height: 160 }} />
         </div>
       ) : page.items.length ? (
@@ -170,6 +178,7 @@ export function Component() {
             component="ul"
             spacing={1.5}
             aria-label="Sub-agents"
+            data-testid="subagents-list"
             sx={{ listStyle: "none", m: 0, p: 0 }}
           >
             {page.items.map((item) => (
@@ -191,6 +200,7 @@ export function Component() {
         </Stack>
       ) : (
         <EmptyState
+          testId="subagents-empty"
           title={search || status ? "No sub-agents match" : "No sub-agents yet"}
           description={
             search || status

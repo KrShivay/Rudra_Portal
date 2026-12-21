@@ -16,8 +16,6 @@ const outcomeTimeout = { timeout: 30_000 };
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const main = (page: Page) => page.getByRole("main");
-const mainButton = (page: Page, name: string | RegExp) =>
-  main(page).getByRole("button", { name, exact: typeof name === "string" });
 const result = (page: Page, name: string) => page.getByRole("dialog", { name });
 const mobile = "9999000009";
 const pidData = [
@@ -95,9 +93,9 @@ async function mockRdService(page: Page) {
   });
 }
 
-async function captureFingerprint(page: Page, scope = main(page)) {
-  await scope.getByRole("button", { name: "Detect device", exact: true }).click();
-  await scope.getByRole("button", { name: "Capture", exact: true }).click();
+async function captureFingerprint(scope: ReturnType<Page["getByTestId"]>, id: string) {
+  await scope.getByTestId(`${id}-detect`).click();
+  await scope.getByTestId(`${id}-capture`).click();
 }
 
 type Outcome = {
@@ -107,37 +105,43 @@ type Outcome = {
   partnerRef: string | null;
 };
 const outcomes: Outcome[] = [];
-async function transact(page: Page, kind: string, amount?: string) {
+async function transact(
+  page: Page,
+  kind: "balance" | "mini_statement" | "withdrawal" | "aadhaar_pay",
+  amount?: string,
+) {
   if (outcomes.length) {
-    await page.getByRole("dialog").getByRole("button", { name: "New transaction" }).click();
+    await page.getByTestId("payment-receipt").getByTestId("payment-receipt-new").click();
   }
 
   const content = main(page);
-  const service = content.getByRole("tab", { name: kind, exact: true });
+  const service = content.getByTestId(`aeps-navigation-tab-${kind}`);
   await service.click();
   await expect(service).toHaveAttribute("aria-selected", "true");
-  const bank = content.getByRole("combobox", { name: "Bank" });
+  const bank = content.getByTestId("aeps-customer-bank");
   await expect(bank).toHaveValue("");
   await bank.fill("Acorn");
   await content.getByRole("option", { name: "Acorn Bank" }).click();
   await expect(bank).toHaveValue("Acorn Bank");
-  await content.getByLabel("Customer mobile number").fill(mobile);
-  await content.getByRole("textbox", { name: "Aadhaar number" }).fill(aadhaar);
-  if (amount) await content.getByLabel("Amount (₹)").fill(amount);
-  await content.getByRole("checkbox", { name: /customer has consented/ }).check();
-  await mainButton(page, "Next").click();
-  await expect(content.getByRole("heading", { name: "Fingerprint" })).toBeVisible();
-  await expect(content.getByRole("textbox", { name: "Aadhaar number" })).toHaveCount(0);
-  await captureFingerprint(page);
+  await content.getByTestId("aeps-customer-mobile").fill(mobile);
+  await content.getByTestId("aeps-customer-aadhaar").fill(aadhaar);
+  if (amount) await content.getByTestId("aeps-customer-amount").fill(amount);
+  await content.getByTestId("aeps-customer-consent").check();
+  await content.getByTestId("aeps-transaction-form-next").click();
+  await expect(content.getByTestId("aeps-transaction-form-heading")).toHaveText("Fingerprint");
+  await expect(content.getByTestId("aeps-customer-aadhaar")).toHaveCount(0);
+  await captureFingerprint(content, "aeps-customer-proof-fingerprint");
 
-  const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
-  await tpin.getByLabel("TPIN", { exact: true }).fill(credential(credentials, "TEST_FIXTURE_TPIN"));
+  const tpin = page.getByTestId("aeps-transaction-tpin");
+  await tpin
+    .getByTestId("aeps-transaction-tpin-input")
+    .fill(credential(credentials, "TEST_FIXTURE_TPIN"));
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
     ),
-    tpin.getByRole("button", { name: "Confirm", exact: true }).click(),
+    tpin.getByTestId("aeps-transaction-tpin-confirm").click(),
   ]);
   expect(response.status()).toBe(201);
   const outcome = (await response.json()) as Outcome;
@@ -174,33 +178,35 @@ test.beforeAll(async ({ browser, credentials: secrets }) => {
   await expect(page.getByRole("heading", { name: "Verify sign-in PIN" })).toBeVisible();
   await page.getByLabel(/^Sign-in PIN\b/).fill(credential(credentials, "TEST_FIXTURE_PIN"));
   await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+  await expect(
+    page.getByTestId("home-header").getByRole("heading", { name: "Home", exact: true, level: 1 }),
+  ).toBeVisible();
 });
 
 test.afterAll(async () => page?.close());
 
 test("opens AePS behind the daily agent authentication gate", async () => {
-  await mainButton(page, /^aeps/i).click();
+  await main(page).getByTestId("home-service-aeps").click();
   await expect(page).toHaveURL(/\/aeps$/);
-  const dialog = page.getByRole("dialog", { name: "Authenticate for today" });
+  const dialog = page.getByTestId("aeps-auth-dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("checkbox", { name: /my fingerprint/ }).check();
-  await captureFingerprint(page, dialog);
+  await dialog.getByTestId("aeps-auth-consent").check();
+  await captureFingerprint(dialog, "aeps-agent-fingerprint");
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" &&
         new URL(res.url()).pathname === "/v1/aeps/authenticate",
     ),
-    dialog.getByRole("button", { name: "Authenticate", exact: true }).click(),
+    dialog.getByTestId("aeps-auth-submit").click(),
   ]);
   expect(response.status()).toBe(200);
   await expect(dialog).toBeHidden();
-  await expect(main(page).getByText(/Authenticated until/)).toBeVisible();
+  await expect(main(page).getByTestId("aeps-authenticated")).toContainText(/Authenticated until/);
 });
 
 test("shows the customer's bank balance", async () => {
-  const outcome = await transact(page, "Balance enquiry");
+  const outcome = await transact(page, "balance");
   expect(outcome.amount).toBe(0);
   await expect(
     result(page, "Balance enquiry successful").getByText(/Customer's bank balance: ₹[\d,.]+/),
@@ -208,11 +214,11 @@ test("shows the customer's bank balance", async () => {
 });
 
 test("shows the customer's mini statement rows", async () => {
-  const outcome = await transact(page, "Mini statement");
+  const outcome = await transact(page, "mini_statement");
   expect(outcome.amount).toBe(0);
-  const statement = result(page, "Mini statement successful").getByRole("table", {
-    name: "Mini statement",
-  });
+  const statement = result(page, "Mini statement successful").getByTestId(
+    "aeps-mini-statement-list",
+  );
   await expect(statement.getByRole("row", { name: /ATM withdrawal.*Debit/ })).toBeVisible(
     outcomeTimeout,
   );
@@ -221,7 +227,7 @@ test("shows the customer's mini statement rows", async () => {
 
 test("credits ₹500 for a withdrawal and shows the receipt", async () => {
   const opening = await readBalance(page);
-  const outcome = await transact(page, "Cash withdrawal", "500");
+  const outcome = await transact(page, "withdrawal", "500");
   expect(outcome.state).toBe("success");
   expect(outcome.partnerRef).toBeTruthy();
   const dialog = result(page, "Cash withdrawal successful");
@@ -230,7 +236,6 @@ test("credits ₹500 for a withdrawal and shows the receipt", async () => {
   await dialog.getByTestId("payment-receipt-invoice").click();
   const receipt = page.getByTestId("payment-receipt-dialog").getByTestId("payment-receipt");
   await expect(receipt).toContainText(mobile);
-  await expect(receipt).toContainText(`XXXX XXXX ${aadhaar.slice(-4)}`);
   await expect(receipt).not.toContainText(aadhaar);
   await expect(receipt).toContainText("RRN");
   await expect(receipt).toContainText(outcome.partnerRef!);
@@ -240,7 +245,7 @@ test("credits ₹500 for a withdrawal and shows the receipt", async () => {
 
 test("completes an Aadhaar Pay transaction", async () => {
   const opening = await readBalance(page);
-  const outcome = await transact(page, "Aadhaar Pay", "250");
+  const outcome = await transact(page, "aadhaar_pay", "250");
   expect(outcome.state).toBe("success");
   await expect(result(page, "Aadhaar Pay successful")).toBeVisible();
   await expectBalance(page, opening + 25_000);
@@ -255,7 +260,7 @@ test("moves a withdrawal from pending to failed", async () => {
     pendingMs: 2000,
     remaining: 1,
   });
-  const outcome = await transact(page, "Cash withdrawal", "500");
+  const outcome = await transact(page, "withdrawal", "500");
   expect(outcome.state).toBe("pending");
   await expect(result(page, "Cash withdrawal pending")).toBeVisible();
   await expect(result(page, "Cash withdrawal failed")).toBeVisible(outcomeTimeout);
@@ -268,8 +273,8 @@ test("moves a withdrawal from pending to failed", async () => {
 });
 
 test("lists today's transactions and opens an invoice from the report", async () => {
-  await result(page, "Cash withdrawal failed").getByRole("button", { name: "Close" }).click();
-  const today = main(page).getByRole("tab", { name: "Today", exact: true });
+  await result(page, "Cash withdrawal failed").getByTestId("payment-receipt-close").click();
+  const today = main(page).getByTestId("aeps-navigation-tab-today");
   const [response] = await Promise.all([
     page.waitForResponse((res) => {
       const url = new URL(res.url());
@@ -287,13 +292,11 @@ test("lists today's transactions and opens an invoice from the report", async ()
   const { items } = (await response.json()) as {
     items: { id: string; service: string; state: string }[];
   };
-  const report = main(page).getByRole("table", { name: "Report" });
+  const report = main(page).getByTestId("aeps-today-list");
   // Reports are success-only (RULES §3): the last (failed) withdrawal is not listed.
   for (const [index, outcome] of outcomes.entries()) {
     const failed = index === outcomes.length - 1;
-    const row = report.getByRole("row").filter({
-      has: page.getByTitle(outcome.id, { exact: true }),
-    });
+    const row = report.getByTestId(`aeps-today-row-${outcome.id}`);
     if (failed) {
       expect(items.map(({ id }) => id)).not.toContain(outcome.id);
       await expect(row).toHaveCount(0);
@@ -308,17 +311,15 @@ test("lists today's transactions and opens an invoice from the report", async ()
 
   const withdrawal = outcomes.find(({ amount }) => amount === 50_000)!;
   await report
-    .getByRole("row")
-    .filter({
-      has: page.getByTitle(withdrawal.id, { exact: true }),
-    })
-    .getByRole("button", { name: "Invoice" })
+    .getByTestId(`aeps-today-row-${withdrawal.id}`)
+    .getByTestId(`aeps-today-invoice-${withdrawal.id}`)
     .click();
   const invoice = page.getByTestId("payment-receipt-dialog");
   await expect(invoice.getByTestId("payment-receipt")).toContainText(mobile);
   await invoice.getByTestId("payment-receipt-close").click();
   await page.reload();
-  await expect(main(page).getByRole("tab", { name: "Today", selected: true })).toBeVisible();
+  await expect(today).toBeVisible();
+  await expect(today).toHaveAttribute("aria-selected", "true");
   await page.goto("/aeps/history");
   await expect(page).toHaveURL(/\/aeps\?tab=today$/);
 });

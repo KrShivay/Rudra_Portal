@@ -108,12 +108,14 @@ export type BiometricCapturePanelProps = {
   biometric: BiometricCapture;
   options: CaptureOptions;
   installHref: string;
+  testId?: string;
 };
 
 export function BiometricCapturePanel({
   biometric,
   options,
   installHref,
+  testId,
 }: BiometricCapturePanelProps) {
   const { status, device, qScore, error } = biometric;
   const busy = status === "detecting" || status === "capturing";
@@ -128,17 +130,21 @@ export function BiometricCapturePanel({
   }
 
   return (
-    <section aria-label={msg.biometricCapture} className="rd-biometric-panel">
+    <section aria-label={msg.biometricCapture} className="rd-biometric-panel" data-testid={testId}>
       <style>{panelStyles}</style>
       {device && <strong>{device.name}</strong>}
-      <div role="status">{statusText}</div>
+      <div role="status" data-testid={testId && `${testId}-status`}>
+        {statusText}
+      </div>
       {error && (
-        <div role="alert">
+        <div role="alert" data-testid={testId && `${testId}-error`}>
           {errorText[error.code]}
           {(error.code === "DEVICE_NOT_FOUND" || error.code === "RD_NOT_READY") && (
             <>
               {" "}
-              <a href={installHref}>{msg.installationHelp}</a>
+              <a href={installHref} data-testid={testId && `${testId}-install`}>
+                {msg.installationHelp}
+              </a>
             </>
           )}
           {error.code === "POOR_QUALITY" && ` ${msg.quality(error.qScore)}`}
@@ -147,6 +153,7 @@ export function BiometricCapturePanel({
       <div className="rd-biometric-actions">
         <button
           type="button"
+          data-testid={testId && `${testId}-${device ? "capture" : "detect"}`}
           disabled={busy}
           onClick={() => void (device ? biometric.capture(options) : biometric.detect())}
         >
@@ -160,7 +167,11 @@ export function BiometricCapturePanel({
                 : msg.capture
               : msg.detectDevice}
         </button>
-        {!error && <a href={installHref}>{msg.howToInstall}</a>}
+        {!error && (
+          <a href={installHref} data-testid={testId && `${testId}-install`}>
+            {msg.howToInstall}
+          </a>
+        )}
       </div>
     </section>
   );

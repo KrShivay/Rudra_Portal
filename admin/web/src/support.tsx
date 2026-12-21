@@ -349,6 +349,7 @@ export function SupportTickets({ role }: { role: string }) {
       />
       <DataTable
         title="Complaints"
+        testId="admin-complaints-table"
         columns={[m.agent, "Subject", m.status, "Submitted (IST)", m.actions]}
         mobileCards
         showCompactToggle
@@ -409,7 +410,14 @@ export function SupportTickets({ role }: { role: string }) {
             </>
           ),
         }}
-        pagination={<PagePagination page={page} hasMore={data?.hasMore} onPageChange={setPage} />}
+        pagination={
+          <PagePagination
+            testId="admin-complaints-pagination"
+            page={page}
+            hasMore={data?.hasMore}
+            onPageChange={setPage}
+          />
+        }
       >
         {items.map((row) => (
           <TableRow

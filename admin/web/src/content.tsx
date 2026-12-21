@@ -171,6 +171,7 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
     getStatus: (item) => (item.active ? "active" : "inactive"),
     getSearchText: (item) =>
       [item.title, item.body, item.id, "linkRoute" in item && item.linkRoute].join(" "),
+    testId: `admin-${kind}-table`,
   });
 
   const selectedIndex = selectedId ? table.matches.findIndex((item) => item.id === selectedId) : -1;
@@ -221,17 +222,22 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid={`admin-${kind}-screen`}>
       <PageHeader
         title={m[kind]}
         actions={
-          <Button variant="contained" onClick={() => setAction({ kind: "create" })}>
+          <Button
+            variant="contained"
+            testId={`admin-${kind}-create`}
+            onClick={() => setAction({ kind: "create" })}
+          >
             {create}
           </Button>
         }
       />
       <DataTable
         title={m[kind]}
+        testId={`admin-${kind}-table`}
         columns={[
           m.title,
           m.startsAt,
@@ -283,7 +289,7 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
                 label={m.search}
                 type="search"
                 size="small"
-                autoComplete="off"
+                inputProps={{ "data-testid": `admin-${kind}-search-input` }}
                 value={table.term}
                 onChange={(event) => table.setTerm(event.target.value)}
                 sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
@@ -348,11 +354,16 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
             </TableCell>
             <TableCell>
               <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
-                <Button size="small" onClick={() => setAction({ kind: "edit", item })}>
+                <Button
+                  size="small"
+                  testId={`admin-${kind}-edit-${item.id}`}
+                  onClick={() => setAction({ kind: "edit", item })}
+                >
                   {m.edit}
                 </Button>
                 <Button
                   size="small"
+                  testId={`admin-${kind}-delete-${item.id}`}
                   onClick={() => setAction({ kind: "delete", item })}
                   color="error"
                 >
@@ -459,6 +470,7 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
       {action && (
         <ActionDialog
           twoColumns={action.kind !== "delete"}
+          testId={action.kind === "delete" ? `admin-${kind}-delete-dialog` : `admin-${kind}-dialog`}
           title={
             action.kind === "delete"
               ? m.confirmQuestion(m.delete)
@@ -524,6 +536,7 @@ function ContentFields({
         autoFocus
         value={title}
         onChange={(event) => setTitle(event.target.value)}
+        inputProps={{ "data-testid": `admin-${banner ? "banners" : "notices"}-title` }}
         sx={{ gridColumn: "1 / -1" }}
         {...errors("title")}
       />
@@ -535,6 +548,7 @@ function ContentFields({
         minRows={3}
         value={body}
         onChange={(event) => setBody(event.target.value)}
+        inputProps={{ "data-testid": `admin-${banner ? "banners" : "notices"}-body` }}
         sx={{ gridColumn: "1 / -1" }}
         {...errors("body")}
       />
@@ -543,7 +557,10 @@ function ContentFields({
         label={m.startsAt}
         required
         type="datetime-local"
-        inputProps={{ step: "any" }}
+        inputProps={{
+          step: "any",
+          "data-testid": `admin-${banner ? "banners" : "notices"}-starts-at`,
+        }}
         InputLabelProps={{ shrink: true }}
         defaultValue={prior ? localDate(prior.startsAt) : ""}
         {...errors("startsAt")}
@@ -552,7 +569,10 @@ function ContentFields({
         name="endsAt"
         label={m.endsAt}
         type="datetime-local"
-        inputProps={{ step: "any" }}
+        inputProps={{
+          step: "any",
+          "data-testid": `admin-${banner ? "banners" : "notices"}-ends-at`,
+        }}
         InputLabelProps={{ shrink: true }}
         defaultValue={prior?.endsAt ? localDate(prior.endsAt) : ""}
         {...errors("endsAt")}
@@ -564,6 +584,7 @@ function ContentFields({
             label={m.linkRoute}
             value={linkRoute}
             onChange={(event) => setLinkRoute(event.target.value)}
+            inputProps={{ "data-testid": "admin-banners-link-route" }}
             {...errors("linkRoute")}
           />
           <TextField
@@ -572,6 +593,7 @@ function ContentFields({
             type="number"
             required
             defaultValue={prior && "sortOrder" in prior ? prior.sortOrder : ""}
+            inputProps={{ "data-testid": "admin-banners-sort-order" }}
             {...errors("sortOrder")}
           />
         </>

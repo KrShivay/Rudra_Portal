@@ -118,6 +118,7 @@ function FeeBreakdown({
   return (
     <Paper
       aria-label="Fee quote"
+      data-testid={review ? "dmt-review-quote" : "dmt-amount-quote"}
       component="section"
       variant="outlined"
       sx={{ overflow: "hidden" }}
@@ -164,7 +165,11 @@ function FeeBreakdown({
           </Stack>
         ))}
       </Box>
-      {expired && <Alert severity="warning">{QUOTE_EXPIRED}</Alert>}
+      {expired && (
+        <Alert severity="warning" data-testid="dmt-quote-expired">
+          {QUOTE_EXPIRED}
+        </Alert>
+      )}
     </Paper>
   );
 }
@@ -205,7 +210,7 @@ export function Transfer({
   const words = paise === undefined ? undefined : amountInWords(paise);
 
   return (
-    <Stack spacing={1.5} sx={{ width: "100%" }}>
+    <Stack spacing={1.5} data-testid="dmt-transfer-amount" sx={{ width: "100%" }}>
       <Stack spacing={1}>
         <TextField
           fullWidth
@@ -218,7 +223,12 @@ export function Transfer({
             pricing.error ??
             (senderLimit === undefined ? undefined : `Up to ${amountLabel(senderLimit)}`)
           }
-          inputProps={{ "aria-label": "Amount (₹)", inputMode: "decimal", autoComplete: "off" }}
+          inputProps={{
+            "data-testid": "dmt-transfer-amount-input",
+            "aria-label": "Amount (₹)",
+            inputMode: "decimal",
+            autoComplete: "off",
+          }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start" disableTypography>
@@ -234,7 +244,8 @@ export function Transfer({
         />
         {balance !== undefined && (
           <Typography variant="body2" color="text.secondary">
-            Available to spend <MaskedBalance {...balanceProps} amount={balance} compact />
+            Available to spend{" "}
+            <MaskedBalance {...balanceProps} testId="dmt-amount-balance" amount={balance} compact />
           </Typography>
         )}
         {words && (
@@ -268,7 +279,17 @@ export function Transfer({
             <FormControlLabel
               key={value}
               value={value}
-              control={<Radio size="small" inputProps={{ "aria-label": modeLabel[value] }} />}
+              control={
+                <Radio
+                  size="small"
+                  inputProps={
+                    {
+                      "aria-label": modeLabel[value],
+                      "data-testid": `dmt-transfer-mode-${value}`,
+                    } as import("react").InputHTMLAttributes<HTMLInputElement>
+                  }
+                />
+              }
               label={
                 <Stack sx={{ py: 1, pr: 1 }} gap={0.25}>
                   <Stack direction="row" flexWrap="wrap" gap={0.5} alignItems="center">
@@ -308,11 +329,20 @@ export function Transfer({
           ))}
         </RadioGroup>
       </Box>
-      {pricing.waiting && <Typography role="status">Getting fee…</Typography>}
-      {expired && <Alert severity="warning">{QUOTE_EXPIRED}</Alert>}
+      {pricing.waiting && (
+        <Typography role="status" data-testid="dmt-transfer-quote-loading">
+          Getting fee…
+        </Typography>
+      )}
+      {expired && (
+        <Alert severity="warning" data-testid="dmt-transfer-quote-expired">
+          {QUOTE_EXPIRED}
+        </Alert>
+      )}
       {(expired || pricing.failed) && (
         <Button
           variant="outlined"
+          testId="dmt-transfer-quote-retry"
           onClick={pricing.refresh}
           sx={{ alignSelf: { sm: "flex-start" } }}
         >
@@ -327,7 +357,7 @@ export function TransferReview({ mode, quote }: { mode: Mode; quote: Quote }) {
   const { language } = useLanguage();
   const msg = dmtMessages[language];
   return (
-    <Stack spacing={2} sx={{ width: "100%" }}>
+    <Stack spacing={2} data-testid="dmt-transfer-review" sx={{ width: "100%" }}>
       <KeyValueList rows={[{ label: "Transfer mode", value: modeLabel[mode] }]} />
       {quote.split && (
         <Paper variant="outlined" sx={{ p: 2 }}>

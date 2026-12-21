@@ -253,11 +253,13 @@ export function PaymentStatus({
     <>
       <TpinDialog
         {...money.dialogProps}
+        testId="dmt-verify-tpin"
         onCancel={payment.cancelTpin}
         amountLabel={attempt && amountLabel(attempt.amount)}
       />
       {outcome && (
         <ResultDialog
+          testId="dmt-verify-result"
           open={payment.resultOpen}
           status={outcome}
           title={title}
@@ -268,10 +270,10 @@ export function PaymentStatus({
           actions={
             actions ?? [
               ...(outcome === "success" && result
-                ? [{ label: "View receipt", onClick: () => setInvoiceId(result.id) }]
+                ? [{ id: "receipt", label: "View receipt", onClick: () => setInvoiceId(result.id) }]
                 : []),
-              ...(onNew ? [{ label: "New transaction", onClick: onNew }] : []),
-              { label: "Close", onClick: onClose, variant: "text" },
+              ...(onNew ? [{ id: "new", label: "New transaction", onClick: onNew }] : []),
+              { id: "close", label: "Close", onClick: onClose, variant: "text" },
             ]
           }
           onClose={onClose}

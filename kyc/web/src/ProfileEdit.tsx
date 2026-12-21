@@ -125,6 +125,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
               InputProps={{ readOnly: !unlocked[field] }}
               inputProps={{
                 maxLength,
+                "data-testid": `kyc-profile-field-${field}`,
                 ...(type === "date" && unlocked[field] ? { max: adultDate } : {}),
               }}
               required={unlocked[field] && field !== "shopName"}
@@ -137,6 +138,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
             {closed && (
               <Button
                 type="button"
+                testId={`kyc-profile-edit-${field}`}
                 disabled={busy}
                 aria-label={unlocked[field] ? `Reset ${label}` : `Edit ${label}`}
                 onClick={() => {
@@ -214,7 +216,13 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
           <>
             <TextField
               select
-              SelectProps={{ native: true, inputProps: { "aria-label": "Reason code" } }}
+              SelectProps={{
+                native: true,
+                inputProps: {
+                  "aria-label": "Reason code",
+                  "data-testid": "kyc-profile-reason-code",
+                },
+              }}
               InputLabelProps={{ shrink: true }}
               label="Reason code"
               required
@@ -236,7 +244,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
               required
               multiline
               minRows={2}
-              inputProps={{ maxLength: 500 }}
+              inputProps={{ maxLength: 500, "data-testid": "kyc-profile-reason" }}
               value={reason}
               onChange={(event) => {
                 changed();
@@ -246,6 +254,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
             <Button
               type="submit"
               variant="contained"
+              testId="kyc-profile-submit"
               disabled={busy || !canSubmit}
               sx={{ alignSelf: "start" }}
             >
@@ -278,6 +287,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
           </Button>
           <Button
             variant="contained"
+            testId="kyc-profile-confirm-submit"
             disabled={save.busy}
             onClick={() => {
               if (!confirmation) return;
@@ -402,12 +412,17 @@ export function ProfileEdit({ api }: { api: KycApi }) {
               }}
               error={searchInvalid}
               helperText={searchInvalid ? agentIdentifierError : agentIdentifierHint}
-              inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
+              inputProps={{
+                pattern: agentIdentifierInputPattern,
+                maxLength: 10,
+                "data-testid": "kyc-profile-search-input",
+              }}
               sx={{ width: "100%", maxWidth: 360 }}
             />
             <Button
               type="submit"
               variant="contained"
+              testId="kyc-profile-search-submit"
               disabled={lookup.busy}
               sx={{ alignSelf: "start", whiteSpace: "nowrap" }}
             >

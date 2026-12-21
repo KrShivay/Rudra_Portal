@@ -115,8 +115,8 @@ export function SenderRegistration({
   }
 
   return (
-    <Stack spacing={2} sx={{ width: "100%" }}>
-      <Typography component="h2" variant="h5">
+    <Stack spacing={2} data-testid="dmt-registration" sx={{ width: "100%" }}>
+      <Typography component="h2" data-testid="dmt-registration-heading" variant="h5">
         {otpRef ? "Verify the customer's mobile" : "Register sender"}
       </Typography>
       {otpRef ? (
@@ -124,6 +124,7 @@ export function SenderRegistration({
           <Typography color="text.secondary">Enter the 6-digit OTP sent to {mobile}.</Typography>
           <OtpStep
             label="Customer OTP"
+            testId="dmt-registration-otp"
             submitLabel="Verify OTP"
             issuedAt={issuedAt}
             sendsLeft={maxSends - sends}
@@ -134,7 +135,14 @@ export function SenderRegistration({
           />
         </>
       ) : (
-        <Stack ref={formRef} component="form" spacing={2} onSubmit={submit} noValidate>
+        <Stack
+          ref={formRef}
+          component="form"
+          data-testid="dmt-registration-form"
+          spacing={2}
+          onSubmit={submit}
+          noValidate
+        >
           <Typography color="text.secondary">
             No sender was found for {mobile}. Register the customer to continue.
           </Typography>
@@ -150,7 +158,7 @@ export function SenderRegistration({
               label="Customer name"
               value={name}
               autoComplete="off"
-              inputProps={{ maxLength: 80 }}
+              inputProps={{ maxLength: 80, "data-testid": "dmt-registration-name" }}
               error={errorFor("name")}
               helperText={helperFor("name", "As per customer ID")}
               onChange={(event) => {
@@ -167,13 +175,14 @@ export function SenderRegistration({
                 type={field === "dateOfBirth" ? "date" : "text"}
                 InputLabelProps={field === "dateOfBirth" ? { shrink: true } : undefined}
                 autoComplete="off"
-                inputProps={
-                  field === "pincode"
+                inputProps={{
+                  "data-testid": `dmt-registration-${field === "dateOfBirth" ? "dob" : field}`,
+                  ...(field === "pincode"
                     ? { inputMode: "numeric", maxLength: 6 }
                     : field === "address"
                       ? { maxLength: 200 }
-                      : undefined
-                }
+                      : {}),
+                }}
                 error={errorFor(field)}
                 helperText={helperFor(field)}
                 onChange={(event) => {
@@ -187,12 +196,17 @@ export function SenderRegistration({
               />
             ))}
             {registerError && (
-              <Alert severity="error" sx={{ gridColumn: "1 / -1" }}>
+              <Alert
+                severity="error"
+                data-testid="dmt-registration-error"
+                sx={{ gridColumn: "1 / -1" }}
+              >
                 {registerError}
               </Alert>
             )}
             <Button
               type="submit"
+              testId="dmt-registration-submit"
               variant="contained"
               disabled={registering.isLoading}
               sx={{ justifySelf: { md: "start" } }}

@@ -36,6 +36,7 @@ export function I18nPublishDialog({
   return (
     <Dialog
       open
+      testId="admin-i18n-publish-dialog"
       fullWidth
       maxWidth="md"
       onClose={submission.busy ? undefined : close}
@@ -93,10 +94,11 @@ export function I18nPublishDialog({
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
-        <Button onClick={close} disabled={submission.busy}>
+        <Button testId="admin-i18n-publish-cancel" onClick={close} disabled={submission.busy}>
           {m.cancel}
         </Button>
         <Button
+          testId="admin-i18n-publish-confirm"
           variant="contained"
           disabled={!diff || error || loading || submission.busy}
           onClick={() => diff && void submission.run(() => publish(diff))}

@@ -61,6 +61,7 @@ export function SlipPreview({
     <Stack gap={1.5}>
       <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
         <Button
+          testId="admin-credit-slip-view"
           variant={issued ? "text" : "outlined"}
           disabled={busy}
           sx={{ borderRadius: "var(--rd-fx-radius-pill)" }}
@@ -69,8 +70,16 @@ export function SlipPreview({
           {issued ? m.retrySlip : m.viewSlip}
         </Button>
       </Stack>
-      {busy && <Typography role="status">{m.loading}</Typography>}
-      {error && <Alert severity="error">{error.text}</Alert>}
+      {busy && (
+        <Typography role="status" data-testid="admin-credit-slip-loading">
+          {m.loading}
+        </Typography>
+      )}
+      {error && (
+        <Alert severity="error" data-testid="admin-credit-slip-error">
+          {error.text}
+        </Alert>
+      )}
       {issued && (
         <SlipImage key={issued.grant} adminApiUrl={adminApiUrl} grant={issued.grant} pdf={pdf} />
       )}
@@ -142,6 +151,7 @@ function SlipImage({
           <Box
             component="canvas"
             ref={canvas}
+            data-testid="admin-credit-slip-preview"
             role="img"
             aria-label={m.slip}
             hidden={status !== "ready"}

@@ -167,18 +167,26 @@ export function QrPanel({
       : [{ label: msg.merchantFee, value: amountLabel(collection.fee) }]),
     { label: "Customer pays", value: amountLabel(collection.payable) },
     ...(collection.utr
-      ? [{ label: "UPI reference", value: collection.utr, copyText: collection.utr }]
+      ? [
+          {
+            label: "UPI reference",
+            value: collection.utr,
+            copyText: collection.utr,
+            copyTestId: "upi-qr-copy-reference",
+          },
+        ]
       : []),
   ];
 
   return frame(
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
+    <Paper data-testid="upi-qr-result" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
       <Stack spacing={2.5} alignItems="center">
         <Stack
           direction="row"
           gap={1}
           alignItems="center"
           justifyContent="space-between"
+          data-testid={`upi-qr-status-${status}`}
           width="100%"
         >
           <Typography component="h2" variant="h6">
@@ -191,20 +199,25 @@ export function QrPanel({
             {remaining > 0 ? (
               <Box
                 role="img"
+                data-testid="upi-qr-image"
                 aria-label={`UPI QR code for ${amountLabel(collection.payable)}`}
                 sx={{ bgcolor: "common.white", p: 2, borderRadius: 2, lineHeight: 0 }}
               >
                 <QRCode value={collection.qrPayload} size={220} />
               </Box>
             ) : (
-              <Alert severity="warning" sx={{ width: "100%" }}>
+              <Alert severity="warning" data-testid="upi-qr-validity-ended" sx={{ width: "100%" }}>
                 Expired. Do not collect payment.
               </Alert>
             )}
             <Typography variant="h4" component="p" fontWeight={700}>
               {amountLabel(collection.payable)}
             </Typography>
-            <Typography role="timer" color={remaining <= 20 ? "warning.main" : "text.secondary"}>
+            <Typography
+              role="timer"
+              data-testid="upi-qr-timer"
+              color={remaining <= 20 ? "warning.main" : "text.secondary"}
+            >
               {remaining > 0 ? `Expires in ${clock(remaining)}` : "QR validity ended"}
             </Typography>
             {remaining > 0 && (
@@ -215,7 +228,11 @@ export function QrPanel({
           </>
         ) : (
           (done || collection.message) && (
-            <Alert severity={done?.severity ?? "info"} sx={{ width: "100%" }}>
+            <Alert
+              data-testid={`upi-qr-outcome-${status}`}
+              severity={done?.severity ?? "info"}
+              sx={{ width: "100%" }}
+            >
               {done && <Typography fontWeight={700}>{done.title}</Typography>}
               {(collection.message ?? detail) && (
                 <Typography variant="body2">{collection.message ?? detail}</Typography>
@@ -224,16 +241,21 @@ export function QrPanel({
           )
         )}
         {!merchant && status === "pending" && remaining > 0 && (
-          <Alert severity="warning" sx={{ width: "100%" }}>
+          <Alert severity="warning" data-testid="upi-qr-cash-warning" sx={{ width: "100%" }}>
             Wait for confirmation before handing cash to the customer
           </Alert>
         )}
         {polled.isError && (
           <Alert
             severity="warning"
+            data-testid="upi-qr-status-error"
             sx={{ width: "100%" }}
             action={
-              <Button disabled={polled.isFetching} onClick={() => void polled.refetch()}>
+              <Button
+                testId="upi-qr-check-again"
+                disabled={polled.isFetching}
+                onClick={() => void polled.refetch()}
+              >
                 Check again
               </Button>
             }
@@ -244,16 +266,22 @@ export function QrPanel({
         {monitoringEnded && (
           <Alert
             severity="info"
+            data-testid="upi-qr-monitoring-ended"
             sx={{ width: "100%" }}
             action={
               inHistory || merchant ? (
                 polled.isError ? undefined : (
-                  <Button disabled={polled.isFetching} onClick={() => void polled.refetch()}>
+                  <Button
+                    testId="upi-qr-check-again"
+                    disabled={polled.isFetching}
+                    onClick={() => void polled.refetch()}
+                  >
                     Check again
                   </Button>
                 )
               ) : (
                 <Button
+                  testId="upi-qr-history"
                   component={Link}
                   to={`/upi?${new URLSearchParams({ tab: "history", id: collection.id })}`}
                 >
@@ -269,7 +297,7 @@ export function QrPanel({
           <KeyValueList rows={rows} />
         </Box>
         {failure && (
-          <Alert severity="error" sx={{ width: "100%" }}>
+          <Alert severity="error" data-testid="upi-qr-error" sx={{ width: "100%" }}>
             {failure}
           </Alert>
         )}
@@ -277,12 +305,16 @@ export function QrPanel({
           {status === "pending" ? (
             <>
               {!merchant && (
-                <Button disabled={cancelling.isLoading} onClick={() => void cancelQr()}>
+                <Button
+                  testId="upi-qr-cancel"
+                  disabled={cancelling.isLoading}
+                  onClick={() => void cancelQr()}
+                >
                   {cancelling.isLoading ? "Cancelling…" : "Cancel QR"}
                 </Button>
               )}
               {!merchant && remaining === 0 && (
-                <Button variant="contained" onClick={onDone}>
+                <Button testId="upi-qr-new" variant="contained" onClick={onDone}>
                   New QR
                 </Button>
               )}
@@ -290,9 +322,12 @@ export function QrPanel({
           ) : (
             <>
               {status === "success" && (
-                <Button onClick={() => setReceipt(true)}>View receipt</Button>
+                <Button testId="upi-qr-receipt" onClick={() => setReceipt(true)}>
+                  View receipt
+                </Button>
               )}
               <Button
+                testId="upi-qr-done"
                 variant="contained"
                 onClick={merchant && status !== "success" ? (onRetry ?? onDone) : onDone}
               >

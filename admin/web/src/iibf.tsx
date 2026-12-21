@@ -196,12 +196,18 @@ function CertificateDrawer({
             gap={1}
           >
             <Stack direction="row" flexWrap="wrap" gap={1}>
-              <Button variant="outlined" onClick={close} disabled={busy}>
+              <Button
+                variant="outlined"
+                testId="admin-iibf-detail-close"
+                onClick={close}
+                disabled={busy}
+              >
                 {m.close}
               </Button>
               {url && certificate && (
                 <Button
                   component="a"
+                  testId="admin-iibf-detail-download"
                   href={url}
                   download={`iibf-certificate.${extensions[certificate.contentType]}`}
                 >
@@ -214,6 +220,7 @@ function CertificateDrawer({
                 <Button
                   color="error"
                   variant="outlined"
+                  testId="admin-iibf-detail-reject"
                   disabled={busy}
                   onClick={() => requestDecision("reject")}
                 >
@@ -221,6 +228,7 @@ function CertificateDrawer({
                 </Button>
                 <Button
                   variant="contained"
+                  testId="admin-iibf-detail-approve"
                   disabled={busy}
                   onClick={() => requestDecision("approve")}
                 >
@@ -347,6 +355,7 @@ function CertificateDrawer({
       {confirmation && certificate && (
         <Dialog
           open
+          testId="admin-iibf-confirm-dialog"
           onClose={busy ? undefined : () => setConfirmation(undefined)}
           aria-labelledby="iibf-confirm-title"
         >
@@ -366,10 +375,19 @@ function CertificateDrawer({
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setConfirmation(undefined)} disabled={busy}>
+            <Button
+              testId="admin-iibf-confirm-cancel"
+              onClick={() => setConfirmation(undefined)}
+              disabled={busy}
+            >
               Cancel
             </Button>
-            <Button variant="contained" onClick={confirm} disabled={busy}>
+            <Button
+              testId="admin-iibf-confirm-submit"
+              variant="contained"
+              onClick={confirm}
+              disabled={busy}
+            >
               Confirm decision
             </Button>
           </DialogActions>

@@ -69,6 +69,7 @@ export function SubagentTpin<T>({
 
   return (
     <TpinDialog
+      testId="subagent-tpin"
       open={open}
       title={title}
       amountLabel={summary}

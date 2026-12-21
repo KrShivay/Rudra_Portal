@@ -35,6 +35,7 @@ export function PublishDialog({
   return (
     <Dialog
       open
+      testId="admin-onboarding-publish-dialog"
       fullWidth
       maxWidth="md"
       onClose={submission.busy ? undefined : close}
@@ -60,6 +61,7 @@ export function PublishDialog({
               <Box sx={{ overflow: "auto" }}>
                 <Table
                   size="small"
+                  data-testid="admin-onboarding-diff-table"
                   aria-label="Configuration changes"
                   sx={{ tableLayout: "fixed", minWidth: 480 }}
                 >
@@ -90,10 +92,11 @@ export function PublishDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={close} disabled={submission.busy}>
+        <Button testId="admin-onboarding-publish-cancel" onClick={close} disabled={submission.busy}>
           Cancel
         </Button>
         <Button
+          testId="admin-onboarding-publish-confirm"
           variant="contained"
           disabled={!diff || error || loading || submission.busy}
           onClick={() => diff && void submission.run(() => publish(diff))}

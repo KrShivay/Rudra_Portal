@@ -413,11 +413,13 @@ function ReasonSelect({
   reasons,
   value,
   change,
+  testId,
 }: {
   label: string;
   reasons: Reason[];
   value: string;
   change: (code: string) => void;
+  testId: string;
 }) {
   return (
     <TextField
@@ -426,6 +428,11 @@ function ReasonSelect({
       label={label}
       value={value}
       required
+      SelectProps={{
+        SelectDisplayProps: {
+          "data-testid": testId,
+        } as React.HTMLAttributes<HTMLDivElement>,
+      }}
       onChange={(event) => change(event.target.value)}
     >
       <MenuItem value="" disabled>
@@ -702,7 +709,11 @@ function Review({
               Print
             </Button>
             {mode === "manager" && isOpen(current.status) && (
-              <Button variant="outlined" onClick={() => setReassign(true)}>
+              <Button
+                variant="outlined"
+                testId="kyc-case-reassign"
+                onClick={() => setReassign(true)}
+              >
                 Reassign
               </Button>
             )}
@@ -1053,6 +1064,7 @@ function Review({
                           >
                             <Button
                               aria-label={`View document: ${file.label}`}
+                              testId="kyc-doc-view"
                               size="small"
                               onClick={() => selectDocument(file)}
                             >
@@ -1062,6 +1074,7 @@ function Review({
                               <>
                                 <Button
                                   size="small"
+                                  testId="kyc-doc-approve"
                                   aria-pressed={selected?.outcome === "approved"}
                                   aria-label={`Approve ${file.label}`}
                                   variant={selected?.outcome === "approved" ? "outlined" : "text"}
@@ -1072,6 +1085,7 @@ function Review({
                                 </Button>
                                 <Button
                                   size="small"
+                                  testId="kyc-doc-reject"
                                   aria-pressed={selected?.outcome === "rejected"}
                                   aria-label={`Reject ${file.label}`}
                                   variant={selected?.outcome === "rejected" ? "outlined" : "text"}
@@ -1093,6 +1107,7 @@ function Review({
                         <>
                           <ReasonSelect
                             label={`${file.label} rejection reason`}
+                            testId="kyc-doc-reason"
                             reasons={reasons}
                             value={selected.reasonCode ?? ""}
                             change={(code) =>
@@ -1190,12 +1205,17 @@ function Review({
                   multiline
                   minRows={1}
                   maxRows={3}
-                  inputProps={{ maxLength: 500 }}
+                  inputProps={{ maxLength: 500, "data-testid": "kyc-case-remark" }}
                 />
                 <TextField
                   select
                   label="Case rejection reason"
                   size="small"
+                  SelectProps={{
+                    SelectDisplayProps: {
+                      "data-testid": "kyc-case-reject-reason",
+                    } as React.HTMLAttributes<HTMLDivElement>,
+                  }}
                   value={reasonCode}
                   onChange={(event) => {
                     const next = event.target.value as Reason["code"] | "";
@@ -1266,6 +1286,7 @@ function Review({
                 <Stack direction="row" gap={1} flexWrap="wrap">
                   <Button
                     variant="contained"
+                    testId="kyc-case-approve"
                     disabled={!canApprove || submission.busy}
                     onClick={() => {
                       submission.clear();
@@ -1276,6 +1297,7 @@ function Review({
                   </Button>
                   <Button
                     variant="outlined"
+                    testId="kyc-case-reject"
                     disabled={!canReject || submission.busy}
                     onClick={() => {
                       submission.clear();
@@ -1364,7 +1386,12 @@ function Review({
             <Button onClick={() => setConfirmation(undefined)} disabled={submission.busy}>
               {m.cancel}
             </Button>
-            <Button variant="contained" onClick={decide} disabled={submission.busy}>
+            <Button
+              variant="contained"
+              testId="kyc-case-confirm-submit"
+              onClick={decide}
+              disabled={submission.busy}
+            >
               Confirm decision
             </Button>
           </DialogActions>
@@ -1493,7 +1520,7 @@ export function ReassignDialog({
               required
               multiline
               minRows={2}
-              inputProps={{ maxLength: 500 }}
+              inputProps={{ maxLength: 500, "data-testid": "kyc-reassign-reason" }}
             />
           </Stack>
         </DialogContent>
@@ -1501,7 +1528,12 @@ export function ReassignDialog({
           <Button onClick={close} disabled={submission.busy}>
             {m.cancel}
           </Button>
-          <Button type="submit" variant="contained" disabled={!valid || submission.busy}>
+          <Button
+            type="submit"
+            variant="contained"
+            testId="kyc-reassign-submit"
+            disabled={!valid || submission.busy}
+          >
             Confirm reassignment
           </Button>
         </DialogActions>

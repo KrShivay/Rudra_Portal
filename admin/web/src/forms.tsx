@@ -55,6 +55,7 @@ export function useSubmission() {
 }
 
 export function ActionDialog({
+  testId,
   title,
   children,
   close,
@@ -64,6 +65,7 @@ export function ActionDialog({
   twoColumns = false,
   destructive = false,
 }: {
+  testId?: string;
   title: string;
   children?: (fields: string[]) => ReactNode;
   close: () => void;
@@ -82,6 +84,7 @@ export function ActionDialog({
   return (
     <Dialog
       open
+      testId={testId}
       onClose={busy ? undefined : close}
       fullWidth
       maxWidth="sm"
@@ -99,7 +102,11 @@ export function ActionDialog({
               }}
             >
               {error && (
-                <Alert severity="error" sx={{ gridColumn: "1 / -1" }}>
+                <Alert
+                  severity="error"
+                  data-testid={testId && `${testId}-error`}
+                  sx={{ gridColumn: "1 / -1" }}
+                >
                   {error.text}
                 </Alert>
               )}
@@ -108,12 +115,18 @@ export function ActionDialog({
           </DialogContent>
         )}
         <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
-          <Button variant="outlined" onClick={close} disabled={busy}>
+          <Button
+            variant="outlined"
+            testId={testId && `${testId}-cancel`}
+            onClick={close}
+            disabled={busy}
+          >
             {m.cancel}
           </Button>
           <Button
             type="submit"
             variant="contained"
+            testId={testId && `${testId}-submit`}
             color={destructive ? "error" : "primary"}
             disabled={busy}
           >
@@ -153,19 +166,32 @@ export function TemporaryPassword({ password, close }: { password: string; close
     }
   }
   return (
-    <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="temporary-title">
+    <Dialog
+      open
+      testId="admin-temp-password-dialog"
+      onClose={close}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby="temporary-title"
+    >
       <DialogTitle id="temporary-title">{m.tempPassword}</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
           <Alert severity="warning">{m.tempWarning}</Alert>
-          <Typography component="code" sx={{ overflowWrap: "anywhere", userSelect: "all" }}>
+          <Typography
+            component="code"
+            data-testid="admin-temp-password-value"
+            sx={{ overflowWrap: "anywhere", userSelect: "all" }}
+          >
             {password}
           </Typography>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
-        <Button onClick={() => void copy()}>{m.copy}</Button>
-        <Button onClick={close} autoFocus>
+        <Button testId="admin-temp-password-copy" onClick={() => void copy()}>
+          {m.copy}
+        </Button>
+        <Button testId="admin-temp-password-close" onClick={close} autoFocus>
           {m.close}
         </Button>
       </DialogActions>
@@ -173,9 +199,25 @@ export function TemporaryPassword({ password, close }: { password: string; close
   );
 }
 
-export function QueryError({ error, retry }: { error: unknown; retry: () => void }) {
+export function QueryError({
+  error,
+  retry,
+  testId,
+}: {
+  error: unknown;
+  retry: () => void;
+  testId?: string;
+}) {
   return (
-    <Alert severity="error" action={<Button onClick={retry}>{m.retry}</Button>}>
+    <Alert
+      severity="error"
+      data-testid={testId}
+      action={
+        <Button testId={testId && `${testId}-retry`} onClick={retry}>
+          {m.retry}
+        </Button>
+      }
+    >
       {describeError(error).text}
     </Alert>
   );

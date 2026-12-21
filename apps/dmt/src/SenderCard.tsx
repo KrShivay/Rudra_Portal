@@ -12,10 +12,11 @@ export function SenderCard({ sender }: { sender: Sender }) {
       variant="outlined"
       component="section"
       aria-label="Sender details"
+      data-testid="dmt-sender-details"
       sx={{ p: 2, width: "100%", alignSelf: "stretch" }}
     >
       <Stack spacing={1}>
-        <Typography component="h3" variant="h5">
+        <Typography component="h3" data-testid="dmt-sender-name" variant="h5">
           {sender.name}
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={monoSx}>

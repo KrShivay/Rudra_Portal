@@ -88,6 +88,7 @@ export function SubagentCreate({
     <>
       <Dialog
         open={step === "form"}
+        testId="subagent-create-dialog"
         onClose={onClose}
         fullWidth
         maxWidth="sm"
@@ -96,7 +97,11 @@ export function SubagentCreate({
         <DialogTitle id="subagent-create-title">Add sub-agent</DialogTitle>
         <DialogContent>
           <Stack ref={formRef} spacing={2} sx={{ pt: 1 }}>
-            {problem && <Alert severity="error">{problem}</Alert>}
+            {problem && (
+              <Alert severity="error" data-testid="subagent-create-error">
+                {problem}
+              </Alert>
+            )}
             {states.isError && (
               <Alert
                 severity="error"
@@ -110,6 +115,15 @@ export function SubagentCreate({
                 key={field}
                 name={field}
                 select={field === "state"}
+                SelectProps={
+                  field === "state"
+                    ? {
+                        SelectDisplayProps: {
+                          "data-testid": "subagent-create-state",
+                        } as import("react").HTMLAttributes<HTMLDivElement>,
+                      }
+                    : undefined
+                }
                 size="small"
                 label={labels[field]}
                 value={values[field]}
@@ -118,6 +132,10 @@ export function SubagentCreate({
                 helperText={helperFor(field)}
                 autoComplete="off"
                 inputProps={{
+                  "data-testid":
+                    field === "state"
+                      ? undefined
+                      : `subagent-create-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`,
                   maxLength: field === "mobile" ? 10 : field === "pinCode" ? 6 : 200,
                   inputMode: field === "mobile" || field === "pinCode" ? "numeric" : undefined,
                 }}
@@ -125,7 +143,11 @@ export function SubagentCreate({
               >
                 {field === "state" &&
                   states.data?.items.map(({ code, name }) => (
-                    <MenuItem key={code} value={code}>
+                    <MenuItem
+                      key={code}
+                      value={code}
+                      data-testid={`subagent-create-state-${code.toLowerCase()}`}
+                    >
                       {name}
                     </MenuItem>
                   ))}
@@ -134,8 +156,10 @@ export function SubagentCreate({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="contained" onClick={review}>
+          <Button testId="subagent-create-cancel" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="contained" testId="subagent-create-submit" onClick={review}>
             Continue to TPIN
           </Button>
         </DialogActions>

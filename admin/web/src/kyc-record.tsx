@@ -24,10 +24,17 @@ export function AgentKycRecord({ agentId }: { agentId: string }) {
     },
     [agentId, dispatch],
   );
-  if (query.isError) return <QueryError error={query.error} retry={() => void query.refetch()} />;
+  if (query.isError)
+    return (
+      <QueryError
+        testId="admin-agent-kyc-error"
+        error={query.error}
+        retry={() => void query.refetch()}
+      />
+    );
   if (!query.currentData) {
     return (
-      <Stack role="status" aria-label={m.loading} spacing={2}>
+      <Stack role="status" aria-label={m.loading} spacing={2} data-testid="admin-agent-kyc-loading">
         <Skeleton variant="rounded" animation={false} height={104} />
         <Skeleton variant="rounded" animation={false} height={144} />
       </Stack>

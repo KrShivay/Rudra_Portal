@@ -133,6 +133,7 @@ export function TransferPaymentStatus({
     <>
       <TpinDialog
         {...money.dialogProps}
+        testId="dmt-transfer-tpin"
         onCancel={payment.cancelTpin}
         summary={
           <Stack gap={1.25}>
@@ -172,6 +173,7 @@ export function TransferPaymentStatus({
       />
       {outcome && (
         <Dialog
+          testId="dmt-transfer-result"
           open={payment.resultOpen}
           onClose={payment.closeResult}
           aria-labelledby={titleId}
@@ -281,7 +283,11 @@ export function TransferPaymentStatus({
                       <Typography variant="caption" sx={{ ...monoSx, overflowWrap: "anywhere" }}>
                         {result.id}
                       </Typography>
-                      <CopyButton text={result.id} label="Copy transaction ID" />
+                      <CopyButton
+                        testId="dmt-transfer-result-copy-id"
+                        text={result.id}
+                        label="Copy transaction ID"
+                      />
                     </Stack>
                   </Stack>
                 )}
@@ -362,13 +368,18 @@ export function TransferPaymentStatus({
             sx={{ flexWrap: "wrap", justifyContent: "center", gap: 0.5, px: 2, pb: 2 }}
           >
             {!chunks && (success || pending) && (
-              <Button variant="outlined" onClick={() => window.print()}>
+              <Button
+                testId="dmt-transfer-result-print"
+                variant="outlined"
+                onClick={() => window.print()}
+              >
                 Print
               </Button>
             )}
             {shareText && (
               <Button
                 variant="outlined"
+                testId="dmt-transfer-result-share"
                 onClick={() =>
                   window.open(
                     `https://wa.me/?text=${encodeURIComponent(shareText)}`,
@@ -381,14 +392,21 @@ export function TransferPaymentStatus({
               </Button>
             )}
             {!chunks && result && (success || pending) && (
-              <Button variant="outlined" onClick={() => setInvoiceId(result.id)}>
+              <Button
+                testId="dmt-transfer-result-invoice"
+                variant="outlined"
+                onClick={() => setInvoiceId(result.id)}
+              >
                 Invoice
               </Button>
             )}
-            <Button onClick={payment.closeResult}>Close</Button>
+            <Button testId="dmt-transfer-result-close" onClick={payment.closeResult}>
+              Close
+            </Button>
             <Button
               variant={pending ? "outlined" : "contained"}
               aria-keyshortcuts="N"
+              testId="dmt-transfer-result-new"
               onClick={onNew}
               endIcon={<kbd aria-hidden="true">N</kbd>}
               sx={{ flexBasis: "100%", borderRadius: "var(--rd-fx-radius-pill)" }}
@@ -401,6 +419,7 @@ export function TransferPaymentStatus({
                 <Button
                   variant="contained"
                   disabled={payment.checkingStatus}
+                  testId="dmt-transfer-result-check"
                   onClick={payment.checkStatus}
                   sx={{ flexBasis: "100%" }}
                 >
@@ -409,6 +428,7 @@ export function TransferPaymentStatus({
               ) : (
                 <Button
                   component={Link}
+                  testId="dmt-transfer-result-history"
                   to="/dmt?tab=today"
                   variant="contained"
                   sx={{ flexBasis: "100%" }}

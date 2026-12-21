@@ -59,12 +59,15 @@ export function DynamicQr({ frame }: { frame: Frame }) {
     );
   return query.isError ? (
     <EmptyState
+      testId="upi-dynamic-unavailable"
       title={msg.merchantUnavailable}
       actionLabel={msg.retry}
       onAction={() => void query.refetch()}
     />
   ) : (
-    <Typography role="status">{msg.merchantLoading}</Typography>
+    <Typography role="status" data-testid="upi-dynamic-loading">
+      {msg.merchantLoading}
+    </Typography>
   );
 }
 
@@ -113,6 +116,7 @@ function DynamicQrForm({
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
       <Stack
         component="form"
+        data-testid="upi-dynamic-form"
         ref={fields.formRef}
         noValidate
         spacing={2}
@@ -142,6 +146,7 @@ function DynamicQrForm({
         }}
       >
         <PaymentAmountField
+          testId="upi-dynamic-amount"
           name="amount"
           value={amount}
           disabled={submit.uncertain || submit.dialog.open}
@@ -173,13 +178,26 @@ function DynamicQrForm({
               : []),
           ]}
         />
-        {submit.uncertain && <Alert severity="warning">{msg.merchantUnknown}</Alert>}
-        {failure && <Alert severity="error">{failure}</Alert>}
-        <Button type="submit" variant="contained" disabled={submit.dialog.open}>
+        {submit.uncertain && (
+          <Alert severity="warning" data-testid="upi-dynamic-unknown">
+            {msg.merchantUnknown}
+          </Alert>
+        )}
+        {failure && (
+          <Alert severity="error" data-testid="upi-dynamic-error">
+            {failure}
+          </Alert>
+        )}
+        <Button
+          testId="upi-dynamic-submit"
+          type="submit"
+          variant="contained"
+          disabled={submit.dialog.open}
+        >
           {msg.generateQr}
         </Button>
       </Stack>
-      {submit.dialog.open && <TpinDialog {...submit.dialog} />}
+      {submit.dialog.open && <TpinDialog {...submit.dialog} testId="upi-dynamic-tpin" />}
       {leaveGuard}
     </Paper>
   );

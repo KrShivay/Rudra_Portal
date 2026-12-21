@@ -50,11 +50,13 @@ export function ServiceShortcuts({
   sections,
   idPrefix,
   onAll,
+  testId,
 }: {
   items?: readonly ServiceShortcut[];
   sections?: readonly ServiceShortcutSection[];
   idPrefix: string;
   onAll: () => void;
+  testId?: string;
 }) {
   const groupPrefix = useId();
   const visibleSections = (sections ?? (items ? [{ items }] : [])).filter(
@@ -135,6 +137,7 @@ export function ServiceShortcuts({
                         disabled={disabled}
                         aria-describedby={hintId}
                         aria-keyshortcuts={shortcut}
+                        data-testid={testId && `${testId}-${id}`}
                         onClick={onClick}
                         sx={{
                           flex: 1,
@@ -203,6 +206,7 @@ export function ServiceShortcuts({
                           size="small"
                           aria-label={favourite ? "Remove from favourites" : "Add to favourites"}
                           aria-pressed={Boolean(favourite)}
+                          data-testid={testId && `${testId}-favourite-${id}`}
                           onClick={onToggleFavourite}
                           sx={{
                             mr: 0.75,
@@ -227,6 +231,7 @@ export function ServiceShortcuts({
               )}
               {isLast && (
                 <Button
+                  data-testid={testId && `${testId}-all`}
                   onClick={onAll}
                   aria-label="All services"
                   sx={{

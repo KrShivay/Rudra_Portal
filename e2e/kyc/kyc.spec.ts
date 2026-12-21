@@ -30,9 +30,11 @@ async function signIn(
   heading: "My queue" | "Dashboard",
 ) {
   await page.goto("/login");
-  await page.getByRole("textbox", { name: "Staff email" }).fill(email);
-  await page.getByLabel(/^Password\b/).fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByTestId("kyc-auth-email").fill(email);
+  await page
+    .getByTestId("kyc-auth-password")
+    .fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
+  await page.getByTestId("kyc-auth-submit").click();
   await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
 }
 
@@ -45,7 +47,10 @@ async function settle(page: Page) {
   for (let attempt = 0; attempt < 12; attempt++) {
     await expect(results).not.toHaveAttribute("aria-busy", "true");
     if (!(await notice.isVisible())) return;
-    await main(page).getByRole("button", { name: "Refresh" }).click();
+    await main(page)
+      .getByTestId("kyc-sync-refresh")
+      .or(main(page).getByRole("button", { name: "Refresh" }))
+      .click();
   }
   await expect(notice).toBeHidden();
 }
@@ -87,45 +92,43 @@ test("officer sees the assigned queue and cannot approve with a rejected documen
 }) => {
   await signIn(page, credentials, staff.officer, "My queue");
   await settle(page);
-  await expect(main(page).getByRole("link", { name: "Review case" }).first()).toBeVisible();
+  await expect(main(page).getByTestId("kyc-case-open").first()).toBeVisible();
   await openCase(page, "Review case");
 
-  const approve = main(page).getByRole("button", { name: "Approve case" });
-  const reject = main(page).getByRole("button", { name: "Reject case" });
+  const approve = main(page).getByTestId("kyc-case-approve");
+  const reject = main(page).getByTestId("kyc-case-reject");
   await expect(approve).toBeDisabled();
-  const approveDocs = main(page).getByRole("button", { name: /^Approve (?!case$)/ });
-  const rejectDocs = main(page).getByRole("button", { name: /^Reject (?!case$)/ });
+  const approveDocs = main(page).getByTestId("kyc-doc-approve");
+  const rejectDocs = main(page).getByTestId("kyc-doc-reject");
   const count = await approveDocs.count();
   expect(count).toBeGreaterThan(0);
 
   await rejectDocs.first().click();
-  const viewDocs = main(page).getByRole("button", { name: /^View document: / });
+  const viewDocs = main(page).getByTestId("kyc-doc-view");
   for (let index = 1; index < count; index++) {
     // Approve is enabled only after the officer has opened that document.
     await viewDocs.nth(index).click();
     await expect(approveDocs.nth(index)).toBeEnabled();
     await approveDocs.nth(index).click();
   }
-  await main(page)
-    .getByRole("textbox", { name: /^Final remark/ })
-    .fill("Checked every document.");
+  await main(page).getByTestId("kyc-case-remark").fill("Checked every document.");
   await expect(approve).toBeDisabled();
 
   await expect(reject).toBeDisabled();
-  await choose(page, /rejection reason$/, /unreadable/i);
-  await choose(page, /^Case rejection reason/, /unreadable/i);
+  await main(page).getByTestId("kyc-doc-reason").first().click();
+  await page
+    .getByRole("option", { name: /unreadable/i })
+    .first()
+    .click();
+  await main(page).getByTestId("kyc-case-reject-reason").click();
+  await page
+    .getByRole("option", { name: /unreadable/i })
+    .first()
+    .click();
   await expect(reject).toBeEnabled();
   await reject.click();
-  await page
-    .getByRole("dialog", { name: "Reject this case?" })
-    .getByRole("button", {
-      name: "Confirm decision",
-    })
-    .click();
-  await page
-    .getByRole("alertdialog", { name: "Case rejected" })
-    .getByRole("button", { name: "Close" })
-    .click();
+  await page.getByTestId("kyc-case-confirm-submit").click();
+  await page.getByTestId("kyc-outcome-close").click();
   await expect(main(page).getByText("Checked every document.")).toBeVisible();
   await expect(reject).toHaveCount(0);
 });
@@ -148,10 +151,10 @@ test("manager sees counts and reassigns an open review with a reason", async ({
   await page.goto("/manager/report");
   await settle(page);
   await choose(page, /^Status/, "Assigned");
-  await main(page).getByRole("button", { name: "Apply filters" }).click();
+  await main(page).getByTestId("kyc-report-filters-submit").click();
   await openCase(page, "View case");
   const history = main(page).getByRole("heading", { name: "Assignment history" });
-  await main(page).getByRole("button", { name: "Reassign" }).click();
+  await main(page).getByTestId("kyc-case-reassign").click();
   const dialog = page.getByRole("dialog", { name: "Reassign case" });
   await dialog
     .getByRole("combobox", { name: /^Officer/ })
@@ -160,13 +163,10 @@ test("manager sees counts and reassigns an open review with a reason", async ({
     .click();
   await page.getByRole("option").nth(1).click();
   const reason = `Workload balancing ${Date.now()}`;
-  await dialog.getByRole("textbox", { name: /^Reason/ }).fill(reason);
-  await dialog.getByRole("button", { name: "Confirm reassignment" }).click();
+  await dialog.getByTestId("kyc-reassign-reason").fill(reason);
+  await dialog.getByTestId("kyc-reassign-submit").click();
   await expect(dialog).toBeHidden();
-  await page
-    .getByRole("alertdialog", { name: "Case reassigned" })
-    .getByRole("button", { name: "Close" })
-    .click();
+  await page.getByTestId("kyc-outcome-close").click();
   await expect(history).toBeVisible();
   await expect(main(page).getByText(reason)).toBeVisible();
 });
@@ -178,9 +178,9 @@ test("a staff shop address correction opens a new pending review visible to the 
   await signIn(page, credentials, staff.officer, "My queue");
   await settle(page);
   const fixtureRow = main(page)
-    .getByRole("row")
+    .getByTestId(/^kyc-queue-table-row-/)
     .filter({ has: page.getByRole("cell", { name: /^999900000[1-6]$/ }) })
-    .filter({ has: page.getByRole("link", { name: "Review case" }) });
+    .filter({ has: page.getByTestId("kyc-case-open") });
   while ((await fixtureRow.count()) === 0) {
     const next = main(page).getByRole("button", { name: "Next page" });
     if (!(await next.isVisible()) || (await next.isDisabled())) break;
@@ -196,24 +196,19 @@ test("a staff shop address correction opens a new pending review visible to the 
   const mobile = (
     await targetRow.getByRole("cell", { name: /^999900000[1-6]$/ }).innerText()
   ).trim();
-  await targetRow.getByRole("link", { name: "Review case" }).click();
+  await targetRow.getByTestId("kyc-case-open").click();
   await expect(main(page).getByRole("heading", { name: /^Case (review|details)$/ })).toBeVisible();
-  const approvals = main(page).getByRole("button", { name: /^Approve (?!case$)/ });
-  const views = main(page).getByRole("button", { name: /^View document: / });
+  const approvals = main(page).getByTestId("kyc-doc-approve");
+  const views = main(page).getByTestId("kyc-doc-view");
   for (const [index, button] of (await approvals.all()).entries()) {
     await views.nth(index).click();
     await expect(button).toBeEnabled();
     await button.click();
   }
-  await main(page)
-    .getByLabel(/^Final remark/)
-    .fill("Verified the original KYC evidence.");
-  await main(page).getByRole("button", { name: "Approve case" }).click();
-  await page.getByRole("button", { name: "Confirm decision" }).click();
-  await page
-    .getByRole("alertdialog", { name: "Case approved" })
-    .getByRole("button", { name: "Close" })
-    .click();
+  await main(page).getByTestId("kyc-case-remark").fill("Verified the original KYC evidence.");
+  await main(page).getByTestId("kyc-case-approve").click();
+  await page.getByTestId("kyc-case-confirm-submit").click();
+  await page.getByTestId("kyc-outcome-close").click();
   await expect(main(page).getByText("Verified the original KYC evidence.")).toBeVisible();
   await page.getByRole("button", { name: /Fictional KYC Officer/ }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -221,35 +216,26 @@ test("a staff shop address correction opens a new pending review visible to the 
 
   await signIn(page, credentials, staff.manager, "Dashboard");
   await page.goto("/agent-profile");
-  await main(page)
-    .getByRole("searchbox", { name: /^Mobile, agent code, or PAN/ })
-    .fill(mobile);
-  await main(page).getByRole("button", { name: "Search" }).click();
-  await main(page).getByRole("button", { name: "Edit Shop address" }).click();
-  await main(page)
-    .getByRole("textbox", { name: "Shop address", exact: true })
-    .fill("18 Sample Lane");
-  await main(page).getByLabel("Reason code").selectOption("INFORMATION_MISMATCH");
-  await main(page).getByLabel("Correction reason").fill("Verified updated shop evidence.");
-  await main(page).getByRole("button", { name: "Submit correction" }).click();
-  await page.getByRole("button", { name: "Confirm correction" }).click();
-  const createdDialog = page.getByRole("alertdialog", { name: "Pending review created" });
+  await main(page).getByTestId("kyc-profile-search-input").fill(mobile);
+  await main(page).getByTestId("kyc-profile-search-submit").click();
+  await main(page).getByTestId("kyc-profile-edit-shopAddress").click();
+  await main(page).getByTestId("kyc-profile-field-shopAddress").fill("18 Sample Lane");
+  await main(page).getByTestId("kyc-profile-reason-code").selectOption("INFORMATION_MISMATCH");
+  await main(page).getByTestId("kyc-profile-reason").fill("Verified updated shop evidence.");
+  await main(page).getByTestId("kyc-profile-submit").click();
+  await page.getByTestId("kyc-profile-confirm-submit").click();
+  const createdDialog = page.getByTestId("kyc-outcome");
   const success = createdDialog.getByText(/^New pending review created\. Reference kr_/);
   await expect(success).toBeVisible();
   const reference = (await success.innerText()).split(" ").at(-1)!;
-  await createdDialog.getByRole("button", { name: "Close" }).click();
+  await createdDialog.getByTestId("kyc-outcome-close").click();
 
   await page.goto("/manager/report");
   await settle(page);
-  await main(page)
-    .getByRole("searchbox", { name: /^Mobile, agent code, or PAN/ })
-    .fill(mobile);
-  await main(page).getByRole("button", { name: "Apply filters" }).click();
+  await main(page).getByTestId("kyc-report-agent-input").fill(mobile);
+  await main(page).getByTestId("kyc-report-filters-submit").click();
   await settle(page);
-  const link = page
-    .getByRole("link", { name: "View case" })
-    .and(page.locator(`a[href="/manager/cases/${reference}"]`));
-  const row = main(page).getByRole("row").filter({ has: link });
+  const row = main(page).getByTestId(`kyc-report-table-row-${reference}`);
   await expect(row).toContainText(/Pending|Assigned/);
   await expect(row).toContainText(mobile);
   await row.getByRole("link", { name: "View case" }).click();
@@ -262,7 +248,7 @@ test("manager exports a CSV without Aadhaar or PAN values", async ({ page, crede
   await signIn(page, credentials, staff.manager, "Dashboard");
   await page.goto("/manager/report");
   await settle(page);
-  const exportCsv = main(page).getByRole("button", { name: "Export CSV" });
+  const exportCsv = main(page).getByTestId("kyc-report-export");
   await expect(exportCsv).toBeEnabled();
   const download = page.waitForEvent("download");
   await exportCsv.click();
@@ -280,18 +266,20 @@ test("officer cannot open another officer's review", async ({ page, browser, cre
   const foreign = await otherOfficerCase(browser, credentials);
   await signIn(page, credentials, staff.officer, "My queue");
   await page.goto(foreign);
-  const missingDialog = page.getByRole("alertdialog", { name: "Request failed" });
+  const missingDialog = page.getByTestId("kyc-outcome");
   await expect(missingDialog.getByText("This record could not be found.")).toBeVisible();
-  await missingDialog.getByRole("button", { name: "Close" }).click();
+  await missingDialog.getByTestId("kyc-outcome-close").click();
   await expect(main(page).getByRole("heading", { name: "Case review" })).toHaveCount(0);
 });
 
 for (const email of ["admin@backoffice.example", "officer@backoffice.example"]) {
   test(`${email} cannot sign in on the KYC origin`, async ({ page, credentials }) => {
     await page.goto("/login");
-    await page.getByRole("textbox", { name: "Staff email" }).fill(email);
-    await page.getByLabel(/^Password\b/).fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
-    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByTestId("kyc-auth-email").fill(email);
+    await page
+      .getByTestId("kyc-auth-password")
+      .fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
+    await page.getByTestId("kyc-auth-submit").click();
     await expect(page.getByRole("alert")).toContainText("Access denied");
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   });

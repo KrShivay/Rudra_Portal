@@ -340,13 +340,18 @@ function MoneyTransfer({
   }
 
   const changeMobile = mobile && (
-    <Button onClick={clearSender} sx={{ alignSelf: { sm: "flex-start" } }}>
+    <Button
+      testId="dmt-sender-change-mobile"
+      onClick={clearSender}
+      sx={{ alignSelf: { sm: "flex-start" } }}
+    >
       Change mobile number
     </Button>
   );
   const senderContent = !mobile ? (
     <Stack
       component="form"
+      data-testid="dmt-sender-lookup-form"
       onSubmit={(event) => void findSender(event)}
       noValidate
       direction="column"
@@ -363,10 +368,20 @@ function MoneyTransfer({
         }}
         error={Boolean(errors.mobile)}
         helperText={errors.mobile ? msg.lookupMobileInvalid : "10-digit mobile starting with 6–9"}
-        inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 10 }}
+        inputProps={{
+          inputMode: "numeric",
+          autoComplete: "off",
+          maxLength: 10,
+          "data-testid": "dmt-sender-mobile",
+        }}
         fullWidth
       />
-      <Button aria-keyshortcuts="Enter" type="submit" variant="contained">
+      <Button
+        testId="dmt-sender-lookup"
+        aria-keyshortcuts="Enter"
+        type="submit"
+        variant="contained"
+      >
         Look up
       </Button>
     </Stack>
@@ -375,6 +390,7 @@ function MoneyTransfer({
       <>
         <KycPanel mobile={mobile} onVerified={afterRegistration} />
         <Button
+          testId="dmt-kyc-back"
           aria-keyshortcuts="Escape"
           onClick={() => setKyc(false)}
           sx={{ alignSelf: { sm: "flex-start" } }}
@@ -388,7 +404,9 @@ function MoneyTransfer({
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
           {changeMobile}
           {sender.kyc === "none" && (
-            <Button onClick={() => setKyc(true)}>Complete Aadhaar KYC</Button>
+            <Button testId="dmt-kyc-open" onClick={() => setKyc(true)}>
+              Complete Aadhaar KYC
+            </Button>
           )}
         </Stack>
       </>
@@ -404,21 +422,26 @@ function MoneyTransfer({
         />
       ) : config.isError ? (
         <EmptyState
+          testId="dmt-config-error"
           title={msg.configUnavailable}
           actionLabel={msg.retry}
           onAction={() => void config.refetch()}
         />
       ) : (
-        <Typography role="status">{msg.configLoading}</Typography>
+        <Typography role="status" data-testid="dmt-config-loading">
+          {msg.configLoading}
+        </Typography>
       )}
       {changeMobile}
     </>
   ) : lookup.isFetching ? (
-    <Typography role="status">Looking up sender…</Typography>
+    <Typography role="status" data-testid="dmt-sender-loading">
+      Looking up sender…
+    </Typography>
   ) : (
     <>
-      <EmptyState title="Sender unavailable">
-        <Button variant="outlined" onClick={() => void lookup.refetch()}>
+      <EmptyState testId="dmt-sender-error" title="Sender unavailable">
+        <Button testId="dmt-sender-retry" variant="outlined" onClick={() => void lookup.refetch()}>
           Retry
         </Button>
       </EmptyState>
@@ -455,6 +478,7 @@ function MoneyTransfer({
         }}
       >
         <StepperForm
+          testId="dmt-transfer-form"
           activeStep={step}
           onStepChange={setStep}
           onSubmit={confirm}
@@ -492,6 +516,7 @@ function MoneyTransfer({
                 }}
               >
                 <SummaryCard
+                  testId="dmt-sender-summary"
                   title="Sender"
                   name={sender.name}
                   initials={sender.name
@@ -513,6 +538,7 @@ function MoneyTransfer({
                 />
                 {step > 1 && beneficiary && (
                   <SummaryCard
+                    testId="dmt-beneficiary-summary"
                     title="Beneficiary"
                     name={beneficiary.verifiedName || beneficiary.name}
                     avatar={<ServiceIcon name="settlement" />}
@@ -558,7 +584,11 @@ function MoneyTransfer({
               label: stepLabels[2],
               content: (
                 <>
-                  {coolingDown && <Alert severity="warning">{pendingCooldownMessage}</Alert>}
+                  {coolingDown && (
+                    <Alert severity="warning" data-testid="dmt-transfer-cooldown">
+                      {pendingCooldownMessage}
+                    </Alert>
+                  )}
                   <Transfer
                     amount={amount}
                     mode={mode}
@@ -586,13 +616,13 @@ function MoneyTransfer({
           ]}
         />
         {payment.unknownSubmission && (
-          <Alert severity="warning" sx={{ mt: 2 }}>
+          <Alert severity="warning" data-testid="dmt-transfer-unknown" sx={{ mt: 2 }}>
             The transfer status is unknown and no transaction ID was returned. Retry the same
             transfer with a fresh TPIN, or check Transfer history before starting another transfer.
           </Alert>
         )}
         {lockedReview && coolingDown && !payment.resultOpen && !payment.invoiceId && (
-          <Alert severity="warning" sx={{ mt: 2 }}>
+          <Alert severity="warning" data-testid="dmt-transfer-cooldown" sx={{ mt: 2 }}>
             {pendingCooldownMessage}
           </Alert>
         )}
@@ -600,6 +630,7 @@ function MoneyTransfer({
           <Stack direction="row" justifyContent="flex-end" spacing={1} sx={{ mt: 2 }}>
             {payment.quoteInvalid && (
               <Button
+                testId="dmt-transfer-requote"
                 onClick={() => {
                   payment.reset();
                   pricing.refresh();
@@ -611,16 +642,22 @@ function MoneyTransfer({
             )}
             {isFinalResult ? (
               <>
-                <Button variant="outlined" disabled={blocked} onClick={confirm}>
+                <Button
+                  testId="dmt-transfer-view-result"
+                  variant="outlined"
+                  disabled={blocked}
+                  onClick={confirm}
+                >
                   View result
                 </Button>
-                <Button variant="contained" onClick={newTransaction}>
+                <Button testId="dmt-transfer-new" variant="contained" onClick={newTransaction}>
                   New transfer
                 </Button>
               </>
             ) : (
               <Button
                 variant="contained"
+                testId="dmt-transfer-retry"
                 aria-keyshortcuts="Enter"
                 disabled={blocked}
                 onClick={confirm}
@@ -670,7 +707,7 @@ export function Component() {
   const [cooldowns, setCooldowns] = useState<Record<string, number>>({});
   return (
     <DmtAccess>
-      <Stack spacing={2} sx={{ minWidth: 0 }}>
+      <Stack spacing={2} data-testid="dmt-screen" sx={{ minWidth: 0 }}>
         <ServicePaymentHeader
           icon={<ServiceIcon name="transfer" />}
           title="Money transfer"
@@ -704,12 +741,14 @@ export function Component() {
         />
         <Box
           id="dmt-panel"
+          data-testid="dmt-panel"
           role="tabpanel"
           aria-labelledby={history ? "dmt-tab-today" : "dmt-tab-transfer"}
         >
           {history ? (
             <>
               <TodayHistory
+                testId="dmt-today"
                 service="bc"
                 transactionHref={({ id }) =>
                   `/dmt?tab=today&transactionId=${encodeURIComponent(id)}`

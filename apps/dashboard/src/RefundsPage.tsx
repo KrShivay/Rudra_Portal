@@ -67,6 +67,7 @@ function RefundDrawer({ id, close }: { id: string; close: () => void }) {
       onClose={close}
       PaperProps={{
         id: "refund-details",
+        "data-testid": "refund-details",
         role: "dialog",
         "aria-modal": true,
         "aria-labelledby": "refund-title",
@@ -78,7 +79,7 @@ function RefundDrawer({ id, close }: { id: string; close: () => void }) {
           <Typography id="refund-title" component="h2" variant="h6">
             Refund details
           </Typography>
-          <Button size="small" onClick={close} autoFocus>
+          <Button size="small" testId="refund-details-close" onClick={close} autoFocus>
             Close
           </Button>
         </Stack>
@@ -190,7 +191,7 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
     <Paper variant="outlined" sx={{ p: { xs: 0.5, sm: 1.5 } }}>
       {page.items.length ? (
         <TableContainer sx={{ maxHeight: { md: "60vh" } }}>
-          <Table size="small" stickyHeader aria-label="Refunds">
+          <Table size="small" stickyHeader aria-label="Refunds" data-testid="refunds-list">
             <TableHead>
               <TableRow>
                 <TableCell>Service</TableCell>
@@ -204,7 +205,13 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
             </TableHead>
             <TableBody>
               {page.items.map((item) => (
-                <TableRow key={item.id} hover sx={{ height: 44 }}>
+                <TableRow
+                  key={item.id}
+                  hover
+                  data-testid={`refunds-row-${item.id}`}
+                  data-status={item.status}
+                  sx={{ height: 44 }}
+                >
                   <TableCell component="th" scope="row">
                     {services[item.service]}
                     <Typography
@@ -229,6 +236,7 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
                     <Button
                       size="small"
                       aria-haspopup="dialog"
+                      testId={`refunds-details-${item.id}`}
                       aria-label={`Details for refund ${item.id}`}
                       onClick={() => setSelected(item.id)}
                     >

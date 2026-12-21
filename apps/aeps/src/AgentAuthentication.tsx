@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { useDispatch } from "react-redux";
 import {
   Checkbox,
@@ -79,6 +79,9 @@ function AgentAuthenticationFields({
           control={
             <Checkbox
               autoFocus={autoFocusConsent}
+              inputProps={
+                { "data-testid": "aeps-auth-consent" } as InputHTMLAttributes<HTMLInputElement>
+              }
               checked={consent}
               disabled={busy}
               onChange={(event) => setConsent(event.target.checked)}
@@ -87,18 +90,25 @@ function AgentAuthenticationFields({
           label={agentConsent}
         />
         {showConsentError && !consent && (
-          <FormHelperText error>{msg.consentRequired}</FormHelperText>
+          <FormHelperText error data-testid="aeps-auth-consent-error">
+            {msg.consentRequired}
+          </FormHelperText>
         )}
       </div>
       {!busy && (
         <div
           role="group"
+          data-testid="aeps-auth-capture"
           aria-label="Agent fingerprint"
           aria-describedby={error ? "aeps-agent-capture-error" : undefined}
         >
-          <FingerprintCapture biometric={biometric} />
+          <FingerprintCapture testId="aeps-agent-fingerprint" biometric={biometric} />
           {error && (
-            <FormHelperText id="aeps-agent-capture-error" error>
+            <FormHelperText
+              id="aeps-agent-capture-error"
+              data-testid="aeps-auth-capture-error"
+              error
+            >
               {error}
             </FormHelperText>
           )}
@@ -126,8 +136,20 @@ function AgentAuthenticationDialogBody({
   }
 
   return (
-    <Dialog open onClose={cancel} fullWidth maxWidth="sm" aria-labelledby={titleId}>
-      <form autoComplete="off" onSubmit={(event) => void state.submit(event)} noValidate>
+    <Dialog
+      testId="aeps-auth-dialog"
+      open
+      onClose={cancel}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby={titleId}
+    >
+      <form
+        data-testid="aeps-auth-form"
+        autoComplete="off"
+        onSubmit={(event) => void state.submit(event)}
+        noValidate
+      >
         <DialogTitle id={titleId}>Authenticate for today</DialogTitle>
         <DialogContent>
           <Stack
@@ -141,10 +163,15 @@ function AgentAuthenticationDialogBody({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
-          <Button onClick={cancel} disabled={state.busy}>
+          <Button testId="aeps-auth-cancel" onClick={cancel} disabled={state.busy}>
             Cancel
           </Button>
-          <Button type="submit" variant="contained" disabled={!state.ready || state.busy}>
+          <Button
+            testId="aeps-auth-submit"
+            type="submit"
+            variant="contained"
+            disabled={!state.ready || state.busy}
+          >
             {state.busy ? "Authenticating…" : "Authenticate"}
           </Button>
         </DialogActions>

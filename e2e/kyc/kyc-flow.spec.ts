@@ -213,10 +213,10 @@ test("back office shows the KYC record to a manager, not to support, and audits 
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Agents", exact: true })
     .click();
-  await manager.getByLabel("Mobile, PAN, or agent code").fill(fixtures.ready);
-  await manager.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
-  await manager.locator("main a[href^='/agents/']").click();
-  await manager.getByRole("button", { name: "KYC record", exact: true }).click();
+  await manager.getByTestId("admin-agents-search-input").fill(fixtures.ready);
+  await manager.getByTestId("agents-filters-submit").click();
+  await manager.getByTestId(/^admin-agent-open-/).click();
+  await manager.getByTestId("admin-agent-kyc-toggle").click();
   await expect(manager.getByText("Personal details")).toBeVisible();
   await expect(manager.getByRole("heading", { name: "PAN card" })).toBeVisible();
   await manager.getByRole("button", { name: "View PAN card" }).click();
@@ -238,11 +238,11 @@ test("back office shows the KYC record to a manager, not to support, and audits 
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Agents", exact: true })
     .click();
-  await supportPage.getByLabel("Mobile, PAN, or agent code").fill(fixtures.ready);
-  await supportPage.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
-  await supportPage.locator("main a[href^='/agents/']").click();
-  await expect(supportPage.getByRole("button", { name: "Reset PIN", exact: true })).toBeVisible();
-  await expect(supportPage.getByRole("button", { name: "KYC record", exact: true })).toHaveCount(0);
+  await supportPage.getByTestId("admin-agents-search-input").fill(fixtures.ready);
+  await supportPage.getByTestId("agents-filters-submit").click();
+  await supportPage.getByTestId(/^admin-agent-open-/).click();
+  await expect(supportPage.getByTestId("admin-agent-reset-pin")).toBeVisible();
+  await expect(supportPage.getByTestId("admin-agent-kyc-toggle")).toHaveCount(0);
   await supportContext.close();
   await staff.close();
 });

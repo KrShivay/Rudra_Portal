@@ -209,7 +209,7 @@ export function Component() {
     refetchOnMountOrArgChange: true,
   });
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3} data-testid="profile-screen">
       <PageHeader
         title="Profile"
         description="Your account details, services and security settings."
@@ -219,7 +219,7 @@ export function Component() {
       ) : data ? (
         <ProfileDetails key={data.id} profile={data} />
       ) : (
-        <Box role="status" aria-label="Loading profile">
+        <Box role="status" aria-label="Loading profile" data-testid="profile-loading">
           <Skeleton sx={{ height: 224 }} />
         </Box>
       )}

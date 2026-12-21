@@ -58,6 +58,7 @@ export function Users({ profile }: { profile: Profile }) {
     rows: query.data,
     getStatus: (user) => (user.disabledAt ? "disabled" : "enabled"),
     getSearchText: (user) => [user.name, user.email, m.roles[user.role], user.id].join(" "),
+    testId: "admin-users-table",
   });
 
   const selectedIndex = selectedId ? table.matches.findIndex((user) => user.id === selectedId) : -1;
@@ -118,17 +119,22 @@ export function Users({ profile }: { profile: Profile }) {
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-users-screen">
       <PageHeader
         title={m.users}
         actions={
-          <Button variant="contained" onClick={() => setAction({ kind: "create" })}>
+          <Button
+            variant="contained"
+            testId="admin-users-create"
+            onClick={() => setAction({ kind: "create" })}
+          >
             {m.createUser}
           </Button>
         }
       />
       <DataTable
         title={m.users}
+        testId="admin-users-table"
         columns={[m.name, m.role, "User ID", m.status, m.actions]}
         showCompactToggle
         loading={query.isLoading}
@@ -173,6 +179,7 @@ export function Users({ profile }: { profile: Profile }) {
                 type="search"
                 size="small"
                 autoComplete="off"
+                inputProps={{ "data-testid": "admin-users-search-input" }}
                 value={table.term}
                 onChange={(event) => table.setTerm(event.target.value)}
                 sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
@@ -229,11 +236,19 @@ export function Users({ profile }: { profile: Profile }) {
             </TableCell>
             <TableCell>
               <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
-                <Button size="small" onClick={() => setAction({ kind: "edit", user })}>
+                <Button
+                  size="small"
+                  testId={`admin-user-edit-${user.id}`}
+                  onClick={() => setAction({ kind: "edit", user })}
+                >
                   {m.edit}
                 </Button>
                 {user.id !== profile.id && (
-                  <Button size="small" onClick={() => setAction({ kind: "toggle", user })}>
+                  <Button
+                    size="small"
+                    testId={`admin-user-toggle-${user.id}`}
+                    onClick={() => setAction({ kind: "toggle", user })}
+                  >
                     {user.disabledAt ? m.enable : m.disable}
                   </Button>
                 )}
@@ -327,6 +342,7 @@ export function Users({ profile }: { profile: Profile }) {
       {action && (
         <ActionDialog
           twoColumns={action.kind !== "toggle"}
+          testId={action.kind === "toggle" ? "admin-user-toggle-dialog" : "admin-user-dialog"}
           title={
             action.kind === "create"
               ? m.createUser
@@ -349,7 +365,7 @@ export function Users({ profile }: { profile: Profile }) {
                     label={m.email}
                     type="email"
                     required
-                    inputProps={{ maxLength: 254 }}
+                    inputProps={{ maxLength: 254, "data-testid": "admin-user-email" }}
                     autoFocus
                     error={fields.includes("email")}
                   />
@@ -359,7 +375,7 @@ export function Users({ profile }: { profile: Profile }) {
                   label={m.name}
                   defaultValue={target?.name}
                   required
-                  inputProps={{ maxLength: 120 }}
+                  inputProps={{ maxLength: 120, "data-testid": "admin-user-name" }}
                   autoFocus={action.kind === "edit"}
                   error={fields.includes("name")}
                 />

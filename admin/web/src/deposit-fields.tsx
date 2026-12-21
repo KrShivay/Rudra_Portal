@@ -37,20 +37,24 @@ export function DepositFields({
         defaultValue={details?.accountNumber}
         error={fields.includes("depositDetails.accountNumber")}
         helperText="Must match the stored last four digits."
-        inputProps={{ inputMode: "numeric", pattern: "[0-9]{6,34}" }}
+        inputProps={{
+          inputMode: "numeric",
+          pattern: "[0-9]{6,34}",
+          "data-testid": "admin-deposit-account-number",
+        }}
         sx={{ "& input": monoSx }}
       />
       <TextField
         name="accountHolder"
         label="Account holder"
         defaultValue={details?.accountHolder}
-        inputProps={{ maxLength: 100 }}
+        inputProps={{ maxLength: 100, "data-testid": "admin-deposit-account-holder" }}
       />
       <TextField
         name="accountBranch"
         label="Account branch"
         defaultValue={details?.accountBranch}
-        inputProps={{ maxLength: 100 }}
+        inputProps={{ maxLength: 100, "data-testid": "admin-deposit-account-branch" }}
       />
       <TextField
         select
@@ -58,6 +62,7 @@ export function DepositFields({
         label="Cash challan template"
         defaultValue={details?.challanTemplate ?? "none"}
         SelectProps={{ native: true }}
+        inputProps={{ "data-testid": "admin-deposit-challan-template" }}
       >
         <option value="none">None</option>
         <option value="pnb">Punjab National Bank</option>
@@ -92,6 +97,7 @@ export function DepositFields({
         <Box
           component="input"
           id="cash-branch-csv"
+          data-testid="admin-deposit-branch-csv"
           name="branchCsv"
           type="file"
           accept=".csv,text/csv"

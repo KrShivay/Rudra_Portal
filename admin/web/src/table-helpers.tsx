@@ -13,11 +13,13 @@ export function useLocalTable<T>({
   getStatus,
   getSearchText,
   initialPageSize = 20,
+  testId,
 }: {
   rows?: readonly T[];
   getStatus: (row: T) => string;
   getSearchText?: (row: T) => string;
   initialPageSize?: number;
+  testId?: string;
 }) {
   const [term, setTerm] = useState("");
   const [status, setStatus] = useState("");
@@ -72,6 +74,7 @@ export function useLocalTable<T>({
     pagination:
       rows && rows.length > 0 ? (
         <PaginationBar
+          testId={testId && `${testId}-pagination`}
           total={matches.length}
           page={currentPage}
           rowsPerPage={pageSize}

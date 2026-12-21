@@ -53,7 +53,13 @@ export function TransferContext({
     .slice(0, 3);
 
   return (
-    <Stack component="aside" aria-label="Transfer context" spacing={2} sx={{ minWidth: 0 }}>
+    <Stack
+      component="aside"
+      aria-label="Transfer context"
+      data-testid="dmt-context"
+      spacing={2}
+      sx={{ minWidth: 0 }}
+    >
       {!sender && (
         <Paper
           component="section"
@@ -87,13 +93,19 @@ export function TransferContext({
       {balance !== undefined && quote && (
         <Typography variant="body2" color="text.secondary">
           After this transfer{" "}
-          <MaskedBalance {...balanceProps} amount={balance - quote.total} compact />
+          <MaskedBalance
+            {...balanceProps}
+            testId="dmt-wallet-preview"
+            amount={balance - quote.total}
+            compact
+          />
         </Typography>
       )}
       {sender && (
         <Paper
           component="section"
           aria-label="Sender monthly limit"
+          data-testid="dmt-sender-limit"
           variant="outlined"
           sx={panelSx}
         >
@@ -141,10 +153,11 @@ export function TransferContext({
           <Typography component="h2" variant="subtitle2">
             Recent to {beneficiary.name}
           </Typography>
-          <Box component="ul" sx={{ listStyle: "none", p: 0, m: 0 }}>
+          <Box component="ul" data-testid="dmt-recent-list" sx={{ listStyle: "none", p: 0, m: 0 }}>
             {recent.map((row) => (
               <Stack
                 key={row.id}
+                data-testid={`dmt-recent-row-${row.id}`}
                 component="li"
                 direction="row"
                 alignItems="center"

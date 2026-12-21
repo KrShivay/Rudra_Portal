@@ -127,17 +127,22 @@ export function BankAccounts() {
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-bank-accounts-screen">
       <PageHeader
         title={m.bankAccounts}
         actions={
-          <Button variant="contained" onClick={() => setEditing("new")}>
+          <Button
+            variant="contained"
+            testId="admin-bank-accounts-add"
+            onClick={() => setEditing("new")}
+          >
             {m.addBankAccount}
           </Button>
         }
       />
       <DataTable
         title={m.bankAccounts}
+        testId="admin-bank-accounts-table"
         columns={[m.bankName, m.ifsc, m.accountRef, m.paymentModes, m.status, m.actions]}
         showCompactToggle
         loading={query.isFetching && !page}
@@ -173,7 +178,7 @@ export function BankAccounts() {
                 label={m.bankAccountSearch}
                 defaultValue={search}
                 autoComplete="off"
-                inputProps={{ maxLength: 160 }}
+                inputProps={{ maxLength: 160, "data-testid": "admin-bank-accounts-search-input" }}
                 sx={{ minWidth: { sm: 260 }, width: { xs: "100%", sm: 280 } }}
               />
 
@@ -191,6 +196,7 @@ export function BankAccounts() {
         pagination={
           (!!page?.items.length || cursors.length > 0) && (
             <PagePagination
+              testId="admin-bank-accounts-pagination"
               page={cursors.length + 1}
               hasMore={!query.isFetching && !!page?.nextCursor}
               range={page?.items.length ? `${offset + 1}–${offset + page.items.length}` : ""}
@@ -246,7 +252,11 @@ export function BankAccounts() {
         footer={
           selectedAccount && (
             <Stack direction="row" justifyContent="flex-end" gap={1}>
-              <Button variant="outlined" onClick={() => setEditing(selectedAccount)}>
+              <Button
+                variant="outlined"
+                testId="admin-bank-account-detail-edit"
+                onClick={() => setEditing(selectedAccount)}
+              >
                 {m.edit}
               </Button>
             </Stack>
@@ -322,6 +332,7 @@ function AccountRow({
     <TableRow
       hover
       selected={selected}
+      data-testid={`admin-bank-accounts-table-row-${account.id}`}
       onClick={(event) => {
         if (!(event.target instanceof Element && event.target.closest("button, input, label"))) {
           open();
@@ -358,10 +369,20 @@ function AccountRow({
             size="small"
             checked={account.active}
             disabled={submission.busy || refreshing}
-            inputProps={{ "aria-label": `${m.active} · ${account.bankName}` }}
+            inputProps={
+              {
+                "aria-label": `${m.active} · ${account.bankName}`,
+                "data-testid": `admin-bank-account-active-${account.id}`,
+              } as React.InputHTMLAttributes<HTMLInputElement>
+            }
             onChange={(_, active) => void submission.run(() => update(account.id, { active }))}
           />
-          <Button size="small" disabled={refreshing || submission.busy} onClick={edit}>
+          <Button
+            size="small"
+            testId={`admin-bank-account-edit-${account.id}`}
+            disabled={refreshing || submission.busy}
+            onClick={edit}
+          >
             {m.edit}
           </Button>
         </Stack>
@@ -387,6 +408,7 @@ function AccountEditor({
   return (
     <ActionDialog
       twoColumns
+      testId="admin-bank-account-dialog"
       title={account ? m.editBankAccount : m.addBankAccount}
       close={close}
       submit={async (data) => {
@@ -472,7 +494,11 @@ function AccountEditor({
               defaultValue={account?.bankName}
               required
               autoFocus
-              inputProps={{ maxLength: 80, pattern: ".*\\S.*" }}
+              inputProps={{
+                maxLength: 80,
+                pattern: ".*\\S.*",
+                "data-testid": "admin-bank-account-name",
+              }}
               {...errorProps("bankName")}
             />
             {!account && (
@@ -481,21 +507,31 @@ function AccountEditor({
                   name="accountLast4"
                   label={m.accountLast4}
                   required
-                  inputProps={{ pattern: "[0-9]{4}", inputMode: "numeric" }}
+                  inputProps={{
+                    pattern: "[0-9]{4}",
+                    inputMode: "numeric",
+                    "data-testid": "admin-bank-account-last4",
+                  }}
                   {...errorProps("accountLast4")}
                 />
                 <TextField
                   name="ifsc"
                   label={m.ifsc}
                   required
-                  inputProps={{ pattern: "[A-Z]{4}0[A-Z0-9]{6}" }}
+                  inputProps={{
+                    pattern: "[A-Z]{4}0[A-Z0-9]{6}",
+                    "data-testid": "admin-bank-account-ifsc",
+                  }}
                   {...errorProps("ifsc")}
                 />
                 <TextField
                   name="accountRef"
                   label={m.accountRef}
                   required
-                  inputProps={{ pattern: "[A-Za-z0-9_\\-]{1,64}" }}
+                  inputProps={{
+                    pattern: "[A-Za-z0-9_\\-]{1,64}",
+                    "data-testid": "admin-bank-account-ref",
+                  }}
                   {...errorProps("accountRef")}
                 />
               </>
@@ -510,6 +546,11 @@ function AccountEditor({
                     control={
                       <Checkbox
                         checked={selected.includes(mode)}
+                        inputProps={
+                          {
+                            "data-testid": `admin-bank-account-mode-${mode}`,
+                          } as React.InputHTMLAttributes<HTMLInputElement>
+                        }
                         onChange={(_, checked) => {
                           setSelected((current) =>
                             checked ? [...current, mode] : current.filter((item) => item !== mode),

@@ -54,6 +54,7 @@ export default function OutcomeHost({
     <ApiOutcomeDialog
       key={active.id}
       open
+      testId="kyc-outcome"
       severity={active.severity}
       title={active.title}
       message={active.message}

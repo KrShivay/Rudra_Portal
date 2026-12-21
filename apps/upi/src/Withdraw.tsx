@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { Checkbox, FormControlLabel, TextField } from "@mui/material";
 import { useDispatch } from "react-redux";
 import { Link } from "react-router-dom";
@@ -176,6 +176,7 @@ export function Withdraw({
   const form = (
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
       <StepperForm
+        testId="upi-withdraw"
         activeStep={step}
         keyboardShortcuts
         onStepChange={goTo}
@@ -189,6 +190,7 @@ export function Withdraw({
         completedSteps={
           step > 0 && (
             <SummaryCard
+              testId="upi-withdraw-summary"
               title="Customer & amount"
               name={amountLabel(quote?.amount ?? 0)}
               avatar={<ServiceIcon name="qr" />}
@@ -212,6 +214,7 @@ export function Withdraw({
                 spacing={2}
                 autoComplete="off"
                 component="form"
+                data-testid="upi-withdraw-form"
                 noValidate
                 onSubmit={(event) => event.preventDefault()}
               >
@@ -233,11 +236,16 @@ export function Withdraw({
                       if (d && !/^[6-9]/.test(d)) setFieldError("mobile", msg.mobileInvalid);
                       else clearError("mobile");
                     }}
-                    inputProps={{ inputMode: "numeric", maxLength: 16 }}
+                    inputProps={{
+                      inputMode: "numeric",
+                      maxLength: 16,
+                      "data-testid": "upi-withdraw-mobile",
+                    }}
                     error={errorFor("mobile")}
                     helperText={helperFor("mobile", "The customer who pays by UPI")}
                   />
                   <PaymentAmountField
+                    testId="upi-withdraw-amount"
                     name="amount"
                     value={amount}
                     disabled={busy}
@@ -262,7 +270,11 @@ export function Withdraw({
                     clearError("amount");
                   }}
                 />
-                {failure && <Alert severity="error">{failure}</Alert>}
+                {failure && (
+                  <Alert severity="error" data-testid="upi-withdraw-error">
+                    {failure}
+                  </Alert>
+                )}
               </Stack>
             ),
           },
@@ -270,7 +282,7 @@ export function Withdraw({
             label: "Review withdrawal",
             validate: validateConsent,
             content: quote && (
-              <Stack ref={formRef} spacing={2}>
+              <Stack ref={formRef} spacing={2} data-testid="upi-withdraw-review">
                 <KeyValueList
                   rows={[
                     { label: "Customer mobile", value: mobile },
@@ -288,7 +300,12 @@ export function Withdraw({
                         name="consent"
                         checked={consent}
                         disabled={busy}
-                        inputProps={{ "aria-invalid": errorFor("consent") || undefined }}
+                        inputProps={
+                          {
+                            "data-testid": "upi-withdraw-consent",
+                            "aria-invalid": errorFor("consent") || undefined,
+                          } as InputHTMLAttributes<HTMLInputElement>
+                        }
                         onChange={(event) => {
                           setConsent(event.target.checked);
                           clearError("consent");
@@ -306,8 +323,14 @@ export function Withdraw({
                 {unknownSubmission && (
                   <Alert
                     severity="warning"
+                    data-testid="upi-withdraw-unknown"
                     action={
-                      <Button component={Link} to="/upi?tab=history" size="small">
+                      <Button
+                        testId="upi-withdraw-history"
+                        component={Link}
+                        to="/upi?tab=history"
+                        size="small"
+                      >
                         Check History
                       </Button>
                     }
@@ -317,7 +340,11 @@ export function Withdraw({
                     request.
                   </Alert>
                 )}
-                {failure && <Alert severity="error">{failure}</Alert>}
+                {failure && (
+                  <Alert severity="error" data-testid="upi-withdraw-error">
+                    {failure}
+                  </Alert>
+                )}
               </Stack>
             ),
           },
@@ -332,7 +359,7 @@ export function Withdraw({
           </li>
         ))}
       </Box>
-      {submit.dialog.open && <TpinDialog {...submit.dialog} />}
+      {submit.dialog.open && <TpinDialog {...submit.dialog} testId="upi-withdraw-tpin" />}
       {leaveGuard}
     </Paper>
   );

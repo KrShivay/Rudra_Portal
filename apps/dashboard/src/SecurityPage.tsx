@@ -41,14 +41,16 @@ const actions = {
 };
 
 function ActivityTable({
+  testId,
   label,
   columns,
   children,
-}: PropsWithChildren<{ label: string; columns: string[] }>) {
+}: PropsWithChildren<{ testId: string; label: string; columns: string[] }>) {
   return (
     <Box role="region" aria-label={label} tabIndex={0} sx={{ overflowX: "auto" }}>
       <Box
         component="table"
+        data-testid={testId}
         aria-label={label}
         sx={{
           width: "100%",
@@ -61,7 +63,7 @@ function ActivityTable({
         }}
       >
         <thead>
-          <tr>
+          <tr data-testid={`${testId}-header`}>
             {columns.map((column) => (
               <th scope="col" key={column}>
                 {column}
@@ -134,7 +136,7 @@ export function Component() {
   }
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3} data-testid="profile-security-screen">
       <PageHeader title="Security" />
       <Panel title="Active sessions">
         <Stack spacing={2}>
@@ -145,9 +147,16 @@ export function Component() {
             retry={sessions.refetch}
           >
             {sessions.data?.items.length ? (
-              <ActivityTable label="Active sessions" columns={["Device", "Signed in", "Last seen"]}>
+              <ActivityTable
+                testId="profile-security-sessions"
+                label="Active sessions"
+                columns={["Device", "Signed in", "Last seen"]}
+              >
                 {sessions.data.items.map((session, index) => (
-                  <tr key={`${session.createdAt}/${index}`}>
+                  <tr
+                    key={`${session.createdAt}/${index}`}
+                    data-testid="profile-security-session-row"
+                  >
                     <td>
                       <Device name={session.device} current={session.current} />
                     </td>
@@ -157,7 +166,7 @@ export function Component() {
                 ))}
               </ActivityTable>
             ) : (
-              <EmptyState title="No active sessions" />
+              <EmptyState title="No active sessions" testId="profile-security-sessions-empty" />
             )}
           </ActivityPanel>
           <Stack
@@ -169,6 +178,7 @@ export function Component() {
             {(["others", "all"] as const).map((choice) => (
               <Button
                 key={choice}
+                testId={`profile-security-revoke-${choice}`}
                 variant="outlined"
                 color={choice === "all" ? "error" : "primary"}
                 onClick={() => {
@@ -182,7 +192,7 @@ export function Component() {
             ))}
           </Stack>
           {revokedOthers && (
-            <Alert severity="success" role="status">
+            <Alert severity="success" role="status" data-testid="profile-security-revoked">
               Other devices signed out.
             </Alert>
           )}
@@ -202,12 +212,13 @@ export function Component() {
             <>
               <ActivityTable
                 label="Recent sign-in activity"
+                testId="profile-security-history"
                 columns={["Time", "Device", "IP address", "Result"]}
               >
                 {history.data.items
                   .slice(historyPage * historyRowsPerPage, (historyPage + 1) * historyRowsPerPage)
                   .map((entry) => (
-                    <tr key={entry.id}>
+                    <tr key={entry.id} data-testid={`profile-security-history-row-${entry.id}`}>
                       <td>{formatDateTime(entry.at)}</td>
                       <td>
                         <Device name={entry.device} current={entry.current} />
@@ -230,10 +241,14 @@ export function Component() {
                   setHistoryPage(0);
                 }}
                 label="Sign-in activity pagination"
+                testId="profile-security-pagination"
               />
             </>
           ) : (
-            <EmptyState title="No recent sign-in activity" />
+            <EmptyState
+              title="No recent sign-in activity"
+              testId="profile-security-history-empty"
+            />
           )}
         </ActivityPanel>
       </Panel>
@@ -241,6 +256,7 @@ export function Component() {
         <TpinDialog
           open
           title={actions[scope].title}
+          testId={`profile-security-tpin-${scope}`}
           amountLabel={actions[scope].description}
           onCancel={() => setScope(undefined)}
           onSubmit={confirm}

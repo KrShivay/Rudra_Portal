@@ -55,7 +55,7 @@ export function Component() {
   const address = details.data?.address;
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3} data-testid="profile-print-screen">
       <GlobalStyles styles={printStyles} />
       <Box className="profile-print-hide">
         <PageHeader
@@ -66,7 +66,12 @@ export function Component() {
               <Button component={Link} to="/profile" variant="outlined">
                 Back to profile
               </Button>
-              <Button variant="contained" onClick={() => window.print()} disabled={!ready}>
+              <Button
+                variant="contained"
+                testId="profile-print-action"
+                onClick={() => window.print()}
+                disabled={!ready}
+              >
                 Print
               </Button>
             </Stack>
@@ -77,7 +82,7 @@ export function Component() {
         <ErrorState title="Profile could not load" onRetry={retry} />
       ) : ready ? (
         <Stack id="profile-print" spacing={2}>
-          <Typography component="h2" variant="h5">
+          <Typography data-testid="profile-print-title" component="h2" variant="h5">
             Agent profile: {profile.data!.name}
           </Typography>
           <Panel title="Account">

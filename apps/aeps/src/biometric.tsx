@@ -28,12 +28,22 @@ export function biometricProof(
 
 export function FingerprintCapture({
   biometric,
+  testId,
 }: {
+  testId: string;
   biometric: ReturnType<typeof useBiometricCapture>;
 }) {
   if (biometric.device?.id === "mantra-iris") {
     return (
-      <Alert severity="warning" action={<Button onClick={biometric.reset}>Reset</Button>}>
+      <Alert
+        severity="warning"
+        data-testid="aeps-fingerprint-unsupported"
+        action={
+          <Button testId="aeps-fingerprint-reset" onClick={biometric.reset}>
+            Reset
+          </Button>
+        }
+      >
         AePS requires a fingerprint scanner. Disconnect the iris scanner and detect your fingerprint
         device.
       </Alert>
@@ -41,6 +51,7 @@ export function FingerprintCapture({
   }
   return (
     <BiometricCapturePanel
+      testId={testId}
       biometric={biometric}
       options={captureOptions}
       installHref={rdServiceGuide}

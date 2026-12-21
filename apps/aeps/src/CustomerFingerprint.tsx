@@ -4,13 +4,16 @@ import type { BiometricProof } from "./api";
 
 export default function CustomerFingerprint({
   onCapture,
+  testId,
 }: {
+  testId: string;
   onCapture: (proof: BiometricProof) => void;
 }) {
   const biometric = useBiometricCapture();
 
   return (
     <FingerprintCapture
+      testId={testId}
       biometric={{
         ...biometric,
         capture: async (options) => {

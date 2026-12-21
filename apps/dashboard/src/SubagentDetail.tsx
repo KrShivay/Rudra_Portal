@@ -66,6 +66,7 @@ function StatusPanel({ subAgent }: { subAgent: SubAgent }) {
         ) : (
           <Button
             variant="outlined"
+            testId={`subagent-status-${next}`}
             color={next === "active" ? "primary" : "error"}
             onClick={() => {
               setProblem(undefined);
@@ -78,6 +79,7 @@ function StatusPanel({ subAgent }: { subAgent: SubAgent }) {
       </Stack>
       <Dialog
         open={step === "confirm"}
+        testId="subagent-status-dialog"
         onClose={() => setStep("idle")}
         fullWidth
         maxWidth="xs"
@@ -99,14 +101,18 @@ function StatusPanel({ subAgent }: { subAgent: SubAgent }) {
               label="Reason (optional)"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              inputProps={{ maxLength: 200 }}
+              inputProps={{ maxLength: 200, "data-testid": "subagent-status-reason" }}
               autoComplete="off"
             />
           </Stack>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setStep("idle")}>Cancel</Button>
-          <Button variant="contained" onClick={() => setStep("tpin")}>
+          <Button
+            variant="contained"
+            testId="subagent-status-submit"
+            onClick={() => setStep("tpin")}
+          >
             Continue to TPIN
           </Button>
         </DialogActions>
@@ -183,6 +189,7 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
           component="ul"
           spacing={0.5}
           aria-label="Services"
+          data-testid="subagent-services-list"
           sx={{ listStyle: "none", m: 0, p: 0 }}
         >
           {subAgent.services.map(({ code, name }) => (
@@ -190,6 +197,11 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
               <FormControlLabel
                 control={
                   <Switch
+                    inputProps={
+                      {
+                        "data-testid": `subagent-service-${code}`,
+                      } as import("react").InputHTMLAttributes<HTMLInputElement>
+                    }
                     checked={Boolean(switches[code])}
                     onChange={(event) =>
                       setSwitches((previous) => ({ ...previous, [code]: event.target.checked }))
@@ -208,13 +220,14 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
           onChange={(event) => setLimitText(event.target.value.replace(/\D/g, ""))}
           error={Boolean(limitError)}
           helperText={limitError ?? `Up to ${rupees(subAgent.managerLimit)}`}
-          inputProps={{ inputMode: "numeric", maxLength: 9 }}
+          inputProps={{ inputMode: "numeric", maxLength: 9, "data-testid": "subagent-limit" }}
           sx={{ maxWidth: 280 }}
           autoComplete="off"
         />
         <div>
           <Button
             variant="contained"
+            testId="subagent-services-save"
             disabled={Boolean(limitError) || (!switchesChanged && !limitChanged)}
             onClick={() => {
               setProblem(undefined);
@@ -264,7 +277,7 @@ export function Component() {
   const query = useGetSubAgentQuery({ id }, { refetchOnMountOrArgChange: true });
   const subAgent = query.currentData;
   const back = (
-    <Button component={Link} to="/subagents" size="small">
+    <Button component={Link} to="/subagents" testId="subagent-back" size="small">
       Back to sub-agents
     </Button>
   );
@@ -291,6 +304,7 @@ export function Component() {
     <Stack spacing={3}>
       <PageHeader
         title={subAgent.name}
+        testId="subagent-header"
         breadcrumbs={back}
         actions={<StatusBadge status={tone} label={label} />}
       />

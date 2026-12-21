@@ -24,24 +24,24 @@ test.beforeEach(async ({ page, credentials }) => {
 
 test("saves business details with a PIN code lookup", async ({ page }) => {
   await page.goto("/profile/details");
-  await main(page).getByRole("button", { name: "Save details" }).click();
+  await main(page).getByTestId("profile-details-save").click();
   await expect(main(page).getByText("Enter at least 2 characters.")).toBeVisible();
   await expect(main(page).getByText("Enter at least 3 characters.")).toBeVisible();
   await expect(main(page).getByText("Enter a 6 digit PIN code.")).toBeVisible();
 
-  await page.getByLabel(/Business or shop name/).fill("Fixture Traders");
-  await page.getByLabel(/Address line 1/).fill("12 Market Road");
-  await page.getByLabel(/PIN code/).fill("999999");
+  await page.getByTestId("profile-details-business-name").fill("Fixture Traders");
+  await page.getByTestId("profile-details-address-line-1").fill("12 Market Road");
+  await page.getByTestId("profile-details-pin-code").fill("999999");
   await expect(page.getByText("We could not find this PIN code.")).toBeVisible();
-  await page.getByLabel(/PIN code/).fill("110001");
-  await page.getByRole("button", { name: /Post office/ }).click();
+  await page.getByTestId("profile-details-pin-code").fill("110001");
+  await page.getByTestId("profile-details-post-office").click();
   await page.getByRole("option", { name: "Connaught Place" }).click();
-  await expect(page.getByLabel("State")).toHaveValue("Delhi");
-  await page.getByRole("button", { name: "Save details" }).click();
-  await expect(page.getByText("Details saved.")).toBeVisible();
+  await expect(page.getByTestId("profile-details-state")).toHaveValue("Delhi");
+  await page.getByTestId("profile-details-save").click();
+  await expect(page.getByTestId("profile-details-success")).toHaveText("Details saved.");
   await page.reload();
-  await expect(page.getByLabel(/Business or shop name/)).toHaveValue("Fixture Traders");
-  await expect(page.getByLabel(/PIN code/)).toHaveValue("110001");
+  await expect(page.getByTestId("profile-details-business-name")).toHaveValue("Fixture Traders");
+  await expect(page.getByTestId("profile-details-pin-code")).toHaveValue("110001");
 });
 
 test("uploads, previews and rejects a bad IIBF certificate, then back office rejects it", async ({
@@ -51,18 +51,20 @@ test("uploads, previews and rejects a bad IIBF certificate, then back office rej
 }) => {
   await page.goto("/profile/iibf");
   await expect(main(page).getByText("Not uploaded", { exact: true })).toBeVisible();
-  await page.getByLabel("IIBF certificate file").setInputFiles({
+  await page.getByTestId("profile-iibf-file").setInputFiles({
     name: "fake.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("<html>"),
   });
-  await expect(page.getByText("The file contents do not match its type.")).toBeVisible();
-  await page.getByLabel("IIBF certificate file").setInputFiles(certificate);
-  await page.getByRole("button", { name: "Upload certificate" }).click();
+  await expect(page.getByTestId("profile-iibf-error")).toHaveText(
+    "The file contents do not match its type.",
+  );
+  await page.getByTestId("profile-iibf-file").setInputFiles(certificate);
+  await page.getByTestId("profile-iibf-upload").click();
   await expect(main(page).getByText("Pending review", { exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "View certificate" }).click();
-  await expect(page.getByRole("dialog", { name: "IIBF certificate" })).toBeVisible();
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.getByTestId("profile-iibf-view").click();
+  await expect(page.getByTestId("profile-iibf-preview")).toBeVisible();
+  await page.getByTestId("profile-iibf-preview").getByTestId("profile-iibf-close").click();
 
   // Back office rejects with a reason; the agent sees it.
   const staff = await browser.newContext({ baseURL: adminOrigin(), ignoreHTTPSErrors: true });
@@ -93,23 +95,23 @@ test("uploads, previews and rejects a bad IIBF certificate, then back office rej
   await expect(
     main(page).getByText("Rejected: Certificate image is blurred. Upload a new certificate."),
   ).toBeVisible();
-  await expect(page.getByLabel("IIBF certificate file")).toBeVisible();
+  await expect(page.getByTestId("profile-iibf-file")).toBeVisible();
 });
 
 test("shows the referral code and records terms acceptance", async ({ page }) => {
   await page.goto("/profile/referrals");
-  await expect(page.getByLabel("Referral code", { exact: true })).toHaveText(/^[A-Z0-9]{8}$/);
+  await expect(page.getByTestId("profile-referral-code")).toHaveText(/^[A-Z0-9]{8}$/);
   await page.goto("/profile/terms");
-  await page.getByRole("button", { name: "Accept terms of use" }).click();
+  await page.getByTestId("profile-terms-accept-terms").click();
   await expect(page.getByText(/Accepted on .* IST\./)).toBeVisible();
   await page.reload();
   await expect(page.getByText(/Accepted on .* IST\./)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Accept terms of use" })).toHaveCount(0);
+  await expect(page.getByTestId("profile-terms-accept-terms")).toHaveCount(0);
 });
 
 test("prints the profile sheet", async ({ page }) => {
   await page.goto("/profile/print");
-  await expect(page.getByRole("heading", { name: /Agent profile:/ })).toBeVisible();
+  await expect(page.getByTestId("profile-print-title")).toContainText(/Agent profile:/);
   await page.emulateMedia({ media: "print" });
-  await expect(page.getByRole("button", { name: "Print" })).toBeHidden();
+  await expect(page.getByTestId("profile-print-action")).toBeHidden();
 });

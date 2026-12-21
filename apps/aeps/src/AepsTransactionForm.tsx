@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { useDispatch } from "react-redux";
 import { Checkbox, FormControlLabel, FormHelperText, TextField } from "@mui/material";
 import {
@@ -338,6 +338,7 @@ export function AepsTransactionForm({
 
   const form = (
     <Paper
+      data-testid="aeps-transaction"
       variant="outlined"
       sx={{
         p: { xs: 2, sm: 2.5 },
@@ -351,9 +352,15 @@ export function AepsTransactionForm({
       {!authenticated && (
         <Alert
           severity="info"
+          data-testid="aeps-transaction-auth-required"
           sx={{ mb: 2 }}
           action={
-            <Button color="inherit" size="small" onClick={onAuthenticationRequired}>
+            <Button
+              testId="aeps-transaction-authenticate"
+              color="inherit"
+              size="small"
+              onClick={onAuthenticationRequired}
+            >
               Authenticate for today
             </Button>
           }
@@ -362,6 +369,7 @@ export function AepsTransactionForm({
         </Alert>
       )}
       <StepperForm
+        testId="aeps-transaction-form"
         activeStep={step}
         keyboardShortcuts
         onStepChange={(next) => (next === 0 ? goToCustomer() : setStep(next))}
@@ -374,6 +382,7 @@ export function AepsTransactionForm({
           step === 1 &&
           bank && (
             <SummaryCard
+              testId="aeps-customer-summary"
               title="Customer"
               name={bank.name}
               avatar={<ServiceIcon name="settlement" />}
@@ -409,12 +418,14 @@ export function AepsTransactionForm({
             content: (
               <Box
                 ref={formRef}
+                data-testid="aeps-customer-form"
                 sx={{
                   ...formColumnSx,
                   gap: 1.5,
                 }}
               >
                 <AadhaarField
+                  testId="aeps-customer-aadhaar"
                   value={aadhaar}
                   onChange={(value) => change("aadhaar", value)}
                   error={errors.aadhaar}
@@ -426,7 +437,11 @@ export function AepsTransactionForm({
                   onChange={(event) => change("mobile", digitsOnly(event.target.value, 10))}
                   error={Boolean(errors.mobile)}
                   helperText={errors.mobile}
-                  inputProps={{ inputMode: "numeric", autoComplete: "off" }}
+                  inputProps={{
+                    inputMode: "numeric",
+                    autoComplete: "off",
+                    "data-testid": "aeps-customer-mobile",
+                  }}
                 />
                 <BankField
                   bank={bank}
@@ -435,6 +450,7 @@ export function AepsTransactionForm({
                 />
                 {takesAmount(kind) && (
                   <PaymentAmountField
+                    testId="aeps-customer-amount"
                     name="rupees"
                     size="small"
                     value={rupees}
@@ -449,34 +465,50 @@ export function AepsTransactionForm({
                       <Checkbox
                         name="consent"
                         checked={consent}
-                        inputProps={{ "aria-invalid": Boolean(errors.consent) || undefined }}
+                        inputProps={
+                          {
+                            "aria-invalid": Boolean(errors.consent) || undefined,
+                            "data-testid": "aeps-customer-consent",
+                          } as InputHTMLAttributes<HTMLInputElement>
+                        }
                         onChange={(event) => change("consent", event.target.checked)}
                       />
                     }
                     label={customerConsent}
                   />
-                  {errors.consent && <FormHelperText error>{errors.consent}</FormHelperText>}
+                  {errors.consent && (
+                    <FormHelperText error data-testid="aeps-customer-consent-error">
+                      {errors.consent}
+                    </FormHelperText>
+                  )}
                 </Box>
                 {takesAmount(kind) && !config && (
                   <Alert
+                    data-testid={limits.isError ? "aeps-limits-error" : "aeps-limits-loading"}
                     severity={limits.isError ? "warning" : "info"}
                     action={
                       limits.isError ? (
-                        <Button onClick={() => void limits.refetch()}>{msg.retry}</Button>
+                        <Button testId="aeps-limits-retry" onClick={() => void limits.refetch()}>
+                          {msg.retry}
+                        </Button>
                       ) : undefined
                     }
                   >
                     {limits.isError ? msg.limitsUnavailable : msg.limitsLoading}
                   </Alert>
                 )}
-                {intentError && <Alert severity="error">{intentError}</Alert>}
+                {intentError && (
+                  <Alert severity="error" data-testid="aeps-intent-error">
+                    {intentError}
+                  </Alert>
+                )}
               </Box>
             ),
           },
           {
             label: "Fingerprint",
             content: (
-              <Stack spacing={1.5}>
+              <Stack spacing={1.5} data-testid="aeps-fingerprint-step">
                 {amount !== undefined && amount > 0 && (
                   <Typography>
                     {kind === "cash_deposit"
@@ -485,7 +517,9 @@ export function AepsTransactionForm({
                   </Typography>
                 )}
                 {money.pending && !money.dialogProps.open && (
-                  <Typography role="status">Waiting to retry…</Typography>
+                  <Typography role="status" data-testid="aeps-transaction-retry-loading">
+                    Waiting to retry…
+                  </Typography>
                 )}
                 {!money.pending &&
                   !money.dialogProps.open &&
@@ -501,7 +535,7 @@ export function AepsTransactionForm({
                     />
                   )}
                 {!busy && failure.current === "uncertain" && !finished && (
-                  <Alert severity="warning">
+                  <Alert severity="warning" data-testid="aeps-transaction-unknown">
                     The transaction status is unknown and no transaction ID was returned. Retry this
                     same request with a fresh TPIN or check Today before trying again.
                     {kind === "withdrawal" && <Typography>{waitForCashConfirmation}</Typography>}
@@ -510,10 +544,13 @@ export function AepsTransactionForm({
                 {!busy && closed && unresolved && (
                   <>
                     {kind === "withdrawal" && (
-                      <Alert severity="warning">{waitForCashConfirmation}</Alert>
+                      <Alert severity="warning" data-testid="aeps-transaction-cash-warning">
+                        {waitForCashConfirmation}
+                      </Alert>
                     )}
                     <Button
                       variant="contained"
+                      testId="aeps-transaction-reopen"
                       onClick={() => setClosed(false)}
                       sx={{ alignSelf: { sm: "flex-start" } }}
                     >
@@ -523,6 +560,11 @@ export function AepsTransactionForm({
                 )}
                 {!busy && (finished || !details.current) && (
                   <Button
+                    testId={
+                      finished || failure.current === "locked"
+                        ? "aeps-transaction-new"
+                        : "aeps-transaction-back"
+                    }
                     aria-keyshortcuts={
                       !finished && failure.current !== "locked" ? "Escape" : undefined
                     }
@@ -546,6 +588,7 @@ export function AepsTransactionForm({
       />
       <TpinDialog
         {...money.dialogProps}
+        testId="aeps-transaction-tpin"
         onCancel={() => {
           if (failure.current === "uncertain") money.dialogProps.onCancel();
           else if (aadhaar) clearAttempt();

@@ -12,26 +12,26 @@ const test = base.extend<{}, { credentials: Credentials }>({
 });
 
 const main = (page: Page) => page.getByRole("main");
-const list = (page: Page) => main(page).getByRole("list", { name: "Sub-agents" });
-const rows = (page: Page) => list(page).getByRole("listitem");
+const list = (page: Page) => main(page).getByTestId("subagents-list");
+const rows = (page: Page) => list(page).getByTestId(/^subagents-row-/);
 const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
-const tpinDialog = (page: Page) => page.getByRole("dialog", { name: "Confirm with TPIN" });
+const tpinDialog = (page: Page) => page.getByTestId("subagent-tpin");
 
 async function enterTpin(page: Page, value: string) {
   const dialog = tpinDialog(page);
-  await dialog.getByLabel("TPIN", { exact: true }).fill(value);
-  await dialog.getByRole("button", { name: "Confirm", exact: true }).click();
+  await dialog.getByTestId("subagent-tpin-input").fill(value);
+  await dialog.getByTestId("subagent-tpin-confirm").click();
 }
 
 async function fillForm(page: Page, mobile: string, pinCode: string) {
-  const dialog = page.getByRole("dialog", { name: "Add sub-agent" });
-  await dialog.getByLabel("First name").fill("Fatima");
-  await dialog.getByLabel("Last name").fill("Fictional");
-  await dialog.getByLabel("Mobile number").fill(mobile);
-  await dialog.getByLabel("Address").fill("7 Test Lane");
-  await dialog.getByRole("button", { name: "State" }).click();
-  await page.getByRole("option", { name: "Maharashtra", exact: true }).click();
-  await dialog.getByLabel("PIN code").fill(pinCode);
+  const dialog = page.getByTestId("subagent-create-dialog");
+  await dialog.getByTestId("subagent-create-first-name").fill("Fatima");
+  await dialog.getByTestId("subagent-create-last-name").fill("Fictional");
+  await dialog.getByTestId("subagent-create-mobile").fill(mobile);
+  await dialog.getByTestId("subagent-create-address").fill("7 Test Lane");
+  await dialog.getByTestId("subagent-create-state").click();
+  await page.getByTestId("subagent-create-state-mh").click();
+  await dialog.getByTestId("subagent-create-pin-code").fill(pinCode);
   return dialog;
 }
 
@@ -62,91 +62,92 @@ test("a distributor lists, searches, creates, deactivates and edits sub-agents",
   expect(await list(page).innerText()).not.toMatch(/\d{10}/);
 
   // Search and status filter, then clear both.
-  await main(page).getByLabel("Search by name or mobile").fill("chitra");
-  await main(page).getByRole("button", { name: "Search", exact: true }).click();
+  await main(page).getByTestId("subagents-search-input").fill("chitra");
+  await main(page).getByTestId("subagents-search-submit").click();
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "Chitra Demo")).toBeVisible();
-  await main(page).getByLabel("Search by name or mobile").fill("");
-  await main(page).getByRole("button", { name: "Search", exact: true }).click();
+  await main(page).getByTestId("subagents-search-input").fill("");
+  await main(page).getByTestId("subagents-search-submit").click();
   await expect(rows(page)).toHaveCount(5);
-  await main(page).getByRole("button", { name: "Status" }).click();
-  await page.getByRole("option", { name: "Pending", exact: true }).click();
+  await main(page).getByTestId("subagents-status").click();
+  await page.getByTestId("subagents-status-pending").click();
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "Dev Pending")).toBeVisible();
-  await main(page).getByRole("button", { name: "Status" }).click();
-  await page.getByRole("option", { name: "All", exact: true }).click();
+  await main(page).getByTestId("subagents-status").click();
+  await page.getByTestId("subagents-status-all").click();
   await expect(rows(page)).toHaveCount(5);
 
   // Create: client-side validation, then TPIN.
-  await main(page).getByRole("button", { name: "Add sub-agent", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Add sub-agent" });
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await main(page).getByTestId("subagents-add").click();
+  const form = page.getByTestId("subagent-create-dialog");
+  await form.getByTestId("subagent-create-submit").click();
   await expect(form.getByText("Required", { exact: true })).toHaveCount(4);
-  await form.getByLabel("Mobile number").fill("12345");
-  await form.getByLabel("PIN code").fill("41");
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("subagent-create-mobile").fill("12345");
+  await form.getByTestId("subagent-create-pin-code").fill("41");
+  await form.getByTestId("subagent-create-submit").click();
   await expect(form.getByText("Enter a 10-digit mobile number")).toBeVisible();
   await expect(form.getByText("Enter a 6-digit PIN code")).toBeVisible();
   await fillForm(page, "9811100001", "411001");
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("subagent-create-submit").click();
   await enterTpin(page, wrongTpin);
   await expect(tpinDialog(page)).toContainText(/Incorrect TPIN\.\s+\d+ attempts? left\./);
   await enterTpin(page, tpin);
   await expect(page).toHaveURL(/\/subagents\/[0-9a-f-]{36}$/);
-  await expect(main(page).getByRole("heading", { name: "Fatima Fictional" })).toBeVisible();
+  await expect(
+    main(page).getByTestId("subagent-header").getByRole("heading", { name: "Fatima Fictional" }),
+  ).toBeVisible();
   await expect(main(page).getByText("Pending", { exact: true })).toBeVisible();
-  await expect(main(page).getByRole("button", { name: /activate sub-agent/i })).toHaveCount(0);
+  await expect(main(page).getByTestId(/^subagent-status-(active|inactive)$/)).toHaveCount(0);
 
   // Same mobile again, then an unknown PIN code.
-  await main(page).getByRole("link", { name: "Back to sub-agents" }).click();
+  await main(page).getByTestId("subagent-back").click();
   await expect(rows(page)).toHaveCount(6);
-  await main(page).getByRole("button", { name: "Add sub-agent", exact: true }).click();
+  await main(page).getByTestId("subagents-add").click();
   await fillForm(page, "9811100001", "411001");
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("subagent-create-submit").click();
   await enterTpin(page, tpin);
-  await expect(form.getByRole("alert")).toContainText("already registered");
-  await form.getByLabel("Mobile number").fill("9811100002");
-  await form.getByLabel("PIN code").fill("411000");
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await expect(form.getByTestId("subagent-create-error")).toContainText("already registered");
+  await form.getByTestId("subagent-create-mobile").fill("9811100002");
+  await form.getByTestId("subagent-create-pin-code").fill("411000");
+  await form.getByTestId("subagent-create-submit").click();
   await enterTpin(page, tpin);
-  await expect(form.getByRole("alert")).toContainText("Enter a valid PIN code");
-  await form.getByRole("button", { name: "Cancel" }).click();
+  await expect(form.getByTestId("subagent-create-error")).toContainText("Enter a valid PIN code");
+  await form.getByTestId("subagent-create-cancel").click();
 
   // Deactivate and activate Asha.
-  await row(page, "Asha Fictional").getByRole("link", { name: /^View/ }).click();
-  await main(page).getByRole("button", { name: "Deactivate sub-agent" }).click();
-  const confirm = page.getByRole("dialog", { name: "Deactivate Asha Fictional?" });
-  await confirm.getByLabel("Reason (optional)").fill("Field audit");
-  await confirm.getByRole("button", { name: "Continue to TPIN" }).click();
+  await row(page, "Asha Fictional")
+    .getByTestId(/^subagents-view-/)
+    .click();
+  await main(page).getByTestId("subagent-status-inactive").click();
+  const confirm = page.getByTestId("subagent-status-dialog");
+  await confirm.getByTestId("subagent-status-reason").fill("Field audit");
+  await confirm.getByTestId("subagent-status-submit").click();
   await enterTpin(page, tpin);
   await expect(main(page).getByText("Inactive", { exact: true })).toBeVisible();
-  await main(page).getByRole("button", { name: "Activate sub-agent" }).click();
-  await page
-    .getByRole("dialog", { name: "Activate Asha Fictional?" })
-    .getByRole("button", { name: "Continue to TPIN" })
-    .click();
+  await main(page).getByTestId("subagent-status-active").click();
+  await page.getByTestId("subagent-status-dialog").getByTestId("subagent-status-submit").click();
   await enterTpin(page, tpin);
   await expect(main(page).getByText("Active", { exact: true })).toBeVisible();
 
   // Services and limit.
-  const services = main(page).getByRole("list", { name: "Services" });
-  await services.getByLabel("Money transfer").check();
-  await services.getByLabel("Bill payments").uncheck();
-  const limit = main(page).getByLabel("Limit (₹)");
+  const services = main(page).getByTestId("subagent-services-list");
+  await services.getByTestId("subagent-service-bc").check();
+  await services.getByTestId("subagent-service-bbps").uncheck();
+  const limit = main(page).getByTestId("subagent-limit");
   await limit.fill("100001");
   await expect(main(page).getByText(/Cannot be more than your own limit/)).toBeVisible();
-  await expect(main(page).getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(main(page).getByTestId("subagent-services-save")).toBeDisabled();
   await limit.fill("40000");
-  await main(page).getByRole("button", { name: "Save changes" }).click();
+  await main(page).getByTestId("subagent-services-save").click();
   await enterTpin(page, tpin);
   await expect(tpinDialog(page)).toBeHidden();
-  await expect(main(page).getByRole("button", { name: "Save changes" })).toBeDisabled();
+  await expect(main(page).getByTestId("subagent-services-save")).toBeDisabled();
   await page.reload();
-  const saved = main(page).getByRole("list", { name: "Services" });
-  await expect(saved.getByLabel("Money transfer")).toBeChecked();
-  await expect(saved.getByLabel("Bill payments")).not.toBeChecked();
-  await expect(saved.getByLabel("Recharge")).toBeChecked();
-  await expect(main(page).getByLabel("Limit (₹)")).toHaveValue("40000");
+  const saved = main(page).getByTestId("subagent-services-list");
+  await expect(saved.getByTestId("subagent-service-bc")).toBeChecked();
+  await expect(saved.getByTestId("subagent-service-bbps")).not.toBeChecked();
+  await expect(saved.getByTestId("subagent-service-recharge")).toBeChecked();
+  await expect(main(page).getByTestId("subagent-limit")).toHaveValue("40000");
 
   // The audit log holds ids and codes, never names, mobiles, addresses or the TPIN.
   const audit = await auditRows(id, "subagent.");
@@ -165,7 +166,7 @@ test("other roles do not see sub-agents", async ({ page, credentials }) => {
   await expect(account.getByRole("menuitem", { name: "Sub-agents", exact: true })).toHaveCount(0);
 
   await page.goto("/subagents");
-  await expect(page.getByText("Sub-agents are not available")).toBeVisible();
+  await expect(page.getByTestId("subagents-forbidden")).toBeVisible();
   for (const path of ["/v1/subagents", "/v1/subagents/states"]) {
     const response = await page.request.get(`${apiUrl()}${path}`);
     expect(response.status()).toBe(403);

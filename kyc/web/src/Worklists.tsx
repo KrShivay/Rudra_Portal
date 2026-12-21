@@ -165,6 +165,7 @@ export function Queue({ api }: { api: KycApi }) {
           severity="info"
           action={
             <Button
+              testId="kyc-sync-refresh"
               onClick={() => {
                 query.reload();
                 counts.reload();
@@ -179,6 +180,7 @@ export function Queue({ api }: { api: KycApi }) {
       )}
       <DataTable
         title="My queue"
+        testId="kyc-queue-table"
         mobileCards
         showCompactToggle
         columns={[
@@ -234,7 +236,7 @@ export function Queue({ api }: { api: KycApi }) {
                 helperText={
                   !searchValid ? "Use letters, numbers, hyphens and underscores." : undefined
                 }
-                inputProps={{ maxLength: 64 }}
+                inputProps={{ maxLength: 64, "data-testid": "kyc-queue-ref-input" }}
                 onChange={(event) => setSearch(event.target.value)}
                 sx={{ width: { xs: "100%", sm: 190 } }}
               />
@@ -245,7 +247,11 @@ export function Queue({ api }: { api: KycApi }) {
                 value={mobileSearch}
                 error={!mobileValid}
                 helperText={!mobileValid ? agentIdentifierError : undefined}
-                inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
+                inputProps={{
+                  pattern: agentIdentifierInputPattern,
+                  maxLength: 10,
+                  "data-testid": "kyc-queue-agent-input",
+                }}
                 onChange={(event) => setMobileSearch(event.target.value)}
                 sx={{ width: { xs: "100%", sm: 210 } }}
               />
@@ -318,6 +324,7 @@ export function Queue({ api }: { api: KycApi }) {
             <TableCell data-wide sx={{ whiteSpace: "nowrap" }}>
               <Button
                 size="small"
+                testId="kyc-case-open"
                 component={Link}
                 to={`/officer/cases/${encodeURIComponent(item.reviewId)}`}
                 state={{ queue: location.search }}
@@ -718,6 +725,7 @@ export function OpenCases({ api }: { api: KycApi }) {
       )}
       <DataTable
         title="Open cases"
+        testId="kyc-open-table"
         mobileCards
         showCompactToggle
         columns={[

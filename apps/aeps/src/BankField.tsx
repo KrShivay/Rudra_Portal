@@ -15,8 +15,13 @@ export function BankField({
   if (query.isError && !query.currentData) {
     return (
       <Stack alignItems="center">
-        <EmptyState title="Banks unavailable" />
-        <Button size="small" variant="outlined" onClick={() => void query.refetch()}>
+        <EmptyState testId="aeps-banks-error" title="Banks unavailable" />
+        <Button
+          testId="aeps-banks-retry"
+          size="small"
+          variant="outlined"
+          onClick={() => void query.refetch()}
+        >
           Retry
         </Button>
       </Stack>
@@ -29,6 +34,7 @@ export function BankField({
 
   return (
     <SearchSelect
+      testId="aeps-customer-bank"
       name="bank"
       label="Bank"
       disablePortal

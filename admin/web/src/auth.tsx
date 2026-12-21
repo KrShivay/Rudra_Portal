@@ -33,7 +33,11 @@ function AdminBrand({ markSize = 36 }: { markSize?: number }) {
 
 export function AuthCard({ children }: PropsWithChildren) {
   return (
-    <Box component="main" sx={{ flex: 1, display: "grid", placeItems: "center", px: 2, py: 3 }}>
+    <Box
+      component="main"
+      data-testid="admin-auth-card"
+      sx={{ flex: 1, display: "grid", placeItems: "center", px: 2, py: 3 }}
+    >
       <Paper
         variant="outlined"
         sx={{
@@ -90,25 +94,36 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
 
   return (
     <AuthCard>
-      <Stack component="form" autoComplete="off" spacing={3} onSubmit={submit}>
+      <Stack
+        component="form"
+        autoComplete="off"
+        spacing={3}
+        onSubmit={submit}
+        data-testid="admin-auth-form"
+      >
         <Typography component="h1" variant="h1">
           {mustChange ? m.changePassword : m.login}
         </Typography>
         {mustChange && <Typography color="text.secondary">{m.changePrompt}</Typography>}
-        {error && !weakPassword && <Alert severity="error">{error.text}</Alert>}
+        {error && !weakPassword && (
+          <Alert severity="error" data-testid="admin-auth-error">
+            {error.text}
+          </Alert>
+        )}
         {!mustChange && (
           <TextField
             label={m.email}
             name={emailName}
             type="email"
             autoComplete="off"
-            inputProps={{ maxLength: 254 }}
+            inputProps={{ maxLength: 254, "data-testid": "admin-auth-email" }}
             required
           />
         )}
         <SensitiveInput
           label={mustChange ? m.currentPassword : m.password}
           name={passwordName}
+          testId="admin-auth-password"
           autoComplete="new-password"
           required
           inputProps={{ maxLength: 1024 }}
@@ -118,6 +133,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
           <SensitiveInput
             label={m.newPassword}
             name="new"
+            testId="admin-auth-new-password"
             autoComplete="new-password"
             required
             error={weakPassword}
@@ -126,7 +142,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
             inputProps={{ minLength: 12, maxLength: 128 }}
           />
         )}
-        <Button type="submit" variant="contained" disabled={busy}>
+        <Button type="submit" variant="contained" disabled={busy} testId="admin-auth-submit">
           {mustChange ? m.changePassword : m.login}
         </Button>
       </Stack>

@@ -102,6 +102,7 @@ export function useDashboardReportFilters(
     dates: (
       <Stack spacing={1.5} sx={{ minWidth: 0 }}>
         <SegmentedTabs
+          testId={`${prefix}-range`}
           label="Date range"
           value={period}
           tabs={presets.map((value) => ({

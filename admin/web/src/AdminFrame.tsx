@@ -198,6 +198,7 @@ export function AdminFrame({
       <>
         <IconButton
           id={menuButtonId}
+          data-testid="admin-user-menu-button"
           aria-label={
             initials
               ? `${initials}, Staff menu for ${profile.name}, ${m.roles[profile.role]}`
@@ -243,6 +244,7 @@ export function AdminFrame({
             </Typography>
           </Box>
           <MenuItem
+            data-testid="admin-signout"
             disabled={signingOut}
             onClick={() => {
               setUserMenu(null);
@@ -256,7 +258,10 @@ export function AdminFrame({
     );
 
     return (
-      <Stack sx={{ bgcolor: "var(--rd-fx-background)", minHeight: "100dvh", pb: 7 }}>
+      <Stack
+        data-testid="admin-shell-public"
+        sx={{ bgcolor: "var(--rd-fx-background)", minHeight: "100dvh", pb: 7 }}
+      >
         <Stack
           direction="row"
           justifyContent="flex-end"
@@ -281,6 +286,7 @@ export function AdminFrame({
 
   const searchSlot = (
     <Button
+      testId="admin-command-search"
       aria-label="Search commands"
       aria-keyshortcuts="Meta+K Control+K"
       onClick={openSearch}
@@ -376,6 +382,7 @@ export function AdminFrame({
       {lookup && (
         <Dialog
           open
+          testId="admin-lookup-dialog"
           onClose={() => setLookup(undefined)}
           fullWidth
           maxWidth="xs"
@@ -392,12 +399,17 @@ export function AdminFrame({
                 name="lookup"
                 label={lookups[lookup].label}
                 helperText={lookups[lookup].hint}
-                inputProps={{ pattern: lookups[lookup].pattern }}
+                inputProps={{
+                  pattern: lookups[lookup].pattern,
+                  "data-testid": "admin-lookup-input",
+                }}
               />
             </DialogContent>
             <DialogActions>
-              <Button onClick={() => setLookup(undefined)}>{m.cancel}</Button>
-              <Button type="submit" variant="contained">
+              <Button testId="admin-lookup-cancel" onClick={() => setLookup(undefined)}>
+                {m.cancel}
+              </Button>
+              <Button testId="admin-lookup-submit" type="submit" variant="contained">
                 {m.search}
               </Button>
             </DialogActions>

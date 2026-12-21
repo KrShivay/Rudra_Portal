@@ -232,6 +232,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
       />
       <DataTable
         title={title}
+        testId="kyc-report-table"
         columns={columns}
         showCompactToggle
         loading={!query.data && !query.error}
@@ -314,7 +315,11 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                 value={draft.agentMobile ?? ""}
                 error={!agentValid}
                 helperText={!agentValid ? agentIdentifierError : undefined}
-                inputProps={{ pattern: agentIdentifierInputPattern, maxLength: 10 }}
+                inputProps={{
+                  pattern: agentIdentifierInputPattern,
+                  maxLength: 10,
+                  "data-testid": "kyc-report-agent-input",
+                }}
                 onChange={(event) =>
                   setDraft({ ...draft, agentMobile: event.target.value || undefined })
                 }
@@ -369,7 +374,14 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
               </Typography>
             )}
             {query.data?.syncPending && (
-              <Alert severity="info" action={<Button onClick={query.reload}>Refresh</Button>}>
+              <Alert
+                severity="info"
+                action={
+                  <Button testId="kyc-sync-refresh" onClick={query.reload}>
+                    Refresh
+                  </Button>
+                }
+              >
                 {m.syncPending}
               </Alert>
             )}

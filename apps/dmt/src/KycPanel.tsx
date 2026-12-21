@@ -45,7 +45,15 @@ function Consent({
     <div>
       <FormControlLabel
         control={
-          <Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} />
+          <Checkbox
+            inputProps={
+              {
+                "data-testid": "dmt-kyc-consent",
+              } as import("react").InputHTMLAttributes<HTMLInputElement>
+            }
+            checked={checked}
+            onChange={(event) => onChange(event.target.checked)}
+          />
         }
         label={KYC_CONSENT}
       />
@@ -114,6 +122,7 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
         </Typography>
         <OtpStep
           label="Aadhaar OTP"
+          testId="dmt-kyc-otp"
           submitLabel="Verify e-KYC"
           issuedAt={issuedAt}
           sendsLeft={maxSends - sends}
@@ -125,12 +134,19 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
       </Stack>
     );
   return (
-    <Stack component="form" spacing={2} onSubmit={(event) => void send(event)} noValidate>
+    <Stack
+      component="form"
+      data-testid="dmt-kyc-otp-form"
+      spacing={2}
+      onSubmit={(event) => void send(event)}
+      noValidate
+    >
       {sends > 0 && (
         <Typography variant="body2">Enter the Aadhaar number again to send a new OTP.</Typography>
       )}
       <Box sx={identityGrid}>
         <AadhaarField
+          testId="dmt-kyc-aadhaar"
           value={aadhaar}
           onChange={(value) => {
             setAadhaar(value);
@@ -150,6 +166,7 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
       <Button
         type="submit"
         variant="contained"
+        testId="dmt-kyc-send-otp"
         disabled={sending || sends >= maxSends}
         sx={{ alignSelf: { sm: "flex-start" } }}
       >
@@ -205,9 +222,16 @@ function FingerprintTab({
   }
 
   return (
-    <Stack component="form" spacing={2} onSubmit={(event) => void submit(event)} noValidate>
+    <Stack
+      component="form"
+      data-testid="dmt-kyc-fingerprint-form"
+      spacing={2}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
       <Box sx={identityGrid}>
         <AadhaarField
+          testId="dmt-kyc-aadhaar"
           value={aadhaar}
           onChange={(value) => {
             setAadhaar(value);
@@ -225,6 +249,7 @@ function FingerprintTab({
         />
       </Box>
       <BiometricCapturePanel
+        testId="dmt-kyc-fingerprint"
         biometric={biometric}
         options={kycCaptureOptions}
         installHref={rdServiceGuide}
@@ -232,6 +257,7 @@ function FingerprintTab({
       <Button
         type="submit"
         variant="contained"
+        testId="dmt-kyc-verify-fingerprint"
         disabled={!captured || submitting}
         sx={{ alignSelf: { sm: "flex-start" } }}
       >
@@ -250,7 +276,13 @@ export function KycPanel({
 }) {
   const [tab, setTab] = useState<"otp" | "fingerprint">("otp");
   return (
-    <Stack component="section" aria-label="Aadhaar KYC" spacing={2} sx={{ width: "100%" }}>
+    <Stack
+      component="section"
+      aria-label="Aadhaar KYC"
+      data-testid="dmt-kyc"
+      spacing={2}
+      sx={{ width: "100%" }}
+    >
       <Typography component="h2" variant="h5">
         Complete Aadhaar KYC
       </Typography>
@@ -263,8 +295,8 @@ export function KycPanel({
         onChange={(_, value: "otp" | "fingerprint") => setTab(value)}
         aria-label="Aadhaar KYC method"
       >
-        <Tab value="otp" label="Aadhaar OTP" />
-        <Tab value="fingerprint" label="Fingerprint" />
+        <Tab data-testid="dmt-kyc-tab-otp" value="otp" label="Aadhaar OTP" />
+        <Tab data-testid="dmt-kyc-tab-fingerprint" value="fingerprint" label="Fingerprint" />
       </Tabs>
       {tab === "otp" ? (
         <OtpTab mobile={mobile} onVerified={onVerified} />

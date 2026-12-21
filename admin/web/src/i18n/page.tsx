@@ -86,6 +86,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
     rows: localesQuery.data,
     getStatus: (item) => item.status,
     getSearchText: (item) => [item.tag, item.englishName, item.nativeName, item.script].join(" "),
+    testId: "admin-languages-table",
   });
 
   if (translatorLocale) {
@@ -104,12 +105,16 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-languages-screen">
       <PageHeader
         title={m.languages}
         actions={
           canManage && (
-            <Button variant="contained" onClick={() => setCreateOpen(true)}>
+            <Button
+              variant="contained"
+              testId="admin-languages-add"
+              onClick={() => setCreateOpen(true)}
+            >
               {m.i18nAddLocale}
             </Button>
           )
@@ -118,6 +123,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
 
       <DataTable
         title={m.languages}
+        testId="admin-languages-table"
         columns={[
           m.i18nTag,
           m.i18nNativeName,

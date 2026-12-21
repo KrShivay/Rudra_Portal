@@ -264,7 +264,7 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
   return (
     <Panel title="Entries" dense>
       <Box sx={{ display: { xs: "none", md: "block" }, overflowX: "auto" }}>
-        <Table aria-label="Statement entries" stickyHeader>
+        <Table aria-label="Statement entries" data-testid="statement-table" stickyHeader>
           <TableHead>
             <TableRow>
               {sortHeader("date", "Date and time", "left")}
@@ -283,7 +283,7 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
             {items.map((entry) => {
               const href = statementTransactionHref(entry);
               return (
-                <TableRow key={entry.id} hover>
+                <TableRow key={entry.id} data-testid={`statement-table-row-${entry.id}`} hover>
                   <TableCell>
                     <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
                   </TableCell>
@@ -322,13 +322,20 @@ function StatementEntries({ items, sort, direction, onSort }: { items: Entry[] }
       <Stack
         component="ul"
         aria-label="Statement entries"
+        data-testid="statement-list"
         spacing={1.5}
         sx={{ display: { md: "none" }, p: 0, m: 0, listStyle: "none" }}
       >
         {items.map((entry) => {
           const href = statementTransactionHref(entry);
           return (
-            <Paper key={entry.id} component="li" variant="outlined" sx={{ p: 2 }}>
+            <Paper
+              key={entry.id}
+              component="li"
+              data-testid={`statement-list-row-${entry.id}`}
+              variant="outlined"
+              sx={{ p: 2 }}
+            >
               <Stack spacing={0.5}>
                 <Typography variant="body2" color="text.secondary">
                   <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
@@ -417,7 +424,12 @@ function StatementResults({ range, sort, direction, onSort }: { range: Range } &
         </ErrorState>
       )}
       {loading && !items.length && (
-        <Stack spacing={1.5} role="status" aria-label="Loading statement">
+        <Stack
+          spacing={1.5}
+          role="status"
+          aria-label="Loading statement"
+          data-testid="statement-loading"
+        >
           <Skeleton sx={{ height: 64 }} />
           <Skeleton sx={{ height: 64 }} />
           <Skeleton sx={{ height: 64 }} />
@@ -425,7 +437,7 @@ function StatementResults({ range, sort, direction, onSort }: { range: Range } &
       )}
       {page.isSuccess && !items.length && (
         <Panel title="Entries" dense>
-          <EmptyState title="No entries in this period" />
+          <EmptyState title="No entries in this period" testId="statement-empty" />
         </Panel>
       )}
       {items.length > 0 && !page.isError && (
@@ -495,7 +507,7 @@ export function Component() {
 
   const key = `${from}/${to}/${sort}/${direction}`;
   return (
-    <Stack spacing={3}>
+    <Stack spacing={3} data-testid="statement-screen">
       <PageHeader title="Statement" description="Review wallet credits, debits and balances." />
       <Stack gap={1} alignItems="start">
         {mobile && (

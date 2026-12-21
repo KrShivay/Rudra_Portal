@@ -47,7 +47,11 @@ function Earnings({ range }: { range: GetCommissionEarningsApiArg }) {
       {earnings.items.length ? (
         <Panel title="Earnings by service" dense>
           <TableContainer>
-            <Table size="small" aria-label="Earnings by service">
+            <Table
+              size="small"
+              aria-label="Earnings by service"
+              data-testid="commission-earnings-list"
+            >
               <TableHead>
                 <TableRow>
                   <TableCell>Service</TableCell>
@@ -57,7 +61,11 @@ function Earnings({ range }: { range: GetCommissionEarningsApiArg }) {
               </TableHead>
               <TableBody>
                 {earnings.items.map((item) => (
-                  <TableRow key={item.service} hover>
+                  <TableRow
+                    key={item.service}
+                    hover
+                    data-testid={`commission-earnings-row-${item.service}`}
+                  >
                     <TableCell component="th" scope="row">
                       {services[item.service]}
                     </TableCell>
@@ -99,7 +107,11 @@ function CommissionPlan() {
                 {label}
               </Typography>
               <TableContainer>
-                <Table size="small" aria-label={`${label} slabs`}>
+                <Table
+                  size="small"
+                  aria-label={`${label} slabs`}
+                  data-testid={`commission-slabs-${service}`}
+                >
                   <TableHead>
                     <TableRow>
                       <TableCell>Transaction amount</TableCell>

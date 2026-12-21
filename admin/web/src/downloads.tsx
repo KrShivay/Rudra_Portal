@@ -100,7 +100,12 @@ function EditDownload({
   }
 
   return (
-    <ActionDialog title={item ? "Edit download" : "Add download"} submit={submit} close={close}>
+    <ActionDialog
+      testId="admin-download-dialog"
+      title={item ? "Edit download" : "Add download"}
+      submit={submit}
+      close={close}
+    >
       {(invalid) => (
         <>
           <TextField
@@ -178,6 +183,7 @@ export function Downloads() {
     rows: query.data,
     getStatus: (row) => (row.active ? "active" : "inactive"),
     getSearchText: (row) => [row.title, row.category, row.service, row.description].join(" "),
+    testId: "admin-downloads-table",
   });
 
   const selectedIndex = selectedId ? table.matches.findIndex((item) => item.id === selectedId) : -1;
@@ -191,17 +197,18 @@ export function Downloads() {
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-downloads-screen">
       <PageHeader
         title="Downloads"
         actions={
-          <Button variant="contained" onClick={() => setEditor({})}>
+          <Button variant="contained" testId="admin-downloads-add" onClick={() => setEditor({})}>
             Add download
           </Button>
         }
       />
       <DataTable
         title="Downloads"
+        testId="admin-downloads-table"
         columns={[
           "Title",
           "Category",

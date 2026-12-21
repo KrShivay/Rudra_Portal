@@ -572,7 +572,14 @@ function Services({
           : []),
       ]
     : [{ items: ordered.ordered.map(toShortcut) }];
-  return <ServiceShortcuts idPrefix={idPrefix} onAll={openServices} sections={sections} />;
+  return (
+    <ServiceShortcuts
+      testId="home-service"
+      idPrefix={idPrefix}
+      onAll={openServices}
+      sections={sections}
+    />
+  );
 }
 
 const compactServiceIcon = {
@@ -623,6 +630,7 @@ function CompactServices({
         return (
           <Button
             key={tile.code}
+            testId={`home-service-${tile.code}`}
             disabled={paused || !tile.available}
             aria-describedby={
               paused || !tile.available || incident ? `${descriptionId}-${tile.code}` : undefined
@@ -827,8 +835,8 @@ export function Component() {
   }
 
   return (
-    <Stack sx={{ gap: { xs: 2, sm: 2.5 } }}>
-      <PageHeader title="Home" />
+    <Stack data-testid="home-screen" sx={{ gap: { xs: 2, sm: 2.5 } }}>
+      <PageHeader title="Home" testId="home-header" />
       <KycBanner />
       {until && paused && (
         <Alert severity="warning" variant="outlined" sx={{ py: 0.25 }}>
@@ -937,7 +945,7 @@ export function Component() {
             )}
           </Panel>
         </Box>
-        <Panel title="Notices" dense>
+        <Panel title="Notices" testId="home-notices" dense>
           {section("notices", "Notices unavailable", 128, ({ notices }) => (
             <Notices
               notices={

@@ -141,7 +141,14 @@ function AddBeneficiary({
 
   return (
     <>
-      <Dialog open={!draft} fullWidth maxWidth="sm" aria-labelledby="dmt-add-title" onClose={close}>
+      <Dialog
+        testId="dmt-beneficiary-add-dialog"
+        open={!draft}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="dmt-add-title"
+        onClose={close}
+      >
         <DialogTitle id="dmt-add-title">Add beneficiary</DialogTitle>
         <DialogContent dividers>
           <Box
@@ -150,6 +157,7 @@ function AddBeneficiary({
             noValidate
             onSubmit={submit}
             aria-label="Add beneficiary"
+            data-testid="dmt-beneficiary-add-form"
             sx={{
               ...formColumnSx,
               gap: 2,
@@ -165,10 +173,15 @@ function AddBeneficiary({
               }}
               error={Boolean(errors.name)}
               helperText={errors.name}
-              inputProps={{ autoComplete: "off", maxLength: 80 }}
+              inputProps={{
+                autoComplete: "off",
+                maxLength: 80,
+                "data-testid": "dmt-beneficiary-name",
+              }}
             />
             <SensitiveInput
               label="Account number"
+              testId="dmt-beneficiary-account"
               value={account}
               onChange={(event) => {
                 setErrors((previous) => ({ ...previous, account: undefined }));
@@ -180,6 +193,7 @@ function AddBeneficiary({
             />
             <SensitiveInput
               label="Confirm account number"
+              testId="dmt-beneficiary-account-confirm"
               value={confirm}
               onChange={(event) => {
                 setErrors((previous) => ({ ...previous, confirm: undefined }));
@@ -191,6 +205,7 @@ function AddBeneficiary({
             />
             <SearchSelect
               label={msg.bankPicker}
+              testId="dmt-beneficiary-bank"
               options={bankItems}
               value={bankItems.find(({ ifscPrefix }) => ifsc.startsWith(ifscPrefix)) ?? null}
               getOptionLabel={(item) => item.name}
@@ -202,7 +217,11 @@ function AddBeneficiary({
               loading={banks.isFetching}
               disablePortal
             />
-            {banks.isError && <Button onClick={() => void banks.refetch()}>{msg.bankRetry}</Button>}
+            {banks.isError && (
+              <Button testId="dmt-beneficiary-banks-retry" onClick={() => void banks.refetch()}>
+                {msg.bankRetry}
+              </Button>
+            )}
             <TextField
               name="ifsc"
               label="IFSC"
@@ -227,19 +246,33 @@ function AddBeneficiary({
                       ? "Checking IFSC…"
                       : "11 characters, for example FICT0000001")
               }
-              inputProps={{ autoComplete: "off", maxLength: 11 }}
+              inputProps={{
+                autoComplete: "off",
+                maxLength: 11,
+                "data-testid": "dmt-beneficiary-ifsc",
+              }}
             />
             {lookup.isError && !notFound && (
-              <Button onClick={() => void lookup.refetch()} sx={{ gridColumn: "1 / -1" }}>
+              <Button
+                testId="dmt-beneficiary-ifsc-retry"
+                onClick={() => void lookup.refetch()}
+                sx={{ gridColumn: "1 / -1" }}
+              >
                 Retry IFSC lookup
               </Button>
             )}
             <Stack direction="row" gap={1} flexWrap="wrap" sx={{ gridColumn: "1 / -1" }}>
-              <Button type="submit" variant="contained" disabled={adding.isLoading}>
+              <Button
+                testId="dmt-beneficiary-verify-add"
+                type="submit"
+                variant="contained"
+                disabled={adding.isLoading}
+              >
                 Verify &amp; add
               </Button>
               <Button
                 variant="outlined"
+                testId="dmt-beneficiary-add-submit"
                 disabled={adding.isLoading}
                 onClick={() => {
                   const details = validatedDraft();
@@ -252,7 +285,7 @@ function AddBeneficiary({
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={close} disabled={adding.isLoading}>
+          <Button testId="dmt-beneficiary-add-cancel" onClick={close} disabled={adding.isLoading}>
             Cancel
           </Button>
         </DialogActions>
@@ -346,20 +379,29 @@ function VerifyDialog(props: VerifyProps) {
     actions =
       outcome === "success"
         ? [
-            ...(ref ? [{ label: "Add beneficiary", onClick: () => props.onAdd(ref) }] : []),
-            { label: "Cancel", onClick: onClose, variant: "outlined" },
+            ...(ref
+              ? [{ id: "add", label: "Add beneficiary", onClick: () => props.onAdd(ref) }]
+              : []),
+            { id: "cancel", label: "Cancel", onClick: onClose, variant: "outlined" },
           ]
         : [
             ...(outcome === "failed"
-              ? [{ label: "Add without verifying", onClick: () => props.onAdd() }]
+              ? [
+                  {
+                    id: "add-unverified",
+                    label: "Add without verifying",
+                    onClick: () => props.onAdd(),
+                  },
+                ]
               : []),
-            { label: "Close", onClick: onClose, variant: "outlined" },
+            { id: "close", label: "Close", onClick: onClose, variant: "outlined" },
           ];
   }
   const overlay = money.dialogProps.open || payment.resultOpen || Boolean(payment.invoiceId);
   return (
     <>
       <Dialog
+        testId={draft ? "dmt-beneficiary-verify-add-dialog" : "dmt-beneficiary-verify-dialog"}
         open={!overlay}
         fullWidth
         maxWidth="xs"
@@ -379,16 +421,30 @@ function VerifyDialog(props: VerifyProps) {
             )}
             {quoting.isLoading && <Typography role="status">Getting the fee…</Typography>}
             {quoting.isError && (
-              <Button onClick={() => setTries((count) => count + 1)}>Retry fee quote</Button>
+              <Button
+                testId="dmt-beneficiary-fee-retry"
+                onClick={() => setTries((count) => count + 1)}
+              >
+                Retry fee quote
+              </Button>
             )}
-            {payment.localRetryError && <Alert severity="error">{payment.localRetryError}</Alert>}
+            {payment.localRetryError && (
+              <Alert severity="error" data-testid="dmt-beneficiary-fee-error">
+                {payment.localRetryError}
+              </Alert>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose} disabled={money.pending}>
+          <Button testId="dmt-beneficiary-fee-cancel" onClick={onClose} disabled={money.pending}>
             Cancel
           </Button>
-          <Button variant="contained" onClick={start} disabled={!fee || money.pending}>
+          <Button
+            testId="dmt-beneficiary-fee-submit"
+            variant="contained"
+            onClick={start}
+            disabled={!fee || money.pending}
+          >
             {attempt ? "Retry verification" : "Continue to TPIN"}
           </Button>
         </DialogActions>
@@ -403,14 +459,18 @@ function VerifyDialog(props: VerifyProps) {
         actions={actions}
       >
         {outcome === "success" && nameMismatch && verifiedName && (
-          <Alert severity="warning">
+          <Alert severity="warning" data-testid="dmt-beneficiary-name-mismatch">
             Entered name: {name}. Bank account holder: {verifiedName}.
           </Alert>
         )}
         {outcome === "success" && draft && (
           <Stack spacing={1}>
             {!verifiedName && (
-              <Typography variant="body2" role="status">
+              <Typography
+                variant="body2"
+                role="status"
+                data-testid="dmt-beneficiary-verify-loading"
+              >
                 Loading bank verification details…
               </Typography>
             )}
@@ -474,7 +534,12 @@ function Row({
   onSelect: () => void;
 }) {
   return (
-    <Paper component="li" variant="outlined" sx={{ px: 1, py: 0.5 }}>
+    <Paper
+      component="li"
+      data-testid={`dmt-beneficiary-row-${item.id}`}
+      variant="outlined"
+      sx={{ px: 1, py: 0.5 }}
+    >
       <Stack
         direction={{ xs: "column", sm: "row" }}
         justifyContent="space-between"
@@ -490,7 +555,12 @@ function Row({
             name="dmt-beneficiary"
             checked={selected}
             onChange={onSelect}
-            inputProps={{ "aria-label": item.name }}
+            inputProps={
+              {
+                "aria-label": item.name,
+                "data-testid": `dmt-beneficiary-select-${item.id}`,
+              } as import("react").InputHTMLAttributes<HTMLInputElement>
+            }
           />
           <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
             <BankMark name={item.bankName} code={item.ifsc} size="medium" />
@@ -510,11 +580,22 @@ function Row({
         </Stack>
         <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ pl: { xs: 4, sm: 0 } }}>
           {!item.verified && (
-            <Button size="small" onClick={onVerify} aria-label={`Verify account ${item.name}`}>
+            <Button
+              size="small"
+              testId={`dmt-beneficiary-verify-${item.id}`}
+              onClick={onVerify}
+              aria-label={`Verify account ${item.name}`}
+            >
               Verify account
             </Button>
           )}
-          <Button size="small" color="error" onClick={onDelete} aria-label={`Delete ${item.name}`}>
+          <Button
+            size="small"
+            color="error"
+            testId={`dmt-beneficiary-delete-${item.id}`}
+            onClick={onDelete}
+            aria-label={`Delete ${item.name}`}
+          >
             Delete
           </Button>
         </Stack>
@@ -588,6 +669,7 @@ export function Beneficiaries({
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <SearchSelect
               label="Search beneficiaries"
+              testId="dmt-beneficiary-search"
               value={items.find(({ id }) => id === selectedId) ?? null}
               onChange={(item) => {
                 setSearching(false);
@@ -609,20 +691,32 @@ export function Beneficiaries({
               disablePortal
             />
           </Box>
-          <Button variant="outlined" onClick={() => setAdding(true)} sx={{ flexShrink: 0 }}>
+          <Button
+            testId="dmt-beneficiary-add"
+            variant="outlined"
+            onClick={() => setAdding(true)}
+            sx={{ flexShrink: 0 }}
+          >
             Add beneficiary
           </Button>
         </Stack>
         {query.isLoading ? (
-          <Typography role="status">Loading beneficiaries…</Typography>
+          <Typography role="status" data-testid="dmt-beneficiary-loading">
+            Loading beneficiaries…
+          </Typography>
         ) : query.isError && !query.currentData ? (
-          <EmptyState title="Beneficiaries unavailable">
-            <Button onClick={() => void query.refetch()} variant="outlined">
+          <EmptyState testId="dmt-beneficiary-error" title="Beneficiaries unavailable">
+            <Button
+              testId="dmt-beneficiary-retry"
+              onClick={() => void query.refetch()}
+              variant="outlined"
+            >
               Retry
             </Button>
           </EmptyState>
         ) : !items.length ? (
           <EmptyState
+            testId="dmt-beneficiary-empty"
             title="No beneficiaries yet"
             description="Add a bank account to send money to this customer."
             actionLabel="Add beneficiary"
@@ -634,6 +728,7 @@ export function Beneficiaries({
               component="ul"
               spacing={0.75}
               aria-label="Saved beneficiaries"
+              data-testid="dmt-beneficiary-list"
               sx={{ m: 0, p: 0, listStyle: "none" }}
             >
               {items.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((item) => (
@@ -657,10 +752,11 @@ export function Beneficiaries({
             total={items.length}
             onPageChange={(nextPage) => setPage(nextPage + 1)}
             label="Beneficiaries pagination"
+            testId="dmt-beneficiary-pagination"
           />
         )}
         {error && (
-          <FormHelperText role="alert" error>
+          <FormHelperText role="alert" data-testid="dmt-beneficiary-selection-error" error>
             {error}
           </FormHelperText>
         )}
@@ -699,6 +795,7 @@ export function Beneficiaries({
           fullWidth
           maxWidth="xs"
           aria-labelledby="dmt-delete-title"
+          testId="dmt-beneficiary-delete-dialog"
           onClose={() => setDeleting(undefined)}
         >
           <DialogTitle id="dmt-delete-title">Delete beneficiary</DialogTitle>
@@ -708,9 +805,12 @@ export function Beneficiaries({
             </Typography>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setDeleting(undefined)}>Keep</Button>
+            <Button testId="dmt-beneficiary-delete-keep" onClick={() => setDeleting(undefined)}>
+              Keep
+            </Button>
             <Button
               color="error"
+              testId="dmt-beneficiary-delete-submit"
               variant="contained"
               disabled={removing.isLoading}
               onClick={() => void confirmDelete()}

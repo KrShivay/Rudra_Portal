@@ -51,6 +51,7 @@ export default function OutcomeHost({ releaseId }: { releaseId?: string }) {
     <ApiOutcomeDialog
       key={active.id}
       open
+      testId="admin-outcome"
       severity={active.severity}
       title={active.title}
       message={active.message}

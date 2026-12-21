@@ -85,9 +85,8 @@ const submitted = (page: Page) => page.getByTestId("credit-request-outcome-pendi
 const agentInvoice = (page: Page) => page.getByTestId("credit-request-slip-dialog");
 const staffDetail = (page: Page) => page.getByRole("dialog", { name: "Credit request details" });
 const decisionButtons = (page: Page) =>
-  staffDetail(page).getByRole("button", { name: /^(Approve|Reject)$/ });
-const staffRows = (page: Page) =>
-  page.getByRole("table", { name: "Credit requests" }).getByRole("row");
+  staffDetail(page).getByTestId(/^admin-credit-request-(approve|reject)$/);
+const staffRows = (page: Page) => page.getByTestId(/^admin-credit-requests-table-row-/);
 const staffTransferRow = (page: Page, utr: string) => staffRows(page).filter({ hasText: utr });
 
 function credential(credentials: Credentials, name: string) {
@@ -117,9 +116,11 @@ const staffHome = (page: Page, role: StaffRole) =>
 
 async function signInStaff(page: Page, credentials: Credentials, role: StaffRole) {
   await page.goto("/login");
-  await page.getByLabel("Email").fill(`${role}@backoffice.example`);
-  await page.getByLabel(/^Password\b/).fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByTestId("admin-auth-email").fill(`${role}@backoffice.example`);
+  await page
+    .getByTestId("admin-auth-password")
+    .fill(credential(credentials, "ADMIN_FIXTURE_PASSWORD"));
+  await page.getByTestId("admin-auth-submit").click();
   await expect(staffHome(page, role)).toBeVisible();
 }
 
@@ -230,11 +231,11 @@ async function viewSlip(page: Page) {
         response.request().method() === "POST" &&
         new URL(response.url()).pathname === "/v1/credit/slips/view",
     ),
-    staffDetail(page).getByRole("button", { name: "View deposit slip" }).click(),
+    staffDetail(page).getByTestId("admin-credit-slip-view").click(),
   ]);
   expect(response.ok()).toBe(true);
   expect(response.headers()["content-type"]).toBe("image/png");
-  const preview = staffDetail(page).getByRole("img", { name: "Deposit slip" });
+  const preview = staffDetail(page).getByTestId("admin-credit-slip-preview");
   await expect(preview).toBeVisible();
   await expect(preview).toHaveJSProperty("width", 1);
   await expect(preview).toHaveJSProperty("height", 1);
@@ -291,21 +292,21 @@ test(
     const row = staffTransferRow(staff, utr);
     await expect(row.getByRole("cell", { name: "Pending", exact: true })).toBeVisible();
     if (project.startsWith("desktop-")) await capture(staff, "admin-credit-requests");
-    await row.getByRole("rowheader").getByRole("button").click();
+    await row.getByTestId(/^admin-credit-request-open-/).click();
     await expect(
       staffDetail(staff).getByRole("definition").filter({ hasText: request.id }),
     ).toBeVisible();
     await viewSlip(staff);
     if (project.startsWith("desktop-")) await capture(staff, "admin-credit-detail");
-    await staffDetail(staff).getByRole("button", { name: "Approve", exact: true }).click();
-    const confirm = staff.getByRole("dialog", { name: /^Credit ₹1,234\.00 to / });
-    await confirm.getByRole("button", { name: "Approve", exact: true }).click();
+    await staffDetail(staff).getByTestId("admin-credit-request-approve").click();
+    const confirm = staff.getByTestId("admin-credit-approve-dialog");
+    await confirm.getByTestId("admin-credit-approve-dialog-submit").click();
 
     await Promise.all([
       expect(async () => {
-        const outcome = staff.getByRole("alertdialog");
+        const outcome = staff.getByTestId("admin-outcome");
         if (await outcome.isVisible()) {
-          await outcome.getByRole("button", { name: "Close" }).click();
+          await outcome.getByTestId("admin-outcome-close").click();
         }
         await expect(staffDetail(staff).getByText("Approved", { exact: true })).toBeVisible({
           timeout: 1000,
@@ -367,7 +368,7 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
   expect(request.utrLast4).toBeNull();
   const staff = await staffPage("manager");
   await openStaffRequests(staff);
-  await staff.getByLabel("Agent name or mobile").fill(fixtures.ready);
+  await staff.getByTestId("admin-credit-agent-search").fill(fixtures.ready);
   const [results] = await Promise.all([
     staff.waitForResponse((response) => {
       const url = new URL(response.url());
@@ -375,27 +376,31 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
         url.pathname === "/v1/credit/requests" && url.searchParams.get("agent") === fixtures.ready
       );
     }),
-    staff.getByRole("button", { name: "Search", exact: true }).click(),
+    staff.getByTestId("credit-requests-filters-submit").click(),
   ]);
   expect(results.ok()).toBe(true);
   const cashRow = staffRows(staff)
     .filter({ has: staff.getByRole("cell", { name: /^Cash\b/ }) })
     .first();
-  await cashRow.getByRole("rowheader").getByRole("button").click();
+  await cashRow.getByTestId(/^admin-credit-request-open-/).click();
   await expect(
     staffDetail(staff).getByRole("definition").filter({ hasText: request.id }),
   ).toBeVisible();
   await expect(staffDetail(staff).getByText(cashBranch, { exact: true })).toBeVisible();
-  await staffDetail(staff).getByRole("button", { name: "Reject", exact: true }).click();
-  const confirm = staff.getByRole("dialog", { name: "Reject credit request" });
-  await confirm.getByRole("combobox").selectOption({ label: "Amount mismatch" });
-  await confirm.getByLabel("Note (optional)").fill("The deposit amount differs from the request.");
+  await staffDetail(staff).getByTestId("admin-credit-request-reject").click();
+  const confirm = staff.getByTestId("admin-credit-reject-dialog");
+  await confirm
+    .getByTestId("admin-credit-reject-reason")
+    .selectOption({ label: "Amount mismatch" });
+  await confirm
+    .getByTestId("admin-credit-reject-note")
+    .fill("The deposit amount differs from the request.");
   const [refreshedWallet] = await Promise.all([
     page.waitForResponse(
       (response) => response.ok() && new URL(response.url()).pathname === "/v1/wallet",
       decisionTimeout,
     ),
-    confirm.getByRole("button", { name: "Reject", exact: true }).click(),
+    confirm.getByTestId("admin-credit-reject-dialog-submit").click(),
   ]);
   expect((await refreshedWallet.json()).available).toBe(openingBalance);
   const rejected = page.getByTestId("credit-request-outcome-failed");
@@ -440,7 +445,7 @@ test("agent cancels a pending request and the manager cannot decide it", async (
   const row = staffTransferRow(staff, utr);
   await expect(row.getByText("Cancelled by agent", { exact: true })).toBeVisible();
   await expect(row.getByRole("cell", { name: "—", exact: true })).toBeVisible();
-  await row.getByRole("rowheader").getByRole("button").click();
+  await row.getByTestId(/^admin-credit-request-open-/).click();
   await expect(staffDetail(staff).getByText("Cancelled by agent")).toBeVisible();
   await expect(decisionButtons(staff)).toHaveCount(0);
 });
@@ -483,7 +488,7 @@ test("officer can view a pending request and slip without decision controls", as
   await openStaffRequests(staff);
   const row = staffTransferRow(staff, utr);
   await expect(row.getByRole("cell", { name: "Pending", exact: true })).toBeVisible();
-  await row.getByRole("rowheader").getByRole("button").click();
+  await row.getByTestId(/^admin-credit-request-open-/).click();
   await viewSlip(staff);
   await expect(decisionButtons(staff)).toHaveCount(0);
 });
@@ -497,8 +502,12 @@ test(
     await expect(staff.getByRole("link", { name: "Credit requests" })).toHaveCount(0);
     await openBankAccounts(staff);
     await expect(staff.getByRole("heading", { name: "Bank accounts", exact: true })).toBeVisible();
-    await expect(staff.getByRole("row").filter({ hasText: "fict-bank-0001" })).toBeVisible();
-    await expect(staff.getByRole("row").filter({ hasText: "fict-coop-0002" })).toBeVisible();
+    await expect(
+      staff.getByTestId(/^admin-bank-accounts-table-row-/).filter({ hasText: "fict-bank-0001" }),
+    ).toBeVisible();
+    await expect(
+      staff.getByTestId(/^admin-bank-accounts-table-row-/).filter({ hasText: "fict-coop-0002" }),
+    ).toBeVisible();
     await capture(staff, "admin-bank-accounts");
     await staff.goto("/credit/requests");
     await expect(staff.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
@@ -515,35 +524,32 @@ test(
     const accountNumber = `10000000${suffix}`;
     const accountRef = `deposit-fixture-${suffix}-${randomUUID()}`;
     await openBankAccounts(staff);
-    await staff.getByRole("button", { name: "Add bank account" }).click();
-    const editor = staff.getByRole("dialog", { name: "Add bank account" });
-    await editor.getByLabel("Bank name").fill(bankName);
-    await editor.getByLabel("Last four digits").fill(suffix);
-    await editor.getByLabel(/^IFSC\b/).fill(`FICT000${suffix}`);
-    await editor.getByLabel("Account reference").fill(accountRef);
-    await editor.getByRole("checkbox", { name: "Cash", exact: true }).check();
-    await editor.getByLabel("Company account number").fill(accountNumber);
-    await editor.getByLabel("Account holder").fill("Fictional Wallet Company");
-    await editor.getByLabel("Account branch").fill("Central branch");
-    await editor
-      .getByRole("combobox", { name: "Cash challan template" })
-      .selectOption("indian_bank");
-    await editor.getByLabel("Cash branches CSV").setInputFiles({
+    await staff.getByTestId("admin-bank-accounts-add").click();
+    const editor = staff.getByTestId("admin-bank-account-dialog");
+    await editor.getByTestId("admin-bank-account-name").fill(bankName);
+    await editor.getByTestId("admin-bank-account-last4").fill(suffix);
+    await editor.getByTestId("admin-bank-account-ifsc").fill(`FICT000${suffix}`);
+    await editor.getByTestId("admin-bank-account-ref").fill(accountRef);
+    await editor.getByTestId("admin-bank-account-mode-cash").check();
+    await editor.getByTestId("admin-deposit-account-number").fill(accountNumber);
+    await editor.getByTestId("admin-deposit-account-holder").fill("Fictional Wallet Company");
+    await editor.getByTestId("admin-deposit-account-branch").fill("Central branch");
+    await editor.getByTestId("admin-deposit-challan-template").selectOption("indian_bank");
+    await editor.getByTestId("admin-deposit-branch-csv").setInputFiles({
       name: "cash-branches.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(
         "name,city,state,address,pinCode\nCentral,Pune,Maharashtra,10 Test Road,411001",
       ),
     });
-    await editor.getByRole("button", { name: "Save" }).click();
+    await editor.getByTestId("admin-bank-account-dialog-submit").click();
     await expect(editor).toBeHidden();
-    await staff
-      .getByRole("alertdialog", { name: "Bank account added" })
-      .getByRole("button", { name: "Close" })
-      .click();
-    await staff.getByRole("searchbox", { name: /bank name, ifsc/i }).fill(accountRef);
-    await staff.getByRole("button", { name: "Search", exact: true }).click();
-    const row = staff.getByRole("row").filter({ hasText: accountRef });
+    await staff.getByTestId("admin-outcome-close").click();
+    await staff.getByTestId("admin-bank-accounts-search-input").fill(accountRef);
+    await staff.getByTestId("bank-accounts-filters-submit").click();
+    const row = staff
+      .getByTestId(/^admin-bank-accounts-table-row-/)
+      .filter({ hasText: accountRef });
     await expect(row).toBeVisible();
 
     try {
@@ -570,7 +576,7 @@ test(
       expect(pdf.suggestedFilename()).toBe("indian-bank-cash-challan.pdf");
       expect(await pdf.failure()).toBeNull();
     } finally {
-      await row.getByRole("checkbox", { name: `Active · ${bankName}` }).click();
+      await row.getByTestId(/^admin-bank-account-active-/).click();
       await expect(row.getByText("Inactive", { exact: true })).toBeVisible();
     }
   },

@@ -151,7 +151,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
   }
 
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="admin-onboarding-config-screen">
       <PageHeader
         title={
           selected && opened ? `Onboarding config · Version ${opened.version}` : "Onboarding config"
@@ -159,22 +159,43 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
         actions={
           !selected &&
           canManage && (
-            <Button variant="contained" onClick={() => newDraft()} disabled={creation.busy}>
+            <Button
+              variant="contained"
+              testId="admin-onboarding-new-draft"
+              onClick={() => newDraft()}
+              disabled={creation.busy}
+            >
               New draft
             </Button>
           )
         }
       />
-      {notice && <Alert severity="success">{notice}</Alert>}
-      {creation.error && <Alert severity="error">{creation.error.text}</Alert>}
+      {notice && (
+        <Alert severity="success" data-testid="admin-onboarding-notice">
+          {notice}
+        </Alert>
+      )}
+      {creation.error && (
+        <Alert severity="error" data-testid="admin-onboarding-create-error">
+          {creation.error.text}
+        </Alert>
+      )}
       {selected ? (
         detail.isError ? (
           <>
-            <QueryError error={detail.error} retry={detail.refetch} />
-            <Button onClick={() => setSelected(undefined)}>Back to versions</Button>
+            <QueryError
+              testId="admin-onboarding-detail-error"
+              error={detail.error}
+              retry={detail.refetch}
+            />
+            <Button testId="admin-onboarding-back" onClick={() => setSelected(undefined)}>
+              Back to versions
+            </Button>
           </>
         ) : !opened || detail.isFetching ? (
-          <Typography role="status">Loading version…</Typography>
+          <Typography role="status" data-testid="admin-onboarding-detail-loading">
+            Loading version…
+          </Typography>
         ) : (
           <OnboardingEditor
             key={opened.id}
@@ -206,6 +227,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
       ) : (
         <DataTable
           title="Onboarding config versions"
+          testId="admin-onboarding-config-table"
           columns={["Version", "Status", "Created", "Published", "Actions"]}
           showCompactToggle
           loading={versions.isLoading}
@@ -248,6 +270,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                   type="search"
                   size="small"
                   autoComplete="off"
+                  inputProps={{ "data-testid": "admin-onboarding-search-input" }}
                   value={table.term}
                   onChange={(event) => table.setTerm(event.target.value)}
                   sx={{ minWidth: { sm: 240 }, width: { xs: "100%", sm: 280 } }}
@@ -280,6 +303,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                 <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
                   <Button
                     size="small"
+                    testId={`admin-onboarding-open-${item.version}`}
                     aria-label={`Open version ${item.version}`}
                     onClick={() => {
                       setNotice("");
@@ -292,6 +316,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                     <>
                       <Button
                         size="small"
+                        testId={`admin-onboarding-new-draft-${item.version}`}
                         aria-label={`New draft from version ${item.version}`}
                         disabled={creation.busy}
                         onClick={() => newDraft(item.id)}
@@ -301,6 +326,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                       {item.status === "draft" && (
                         <Button
                           size="small"
+                          testId={`admin-onboarding-publish-${item.version}`}
                           aria-label={`Publish version ${item.version}`}
                           onClick={() => setAction({ kind: "publish", item, current })}
                         >
@@ -310,6 +336,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                       {item.status === "retired" && (
                         <Button
                           size="small"
+                          testId={`admin-onboarding-rollback-${item.version}`}
                           aria-label={`Roll back to version ${item.version}`}
                           onClick={() => setAction({ kind: "rollback", item, current })}
                         >
@@ -349,6 +376,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
       )}
       {action?.kind === "rollback" && (
         <ActionDialog
+          testId="admin-onboarding-rollback-dialog"
           title={`Roll back to version ${action.item.version}?`}
           label="Roll back"
           close={() => setAction(undefined)}

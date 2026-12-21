@@ -84,6 +84,7 @@ function Acceptance({ item }: { item: Document }) {
               variant="contained"
               onClick={() => void submit()}
               disabled={isLoading}
+              testId={`profile-terms-accept-${item.document}`}
               aria-label={`Accept ${title.toLowerCase()}`}
             >
               Accept

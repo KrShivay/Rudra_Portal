@@ -150,7 +150,11 @@ function Upi() {
   if (collectionId) {
     content = (
       <Stack spacing={2}>
-        <Button onClick={() => selectTab("history", true)} sx={{ alignSelf: "flex-start" }}>
+        <Button
+          testId="upi-history-all"
+          onClick={() => selectTab("history", true)}
+          sx={{ alignSelf: "flex-start" }}
+        >
           All withdrawals
         </Button>
         {current ? (
@@ -164,12 +168,15 @@ function Upi() {
           />
         ) : detail.isError ? (
           <EmptyState
+            testId="upi-collection-error"
             title="Collection status unavailable"
             actionLabel="Check again"
             onAction={() => void detail.refetch()}
           />
         ) : (
-          <Typography role="status">Loading collection…</Typography>
+          <Typography role="status" data-testid="upi-collection-loading">
+            Loading collection…
+          </Typography>
         )}
       </Stack>
     );
@@ -205,21 +212,29 @@ function Upi() {
   else if (limits.isError)
     content = (
       <EmptyState
+        testId="upi-withdraw-unavailable"
         title="UPI cash withdrawal unavailable"
         actionLabel="Retry"
         onAction={() => void limits.refetch()}
       />
     );
-  else content = <Typography role="status">Loading UPI cash withdrawal…</Typography>;
+  else
+    content = (
+      <Typography role="status" data-testid="upi-loading">
+        Loading UPI cash withdrawal…
+      </Typography>
+    );
 
   return (
     <>
       <ServicePaymentHeader
+        testId="upi-header"
         icon={<ServiceIcon name="qr" />}
         title={tab === "dynamic" || merchant ? msg.dynamic : title}
         description={tab === "dynamic" || merchant ? msg.dynamicDescription : description}
         navigation={
           <SegmentedTabs
+            testId="upi-navigation"
             revealOptions
             label={title}
             value={tab}
@@ -233,7 +248,13 @@ function Upi() {
           />
         }
       />
-      <Stack id={panelId} role="tabpanel" aria-labelledby={panelId + tab} sx={{ minWidth: 0 }}>
+      <Stack
+        id={panelId}
+        role="tabpanel"
+        data-testid="upi-panel"
+        aria-labelledby={panelId + tab}
+        sx={{ minWidth: 0 }}
+      >
         {content}
       </Stack>
     </>
@@ -246,21 +267,26 @@ export function Component() {
     session.status === "active" &&
     session.agent.entitlements.some(({ enabled, serviceCode }) => enabled && serviceCode === "upi");
   return (
-    <Stack spacing={2} sx={{ minWidth: 0 }}>
+    <Stack spacing={2} data-testid="upi-screen" sx={{ minWidth: 0 }}>
       {enabled ? (
         <Upi />
       ) : (
         <>
           <ServicePaymentHeader
+            testId="upi-header"
             icon={<ServiceIcon name="qr" />}
             navigation={null}
             title={title}
             description={description}
           />
           {session.status === "loading" ? (
-            <Typography role="status">Loading UPI cash withdrawal…</Typography>
+            <Typography role="status" data-testid="upi-loading">
+              Loading UPI cash withdrawal…
+            </Typography>
           ) : (
-            <Alert severity="info">UPI cash withdrawal is unavailable for this account.</Alert>
+            <Alert severity="info" data-testid="upi-access-unavailable">
+              UPI cash withdrawal is unavailable for this account.
+            </Alert>
           )}
         </>
       )}
