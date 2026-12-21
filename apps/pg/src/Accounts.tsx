@@ -177,7 +177,7 @@ export function Accounts({
   }
 
   return (
-    <Panel title={msg.addAccount}>
+    <Panel testId="pg-account-add" title={msg.addAccount}>
       <Stack spacing={2}>
         {preview ? (
           <>
@@ -192,11 +192,16 @@ export function Accounts({
             />
             <Stack direction="row" gap={1}>
               {!unresolved && (
-                <Button disabled={busy} onClick={() => setPreview(undefined)}>
+                <Button
+                  testId="pg-account-edit"
+                  disabled={busy}
+                  onClick={() => setPreview(undefined)}
+                >
                   {msg.edit}
                 </Button>
               )}
               <Button
+                testId="pg-account-confirm"
                 variant="contained"
                 disabled={busy}
                 onClick={() => {
@@ -210,6 +215,7 @@ export function Accounts({
           </>
         ) : (
           <Stack
+            data-testid="pg-account-form"
             component="form"
             noValidate
             autoComplete="off"
@@ -230,7 +236,7 @@ export function Accounts({
                 label={msg.ifsc}
                 value={ifsc}
                 disabled={busy}
-                inputProps={{ maxLength: 11 }}
+                inputProps={{ "data-testid": "pg-account-ifsc", maxLength: 11 }}
                 feedback={form.helperFor("ifsc")}
                 onChange={(event) => {
                   setIfsc(event.target.value.toUpperCase());
@@ -239,6 +245,7 @@ export function Accounts({
                 }}
               />
               <Button
+                testId="pg-account-lookup"
                 variant="outlined"
                 sx={{ flexShrink: 0 }}
                 disabled={busy}
@@ -248,7 +255,7 @@ export function Accounts({
               </Button>
             </Stack>
             {bank && (
-              <Typography role="status">
+              <Typography data-testid="pg-account-bank" role="status">
                 {msg.bank} · {bank.bankName}
               </Typography>
             )}
@@ -257,7 +264,7 @@ export function Accounts({
               label={msg.accountNumber}
               value={accountNumber}
               disabled={busy}
-              inputProps={{ maxLength: 40 }}
+              inputProps={{ "data-testid": "pg-account-number", maxLength: 40 }}
               feedback={form.helperFor("accountNumber")}
               onChange={(event) => {
                 setAccountNumber(event.target.value);
@@ -265,6 +272,7 @@ export function Accounts({
               }}
             />
             <PgField
+              testId="pg-account-type"
               select
               name="accountType"
               label={msg.accountType}
@@ -277,16 +285,20 @@ export function Accounts({
                 form.clearError("accountType");
               }}
             >
-              <MenuItem value="savings">{msg.savings}</MenuItem>
-              <MenuItem value="current">{msg.current}</MenuItem>
+              <MenuItem data-testid="pg-account-type-savings" value="savings">
+                {msg.savings}
+              </MenuItem>
+              <MenuItem data-testid="pg-account-type-current" value="current">
+                {msg.current}
+              </MenuItem>
             </PgField>
             <Stack direction="row" gap={1}>
               {onBack && (
-                <Button onClick={onBack} disabled={busy}>
+                <Button testId="pg-account-back" onClick={onBack} disabled={busy}>
                   {msg.back}
                 </Button>
               )}
-              <Button variant="contained" type="submit" disabled={busy}>
+              <Button testId="pg-account-verify" variant="contained" type="submit" disabled={busy}>
                 {msg.verifyAccount}
               </Button>
             </Stack>
@@ -294,6 +306,7 @@ export function Accounts({
         )}
         {confirming && (
           <TpinDialog
+            testId="pg-account-tpin"
             open
             title={msg.tpin}
             busy={adding.isLoading || addingCustomer.isLoading}

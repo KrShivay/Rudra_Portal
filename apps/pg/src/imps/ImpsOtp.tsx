@@ -88,7 +88,12 @@ export function ImpsOtp({
           value={otp}
           type="password"
           disabled={busy}
-          inputProps={{ maxLength: 6, inputMode: "numeric", autoComplete: "one-time-code" }}
+          inputProps={{
+            "data-testid": "pg-imps-otp",
+            maxLength: 6,
+            inputMode: "numeric",
+            autoComplete: "one-time-code",
+          }}
           feedback={form.helperFor("otp", remaining === 0 ? msg.otpExpired : undefined)}
           onChange={(event) => {
             setOtp(event.target.value.replace(/\D/g, ""));
@@ -97,15 +102,16 @@ export function ImpsOtp({
         />
       )}
       {showProofError && (
-        <Typography id={proofErrorId} role="alert" color="error">
+        <Typography data-testid="pg-imps-otp-error" id={proofErrorId} role="alert" color="error">
           {proofError}
         </Typography>
       )}
       <Stack direction="row" gap={1} flexWrap="wrap">
-        <Button disabled={busy} onClick={onBack}>
+        <Button testId="pg-imps-otp-back" disabled={busy} onClick={onBack}>
           {msg.back}
         </Button>
         <Button
+          testId="pg-imps-otp-submit"
           disabled={busy}
           type="submit"
           variant="contained"
@@ -115,7 +121,11 @@ export function ImpsOtp({
           {challenge ? msg.continue : msg.sendOtp}
         </Button>
         {challenge && (
-          <Button disabled={busy || cooldown > 0} onClick={() => void sendCode()}>
+          <Button
+            testId="pg-imps-otp-resend"
+            disabled={busy || cooldown > 0}
+            onClick={() => void sendCode()}
+          >
             {cooldown > 0 ? msg.resendIn(cooldown) : msg.resendOtp}
           </Button>
         )}

@@ -30,8 +30,8 @@ for (const [number, outcome] of [
     );
     if (outcome === "failed") await capture(page, "insurance", `lic-result-${outcome}`);
     if (outcome === "success") {
-      await result.getByRole("button", { name: "Invoice" }).click();
-      await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+      await result.getByTestId("insurance-outcome-success-invoice").click();
+      await expect(page.getByTestId("payment-receipt")).toBeVisible();
       await capture(page, "insurance", "lic-receipt");
     }
   });

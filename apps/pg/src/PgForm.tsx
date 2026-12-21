@@ -40,6 +40,7 @@ export function PgProblem({
   const support = useOutcomeSupport();
   return problem ? (
     <ApiOutcomeDialog
+      testId="pg-error"
       open
       severity={problem.pending ? "pending" : "error"}
       title={problem.pending ? msg.unknown : msg.errorTitle}
@@ -50,7 +51,11 @@ export function PgProblem({
   ) : null;
 }
 
-export function PgField({ feedback, ...props }: TextFieldProps & { feedback?: string }) {
+export function PgField({
+  feedback,
+  testId,
+  ...props
+}: TextFieldProps & { feedback?: string; testId?: string }) {
   const id = useId();
   return (
     <TextField
@@ -61,7 +66,12 @@ export function PgField({ feedback, ...props }: TextFieldProps & { feedback?: st
       {...props}
       error={!!feedback}
       SelectProps={
-        props.select ? { SelectDisplayProps: { "aria-invalid": !!feedback } } : undefined
+        props.select
+          ? { SelectDisplayProps: { ...{ "data-testid": testId }, "aria-invalid": !!feedback } }
+          : undefined
+      }
+      inputProps={
+        props.select || !testId ? props.inputProps : { ...props.inputProps, "data-testid": testId }
       }
       helperText={feedback ?? props.helperText}
     />
@@ -71,11 +81,15 @@ export function PgField({ feedback, ...props }: TextFieldProps & { feedback?: st
 export function PgLoad({ retry, children }: { retry?: () => void; children?: ReactNode }) {
   const msg = usePgMessages();
   return retry ? (
-    <EmptyState title={msg.loadFailed}>
-      <Button onClick={retry}>{msg.retry}</Button>
+    <EmptyState testId="pg-load-error" title={msg.loadFailed}>
+      <Button testId="pg-load-retry" onClick={retry}>
+        {msg.retry}
+      </Button>
     </EmptyState>
   ) : (
-    <div role="status">{children ?? msg.loading}</div>
+    <div data-testid="pg-loading" role="status">
+      {children ?? msg.loading}
+    </div>
   );
 }
 

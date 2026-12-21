@@ -36,15 +36,16 @@ function MobileLicReports() {
   const next = query.currentData?.nextCursor;
 
   return (
-    <Panel title="Today’s LIC payments">
+    <Panel testId="insurance-today" title="Today’s LIC payments">
       <Stack spacing={2}>
         <Stack direction="column" gap={1}>
-          <Button onClick={() => void query.refetch()}>
+          <Button data-testid="insurance-today-refresh" onClick={() => void query.refetch()}>
             {query.isFetching ? "Refreshing…" : "Refresh"}
           </Button>
         </Stack>
         {query.isError && (
           <EmptyState
+            testId="insurance-today-error"
             title="Payments unavailable"
             description="Could not load today's LIC payments."
             actionLabel="Retry"
@@ -52,18 +53,27 @@ function MobileLicReports() {
           />
         )}
         {!query.currentData && query.isFetching && (
-          <Typography role="status">Loading payments…</Typography>
+          <Typography data-testid="insurance-today-loading" role="status">
+            Loading payments…
+          </Typography>
         )}
         {query.currentData?.items.length === 0 && (
           <EmptyState
+            testId="insurance-today-empty"
             title="No payments today"
             description="New LIC premium payments will appear here."
           />
         )}
         {!!query.currentData?.items.length && (
-          <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+          <Stack
+            component="ul"
+            data-testid="insurance-today-list"
+            spacing={1.5}
+            sx={{ listStyle: "none", m: 0, p: 0 }}
+          >
             {query.currentData.items.map((payment) => (
               <Paper
+                data-testid={`insurance-today-row-${payment.id}`}
                 component="li"
                 key={payment.id}
                 variant="outlined"
@@ -85,7 +95,11 @@ function MobileLicReports() {
                     <Typography variant="caption" color="text.secondary" sx={tabularNumerals}>
                       Premium {money(payment.amount)}
                     </Typography>
-                    <Button size="small" onClick={() => setSelected(payment)}>
+                    <Button
+                      data-testid={`insurance-today-details-${payment.id}`}
+                      size="small"
+                      onClick={() => setSelected(payment)}
+                    >
                       {payment.status === "success" ? "Invoice" : "Details"}
                     </Button>
                   </Stack>
@@ -96,10 +110,18 @@ function MobileLicReports() {
         )}
         {(cursors.length > 0 || next) && (
           <Stack direction="row" justifyContent="flex-end" gap={1}>
-            <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
+            <Button
+              data-testid="insurance-today-previous"
+              disabled={!cursors.length}
+              onClick={() => setCursors(cursors.slice(0, -1))}
+            >
               Previous
             </Button>
-            <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
+            <Button
+              data-testid="insurance-today-next"
+              disabled={!next}
+              onClick={() => next && setCursors([...cursors, next])}
+            >
               Next
             </Button>
           </Stack>
@@ -124,12 +146,13 @@ export function LicReports() {
   if (mobile) return <MobileLicReports />;
   return (
     <PaymentReports
+      testId="insurance-today"
       title="Today’s LIC payments"
       tableLabel="LIC payment reports"
       columns={columns}
       useQuery={useListLicPaymentsQuery}
       renderAction={(payment, open) => (
-        <Button onClick={() => open(payment)}>
+        <Button data-testid={`insurance-today-details-${payment.id}`} onClick={() => open(payment)}>
           {payment.status === "success" ? "Invoice" : "Details"}
         </Button>
       )}

@@ -79,6 +79,7 @@ export type ReportPagination = {
 };
 
 export type ReportTableProps = {
+  testId?: string;
   fill?: boolean;
   filters?: ReactNode;
   resultsRegion?: Pick<
@@ -175,10 +176,12 @@ export function ReportTable(props: ReportTableProps) {
 }
 
 function MobileReportRow({
+  testId,
   row,
   columns,
   actions,
 }: {
+  testId?: string;
   row: ReportRow;
   columns: readonly ReportColumn[];
   actions: ReactNode;
@@ -213,6 +216,7 @@ function MobileReportRow({
         <Box component="details" sx={{ "&[open] > summary svg": { transform: "rotate(180deg)" } }}>
           <Box
             component="summary"
+            data-testid={testId && `${testId}-details-${row.id}`}
             sx={{
               display: "flex",
               alignItems: "center",
@@ -243,6 +247,7 @@ function MobileReportRow({
 }
 
 function ReportTableContent({
+  testId,
   fill,
   filters,
   resultsRegion,
@@ -302,7 +307,11 @@ function ReportTableContent({
       alignItems="center"
       sx={xs ? { "& > .MuiButton-root": { minHeight: 44 } } : undefined}
     >
-      <Button size="small" onClick={() => onInvoice(row)}>
+      <Button
+        size="small"
+        data-testid={testId && `${testId}-invoice-${row.id}`}
+        onClick={() => onInvoice(row)}
+      >
         {msg.invoice}
       </Button>
       {renderActions?.(row)}
@@ -364,7 +373,14 @@ function ReportTableContent({
           </Box>
         )}
         {loading && xs ? (
-          <Stack spacing={1} p={2} role="status" aria-label={msg.loadingReport} sx={fillBody}>
+          <Stack
+            spacing={1}
+            p={2}
+            role="status"
+            aria-label={msg.loadingReport}
+            sx={fillBody}
+            data-testid={testId && `${testId}-loading`}
+          >
             {skeletonRows.map((index) => (
               <Skeleton key={index} height={48} variant="rounded" />
             ))}
@@ -372,6 +388,7 @@ function ReportTableContent({
         ) : !loading && (failed || pageRows.length === 0) ? (
           <Stack alignItems="center" sx={{ ...fillBody, pb: failed ? 2 : 0 }}>
             <EmptyState
+              testId={testId && `${testId}-${failed ? "error" : "empty"}`}
               title={
                 failed
                   ? msg.reportUnavailable
@@ -382,7 +399,9 @@ function ReportTableContent({
               description={failed ? msg.retryReport : msg.tryAnotherFilter}
               action={
                 failed && retry ? (
-                  <Button onClick={retry}>{msg.retry}</Button>
+                  <Button onClick={retry} data-testid={testId && `${testId}-retry`}>
+                    {msg.retry}
+                  </Button>
                 ) : term || rangeTools?.search ? (
                   <Button
                     onClick={() => {
@@ -394,7 +413,9 @@ function ReportTableContent({
                     {msg.clearSearch}
                   </Button>
                 ) : retry ? (
-                  <Button onClick={retry}>{msg.refresh}</Button>
+                  <Button onClick={retry} data-testid={testId && `${testId}-refresh-empty`}>
+                    {msg.refresh}
+                  </Button>
                 ) : pagination && page > 1 ? (
                   <Button onClick={pagination.onPrevious}>{msg.previousResults}</Button>
                 ) : undefined
@@ -404,6 +425,7 @@ function ReportTableContent({
         ) : xs ? (
           <Box
             component="ul"
+            data-testid={testId && `${testId}-list`}
             aria-label={msg.report}
             tabIndex={0}
             sx={{
@@ -419,9 +441,16 @@ function ReportTableContent({
               <Box
                 component="li"
                 key={row.id}
+                data-testid={testId && `${testId}-row-${row.id}`}
+                data-status={testId ? row.state : undefined}
                 sx={{ px: 1.25, pt: 0.75, "& + &": { borderTop: 1, borderColor: "divider" } }}
               >
-                <MobileReportRow row={row} columns={columns} actions={actions(row)} />
+                <MobileReportRow
+                  testId={testId}
+                  row={row}
+                  columns={columns}
+                  actions={actions(row)}
+                />
               </Box>
             ))}
           </Box>
@@ -437,6 +466,7 @@ function ReportTableContent({
             }}
           >
             <Table
+              data-testid={testId && `${testId}-list`}
               stickyHeader
               size="small"
               aria-label={msg.report}
@@ -482,7 +512,7 @@ function ReportTableContent({
                   })}
                 </TableRow>
               </TableHead>
-              <TableBody>
+              <TableBody data-testid={testId && loading ? `${testId}-loading` : undefined}>
                 {loading
                   ? skeletonRows.map((index) => (
                       <TableRow key={index} aria-hidden>
@@ -494,7 +524,12 @@ function ReportTableContent({
                       </TableRow>
                     ))
                   : pageRows.map((row) => (
-                      <TableRow key={row.id} hover>
+                      <TableRow
+                        key={row.id}
+                        hover
+                        data-testid={testId && `${testId}-row-${row.id}`}
+                        data-status={testId ? row.state : undefined}
+                      >
                         {visible.map((column) => (
                           <TableCell
                             key={column.key}
@@ -525,6 +560,7 @@ function ReportTableContent({
         >
           {pagination ? (
             <CursorPaginationBar
+              testId={testId && `${testId}-pagination`}
               page={page}
               limit={limit}
               rows={pageRows.length}

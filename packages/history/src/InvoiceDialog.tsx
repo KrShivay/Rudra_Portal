@@ -56,6 +56,7 @@ export type InvoiceDialogProps = {
 type SlipRow = readonly [label: string, value: string];
 
 function SlipDialog({
+  testId,
   title,
   amount,
   status,
@@ -63,6 +64,7 @@ function SlipDialog({
   shareText,
   onClose,
 }: {
+  testId?: string;
   title: string;
   amount: number;
   status: ReportState;
@@ -75,6 +77,7 @@ function SlipDialog({
 
   return (
     <Dialog
+      testId={testId && `${testId}-dialog`}
       open
       onClose={onClose}
       fullWidth
@@ -108,6 +111,7 @@ function SlipDialog({
       <DialogTitle id={titleId}>{title}</DialogTitle>
       <DialogContent>
         <Paper
+          data-testid={testId}
           component="article"
           aria-labelledby={titleId}
           variant="outlined"
@@ -143,7 +147,7 @@ function SlipDialog({
               </Stack>
             </Stack>
             <KeyValueList
-              rows={rows.map(([label, value]) => ({
+              rows={rows.map(([label, value], index) => ({
                 label,
                 value,
                 copyText:
@@ -151,15 +155,19 @@ function SlipDialog({
                   [msg.reference, msg.transactionId, msg.requestId, msg.utr].includes(label)
                     ? value
                     : undefined,
+                copyTestId: testId && `${testId}-copy-${index}`,
               }))}
             />
           </Stack>
         </Paper>
       </DialogContent>
       <DialogActions sx={{ flexWrap: "wrap" }}>
-        <Button onClick={() => window.print()}>{msg.print}</Button>
+        <Button data-testid={testId && `${testId}-print`} onClick={() => window.print()}>
+          {msg.print}
+        </Button>
         {shareText && (
           <Button
+            data-testid={testId && `${testId}-share`}
             onClick={() =>
               window.open(
                 `https://wa.me/?text=${encodeURIComponent(shareText)}`,
@@ -171,7 +179,7 @@ function SlipDialog({
             {msg.shareWhatsApp}
           </Button>
         )}
-        <Button variant="contained" onClick={onClose}>
+        <Button data-testid={testId && `${testId}-close`} variant="contained" onClick={onClose}>
           {msg.close}
         </Button>
       </DialogActions>
@@ -558,6 +566,7 @@ function CreditInvoice({ row, onClose }: { row: ReportRow; onClose: () => void }
 
   return (
     <SlipDialog
+      testId="credit-request-slip"
       title={title}
       amount={row.amount}
       status={row.state}

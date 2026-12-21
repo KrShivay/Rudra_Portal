@@ -36,7 +36,12 @@ export function QuoteSummary({
         </Typography>
       )}
       {note && (
-        <Typography variant="body2" color="text.secondary" role="status">
+        <Typography
+          data-testid="settlement-quote-feedback"
+          variant="body2"
+          color="text.secondary"
+          role="status"
+        >
           {note}
         </Typography>
       )}
@@ -55,10 +60,15 @@ export function RefreshQuote({
 }) {
   return (
     <Stack direction="row" justifyContent="flex-end" gap={1} sx={{ mt: 2 }}>
-      <Button disabled={busy} onClick={onBack}>
+      <Button testId="settlement-quote-back" disabled={busy} onClick={onBack}>
         Back
       </Button>
-      <Button variant="contained" disabled={busy} onClick={onRefresh}>
+      <Button
+        testId="settlement-quote-refresh"
+        variant="contained"
+        disabled={busy}
+        onClick={onRefresh}
+      >
         Get new quote
       </Button>
     </Stack>

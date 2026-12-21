@@ -22,8 +22,9 @@ export function PgWallet() {
   }, [revealed]);
 
   return (
-    <Panel title={msg.wallet}>
+    <Panel testId="pg-wallet" title={msg.wallet}>
       <MaskedBalance
+        testId="pg-wallet-balance"
         variant="hero"
         amount={query.isError ? undefined : query.currentData?.balance}
         revealed={revealed && session.status === "active"}

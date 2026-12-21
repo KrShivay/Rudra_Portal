@@ -59,21 +59,33 @@ export function EditRequest({
   }
 
   return (
-    <Dialog open onClose={onClose} aria-labelledby="credit-edit-loading" fullWidth maxWidth="sm">
+    <Dialog
+      testId="credit-edit-loading-dialog"
+      open
+      onClose={onClose}
+      aria-labelledby="credit-edit-loading"
+      fullWidth
+      maxWidth="sm"
+    >
       <DialogTitle id="credit-edit-loading">{msg.editTitle}</DialogTitle>
       <DialogContent>
         {request.isError || accounts.isError ? (
-          <Alert severity="error">
+          <Alert data-testid="credit-edit-load-error" severity="error">
             {describeApiError(request.error ?? accounts.error).message}
           </Alert>
         ) : (
-          <Typography role="status">{msg.loadingRequest}</Typography>
+          <Typography data-testid="credit-edit-loading" role="status">
+            {msg.loadingRequest}
+          </Typography>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{msg.close}</Button>
+        <Button data-testid="credit-edit-loading-close" onClick={onClose}>
+          {msg.close}
+        </Button>
         {(request.isError || accounts.isError) && (
           <Button
+            data-testid="credit-edit-retry"
             onClick={() => {
               if (request.isError) void request.refetch();
               if (accounts.isError) void accounts.refetch();
@@ -200,6 +212,7 @@ function EditForm({
   return (
     <>
       <Dialog
+        testId="credit-edit-dialog"
         open={!tpinPrompt.open}
         onClose={onClose}
         aria-labelledby="credit-edit-title"
@@ -219,8 +232,16 @@ function EditForm({
                 { label: msg.mode, value: modeLabels[original.mode] },
               ]}
             />
-            {problem && <Alert severity="error">{problem}</Alert>}
-            {!pending && <Alert severity="info">{msg.editLocked}</Alert>}
+            {problem && (
+              <Alert data-testid="credit-edit-error" severity="error">
+                {problem}
+              </Alert>
+            )}
+            {!pending && (
+              <Alert data-testid="credit-edit-locked" severity="info">
+                {msg.editLocked}
+              </Alert>
+            )}
             {pending && (
               <>
                 {fields.map(({ key, label, maxLength }) => (
@@ -231,11 +252,12 @@ function EditForm({
                     required={key !== "utr" || original.mode !== "cash"}
                     type={key === "depositDate" ? "date" : "text"}
                     InputLabelProps={key === "depositDate" ? { shrink: true } : undefined}
-                    inputProps={
-                      key === "depositDate"
+                    inputProps={{
+                      ...(key === "depositDate"
                         ? { min: istDay(windowDays), max: istDay() }
-                        : { maxLength }
-                    }
+                        : { maxLength }),
+                      "data-testid": `credit-edit-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`,
+                    }}
                     value={draft[key]}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -252,6 +274,7 @@ function EditForm({
                 <Stack gap={0.5}>
                   <label htmlFor="credit-edit-slip">{msg.slip}</label>
                   <input
+                    data-testid="credit-edit-slip"
                     id="credit-edit-slip"
                     name="slip"
                     type="file"
@@ -276,15 +299,23 @@ function EditForm({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>{msg.close}</Button>
+          <Button data-testid="credit-edit-close" onClick={onClose}>
+            {msg.close}
+          </Button>
           {pending && (
-            <Button variant="contained" disabled={busy || remaining > 0} onClick={start}>
+            <Button
+              data-testid="credit-edit-continue"
+              variant="contained"
+              disabled={busy || remaining > 0}
+              onClick={start}
+            >
               {msg.continueTpin}
             </Button>
           )}
         </DialogActions>
       </Dialog>
       <TpinDialog
+        testId="credit-edit-tpin"
         open={tpinPrompt.open}
         busy={busy}
         {...tpinPrompt.feedback}

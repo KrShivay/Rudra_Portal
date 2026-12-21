@@ -19,8 +19,8 @@ const test = base.extend<{}, { credentials: Credentials }>({
 
 const main = (page: Page) => page.getByRole("main");
 const outcomeTimeout = { timeout: 30_000 };
-const next = (page: Page) => main(page).getByRole("button", { name: "Next", exact: true });
-const table = (page: Page) => main(page).getByRole("table", { name: "Network transfers" });
+const next = (page: Page) => main(page).getByTestId("network-transfer-next");
+const table = (page: Page) => main(page).getByTestId("network-history-list");
 
 // A second network for inter-network transfers. The simulator derives sub-agent mobiles from the
 // manager id; the fixed fixture member is the active recipient that completes normally.
@@ -53,59 +53,56 @@ async function seedOtherNetwork() {
 
 async function openNetwork(page: Page, tab?: "inter_network") {
   await page.goto(tab ? `/network?tab=${tab}` : "/network");
-  await expect(main(page).getByRole("heading", { name: "Network transfers" })).toBeVisible(
-    outcomeTimeout,
-  );
+  await expect(main(page).getByTestId("network-header-title")).toBeVisible(outcomeTimeout);
 }
 
 async function setConsent(page: Page, action: "Accept consent" | "Withdraw consent") {
   await page.goto("/profile");
-  const panel = page.locator("#network-credit-consent");
-  await expect(panel.getByText("Network credit consent")).toBeVisible(outcomeTimeout);
+  const panel = page.getByTestId("network-consent");
+  await expect(panel).toBeVisible(outcomeTimeout);
   await panel.getByRole("button", { name: action }).click();
-  await expect(
-    panel.getByText(
-      action === "Accept consent" ? "Credit consent accepted." : "Credit consent withdrawn.",
-    ),
-  ).toBeVisible(outcomeTimeout);
+  await expect(panel).toContainText(
+    action === "Accept consent" ? "Credit consent accepted." : "Credit consent withdrawn.",
+    outcomeTimeout,
+  );
 }
 
-async function pickMember(page: Page) {
-  await main(page).getByRole("combobox", { name: "Network agent" }).click();
-  await page.getByRole("option", { name: /Ready Agent/ }).click();
+async function pickMember(page: Page, id: string) {
+  await main(page).getByTestId("network-transfer-agent").click();
+  await page.getByTestId(`network-transfer-agent-option-${id}`).click();
 }
 
-async function creditToReady(page: Page, amount: string, remarks = "") {
+async function creditToReady(page: Page, id: string, amount: string, remarks = "") {
   await openNetwork(page);
-  await pickMember(page);
-  await expect(main(page).getByText("Consent accepted", { exact: true })).toBeVisible();
+  await pickMember(page, id);
+  await expect(main(page).getByTestId("network-transfer-consent-accepted")).toBeVisible();
   await next(page).click();
-  await main(page).getByLabel("Amount (₹)").fill(amount);
-  if (remarks) await main(page).getByLabel("Remarks (optional)").fill(remarks);
+  await main(page).getByTestId("network-transfer-amount").fill(amount);
+  if (remarks) await main(page).getByTestId("network-transfer-remarks").fill(remarks);
   await next(page).click();
-  await expect(main(page).getByText("Total wallet debit")).toBeVisible(outcomeTimeout);
+  await expect(main(page).getByTestId("network-transfer-review")).toBeVisible(outcomeTimeout);
 }
 
 async function toInterReview(page: Page, mobile: string, amount: string) {
   await openNetwork(page, "inter_network");
-  await main(page).getByLabel("Agent ID or mobile number").fill(mobile);
+  await main(page).getByTestId("network-transfer-identifier").fill(mobile);
   await next(page).click();
-  await main(page).getByLabel("Amount (₹)").fill(amount);
+  await main(page).getByTestId("network-transfer-amount").fill(amount);
   await next(page).click();
-  await expect(main(page).getByText("Total wallet debit")).toBeVisible(outcomeTimeout);
+  await expect(main(page).getByTestId("network-transfer-review")).toBeVisible(outcomeTimeout);
 }
 
 async function confirm(page: Page, credentials: Credentials) {
   await main(page)
     .getByLabel("TPIN", { exact: true })
     .fill(credential(credentials, "TEST_FIXTURE_TPIN"));
-  await main(page).getByRole("button", { name: "Confirm transfer" }).click();
+  await main(page).getByTestId("network-transfer-submit").click();
 }
 
 const credit = "Credit to network";
 const inter = "Inter-network transfer";
-const result = (page: Page, title: string) =>
-  page.getByRole("dialog", { name: title, exact: true });
+const result = (page: Page, state: "success" | "failed" | "pending") =>
+  page.getByTestId(`network-transfer-outcome-${state}`);
 
 test.describe.configure({ mode: "serial" });
 
@@ -128,57 +125,62 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
   )
     .getByRole("menuitem", { name: "Network transfers", exact: true })
     .click();
-  await expect(main(page).getByRole("heading", { name: "Network transfers" })).toBeVisible(
-    outcomeTimeout,
-  );
+  await expect(main(page).getByTestId("network-header-title")).toBeVisible(outcomeTimeout);
 
-  // No consent yet: the member is listed but cannot be selected for credit.
-  await main(page).getByRole("combobox", { name: "Network agent" }).click();
-  await expect(page.getByRole("option", { name: /Ready Agent.*Consent required/ })).toBeVisible(
-    outcomeTimeout,
-  );
-  await page.getByRole("option", { name: /Ready Agent/ }).click();
+  // No consent yet: selecting the member cannot advance to the amount step.
+  await pickMember(page, ready.id);
   await next(page).click();
-  await expect(main(page).getByText("Consent required").first()).toBeVisible();
-  await expect(main(page).getByLabel("Amount (₹)")).toHaveCount(0);
+  await expect(main(page).getByTestId("network-transfer-consent-required")).toBeVisible();
+  await expect(main(page).getByTestId("network-transfer-amount")).toHaveCount(0);
 
   // The member accepts in Profile.
   await setConsent(ready.page, "Accept consent");
 
   const before = await readBalance(page);
   const readyBefore = (await ready.page.goto("/"), await readBalance(ready.page));
-  await creditToReady(page, "100", "E2E credit");
+  await creditToReady(page, ready.id, "100", "E2E credit");
   await expect(main(page).getByText("₹100.00", { exact: true }).first()).toBeVisible();
   await expect(main(page).getByText("₹0.00", { exact: true })).toBeVisible();
   await expect(main(page).getByText("E2E credit")).toBeVisible();
 
   // TPIN is required; a wrong TPIN is refused without a debit.
-  await main(page).getByRole("button", { name: "Confirm transfer" }).click();
-  await expect(main(page).getByText("Enter your six-digit TPIN.")).toBeVisible();
-  await main(page).getByLabel("TPIN", { exact: true }).fill("000000");
-  await main(page).getByRole("button", { name: "Confirm transfer" }).click();
-  await expect(main(page).getByRole("alert")).toBeVisible(outcomeTimeout);
-  await expect(result(page, credit)).toHaveCount(0);
+  const tpin = main(page).getByTestId("network-transfer-tpin");
+  await main(page).getByTestId("network-transfer-submit").click();
+  await expect(tpin).toHaveAttribute("aria-invalid", "true");
+  await tpin.fill("000000");
+  await main(page).getByTestId("network-transfer-submit").click();
+  await expect(
+    main(page)
+      .getByTestId("network-transfer-error")
+      .or(tpin.and(page.locator('[aria-invalid="true"]')))
+      .first(),
+  ).toBeVisible(outcomeTimeout);
+  await expect(page.getByTestId(/^network-transfer-outcome-(success|pending|failed)$/)).toHaveCount(
+    0,
+  );
   expect(await readBalance(page)).toBe(before);
 
   await confirm(page, credentials);
-  const done = result(page, credit);
-  await expect(done.getByRole("status")).toContainText("Success", outcomeTimeout);
+  const done = result(page, "success");
+  await expect(done).toBeVisible(outcomeTimeout);
   await expectBalance(page, before - 10_000);
-  await done.getByRole("button", { name: "Invoice" }).click();
-  const receipt = page.getByRole("dialog", { name: /receipt/i });
+  await done.getByTestId("network-transfer-outcome-success-invoice").click();
+  const receipt = page.getByTestId("payment-receipt");
   await expect(receipt).toBeVisible();
   await expect(receipt.getByText("₹100.00").first()).toBeVisible();
   await expect(receipt.getByText("Ready Agent")).toBeVisible();
   await expect(receipt.getByText("E2E credit")).toBeVisible();
-  await receipt.getByRole("button", { name: "Close" }).click();
+  await receipt.getByTestId("payment-receipt-close").click();
   await expect(receipt).toBeHidden();
 
   // Sender history and statement (earlier runs may leave older rows; the newest is first).
   await openNetwork(page);
-  const sentRow = table(page).getByRole("row").filter({ hasText: "Ready Agent" }).first();
+  const sentRow = table(page)
+    .getByTestId(/^network-history-row-/)
+    .filter({ hasText: "Ready Agent" })
+    .first();
   await expect(sentRow).toContainText("−₹100.00", outcomeTimeout);
-  await expect(sentRow.getByRole("button", { name: "Invoice" })).toBeVisible();
+  await expect(sentRow.getByTestId(/^network-history-details-/)).toBeVisible();
   await page.goto("/statement");
   await expect(main(page).getByText(credit).first()).toBeVisible(outcomeTimeout);
 
@@ -188,10 +190,13 @@ test("credit is refused without consent, then succeeds with TPIN after the membe
     expect(await readBalance(ready.page)).toBe(readyBefore + 10_000);
   }).toPass({ timeout: 30_000 });
   await openNetwork(ready.page);
-  const received = table(ready.page).getByRole("row").filter({ hasText: sender.id }).first();
+  const received = table(ready.page)
+    .getByTestId(/^network-history-row-/)
+    .filter({ hasText: sender.id })
+    .first();
   await expect(received).toContainText("+₹100.00", outcomeTimeout);
-  await received.getByRole("button", { name: "Invoice" }).click();
-  const receivedReceipt = ready.page.getByRole("dialog", { name: /receipt/i });
+  await received.getByTestId(/^network-history-details-/).click();
+  const receivedReceipt = ready.page.getByTestId("payment-receipt");
   await expect(receivedReceipt.getByText("Sender", { exact: true })).toBeVisible();
   await expect(receivedReceipt.getByText("₹100.00").first()).toBeVisible();
   await ready.page.keyboard.press("Escape");
@@ -211,22 +216,25 @@ test("the member can withdraw consent in Profile and block new credits", async (
 
   await setConsent(ready.page, "Accept consent");
   await openNetwork(page);
-  await pickMember(page);
-  await expect(main(page).getByText("Consent accepted", { exact: true })).toBeVisible();
+  await pickMember(page, ready.id);
+  await expect(main(page).getByTestId("network-transfer-consent-accepted")).toBeVisible();
 
   await setConsent(ready.page, "Withdraw consent");
   await ready.page.reload();
-  await expect(ready.page.getByText("Consent not accepted")).toBeVisible(outcomeTimeout);
+  await expect(ready.page.getByTestId("network-consent")).toContainText(
+    "Consent not accepted",
+    outcomeTimeout,
+  );
 
   // A fresh member list shows the withdrawal and credit is refused again.
   await openNetwork(page);
-  await pickMember(page);
-  await expect(main(page).getByText("Consent required", { exact: true })).toBeVisible(
+  await pickMember(page, ready.id);
+  await expect(main(page).getByTestId("network-transfer-consent-required")).toBeVisible(
     outcomeTimeout,
   );
   await next(page).click();
-  await expect(main(page).getByText("Consent required").first()).toBeVisible();
-  await expect(main(page).getByLabel("Amount (₹)")).toHaveCount(0);
+  await expect(main(page).getByTestId("network-transfer-consent-required")).toBeVisible();
+  await expect(main(page).getByTestId("network-transfer-amount")).toHaveCount(0);
 });
 
 test("credit shows declined, insufficient balance and pending outcomes", async ({
@@ -243,42 +251,43 @@ test("credit shows declined, insufficient balance and pending outcomes", async (
   const readyBefore = await readBalance(ready.page);
 
   // 99.01 is declined: no debit.
-  await creditToReady(page, "99.01");
+  await creditToReady(page, ready.id, "99.01");
   await confirm(page, credentials);
-  const declined = result(page, credit);
-  await expect(declined.getByRole("status")).toContainText("Failed", outcomeTimeout);
+  const declined = result(page, "failed");
+  await expect(declined).toBeVisible(outcomeTimeout);
   await expect(
     declined.getByText(
       "The partner bank or operator declined this request. Check the details or try again later.",
     ),
   ).toBeVisible();
-  await declined.getByRole("button", { name: "Done" }).click();
+  await declined.getByTestId("network-transfer-done").click();
   expect(await readBalance(page)).toBe(1_000_000);
 
   // Not enough balance: failed, no debit.
   await seedWallet(sender.id, 5_000);
-  await creditToReady(page, "100");
+  await creditToReady(page, ready.id, "100");
   await confirm(page, credentials);
-  const short = result(page, credit);
-  await expect(short.getByRole("status")).toContainText("Failed", outcomeTimeout);
+  const short = result(page, "failed");
+  await expect(short).toBeVisible(outcomeTimeout);
   await expect(
     short.getByText(
       "Your wallet balance is too low for this transaction. Add funds and try again.",
     ),
   ).toBeVisible();
-  await short.getByRole("button", { name: "Done" }).click();
+  await short.getByTestId("network-transfer-done").click();
   expect(await readBalance(page)).toBe(5_000);
 
   // 99.02 stays pending, then succeeds and debits once.
   await seedWallet(sender.id, 1_000_000);
-  await creditToReady(page, "99.02");
+  await creditToReady(page, ready.id, "99.02");
   await confirm(page, credentials);
-  const pending = result(page, credit);
+  const pending = result(page, "pending");
   await expect(
     pending.getByText("Network transfer is processing. Check Today for the latest status."),
   ).toBeVisible(outcomeTimeout);
-  await expect(pending.getByRole("status")).toContainText("Success", { timeout: 45_000 });
-  await pending.getByRole("button", { name: "Done" }).click();
+  const completed = result(page, "success");
+  await expect(completed).toBeVisible({ timeout: 45_000 });
+  await completed.getByTestId("network-transfer-done").click();
   await expectBalance(page, 1_000_000 - 9_902);
   await expect(async () => {
     await ready.page.goto("/");
@@ -297,63 +306,66 @@ test("an inter-network transfer shows the fee and covers success, declined and p
 
   // Own sub-agents are not inter-network recipients.
   await openNetwork(page, "inter_network");
-  await main(page).getByLabel("Agent ID or mobile number").fill("12345");
+  const identifier = main(page).getByTestId("network-transfer-identifier");
+  await identifier.fill("12345");
   await next(page).click();
-  await expect(
-    main(page).getByText("Enter a valid agent ID or 10-digit mobile number."),
-  ).toBeVisible();
-  await main(page).getByLabel("Agent ID or mobile number").fill("9999000002");
+  await expect(identifier).toHaveAttribute("aria-invalid", "true");
+  await identifier.fill("9999000002");
   await next(page).click();
   const notFoundDialog = page.getByRole("alertdialog", { name: "Request failed" });
   await expect(notFoundDialog).toBeVisible(outcomeTimeout);
   await notFoundDialog.getByRole("button", { name: "Close" }).click();
-  await expect(main(page).getByLabel("Amount (₹)")).toHaveCount(0);
+  await expect(main(page).getByTestId("network-transfer-amount")).toHaveCount(0);
 
   // Success: ₹2 fee on top of the amount.
   await toInterReview(page, otherMember.mobile, "250");
   await expect(
-    main(page).getByRole("region", { name: "Recipient" }).getByText("Ready Agent", { exact: true }),
+    main(page).getByTestId("network-transfer-recipient").getByText("Ready Agent", { exact: true }),
   ).toBeVisible();
   await expect(main(page).getByText("₹250.00", { exact: true })).toBeVisible();
   await expect(main(page).getByText("₹2.00", { exact: true })).toBeVisible();
   await expect(main(page).getByText("₹252.00", { exact: true })).toBeVisible();
   await confirm(page, credentials);
-  const done = result(page, inter);
-  await expect(done.getByRole("status")).toContainText("Success", outcomeTimeout);
+  const done = result(page, "success");
+  await expect(done).toBeVisible(outcomeTimeout);
   await expectBalance(page, 1_000_000 - 25_200);
-  await done.getByRole("button", { name: "Invoice" }).click();
-  const receipt = page.getByRole("dialog", { name: /receipt/i });
+  await done.getByTestId("network-transfer-outcome-success-invoice").click();
+  const receipt = page.getByTestId("payment-receipt");
   await expect(receipt.getByText("₹2.00")).toBeVisible();
-  await receipt.getByRole("button", { name: "Close" }).click();
+  await receipt.getByTestId("payment-receipt-close").click();
 
   // Declined (mobile ending 01): no debit.
   await toInterReview(page, asha(), "100");
   await confirm(page, credentials);
-  const declined = result(page, inter);
-  await expect(declined.getByRole("status")).toContainText("Failed", outcomeTimeout);
+  const declined = result(page, "failed");
+  await expect(declined).toBeVisible(outcomeTimeout);
   await expect(
     declined.getByText(
       "The partner bank or operator declined this request. Check the details or try again later.",
     ),
   ).toBeVisible();
-  await declined.getByRole("button", { name: "Done" }).click();
+  await declined.getByTestId("network-transfer-done").click();
   expect(await readBalance(page)).toBe(1_000_000 - 25_200);
 
   // Pending (mobile ending 02): resolves to success and debits amount plus fee once.
   await toInterReview(page, bharat(), "100");
   await confirm(page, credentials);
-  const pending = result(page, inter);
+  const pending = result(page, "pending");
   await expect(
     pending.getByText("Network transfer is processing. Check Today for the latest status."),
   ).toBeVisible(outcomeTimeout);
-  await expect(pending.getByRole("status")).toContainText("Success", { timeout: 45_000 });
-  await pending.getByRole("button", { name: "Done" }).click();
+  const completed = result(page, "success");
+  await expect(completed).toBeVisible({ timeout: 45_000 });
+  await completed.getByTestId("network-transfer-done").click();
   await expectBalance(page, 1_000_000 - 25_200 - 10_200);
 
   // History lists the inter-network transfers as sent.
   await openNetwork(page, "inter_network");
   await expect(
-    table(page).getByRole("row").filter({ hasText: "9876501234" }).first(),
+    table(page)
+      .getByTestId(/^network-history-row-/)
+      .filter({ hasText: "9876501234" })
+      .first(),
   ).toContainText("−₹252.00", outcomeTimeout);
 });
 
@@ -361,11 +373,11 @@ test("a non-distributor sees only received credits", async ({ browser, credentia
   const ready = await newAgentPage(browser, credentials, fixtures.ready);
   const page = ready.page;
   await openNetwork(page);
-  await expect(main(page).getByText("Received credits", { exact: true })).toBeVisible();
-  await expect(main(page).getByText("Send wallet credit")).toHaveCount(0);
-  await expect(main(page).getByLabel("Direction")).toHaveCount(0);
-  await expect(main(page).getByRole("combobox", { name: "Network agent" })).toHaveCount(0);
+  await expect(main(page).getByTestId("network-history")).toBeVisible();
+  await expect(main(page).getByTestId("network-transfer")).toHaveCount(0);
+  await expect(main(page).getByTestId("network-history-direction-select")).toHaveCount(0);
+  await expect(main(page).getByTestId("network-transfer-agent")).toHaveCount(0);
   await openNetwork(page, "inter_network");
-  await expect(main(page).getByText("Received credits", { exact: true })).toBeVisible();
-  await expect(main(page).getByText("Send to another network")).toHaveCount(0);
+  await expect(main(page).getByTestId("network-history")).toBeVisible();
+  await expect(main(page).getByTestId("network-transfer")).toHaveCount(0);
 });

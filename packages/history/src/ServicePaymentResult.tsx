@@ -27,6 +27,7 @@ export type ServicePaymentRecord = {
 };
 
 export type ServicePaymentResultProps<T extends ServicePaymentRecord> = {
+  testId?: string;
   initial: T;
   invoice?: boolean;
   onClose: () => void;
@@ -45,6 +46,7 @@ export type ServicePaymentResultProps<T extends ServicePaymentRecord> = {
 
 /** Polls pending bill/premium payments, invalidates report caches on settlement, and toggles to the receipt. */
 export function ServicePaymentResult<T extends ServicePaymentRecord>({
+  testId,
   initial,
   invoice = false,
   onClose,
@@ -121,8 +123,10 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
           ? declinedMessage
           : undefined;
   const message = payment.message ?? fallbackMessage;
+  const outcomeId = testId && `${testId}-${status}`;
   return (
     <ServicePaymentReceipt
+      testId={outcomeId}
       open
       onClose={onClose}
       status={status}
@@ -147,7 +151,11 @@ export function ServicePaymentResult<T extends ServicePaymentRecord>({
             }
           : undefined
       }
-      actions={<Button onClick={onClose}>{msg.done}</Button>}
+      actions={
+        <Button testId={outcomeId && `${outcomeId}-done`} onClick={onClose}>
+          {msg.done}
+        </Button>
+      }
     />
   );
 }

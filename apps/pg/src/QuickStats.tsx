@@ -10,11 +10,12 @@ export function QuickStats() {
   const [period, setPeriod] = useState<"daily" | "monthly">("daily");
   const query = useGetPgStatsQuery({ period }, { refetchOnMountOrArgChange: true });
   return (
-    <Panel title={msg.stats}>
+    <Panel testId="pg-stats" title={msg.stats}>
       <Stack spacing={2}>
         <Stack direction="row" gap={1}>
           {(["daily", "monthly"] as const).map((value) => (
             <Button
+              testId={`pg-stats-period-${value}`}
               key={value}
               variant={value === period ? "contained" : "outlined"}
               aria-pressed={value === period}
@@ -34,6 +35,7 @@ export function QuickStats() {
               {query.currentData.from} – {query.currentData.to}
             </Typography>
             <PgTable
+              testId="pg-stats-table"
               label={msg.stats}
               rows={[
                 [msg.category, msg.count, msg.amount, msg.fee, msg.net],

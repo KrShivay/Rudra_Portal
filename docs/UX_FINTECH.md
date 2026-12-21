@@ -76,6 +76,7 @@ The source of truth is the owner's design handoff `rudra-design/` (HANDOFF.md, t
 ## Admin web
 
 - The admin frame uses a sidebar and top bar with shared tokens, tables and badges. Credit review uses two panes with the request on the left and the slip preview and decision on the right.
+- KPI tiles on admin and KYC queues keep their coloured left-border status stripes (owner, 18 Dec 2026).
 
 - **Wave 3 services (UX5f):** UPI cash withdrawal, card payments, insurance & LIC, cash collection and network transfers use the same header, stepper with SummaryCards, shared amount field, context panel with wallet "after this" preview, and ServicePaymentReceipt. Their Today lists feed the panel's "Recent today" through the opt-in `activity` prop of `ServicePageLayout`. UPI keeps its QR and countdown screen; card payments keep the hosted-redirect allowlist. No commission or split is shown where the API gives none.
 

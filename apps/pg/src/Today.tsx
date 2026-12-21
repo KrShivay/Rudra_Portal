@@ -18,9 +18,9 @@ export function Today() {
   );
   const rows = query.currentData?.items.filter(({ status }) => status === "success") ?? [];
   return (
-    <Panel title={msg.today}>
+    <Panel testId="pg-today" title={msg.today}>
       <Stack spacing={2}>
-        <Button component={Link} to="/pg?tab=reports">
+        <Button testId="pg-today-reports" component={Link} to="/pg?tab=reports">
           {msg.reports}
         </Button>
         {query.isError ? (
@@ -29,9 +29,14 @@ export function Today() {
           <PgLoad />
         ) : (
           <>
-            {!rows.length && <Typography role="status">{msg.noRows}</Typography>}
+            {!rows.length && (
+              <Typography data-testid="pg-today-empty" role="status">
+                {msg.noRows}
+              </Typography>
+            )}
             {rows.map((payment) => (
               <Stack
+                data-testid={`pg-today-row-${payment.id}`}
                 key={payment.id}
                 direction={{ xs: "column", sm: "row" }}
                 alignItems={{ sm: "center" }}
@@ -51,7 +56,12 @@ export function Today() {
                   ]}
                 />
                 {!!payment.completedAt && (
-                  <Button onClick={() => setReceipt(payment)}>{msg.receipt}</Button>
+                  <Button
+                    testId={`pg-today-receipt-${payment.id}`}
+                    onClick={() => setReceipt(payment)}
+                  >
+                    {msg.receipt}
+                  </Button>
                 )}
               </Stack>
             ))}
@@ -60,12 +70,14 @@ export function Today() {
         {(cursors.length > 1 || query.currentData?.nextCursor) && (
           <Stack direction="row" gap={1}>
             <Button
+              testId="pg-today-previous"
               disabled={cursors.length <= 1 || query.isFetching}
               onClick={() => setCursors((value) => value.slice(0, -1))}
             >
               {msg.previous}
             </Button>
             <Button
+              testId="pg-today-next"
               disabled={!query.currentData?.nextCursor || query.isFetching}
               onClick={() => {
                 const cursor = query.currentData?.nextCursor;

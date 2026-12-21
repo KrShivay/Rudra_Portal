@@ -31,13 +31,10 @@ for (const [reference, outcome] of [
     );
     await capture(page, "cms", `result-${outcome}`);
     if (outcome === "success") {
-      await result.getByRole("button", { name: "Invoice" }).click();
-      await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+      await result.getByTestId("cms-outcome-success-invoice").click();
+      await expect(page.getByTestId("payment-receipt")).toBeVisible();
       await capture(page, "cms", "receipt");
-      await page
-        .getByRole("dialog", { name: "Payment receipt" })
-        .getByRole("button", { name: "Close" })
-        .click();
+      await page.getByTestId("payment-receipt").getByTestId("payment-receipt-close").click();
       await main(page).getByRole("tab", { name: "Today", exact: true }).click();
       await expect(
         main(page).getByRole(test.info().project.name.startsWith("mobile") ? "list" : "table", {

@@ -346,7 +346,7 @@ export function AddAccount({
       label={msg.holderName}
       value={holderName}
       disabled={busy}
-      inputProps={{ maxLength: 80 }}
+      inputProps={{ "data-testid": "settlement-add-holder", maxLength: 80 }}
       onChange={(event) => {
         setHolderName(event.target.value);
         clearError("holderName");
@@ -360,6 +360,7 @@ export function AddAccount({
     <Stack spacing={2} ref={otp || (verified && !dismissed) ? undefined : formRef}>
       {activeStep === 0 && (
         <SegmentedTabs
+          testId="settlement-add-method"
           label={msg.addMethod}
           value={mode}
           tabs={[
@@ -378,8 +379,13 @@ export function AddAccount({
           }}
         />
       )}
-      {problem && !otp && <Alert severity="error">{problem}</Alert>}
+      {problem && !otp && (
+        <Alert data-testid="settlement-add-error" severity="error">
+          {problem}
+        </Alert>
+      )}
       <StepperForm
+        testId="settlement-add"
         activeStep={activeStep}
         onStepChange={(next) => (next === 0 ? back() : setStep(next))}
         onSubmit={() => void confirmAdd()}
@@ -393,6 +399,7 @@ export function AddAccount({
               <Box sx={formColumns}>
                 <Stack spacing={1}>
                   <Button
+                    testId="settlement-add-find-ifsc"
                     name="bankName"
                     aria-describedby={errorFor("bankName") ? "settlement-bank-error" : undefined}
                     disabled={busy}
@@ -415,19 +422,29 @@ export function AddAccount({
                       setIfsc(event.target.value.trim().toUpperCase());
                       clearError("ifsc");
                     }}
-                    inputProps={{ maxLength: 11 }}
+                    inputProps={{ "data-testid": "settlement-add-ifsc", maxLength: 11 }}
                     error={errorFor("ifsc") || Boolean(ifscLookupError)}
                     helperText={
                       helperFor("ifsc", ifscLookupError) ??
                       (bank && `${bank.bank} · ${bank.branch}`)
                     }
                   />
-                  {lookup.isFetching && <Typography role="status">Looking up IFSC…</Typography>}
+                  {lookup.isFetching && (
+                    <Typography data-testid="settlement-add-ifsc-loading" role="status">
+                      Looking up IFSC…
+                    </Typography>
+                  )}
                   {lookup.isError && !ifscLookupError && (
-                    <Button onClick={() => void lookup.refetch()}>Retry IFSC lookup</Button>
+                    <Button
+                      testId="settlement-add-ifsc-retry"
+                      onClick={() => void lookup.refetch()}
+                    >
+                      Retry IFSC lookup
+                    </Button>
                   )}
                 </Stack>
                 <SensitiveInput
+                  testId="settlement-add-account"
                   name="accountNumber"
                   label="Account number"
                   value={accountNumber}
@@ -441,6 +458,11 @@ export function AddAccount({
                   helperText={helperFor("accountNumber")}
                 />
                 <SensitiveInput
+                  testId="settlement-add-confirm-account"
+                  FormHelperTextProps={{
+                    ...{ "data-testid": "settlement-add-confirm-error" },
+                    "aria-live": undefined,
+                  }}
                   name="confirm"
                   label="Confirm account number"
                   value={confirm}
@@ -460,6 +482,7 @@ export function AddAccount({
                     <Stack spacing={0.5}>
                       <label htmlFor="settlement-slip">{msg.cheque}</label>
                       <input
+                        data-testid="settlement-add-cheque"
                         id="settlement-slip"
                         name="slip"
                         type="file"
@@ -504,9 +527,13 @@ export function AddAccount({
             label: "Confirm account",
             content: (
               <>
-                <Typography>Name at bank: {verifiedName}</Typography>
+                <Typography data-testid="settlement-add-review-name">
+                  Name at bank: {verifiedName}
+                </Typography>
                 {invalid ? (
-                  <Typography role="alert">{msg.verificationExpired}</Typography>
+                  <Typography data-testid="settlement-add-expired" role="alert">
+                    {msg.verificationExpired}
+                  </Typography>
                 ) : (
                   dismissed && holderInput
                 )}
@@ -517,10 +544,15 @@ export function AddAccount({
       />
       {activeStep === 0 && (
         <Stack direction="row" justifyContent="flex-end" gap={1}>
-          <Button disabled={busy || validating} onClick={onCancel}>
+          <Button testId="settlement-add-cancel" disabled={busy || validating} onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant="contained" disabled={busy || validating} onClick={() => void next()}>
+          <Button
+            testId="settlement-add-next"
+            variant="contained"
+            disabled={busy || validating}
+            onClick={() => void next()}
+          >
             {mode === "manual" ? msg.continueTpin : "Next"}
           </Button>
         </Stack>
@@ -528,12 +560,21 @@ export function AddAccount({
       {activeStep === 1 && !result && (
         <Stack direction="row" justifyContent="flex-end" gap={1}>
           {!payment.uncertain && (
-            <Button disabled={busy || validating} onClick={back}>
+            <Button
+              testId="settlement-add-review-back"
+              disabled={busy || validating}
+              onClick={back}
+            >
               Back
             </Button>
           )}
           {!(payment.uncertain && expired) && (
-            <Button variant="contained" disabled={busy || validating} onClick={() => void verify()}>
+            <Button
+              testId="settlement-add-verify"
+              variant="contained"
+              disabled={busy || validating}
+              onClick={() => void verify()}
+            >
               {payment.uncertain ? "Retry with TPIN" : "Continue to TPIN"}
             </Button>
           )}
@@ -545,23 +586,37 @@ export function AddAccount({
       {activeStep === 1 && result && dismissed && (
         <Stack direction="row" justifyContent="flex-end" gap={1}>
           {result.state !== "pending" && result.state !== "success" && (
-            <Button onClick={back}>Back</Button>
+            <Button testId="settlement-add-result-back" onClick={back}>
+              Back
+            </Button>
           )}
-          <Button onClick={() => setDismissed(false)}>View result</Button>
+          <Button testId="settlement-add-view-result" onClick={() => setDismissed(false)}>
+            View result
+          </Button>
         </Stack>
       )}
       {activeStep > 0 && (activeStep !== 2 || dismissed) && (
         <Stack direction="row" justifyContent="flex-end" gap={1}>
-          <Button disabled={busy} onClick={onCancel}>
+          <Button testId="settlement-add-verified-cancel" disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
           {activeStep === 2 &&
             (invalid ? (
-              <Button variant="outlined" disabled={busy} onClick={back}>
+              <Button
+                testId="settlement-add-verify-again"
+                variant="outlined"
+                disabled={busy}
+                onClick={back}
+              >
                 Verify again
               </Button>
             ) : (
-              <Button variant="contained" disabled={busy} onClick={() => void confirmAdd()}>
+              <Button
+                testId="settlement-add-submit"
+                variant="contained"
+                disabled={busy}
+                onClick={() => void confirmAdd()}
+              >
                 Confirm &amp; add
               </Button>
             ))}
@@ -579,6 +634,7 @@ export function AddAccount({
         />
       )}
       <TpinDialog
+        testId="settlement-add-verify-tpin"
         open={manualPrompt}
         busy={manualResult.isLoading || uploading.isLoading}
         {...tpinError}
@@ -587,17 +643,27 @@ export function AddAccount({
           if (!submitting.current) setManualPrompt(false);
         }}
       />
-      <Dialog open={Boolean(otp)} aria-labelledby="settlement-otp-title" onClose={resetOtp}>
+      <Dialog
+        testId="settlement-add-otp-dialog"
+        open={Boolean(otp)}
+        aria-labelledby="settlement-otp-title"
+        onClose={resetOtp}
+      >
         <DialogTitle id="settlement-otp-title">{msg.otpTitle}</DialogTitle>
         <DialogContent>
           <Stack gap={2} ref={otp ? formRef : undefined}>
             <Typography>
               {otp?.message} {otp?.mobileMasked}
             </Typography>
-            {problem && <Alert severity="error">{problem}</Alert>}
+            {problem && (
+              <Alert data-testid="settlement-add-otp-error" severity="error">
+                {problem}
+              </Alert>
+            )}
             {otp?.otpSent && (
               <>
                 <SensitiveInput
+                  testId="settlement-add-otp"
                   autoFocus
                   name="code"
                   label={msg.otpCode}
@@ -622,10 +688,11 @@ export function AddAccount({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button disabled={busy} onClick={resetOtp}>
+          <Button testId="settlement-add-otp-cancel" disabled={busy} onClick={resetOtp}>
             {msg.cancel}
           </Button>
           <Button
+            testId="settlement-add-otp-send"
             disabled={busy || otpBlocked || resend > 0 || (otp?.otpSent && otp.sendsLeft === 0)}
             onClick={() => void confirmAdd("send")}
           >
@@ -633,6 +700,7 @@ export function AddAccount({
           </Button>
           {otp?.otpSent && (
             <Button
+              testId="settlement-add-otp-verify"
               variant="contained"
               disabled={busy || !expires || otpBlocked || otpAttempts === 0}
               onClick={() => void confirmAdd("verify")}
@@ -642,7 +710,11 @@ export function AddAccount({
           )}
         </DialogActions>
       </Dialog>
-      <TpinDialog {...payment.dialogProps} amountLabel={quote && amountLabel(quote.total)} />
+      <TpinDialog
+        testId="settlement-add-tpin"
+        {...payment.dialogProps}
+        amountLabel={quote && amountLabel(quote.total)}
+      />
       {result && !dismissed && quote && (
         <PaymentResult
           result={result}
@@ -670,7 +742,9 @@ export function AddAccount({
         >
           {verified && (
             <Stack gap={1} ref={formRef}>
-              <Typography>Name at bank: {verifiedName}</Typography>
+              <Typography data-testid="settlement-add-verified-name">
+                Name at bank: {verifiedName}
+              </Typography>
               {holderInput}
             </Stack>
           )}

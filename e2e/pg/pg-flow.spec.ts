@@ -4,8 +4,6 @@ import { localSecrets } from "../support/local-deploy";
 import { credential, signInAgent, type Credentials } from "../support/session";
 import { expectBalance, money, readBalance } from "../support/wallet";
 
-// Needs the `ready` fixture agent (entitlement `pg`, enabled by deploy/local/fixtures.sh), its
-// wallet, and the Core simulator hosted test page on http://127.0.0.1:3201.
 const test = base.extend<{}, { credentials: Credentials }>({
   credentials: [
     async ({}, use) => use(await localSecrets("fixtures.env.enc")),
@@ -13,309 +11,223 @@ const test = base.extend<{}, { credentials: Credentials }>({
   ],
 });
 
-const main = (page: Page) => page.getByRole("main");
 const outcomeTimeout = { timeout: 30_000 };
-const next = (page: Page) => main(page).getByRole("button", { name: "Next", exact: true });
+const collect = (page: Page) => page.getByTestId("pg-collect-panel");
+const hostedConfirm = (page: Page) => page.locator('form[method="post"] button');
+const outcome = (page: Page, state: string) => page.getByTestId(`pg-payment-outcome-${state}`);
 
-async function openPg(page: Page, tab?: string) {
-  await page.goto(tab ? `/pg?tab=${tab}` : "/pg");
-  await expect(main(page).getByRole("heading", { name: "Card payments" })).toBeVisible(
+async function openPg(page: Page, tab: string) {
+  await page.goto(`/pg?tab=${tab}`);
+  await expect(page.getByTestId("pg-header-title")).toBeVisible(outcomeTimeout);
+}
+
+async function fillPayment(page: Page, amount: string, method: "card" | "net-banking") {
+  await openPg(page, "later");
+  const panel = collect(page);
+  await panel.getByTestId("pg-collect-mobile").fill("9876543210");
+  if (method === "card") {
+    await panel.getByTestId("pg-collect-bin").fill("400000");
+    await panel.getByTestId("pg-collect-last-four").fill("1234");
+  } else {
+    await panel.getByTestId("pg-collect-method").click();
+    await page.getByTestId("pg-collect-method-net-banking").click();
+  }
+  await panel.getByTestId("pg-collect-category").click();
+  await page.getByTestId("pg-collect-category-travel").click();
+  await panel.getByTestId("pg-collect-amount").fill(amount);
+}
+
+async function quotePayment(page: Page) {
+  await collect(page).getByTestId("pg-collect-review").click();
+  await expect(collect(page).getByTestId("pg-collect-quote")).toBeVisible(outcomeTimeout);
+}
+
+async function confirmPin(page: Page, id: string, credentials: Credentials) {
+  await page.getByTestId(`${id}-input`).fill(credential(credentials, "TEST_FIXTURE_TPIN"));
+  await page.getByTestId(`${id}-confirm`).click();
+}
+
+async function openHosted(page: Page, credentials: Credentials) {
+  await collect(page).getByTestId("pg-collect-checkout").click();
+  const response = page.waitForResponse(
+    (res) => res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/pg/sessions",
     outcomeTimeout,
   );
-}
-
-async function pick(page: Page, label: string, option: string) {
-  await main(page)
-    .getByRole("button", { name: new RegExp(`^${label}`) })
-    .click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
-async function addAccount(page: Page, name: string, number: string) {
-  await openPg(page, "accounts");
-  await main(page).getByLabel("Account holder name").fill(name);
-  await main(page).getByLabel("Account number").fill(number);
-  await main(page).getByLabel("IFSC").fill("HDFC0001234");
-  await main(page).getByRole("button", { name: "Request verification OTP" }).click();
-  await expect(main(page).getByRole("heading", { name: "Verify beneficiary" })).toBeVisible();
-}
-
-async function verifyAccount(page: Page, otp: string) {
-  await main(page).getByLabel("Beneficiary OTP").fill(otp);
-  await main(page).getByRole("button", { name: "Confirm", exact: true }).click();
-}
-
-// Walks the Collect steps to the review page. `destination` is the option label.
-async function collect(
-  page: Page,
-  options: {
-    amount: string;
-    method?: "Card" | "Net banking";
-    bin?: string;
-    destination: "Agent wallet" | "Bank account";
-    account?: string;
-  },
-) {
-  await openPg(page);
-  await expect(main(page).getByRole("heading", { name: "Payment method" })).toBeVisible();
-  if (options.method === "Net banking") await pick(page, "Method", "Net banking");
-  else
-    await main(page)
-      .getByLabel("First 6–8 digits of the card")
-      .fill(options.bin ?? "400000");
-  await next(page).click();
-  await main(page).getByLabel("Amount (₹)").fill(options.amount);
-  await pick(page, "Settlement destination", options.destination);
-  if (options.account) {
-    await main(page).getByLabel("Settlement account").click();
-    await page.getByRole("option", { name: options.account }).click();
-  }
-  await next(page).click();
-  await expect(main(page).getByRole("heading", { name: "Review and confirm" })).toBeVisible();
-}
-
-// Submits the TPIN and lands on the simulator hosted page. Returns the payment id.
-async function pay(page: Page, credentials: Credentials) {
-  await main(page).getByLabel("TPIN").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
-  let id = "";
-  await page.route("**/v1/pg/sessions", async (route) => {
-    const response = await route.fetch();
-    id = ((await response.json()) as { id: string }).id;
-    await route.fulfill({ response });
-  });
-  await main(page).getByRole("button", { name: "Open payment gateway" }).click();
+  await confirmPin(page, "pg-collect-tpin", credentials);
+  const session = await response;
+  expect(session.ok()).toBe(true);
+  const { id } = (await session.json()) as { id: string };
   await page.waitForURL(/\/_sim\/pg\/hosted\//, outcomeTimeout);
-  await expect(page.getByRole("heading", { name: "Simulated payment gateway" })).toBeVisible();
-  await page.unroute("**/v1/pg/sessions");
-  expect(id).not.toBe("");
+  await expect(hostedConfirm(page)).toBeVisible();
   return id;
 }
 
-// Confirms on the hosted page and opens the return page. The hosted page's own redirect is
-// blocked by its CSP (see the fixme test below), so the return page is opened directly.
-async function confirmHosted(page: Page, id: string) {
-  const sent = page.waitForRequest(
-    (request) => request.url().includes("/_sim/pg/hosted/") && request.method() === "POST",
+async function confirmHosted(page: Page) {
+  await hostedConfirm(page).click();
+  await page.waitForURL(/\/pg\/return\?id=/, outcomeTimeout);
+}
+
+async function readPgBalance(page: Page) {
+  await openPg(page, "wallet");
+  await page.getByTestId("pg-wallet-balance-toggle").click();
+  const text =
+    (await page.getByTestId("pg-wallet-balance-amount").textContent(outcomeTimeout))?.trim() ?? "";
+  const match = /^₹([\d,]+)\.(\d{2})$/.exec(text);
+  if (!match) throw new Error(`Unexpected PG wallet balance text: ${text}`);
+  return Number(match[1]!.replaceAll(",", "")) * 100 + Number(match[2]);
+}
+
+async function expectPgBalance(page: Page, amount: number) {
+  await openPg(page, "wallet");
+  await page.getByTestId("pg-wallet-balance-toggle").click();
+  await expect(page.getByTestId("pg-wallet-balance-amount")).toHaveText(
+    money(amount),
     outcomeTimeout,
   );
-  await page.getByRole("button", { name: "Confirm test payment" }).click();
-  await sent;
-  // The blocked redirect gives no response event; the local simulator answers within milliseconds.
-  await page.waitForTimeout(1000);
-  await page.goto(`/pg/return?id=${id}`);
-  await expect(main(page).getByRole("heading", { name: "Card payments" })).toBeVisible();
 }
 
 test.describe.configure({ mode: "serial" });
-
 test.beforeEach(async ({ page, credentials }) => {
   await resetFixtures();
   await signInAgent(page, credentials, fixtures.ready);
 });
 
-test("collects a card payment through the hosted gateway and invoices it", async ({
+test("collects a card payment, credits the PG wallet, and reopens the receipt", async ({
   page,
   credentials,
 }) => {
   const before = await readBalance(page);
-
-  // The dashboard offers the service.
-  await expect(main(page).getByText("Card payments").first()).toBeVisible();
-  await openPg(page);
-
-  // Limits and fee slabs come from the gateway config.
-  const limits = main(page).getByRole("region", { name: "Service overview" });
-  await expect(limits.getByText("₹100.00 to ₹50,000.00").first()).toBeVisible();
-  await expect(limits.getByText("180 seconds")).toBeVisible();
-  await expect(limits.getByText("0.5%")).toBeVisible();
-  await expect(limits.getByText("2%")).toBeVisible();
-
-  // BIN lookup accepts 6 to 8 digits only; the field stops at 8.
-  await next(page).click();
-  await expect(main(page).getByText("Enter the first 6–8 digits of the card.")).toBeVisible();
-  await main(page).getByLabel("First 6–8 digits of the card").fill("40000");
-  await next(page).click();
-  await expect(main(page).getByText("Enter the first 6–8 digits of the card.")).toBeVisible();
-  await main(page).getByLabel("First 6–8 digits of the card").fill("1234567890");
-  await expect(main(page).getByLabel("First 6–8 digits of the card")).toHaveValue("12345678");
-  await next(page).click();
-  const binError = page.getByRole("alertdialog", { name: "Request failed" });
-  await expect(binError.getByText("This card isn't supported. Try another card.")).toBeVisible(
-    outcomeTimeout,
+  const pgBefore = await readPgBalance(page);
+  await fillPayment(page, "999", "card");
+  const panel = collect(page);
+  const bin = panel.getByTestId("pg-collect-bin");
+  const review = panel.getByTestId("pg-collect-review");
+  await expect(panel.getByTestId("pg-collect-category")).toHaveAccessibleDescription(
+    `${money(100_000)} – ${money(1_500_000)}`,
   );
-  await binError.getByRole("button", { name: "Close" }).click();
-  await main(page).getByLabel("First 6–8 digits of the card").fill("400000");
-  await next(page).click();
-  await expect(main(page).getByText("Visa debit card")).toBeVisible(outcomeTimeout);
 
-  // Amount validation, then the quote: debit card up to Rs 2,000 pays 0.5% (Rs 2.50 on Rs 500).
-  await main(page).getByLabel("Amount (₹)").fill("50");
-  await pick(page, "Settlement destination", "Agent wallet");
-  await next(page).click();
-  await expect(
-    main(page).getByText("Enter an amount between ₹100.00 and ₹50,000.00."),
-  ).toBeVisible();
-  await main(page).getByLabel("Amount (₹)").fill("500");
-  await next(page).click();
-  await expect(main(page).getByRole("heading", { name: "Review and confirm" })).toBeVisible();
-  await expect(main(page).getByText("Visa debit", { exact: true })).toBeVisible();
-  await expect(main(page).getByText("₹500.00", { exact: true })).toBeVisible();
-  await expect(main(page).getByText("₹2.50", { exact: true })).toBeVisible();
-  await expect(main(page).getByText("₹497.50", { exact: true }).first()).toBeVisible();
+  await bin.fill("40000");
+  await review.click();
+  await expect(panel.getByTestId("pg-collect-bin-error")).toBeVisible();
+  await bin.fill("40000099");
+  await expect(bin).toHaveValue("400000");
+  await review.click();
+  await expect(panel.getByTestId("pg-collect-amount-error")).toBeVisible();
 
-  // The TPIN is required before the gateway opens.
-  await main(page).getByRole("button", { name: "Open payment gateway" }).click();
-  await expect(main(page).getByText("Enter your six-digit TPIN.")).toBeVisible();
-  await confirmHosted(page, await pay(page, credentials));
+  await panel.getByTestId("pg-collect-amount").fill("1000");
+  await bin.fill("123456");
+  await review.click();
+  await expect(panel.getByTestId("pg-collect-bin-error")).toBeVisible(outcomeTimeout);
+  await bin.fill("400000");
+  await quotePayment(page);
+  const quote = panel.getByTestId("pg-collect-quote");
+  await expect(quote).toContainText(money(100_000));
+  await expect(quote).toContainText(money(500));
+  await expect(quote).toContainText(money(99_500));
 
-  await expect(main(page).getByText("Payment successful")).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByText("Agent wallet", { exact: true })).toBeVisible();
-  await expect(main(page).getByText(/^PG-/)).toBeVisible();
-  await expectBalance(page, before + 49_750);
-  await main(page).getByRole("button", { name: "View receipt" }).click();
-  const receipt = page.getByRole("dialog", { name: "Card payments receipt" });
-  await expect(receipt).toBeVisible();
-  await expect(receipt.getByText("₹497.50").first()).toBeVisible();
-  await receipt.getByRole("button", { name: "Close" }).click();
+  const id = await openHosted(page, credentials);
+  await confirmHosted(page);
+  const success = outcome(page, "success");
+  await expect(success).toContainText(id, outcomeTimeout);
+  await success.getByTestId("pg-payment-outcome-success-receipt").click();
+  const receipt = page.getByTestId("payment-receipt");
+  await expect(receipt).toContainText(money(100_000));
+  await receipt.getByTestId("payment-receipt-close").click();
   await expect(receipt).toBeHidden();
+  await success.getByTestId("pg-payment-outcome-success-close").click();
+  const row = page.getByTestId(`pg-today-row-${id}`);
+  await expect(row).toContainText(money(100_000), outcomeTimeout);
+  await row.getByTestId(`pg-today-receipt-${id}`).click();
+  await expect(receipt).toContainText(id);
+  await receipt.getByTestId("payment-receipt-close").click();
 
-  // Statement line.
-  await page.goto("/statement");
-  await expect(main(page).getByText("Card payments").first()).toBeVisible(outcomeTimeout);
-
-  // Today and the shared Reports page list the payment; the invoice reopens from the row.
-  await openPg(page, "today");
-  const todayRow = main(page)
-    .getByRole("table", { name: "Card payment reports" })
-    .getByRole("row")
-    .filter({ hasText: "Payment successful" })
-    .first();
-  await expect(todayRow).toContainText("Visa debit");
-  await expect(todayRow).toContainText("₹500.00");
-  await expect(todayRow).toContainText("₹2.50");
-  await todayRow.getByRole("button", { name: "Invoice" }).click();
-  await expect(page.getByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  await main(page).getByRole("link", { name: "All reports" }).click();
+  await page.goto("/reports?service=pg");
   await expect(page).toHaveURL(/\/reports\?service=pg/);
-  const reportRow = main(page)
-    .getByRole("table", { name: "Report" })
-    .getByRole("row")
-    .filter({ hasText: "Successful" })
-    .first();
-  await expect(reportRow).toContainText("₹500.00", outcomeTimeout);
-  await expect(reportRow).toContainText("₹2.50");
-  await reportRow.getByRole("button", { name: "Invoice" }).click();
-  await expect(page.getByRole("dialog", { name: "Card payments receipt" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const report = page.getByRole("row").filter({ has: page.getByTitle(id, { exact: true }) });
+  await expect(report).toContainText(money(100_000), outcomeTimeout);
+  await report.getByRole("button", { name: "Invoice", exact: true }).click();
+  await expect(receipt).toContainText(id);
+  await receipt.getByTestId("payment-receipt-close").click();
+  await expectBalance(page, before);
+  await expectPgBalance(page, pgBefore + 99_500);
 });
 
 test("the hosted page returns the browser to the portal after confirming", async ({
   page,
   credentials,
 }) => {
-  await collect(page, { amount: "500", destination: "Agent wallet" });
-  await pay(page, credentials);
-  await page.getByRole("button", { name: "Confirm test payment" }).click();
-  await page.waitForURL(/\/pg\/return\?id=/, outcomeTimeout);
-  await expect(main(page).getByText("Payment successful")).toBeVisible(outcomeTimeout);
+  await fillPayment(page, "1000", "card");
+  await quotePayment(page);
+  const id = await openHosted(page, credentials);
+  await confirmHosted(page);
+  await expect(outcome(page, "success")).toContainText(id, outcomeTimeout);
 });
 
-test("net banking pending result, decline and expiry settle nothing wrongly", async ({
+test("net banking progresses from pending and leaves declined and expired payments uncredited", async ({
   page,
   credentials,
 }) => {
   const before = await readBalance(page);
+  const pgBefore = await readPgBalance(page);
+  await fillPayment(page, "1002", "net-banking");
+  await quotePayment(page);
+  await expect(collect(page).getByTestId("pg-collect-quote")).toContainText(money(100_200));
+  await openHosted(page, credentials);
+  await confirmHosted(page);
+  await expect(outcome(page, "pending")).toBeVisible(outcomeTimeout);
+  await expect(outcome(page, "success")).toBeVisible({ timeout: 45_000 });
 
-  // Pending (Rs 502): the hosted page confirms, the result turns successful after about 8 seconds.
-  await collect(page, { amount: "502", method: "Net banking", destination: "Agent wallet" });
-  await expect(
-    main(page)
-      .getByRole("region", { name: "Payment method" })
-      .getByText("Net banking", { exact: true }),
-  ).toBeVisible();
-  await expect(main(page).getByText("₹5.02", { exact: true })).toBeVisible(); // 1% fee
-  await confirmHosted(page, await pay(page, credentials));
-  await expect(main(page).getByText("Payment pending")).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByText("Payment successful")).toBeVisible({ timeout: 45_000 });
-  await expectBalance(page, before + 49_698);
+  for (const [amount, state] of [
+    ["1001", "failed"],
+    ["1003", "expired"],
+  ] as const) {
+    await fillPayment(page, amount, "net-banking");
+    await quotePayment(page);
+    await openHosted(page, credentials);
+    await confirmHosted(page);
+    await expect(outcome(page, state)).toBeVisible({ timeout: 45_000 });
+    await expect(
+      outcome(page, state).getByTestId(`pg-payment-outcome-${state}-receipt`),
+    ).toHaveCount(0);
+  }
 
-  // Declined (Rs 501): no credit.
-  await collect(page, { amount: "501", method: "Net banking", destination: "Agent wallet" });
-  await confirmHosted(page, await pay(page, credentials));
-  await expect(main(page).getByText("Payment declined")).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByRole("button", { name: "View receipt" })).toHaveCount(0);
-
-  // Expired (Rs 503): the hosted page confirms nothing and the session lapses.
-  await collect(page, { amount: "503", method: "Net banking", destination: "Agent wallet" });
-  await confirmHosted(page, await pay(page, credentials));
-  await expect(main(page).getByText("Session expired", { exact: true })).toBeVisible({
-    timeout: 45_000,
-  });
-  await expect(main(page).getByRole("button", { name: "View receipt" })).toHaveCount(0);
-
-  await expectBalance(page, before + 49_698);
+  await expectBalance(page, before);
+  await expectPgBalance(page, pgBefore + 99_198);
 });
 
-test("verifies a beneficiary, settles to it, and deactivates it", async ({ page, credentials }) => {
+test("verifies a bank account and settles PG wallet funds to it", async ({ page, credentials }) => {
   const before = await readBalance(page);
-  await openPg(page, "accounts");
-  await expect(main(page).getByText("No settlement accounts")).toBeVisible(outcomeTimeout);
+  const pgBefore = await readPgBalance(page);
+  await fillPayment(page, "1000", "card");
+  await quotePayment(page);
+  await openHosted(page, credentials);
+  await confirmHosted(page);
+  await expect(outcome(page, "success")).toBeVisible(outcomeTimeout);
 
-  // Validation, then a wrong OTP, then the right one.
-  await main(page).getByRole("button", { name: "Request verification OTP" }).click();
-  await expect(
-    main(page).getByText("Enter the account holder name, a valid account number and IFSC."),
-  ).toBeVisible();
-  await addAccount(page, "Asha Verma", "123456789012");
-  await verifyAccount(page, "000000");
-  await expect(
-    main(page).getByText("The OTP is incorrect or has expired. Check it or request a new one."),
-  ).toBeVisible();
-  await verifyAccount(page, "123456");
-  await expect(main(page).getByText("Beneficiary verified.")).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByText("Asha Verma · •••• 9012 · HDFC0001234")).toBeVisible();
+  await openPg(page, "settle");
+  await expect(page.getByTestId("pg-settlement-empty")).toBeVisible(outcomeTimeout);
+  await page.getByTestId("pg-settlement-add-account").click();
+  await page.getByTestId("pg-account-ifsc").fill("FICT0000001");
+  await page.getByTestId("pg-account-lookup").click();
+  await expect(page.getByTestId("pg-account-bank")).toBeVisible(outcomeTimeout);
+  await page.getByTestId("pg-account-number").fill("730012340001");
+  await page.getByTestId("pg-account-type").click();
+  await page.getByTestId("pg-account-type-savings").click();
+  await page.getByTestId("pg-account-verify").click();
+  await page.getByTestId("pg-account-confirm").click();
+  await confirmPin(page, "pg-account-tpin", credentials);
+  await expect(page.getByTestId("pg-account-tpin")).toBeHidden(outcomeTimeout);
 
-  // Net banking Rs 500 settles to the bank account: the wallet is not credited.
-  const label = "Asha Verma · •••• 9012";
-  await collect(page, {
-    amount: "500",
-    method: "Net banking",
-    destination: "Bank account",
-    account: label,
-  });
-  await expect(main(page).getByText(label).first()).toBeVisible();
-  await confirmHosted(page, await pay(page, credentials));
-  await expect(main(page).getByText("Payment successful")).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByText("Bank account ending in 9012")).toBeVisible();
+  await openPg(page, "settle");
+  await page.getByTestId("pg-settlement-account").click();
+  await page.getByTestId("pg-settlement-account-option-1").click();
+  await page.getByTestId("pg-settlement-amount").fill("100");
+  await page.getByTestId("pg-settlement-review").click();
+  await page.getByTestId("pg-settlement-confirm").click();
+  await confirmPin(page, "pg-settlement-tpin", credentials);
+  const settled = page.getByTestId("pg-settlement-outcome");
+  await expect(settled).toContainText("730012340001", outcomeTimeout);
+  await settled.getByTestId("pg-settlement-outcome-action-0").click();
   await expectBalance(page, before);
-
-  // Deactivate with the TPIN: Collect no longer offers the account.
-  await openPg(page, "accounts");
-  await main(page).getByRole("button", { name: "Deactivate" }).click();
-  await main(page).getByLabel("TPIN").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
-  await main(page).getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(main(page).getByText("Beneficiary deactivated.")).toBeVisible(outcomeTimeout);
-  await expect(main(page).getByText("inactive")).toBeVisible();
-  await openPg(page);
-  await next(page).click(); // card BIN step: use net banking instead
-  await openPg(page);
-  await pick(page, "Method", "Net banking");
-  await next(page).click();
-  await main(page).getByLabel("Amount (₹)").fill("500");
-  await pick(page, "Settlement destination", "Bank account");
-  await main(page).getByLabel("Settlement account").click();
-  await expect(page.getByRole("option", { name: /Asha Verma/ })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(
-    main(page).getByRole("link", { name: "Add and verify a beneficiary" }),
-  ).toBeVisible();
-
-  // Activate again with the TPIN.
-  await openPg(page, "accounts");
-  await main(page).getByRole("button", { name: "Activate" }).click();
-  await main(page).getByLabel("TPIN").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
-  await main(page).getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(main(page).getByText("Beneficiary activated.")).toBeVisible(outcomeTimeout);
+  await expectPgBalance(page, pgBefore + 89_382);
 });

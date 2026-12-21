@@ -16,11 +16,19 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
   const page = query.currentData;
 
   return (
-    <Dialog open onClose={close} fullWidth maxWidth="sm" aria-labelledby="cash-branches-title">
+    <Dialog
+      testId="credit-branches-dialog"
+      open
+      onClose={close}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby="cash-branches-title"
+    >
       <DialogTitle id="cash-branches-title">{bank.bankName} cash branches</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Stack
+            data-testid="credit-branches-search-form"
             component="form"
             direction={{ xs: "column", sm: "row" }}
             gap={1}
@@ -37,13 +45,14 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
               InputLabelProps={{ shrink: true }}
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              inputProps={{ maxLength: 100 }}
+              inputProps={{ "data-testid": "credit-branches-search", maxLength: 100 }}
             />
-            <Button type="submit" variant="contained">
+            <Button data-testid="credit-branches-search-submit" type="submit" variant="contained">
               Search
             </Button>
             {input && (
               <Button
+                data-testid="credit-branches-search-clear"
                 onClick={() => {
                   setInput("");
                   setFilters(firstPage);
@@ -54,19 +63,31 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
             )}
           </Stack>
           {query.isError ? (
-            <EmptyState title="Could not load cash branches">
-              <Button onClick={() => void query.refetch()}>Retry</Button>
+            <EmptyState testId="credit-branches-error" title="Could not load cash branches">
+              <Button data-testid="credit-branches-retry" onClick={() => void query.refetch()}>
+                Retry
+              </Button>
             </EmptyState>
           ) : query.isFetching || !page ? (
-            <Box role="status" aria-label="Loading cash branches">
+            <Box
+              data-testid="credit-branches-loading"
+              role="status"
+              aria-label="Loading cash branches"
+            >
               <Skeleton sx={{ height: 120 }} />
             </Box>
           ) : page.items.length ? (
-            <Stack component="ul" spacing={1} sx={{ listStyle: "none", m: 0, p: 0 }}>
+            <Stack
+              data-testid="credit-branches-list"
+              component="ul"
+              spacing={1}
+              sx={{ listStyle: "none", m: 0, p: 0 }}
+            >
               {page.items.map(({ name, city, state, address, pinCode }, index) => (
                 <Box
                   component="li"
                   key={filters.offset + index}
+                  data-testid={`credit-branches-row-${filters.offset + index}`}
                   sx={{
                     borderBottom: "1px solid var(--rd-fx-border)",
                     pb: 1,
@@ -83,6 +104,7 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
             </Stack>
           ) : (
             <EmptyState
+              testId="credit-branches-empty"
               title="No cash branches found"
               description="Try a different branch name, city, state or PIN code."
               actionLabel={filters.search ? "Clear search" : undefined}
@@ -99,12 +121,14 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
           {page && (filters.offset > 0 || page.nextOffset !== null) && (
             <Stack direction="row" justifyContent="space-between">
               <Button
+                data-testid="credit-branches-previous"
                 disabled={filters.offset === 0 || query.isFetching}
                 onClick={() => setFilters({ ...filters, offset: Math.max(0, filters.offset - 25) })}
               >
                 Previous page
               </Button>
               <Button
+                data-testid="credit-branches-next"
                 disabled={page.nextOffset === null || query.isFetching}
                 onClick={() => {
                   if (page.nextOffset !== null) setFilters({ ...filters, offset: page.nextOffset });
@@ -117,7 +141,9 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close}>Close</Button>
+        <Button data-testid="credit-branches-close" onClick={close}>
+          Close
+        </Button>
       </DialogActions>
     </Dialog>
   );

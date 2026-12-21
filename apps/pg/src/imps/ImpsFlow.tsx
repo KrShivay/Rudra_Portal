@@ -89,7 +89,7 @@ export function ImpsFlow({
 
   return (
     <Stack spacing={2}>
-      <Panel title={vendor ? msg.vendor : msg.dmp}>
+      <Panel testId="pg-imps" title={vendor ? msg.vendor : msg.dmp}>
         <Stack spacing={2}>
           <TransferBalance
             label={msg.wallet}
@@ -116,14 +116,19 @@ export function ImpsFlow({
                 label={vendor ? msg.vendorMobile : msg.senderMobile}
                 value={mobile}
                 disabled={looking.isLoading}
-                inputProps={{ inputMode: "tel", maxLength: 10 }}
+                inputProps={{ "data-testid": "pg-imps-mobile", inputMode: "tel", maxLength: 10 }}
                 feedback={form.helperFor("mobile")}
                 onChange={(event) => {
                   setMobile(event.target.value);
                   form.clearError("mobile");
                 }}
               />
-              <Button type="submit" variant="contained" disabled={looking.isLoading}>
+              <Button
+                testId="pg-imps-find"
+                type="submit"
+                variant="contained"
+                disabled={looking.isLoading}
+              >
                 {vendor ? msg.findVendor : msg.findSender}
               </Button>
             </TransferForm>
@@ -183,6 +188,7 @@ export function ImpsFlow({
                   />
                   <Stack direction="row" gap={1} flexWrap="wrap">
                     <Button
+                      testId="pg-imps-profile-back"
                       onClick={() => {
                         setProfile(undefined);
                         setMobile("");
@@ -191,7 +197,11 @@ export function ImpsFlow({
                     >
                       {msg.back}
                     </Button>
-                    <Button variant="outlined" onClick={() => setStage("add")}>
+                    <Button
+                      testId="pg-imps-add-beneficiary"
+                      variant="outlined"
+                      onClick={() => setStage("add")}
+                    >
                       {msg.addBeneficiary}
                     </Button>
                   </Stack>
@@ -201,17 +211,28 @@ export function ImpsFlow({
                   {profile.beneficiaries
                     .filter(({ status }) => status === "active")
                     .map((beneficiary) => (
-                      <Panel key={beneficiary.id} title={beneficiary.nickname}>
+                      <Panel
+                        testId={`pg-imps-beneficiary-row-${beneficiary.id}`}
+                        key={beneficiary.id}
+                        title={beneficiary.nickname}
+                      >
                         <Stack spacing={1}>
                           <Typography>
                             {beneficiary.holderName} · {beneficiary.bankName} · ••••{" "}
                             {beneficiary.accountNumber.slice(-4)}
                           </Typography>
                           <Stack direction="row" gap={1}>
-                            <Button variant="contained" onClick={() => setStage(beneficiary)}>
+                            <Button
+                              testId={`pg-imps-pay-${beneficiary.id}`}
+                              variant="contained"
+                              onClick={() => setStage(beneficiary)}
+                            >
                               {msg.imps}
                             </Button>
-                            <Button onClick={() => setRemoving(beneficiary)}>
+                            <Button
+                              testId={`pg-imps-deactivate-${beneficiary.id}`}
+                              onClick={() => setRemoving(beneficiary)}
+                            >
                               {msg.deactivate}
                             </Button>
                           </Stack>
@@ -225,7 +246,7 @@ export function ImpsFlow({
           )}
         </Stack>
       </Panel>
-      <Panel title={msg.recentTransfers}>
+      <Panel testId="pg-imps-recent" title={msg.recentTransfers}>
         <Stack spacing={1}>
           {recent.isError ? (
             <PgLoad retry={() => void recent.refetch()} />
@@ -238,11 +259,23 @@ export function ImpsFlow({
               .filter(({ status }) => status === "success")
               .slice(0, 5)
               .map((item) => (
-                <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" key={item.id}>
+                <Stack
+                  data-testid={`pg-imps-recent-row-${item.id}`}
+                  direction="row"
+                  gap={1}
+                  alignItems="center"
+                  flexWrap="wrap"
+                  key={item.id}
+                >
                   <Typography>
                     {item.nickname} · {money(item.amount)}
                   </Typography>
-                  <Button onClick={() => setRecentId(item.id)}>{msg.receipt}</Button>
+                  <Button
+                    testId={`pg-imps-receipt-${item.id}`}
+                    onClick={() => setRecentId(item.id)}
+                  >
+                    {msg.receipt}
+                  </Button>
                 </Stack>
               ))
           )}
@@ -250,6 +283,7 @@ export function ImpsFlow({
       </Panel>
       {removing && (
         <Dialog
+          testId="pg-imps-deactivate-dialog"
           open
           aria-labelledby={deactivateTitle}
           onClose={() => {
@@ -259,10 +293,15 @@ export function ImpsFlow({
           <DialogTitle id={deactivateTitle}>{msg.confirmDeactivate}</DialogTitle>
           <DialogContent>{removing.nickname}</DialogContent>
           <DialogActions>
-            <Button disabled={deactivating.isLoading} onClick={() => setRemoving(undefined)}>
+            <Button
+              testId="pg-imps-deactivate-back"
+              disabled={deactivating.isLoading}
+              onClick={() => setRemoving(undefined)}
+            >
               {msg.back}
             </Button>
             <Button
+              testId="pg-imps-deactivate-confirm"
               color="error"
               disabled={deactivating.isLoading}
               onClick={() => void remove(removing.id)}

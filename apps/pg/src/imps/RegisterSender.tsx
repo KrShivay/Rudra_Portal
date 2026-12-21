@@ -168,6 +168,7 @@ export function RegisterSender({
         return (
           <Stack key={field} spacing={1}>
             <PgField
+              testId={`pg-imps-sender-field-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
               name={field}
               label={msg[field]}
               value={draft[field]}
@@ -183,18 +184,27 @@ export function RegisterSender({
               onChange={(event) => change(field, event.target.value)}
             >
               {options && [
-                <MenuItem key="" value="">
+                <MenuItem data-testid={`pg-imps-sender-${field}-empty`} key="" value="">
                   {msg.chooseField}
                 </MenuItem>,
                 ...options.map(({ value, label }) => (
-                  <MenuItem key={value} value={value}>
+                  <MenuItem
+                    data-testid={`pg-imps-sender-${field}-${value}`}
+                    key={value}
+                    value={value}
+                  >
                     {label}
                   </MenuItem>
                 )),
               ]}
             </PgField>
             {field === "pincode" && (
-              <Button variant="outlined" disabled={busy} onClick={() => void findPincode()}>
+              <Button
+                testId="pg-imps-sender-find-pincode"
+                variant="outlined"
+                disabled={busy}
+                onClick={() => void findPincode()}
+              >
                 {msg.findPincode}
               </Button>
             )}
@@ -202,10 +212,10 @@ export function RegisterSender({
         );
       })}
       <Stack direction="row" gap={1}>
-        <Button disabled={busy} onClick={onBack}>
+        <Button testId="pg-imps-sender-back" disabled={busy} onClick={onBack}>
           {msg.back}
         </Button>
-        <Button variant="contained" type="submit" disabled={busy}>
+        <Button testId="pg-imps-sender-register" variant="contained" type="submit" disabled={busy}>
           {msg.registerSender}
         </Button>
       </Stack>

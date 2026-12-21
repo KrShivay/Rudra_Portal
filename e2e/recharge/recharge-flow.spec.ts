@@ -9,14 +9,14 @@ const content = (page: Page) => page.getByRole("main");
 
 async function submit(page: Page, amount: number, number: string) {
   const main = content(page);
-  await main.getByRole("button", { name: "Next" }).click();
-  await expect(main.getByRole("heading", { name: "Confirm" })).toBeVisible();
-  const review = main.getByRole("region", { name: "Confirm", exact: true });
+  await main.getByTestId("recharge-stepper-next").click();
+  await expect(main.getByTestId("recharge-breakdown")).toBeVisible();
+  const review = main.getByTestId("recharge-breakdown");
   await expect(main.getByText(`•••• ${number.slice(-4)}`, { exact: true })).toBeVisible();
   await expect(review.getByText(money(amount), { exact: true }).first()).toBeVisible();
-  await main.getByRole("button", { name: `Pay ${money(amount)}`, exact: true }).click();
+  await main.getByTestId("recharge-stepper-submit").click();
 
-  const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
+  const tpin = page.getByTestId("recharge-tpin");
   await tpin.getByLabel("TPIN", { exact: true }).fill(process.env.TEST_FIXTURE_TPIN!);
   const [response] = await Promise.all([
     page.waitForResponse(
@@ -24,7 +24,7 @@ async function submit(page: Page, amount: number, number: string) {
         response.request().method() === "POST" &&
         new URL(response.url()).pathname === "/v1/transactions",
     ),
-    tpin.getByRole("button", { name: "Confirm", exact: true }).click(),
+    tpin.getByTestId("recharge-tpin-confirm").click(),
   ]);
   expect(response.status()).toBe(201);
   return (await response.json()) as { id: string; state: string; partnerRef: string | null };
@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
   )
     .getByRole("menuitem", { name: "Recharge", exact: true })
     .click();
-  await expect(content(page).getByRole("heading", { name: "Recharge", exact: true })).toBeVisible();
+  await expect(content(page).getByTestId("recharge-header-title")).toBeVisible();
 });
 
 test("prepaid lookup and plan purchase update the wallet, receipt and history", async ({
@@ -57,20 +57,20 @@ test("prepaid lookup and plan purchase update the wallet, receipt and history", 
 }) => {
   const openingBalance = await readBalance(page);
   const amount = 20_900;
-  await content(page).getByRole("textbox", { name: "Mobile number" }).fill(mobileNumber);
-  await expect(content(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
-  await expect(content(page).getByRole("combobox", { name: "Circle" })).toHaveValue("KA");
-  await content(page).getByRole("button", { name: "Next" }).click();
-  await content(page).getByRole("button", { name: "Browse plans" }).click();
-  const plans = page.getByRole("dialog", { name: "Browse prepaid plans" });
-  await plans.getByRole("combobox", { name: "Search plans" }).fill(money(amount));
+  await content(page).getByTestId("recharge-number-input").fill(mobileNumber);
+  await expect(content(page).getByTestId("recharge-operator-select")).toHaveValue("EXAMPLE");
+  await expect(content(page).getByTestId("recharge-circle-select")).toHaveValue("KA");
+  await content(page).getByTestId("recharge-stepper-next").click();
+  await content(page).getByTestId("recharge-browse-plans-button").click();
+  const plans = page.getByTestId("recharge-plans-dialog");
+  await plans.getByTestId("recharge-plans-search").fill(money(amount));
   await plans
     .getByRole("option")
     .filter({ hasText: money(amount) })
     .click();
   await expect(plans).toBeHidden();
-  await expect(content(page).getByText(`${money(amount)} ·`, { exact: false })).toBeVisible();
-  await expect(content(page).getByRole("textbox", { name: "Amount (₹)" })).toHaveValue(
+  await expect(content(page).getByTestId("recharge-selected-plan")).toBeVisible();
+  await expect(content(page).getByTestId("recharge-amount-input")).toHaveValue(
     (amount / 100).toFixed(2),
   );
 
@@ -78,30 +78,27 @@ test("prepaid lookup and plan purchase update the wallet, receipt and history", 
   expect(transaction.state).toBe("success");
   const operatorRef = transaction.partnerRef ?? "";
   expect(operatorRef).toMatch(/\S/);
-  const success = page.getByRole("dialog", { name: "Recharge successful" });
+  const success = page.getByTestId("recharge-receipt");
   await expect(success).toBeVisible();
   await expectBalance(page, openingBalance - amount);
 
   await expect(success.getByText(operatorRef, { exact: true })).toBeVisible();
-  await success.getByRole("button", { name: "View receipt" }).click();
-  const invoice = page.getByRole("dialog", { name: "Receipt" });
-  const receipt = invoice.getByRole("article", { name: "Recharge receipt" });
+  await success.getByTestId("recharge-receipt-invoice").click();
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  const receipt = invoice.getByTestId("payment-receipt");
   await expect(receipt.locator("header svg")).toBeVisible();
   await expect(receipt.getByText("9876543210", { exact: true })).toBeVisible();
-  await expect(receipt.getByRole("definition").filter({ hasText: operatorRef })).toBeVisible();
+  await expect(receipt.getByText(operatorRef, { exact: true })).toBeVisible();
   await expect(receipt).toContainText(transaction.id);
 
-  await invoice.getByRole("button", { name: "Close" }).click();
-  await content(page).getByRole("tab", { name: "Today" }).click();
+  await invoice.getByTestId("payment-receipt-close").click();
+  await content(page).getByTestId("recharge-tabs-tab-today").click();
   await expect(page).toHaveURL(/\/recharge\?tab=today$/);
-  // The Today table shortens IDs; the full ID is the cell's title.
-  const entry = content(page)
-    .getByRole("row")
-    .filter({ has: page.locator(`[title="${transaction.id}"]`) });
-  await expect(entry).toContainText("Successful");
+  const entry = content(page).getByTestId(`recharge-today-row-${transaction.id}`);
+  await expect(entry).toHaveAttribute("data-status", "success");
   await expect(entry).toContainText(money(amount));
   await expect(entry).toContainText(mobileNumber);
-  await entry.getByRole("button", { name: "Invoice" }).click();
+  await entry.getByTestId(`recharge-today-invoice-${transaction.id}`).click();
   await expect(invoice).toContainText(transaction.id);
 });
 
@@ -110,17 +107,17 @@ test("postpaid .12 starts pending, fails with an operator reason and restores th
 }) => {
   const openingBalance = await readBalance(page);
   const amount = 12_512;
-  await content(page).getByRole("button", { name: "Postpaid" }).click();
-  await content(page).getByRole("textbox", { name: "Mobile number" }).fill(mobileNumber);
-  await expect(content(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
-  await content(page).getByRole("button", { name: "Next" }).click();
-  await content(page).getByRole("textbox", { name: "Amount (₹)" }).fill("125.12");
+  await content(page).getByTestId("recharge-kind-tabs-tab-postpaid").click();
+  await content(page).getByTestId("recharge-number-input").fill(mobileNumber);
+  await expect(content(page).getByTestId("recharge-operator-select")).toHaveValue("EXAMPLE");
+  await content(page).getByTestId("recharge-stepper-next").click();
+  await content(page).getByTestId("recharge-amount-input").fill("125.12");
 
   const transaction = await submit(page, amount, mobileNumber);
   expect(transaction.state).toBe("pending");
-  await expect(page.getByRole("dialog", { name: "Recharge pending" })).toBeVisible();
+  await expect(page.getByTestId("recharge-check-status-button")).toBeVisible();
   await expectBalance(page, openingBalance - amount);
-  const failed = page.getByRole("dialog", { name: "Recharge failed" });
+  const failed = page.getByTestId("recharge-receipt");
   await expect(failed).toContainText("The operator declined the recharge.", outcomeTimeout);
   await expectBalance(page, openingBalance);
 });
@@ -128,17 +125,15 @@ test("postpaid .12 starts pending, fails with an operator reason and restores th
 test("DTH succeeds and debits the wallet", async ({ page }) => {
   const openingBalance = await readBalance(page);
   const amount = 12_500;
-  await content(page).getByRole("button", { name: "DTH" }).click();
-  await content(page).getByRole("textbox", { name: "Subscriber ID" }).fill("DEMO123456");
-  await content(page)
-    .getByRole("combobox", { name: "Operator" })
-    .selectOption({ label: "Demo DTH" });
-  await content(page).getByRole("button", { name: "Next" }).click();
-  await content(page).getByRole("textbox", { name: "Amount (₹)" }).fill("125.00");
+  await content(page).getByTestId("recharge-kind-tabs-tab-dth").click();
+  await content(page).getByTestId("recharge-number-input").fill("DEMO123456");
+  await content(page).getByTestId("recharge-operator-select").selectOption("DEMO_DTH");
+  await content(page).getByTestId("recharge-stepper-next").click();
+  await content(page).getByTestId("recharge-amount-input").fill("125.00");
 
   const transaction = await submit(page, amount, "DEMO123456");
   expect(transaction.state).toBe("success");
-  const success = page.getByRole("dialog", { name: "Recharge successful" });
+  const success = page.getByTestId("recharge-receipt");
   await expect(success).toBeVisible();
   await expectBalance(page, openingBalance - amount);
 });

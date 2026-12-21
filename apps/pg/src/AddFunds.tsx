@@ -50,11 +50,15 @@ export function AddFunds({ config }: { config: GetPgTransferConfigApiResponse["t
   }, [result, redirectFailed, navigate, setProblem, msg.invalidRedirect]);
 
   return (
-    <Panel title={msg.topUp}>
+    <Panel testId="pg-top-up" title={msg.topUp}>
       {result ? (
         redirectFailed ? (
           <>
-            <Button component={Link} to={`/pg/return?topUpId=${encodeURIComponent(result.id)}`}>
+            <Button
+              testId="pg-top-up-view-status"
+              component={Link}
+              to={`/pg/return?topUpId=${encodeURIComponent(result.id)}`}
+            >
               {msg.topUpStatus}
             </Button>
             <PgProblem problem={form.problem} onClose={() => form.setProblem(undefined)} />
@@ -99,7 +103,7 @@ export function AddFunds({ config }: { config: GetPgTransferConfigApiResponse["t
               form.clearError("amount");
             }}
           />
-          <Button variant="contained" type="submit">
+          <Button testId="pg-top-up-review" variant="contained" type="submit">
             {msg.reviewDetails}
           </Button>
         </TransferForm>
@@ -115,7 +119,7 @@ function TopUpDetails({ item }: { item: GetPgTopUpApiResponse }) {
     item.status === "success" ? "success" : item.status === "pending" ? "info" : "error";
   return (
     <Stack spacing={2}>
-      <Alert severity={severity} role="status">
+      <Alert data-testid="pg-top-up-outcome" severity={severity} role="status">
         {item.message ?? msg[item.status]}
       </Alert>
       <KeyValueList
@@ -146,7 +150,7 @@ export function TopUpReturn({ id }: { id: string }) {
   }, [status, refresh]);
 
   return (
-    <Panel title={msg.topUpStatus}>
+    <Panel testId="pg-top-up-status" title={msg.topUpStatus}>
       <Stack spacing={2}>
         {query.isError ? (
           <PgLoad retry={() => void query.refetch()} />
@@ -155,7 +159,7 @@ export function TopUpReturn({ id }: { id: string }) {
         ) : (
           <PgLoad />
         )}
-        <Button component={Link} to="/pg?tab=add-funds" replace>
+        <Button testId="pg-top-up-back" component={Link} to="/pg?tab=add-funds" replace>
           {msg.topUp}
         </Button>
       </Stack>

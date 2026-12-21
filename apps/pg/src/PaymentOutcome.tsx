@@ -27,6 +27,7 @@ export function PaymentOutcome({
     return <PgReceipt payment={payment} onClose={() => setReceipt(false)} />;
   return (
     <ResultDialog
+      testId={`pg-payment-outcome-${status ?? "loading"}`}
       open
       status={
         status === "success" ? "success" : status === "pending" || loading ? "pending" : "failed"
@@ -38,8 +39,10 @@ export function PaymentOutcome({
       support={support(payment?.completedAt ?? payment?.createdAt)}
       onClose={onClose}
       actions={[
-        ...(canReceipt ? [{ label: msg.receipt, onClick: () => setReceipt(true) }] : []),
-        { label: msg.close, onClick: onClose },
+        ...(canReceipt
+          ? [{ id: "receipt", label: msg.receipt, onClick: () => setReceipt(true) }]
+          : []),
+        { id: "close", label: msg.close, onClick: onClose },
       ]}
     >
       {payment && (
@@ -55,6 +58,7 @@ export function PaymentOutcome({
                     label: msg.gatewayRef,
                     value: payment.providerRef,
                     copyText: payment.providerRef,
+                    copyTestId: "pg-payment-copy-reference",
                   },
                 ]
               : []),

@@ -87,7 +87,7 @@ test("BBPS category, biller, details, fetched bill, review, success, Today and i
   await confirm(page);
 
   const success = result(page, "Bill payment successful");
-  await expect(success.getByRole("button", { name: "View receipt" })).toBeVisible();
+  await expect(success.getByTestId("bbps-receipt-invoice")).toBeVisible();
   await capture(page, "success");
   await success.getByRole("button", { name: "Close" }).click();
 
@@ -109,9 +109,7 @@ test("BBPS category, biller, details, fetched bill, review, success, Today and i
   await expect(today.getByRole("button", { name: "Invoice" }).first()).toBeVisible();
   await today.getByRole("button", { name: "Invoice" }).first().click();
   await expect(
-    page
-      .getByRole("dialog", { name: "Payment receipt" })
-      .getByRole("article", { name: "Payment receipt" }),
+    page.getByTestId("payment-receipt-dialog").getByTestId("payment-receipt"),
   ).toBeVisible();
   await capture(page, "invoice");
 });

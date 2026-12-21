@@ -72,11 +72,12 @@ export function CreditRequest() {
     }
   }, [created, params, setParams]);
   return (
-    <Panel title={msg.creditRequest}>
+    <Panel testId="pg-credit-request" title={msg.creditRequest}>
       {validId(id) ? (
         <Stack spacing={2}>
           <CreditStatus key={id} id={id} initial={created?.id === id ? created : undefined} />
           <Button
+            testId="pg-credit-new"
             onClick={() => {
               setCreated(undefined);
               setParams({ tab: "credit-request" }, { replace: true });
@@ -223,6 +224,7 @@ function CreditForm({
     <>
       <TransferForm form={form} busy={uploading.isLoading} onSubmit={() => void check()}>
         <PgField
+          testId="pg-credit-account"
           select
           name="accountId"
           label={msg.bank}
@@ -231,14 +233,21 @@ function CreditForm({
           feedback={form.helperFor("accountId")}
           onChange={(event) => change("accountId", event.target.value)}
         >
-          <MenuItem value="">{msg.chooseField}</MenuItem>
+          <MenuItem data-testid="pg-credit-account-empty" value="">
+            {msg.chooseField}
+          </MenuItem>
           {directory.accounts.map((account) => (
-            <MenuItem value={account.id} key={account.id}>
+            <MenuItem
+              data-testid={`pg-credit-account-option-${account.id}`}
+              value={account.id}
+              key={account.id}
+            >
               {account.bankName} · •••• {account.accountLast4} · {account.ifsc}
             </MenuItem>
           ))}
         </PgField>
         <PgField
+          testId="pg-credit-mode"
           select
           name="mode"
           label={msg.paymentMode}
@@ -247,9 +256,11 @@ function CreditForm({
           feedback={form.helperFor("mode")}
           onChange={(event) => change("mode", event.target.value as Draft["mode"])}
         >
-          <MenuItem value="">{msg.chooseField}</MenuItem>
+          <MenuItem data-testid="pg-credit-mode-empty" value="">
+            {msg.chooseField}
+          </MenuItem>
           {selected?.modes.map((mode) => (
-            <MenuItem key={mode} value={mode}>
+            <MenuItem data-testid={`pg-credit-mode-${mode}`} key={mode} value={mode}>
               {msg[mode]}
             </MenuItem>
           ))}
@@ -265,6 +276,7 @@ function CreditForm({
           <PgField
             key={name}
             name={name}
+            testId={`pg-credit-field-${name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
             label={msg[name]}
             disabled={uploading.isLoading}
             type={name === "depositDate" ? "date" : "text"}
@@ -281,7 +293,7 @@ function CreditForm({
           label={msg.slip}
           disabled={uploading.isLoading}
           InputLabelProps={{ shrink: true }}
-          inputProps={{ accept: "image/png,image/jpeg" }}
+          inputProps={{ "data-testid": "pg-credit-slip", accept: "image/png,image/jpeg" }}
           helperText={file?.name}
           feedback={form.helperFor("slip")}
           onChange={(event) => {
@@ -290,7 +302,12 @@ function CreditForm({
             form.clearError("slip");
           }}
         />
-        <Button type="submit" variant="contained" disabled={uploading.isLoading}>
+        <Button
+          testId="pg-credit-review"
+          type="submit"
+          variant="contained"
+          disabled={uploading.isLoading}
+        >
           {msg.reviewDetails}
         </Button>
       </TransferForm>
@@ -332,6 +349,7 @@ export function CreditStatus({
   return (
     <Stack spacing={2}>
       <Alert
+        data-testid="pg-credit-outcome"
         severity={
           data.state === "pending" ? "info" : data.state === "success" ? "success" : "error"
         }

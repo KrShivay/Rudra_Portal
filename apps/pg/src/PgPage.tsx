@@ -48,14 +48,17 @@ export function PgAccess({ children }: { children: ReactNode }) {
   )
     return children;
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="pg-access">
       <ServicePaymentHeader
+        testId="pg-access-header"
         icon={<ServiceIcon name="card" />}
         navigation={null}
         title={msg.title}
         description={msg.description}
       />
-      <Alert severity="info">{msg.unavailable}</Alert>
+      <Alert data-testid="pg-unavailable" severity="info">
+        {msg.unavailable}
+      </Alert>
     </Stack>
   );
 }
@@ -74,13 +77,15 @@ function PgPage() {
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   const resume = params.get("customerId") ?? "";
   return (
-    <Stack spacing={2}>
+    <Stack spacing={2} data-testid="pg-screen">
       <ServicePaymentHeader
+        testId="pg-header"
         icon={<ServiceIcon name="card" />}
         title={msg.title}
         description={msg.description}
         navigation={
           <SegmentedTabs
+            testId="pg-navigation"
             revealOptions
             label={msg.title}
             value={tab}
@@ -94,7 +99,13 @@ function PgPage() {
           />
         }
       />
-      <Box id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
+      <Box
+        data-testid="pg-tab-panel"
+        id={id}
+        role="tabpanel"
+        aria-labelledby={id + tab}
+        sx={{ minWidth: 0 }}
+      >
         {(tab === "dmp" || tab === "vendor") && (
           <TransferConfig>
             {(config) => (

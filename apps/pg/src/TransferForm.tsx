@@ -74,7 +74,7 @@ export function TransferAmount({
       label={msg.amount}
       value={value}
       disabled={disabled}
-      inputProps={{ inputMode: "decimal" }}
+      inputProps={{ "data-testid": "pg-transfer-amount", inputMode: "decimal" }}
       feedback={feedback}
       helperText={msg.amountRange(money(range.minAmount), money(range.maxAmount))}
       onChange={(event) => onChange(event.target.value)}
@@ -96,6 +96,7 @@ export function TransferForm({
   return (
     <>
       <Stack
+        data-testid="pg-transfer-form"
         component="form"
         ref={form.formRef}
         noValidate
@@ -181,11 +182,12 @@ export function MoneyConfirm({
       {children}
       <Stack direction="row" gap={1} flexWrap="wrap">
         {onBack && !uncertain && (
-          <Button disabled={busy} onClick={onBack}>
+          <Button testId="pg-transfer-edit" disabled={busy} onClick={onBack}>
             {msg.edit}
           </Button>
         )}
         <Button
+          testId="pg-transfer-confirm"
           variant="contained"
           disabled={busy}
           onClick={() => {
@@ -198,6 +200,7 @@ export function MoneyConfirm({
       </Stack>
       {open && (
         <TpinDialog
+          testId="pg-transfer-tpin"
           open
           busy={busy}
           title={msg.tpin}
@@ -212,11 +215,13 @@ export function MoneyConfirm({
 }
 
 export function TransferBalance({
+  testId = "pg-transfer-balance",
   label,
   amount,
   onRefresh,
   refreshing,
 }: {
+  testId?: string;
   label: string;
   amount?: number;
   onRefresh?: () => void;
@@ -238,6 +243,7 @@ export function TransferBalance({
           label,
           value: (
             <MaskedBalance
+              testId={testId}
               amount={amount}
               revealed={revealed}
               onToggle={() => setRevealed(!revealed)}
@@ -267,6 +273,7 @@ export function TransferResult({
   const support = useOutcomeSupport();
   return (
     <ResultDialog
+      testId="pg-transfer-outcome"
       open
       status="success"
       title={msg.transferComplete}

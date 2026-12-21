@@ -234,11 +234,13 @@ export function LicPremium() {
         form={
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
             <StepperForm
+              testId="insurance-lic"
               activeStep={step}
               completedSteps={
                 step === 2 &&
                 policy && (
                   <SummaryCard
+                    testId="insurance-lic-policy-summary"
                     title="Policy"
                     name={policy.holderName}
                     avatar={<ServiceIcon name="shield" />}
@@ -279,6 +281,12 @@ export function LicPremium() {
                     <Stack ref={formRef} spacing={2}>
                       {fields.map(({ name, label, type, ...input }) => (
                         <TextField
+                          FormHelperTextProps={{
+                            ...{
+                              "data-testid": `insurance-lic-feedback-${name === "policyNumber" ? "policy-number" : name === "dateOfBirth" ? "date-of-birth" : name}`,
+                            },
+                            "aria-live": undefined,
+                          }}
                           key={name}
                           name={name}
                           label={label}
@@ -288,6 +296,7 @@ export function LicPremium() {
                           autoComplete="off"
                           InputLabelProps={type === "date" ? { shrink: true } : undefined}
                           inputProps={{
+                            "data-testid": `insurance-lic-${name === "policyNumber" ? "policy-number" : name === "dateOfBirth" ? "date-of-birth" : name}`,
                             ...input,
                             inputMode: name === "policyNumber" ? "numeric" : undefined,
                           }}
@@ -332,7 +341,7 @@ export function LicPremium() {
                       tpin: /^\d{6}$/.test(tpin) ? undefined : msg.tpinInvalid,
                     })),
                   content: quote && (
-                    <Stack ref={formRef} spacing={2}>
+                    <Stack data-testid="insurance-lic-review" ref={formRef} spacing={2}>
                       <KeyValueList
                         rows={[
                           { label: "Policy number", value: policy?.policyNumber ?? "" },
@@ -342,6 +351,11 @@ export function LicPremium() {
                         ]}
                       />
                       <SensitiveInput
+                        testId="insurance-lic-tpin"
+                        FormHelperTextProps={{
+                          ...{ "data-testid": "insurance-lic-tpin-error" },
+                          "aria-live": undefined,
+                        }}
                         name="tpin"
                         label="TPIN"
                         value={tpin}
@@ -363,10 +377,16 @@ export function LicPremium() {
             />
             {unknownSubmission && (
               <Alert
+                data-testid="insurance-lic-unknown"
                 severity="warning"
                 sx={{ mt: 2 }}
                 action={
-                  <Button component={Link} to="/insurance?tab=today" size="small">
+                  <Button
+                    testId="insurance-lic-unknown-today"
+                    component={Link}
+                    to="/insurance?tab=today"
+                    size="small"
+                  >
                     Check Today
                   </Button>
                 }
@@ -378,11 +398,17 @@ export function LicPremium() {
             )}
             {error && (
               <Alert
+                data-testid="insurance-lic-error"
                 severity="error"
                 sx={{ mt: 2 }}
                 action={
                   step === 2 ? (
-                    <Button component={Link} to="/insurance?tab=today" size="small">
+                    <Button
+                      testId="insurance-lic-check-today"
+                      component={Link}
+                      to="/insurance?tab=today"
+                      size="small"
+                    >
                       Check Today
                     </Button>
                   ) : undefined

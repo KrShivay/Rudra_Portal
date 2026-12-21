@@ -191,8 +191,8 @@ test("AePS Today and invoice", async ({ page }) => {
   await expect(action).toBeVisible();
   await capture(page, "today");
   await action.click();
-  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
-  const receipt = invoice.getByRole("article", { name: "Payment receipt" });
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  const receipt = invoice.getByTestId("payment-receipt");
   await expect(receipt).toContainText("9999004321");
   await capture(page, "invoice");
 });

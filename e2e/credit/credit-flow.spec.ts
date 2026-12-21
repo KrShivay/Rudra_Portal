@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
-import { fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
+import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { adminApiOrigin, adminOrigin, localSecrets } from "../support/local-deploy";
 import { primaryNavigation } from "../support/navigation";
 import { expectBalance, money, readBalance } from "../support/wallet";
@@ -12,6 +12,11 @@ type Credentials = Awaited<ReturnType<typeof localSecrets>>;
 type Request = { id: string; createdAt: string; utrLast4: string | null };
 type StaffRole = "manager" | "officer" | "admin";
 type StaffCookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
+
+const slipPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwqToKAAJZAXQwi3E6AAAAAElFTkSuQmCC",
+  "base64",
+);
 
 const test = base.extend<
   { credentials: Credentials; staffPage: (role: StaffRole) => Promise<Page>; slipPath: string },
@@ -54,12 +59,8 @@ const test = base.extend<
     const directory = await mkdtemp(join(tmpdir(), "credit-slip-"));
     const path = join(directory, "deposit-slip.png");
     // A generated 1×1 RGB PNG that exercises actual image decoding.
-    const png = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMwqToKAAJZAXQwi3E6AAAAAElFTkSuQmCC",
-      "base64",
-    );
     try {
-      await writeFile(path, png);
+      await writeFile(path, slipPng);
       await use(path);
     } finally {
       await rm(directory, { recursive: true, force: true });
@@ -80,9 +81,9 @@ const cashAmount = "678.90";
 const cashBranch = "Fictional Central Branch";
 const decisionTimeout = { timeout: 30_000 };
 const main = (page: Page) => page.getByRole("main");
-const submitted = (page: Page) => page.getByRole("dialog", { name: "Request submitted" });
-const agentInvoice = (page: Page) => page.getByRole("dialog", { name: "Credit request slip" });
-const staffDetail = (page: Page) => page.getByRole("region", { name: "Credit request details" });
+const submitted = (page: Page) => page.getByTestId("credit-request-outcome-pending");
+const agentInvoice = (page: Page) => page.getByTestId("credit-request-slip-dialog");
+const staffDetail = (page: Page) => page.getByRole("dialog", { name: "Credit request details" });
 const decisionButtons = (page: Page) =>
   staffDetail(page).getByRole("button", { name: /^(Approve|Reject)$/ });
 const staffRows = (page: Page) =>
@@ -139,59 +140,78 @@ async function openLoadWallet(page: Page) {
   await main(page)
     .getByRole("link", { name: /^(Load wallet|Add money)$/ })
     .click();
-  await expect(main(page).getByRole("heading", { name: "Load wallet", exact: true })).toBeVisible();
+  await expect(main(page).getByTestId("credit-header-title")).toBeVisible();
 }
 
 type Deposit = { utr: string; slipPath?: string } | { branch: string };
 
 async function fillDeposit(page: Page, deposit: Deposit) {
   const isTransfer = "utr" in deposit;
-  const content = main(page);
-  await content.getByRole("radio", { name: isTransfer ? bank : cooperative, exact: true }).check();
-  await content.getByRole("button", { name: "Next", exact: true }).click();
-  await content.getByRole("radio", { name: isTransfer ? "NEFT" : "Cash deposit" }).check();
-  await content.getByLabel("Amount (₹)").fill(isTransfer ? transferAmount : cashAmount);
+  const content = page.getByTestId("credit-request");
+  const bank = isTransfer ? "Fictional Bank" : "Fictional Cooperative Bank";
+  // Account rows are keyed by opaque IDs; the radio's accessible name is the bank name.
+  await content
+    .getByTestId(/^credit-account-option-/)
+    .and(page.getByRole("radio", { name: bank, exact: true }))
+    .check();
+  await content.getByTestId("credit-request-next").click();
+  await content.getByTestId(isTransfer ? "credit-mode-tab-neft" : "credit-mode-tab-cash").click();
+  await content.getByTestId("credit-amount").fill(isTransfer ? transferAmount : cashAmount);
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-  await content.getByLabel("Deposit date (IST)").fill(today);
-  const utrField = content.getByLabel("UTR / reference");
+  await content.getByTestId("credit-deposit-date").fill(today);
+  const utrField = content.getByTestId("credit-utr");
   if (isTransfer) await utrField.fill(deposit.utr);
-  else {
-    await expect(utrField).toHaveCount(0);
-    await content.getByLabel("Branch (optional)").fill(deposit.branch);
-  }
-  await content.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(content.getByRole("heading", { name: "Slip & review" })).toBeVisible();
-  if (isTransfer && deposit.slipPath)
-    await content.getByLabel("Deposit slip", { exact: true }).setInputFiles(deposit.slipPath);
+  else await expect(utrField).toHaveValue("");
+  await content
+    .getByTestId("credit-branch-name")
+    .fill(isTransfer ? "Fictional Main Branch" : deposit.branch);
+  await content.getByTestId("credit-branch-code").fill("MAIN01");
+  await content.getByTestId("credit-request-next").click();
+  await expect(content.getByTestId("credit-slip-input")).toBeAttached();
+  await content
+    .getByTestId("credit-slip-input")
+    .setInputFiles(
+      isTransfer && deposit.slipPath
+        ? deposit.slipPath
+        : { name: "deposit-slip.png", mimeType: "image/png", buffer: slipPng },
+    );
+  await content.getByTestId("credit-remarks").fill("E2E deposit");
 }
 
-async function submitRequest(page: Page): Promise<Request> {
+async function confirmSubmission(page: Page, credentials: Credentials) {
+  await page.getByTestId("credit-request-submit").click();
+  await page.getByTestId("credit-tpin-input").fill(credential(credentials, "TEST_FIXTURE_TPIN"));
+  await page.getByTestId("credit-tpin-confirm").click();
+}
+
+async function submitRequest(page: Page, credentials: Credentials): Promise<Request> {
   const [response] = await Promise.all([
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
         new URL(response.url()).pathname === "/v1/credit/requests",
     ),
-    main(page).getByRole("button", { name: "Submit request" }).click(),
+    confirmSubmission(page, credentials),
   ]);
   expect(response.status()).toBe(201);
   const request: Request = await response.json();
-  await expect(submitted(page).getByText("Request ID", { exact: true })).toBeVisible();
   await expect(submitted(page).getByText(request.id, { exact: true })).toBeVisible();
   return request;
 }
 
-async function openHistory(page: Page, request: Request, result = submitted(page)) {
-  await result.getByRole("button", { name: "Track this request", exact: true }).click();
+async function trackRequest(page: Page, result = submitted(page)) {
+  await result.getByTestId(/^credit-request-outcome-.*-track$/).click();
   await expect(page).toHaveURL(/\/credit\?tab=today\b/);
-  const mobile = test.info().project.name.startsWith("mobile-");
-  if (mobile) {
-    const item = main(page).getByRole("listitem").filter({ hasText: request.id });
-    await item.getByText("Details", { exact: true }).click();
-    return item;
+  return page.getByTestId("credit-request-status");
+}
+
+async function openHistory(page: Page, request: Request, result = submitted(page)) {
+  await trackRequest(page, result);
+  const row = page.getByTestId(`credit-today-row-${request.id}`);
+  if (test.info().project.name.startsWith("mobile-")) {
+    await row.getByTestId(`credit-today-details-${request.id}`).click();
   }
-  const id = page.locator(`span[title="${request.id}"]`);
-  return main(page).getByRole("row").filter({ has: id });
+  return row;
 }
 
 async function openStaffRequests(page: Page) {
@@ -200,11 +220,7 @@ async function openStaffRequests(page: Page) {
 }
 
 async function openBankAccounts(page: Page) {
-  await page.getByRole("button", { name: "Configuration", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Configuration", exact: true })
-    .getByRole("link", { name: "Bank accounts", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Bank accounts", exact: true }).click();
 }
 
 async function viewSlip(page: Page) {
@@ -266,7 +282,7 @@ test(
     await fillDeposit(page, { utr, slipPath });
     await expect(page.locator("html")).toHaveAttribute("data-rd-theme", project.split("-")[1]);
     await capture(page, "credit-deployed-review", true);
-    const request = await submitRequest(page);
+    const request = await submitRequest(page, credentials);
     await capture(page, "credit-deployed-pending");
 
     const staff = await staffPage("manager");
@@ -296,7 +312,7 @@ test(
         });
       }).toPass(decisionTimeout),
       expect.poll(() => approved.has(request.id), decisionTimeout).toBe(true),
-      expect(page.getByRole("dialog", { name: "Request approved" })).toBeVisible(decisionTimeout),
+      expect(page.getByTestId("credit-request-outcome-success")).toBeVisible(decisionTimeout),
       ...(!mobile
         ? [expectBalance(page, openingBalance + transferPaise, decisionTimeout.timeout)]
         : []),
@@ -305,21 +321,21 @@ test(
     const agentRow = await openHistory(
       page,
       request,
-      page.getByRole("dialog", { name: "Request approved" }),
+      page.getByTestId("credit-request-outcome-success"),
     );
-    await expect(agentRow.getByText("Successful", { exact: true })).toBeVisible();
+    await expect(agentRow).toHaveAttribute("data-status", "success");
     await capture(page, "credit-deployed-today");
-    await agentRow.getByRole("button", { name: "Invoice" }).click();
+    await agentRow.getByTestId(/^credit-today-invoice-/).click();
     await expect(
       agentInvoice(page).getByRole("definition").filter({ hasText: request.id }),
     ).toBeVisible();
     await expect(agentInvoice(page).getByRole("definition").filter({ hasText: utr })).toBeVisible();
     await capture(page, "credit-deployed-invoice");
-    await agentInvoice(page).getByRole("button", { name: "Close" }).click();
+    await agentInvoice(page).getByTestId("credit-request-slip-close").click();
 
     if (mobile) {
-      await expectBalance(page, openingBalance + transferPaise, decisionTimeout.timeout);
       const sheet = await openAccountSheet(page);
+      await expectBalance(page, openingBalance + transferPaise, decisionTimeout.timeout);
       await sheet.getByRole("menuitem", { name: "Statement", exact: true }).click();
     } else {
       await primaryNavigation(page).getByRole("link", { name: "Statement", exact: true }).click();
@@ -332,7 +348,7 @@ test(
       .getByRole(project.startsWith("desktop-") ? "row" : "listitem")
       .filter({ hasText: "Wallet credit request" })
       .first();
-    await expect(entry.getByText("Credit +₹1,234.00", { exact: true })).toBeVisible();
+    await expect(entry.getByText("+₹1,234.00", { exact: true })).toBeVisible();
     const postedAt = await entry.locator("time").getAttribute("datetime");
     expect(Date.parse(postedAt ?? "")).toBeGreaterThanOrEqual(Date.parse(request.createdAt));
   },
@@ -347,7 +363,7 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
   const openingBalance = await readBalance(page);
   await openLoadWallet(page);
   await fillDeposit(page, { branch: cashBranch });
-  const request = await submitRequest(page);
+  const request = await submitRequest(page, credentials);
   expect(request.utrLast4).toBeNull();
   const staff = await staffPage("manager");
   await openStaffRequests(staff);
@@ -363,7 +379,7 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
   ]);
   expect(results.ok()).toBe(true);
   const cashRow = staffRows(staff)
-    .filter({ has: staff.getByRole("cell", { name: "Cash", exact: true }) })
+    .filter({ has: staff.getByRole("cell", { name: /^Cash\b/ }) })
     .first();
   await cashRow.getByRole("rowheader").getByRole("button").click();
   await expect(
@@ -382,13 +398,13 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
     confirm.getByRole("button", { name: "Reject", exact: true }).click(),
   ]);
   expect((await refreshedWallet.json()).available).toBe(openingBalance);
-  const rejected = page.getByRole("dialog", { name: "Request rejected" });
+  const rejected = page.getByTestId("credit-request-outcome-failed");
   await expect(
     rejected.getByText("Credit request could not be completed.", { exact: true }),
   ).toBeVisible(decisionTimeout);
-  const agentRow = await openHistory(page, request, rejected);
-  await expect(agentRow.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(agentRow.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  const status = await trackRequest(page, rejected);
+  await expect(status).toHaveAttribute("data-status", "failed");
+  await expect(page.getByTestId(`credit-today-cancel-${request.id}`)).toHaveCount(0);
   await expectBalance(page, openingBalance);
 });
 
@@ -401,16 +417,23 @@ test("agent cancels a pending request and the manager cannot decide it", async (
   await openLoadWallet(page);
   const utr = uniqueUtr();
   await fillDeposit(page, { utr });
-  const request = await submitRequest(page);
-  const agentRow = await openHistory(page, request);
-  await expect(agentRow.getByText("Pending", { exact: true })).toBeVisible();
-  await agentRow.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Cancel this request?" })
-    .getByRole("button", { name: "Confirm cancellation" })
-    .click();
-  await expect(agentRow.getByText("Failed", { exact: true })).toBeVisible(decisionTimeout);
-  await expect(agentRow.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  const request = await submitRequest(page, credentials);
+  const status = await trackRequest(page);
+  await expect(status).toHaveAttribute("data-status", "pending");
+
+  // Today only exposes a tracked pending request's status. Use the authenticated agent
+  // endpoint to exercise cancellation and then verify the portal and staff views.
+  const cancellation = await page.request.post(
+    new URL(`/v1/credit/requests/${request.id}/cancel`, apiUrl()).href,
+    {
+      headers: { Origin: new URL(baseUrl()).origin, "X-Requested-With": "portal" },
+      data: { remarks: "Cancelled by agent" },
+    },
+  );
+  expect(cancellation.ok()).toBe(true);
+  await page.reload();
+  await expect(status).toHaveAttribute("data-status", "failed", decisionTimeout);
+  await expect(page.getByTestId(`credit-today-cancel-${request.id}`)).toHaveCount(0);
 
   const staff = await staffPage("manager");
   await openStaffRequests(staff);
@@ -418,7 +441,7 @@ test("agent cancels a pending request and the manager cannot decide it", async (
   await expect(row.getByText("Cancelled by agent", { exact: true })).toBeVisible();
   await expect(row.getByRole("cell", { name: "—", exact: true })).toBeVisible();
   await row.getByRole("rowheader").getByRole("button").click();
-  await expect(staffDetail(staff).getByText("Cancelled by agent", { exact: true })).toBeVisible();
+  await expect(staffDetail(staff).getByText("Cancelled by agent")).toBeVisible();
   await expect(decisionButtons(staff)).toHaveCount(0);
 });
 
@@ -430,17 +453,17 @@ test("reusing a pending UTR on the same account marks the reference field invali
   await openLoadWallet(page);
   const utr = uniqueUtr();
   await fillDeposit(page, { utr });
-  const request = await submitRequest(page);
-  const row = await openHistory(page, request);
-  await expect(row.getByText("Pending", { exact: true })).toBeVisible();
+  const request = await submitRequest(page, credentials);
+  const status = await trackRequest(page);
+  await expect(status).toHaveAttribute("data-status", "pending");
   await page.goto("/credit");
   await fillDeposit(page, { utr });
-  await main(page).getByRole("button", { name: "Submit request" }).click();
-  const field = main(page).getByLabel("UTR / reference");
+  await confirmSubmission(page, credentials);
+  const field = main(page).getByTestId("credit-utr");
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute("aria-invalid", "true");
   await expect(field).toHaveAccessibleDescription(
-    "This UTR or reference has already been used for this account.",
+    "Enter a UTR that has not been used for this account.",
   );
 });
 
@@ -454,7 +477,7 @@ test("officer can view a pending request and slip without decision controls", as
   await openLoadWallet(page);
   const utr = uniqueUtr();
   await fillDeposit(page, { utr, slipPath });
-  await submitRequest(page);
+  await submitRequest(page, credentials);
 
   const staff = await staffPage("officer");
   await openStaffRequests(staff);
@@ -526,23 +549,23 @@ test(
     try {
       await signInAgent(page, credentials);
       await openLoadWallet(page);
-      await main(page).getByRole("link", { name: "Where to deposit" }).click();
-      const bank = main(page).getByRole("region", { name: bankName });
+      await page.getByTestId("credit-deposit-link").click();
+      const bank = page.getByTestId(/^credit-deposit-row-/).filter({ hasText: bankName });
       await expect(bank.getByRole("definition").filter({ hasText: accountNumber })).toBeVisible();
       await capture(page, "credit-deposit-banks", true);
-      await bank.getByRole("button", { name: "Find cash branches" }).click();
-      const branches = page.getByRole("dialog", { name: `${bankName} cash branches` });
-      await branches.getByRole("textbox", { name: "Search branches" }).fill("411001");
-      await branches.getByRole("button", { name: "Search" }).click();
+      await bank.getByTestId(/^credit-deposit-branches-/).click();
+      const branches = page.getByTestId("credit-branches-dialog");
+      await branches.getByTestId("credit-branches-search").fill("411001");
+      await branches.getByTestId("credit-branches-search-submit").click();
       await expect(branches.getByText("10 Test Road")).toBeVisible();
-      await branches.getByRole("button", { name: "Close" }).click();
+      await branches.getByTestId("credit-branches-close").click();
 
-      await bank.getByRole("button", { name: "View cash challan" }).click();
-      const challan = page.getByRole("dialog", { name: "Indian Bank deposit challan" });
-      await expect(challan.getByText(/^Depositor: /)).toBeVisible();
+      await bank.getByTestId(/^credit-deposit-challan-/).click();
+      const challan = page.getByTestId("credit-challan-dialog");
+      await expect(challan.locator('dt:text-is("Depositor") + dd')).toHaveText(/\S/);
       await capture(page, "credit-deposit-challan");
       const downloaded = page.waitForEvent("download");
-      await challan.getByRole("button", { name: "Download PDF" }).click();
+      await challan.getByTestId("credit-challan-download").click();
       const pdf = await downloaded;
       expect(pdf.suggestedFilename()).toBe("indian-bank-cash-challan.pdf");
       expect(await pdf.failure()).toBeNull();

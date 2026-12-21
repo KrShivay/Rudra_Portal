@@ -44,15 +44,16 @@ function MobileCmsReports() {
   const next = query.currentData?.nextCursor;
 
   return (
-    <Panel title="Today’s collections">
+    <Panel testId="cms-today" title="Today’s collections">
       <Stack spacing={2}>
         <Stack direction="column" gap={1}>
-          <Button onClick={() => void query.refetch()}>
+          <Button data-testid="cms-today-refresh" onClick={() => void query.refetch()}>
             {query.isFetching ? "Refreshing…" : "Refresh"}
           </Button>
         </Stack>
         {query.isError && (
           <EmptyState
+            testId="cms-today-error"
             title="Payments unavailable"
             description="Could not load today's cash collections."
             actionLabel="Retry"
@@ -60,10 +61,13 @@ function MobileCmsReports() {
           />
         )}
         {!query.currentData && query.isFetching && (
-          <Typography role="status">Loading payments…</Typography>
+          <Typography data-testid="cms-today-loading" role="status">
+            Loading payments…
+          </Typography>
         )}
         {query.currentData?.items.length === 0 && (
           <EmptyState
+            testId="cms-today-empty"
             title="No payments today"
             description="New cash collections will appear here."
           />
@@ -71,13 +75,14 @@ function MobileCmsReports() {
         {!!query.currentData?.items.length && (
           <Stack
             component="ul"
+            data-testid="cms-today-list"
             aria-label="Cash collection reports"
             spacing={1.5}
             sx={{ listStyle: "none", m: 0, p: 0 }}
           >
             {query.currentData.items.map((payment) => (
               <Paper
-                data-testid="cms-today-row"
+                data-testid={`cms-today-row-${payment.id}`}
                 component="li"
                 key={payment.id}
                 variant="outlined"
@@ -102,7 +107,11 @@ function MobileCmsReports() {
                     <Typography variant="caption" color="text.secondary" sx={tabularNumerals}>
                       Amount {money(payment.amount)}
                     </Typography>
-                    <Button size="small" onClick={() => setSelected(payment)}>
+                    <Button
+                      data-testid={`cms-today-details-${payment.id}`}
+                      size="small"
+                      onClick={() => setSelected(payment)}
+                    >
                       {payment.status === "success" ? "Invoice" : "Details"}
                     </Button>
                   </Stack>
@@ -113,10 +122,18 @@ function MobileCmsReports() {
         )}
         {(cursors.length > 0 || next) && (
           <Stack direction="row" justifyContent="flex-end" gap={1}>
-            <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
+            <Button
+              data-testid="cms-today-previous"
+              disabled={!cursors.length}
+              onClick={() => setCursors(cursors.slice(0, -1))}
+            >
               Previous
             </Button>
-            <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
+            <Button
+              data-testid="cms-today-next"
+              disabled={!next}
+              onClick={() => next && setCursors([...cursors, next])}
+            >
               Next
             </Button>
           </Stack>
@@ -142,6 +159,7 @@ export function CmsReports() {
   if (mobile) return <MobileCmsReports />;
   return (
     <PaymentReports
+      testId="cms-today"
       title="Today’s collections"
       tableLabel="Cash collection reports"
       columns={[
@@ -154,7 +172,7 @@ export function CmsReports() {
       ]}
       useQuery={useListCmsPaymentsQuery}
       renderAction={(payment, open) => (
-        <Button onClick={() => open(payment)}>
+        <Button data-testid={`cms-today-details-${payment.id}`} onClick={() => open(payment)}>
           {payment.status === "success" ? "Invoice" : "Details"}
         </Button>
       )}

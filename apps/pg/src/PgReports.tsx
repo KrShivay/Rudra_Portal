@@ -170,7 +170,9 @@ function ReportView({
     return (
       <Stack spacing={2}>
         <CreditStatus id={action.reference} />
-        <Button onClick={() => setSelected(undefined)}>{msg.back}</Button>
+        <Button testId="pg-report-back" onClick={() => setSelected(undefined)}>
+          {msg.back}
+        </Button>
         {guard}
       </Stack>
     );
@@ -179,6 +181,7 @@ function ReportView({
   return (
     <Stack spacing={2}>
       <Stack
+        data-testid="pg-report-filter-form"
         direction="row"
         component="form"
         noValidate
@@ -194,6 +197,7 @@ function ReportView({
       >
         {report.filters.map(({ name, label, type, options, required }) => (
           <PgField
+            testId={`pg-report-field-${name.replaceAll("_", "-").toLowerCase()}`}
             key={name}
             name={name}
             label={label}
@@ -207,21 +211,35 @@ function ReportView({
             onChange={(event) => change(name, event.target.value)}
           >
             {type === "select" && [
-              <MenuItem key="" value="">
+              <MenuItem
+                data-testid={`pg-report-option-${name.replaceAll("_", "-").toLowerCase()}-empty`}
+                key=""
+                value=""
+              >
                 —
               </MenuItem>,
               ...(options ?? []).map((item) => (
-                <MenuItem key={item.value} value={item.value}>
+                <MenuItem
+                  data-testid={`pg-report-option-${name.replaceAll("_", "-").toLowerCase()}-${item.value}`}
+                  key={item.value}
+                  value={item.value}
+                >
                   {item.label}
                 </MenuItem>
               )),
             ]}
           </PgField>
         ))}
-        <Button type="submit" variant="contained" disabled={query.isFetching}>
+        <Button
+          testId="pg-report-apply"
+          type="submit"
+          variant="contained"
+          disabled={query.isFetching}
+        >
           {msg.apply}
         </Button>
         <Button
+          testId="pg-report-export"
           variant="outlined"
           onClick={() => void download()}
           disabled={exporting.isFetching || !query.currentData || dirty}
@@ -231,7 +249,7 @@ function ReportView({
       </Stack>
       {query.isError ? (
         fields?.cursor ? (
-          <Typography role="alert" color="error">
+          <Typography data-testid="pg-report-error" role="alert" color="error">
             {fields.cursor}
           </Typography>
         ) : !fields ? (
@@ -242,6 +260,7 @@ function ReportView({
       ) : (
         <>
           <PgTable
+            testId="pg-report-table"
             label={report.label}
             rows={query.currentData.rows}
             renderActions={(index) =>
@@ -253,7 +272,11 @@ function ReportView({
                     report.id === "inter-ft" && item.name === "pull" && !reportPull(item);
                   return (
                     <Fragment key={actionIndex}>
-                      <Button disabled={invalidPull} onClick={() => setSelected(item)}>
+                      <Button
+                        testId={`pg-report-action-${item.reference}-${actionIndex}`}
+                        disabled={invalidPull}
+                        onClick={() => setSelected(item)}
+                      >
                         {item.label}
                       </Button>
                       {invalidPull && <Typography color="error">{msg.invalidPull}</Typography>}
@@ -263,18 +286,21 @@ function ReportView({
             }
           />
           {query.currentData.rows.length <= 1 && (
-            <Typography role="status">{msg.noRows}</Typography>
+            <Typography data-testid="pg-report-empty" role="status">
+              {msg.noRows}
+            </Typography>
           )}
         </>
       )}
       {orderingError && (
-        <Typography role="alert" color="error">
+        <Typography data-testid="pg-report-order-error" role="alert" color="error">
           {orderingError}
         </Typography>
       )}
       {(cursors.length > 1 || query.currentData?.nextCursor) && (
         <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
           <Button
+            testId="pg-report-previous"
             disabled={cursors.length === 1 || query.isFetching}
             onClick={() => {
               setOrderingError(undefined);
@@ -283,8 +309,11 @@ function ReportView({
           >
             {msg.previous}
           </Button>
-          <Typography role="status">{msg.page(cursors.length)}</Typography>
+          <Typography data-testid="pg-report-page" role="status">
+            {msg.page(cursors.length)}
+          </Typography>
           <Button
+            testId="pg-report-next"
             disabled={!query.currentData?.nextCursor || query.isFetching}
             onClick={() => {
               const next = query.currentData?.nextCursor;
@@ -315,7 +344,7 @@ export function PgReports({ range, onRange }: { range: Range; onRange: (range: R
   const items = query.currentData?.items ?? [];
   const report = items.find(({ id }) => id === params.get("report")) ?? items[0];
   return (
-    <Panel title={msg.reports}>
+    <Panel testId="pg-reports" title={msg.reports}>
       <Stack spacing={2}>
         {query.isError ? (
           <PgLoad retry={() => void query.refetch()} />
@@ -326,6 +355,7 @@ export function PgReports({ range, onRange }: { range: Range; onRange: (range: R
         ) : (
           <>
             <SearchSelect
+              testId="pg-report-picker"
               label={msg.reports}
               options={items}
               value={report}

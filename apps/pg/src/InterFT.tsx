@@ -84,7 +84,7 @@ export function InterFT({ config }: { config: Config }) {
   }
 
   return (
-    <Panel title={msg.inter}>
+    <Panel testId="pg-inter" title={msg.inter}>
       {selected ? (
         <InterAmount
           config={config}
@@ -105,7 +105,11 @@ export function InterFT({ config }: { config: Config }) {
               label={msg.agentMobile}
               value={mobile}
               disabled={searching.isLoading}
-              inputProps={{ inputMode: "tel", maxLength: 10 }}
+              inputProps={{
+                "data-testid": "pg-inter-agent-mobile",
+                inputMode: "tel",
+                maxLength: 10,
+              }}
               feedback={form.helperFor("mobile")}
               onChange={(event) => {
                 setMobile(event.target.value);
@@ -113,11 +117,17 @@ export function InterFT({ config }: { config: Config }) {
                 form.clearError("mobile");
               }}
             />
-            <Button variant="contained" type="submit" disabled={searching.isLoading}>
+            <Button
+              testId="pg-inter-find-agent"
+              variant="contained"
+              type="submit"
+              disabled={searching.isLoading}
+            >
               {msg.findAgent}
             </Button>
             {found && (
               <Button
+                testId="pg-inter-mapped-agents"
                 onClick={() => {
                   setFound(undefined);
                   setMobile("");
@@ -134,22 +144,33 @@ export function InterFT({ config }: { config: Config }) {
             ) : !list.currentData ? (
               <PgLoad />
             ) : list.currentData.items.length === 0 ? (
-              <Typography role="status">{msg.noMappedAgents}</Typography>
+              <Typography data-testid="pg-inter-agents-empty" role="status">
+                {msg.noMappedAgents}
+              </Typography>
             ) : null)}
           {(found ? [found] : (list.currentData?.items ?? [])).map((agent) => (
-            <Panel key={agent.id} title={agent.name}>
+            <Panel testId={`pg-inter-agent-row-${agent.id}`} key={agent.id} title={agent.name}>
               <Stack spacing={2}>
                 <TransferParty agent={agent} />
                 <TransferBalance
+                  testId={`pg-inter-agent-balance-${agent.id}`}
                   label={msg.wallet}
                   amount={agent.balance}
                   onRefresh={() => void (found ? find() : list.refetch())}
                   refreshing={found ? searching.isLoading : list.isFetching}
                 />
                 <Stack direction="row" gap={1} flexWrap="wrap">
-                  <Button onClick={() => setSelected({ agent, mode: "push" })}>{msg.push}</Button>
+                  <Button
+                    testId={`pg-inter-agent-push-${agent.id}`}
+                    onClick={() => setSelected({ agent, mode: "push" })}
+                  >
+                    {msg.push}
+                  </Button>
                   {agent.relationship === "sub_agent" && (
-                    <Button onClick={() => setSelected({ agent, mode: "pull_any" })}>
+                    <Button
+                      testId={`pg-inter-agent-pull-${agent.id}`}
+                      onClick={() => setSelected({ agent, mode: "pull_any" })}
+                    >
                       {msg.pull_any}
                     </Button>
                   )}
@@ -180,7 +201,7 @@ export function InterReportPull({
   });
   const agent = list.currentData?.items.find(({ id }) => id === pull?.counterpartyId);
   return (
-    <Panel title={msg.pull}>
+    <Panel testId="pg-inter-pull" title={msg.pull}>
       {pull && agent ? (
         <TransferConfig>
           {(config) => (
@@ -197,11 +218,15 @@ export function InterReportPull({
       ) : (
         <Stack spacing={2}>
           {!pull || (list.currentData && !list.isFetching && !list.isError) ? (
-            <Alert severity="error">{msg.invalidPull}</Alert>
+            <Alert data-testid="pg-inter-invalid-pull" severity="error">
+              {msg.invalidPull}
+            </Alert>
           ) : (
             <PgLoad retry={list.isError ? () => void list.refetch() : undefined} />
           )}
-          <Button onClick={onClose}>{msg.back}</Button>
+          <Button testId="pg-inter-pull-back" onClick={onClose}>
+            {msg.back}
+          </Button>
         </Stack>
       )}
     </Panel>
@@ -307,7 +332,18 @@ function InterAmount({
           {(["counterpartyId", "originalTransferId"] as const).map(
             (field) =>
               form.helperFor(field) && (
-                <Typography key={field} role="alert" color="error" data-field={field} tabIndex={-1}>
+                <Typography
+                  data-testid={
+                    field === "counterpartyId"
+                      ? "pg-inter-recipient-error"
+                      : "pg-inter-transfer-error"
+                  }
+                  key={field}
+                  role="alert"
+                  color="error"
+                  data-field={field}
+                  tabIndex={-1}
+                >
                   {form.helperFor(field)}
                 </Typography>
               ),
@@ -322,8 +358,15 @@ function InterAmount({
             }}
           />
           <Stack direction="row" gap={1}>
-            <Button onClick={onBack}>{msg.back}</Button>
-            <Button type="submit" variant="contained" disabled={source === undefined}>
+            <Button testId="pg-inter-transfer-back" onClick={onBack}>
+              {msg.back}
+            </Button>
+            <Button
+              testId="pg-inter-review"
+              type="submit"
+              variant="contained"
+              disabled={source === undefined}
+            >
               {msg.reviewDetails}
             </Button>
           </Stack>

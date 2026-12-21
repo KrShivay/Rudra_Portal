@@ -15,6 +15,7 @@ export function PaymentResult({
   const support = useOutcomeSupport();
   return (
     <ServicePaymentResult
+      testId="insurance-outcome"
       initial={initial}
       invoice={invoice}
       onClose={onClose}

@@ -1,9 +1,11 @@
 import { IconButton, MenuItem, Select, Stack, Typography } from "@mui/material";
+import type { HTMLAttributes } from "react";
 import ChevronLeft from "@mui/icons-material/ChevronLeft";
 import ChevronRight from "@mui/icons-material/ChevronRight";
 import { tabularNumerals } from "./theme";
 
 export type PaginationBarProps = {
+  testId?: string;
   page: number;
   rowsPerPage: number;
   total?: number;
@@ -22,6 +24,7 @@ export type PaginationBarProps = {
 
 /** Shared pagination bar with rows-per-page selector, range summary, and Previous/Next controls. */
 export function PaginationBar({
+  testId,
   page,
   rowsPerPage,
   total = 0,
@@ -45,6 +48,7 @@ export function PaginationBar({
   return (
     <Stack
       component="nav"
+      data-testid={testId}
       aria-label={label}
       direction="row"
       alignItems="center"
@@ -59,6 +63,9 @@ export function PaginationBar({
             {rowsLabel}
           </Typography>
           <Select
+            SelectDisplayProps={
+              { "data-testid": testId && `${testId}-size` } as HTMLAttributes<HTMLDivElement>
+            }
             size="small"
             value={safeRowsPerPage}
             onChange={(event) => onRowsPerPageChange(Number(event.target.value))}
@@ -66,7 +73,11 @@ export function PaginationBar({
             sx={{ minWidth: 68 }}
           >
             {rowsPerPageOptions.map((option) => (
-              <MenuItem key={option} value={option}>
+              <MenuItem
+                key={option}
+                value={option}
+                data-testid={testId && `${testId}-size-${option}`}
+              >
                 {option}
               </MenuItem>
             ))}
@@ -90,6 +101,7 @@ export function PaginationBar({
           {rangeLabel ?? rangeText}
         </Typography>
         <IconButton
+          data-testid={testId && `${testId}-previous`}
           size="small"
           aria-label={previousLabel}
           disabled={!(hasPrevious ?? page > 0)}
@@ -98,6 +110,7 @@ export function PaginationBar({
           <ChevronLeft fontSize="small" />
         </IconButton>
         <IconButton
+          data-testid={testId && `${testId}-next`}
           size="small"
           aria-label={nextLabel}
           disabled={!(hasNext ?? (page + 1) * safeRowsPerPage < total)}

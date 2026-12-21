@@ -227,6 +227,7 @@ export function ServicePaymentReceipt({
                         </Box>
                       ),
                       copyText: id,
+                      copyTestId: `${testId}-copy-id`,
                     },
                   ]
                 : []),
@@ -240,6 +241,7 @@ export function ServicePaymentReceipt({
                         </Box>
                       ),
                       copyText: reference.value,
+                      copyTestId: `${testId}-copy-reference`,
                     },
                   ]
                 : []),

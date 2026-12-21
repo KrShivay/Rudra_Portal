@@ -1,22 +1,7 @@
 import { expect, test as base, type Page } from "@playwright/test";
 import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
-import {
-  accountItem,
-  accountOption,
-  amountField,
-  button,
-  dialog,
-  fillAccount,
-  ifsc,
-  main,
-  openDeleteTpin,
-  openSettlement,
-  pickAccount,
-  picker,
-  submitTpin,
-  tab,
-} from "../support/settlement";
+import { button, ifsc, main, openSettlement } from "../support/settlement";
 import { primaryNavigation } from "../support/navigation";
 import {
   expectBalance as expectWalletBalance,
@@ -55,62 +40,101 @@ function credential(secrets: Secrets, name: string) {
 const readBalance = () => readWalletBalance(page);
 const expectBalance = (paise: number) => expectWalletBalance(page, paise);
 
-async function confirmTransaction() {
+const picker = (page: Page) => page.getByTestId("settlement-payout-account");
+const amountField = (page: Page) => page.getByTestId("settlement-payout-amount");
+const tab = (page: Page, name: string) =>
+  page.getByTestId(`settlement-navigation-tab-${name.toLowerCase()}`);
+const accountItem = (page: Page, number: string) =>
+  page.getByTestId(/^settlement-account-row-/).filter({ hasText: number });
+const accountOption = (page: Page, number: string) =>
+  page.getByTestId(/^settlement-payout-account-option-\d+$/).filter({ hasText: number });
+const payoutResult = (state: string) => page.getByTestId(`settlement-payout-outcome-${state}`);
+const verificationResult = (state: string) =>
+  page.getByTestId(`settlement-verification-outcome-${state}`);
+
+async function submitTpin(id: string, value: string) {
+  await page.getByTestId(`${id}-input`).fill(value);
+  await page.getByTestId(`${id}-confirm`).click();
+}
+
+async function fillAccount(page: Page, number: string, confirm = number) {
+  await page.getByTestId("settlement-add-ifsc").fill(ifsc);
+  await expect(page.getByTestId("settlement-add-ifsc")).toHaveAccessibleDescription(
+    "Fictional Bank · Main Branch",
+  );
+  await page.getByTestId("settlement-add-account").fill(number);
+  await page.getByTestId("settlement-add-confirm-account").fill(confirm);
+}
+
+async function pickAccount(page: Page, number: string) {
+  await picker(page).fill(number);
+  const option = accountOption(page, number);
+  await expect(option).toBeEnabled();
+  await option.click();
+  await expect(picker(page)).toHaveValue(new RegExp(number + "$"));
+  await page.getByTestId("settlement-payout-form-next").click();
+}
+
+async function confirmTransaction(id = "settlement-payout-tpin") {
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
       outcomeTimeout,
     ),
-    submitTpin(dialog(page, "Confirm with TPIN"), tpin),
+    submitTpin(id, tpin),
   ]);
   expect(response.status()).toBe(201);
   return (await response.json()) as Outcome;
 }
 
-async function expectQuote(title: string, fee: number, gst: number, total: number) {
-  const review = main(page).getByRole("region", { name: title, exact: true });
+async function expectQuote(fee: number, gst: number, total: number) {
+  const review = page.getByTestId("settlement-add");
   for (const [label, amount] of [
     ["Fee", fee],
     ["GST", gst],
     ["Total", total],
   ] as const) {
-    const line = review.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
-    await expect(line.getByText(money(amount), { exact: true })).toBeVisible();
+    await expect(review.locator(`dt:text-is("${label}") + dd`)).toHaveText(money(amount));
   }
 }
 
 async function expectPayoutReview(amount: number, feesAndGst: number, total: number) {
-  const review = main(page).getByRole("region", { name: "Review payout", exact: true });
-  await expect(review.getByText(`Bank receives: ${money(amount)}`, { exact: true })).toBeVisible();
-  await expect(
-    review.getByText(`Fees and GST: ${money(feesAndGst)}`, { exact: true }),
-  ).toBeVisible();
-  await expect(
-    review.getByText(`Total debited from wallet: ${money(total)}`, { exact: true }),
-  ).toBeVisible();
+  const review = page.getByTestId("settlement-payout-review");
+  for (const value of [amount, feesAndGst, total]) {
+    await expect(review.getByText(money(value), { exact: true })).toBeVisible();
+  }
 }
 
 async function addAccount(number: string) {
-  await button(main(page), "Add account").click();
+  await page.getByTestId("settlement-account-add").click();
   await fillAccount(page, number);
-  await button(main(page), "Next").click();
-  await button(main(page), "Continue to TPIN").click();
-  expect((await confirmTransaction()).state).toBe("success");
-  await button(dialog(page, "Verification successful"), "Confirm & add").click();
+  await page.getByTestId("settlement-add-next").click();
+  await page.getByTestId("settlement-add-verify").click();
+  expect((await confirmTransaction("settlement-add-tpin")).state).toBe("success");
+  const verified = verificationResult("success");
+  const holder = verified.getByTestId("settlement-add-verified-name");
+  await expect(holder).toBeVisible(outcomeTimeout);
+  const name = (await holder.innerText()).replace("Name at bank: ", "");
+  await verified.getByTestId("settlement-add-holder").fill(name);
+  await verified.getByTestId("settlement-verification-action-0").click();
   await expect(accountItem(page, number)).toBeVisible();
 }
 
 async function reviewPayout(amount: string) {
   await pickAccount(page, account);
   await amountField(page).fill(amount);
-  await button(main(page), "Next").click();
-  await expect(main(page).getByRole("region", { name: "Review payout" })).toBeVisible();
+  await page.getByTestId("settlement-payout-form-next").click();
+  await expect(page.getByTestId("settlement-payout-review")).toBeVisible();
 }
 
-async function newPayout(resultName: string) {
-  await button(dialog(page, resultName), "New payout").click();
-  await expect(picker(page)).toHaveValue("");
+async function newPayout(state: "success" | "failed") {
+  await payoutResult(state)
+    .getByTestId(
+      state === "success" ? "settlement-payout-outcome-success-new" : "settlement-payout-new",
+    )
+    .click();
+  await expect(picker(page)).toBeVisible();
 }
 
 function reportRow(outcome: Outcome) {
@@ -176,66 +200,69 @@ test.afterAll(async () => page?.close());
 
 test("opens Settlement from the dashboard and follows the empty state to Accounts", async () => {
   await openSettlement(page);
-  await expect(main(page).getByText("No settlement accounts", { exact: true })).toBeVisible();
-  await button(main(page), "Go to Accounts").click();
+  await expect(page.getByTestId("settlement-payout-empty")).toBeVisible();
+  await page.getByTestId("settlement-add-cancel").click();
   await expect(tab(page, "Accounts")).toHaveAttribute("aria-selected", "true");
-  await expect(main(page).getByText("No active accounts", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("settlement-add")).toBeVisible();
+  await page.getByTestId("settlement-add-cancel").click();
+  await expect(page.getByTestId("settlement-accounts-empty")).toBeVisible();
 });
 
 test("verifies an account after correcting the details and TPIN, then adds it on cooldown", async () => {
-  await button(main(page), "Add account").click();
+  await page.getByTestId("settlement-account-add").click();
   await fillAccount(page, account, "730012340009");
-  await button(main(page), "Next").click();
-  await expect(main(page).getByText("The account numbers do not match.")).toBeVisible();
-  await main(page).getByLabel("Confirm account number", { exact: true }).fill(account);
-  await button(main(page), "Next").click();
+  await page.getByTestId("settlement-add-next").click();
+  await expect(page.getByTestId("settlement-add-confirm-error")).toBeVisible();
+  await page.getByTestId("settlement-add-confirm-account").fill(account);
+  await page.getByTestId("settlement-add-next").click();
 
-  await expectQuote("Review verification", 300, 54, 354);
-  await button(main(page), "Continue to TPIN").click();
-  const tpinDialog = dialog(page, "Confirm with TPIN");
-  await submitTpin(tpinDialog, wrongTpin);
+  await expectQuote(300, 54, 354);
+  await page.getByTestId("settlement-add-verify").click();
+  const tpinDialog = page.getByTestId("settlement-add-tpin");
+  await submitTpin("settlement-add-tpin", wrongTpin);
   await expect(tpinDialog.getByText(/Incorrect TPIN\./)).toBeVisible();
-  verification = await confirmTransaction();
+  verification = await confirmTransaction("settlement-add-tpin");
   expect(verification.state).toBe("success");
-  const verified = dialog(page, "Verification successful");
-  const holder = verified.getByText(/^Name at bank: (ASHA|RAVI|MEERA) FICTIONAL$/);
+  const verified = verificationResult("success");
+  const holder = verified.getByTestId("settlement-add-verified-name");
   await expect(holder).toBeVisible(outcomeTimeout);
   const name = (await holder.innerText()).replace("Name at bank: ", "");
-  await button(verified, "Confirm & add").click();
+  await verified.getByTestId("settlement-add-holder").fill(name);
+  await verified.getByTestId("settlement-verification-action-0").click();
 
   const item = accountItem(page, account);
   await expect(item).toContainText(name);
   await expect(item).toContainText("Fictional Bank");
-  await expect(item.getByText(/^Available from /)).toBeVisible();
+  await expect(item.getByTestId(/^settlement-account-cooldown-/)).toBeVisible();
   await tab(page, "Payout").click();
   await picker(page).fill(account);
   const option = accountOption(page, account);
   await expect(option).toBeDisabled();
-  await expect(option.getByText(/^Available from /)).toBeVisible();
+  await expect(option.getByTestId("settlement-payout-account-cooldown")).toBeVisible();
   await picker(page).press("Escape");
   await tab(page, "Accounts").click();
 });
 
 test("declines an account ending in 0000 and keeps the details editable on Back", async () => {
-  await button(main(page), "Add account").click();
+  await page.getByTestId("settlement-account-add").click();
   await fillAccount(page, declinedAccount);
-  await button(main(page), "Next").click();
-  await button(main(page), "Continue to TPIN").click();
-  expect((await confirmTransaction()).state).toBe("failed");
-  const failed = dialog(page, "Verification failed");
+  await page.getByTestId("settlement-add-next").click();
+  await page.getByTestId("settlement-add-verify").click();
+  expect((await confirmTransaction("settlement-add-tpin")).state).toBe("failed");
+  const failed = verificationResult("failed");
   await expect(failed).toContainText("The bank declined the transaction.", outcomeTimeout);
-  await expect(button(failed, "Confirm & add")).toBeHidden();
-  await button(failed, "Back").click();
+  await expect(verificationResult("success")).toBeHidden();
+  await failed.getByTestId("settlement-verification-action-0").click();
   for (const [field, value] of [
-    ["IFSC", ifsc],
-    ["Account number", declinedAccount],
-    ["Confirm account number", declinedAccount],
+    ["settlement-add-ifsc", ifsc],
+    ["settlement-add-account", declinedAccount],
+    ["settlement-add-confirm-account", declinedAccount],
   ] as const) {
-    const input = main(page).getByLabel(field, { exact: true });
+    const input = page.getByTestId(field);
     await expect(input).toHaveValue(value);
     await expect(input).toBeEditable();
   }
-  await button(main(page), "Cancel").click();
+  await page.getByTestId("settlement-add-cancel").click();
   await expect(accountItem(page, account)).toBeVisible();
   await expect(accountItem(page, declinedAccount)).toHaveCount(0);
 });
@@ -253,7 +280,10 @@ test("selects the account after the simulator backdates its cooldown and the pag
   await tab(page, "Payout").click();
   await page.reload();
   await pickAccount(page, account);
-  await expect(main(page).getByRole("radio", { name: "IMPS" })).toBeChecked();
+  await expect(page.getByTestId("settlement-payout-mode-tab-imps")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 });
 
 test("validates amount, pays by IMPS, debits the total and opens the full invoice", async () => {
@@ -264,77 +294,76 @@ test("validates amount, pays by IMPS, debits the total and opens the full invoic
     ["500001", "Enter an amount from ₹100.00 to ₹5,00,000.00."],
     [tooHigh, "Amount exceeds your available wallet balance."],
   ] as const;
-  await expect(
-    main(page).getByText(`Available to spend ${money(opening)}`, { exact: true }),
-  ).toBeVisible();
+  await main(page).getByRole("button", { name: "Show balance" }).first().click();
+  await expect(main(page).getByText(money(opening), { exact: true }).first()).toBeVisible();
   for (const [amount, error] of errors) {
     await amountField(page).fill(amount);
-    await button(main(page), "Next").click();
+    await page.getByTestId("settlement-payout-form-next").click();
     await expect(amountField(page)).toHaveAccessibleDescription(error);
-    await expect(button(main(page), "Continue to TPIN")).toBeHidden();
+    await expect(page.getByTestId("settlement-payout-form-submit")).toBeHidden();
   }
 
   await amountField(page).fill("200");
-  await button(main(page), "Next").click();
+  await page.getByTestId("settlement-payout-form-next").click();
   await expectPayoutReview(20_000, 708, 20_708);
-  await button(main(page), "Continue to TPIN").click();
+  await page.getByTestId("settlement-payout-form-submit").click();
   payout = await confirmTransaction();
   expect(payout.state).toBe("success");
-  const result = dialog(page, "Payout successful");
+  const result = payoutResult("success");
   const utr = result.getByText(/^UTR\d+$/);
   await expect(utr).toBeVisible(outcomeTimeout);
   payoutUtr = await utr.innerText();
   await expectBalance(opening - 20_708);
 
-  await button(result, "Invoice").click();
-  const invoice = dialog(page, "Receipt");
-  const receipt = invoice.getByRole("article", { name: "Settlement payout receipt" });
+  await result.getByTestId("settlement-payout-outcome-success-invoice").click();
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  const receipt = invoice.getByTestId("payment-receipt");
   await expect(receipt).toContainText(account, outcomeTimeout);
   await expect(receipt).toContainText(payoutUtr);
   await expect(receipt).toContainText(payout.id);
-  await button(invoice, "Close").click();
-  await newPayout("Payout successful");
+  await invoice.getByTestId("payment-receipt-close").click();
+  await newPayout("success");
 });
 
-for (const { amount, state, title, total } of [
-  { amount: "200.11", state: "success", title: "Payout successful", total: 20_719 },
-  { amount: "200.12", state: "failed", title: "Payout failed", total: 20_720 },
+for (const { amount, state, total } of [
+  { amount: "200.11", state: "success", total: 20_719 },
+  { amount: "200.12", state: "failed", total: 20_720 },
 ] as const) {
   test(`updates a ${amount} payout from pending to ${state} over SSE`, async () => {
     const opening = await readBalance();
     await reviewPayout(amount);
-    await button(main(page), "Continue to TPIN").click();
+    await page.getByTestId("settlement-payout-form-submit").click();
     const outcome = await confirmTransaction();
     expect(outcome.state).toBe("pending");
-    const pending = dialog(page, "Payout pending");
+    const pending = payoutResult("pending");
     await expect(pending).toBeVisible();
-    await expect(button(pending, "Invoice")).toBeHidden();
+    await expect(pending.getByTestId("settlement-payout-outcome-pending-invoice")).toBeHidden();
     await expectBalance(opening - total);
     await expect.poll(() => results.get(outcome.id)?.has(state), outcomeTimeout).toBe(true);
-    const final = dialog(page, title);
+    const final = payoutResult(state);
     await expect(final).toBeVisible(outcomeTimeout);
     if (state === "success") {
       await expect(final.getByText("UTR", { exact: true })).toBeVisible();
       await expect(final.getByText(/^UTR\d+$/)).toBeVisible();
     } else await expect(final).toContainText("The bank declined the transaction.");
     await expectBalance(state === "success" ? opening - total : opening);
-    await newPayout(title);
+    await newPayout(state);
   });
 }
 
-test("shows a reversed payout in Today and restores the wallet balance", async () => {
+test("removes a reversed payout from Today and restores the wallet balance", async () => {
   const opening = await readBalance();
   await reviewPayout("200.14");
-  await button(main(page), "Continue to TPIN").click();
+  await page.getByTestId("settlement-payout-form-submit").click();
   reversal = await confirmTransaction();
   expect(reversal.state).toBe("success");
-  await expect(dialog(page, "Payout successful")).toBeVisible(outcomeTimeout);
+  await expect(payoutResult("success")).toBeVisible(outcomeTimeout);
   await expectBalance(opening - 20_722);
-  await button(dialog(page, "Payout successful"), "Close").click();
+  await payoutResult("success").getByTestId("settlement-payout-outcome-success-close").click();
+  await expect.poll(() => results.get(reversal.id)?.has("reversed"), outcomeTimeout).toBe(true);
   await openToday(reversal);
-  await expect(reportRow(reversal).getByText("Reversed", { exact: true })).toBeVisible(
-    outcomeTimeout,
-  );
+  await expect(page.getByTestId("settlement-today-list")).toBeVisible(outcomeTimeout);
+  await expect(page.getByTestId(`settlement-today-row-${reversal.id}`)).toHaveCount(0);
   await expectBalance(opening);
   await tab(page, "Payout").click();
   await page.clock.setSystemTime(Date.now());
@@ -342,53 +371,63 @@ test("shows a reversed payout in Today and restores the wallet balance", async (
 
 test("offers a new quote on expiry and lets Back retain the payout inputs", async () => {
   await reviewPayout("250");
-  const timer = main(page).getByRole("timer");
+  const timer = page.getByTestId("settlement-payout-quote-timer");
   await expect(timer).toContainText("Quote expires in");
   // The simulator's quote TTL is five minutes. Advance only the browser clock.
   await page.clock.fastForward(301_000);
   await expect(timer).toHaveText("Quote expired");
-  await expect(button(main(page), "Get new quote")).toBeEnabled();
-  for (const action of [
-    "Continue to TPIN",
-    "Retry with TPIN",
-    "Invoice",
-    "New payout",
-    "View result",
+  await expect(page.getByTestId("settlement-quote-refresh")).toBeEnabled();
+  for (const id of [
+    "settlement-payout-form-submit",
+    "settlement-payout-retry",
+    "settlement-payout-view-result",
+    "settlement-payout-tpin",
   ])
-    await expect(button(main(page), action)).toBeHidden();
-  await expect(dialog(page, "Confirm with TPIN")).toBeHidden();
+    await expect(page.getByTestId(id)).toBeHidden();
 
-  await button(main(page), "Back").click();
+  await page.getByTestId("settlement-quote-back").click();
   await page.clock.setSystemTime(Date.now());
   await expect(amountField(page)).toHaveValue("250");
-  await expect(main(page).getByRole("radio", { name: "IMPS" })).toBeChecked();
-  await expect(button(main(page), "Get new quote")).toBeHidden();
-  await button(main(page), "Back").click();
+  await expect(page.getByTestId("settlement-payout-mode-tab-imps")).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByTestId("settlement-quote-refresh")).toBeHidden();
+  await page.getByTestId("settlement-payout-form-back").click();
   await expect(picker(page)).toHaveValue(new RegExp(account + "$"));
   await tab(page, "Accounts").click();
+  await page
+    .getByRole("dialog", { name: "Leave this payout?" })
+    .getByRole("button", { name: "Leave", exact: true })
+    .click();
+  await expect(tab(page, "Accounts")).toHaveAttribute("aria-selected", "true");
 });
 
 test("caps active accounts at three and frees a slot after TPIN-confirmed deletion", async () => {
   await addAccount("730012340002");
   const toDelete = "730012340003";
   await addAccount(toDelete);
-  const add = button(main(page), "Add account");
-  await expect(main(page).getByRole("button", { name: "Delete", exact: true })).toHaveCount(3);
+  const add = page.getByTestId("settlement-account-add");
+  await expect(page.getByTestId(/^settlement-account-delete-/)).toHaveCount(3);
   await expect(add).toBeDisabled();
-  await expect(add).toHaveAccessibleDescription(
-    "You can have up to 3 active accounts. Delete one to add another.",
-  );
+  await expect(add).toHaveAccessibleDescription("You can have up to 3 active or pending accounts.");
 
-  const deletion = await openDeleteTpin(page, toDelete);
-  await submitTpin(deletion, wrongTpin);
+  await accountItem(page, toDelete)
+    .getByTestId(/^settlement-account-delete-/)
+    .click();
+  const confirmDelete = page.getByTestId("settlement-delete-dialog");
+  await expect(confirmDelete).toContainText(toDelete);
+  await confirmDelete.getByTestId("settlement-delete-continue").click();
+  const deletion = page.getByTestId("settlement-delete-tpin");
+  await submitTpin("settlement-delete-tpin", wrongTpin);
   await expect(deletion.getByText(/Incorrect TPIN\./)).toBeVisible();
-  await submitTpin(deletion, tpin);
+  await submitTpin("settlement-delete-tpin", tpin);
   await expect(deletion).toBeHidden();
   await expect(add).toBeEnabled();
-  await expect(main(page).getByRole("button", { name: "Delete", exact: true })).toHaveCount(2);
-  await main(page).getByText("Deleted accounts (1)", { exact: true }).click();
+  await expect(page.getByTestId(/^settlement-account-delete-/)).toHaveCount(2);
+  await page.getByTestId("settlement-accounts-deleted-toggle").click();
   await expect(accountItem(page, toDelete)).toBeVisible();
-  await expect(button(accountItem(page, toDelete), "Delete")).toBeHidden();
+  await expect(accountItem(page, toDelete).getByTestId(/^settlement-account-delete-/)).toBeHidden();
 });
 
 test("lists verification and payout in Today and shows full account numbers and UTRs in Reports", async () => {
@@ -397,9 +436,9 @@ test("lists verification and payout in Today and shows full account numbers and 
     [payout, "Payout"],
   ] as const) {
     await openToday(outcome);
-    const row = reportRow(outcome);
-    await expect(row.getByRole("cell", { name: kind, exact: true })).toBeVisible(outcomeTimeout);
-    await expect(row.getByText("Successful", { exact: true })).toBeVisible();
+    const row = page.getByTestId(`settlement-today-row-${outcome.id}`);
+    await expect(row).toContainText(kind, outcomeTimeout);
+    await expect(row).toHaveAttribute("data-status", "success");
     await tab(page, "Payout").click();
   }
   await page.clock.setSystemTime(Date.now());
@@ -409,7 +448,7 @@ test("lists verification and payout in Today and shows full account numbers and 
   await content.getByRole("button", { name: /^Service\b/ }).click();
   await page.getByRole("listbox").getByRole("option", { name: "Settlement", exact: true }).click();
   await expect(page).toHaveURL(/service=settlement/);
-  await content.getByRole("tab", { name: "Last 7 days", exact: true }).click();
+  await content.getByTestId("report-range-tab-last7").click();
   await expect(
     reportRow(verification).getByRole("cell", { name: account, exact: true }),
   ).toBeVisible(outcomeTimeout);

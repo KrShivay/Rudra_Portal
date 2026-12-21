@@ -218,8 +218,13 @@ export function Payout({
   }
 
   const form = (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
+    <Paper
+      data-testid="settlement-payout"
+      variant="outlined"
+      sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}
+    >
       <StepperForm
+        testId="settlement-payout-form"
         activeStep={step}
         keyboardShortcuts
         completedSteps={
@@ -227,6 +232,7 @@ export function Payout({
           account && (
             <Stack gap={1}>
               <SummaryCard
+                testId="settlement-payout-account-summary"
                 title="Account"
                 name={account.holderName}
                 avatar={<ServiceIcon name="settlement" />}
@@ -243,6 +249,7 @@ export function Payout({
               />
               {step === 2 && quote && (
                 <SummaryCard
+                  testId="settlement-payout-amount-summary"
                   title="Amount & mode"
                   name={amountLabel(quote.amount)}
                   detail={mode.toUpperCase()}
@@ -264,10 +271,11 @@ export function Payout({
           {
             label: "Account",
             content: (
-              <Box ref={formRef} sx={formColumns}>
+              <Box data-testid="settlement-payout-account-step" ref={formRef} sx={formColumns}>
                 {/* Scope option disabling to this picker. SearchSelect renders MUI Autocomplete. */}
                 <MuiThemeProvider theme={pickerTheme}>
                   <SearchSelect
+                    testId="settlement-payout-account"
                     name="account"
                     label="Settlement account"
                     options={accounts}
@@ -286,7 +294,11 @@ export function Payout({
                       secondary: (
                         <>
                           {option.bankName} · {option.accountNumber}
-                          {isCoolingDown(option) && <Box>{availableFrom(option, language)}</Box>}
+                          {isCoolingDown(option) && (
+                            <Box data-testid="settlement-payout-account-cooldown">
+                              {availableFrom(option, language)}
+                            </Box>
+                          )}
                         </>
                       ),
                       icon: <BankMark name={option.bankName} code={option.ifsc} size="small" />,
@@ -303,9 +315,10 @@ export function Payout({
           {
             label: "Amount & mode",
             content: (
-              <Box ref={formRef} sx={formColumns}>
+              <Box data-testid="settlement-payout-amount-step" ref={formRef} sx={formColumns}>
                 <Stack spacing={1}>
                   <PaymentAmountField
+                    testId="settlement-payout-amount"
                     name="amount"
                     value={amount}
                     disabled={busy}
@@ -327,6 +340,7 @@ export function Payout({
                     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
                       <WalletBalance amount={available} label="Available to settle" />
                       <Button
+                        testId="settlement-payout-max"
                         variant="outlined"
                         disabled={busy}
                         onClick={() => {
@@ -341,9 +355,16 @@ export function Payout({
                   {balance !== undefined ? (
                     <WalletBalance />
                   ) : wallet.isError ? (
-                    <Button onClick={() => void wallet.refetch()}>Retry wallet balance</Button>
+                    <Button
+                      testId="settlement-payout-wallet-retry"
+                      onClick={() => void wallet.refetch()}
+                    >
+                      Retry wallet balance
+                    </Button>
                   ) : (
-                    <Typography role="status">Loading wallet balance…</Typography>
+                    <Typography data-testid="settlement-payout-wallet-loading" role="status">
+                      Loading wallet balance…
+                    </Typography>
                   )}
                 </Stack>
                 <Stack spacing={0.75} alignItems="flex-start">
@@ -351,6 +372,7 @@ export function Payout({
                     Mode
                   </Typography>
                   <SegmentedTabs
+                    testId="settlement-payout-mode"
                     label="Mode"
                     value={mode}
                     onChange={(next) => {
@@ -371,7 +393,7 @@ export function Payout({
           {
             label: "Review payout",
             content: quote && (
-              <Stack spacing={1}>
+              <Stack data-testid="settlement-payout-review" spacing={1}>
                 <KeyValueList
                   rows={[
                     { label: "Account", value: account ? accountLabel(account) : "Unavailable" },
@@ -381,7 +403,11 @@ export function Payout({
                     { label: "Total debited from wallet", value: amountLabel(quote.total) },
                   ]}
                 />
-                {!result && <Typography role="timer">{quoteExpiryLabel(remaining)}</Typography>}
+                {!result && (
+                  <Typography role="timer" data-testid="settlement-payout-quote-timer">
+                    {quoteExpiryLabel(remaining)}
+                  </Typography>
+                )}
               </Stack>
             ),
           },
@@ -391,11 +417,21 @@ export function Payout({
         <RefreshQuote busy={busy} onBack={() => goTo(1)} onRefresh={() => void requestQuote()} />
       )}
       {step === 2 && payment.uncertain && (
-        <Stack spacing={1} alignItems="start" sx={{ mt: 2 }}>
+        <Stack
+          data-testid="settlement-payout-unknown"
+          spacing={1}
+          alignItems="start"
+          sx={{ mt: 2 }}
+        >
           <StatusPill status="pending" />
           <Typography>Check Today for this payout before starting another.</Typography>
           {!expired && (
-            <Button variant="contained" disabled={busy} onClick={start}>
+            <Button
+              testId="settlement-payout-retry"
+              variant="contained"
+              disabled={busy}
+              onClick={start}
+            >
               Retry with TPIN
             </Button>
           )}
@@ -404,11 +440,21 @@ export function Payout({
       {result && dismissed && (
         <Stack direction="row" gap={1} justifyContent="flex-end" sx={{ mt: 2 }}>
           <StatusPill status={result.state} />
-          <Button onClick={() => setDismissed(false)}>View result</Button>
-          {result.state !== "pending" && <Button onClick={newPayout}>New payout</Button>}
+          <Button testId="settlement-payout-view-result" onClick={() => setDismissed(false)}>
+            View result
+          </Button>
+          {result.state !== "pending" && (
+            <Button testId="settlement-payout-start-over" onClick={newPayout}>
+              New payout
+            </Button>
+          )}
         </Stack>
       )}
-      <TpinDialog {...payment.dialogProps} amountLabel={quote && amountLabel(quote.total)} />
+      <TpinDialog
+        testId="settlement-payout-tpin"
+        {...payment.dialogProps}
+        amountLabel={quote && amountLabel(quote.total)}
+      />
       {result && !dismissed && !invoice && quote && (
         <PaymentResult
           result={result}
@@ -434,13 +480,16 @@ export function Payout({
                 statement before making another attempt.
               </Typography>
               <Button
+                testId="settlement-payout-view-report"
                 component={Link}
                 variant="contained"
                 to={`/settlement?tab=today&transactionId=${encodeURIComponent(result.id)}`}
               >
                 View this payout
               </Button>
-              <Button onClick={newPayout}>New payout</Button>
+              <Button testId="settlement-payout-new" onClick={newPayout}>
+                New payout
+              </Button>
             </Stack>
           )}
         </PaymentResult>
@@ -459,14 +508,20 @@ export function Payout({
       payment={{ preview }}
       form={
         !accounts.length && !result && !busy ? (
-          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
+          <Paper
+            data-testid="settlement-payout-empty"
+            variant="outlined"
+            sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}
+          >
             <Stack spacing={2}>
               {atLimit ? (
                 <>
                   <Typography color="text.secondary">
                     {msg.accountLimit(limits.maxAccounts)}
                   </Typography>
-                  <Button onClick={onAccounts}>{msg.manageAccounts}</Button>
+                  <Button testId="settlement-payout-manage-accounts" onClick={onAccounts}>
+                    {msg.manageAccounts}
+                  </Button>
                 </>
               ) : (
                 <>

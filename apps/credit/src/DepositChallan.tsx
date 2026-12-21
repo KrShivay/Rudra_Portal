@@ -59,6 +59,7 @@ export function DepositChallan({
 
   return (
     <Dialog
+      testId="credit-challan-dialog"
       open
       onClose={saving ? undefined : close}
       fullWidth
@@ -70,8 +71,13 @@ export function DepositChallan({
         <Stack spacing={2}>
           {profile.isError ? (
             <Alert
+              data-testid="credit-challan-agent-error"
               severity="error"
-              action={<Button onClick={() => void profile.refetch()}>Retry</Button>}
+              action={
+                <Button data-testid="credit-challan-retry" onClick={() => void profile.refetch()}>
+                  Retry
+                </Button>
+              }
             >
               Could not load your agent details.
             </Alert>
@@ -123,18 +129,27 @@ export function DepositChallan({
               </Typography>
             </Box>
           ) : (
-            <Box role="status" aria-label="Loading agent details">
+            <Box
+              data-testid="credit-challan-loading"
+              role="status"
+              aria-label="Loading agent details"
+            >
               <Skeleton sx={{ height: 200 }} />
             </Box>
           )}
-          {failed && <Alert severity="error">Could not download the challan. Try again.</Alert>}
+          {failed && (
+            <Alert data-testid="credit-challan-download-error" severity="error">
+              Could not download the challan. Try again.
+            </Alert>
+          )}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={close} disabled={saving}>
+        <Button data-testid="credit-challan-close" onClick={close} disabled={saving}>
           Close
         </Button>
         <Button
+          data-testid="credit-challan-download"
           variant="contained"
           disabled={saving || !profile.currentData || profile.isError}
           onClick={() => void download()}

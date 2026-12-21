@@ -90,11 +90,13 @@ function Settlement() {
 
   const header = (
     <ServicePaymentHeader
+      testId="settlement-header"
       icon={<ServiceIcon name="settlement" />}
       title="Settlement"
       description="Move money from your wallet to your bank account."
       navigation={
         <SegmentedTabs
+          testId="settlement-navigation"
           revealOptions
           label="Settlement"
           value={tab}
@@ -121,10 +123,17 @@ function Settlement() {
           onClose={() => setParams({ tab: "today" }, { replace: true, preventScrollReset: true })}
         />
       )}
-      <Stack id={panelId} role="tabpanel" aria-labelledby={panelId + tab} sx={{ minWidth: 0 }}>
+      <Stack
+        data-testid="settlement-tab-panel"
+        id={panelId}
+        role="tabpanel"
+        aria-labelledby={panelId + tab}
+        sx={{ minWidth: 0 }}
+      >
         {tab === "today" ? (
           <TodayHistory
             service="settlement"
+            testId="settlement-today"
             transactionHref={({ id }) =>
               `/settlement?tab=today&transactionId=${encodeURIComponent(id)}`
             }
@@ -132,13 +141,16 @@ function Settlement() {
         ) : !currentData ? (
           isError ? (
             <EmptyState
+              testId="settlement-load-error"
               title="Settlement accounts unavailable"
               description="Try again in a moment."
               actionLabel="Retry"
               onAction={refresh}
             />
           ) : (
-            <Typography role="status">Loading settlement accounts…</Typography>
+            <Typography data-testid="settlement-accounts-loading" role="status">
+              Loading settlement accounts…
+            </Typography>
           )
         ) : tab === "accounts" ? (
           <ServicePageLayout
@@ -178,21 +190,26 @@ export function Component() {
       ({ enabled, serviceCode }) => enabled && serviceCode === "settlement",
     );
   return (
-    <Stack spacing={2} sx={{ minWidth: 0 }}>
+    <Stack data-testid="settlement-screen" spacing={2} sx={{ minWidth: 0 }}>
       {enabled ? (
         <Settlement />
       ) : (
         <>
           <ServicePaymentHeader
+            testId="settlement-access-header"
             icon={<ServiceIcon name="settlement" />}
             navigation={null}
             title="Settlement"
             description="Move money from your wallet to your bank account."
           />
           {session.status === "loading" ? (
-            <Typography role="status">Loading settlement…</Typography>
+            <Typography data-testid="settlement-loading" role="status">
+              Loading settlement…
+            </Typography>
           ) : (
-            <Alert severity="info">Settlement is unavailable for this account.</Alert>
+            <Alert data-testid="settlement-unavailable" severity="info">
+              Settlement is unavailable for this account.
+            </Alert>
           )}
         </>
       )}

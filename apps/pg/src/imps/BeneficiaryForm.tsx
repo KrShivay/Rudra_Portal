@@ -93,10 +93,15 @@ export function BeneficiaryForm({
           ]}
         />
         <Stack direction="row" gap={1}>
-          <Button disabled={confirming.isLoading} onClick={onBack}>
+          <Button
+            testId="pg-imps-beneficiary-preview-back"
+            disabled={confirming.isLoading}
+            onClick={onBack}
+          >
             {msg.back}
           </Button>
           <Button
+            testId="pg-imps-beneficiary-confirm"
             disabled={confirming.isLoading}
             variant="contained"
             onClick={() => void add(preview.verificationId)}
@@ -179,6 +184,7 @@ export function BeneficiaryForm({
         />
       )}
       <PgField
+        inputProps={{ "data-testid": "pg-imps-beneficiary-account" }}
         name="accountNumber"
         label={msg.accountNumber}
         value={accountNumber}
@@ -190,6 +196,7 @@ export function BeneficiaryForm({
         }}
       />
       <PgField
+        inputProps={{ "data-testid": "pg-imps-beneficiary-ifsc" }}
         name="ifsc"
         label={msg.ifsc}
         value={ifsc}
@@ -201,6 +208,7 @@ export function BeneficiaryForm({
         }}
       />
       <PgField
+        inputProps={{ "data-testid": "pg-imps-beneficiary-nickname" }}
         name="nickname"
         label={msg.nickname}
         value={nickname}
@@ -212,10 +220,15 @@ export function BeneficiaryForm({
         }}
       />
       <Stack direction="row" gap={1}>
-        <Button disabled={busy} onClick={onBack}>
+        <Button testId="pg-imps-beneficiary-back" disabled={busy} onClick={onBack}>
           {msg.back}
         </Button>
-        <Button disabled={busy || !banks.currentData} variant="contained" type="submit">
+        <Button
+          testId="pg-imps-beneficiary-review"
+          disabled={busy || !banks.currentData}
+          variant="contained"
+          type="submit"
+        >
           {msg.review}
         </Button>
       </Stack>

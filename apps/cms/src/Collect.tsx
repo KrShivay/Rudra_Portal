@@ -275,11 +275,13 @@ export function Collect() {
         form={
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
             <StepperForm
+              testId="cms-collect"
               activeStep={step}
               completedSteps={
                 step === 2 &&
                 reference && (
                   <SummaryCard
+                    testId="cms-collect-biller-summary"
                     title="Biller"
                     name={reference.billerName}
                     avatar={<ServiceIcon name="payments" />}
@@ -321,20 +323,34 @@ export function Collect() {
                     <Stack ref={formRef} spacing={2}>
                       {catalogue.isError && (
                         <Alert
+                          data-testid="cms-collect-catalogue-error"
                           severity="error"
-                          action={<Button onClick={() => void catalogue.refetch()}>Retry</Button>}
+                          action={
+                            <Button
+                              testId="cms-collect-catalogue-retry"
+                              onClick={() => void catalogue.refetch()}
+                            >
+                              Retry
+                            </Button>
+                          }
                         >
                           Billers are unavailable.
                         </Alert>
                       )}
                       <Box sx={{ width: "100%" }}>
                         <SearchSelect
+                          testId="cms-collect-biller"
                           name="biller"
                           label="Biller"
                           value={biller}
                           options={catalogue.data?.items ?? []}
                           getOptionLabel={(item) => item.name}
                           getOptionKey={(item) => item.id}
+                          renderOption={(item) => ({
+                            primary: (
+                              <span data-testid={`cms-collect-biller-${item.id}`}>{item.name}</span>
+                            ),
+                          })}
                           onChange={(item) => {
                             if (busy) return;
                             setBiller(item);
@@ -353,6 +369,12 @@ export function Collect() {
                         return (
                           <TextField
                             key={field.id}
+                            FormHelperTextProps={{
+                              ...{
+                                "data-testid": `cms-collect-feedback-${field.id.replaceAll("_", "-")}`,
+                              },
+                              "aria-live": undefined,
+                            }}
                             name={field.id}
                             label={field.label}
                             required={field.required}
@@ -360,6 +382,7 @@ export function Collect() {
                             disabled={busy}
                             autoComplete="off"
                             inputProps={{
+                              "data-testid": `cms-collect-field-${field.id.replaceAll("_", "-")}`,
                               inputMode: field.format === "alphanumeric" ? "text" : "numeric",
                               maxLength: field.maxLength,
                             }}
@@ -381,7 +404,7 @@ export function Collect() {
                   label: "Collection amount",
                   validate: review,
                   content: reference && rule && (
-                    <Stack ref={formRef} spacing={2}>
+                    <Stack data-testid="cms-collect-customer" ref={formRef} spacing={2}>
                       <KeyValueList
                         rows={[
                           { label: "Customer reference", value: reference.reference },
@@ -408,6 +431,11 @@ export function Collect() {
                       />
                       {rule.kind === "range" && (
                         <PaymentAmountField
+                          testId="cms-collect-amount"
+                          FormHelperTextProps={{
+                            ...{ "data-testid": "cms-collect-amount-feedback" },
+                            "aria-live": undefined,
+                          }}
                           name="amount"
                           balanceSlot={<WalletBalance />}
                           label="Cash collected (₹)"
@@ -433,7 +461,7 @@ export function Collect() {
                   label: "Review and confirm",
                   validate: validateTpin,
                   content: quote && reference && (
-                    <Stack ref={formRef} spacing={2}>
+                    <Stack data-testid="cms-collect-review" ref={formRef} spacing={2}>
                       <KeyValueList
                         rows={[
                           { label: "Biller", value: reference.billerName },
@@ -444,6 +472,11 @@ export function Collect() {
                         ]}
                       />
                       <SensitiveInput
+                        testId="cms-collect-tpin"
+                        FormHelperTextProps={{
+                          ...{ "data-testid": "cms-collect-tpin-error" },
+                          "aria-live": undefined,
+                        }}
                         name="tpin"
                         label="TPIN"
                         value={tpin}
@@ -465,15 +498,16 @@ export function Collect() {
             />
             {uncertain && (
               <Stack sx={{ mt: 2 }} spacing={1}>
-                <Alert severity="warning">
+                <Alert data-testid="cms-collect-unknown" severity="warning">
                   The payment outcome is unknown. Details are locked to avoid a duplicate
                   collection. Check Today or enter a fresh TPIN to retry the same request.
                 </Alert>
                 <Stack direction="row" justifyContent="flex-end" gap={1}>
-                  <Button component={Link} to="/cms?tab=today">
+                  <Button testId="cms-collect-check-today" component={Link} to="/cms?tab=today">
                     Check Today
                   </Button>
                   <Button
+                    testId="cms-collect-retry"
                     variant="contained"
                     disabled={busy}
                     onClick={() => {
@@ -486,7 +520,7 @@ export function Collect() {
               </Stack>
             )}
             {error && (
-              <Alert severity="error" sx={{ mt: 2 }}>
+              <Alert data-testid="cms-collect-error" severity="error" sx={{ mt: 2 }}>
                 {error}
               </Alert>
             )}

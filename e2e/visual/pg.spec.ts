@@ -34,13 +34,10 @@ for (const [amount, outcome] of [
     await expect(resultDialog).toBeVisible({ timeout: 30000 });
     await capture(page, "pg", `result-${outcome}`);
     if (outcome === "success") {
-      await resultDialog.getByRole("button", { name: "View receipt" }).click();
-      await expect(page.getByRole("dialog", { name: "Payment receipt" })).toBeVisible();
+      await resultDialog.getByTestId("pg-payment-outcome-success-receipt").click();
+      await expect(page.getByTestId("payment-receipt")).toBeVisible();
       await capture(page, "pg", "receipt");
-      await page
-        .getByRole("dialog", { name: "Payment receipt" })
-        .getByRole("button", { name: "Close" })
-        .click();
+      await page.getByTestId("payment-receipt").getByTestId("payment-receipt-close").click();
       await resultDialog.getByRole("button", { name: "Close" }).click();
       await expect(main(page).getByRole("tab", { name: "Today", selected: true })).toBeVisible();
       // Today shows the day's summary with a link to the full reports.

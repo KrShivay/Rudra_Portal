@@ -127,7 +127,7 @@ export function TransferResult({
   return (
     <ServicePaymentReceipt
       open
-      testId={reversal ? "network-reversal-result" : undefined}
+      testId={reversal ? "network-reversal-result" : `network-transfer-outcome-${transfer.status}`}
       onClose={onClose}
       status={transfer.status}
       title={title}
@@ -154,7 +154,10 @@ export function TransferResult({
           : undefined
       }
       actions={
-        <Button data-testid={reversal ? "network-reversal-done" : undefined} onClick={onClose}>
+        <Button
+          data-testid={reversal ? "network-reversal-done" : "network-transfer-done"}
+          onClick={onClose}
+        >
           {reversal ? msg.done : "Done"}
         </Button>
       }

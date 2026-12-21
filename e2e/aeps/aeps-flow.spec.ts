@@ -227,20 +227,15 @@ test("credits ₹500 for a withdrawal and shows the receipt", async () => {
   const dialog = result(page, "Cash withdrawal successful");
   await expect(dialog.getByText("Pay ₹500.00 cash to the customer.")).toBeVisible();
   await expectBalance(page, opening + 50_000);
-  await dialog.getByRole("button", { name: "View receipt" }).click();
-  const receipt = result(page, "Receipt").getByRole("article", {
-    name: "AePS cash withdrawal receipt",
-  });
+  await dialog.getByTestId("payment-receipt-invoice").click();
+  const receipt = page.getByTestId("payment-receipt-dialog").getByTestId("payment-receipt");
   await expect(receipt).toContainText(mobile);
   await expect(receipt).toContainText(`XXXX XXXX ${aadhaar.slice(-4)}`);
   await expect(receipt).not.toContainText(aadhaar);
   await expect(receipt).toContainText("RRN");
   await expect(receipt).toContainText(outcome.partnerRef!);
   await expect(receipt).toContainText(outcome.id);
-  await page
-    .getByRole("dialog", { name: "Receipt" })
-    .getByRole("button", { name: "Close" })
-    .click();
+  await page.getByTestId("payment-receipt-dialog").getByTestId("payment-receipt-close").click();
 });
 
 test("completes an Aadhaar Pay transaction", async () => {
@@ -319,11 +314,9 @@ test("lists today's transactions and opens an invoice from the report", async ()
     })
     .getByRole("button", { name: "Invoice" })
     .click();
-  const invoice = result(page, "Receipt");
-  await expect(
-    invoice.getByRole("article", { name: "AePS cash withdrawal receipt" }),
-  ).toContainText(mobile);
-  await invoice.getByRole("button", { name: "Close" }).click();
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  await expect(invoice.getByTestId("payment-receipt")).toContainText(mobile);
+  await invoice.getByTestId("payment-receipt-close").click();
   await page.reload();
   await expect(main(page).getByRole("tab", { name: "Today", selected: true })).toBeVisible();
   await page.goto("/aeps/history");

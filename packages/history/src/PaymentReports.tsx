@@ -36,6 +36,7 @@ export type PaymentReportQueryResult<T> = {
 };
 
 export type PaymentReportsProps<T extends { id: string }, TStatus extends string = string> = {
+  testId?: string;
   title: string;
   tableLabel: string;
   statuses?: readonly PaymentReportStatusOption<TStatus>[];
@@ -53,6 +54,7 @@ export type PaymentReportsProps<T extends { id: string }, TStatus extends string
 
 /** Shared Today payment list with cursor paging and detail dialog. */
 export function PaymentReports<T extends { id: string }, TStatus extends string = string>({
+  testId,
   title,
   tableLabel,
   columns,
@@ -88,10 +90,11 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
   const details = columns.filter((column) => !mobileSummary.includes(column));
 
   return (
-    <Panel title={title}>
+    <Panel title={title} testId={testId}>
       <Stack spacing={2}>
         <Stack direction={{ xs: "column", sm: "row" }} gap={1}>
           <Button
+            testId={testId && `${testId}-refresh`}
             onClick={refresh}
             disabled={query.isFetching}
             aria-busy={refreshing || undefined}
@@ -102,20 +105,32 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
         </Stack>
         {query.isError && (
           <EmptyState
+            testId={testId && `${testId}-error`}
             title={unavailableTitle ?? msg.paymentsUnavailable}
             description={msg.retryPayments}
-            action={<Button onClick={refresh}>{msg.retry}</Button>}
+            action={
+              <Button testId={testId && `${testId}-retry`} onClick={refresh}>
+                {msg.retry}
+              </Button>
+            }
           />
         )}
         {!query.currentData && query.isFetching && (
-          <Typography role="status">{loadingText ?? msg.loadingPayments}</Typography>
+          <Typography role="status" data-testid={testId && `${testId}-loading`}>
+            {loadingText ?? msg.loadingPayments}
+          </Typography>
         )}
         {query.currentData?.items.length === 0 && (
           <EmptyState
+            testId={testId && `${testId}-empty`}
             title={emptyTitle ?? msg.noPaymentsToday}
             description={msg.checkNewPayments}
             action={
-              <Button onClick={refresh} disabled={query.isFetching}>
+              <Button
+                testId={testId && `${testId}-refresh-empty`}
+                onClick={refresh}
+                disabled={query.isFetching}
+              >
                 {msg.checkPayments}
               </Button>
             }
@@ -125,6 +140,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
           (mobile ? (
             <Stack
               component="ul"
+              data-testid={testId && `${testId}-list`}
               aria-label={tableLabel}
               tabIndex={0}
               sx={{
@@ -139,6 +155,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
                 <Box
                   component="li"
                   key={payment.id}
+                  data-testid={testId && `${testId}-row-${payment.id}`}
                   sx={{ py: 0.75, "& + &": { borderTop: 1, borderColor: "divider" } }}
                 >
                   <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
@@ -157,6 +174,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
                     <Box component="details" sx={{ flex: 1, minWidth: 0 }}>
                       <Box
                         component="summary"
+                        data-testid={testId && `${testId}-expand-${payment.id}`}
                         sx={{
                           alignContent: "center",
                           minHeight: 44,
@@ -182,7 +200,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
             </Stack>
           ) : (
             <TableContainer>
-              <Table size="small" aria-label={tableLabel}>
+              <Table size="small" aria-label={tableLabel} data-testid={testId && `${testId}-list`}>
                 <TableHead>
                   <TableRow>
                     {columns.map((column) => (
@@ -195,7 +213,10 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
                 </TableHead>
                 <TableBody>
                   {rows.map((payment) => (
-                    <TableRow key={payment.id}>
+                    <TableRow
+                      key={payment.id}
+                      data-testid={testId && `${testId}-row-${payment.id}`}
+                    >
                       {columns.map((column) => (
                         <TableCell
                           key={column.key}
@@ -214,6 +235,7 @@ export function PaymentReports<T extends { id: string }, TStatus extends string 
           ))}
         {(query.currentData || cursors.length > 0) && (
           <CursorPaginationBar
+            testId={testId && `${testId}-pagination`}
             page={cursors.length + 1}
             limit={limit}
             rows={rows.length}

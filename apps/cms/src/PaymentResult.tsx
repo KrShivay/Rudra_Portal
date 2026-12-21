@@ -18,6 +18,7 @@ export function PaymentResult({
   const support = useOutcomeSupport();
   return (
     <ServicePaymentResult
+      testId={pickup ? "cms-pickup-result" : "cms-outcome"}
       initial={initial}
       invoice={invoice}
       onClose={onClose}

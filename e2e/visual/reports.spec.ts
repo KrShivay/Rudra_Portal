@@ -73,8 +73,8 @@ for (const { service, name, column, value } of scenarios) {
 
     if (service === "recharge") {
       await main.getByRole("button", { name: "Invoice", exact: true }).first().click();
-      const invoice = page.getByRole("dialog", { name: "Receipt" });
-      await expect(invoice.getByRole("button", { name: "Print" })).toBeVisible();
+      const invoice = page.getByTestId("payment-receipt-dialog");
+      await expect(invoice.getByTestId("payment-receipt-print")).toBeVisible();
       await capture(page, "invoice");
     }
   });

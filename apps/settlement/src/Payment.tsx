@@ -151,6 +151,7 @@ export function PaymentResult({
 
   return (
     <ServicePaymentReceipt
+      testId={`settlement-${kind.toLowerCase()}-outcome-${state}`}
       open
       status={state}
       title={`${kind} ${label}`}
@@ -179,6 +180,7 @@ export function PaymentResult({
       actions={actions?.map(({ label, onClick, variant }, index) => (
         <Button
           key={label}
+          testId={`settlement-${kind.toLowerCase()}-action-${index}`}
           onClick={onClick}
           variant={variant ?? (index === 0 ? "contained" : "outlined")}
         >

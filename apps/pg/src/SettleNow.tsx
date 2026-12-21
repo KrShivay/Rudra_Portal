@@ -143,8 +143,9 @@ export function SettleNow({
   return (
     <Stack spacing={2}>
       {!customer ? (
-        <Panel title={msg.settleNow}>
+        <Panel testId="pg-customer-lookup" title={msg.settleNow}>
           <Stack
+            data-testid="pg-customer-form"
             component="form"
             noValidate
             autoComplete="off"
@@ -159,7 +160,7 @@ export function SettleNow({
               name="mobile"
               label={msg.customerMobile}
               value={mobile}
-              inputProps={{ inputMode: "tel", maxLength: 10 }}
+              inputProps={{ "data-testid": "pg-customer-mobile", inputMode: "tel", maxLength: 10 }}
               disabled={busy}
               feedback={form.helperFor("mobile")}
               onChange={(event) => {
@@ -167,7 +168,7 @@ export function SettleNow({
                 form.clearError("mobile");
               }}
             />
-            <Button variant="contained" type="submit" disabled={busy}>
+            <Button testId="pg-customer-find" variant="contained" type="submit" disabled={busy}>
               {msg.lookupCustomer}
             </Button>
           </Stack>
@@ -187,6 +188,7 @@ export function SettleNow({
             </Typography>
             {stage === "account" && customer.status === "verified" && (
               <Button
+                testId="pg-customer-change"
                 disabled={busy}
                 onClick={() => {
                   setCustomer(undefined);
@@ -201,13 +203,14 @@ export function SettleNow({
             )}
           </Stack>
           {customer.status === "otp_required" ? (
-            <Panel title={msg.settleNow}>
+            <Panel testId="pg-customer-verification" title={msg.settleNow}>
               <CustomerOtp
                 customerId={customer.id}
                 body={{ purpose: "onboarding" }}
                 onVerified={(result) => setCustomer(result.customer)}
               />
               <Button
+                testId="pg-customer-verification-back"
                 onClick={() => {
                   setCustomer(undefined);
                   setMobile("");
@@ -217,10 +220,15 @@ export function SettleNow({
               </Button>
             </Panel>
           ) : !customer.digiLockerVerified || customer.status === "kyc_required" ? (
-            <Panel title={msg.kyc}>
+            <Panel testId="pg-customer-kyc" title={msg.kyc}>
               <Stack spacing={2}>
-                {returnedCustomer && <Typography role="status">{msg.kycIncomplete}</Typography>}
+                {returnedCustomer && (
+                  <Typography data-testid="pg-customer-kyc-incomplete" role="status">
+                    {msg.kycIncomplete}
+                  </Typography>
+                )}
                 <Button
+                  testId="pg-customer-kyc-start"
                   variant="contained"
                   disabled={busy || !!hosted}
                   onClick={() => void startKyc()}
@@ -228,6 +236,7 @@ export function SettleNow({
                   {msg.startKyc}
                 </Button>
                 <Button
+                  testId="pg-customer-kyc-back"
                   disabled={busy || !!hosted}
                   onClick={() => {
                     setCustomer(undefined);
@@ -239,8 +248,9 @@ export function SettleNow({
               </Stack>
             </Panel>
           ) : !customer.email ? (
-            <Panel title={msg.settleNow}>
+            <Panel testId="pg-customer-contact" title={msg.settleNow}>
               <Stack
+                data-testid="pg-customer-contact-form"
                 component="form"
                 noValidate
                 autoComplete="off"
@@ -251,8 +261,13 @@ export function SettleNow({
                   if (!busy) void saveEmail();
                 }}
               >
-                {returnedCustomer && <Typography role="status">{msg.kycComplete}</Typography>}
+                {returnedCustomer && (
+                  <Typography data-testid="pg-customer-kyc-complete" role="status">
+                    {msg.kycComplete}
+                  </Typography>
+                )}
                 <PgField
+                  inputProps={{ "data-testid": "pg-customer-email" }}
                   name="email"
                   label={msg.email}
                   type="email"
@@ -264,7 +279,12 @@ export function SettleNow({
                     form.clearError("email");
                   }}
                 />
-                <Button variant="contained" type="submit" disabled={busy}>
+                <Button
+                  testId="pg-customer-save-email"
+                  variant="contained"
+                  type="submit"
+                  disabled={busy}
+                >
                   {msg.saveEmail}
                 </Button>
               </Stack>
@@ -281,8 +301,9 @@ export function SettleNow({
               }}
             />
           ) : (
-            <Panel title={msg.bankAccount}>
+            <Panel testId="pg-customer-bank" title={msg.bankAccount}>
               <Stack
+                data-testid="pg-customer-bank-form"
                 component="form"
                 noValidate
                 ref={form.formRef}
@@ -303,6 +324,7 @@ export function SettleNow({
                   <>
                     {available.length ? (
                       <SearchSelect
+                        testId="pg-customer-account"
                         label={msg.bankAccount}
                         options={available}
                         value={account}
@@ -320,11 +342,15 @@ export function SettleNow({
                       <Typography>{msg.noAccounts}</Typography>
                     )}
                     <Stack direction="row" flexWrap="wrap" gap={1}>
-                      <Button variant="outlined" onClick={() => setStage("add")}>
+                      <Button
+                        testId="pg-customer-add-account"
+                        variant="outlined"
+                        onClick={() => setStage("add")}
+                      >
                         {msg.addAccount}
                       </Button>
                       {available.length > 0 && (
-                        <Button variant="contained" type="submit">
+                        <Button testId="pg-customer-continue" variant="contained" type="submit">
                           {msg.continue}
                         </Button>
                       )}

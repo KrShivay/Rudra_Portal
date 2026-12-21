@@ -1037,7 +1037,7 @@ function Recharge() {
         hidden={!today}
         sx={{ minWidth: 0 }}
       >
-        {today && <TodayHistory service="recharge" />}
+        {today && <TodayHistory service="recharge" testId="recharge-today" />}
       </Box>
     </Stack>
   );

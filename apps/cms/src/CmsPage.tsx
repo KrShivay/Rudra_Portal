@@ -26,7 +26,11 @@ const tabs = [
 function CmsAccess({ children }: { children: ReactNode }) {
   const session = useSession();
   if (session.status === "loading")
-    return <Typography role="status">Loading cash collection…</Typography>;
+    return (
+      <Typography data-testid="cms-loading" role="status">
+        Loading cash collection…
+      </Typography>
+    );
   if (
     session.status === "active" &&
     session.agent.entitlements.some(({ enabled, serviceCode }) => enabled && serviceCode === "cms")
@@ -35,12 +39,15 @@ function CmsAccess({ children }: { children: ReactNode }) {
   return (
     <Stack spacing={2}>
       <ServicePaymentHeader
+        testId="cms-access-header"
         icon={<ServiceIcon name="payments" />}
         navigation={null}
         title="Cash collection"
         description="Collect cash from customers on behalf of lenders."
       />
-      <Alert severity="info">Cash collection is unavailable for this account.</Alert>
+      <Alert data-testid="cms-unavailable" severity="info">
+        Cash collection is unavailable for this account.
+      </Alert>
     </Stack>
   );
 }
@@ -52,8 +59,9 @@ function CmsPage() {
   if (params.get("tab") === "reports") return <Navigate to="/reports?service=cms" replace />;
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   return (
-    <Stack spacing={2}>
+    <Stack data-testid="cms-screen" spacing={2}>
       <ServicePaymentHeader
+        testId="cms-header"
         icon={<ServiceIcon name="payments" />}
         title="Cash collection"
         description="Collect cash from customers on behalf of lenders."
@@ -73,14 +81,20 @@ function CmsPage() {
               }))}
             />
             {tab !== "collect" && (
-              <Button component={Link} to="/reports?service=cms">
+              <Button testId="cms-reports-link" component={Link} to="/reports?service=cms">
                 All reports
               </Button>
             )}
           </Stack>
         }
       />
-      <Box id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
+      <Box
+        data-testid="cms-tab-panel"
+        id={id}
+        role="tabpanel"
+        aria-labelledby={id + tab}
+        sx={{ minWidth: 0 }}
+      >
         <Box hidden={tab !== "collect"}>
           <Collect />
         </Box>

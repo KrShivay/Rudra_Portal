@@ -80,7 +80,7 @@ export function ReceiptCard({
             <StatusBadge status="neutral" label={msg.completed} />
           </Stack>
           <KeyValueList
-            rows={rows.map(({ label, value }) => ({
+            rows={rows.map(({ label, value }, index) => ({
               label,
               value: /(?:\btransaction ID|\bUTR)$/i.test(label) ? (
                 <Box component="span" sx={monoSx}>
@@ -90,6 +90,7 @@ export function ReceiptCard({
                 value
               ),
               copyText: /(?:\breference|\bID|\bRRN|\bUTR)$/i.test(label) ? value : undefined,
+              copyTestId: testId && `${testId}-copy-detail-${index}`,
             }))}
           />
           <Stack
@@ -107,6 +108,7 @@ export function ReceiptCard({
                     </Box>
                   ),
                   copyText: transactionId,
+                  copyTestId: testId && `${testId}-copy-id`,
                 },
               ]}
             />

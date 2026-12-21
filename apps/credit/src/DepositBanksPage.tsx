@@ -28,7 +28,12 @@ function BankDetails({ bank }: { bank: DepositBank }) {
   const [dialog, setDialog] = useState<"branches" | "challan">();
   const details = bank.depositDetails;
   return (
-    <Card component="section" aria-labelledby={headingId} sx={{ p: 2 }}>
+    <Card
+      data-testid={`credit-deposit-row-${bank.id}`}
+      component="section"
+      aria-labelledby={headingId}
+      sx={{ p: 2 }}
+    >
       <Stack direction="row" gap={1.5} alignItems="center" sx={{ minWidth: 0 }}>
         <BankMark name={bank.bankName} code={bank.ifsc} size="medium" />
         <Box sx={{ minWidth: 0 }}>
@@ -51,10 +56,16 @@ function BankDetails({ bank }: { bank: DepositBank }) {
                     label: "Account number",
                     value: details.accountNumber,
                     copyText: details.accountNumber,
+                    copyTestId: `credit-deposit-copy-account-${bank.id}`,
                   },
                 ]
               : []),
-            { label: "IFSC", value: bank.ifsc, copyText: bank.ifsc },
+            {
+              label: "IFSC",
+              value: bank.ifsc,
+              copyText: bank.ifsc,
+              copyTestId: `credit-deposit-copy-ifsc-${bank.id}`,
+            },
             {
               label: "Deposit modes",
               value: bank.modes.map((mode) => depositModeLabels[mode]).join(", "),
@@ -74,12 +85,20 @@ function BankDetails({ bank }: { bank: DepositBank }) {
         {(bank.hasCashBranches || details?.challanTemplate) && (
           <Stack direction="row" gap={1} flexWrap="wrap">
             {bank.hasCashBranches && (
-              <Button variant="outlined" onClick={() => setDialog("branches")}>
+              <Button
+                data-testid={`credit-deposit-branches-${bank.id}`}
+                variant="outlined"
+                onClick={() => setDialog("branches")}
+              >
                 Find cash branches
               </Button>
             )}
             {details?.challanTemplate && (
-              <Button variant="outlined" onClick={() => setDialog("challan")}>
+              <Button
+                data-testid={`credit-deposit-challan-${bank.id}`}
+                variant="outlined"
+                onClick={() => setDialog("challan")}
+              >
                 View cash challan
               </Button>
             )}
@@ -107,33 +126,43 @@ export function Component() {
   const visible = mode ? banks.filter((bank) => bank.modes.includes(mode)) : banks;
 
   return (
-    <Stack spacing={2}>
+    <Stack data-testid="credit-deposit-screen" spacing={2}>
       <ServicePaymentHeader
+        testId="credit-deposit-header"
         icon={<ServiceIcon name="settlement" />}
         title="Where to deposit"
         description="Find the company account, deposit instructions and cash deposit facilities for your bank."
         navigation={
-          <Button component={Link} to="/credit" variant="outlined">
+          <Button
+            data-testid="credit-deposit-back"
+            component={Link}
+            to="/credit"
+            variant="outlined"
+          >
             Back to Load wallet
           </Button>
         }
       />
       {query.isError ? (
-        <EmptyState title="Could not load deposit banks">
-          <Button onClick={() => void query.refetch()}>Retry</Button>
+        <EmptyState testId="credit-deposit-error" title="Could not load deposit banks">
+          <Button data-testid="credit-deposit-retry" onClick={() => void query.refetch()}>
+            Retry
+          </Button>
         </EmptyState>
       ) : query.isFetching ? (
-        <Box role="status" aria-label="Loading deposit banks">
+        <Box data-testid="credit-deposit-loading" role="status" aria-label="Loading deposit banks">
           <Skeleton sx={{ height: 180 }} />
         </Box>
       ) : banks.length === 0 ? (
         <EmptyState
+          testId="credit-deposit-empty"
           title="No deposit banks available"
           description="Check back later or contact support for deposit account details."
         />
       ) : (
         <>
           <SegmentedTabs
+            testId="credit-deposit-mode"
             revealOptions
             label="Deposit mode"
             value={mode ?? "all"}
@@ -148,6 +177,7 @@ export function Component() {
           />
           {visible.length === 0 ? (
             <EmptyState
+              testId="credit-deposit-mode-empty"
               title="No banks for this deposit mode"
               description="Choose another deposit mode to see available company accounts."
               actionLabel="Show all modes"
@@ -155,6 +185,7 @@ export function Component() {
             />
           ) : (
             <Box
+              data-testid="credit-deposit-list"
               sx={{
                 display: "grid",
                 gap: 2,

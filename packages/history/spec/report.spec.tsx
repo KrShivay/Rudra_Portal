@@ -49,6 +49,7 @@ it("shows full numbers and copies the full ID, with extra actions beside Invoice
   const onInvoice = vi.fn();
   show(
     <ReportTable
+      testId="recharge-today"
       service="recharge"
       rows={[row]}
       loading={false}
@@ -58,6 +59,8 @@ it("shows full numbers and copies the full ID, with extra actions beside Invoice
     />,
   );
   const table = screen.getByRole("table", { name: "Report" });
+  const entry = within(table).getByTestId(`recharge-today-row-${id}`);
+  expect(entry).toHaveAttribute("data-status", "pending");
   const invoiceCell = within(table).getByRole("cell", { name: /Invoice/ });
   expect(invoiceCell).toHaveStyle({ position: "sticky", right: "0px" });
   expect(within(table).getByRole("columnheader", { name: "Invoice" })).toHaveStyle({
@@ -75,7 +78,7 @@ it("shows full numbers and copies the full ID, with extra actions beside Invoice
   expect(within(table).getByText(/IST$/)).toBeVisible();
   expect(within(table).getByText("₹125.00")).toBeVisible();
   expect(within(table).getByRole("button", { name: "Cancel" })).toBeVisible();
-  fireEvent.click(button("Invoice"));
+  fireEvent.click(within(entry).getByTestId(`recharge-today-invoice-${id}`));
   expect(onInvoice).toHaveBeenCalledWith(row);
   await act(async () => fireEvent.click(button("Copy transaction id")));
   expect(writeText).toHaveBeenCalledWith(id);
@@ -128,6 +131,7 @@ it("leads with amount, status, beneficiary and IST time, with full details one a
   };
   show(
     <ReportTable
+      testId="dmt-today"
       service="bc"
       rows={[transfer]}
       loading={false}
@@ -137,13 +141,14 @@ it("leads with amount, status, beneficiary and IST time, with full details one a
   );
   expect(screen.queryByRole("table")).toBeNull();
   const entry = within(screen.getByRole("list", { name: "Report" })).getByRole("listitem");
+  expect(entry).toHaveAttribute("data-testid", `dmt-today-row-${id}`);
   const card = within(entry);
   expect(card.getByText("₹125.00")).toBeVisible();
   expect(card.getByText(transfer.beneficiaryName!, { selector: "p" })).toBeVisible();
   expect(card.getByText(/IST$/)).toBeVisible();
   expect(card.getByRole("button", { name: "Invoice" })).toBeVisible();
   expect(entry.parentElement).toHaveStyle({ overflowY: "auto" });
-  const details = card.getByText("Details");
+  const details = card.getByTestId(`dmt-today-details-${id}`);
   expect(details.closest("details")).not.toHaveAttribute("open");
   fireEvent.click(details);
   expect(details.closest("details")).toHaveAttribute("open");

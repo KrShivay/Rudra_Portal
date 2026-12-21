@@ -53,11 +53,13 @@ const fixtures: Array<{
   {
     name: "AadhaarField",
     component: (id) => <AadhaarField testId={id} value="" onChange={onChange} />,
+    children: [`${testId}-visibility`],
     tag: "INPUT",
   },
   {
     name: "SensitiveInput",
     component: (id) => <SensitiveInput testId={id} label="Password" />,
+    children: [`${testId}-visibility`],
     tag: "INPUT",
   },
   {
@@ -188,12 +190,13 @@ const fixtures: Array<{
       <ReceiptCard
         testId={id}
         amountPaise={1000}
-        rows={[]}
+        rows={[{ label: "Operator reference", value: "reference-1" }]}
         transactionId="tx-1"
         completedAt="2026-12-16T00:00:00Z"
       />
     ),
     tag: "ARTICLE",
+    children: [`${testId}-copy-detail-0`, `${testId}-copy-id`],
   },
   {
     name: "MaskedBalance",
@@ -362,6 +365,7 @@ it("keeps legacy IDs, including on a polymorphic Button with a forwarded ref", (
   expect(linkRef.current).toHaveAttribute("href", "/example");
   expect(within(screen.getByTestId("legacy-dialog")).getByRole("dialog")).toBeVisible();
   expect(screen.getByTestId("legacy-input").tagName).toBe("INPUT");
+  expect(screen.getByTestId("legacy-input-visibility")).toBeVisible();
   expect(screen.queryByTestId("legacy-amount")).toBeNull();
   expect(screen.getByTestId("amount-input").tagName).toBe("INPUT");
   expect(screen.getByTestId("legacy-row").tagName).toBe("TR");

@@ -104,7 +104,7 @@ export function Accounts({
   }
 
   return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+    <Paper data-testid="settlement-accounts" variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
       {showAdd ? (
         <Stack spacing={2}>
           {!active.length && (
@@ -131,6 +131,7 @@ export function Accounts({
             </Typography>
             <Stack alignItems={{ xs: "start", sm: "end" }} spacing={0.5}>
               <Button
+                testId="settlement-account-add"
                 variant="contained"
                 disabled={atLimit || deleteOpen}
                 aria-describedby={atLimit ? "settlement-account-limit" : undefined}
@@ -146,9 +147,20 @@ export function Accounts({
             </Stack>
           </Stack>
           {active.length ? (
-            <Stack component="ul" spacing={1} sx={{ listStyle: "none", p: 0, m: 0 }}>
+            <Stack
+              data-testid="settlement-accounts-active-list"
+              component="ul"
+              spacing={1}
+              sx={{ listStyle: "none", p: 0, m: 0 }}
+            >
               {active.map((account) => (
-                <Paper component="li" variant="outlined" key={account.id} sx={{ p: 2 }}>
+                <Paper
+                  data-testid={`settlement-account-row-${account.id}`}
+                  component="li"
+                  variant="outlined"
+                  key={account.id}
+                  sx={{ p: 2 }}
+                >
                   <Stack
                     direction={{ xs: "column", sm: "row" }}
                     alignItems={{ xs: "start", sm: "center" }}
@@ -159,6 +171,7 @@ export function Accounts({
                     <Stack direction={{ xs: "column", md: "row" }} alignItems="start" gap={1}>
                       {isCoolingDown(account) && (
                         <Chip
+                          data-testid={`settlement-account-cooldown-${account.id}`}
                           label={availableFrom(account, language)}
                           color="warning"
                           size="small"
@@ -166,6 +179,7 @@ export function Accounts({
                         />
                       )}
                       <Button
+                        testId={`settlement-account-delete-${account.id}`}
                         color="error"
                         disabled={deleteOpen}
                         onClick={() => setTarget(account)}
@@ -179,6 +193,7 @@ export function Accounts({
             </Stack>
           ) : (
             <EmptyState
+              testId="settlement-accounts-empty"
               title="No active accounts"
               description="Add a bank account to receive payouts."
               actionLabel={atLimit ? undefined : "Add account"}
@@ -191,12 +206,17 @@ export function Accounts({
             </Typography>
           )}
           {reviews.length > 0 && (
-            <Stack gap={1}>
+            <Stack data-testid="settlement-accounts-requests-list" gap={1}>
               <Typography component="h3" variant="h4">
                 {msg.underReview}
               </Typography>
               {reviews.map((account) => (
-                <Paper key={account.id} variant="outlined" sx={{ p: 2 }}>
+                <Paper
+                  data-testid={`settlement-account-row-${account.id}`}
+                  key={account.id}
+                  variant="outlined"
+                  sx={{ p: 2 }}
+                >
                   <Stack gap={1} alignItems="start">
                     <AccountDetails account={account} />
                     <Chip
@@ -211,13 +231,22 @@ export function Accounts({
             </Stack>
           )}
           <Box component="details">
-            <Typography component="summary" fontWeight={700} sx={{ cursor: "pointer" }}>
+            <Typography
+              data-testid="settlement-accounts-deleted-toggle"
+              component="summary"
+              fontWeight={700}
+              sx={{ cursor: "pointer" }}
+            >
               Deleted accounts ({deleted.length})
             </Typography>
             {deleted.length ? (
-              <Stack component="ul" spacing={1}>
+              <Stack data-testid="settlement-accounts-deleted-list" component="ul" spacing={1}>
                 {deleted.map((account) => (
-                  <Box component="li" key={account.id}>
+                  <Box
+                    data-testid={`settlement-account-row-${account.id}`}
+                    component="li"
+                    key={account.id}
+                  >
                     <AccountDetails account={account} />
                   </Box>
                 ))}
@@ -231,6 +260,7 @@ export function Accounts({
         </Stack>
       )}
       <Dialog
+        testId="settlement-delete-dialog"
         open={deleteOpen && !key}
         onClose={cancelDelete}
         aria-labelledby="delete-account-title"
@@ -240,13 +270,21 @@ export function Accounts({
           <Typography>{target && accountLabel(target)}</Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={cancelDelete}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={() => setKey(crypto.randomUUID())}>
+          <Button testId="settlement-delete-cancel" onClick={cancelDelete}>
+            Cancel
+          </Button>
+          <Button
+            testId="settlement-delete-continue"
+            color="error"
+            variant="contained"
+            onClick={() => setKey(crypto.randomUUID())}
+          >
             Continue to TPIN
           </Button>
         </DialogActions>
       </Dialog>
       <TpinDialog
+        testId="settlement-delete-tpin"
         open={deleteOpen && Boolean(key)}
         title="Confirm deletion with TPIN"
         onCancel={cancelDelete}

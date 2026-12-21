@@ -62,6 +62,7 @@ it("localizes the service receipt defaults and share text while keeping label ov
   act(() => setLanguage("hi"));
   expect(await screen.findByRole("dialog", { name: "भुगतान रसीद" })).toBeVisible();
   expect(screen.getByText("लेन-देन आईडी")).toBeVisible();
+  expect(screen.getByTestId("payment-receipt-copy-id")).toBeVisible();
   expect(screen.getByText("सफल")).toBeVisible();
   expect(screen.getByRole("button", { name: "रसीद देखें" })).toBeVisible();
   expect(screen.getByRole("button", { name: "नया लेन-देन" })).toBeVisible();

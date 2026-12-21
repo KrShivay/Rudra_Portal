@@ -89,18 +89,23 @@ it("PaginationBar accepts a range and navigation flags without a total", () => {
   render(
     <ThemeProvider>
       <PaginationBar
+        testId="example-pagination"
         page={1}
         rowsPerPage={25}
         rangeLabel="26–40"
         hasPrevious={false}
         hasNext
         onPageChange={onPageChange}
+        onRowsPerPageChange={vi.fn()}
       />
     </ThemeProvider>,
   );
   expect(screen.getByText("26–40")).toBeVisible();
+  expect(screen.getByTestId("example-pagination")).toBeVisible();
+  expect(screen.getByTestId("example-pagination-size")).toBeVisible();
+  expect(screen.getByTestId("example-pagination-previous")).toBeDisabled();
   expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
-  const next = screen.getByRole("button", { name: "Next page" });
+  const next = screen.getByTestId("example-pagination-next");
   expect(next).toBeEnabled();
   fireEvent.click(next);
   expect(onPageChange).toHaveBeenCalledWith(2);

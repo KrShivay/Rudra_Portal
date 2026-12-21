@@ -329,7 +329,7 @@ export function SendTransfer({
           step > 0 &&
           recipient && (
             <SummaryCard
-              testId={reversal ? "network-reversal-member" : undefined}
+              testId={reversal ? "network-reversal-member" : "network-transfer-recipient"}
               title={reversal ? msg.member : "Recipient"}
               name={recipient.name ?? recipient.id}
               avatar={<ServiceIcon name="hub" />}
@@ -404,7 +404,11 @@ export function SendTransfer({
                 )}
                 {!!members.currentData?.items.length && (
                   <TableContainer>
-                    <Table size="small" aria-label={msg.members}>
+                    <Table
+                      data-testid="network-members-table"
+                      size="small"
+                      aria-label={msg.members}
+                    >
                       <TableHead>
                         <TableRow>
                           <TableCell>{msg.member}</TableCell>
@@ -414,8 +418,11 @@ export function SendTransfer({
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {members.currentData.items.map((member, index) => (
-                          <TableRow key={member.id} data-testid={`network-members-row-${index}`}>
+                        {members.currentData.items.map((member) => (
+                          <TableRow
+                            key={member.id}
+                            data-testid={`network-members-row-${member.id}`}
+                          >
                             <TableCell component="th" scope="row">
                               {member.name}
                               <Typography variant="caption" display="block">
@@ -430,7 +437,7 @@ export function SendTransfer({
                               {member.reversible && member.status === "active" && (
                                 <Button
                                   size="small"
-                                  data-testid={`network-members-reverse-${index}`}
+                                  data-testid={`network-members-reverse-${member.id}`}
                                   onClick={() => {
                                     setRecipient(member);
                                     setMemberBalance(member.balance);
@@ -474,6 +481,7 @@ export function SendTransfer({
               <Stack ref={formRef} spacing={1}>
                 <Box sx={{ width: "100%" }}>
                   <SearchSelect
+                    testId="network-transfer-agent"
                     name="recipient"
                     label="Network agent"
                     value={selected}
@@ -486,7 +494,11 @@ export function SendTransfer({
                     getOptionKey={(item) => item.id}
                     getOptionLabel={(item) => `${item.name} (${item.mobile})`}
                     renderOption={(item) => ({
-                      primary: item.name,
+                      primary: (
+                        <span data-testid={`network-transfer-agent-option-${item.id}`}>
+                          {item.name}
+                        </span>
+                      ),
                       secondary: `${item.mobile} · ${memberStatus(item)}`,
                     })}
                     loading={members.isFetching}
@@ -502,17 +514,35 @@ export function SendTransfer({
                     }}
                   />
                 </Box>
-                {selected && <Typography>{memberStatus(selected)}</Typography>}
+                {selected && (
+                  <Typography
+                    data-testid={
+                      selected.consented
+                        ? "network-transfer-consent-accepted"
+                        : "network-transfer-consent-required"
+                    }
+                  >
+                    {memberStatus(selected)}
+                  </Typography>
+                )}
                 {members.isError && (
-                  <Button onClick={() => void members.refetch()}>Retry agent search</Button>
+                  <Button testId="network-agents-retry" onClick={() => void members.refetch()}>
+                    Retry agent search
+                  </Button>
                 )}
                 {(memberCursor || members.currentData?.nextCursor) && (
                   <Stack direction="row">
                     {memberCursor && (
-                      <Button onClick={() => setMemberCursor(undefined)}>First matches</Button>
+                      <Button
+                        testId="network-agents-first"
+                        onClick={() => setMemberCursor(undefined)}
+                      >
+                        First matches
+                      </Button>
                     )}
                     {members.currentData?.nextCursor && (
                       <Button
+                        testId="network-agents-more"
                         onClick={() =>
                           setMemberCursor(members.currentData?.nextCursor ?? undefined)
                         }
@@ -536,7 +566,11 @@ export function SendTransfer({
                     clearError("identifier");
                     setError("");
                   }}
-                  inputProps={{ maxLength: 36 }}
+                  FormHelperTextProps={{
+                    ...{ "data-testid": "network-transfer-identifier-error" },
+                    "aria-live": undefined,
+                  }}
+                  inputProps={{ "data-testid": "network-transfer-identifier", maxLength: 36 }}
                   disabled={busy}
                   error={errorFor("identifier")}
                   helperText={helperFor("identifier", "10-digit mobile number or agent UUID")}
@@ -553,7 +587,7 @@ export function SendTransfer({
                   name="amount"
                   balanceSlot={reversal ? undefined : <WalletBalance />}
                   label={reversal ? msg.amount : undefined}
-                  testId={reversal ? "network-reversal-amount" : undefined}
+                  testId={reversal ? "network-reversal-amount" : "network-transfer-amount"}
                   value={amount}
                   inputProps={reversal ? { maxLength: 6, inputMode: "numeric" } : { maxLength: 10 }}
                   disabled={busy}
@@ -576,7 +610,7 @@ export function SendTransfer({
                   inputProps={
                     reversal
                       ? { maxLength: 30, "data-testid": "network-reversal-remarks" }
-                      : { maxLength: 140 }
+                      : { maxLength: 140, "data-testid": "network-transfer-remarks" }
                   }
                   disabled={busy}
                   error={errorFor("remarks")}
@@ -592,7 +626,7 @@ export function SendTransfer({
           {
             label: reversal ? msg.review : "Review and confirm",
             content: quote && (
-              <Stack ref={formRef} spacing={2}>
+              <Stack data-testid="network-transfer-review" ref={formRef} spacing={2}>
                 <KeyValueList
                   rows={
                     reversal
@@ -620,6 +654,10 @@ export function SendTransfer({
                 />
                 <SensitiveInput
                   name="tpin"
+                  FormHelperTextProps={{
+                    ...{ "data-testid": "network-transfer-tpin-error" },
+                    "aria-live": undefined,
+                  }}
                   label="TPIN"
                   autoComplete="new-password"
                   value={tpin}
@@ -628,7 +666,7 @@ export function SendTransfer({
                   inputProps={{
                     inputMode: "numeric",
                     maxLength: 6,
-                    "data-testid": reversal ? "network-reversal-tpin" : undefined,
+                    "data-testid": reversal ? "network-reversal-tpin" : "network-transfer-tpin",
                   }}
                   error={errorFor("tpin")}
                   helperText={helperFor(
@@ -641,7 +679,11 @@ export function SendTransfer({
                     setError("");
                   }}
                 />
-                {error && <Alert severity="error">{error}</Alert>}
+                {error && (
+                  <Alert data-testid="network-transfer-error" severity="error">
+                    {error}
+                  </Alert>
+                )}
                 {uncertain && reversal && (
                   <Stack spacing={1}>
                     <Alert severity="warning" data-testid="network-reversal-pending">
@@ -657,7 +699,7 @@ export function SendTransfer({
                   </Stack>
                 )}
                 {uncertain && !reversal && (
-                  <Alert severity="warning">
+                  <Alert data-testid="network-transfer-unknown" severity="warning">
                     The transfer outcome is unknown. Details are locked to avoid a duplicate
                     transfer. Check Transfer history below or enter a fresh TPIN to retry the same
                     request.
@@ -667,7 +709,7 @@ export function SendTransfer({
                   <Button
                     variant="contained"
                     disabled={busy}
-                    data-testid={reversal ? "network-reversal-retry" : undefined}
+                    testId={reversal ? "network-reversal-retry" : "network-transfer-retry"}
                     onClick={() => void submit()}
                   >
                     {reversal ? msg.retryReversal : "Retry same transfer"}

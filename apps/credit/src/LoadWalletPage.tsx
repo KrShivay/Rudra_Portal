@@ -63,13 +63,23 @@ function CreditToday() {
     <>
       <TodayHistory
         service="credit"
+        testId="credit-today"
         renderActions={(row) =>
           row.state === "pending" && (
             <>
-              <Button size="small" onClick={() => setEditing(row.id)}>
+              <Button
+                data-testid={`credit-today-edit-${row.id}`}
+                size="small"
+                onClick={() => setEditing(row.id)}
+              >
                 {msg.edit}
               </Button>
-              <Button size="small" color="error" onClick={() => setSelectedId(row.id)}>
+              <Button
+                data-testid={`credit-today-cancel-${row.id}`}
+                size="small"
+                color="error"
+                onClick={() => setSelectedId(row.id)}
+              >
                 {msg.cancel}
               </Button>
             </>
@@ -88,6 +98,7 @@ function CreditToday() {
         />
       )}
       <Dialog
+        testId="credit-cancel-dialog"
         open={selectedId !== undefined}
         onClose={() => !isLoading && close()}
         aria-labelledby="credit-cancel-title"
@@ -102,7 +113,7 @@ function CreditToday() {
               required
               value={remarks}
               disabled={isLoading}
-              inputProps={{ maxLength: 140 }}
+              inputProps={{ "data-testid": "credit-cancel-remarks", maxLength: 140 }}
               onChange={(event) => {
                 setRemarks(event.target.value);
                 validation.clearError("remarks");
@@ -113,10 +124,11 @@ function CreditToday() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button autoFocus disabled={isLoading} onClick={close}>
+          <Button data-testid="credit-cancel-keep" autoFocus disabled={isLoading} onClick={close}>
             {msg.keep}
           </Button>
           <Button
+            data-testid="credit-cancel-confirm"
             variant="contained"
             color="error"
             disabled={isLoading}
@@ -149,8 +161,9 @@ export function Component() {
   }
 
   return (
-    <Stack spacing={2} sx={{ minWidth: 0 }}>
+    <Stack data-testid="credit-screen" spacing={2} sx={{ minWidth: 0 }}>
       <ServicePaymentHeader
+        testId="credit-header"
         icon={<ServiceIcon name="wallet" />}
         title="Load wallet"
         description="Tell us about your deposit and we'll credit your wallet after checking it."
@@ -160,10 +173,16 @@ export function Component() {
             gap={1}
             alignItems={{ xs: "flex-start", sm: "center" }}
           >
-            <Button component={Link} to="/credit/deposit-banks" variant="outlined">
+            <Button
+              data-testid="credit-deposit-link"
+              component={Link}
+              to="/credit/deposit-banks"
+              variant="outlined"
+            >
               Where to deposit
             </Button>
             <SegmentedTabs
+              testId="credit-navigation"
               revealOptions
               label="Load wallet"
               value={today ? "today" : "request"}
@@ -187,6 +206,7 @@ export function Component() {
         }
       />
       <Box
+        data-testid="credit-request-panel"
         id="credit-request-panel"
         role="tabpanel"
         aria-labelledby="credit-request-tab"
@@ -202,6 +222,7 @@ export function Component() {
           !today &&
           (accounts.isError ? (
             <EmptyState
+              testId="credit-accounts-error"
               title="Company accounts unavailable"
               description="Could not load company deposit accounts."
               actionLabel="Retry"
@@ -209,17 +230,23 @@ export function Component() {
             />
           ) : accounts.data ? (
             <EmptyState
+              testId="credit-accounts-empty"
               title="No company accounts available"
               description="Check back later to load your wallet."
             />
           ) : (
-            <Box role="status" aria-label="Loading company accounts">
+            <Box
+              data-testid="credit-accounts-loading"
+              role="status"
+              aria-label="Loading company accounts"
+            >
               <Skeleton sx={{ height: 240 }} />
             </Box>
           ))
         )}
       </Box>
       <Box
+        data-testid="credit-today-panel"
         id="credit-today-panel"
         role="tabpanel"
         aria-labelledby="credit-today-tab"
@@ -228,7 +255,11 @@ export function Component() {
         {today && (
           <>
             {requestId && (
-              <Paper sx={{ p: 2, mb: 2 }}>
+              <Paper
+                data-testid="credit-request-status"
+                data-status={request.currentData?.state}
+                sx={{ p: 2, mb: 2 }}
+              >
                 {request.currentData ? (
                   <Stack spacing={1}>
                     <Typography variant="h6">
@@ -250,7 +281,11 @@ export function Component() {
                       ]}
                     />
                     {supportHref(request.currentData.id) && (
-                      <Button component={Link} to={supportHref(request.currentData.id)!}>
+                      <Button
+                        data-testid="credit-request-status-help"
+                        component={Link}
+                        to={supportHref(request.currentData.id)!}
+                      >
                         Get help with this request
                       </Button>
                     )}
@@ -262,9 +297,13 @@ export function Component() {
                     )}
                   </Stack>
                 ) : request.isError ? (
-                  <Typography>Could not load this request. Try again.</Typography>
+                  <Typography data-testid="credit-request-error">
+                    Could not load this request. Try again.
+                  </Typography>
                 ) : (
-                  <Typography role="status">Loading request…</Typography>
+                  <Typography data-testid="credit-request-loading" role="status">
+                    Loading request…
+                  </Typography>
                 )}
               </Paper>
             )}

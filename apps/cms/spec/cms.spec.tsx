@@ -500,7 +500,7 @@ it("shows Hindi employee OTP feedback and restarts the pickup after exhaustion",
     }
   }
   expect(await screen.findByText("नया नकद पिकअप शुरू करें।")).toBeVisible();
-  const result = screen.getByTestId("payment-receipt");
+  const result = screen.getByTestId("cms-pickup-result-failed");
   fireEvent.click(within(result).getByRole("button", { name: "हो गया" }));
   expect(screen.getByTestId("cms-pickup-employee-input")).toHaveValue("");
 });

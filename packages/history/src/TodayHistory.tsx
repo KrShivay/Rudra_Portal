@@ -20,6 +20,7 @@ const defaultTransactionHref = (row: ReportRow) =>
 
 export type TodayHistoryProps = {
   service: ReportService;
+  testId?: string;
   title?: string;
   transactionHref?: (row: ReportRow) => string;
   renderActions?: (row: ReportRow) => ReactNode;
@@ -27,6 +28,7 @@ export type TodayHistoryProps = {
 
 export function TodayHistory({
   service,
+  testId,
   title,
   transactionHref,
   renderActions,
@@ -45,10 +47,12 @@ export function TodayHistory({
 
   return (
     <Panel
+      testId={testId}
       title={title ?? msg.todayTransactions}
       dense
       actions={
         <Button
+          data-testid={testId && `${testId}-refresh`}
           size="small"
           onClick={report.retry}
           disabled={report.loading || report.refreshing}
@@ -65,6 +69,7 @@ export function TodayHistory({
         </Typography>
       )}
       <ReportTable
+        testId={testId}
         variant="today"
         service={service}
         rows={report.rows}
@@ -75,6 +80,7 @@ export function TodayHistory({
         renderActions={(row) => (
           <>
             <Button
+              data-testid={testId && `${testId}-open-${row.id}`}
               size="small"
               component={RouterLink}
               to={(transactionHref ?? defaultTransactionHref)(row)}

@@ -87,18 +87,18 @@ test("fetches and pays an exact bill, then opens the receipt and history", async
   expect(outcome.state).toBe("success");
   const success = result(page, "Bill payment successful");
   await expect(success.getByText(outcome.partnerRef!, { exact: true })).toBeVisible();
-  await success.getByRole("button", { name: "View receipt" }).click();
-  const invoice = page.getByRole("dialog", { name: "Receipt" });
-  const receipt = invoice.getByRole("article", { name: "Bill payment receipt" });
+  await success.getByTestId("bbps-receipt-invoice").click();
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  const receipt = invoice.getByTestId("payment-receipt");
   await expect(receipt).toContainText("Cedar Power");
   await expect(receipt).toContainText("Convenience fee");
   await expect(receipt).toContainText("₹491.00");
   await expect(receipt).toContainText("1234567890");
   await expect(receipt).toContainText(outcome.partnerRef!);
   await expect(receipt).toContainText(outcome.id);
-  await expect(invoice.getByRole("button", { name: "Print", exact: true })).toBeVisible();
-  await expect(invoice.getByRole("button", { name: "Share on WhatsApp" })).toBeVisible();
-  await invoice.getByRole("button", { name: "Close" }).click();
+  await expect(invoice.getByTestId("payment-receipt-print")).toBeVisible();
+  await expect(invoice.getByTestId("payment-receipt-share")).toBeVisible();
+  await invoice.getByTestId("payment-receipt-close").click();
   await success.getByRole("button", { name: "Close" }).click();
   await expect(main(page).getByRole("heading", { name: "Confirm" })).toBeVisible();
   await main(page).getByRole("tab", { name: "Today" }).click();
@@ -193,5 +193,5 @@ test("updates a pending quick payment to failure", async ({ page, credentials })
   await expect(failed.getByText("The biller declined the payment.", { exact: false })).toBeVisible(
     outcomeTimeout,
   );
-  await expect(failed.getByRole("button", { name: "View receipt" })).toHaveCount(0);
+  await expect(failed.getByTestId("bbps-receipt-invoice")).toHaveCount(0);
 });

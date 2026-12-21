@@ -346,7 +346,12 @@ describe("KeyValueList grid layout & StatCard tone/click", () => {
           columns={2}
           maxWidth={720}
           rows={[
-            { label: "PAN", value: "ABCDE1234F", copyText: "ABCDE1234F" },
+            {
+              label: "PAN",
+              value: "ABCDE1234F",
+              copyText: "ABCDE1234F",
+              copyTestId: "kyc-copy-pan",
+            },
             { label: "Status", value: "Verified" },
           ]}
         />
@@ -356,6 +361,7 @@ describe("KeyValueList grid layout & StatCard tone/click", () => {
     expect(screen.getByText("PAN", { selector: "dt" })).toBeVisible();
     expect(screen.getByText("ABCDE1234F", { selector: "dd" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Copy PAN" })).toBeVisible();
+    expect(screen.getByTestId("kyc-copy-pan")).toBeVisible();
   });
 
   it("renders StatCard with tone and clickable active state or href", () => {

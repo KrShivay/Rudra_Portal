@@ -80,7 +80,17 @@ function firstInvalidField(feedback: Feedback) {
   }
 }
 
-function CopyValue({ label, bank, value }: { label: string; bank: string; value: string }) {
+function CopyValue({
+  label,
+  bank,
+  value,
+  testId,
+}: {
+  label: string;
+  bank: string;
+  value: string;
+  testId: string;
+}) {
   const [feedback, setFeedback] = useState<string>();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -107,6 +117,7 @@ function CopyValue({ label, bank, value }: { label: string; bank: string; value:
       }}
     >
       <IconButton
+        data-testid={testId}
         size="small"
         aria-label={`Copy ${label} for ${bank}`}
         onClick={() => void copy()}
@@ -321,6 +332,7 @@ export function RequestForm({
       content: (
         <FormControl error={Boolean(errors.accountId)}>
           <RadioGroup
+            data-testid="credit-account-options"
             aria-label="Company account"
             aria-describedby={errors.accountId ? "credit-account-error" : undefined}
             value={draft.accountId}
@@ -335,6 +347,7 @@ export function RequestForm({
           >
             {accounts.map((item, index) => (
               <Paper
+                data-testid={`credit-account-row-${item.id}`}
                 key={item.id}
                 variant="outlined"
                 sx={{
@@ -347,7 +360,10 @@ export function RequestForm({
                   control={
                     <Radio
                       inputRef={index === 0 ? register("accountId").ref : undefined}
-                      inputProps={{ "aria-label": item.bankName }}
+                      inputProps={{
+                        ...{ "data-testid": `credit-account-option-${item.id}` },
+                        "aria-label": item.bankName,
+                      }}
                     />
                   }
                   label={
@@ -369,6 +385,7 @@ export function RequestForm({
                       </Box>
                     </Typography>
                     <CopyValue
+                      testId={`credit-account-copy-ending-${item.id}`}
                       label="account ending"
                       bank={item.bankName}
                       value={item.accountLast4}
@@ -381,14 +398,21 @@ export function RequestForm({
                         {item.ifsc}
                       </Box>
                     </Typography>
-                    <CopyValue label="IFSC" bank={item.bankName} value={item.ifsc} />
+                    <CopyValue
+                      testId={`credit-account-copy-ifsc-${item.id}`}
+                      label="IFSC"
+                      bank={item.bankName}
+                      value={item.ifsc}
+                    />
                   </Stack>
                 </Stack>
               </Paper>
             ))}
           </RadioGroup>
           {errors.accountId && (
-            <FormHelperText id="credit-account-error">{errors.accountId.message}</FormHelperText>
+            <FormHelperText data-testid="credit-account-error" id="credit-account-error">
+              {errors.accountId.message}
+            </FormHelperText>
           )}
         </FormControl>
       ),
@@ -408,6 +432,7 @@ export function RequestForm({
               Payment mode
             </FormLabel>
             <SegmentedTabs
+              testId="credit-mode"
               revealOptions
               label="Payment mode"
               value={(draft.mode || false) as Draft["mode"]}
@@ -418,7 +443,9 @@ export function RequestForm({
               }))}
             />
             {errors.mode && (
-              <FormHelperText id="credit-mode-error">{errors.mode.message}</FormHelperText>
+              <FormHelperText data-testid="credit-mode-error" id="credit-mode-error">
+                {errors.mode.message}
+              </FormHelperText>
             )}
           </FormControl>
           <Box
@@ -428,6 +455,7 @@ export function RequestForm({
             }}
           >
             <PaymentAmountField
+              testId="credit-amount"
               {...textField("amount")}
               required
               helperText={
@@ -441,26 +469,34 @@ export function RequestForm({
               type="date"
               label="Deposit date (IST)"
               InputLabelProps={{ shrink: true }}
-              inputProps={{ min: istDay(limits.depositDateWindowDays), max: istDay() }}
+              inputProps={{
+                "data-testid": "credit-deposit-date",
+                min: istDay(limits.depositDateWindowDays),
+                max: istDay(),
+              }}
             />
             <TextField
               {...textField("utr")}
               required={Boolean(draft.mode && draft.mode !== "cash")}
               label={msg.utr}
-              inputProps={{ maxLength: 22, autoCapitalize: "characters" }}
+              inputProps={{
+                "data-testid": "credit-utr",
+                maxLength: 22,
+                autoCapitalize: "characters",
+              }}
               helperText={errors.utr?.message ?? "6–22 letters or digits"}
             />
             <TextField
               {...textField("branchName")}
               required
               label={msg.branchName}
-              inputProps={{ maxLength: 55 }}
+              inputProps={{ "data-testid": "credit-branch-name", maxLength: 55 }}
             />
             <TextField
               {...textField("branchCode")}
               required
               label={msg.branchCode}
-              inputProps={{ maxLength: 15 }}
+              inputProps={{ "data-testid": "credit-branch-code", maxLength: 15 }}
             />
           </Box>
         </>
@@ -474,6 +510,7 @@ export function RequestForm({
             <FormLabel>{msg.slip}</FormLabel>
             <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap" mt={0.5}>
               <Button
+                testId="credit-slip-choose"
                 component="label"
                 variant="outlined"
                 size="small"
@@ -489,6 +526,7 @@ export function RequestForm({
               >
                 {draft.slip && !checkSlip(draft.slip, language) ? "Replace slip" : "Choose slip"}
                 <Box
+                  data-testid="credit-slip-input"
                   component="input"
                   ref={register("slip").ref}
                   type="file"
@@ -505,7 +543,12 @@ export function RequestForm({
                 />
               </Button>
               {(draft.slip || errors.slip) && (
-                <Button size="small" disabled={busy} onClick={() => changeSlip()}>
+                <Button
+                  testId="credit-slip-remove"
+                  size="small"
+                  disabled={busy}
+                  onClick={() => changeSlip()}
+                >
                   Remove slip
                 </Button>
               )}
@@ -515,7 +558,7 @@ export function RequestForm({
                 </Typography>
               )}
             </Stack>
-            <FormHelperText id="credit-slip-help">
+            <FormHelperText data-testid="credit-slip-feedback" id="credit-slip-help">
               {errors.slip?.message ?? msg.slipHelp}
             </FormHelperText>
           </FormControl>
@@ -523,13 +566,19 @@ export function RequestForm({
             {...textField("remarks")}
             required
             label={msg.remarks}
-            inputProps={{ maxLength: 140 }}
+            inputProps={{ "data-testid": "credit-remarks", maxLength: 140 }}
           />
           {unknownSubmission && (
             <Alert
+              data-testid="credit-submit-unknown"
               severity="warning"
               action={
-                <Button component={Link} to="/credit?tab=today" size="small">
+                <Button
+                  testId="credit-check-today"
+                  component={Link}
+                  to="/credit?tab=today"
+                  size="small"
+                >
                   Check Today
                 </Button>
               }
@@ -566,6 +615,7 @@ export function RequestForm({
         <>
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 } }}>
             <StepperForm
+              testId="credit-request"
               steps={steps.map((item, index) => ({
                 ...item,
                 validate: async () => {
@@ -581,6 +631,7 @@ export function RequestForm({
                 account && (
                   <Stack gap={1}>
                     <SummaryCard
+                      testId="credit-account-summary"
                       title="Company account"
                       name={account.bankName}
                       avatar={<ServiceIcon name="settlement" />}
@@ -594,6 +645,7 @@ export function RequestForm({
                     />
                     {step === 2 && (
                       <SummaryCard
+                        testId="credit-deposit-summary"
                         title="Deposit"
                         name={amountLabel(Math.round(Number(draft.amount) * 100))}
                         avatar={<ServiceIcon name="wallet" />}
@@ -629,6 +681,7 @@ export function RequestForm({
               busy={busy || (step === 2 && remaining > 0)}
             />
             <TpinDialog
+              testId="credit-tpin"
               open={tpinPrompt.open && visible}
               busy={busy}
               onCancel={tpinPrompt.close}
@@ -637,6 +690,7 @@ export function RequestForm({
             />
             {result && (
               <ServicePaymentReceipt
+                testId={`credit-request-outcome-${result.state}`}
                 open={resultOpen && visible}
                 status={result.state}
                 title={
@@ -678,6 +732,7 @@ export function RequestForm({
                 actions={
                   <>
                     <Button
+                      testId={`credit-request-outcome-${result.state}-track`}
                       variant="contained"
                       onClick={() => {
                         setResultOpen(false);
@@ -687,12 +742,20 @@ export function RequestForm({
                       Track this request
                     </Button>
                     {supportHref(result.id) && (
-                      <Button component={Link} to={supportHref(result.id)!}>
+                      <Button
+                        testId="credit-request-help"
+                        component={Link}
+                        to={supportHref(result.id)!}
+                      >
                         Get help with this request
                       </Button>
                     )}
-                    <Button onClick={resetForm}>New request</Button>
-                    <Button onClick={() => setResultOpen(false)}>Close</Button>
+                    <Button testId="credit-request-new" onClick={resetForm}>
+                      New request
+                    </Button>
+                    <Button testId="credit-request-close" onClick={() => setResultOpen(false)}>
+                      Close
+                    </Button>
                   </>
                 }
                 onClose={() => setResultOpen(false)}

@@ -32,18 +32,27 @@ export function Component() {
   const [locked, setLocked] = useState(false);
 
   if (session.status === "loading")
-    return <Typography role="status">Loading network transfers…</Typography>;
+    return (
+      <Typography data-testid="network-loading" role="status">
+        Loading network transfers…
+      </Typography>
+    );
   if (
     session.status !== "active" ||
     !session.agent.entitlements.some((item) => item.enabled && item.serviceCode === "network")
   )
-    return <Alert severity="info">Network transfers are unavailable for this account.</Alert>;
+    return (
+      <Alert data-testid="network-unavailable" severity="info">
+        Network transfers are unavailable for this account.
+      </Alert>
+    );
   const canSend = session.agent.role === "distributor";
   const allTabs = [...tabs, { value: "reversal", label: msg.reversal } as const];
 
   return (
     <Stack spacing={2} data-testid="network-screen">
       <ServicePaymentHeader
+        testId="network-header"
         icon={<ServiceIcon name="hub" />}
         title="Network transfers"
         description={

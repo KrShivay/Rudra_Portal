@@ -4,7 +4,7 @@ import { CopyButton } from "./CopyButton";
 import { tabularNumerals } from "./theme";
 
 export type KeyValueListProps = {
-  rows: readonly { label: string; value: ReactNode; copyText?: string }[];
+  rows: readonly { label: string; value: ReactNode; copyText?: string; copyTestId?: string }[];
   inline?: boolean;
   layout?: "list" | "grid";
   columns?: 1 | 2;
@@ -40,10 +40,10 @@ export function KeyValueList({
           ...tabularNumerals,
         }}
       >
-        {rows.map(({ label, value, copyText }, index) => {
+        {rows.map(({ label, value, copyText, copyTestId }, index) => {
           const key = `${label}-${index}`;
           const copy = copyText !== undefined && (
-            <CopyButton text={copyText} label={`Copy ${label}`} />
+            <CopyButton text={copyText} label={`Copy ${label}`} testId={copyTestId} />
           );
           return (
             <Box
@@ -99,10 +99,10 @@ export function KeyValueList({
         ...tabularNumerals,
       }}
     >
-      {rows.map(({ label, value, copyText }, index) => {
+      {rows.map(({ label, value, copyText, copyTestId }, index) => {
         const key = `${label}-${index}`;
         const copy = copyText !== undefined && (
-          <CopyButton text={copyText} label={`Copy ${label}`} />
+          <CopyButton text={copyText} label={`Copy ${label}`} testId={copyTestId} />
         );
         return inline ? (
           <Box

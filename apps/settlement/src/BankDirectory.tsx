@@ -65,6 +65,7 @@ export function BankDirectory({
 
   return (
     <Dialog
+      testId="settlement-directory-dialog"
       open
       onClose={onClose}
       aria-labelledby="settlement-directory-title"
@@ -77,6 +78,7 @@ export function BankDirectory({
           {levels.map(({ label, value, query, change }, index) => (
             <Stack key={label} spacing={0.5}>
               <TextField
+                inputProps={{ "data-testid": `settlement-directory-field-${index}` }}
                 select
                 id={`settlement-directory-${index}`}
                 label={label}
@@ -86,15 +88,26 @@ export function BankDirectory({
                 disabled={!query.currentData?.items.length}
                 onChange={(event) => change(event.target.value)}
               >
-                <option value="" />
+                <option data-testid={`settlement-directory-option-${index}-empty`} value="" />
                 {(query.currentData?.items ?? []).map(({ id, name }) => (
-                  <option value={id} key={id}>
+                  <option data-testid={`settlement-directory-option-${id}`} value={id} key={id}>
                     {name}
                   </option>
                 ))}
               </TextField>
-              {query.isError && <Button onClick={() => void query.refetch()}>{msg.retry}</Button>}
-              {query.isFetching && <Typography role="status">{msg.loadingDirectory}</Typography>}
+              {query.isError && (
+                <Button
+                  testId={`settlement-directory-retry-${index}`}
+                  onClick={() => void query.refetch()}
+                >
+                  {msg.retry}
+                </Button>
+              )}
+              {query.isFetching && (
+                <Typography data-testid={`settlement-directory-loading-${index}`} role="status">
+                  {msg.loadingDirectory}
+                </Typography>
+              )}
               {query.currentData?.items.length === 0 && (
                 <Typography>{msg.emptyDirectory}</Typography>
               )}
@@ -103,8 +116,11 @@ export function BankDirectory({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{msg.cancel}</Button>
+        <Button testId="settlement-directory-cancel" onClick={onClose}>
+          {msg.cancel}
+        </Button>
         <Button
+          testId="settlement-directory-use-ifsc"
           variant="contained"
           disabled={!branch}
           onClick={() => branch && onSelect(branch.ifsc)}

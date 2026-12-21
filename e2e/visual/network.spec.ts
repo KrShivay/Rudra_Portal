@@ -29,13 +29,10 @@ for (const [amount, outcome] of [
     );
     await capture(page, "network", `result-${outcome}`);
     if (outcome === "success") {
-      await result.getByRole("button", { name: "Invoice" }).click();
-      await expect(page.getByRole("dialog", { name: /receipt/i })).toBeVisible();
+      await result.getByTestId("network-transfer-outcome-success-invoice").click();
+      await expect(page.getByTestId("payment-receipt")).toBeVisible();
       await capture(page, "network", "receipt");
-      await page
-        .getByRole("dialog", { name: /receipt/i })
-        .getByRole("button", { name: "Close" })
-        .click();
+      await page.getByTestId("payment-receipt").getByTestId("payment-receipt-close").click();
       await expect(
         main(page).getByRole(test.info().project.name.startsWith("mobile-") ? "list" : "table"),
       ).toContainText("Asha Fictional");

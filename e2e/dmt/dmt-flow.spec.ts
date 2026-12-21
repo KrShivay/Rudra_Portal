@@ -288,14 +288,14 @@ test("transfers 1,000 rupees by IMPS and shows the full receipt", async () => {
   await expect(result.getByText("₹20.00", { exact: true })).toBeVisible();
   await expectBalance(page, opening - total);
   await expect(result.getByRole("button", { name: "Share on WhatsApp" })).toBeVisible();
-  await result.getByRole("button", { name: "View receipt" }).click();
-  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
+  await result.getByRole("button", { name: "Invoice", exact: true }).click();
+  const invoice = page.getByTestId("payment-receipt-dialog");
   await expect(invoice).toContainText(mobile);
   await expect(invoice).toContainText(account);
   await expect(invoice).toContainText(ifsc);
   await expect(invoice).toContainText(/SIMREF\d+/);
-  await expect(invoice.getByRole("button", { name: "Print", exact: true })).toBeVisible();
-  await invoice.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(invoice.getByTestId("payment-receipt-print")).toBeVisible();
+  await invoice.getByTestId("payment-receipt-close").click();
   await result.getByRole("button", { name: "New transfer" }).click();
   await expect(main(page).getByLabel("Customer mobile number")).toHaveValue("");
 });
@@ -329,11 +329,11 @@ test("redirects legacy history to Today and opens the shared invoices", async ()
     const row = report.getByRole("row").filter({ has: page.getByTitle(id, { exact: true }) });
     await expect(row).toContainText(account);
     await row.getByRole("button", { name: "Invoice" }).click();
-    const invoice = page.getByRole("dialog", { name: "Payment receipt" });
-    const receipt = invoice.getByRole("article", { name: "Payment receipt" });
+    const invoice = page.getByTestId("payment-receipt-dialog");
+    const receipt = invoice.getByTestId("payment-receipt");
     await expect(receipt).toContainText(id);
     await expect(receipt).toContainText(account);
-    await invoice.getByRole("button", { name: "Close", exact: true }).click();
+    await invoice.getByTestId("payment-receipt-close").click();
   }
   // Reports are success-only (RULES §3): the failed transfer is not listed.
   await expect(

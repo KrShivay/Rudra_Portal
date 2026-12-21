@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type HTMLAttributes } from "react";
 import { Link } from "react-router-dom";
 import {
   MenuItem,
@@ -86,6 +86,11 @@ export function TransferHistory({
           </Button>
           {!receivedOnly && (
             <TextField
+              SelectProps={{
+                SelectDisplayProps: {
+                  "data-testid": "network-history-direction-select",
+                } as HTMLAttributes<HTMLDivElement>,
+              }}
               select
               label={reversal ? msg.direction : "Direction"}
               data-testid="network-history-direction"
@@ -147,7 +152,12 @@ export function TransferHistory({
         )}
         {!!query.currentData?.items.length &&
           (mobile ? (
-            <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+            <Stack
+              component="ul"
+              data-testid="network-history-list"
+              spacing={1.5}
+              sx={{ listStyle: "none", m: 0, p: 0 }}
+            >
               {query.currentData.items.map((transfer) => (
                 <Paper
                   component="li"
@@ -198,7 +208,11 @@ export function TransferHistory({
             </Stack>
           ) : (
             <TableContainer>
-              <Table size="small" aria-label={reversal ? msg.reversalHistory : "Network transfers"}>
+              <Table
+                data-testid="network-history-list"
+                size="small"
+                aria-label={reversal ? msg.reversalHistory : "Network transfers"}
+              >
                 <TableHead>
                   <TableRow>
                     <TableCell>{reversal ? msg.date : "Date"}</TableCell>

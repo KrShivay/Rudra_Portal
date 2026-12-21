@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { Box } from "@rd/ui";
 
 export function PgTable({
+  testId,
   label,
   rows,
   renderActions,
 }: {
+  testId: string;
   label: string;
   rows: string[][];
   renderActions?: (index: number) => ReactNode;
@@ -15,6 +17,7 @@ export function PgTable({
     <Box sx={{ overflowX: "auto" }} tabIndex={0} role="region" aria-label={label}>
       <Box
         component="table"
+        data-testid={testId}
         aria-label={label}
         sx={{
           width: "100%",
@@ -42,7 +45,7 @@ export function PgTable({
         </thead>
         <tbody>
           {data.map((row, index) => (
-            <tr key={index}>
+            <tr key={index} data-testid={`${testId}-row-${index + 1}`}>
               {headers.map((_, column) => (
                 <td key={column}>
                   {row[column]}

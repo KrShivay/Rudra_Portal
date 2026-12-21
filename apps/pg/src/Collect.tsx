@@ -230,7 +230,7 @@ export function Collect({
 
   return (
     <Panel title={msg.paymentDetails} testId="pg-collect-panel">
-      <Stack spacing={2}>
+      <Stack spacing={2} data-testid={quote ? "pg-collect-quote" : undefined}>
         {!quote ? (
           <Stack
             component="form"
@@ -269,6 +269,7 @@ export function Collect({
                 <PgField
                   select
                   data-testid="pg-collect-method-field"
+                  testId="pg-collect-method"
                   name="method"
                   label={msg.method}
                   value={method}
@@ -296,6 +297,10 @@ export function Collect({
               >
                 <PgField
                   name="bin"
+                  FormHelperTextProps={{
+                    ...{ "data-testid": "pg-collect-bin-error" },
+                    "aria-live": undefined,
+                  }}
                   label={msg.bin}
                   value={bin}
                   disabled={busy}
@@ -337,6 +342,13 @@ export function Collect({
               options={config.categories}
               getOptionKey={(item) => item.id}
               getOptionLabel={(item) => msg.categories[item.id] ?? item.id}
+              renderOption={(item) => ({
+                primary: (
+                  <span data-testid={`pg-collect-category-${item.id.toLowerCase()}`}>
+                    {msg.categories[item.id] ?? item.id}
+                  </span>
+                ),
+              })}
               noOptionsText={msg.noCategories}
               disabled={busy}
               error={form.errorFor("category")}
@@ -353,6 +365,10 @@ export function Collect({
             />
             <PgField
               name="amount"
+              FormHelperTextProps={{
+                ...{ "data-testid": "pg-collect-amount-error" },
+                "aria-live": undefined,
+              }}
               label={msg.amount}
               value={amount}
               disabled={busy}
@@ -439,6 +455,7 @@ export function Collect({
         )}
         {tpinOpen && (
           <TpinDialog
+            testId="pg-collect-tpin"
             open
             busy={creating.isLoading}
             title={msg.tpin}

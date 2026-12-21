@@ -24,7 +24,11 @@ const tabs = [
 function InsuranceAccess({ children }: { children: ReactNode }) {
   const session = useSession();
   if (session.status === "loading")
-    return <Typography role="status">Loading insurance…</Typography>;
+    return (
+      <Typography data-testid="insurance-loading" role="status">
+        Loading insurance…
+      </Typography>
+    );
   if (
     session.status === "active" &&
     session.agent.entitlements.some(
@@ -35,12 +39,15 @@ function InsuranceAccess({ children }: { children: ReactNode }) {
   return (
     <Stack spacing={2}>
       <ServicePaymentHeader
+        testId="insurance-access-header"
         icon={<ServiceIcon name="shield" />}
         navigation={null}
         title="Insurance & LIC"
         description="Pay LIC premiums and track customer renewals."
       />
-      <Alert severity="info">Insurance &amp; LIC is unavailable for this account.</Alert>
+      <Alert data-testid="insurance-unavailable" severity="info">
+        Insurance &amp; LIC is unavailable for this account.
+      </Alert>
     </Stack>
   );
 }
@@ -51,14 +58,16 @@ function InsurancePage() {
   if (params.get("tab") === "reports") return <Navigate to="/reports?service=insurance" replace />;
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "lic";
   return (
-    <Stack spacing={2}>
+    <Stack data-testid="insurance-screen" spacing={2}>
       <ServicePaymentHeader
+        testId="insurance-header"
         icon={<ServiceIcon name="shield" />}
         title="Insurance & LIC"
         description="Pay LIC premiums and track customer renewals."
         navigation={
           <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
             <SegmentedTabs
+              testId="insurance-navigation"
               revealOptions
               label="Insurance & LIC"
               value={tab}
@@ -66,14 +75,24 @@ function InsurancePage() {
               tabs={tabs.map((item) => ({ ...item, id: id + item.value, panelId: id }))}
             />
             {tab !== "lic" && (
-              <Button component={Link} to="/reports?service=insurance">
+              <Button
+                testId="insurance-reports-link"
+                component={Link}
+                to="/reports?service=insurance"
+              >
                 All reports
               </Button>
             )}
           </Stack>
         }
       />
-      <Box id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
+      <Box
+        data-testid="insurance-tab-panel"
+        id={id}
+        role="tabpanel"
+        aria-labelledby={id + tab}
+        sx={{ minWidth: 0 }}
+      >
         {tab === "lic" && <LicPremium />}
         {tab === "renewals" && <Renewals />}
         {tab === "today" && <LicReports />}

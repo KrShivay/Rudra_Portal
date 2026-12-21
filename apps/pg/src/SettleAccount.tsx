@@ -126,7 +126,7 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
   }
 
   return (
-    <Panel title={msg.settleAccount}>
+    <Panel testId="pg-settlement" title={msg.settleAccount}>
       <Stack spacing={2}>
         {quote ? (
           <>
@@ -142,11 +142,16 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
             />
             <Stack direction="row" gap={1}>
               {!unresolved && (
-                <Button disabled={busy} onClick={() => setQuote(undefined)}>
+                <Button
+                  testId="pg-settlement-edit"
+                  disabled={busy}
+                  onClick={() => setQuote(undefined)}
+                >
                   {msg.edit}
                 </Button>
               )}
               <Button
+                testId="pg-settlement-confirm"
                 variant="contained"
                 disabled={busy}
                 onClick={() => {
@@ -164,13 +169,14 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
           <PgLoad />
         ) : !accounts.length ? (
           <>
-            <Typography>{msg.noAccounts}</Typography>
-            <Button component={Link} to="/pg?tab=accounts">
+            <Typography data-testid="pg-settlement-empty">{msg.noAccounts}</Typography>
+            <Button testId="pg-settlement-add-account" component={Link} to="/pg?tab=accounts">
               {msg.addAccount}
             </Button>
           </>
         ) : (
           <Stack
+            data-testid="pg-settlement-form"
             component="form"
             autoComplete="off"
             noValidate
@@ -204,7 +210,7 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
               label={msg.amount}
               value={amount}
               disabled={busy}
-              inputProps={{ inputMode: "decimal" }}
+              inputProps={{ "data-testid": "pg-settlement-amount", inputMode: "decimal" }}
               feedback={form.helperFor("amount")}
               helperText={msg.amountRange(
                 money(config.settlement.minAmount),
@@ -215,13 +221,14 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
                 form.clearError("amount");
               }}
             />
-            <Button type="submit" variant="contained" disabled={busy}>
+            <Button testId="pg-settlement-review" type="submit" variant="contained" disabled={busy}>
               {msg.review}
             </Button>
           </Stack>
         )}
         {confirming && (
           <TpinDialog
+            testId="pg-settlement-tpin"
             open
             busy={settling.isLoading}
             title={msg.tpin}
@@ -232,6 +239,7 @@ export function SettleAccount({ config }: { config: GetPgConfigApiResponse }) {
         )}
         {result && (
           <ResultDialog
+            testId="pg-settlement-outcome"
             open
             status="success"
             title={msg.settleAccount}

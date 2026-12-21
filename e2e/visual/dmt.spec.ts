@@ -165,8 +165,8 @@ for (const [status, amount, title] of [
     await capture(page, `transfer-${status}`);
     if (status === "success") {
       await result.getByRole("button", { name: "Invoice" }).click();
-      const invoice = page.getByRole("dialog", { name: "Payment receipt" });
-      const receipt = invoice.getByRole("article", { name: "Payment receipt" });
+      const invoice = page.getByTestId("payment-receipt-dialog");
+      const receipt = invoice.getByTestId("payment-receipt");
       await expect(receipt).toContainText("1234567890");
       await capture(page, "transfer-receipt");
     }
@@ -185,7 +185,7 @@ test("DMT Today report and invoice", async ({ page }) => {
   await expect(invoiceButton).toBeVisible();
   await capture(page, "today");
   await invoiceButton.click();
-  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
-  await expect(invoice.getByRole("button", { name: "Print", exact: true })).toBeVisible();
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  await expect(invoice.getByTestId("payment-receipt-print")).toBeVisible();
   await capture(page, "today-invoice");
 });

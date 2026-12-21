@@ -35,7 +35,7 @@ function Result({ id }: { id: string }) {
   }, [dispatch, status]);
 
   return (
-    <Panel title={msg.status}>
+    <Panel testId="pg-return-status" title={msg.status}>
       <Stack spacing={2}>
         {query.isError && <PgLoad retry={() => void query.refetch()} />}
         {!query.isError && !payment && <PgLoad />}
@@ -45,7 +45,7 @@ function Result({ id }: { id: string }) {
             onClose={() => navigate("/pg?tab=today", { replace: true })}
           />
         )}
-        <Button component={Link} to="/pg?tab=today" replace>
+        <Button testId="pg-return-back" component={Link} to="/pg?tab=today" replace>
           {msg.backToPayments}
         </Button>
       </Stack>
@@ -64,8 +64,9 @@ export function Component() {
       {validId(customerId) && !id && !topUpId ? (
         <Navigate to={`/pg?customerId=${encodeURIComponent(customerId)}`} replace />
       ) : (
-        <Stack spacing={2}>
+        <Stack spacing={2} data-testid="pg-return-screen">
           <ServicePaymentHeader
+            testId="pg-return-header"
             icon={<ServiceIcon name="card" />}
             navigation={null}
             title={msg.title}
@@ -77,9 +78,10 @@ export function Component() {
             <Result key={id} id={id} />
           ) : (
             <Alert
+              data-testid="pg-return-invalid"
               severity="error"
               action={
-                <Button component={Link} to="/pg" replace>
+                <Button testId="pg-return-back" component={Link} to="/pg" replace>
                   {msg.backToPayments}
                 </Button>
               }

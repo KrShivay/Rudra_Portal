@@ -148,6 +148,7 @@ export function ImpsTransfer({
         ]}
       />
       <PgField
+        inputProps={{ "data-testid": "pg-imps-nickname" }}
         name="nickname"
         label={msg.nickname}
         value={nickname}
@@ -169,6 +170,7 @@ export function ImpsTransfer({
         }}
       />
       <PgField
+        testId="pg-imps-otp-audience"
         select
         name="isMerchantOtp"
         label={msg.otpAudience}
@@ -180,14 +182,18 @@ export function ImpsTransfer({
           form.clearError("isMerchantOtp");
         }}
       >
-        <MenuItem value="sender">{msg.senderOtp}</MenuItem>
-        <MenuItem value="merchant">{msg.merchantOtp}</MenuItem>
+        <MenuItem data-testid="pg-imps-otp-sender" value="sender">
+          {msg.senderOtp}
+        </MenuItem>
+        <MenuItem data-testid="pg-imps-otp-merchant" value="merchant">
+          {msg.merchantOtp}
+        </MenuItem>
       </PgField>
       <Stack direction="row" gap={1}>
-        <Button disabled={busy} onClick={onBack}>
+        <Button testId="pg-imps-back" disabled={busy} onClick={onBack}>
           {msg.back}
         </Button>
-        <Button variant="contained" type="submit" disabled={busy}>
+        <Button testId="pg-imps-review" variant="contained" type="submit" disabled={busy}>
           {msg.review}
         </Button>
       </Stack>

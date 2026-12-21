@@ -37,6 +37,7 @@ export function SensitiveInput({
     ? (hideLabel ?? `Hide ${fieldName}`)
     : (showLabel ?? `Show ${fieldName}`);
 
+  const inputTestId = testId ?? inputProps?.["data-testid"];
   return (
     <TextField
       {...props}
@@ -48,7 +49,7 @@ export function SensitiveInput({
       inputProps={{
         spellCheck: false,
         ...inputProps,
-        "data-testid": testId ?? inputProps?.["data-testid"],
+        "data-testid": inputTestId,
       }}
       InputProps={{
         ...InputProps,
@@ -57,6 +58,7 @@ export function SensitiveInput({
             {InputProps?.endAdornment}
             <InputAdornment position="end">
               <IconButton
+                data-testid={inputTestId ? `${inputTestId}-visibility` : undefined}
                 size="small"
                 edge="end"
                 disabled={disabled}

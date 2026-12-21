@@ -12,6 +12,7 @@ export function CursorPaginationBar({
   onPrevious,
   onLimitChange,
   label,
+  testId,
 }: {
   page: number;
   limit: number;
@@ -23,6 +24,7 @@ export function CursorPaginationBar({
   onPrevious: () => void;
   onLimitChange?: (limit: number) => void;
   label?: string;
+  testId?: string;
 }) {
   const msg = useHistoryMessages();
   const offset = (page - 1) * limit;
@@ -36,6 +38,7 @@ export function CursorPaginationBar({
 
   return (
     <PaginationBar
+      testId={testId}
       label={label ?? msg.reportPagination}
       page={page - 1}
       rowsPerPage={limit}

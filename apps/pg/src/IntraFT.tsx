@@ -99,7 +99,7 @@ export function IntraFT({ config }: { config: GetPgTransferConfigApiResponse["in
   }
 
   return (
-    <Panel title={msg.intra}>
+    <Panel testId="pg-intra" title={msg.intra}>
       <Stack spacing={2}>
         <TransferBalance
           label={msg.wallet}
@@ -183,7 +183,7 @@ export function IntraFT({ config }: { config: GetPgTransferConfigApiResponse["in
                   label={msg.customPercent}
                   value={charge}
                   disabled={busy}
-                  inputProps={{ inputMode: "decimal" }}
+                  inputProps={{ "data-testid": "pg-intra-charge", inputMode: "decimal" }}
                   feedback={form.helperFor("customBasisPoints")}
                   onChange={(event) => {
                     setCharge(event.target.value);
@@ -191,6 +191,7 @@ export function IntraFT({ config }: { config: GetPgTransferConfigApiResponse["in
                   }}
                 />
                 <Button
+                  testId="pg-intra-back"
                   disabled={busy}
                   onClick={() => {
                     setRecipient(undefined);
@@ -206,7 +207,7 @@ export function IntraFT({ config }: { config: GetPgTransferConfigApiResponse["in
                 label={msg.recipientMobile}
                 value={mobile}
                 disabled={busy}
-                inputProps={{ inputMode: "tel", maxLength: 10 }}
+                inputProps={{ "data-testid": "pg-intra-mobile", inputMode: "tel", maxLength: 10 }}
                 feedback={form.helperFor("mobile")}
                 onChange={(event) => {
                   setMobile(event.target.value);
@@ -214,7 +215,7 @@ export function IntraFT({ config }: { config: GetPgTransferConfigApiResponse["in
                 }}
               />
             )}
-            <Button variant="contained" type="submit" disabled={busy}>
+            <Button testId="pg-intra-submit" variant="contained" type="submit" disabled={busy}>
               {recipient ? msg.review : msg.findRecipient}
             </Button>
           </TransferForm>

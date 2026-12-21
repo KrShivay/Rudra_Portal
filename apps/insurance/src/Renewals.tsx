@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type HTMLAttributes } from "react";
 import {
   DialogActions,
   DialogContent,
@@ -94,7 +94,14 @@ function RenewDialog({
   }
 
   return (
-    <Dialog open onClose={onClose} maxWidth="xs" fullWidth aria-labelledby="renew-dialog-title">
+    <Dialog
+      testId="insurance-renew-dialog"
+      open
+      onClose={onClose}
+      maxWidth="xs"
+      fullWidth
+      aria-labelledby="renew-dialog-title"
+    >
       <DialogTitle id="renew-dialog-title">Renew with {partnerName}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={1.5}>
@@ -114,31 +121,53 @@ function RenewDialog({
                     {row.vehicleNumber}
                   </Typography>
                 </Stack>
-                <Button size="small" variant="outlined" onClick={() => void copyVehicle()}>
+                <Button
+                  data-testid="insurance-renew-copy-vehicle"
+                  size="small"
+                  variant="outlined"
+                  onClick={() => void copyVehicle()}
+                >
                   Copy vehicle no.
                 </Button>
               </Stack>
             </Paper>
           )}
           {redirectState.isError ? (
-            <Alert severity="error">{describeApiError(redirectState.error).message}</Alert>
+            <Alert data-testid="insurance-renew-error" severity="error">
+              {describeApiError(redirectState.error).message}
+            </Alert>
           ) : redirectUrl && !safeUrl ? (
-            <Alert severity="error">Partner redirect URL must use HTTPS.</Alert>
+            <Alert data-testid="insurance-renew-invalid-url" severity="error">
+              Partner redirect URL must use HTTPS.
+            </Alert>
           ) : secondsLeft > 0 ? (
-            <Typography role="status" variant="body2" color="text.secondary">
+            <Typography
+              data-testid="insurance-renew-countdown"
+              role="status"
+              variant="body2"
+              color="text.secondary"
+            >
               Opening {partnerName} in {secondsLeft}s…
             </Typography>
           ) : (
-            <Typography role="status" variant="body2" color="text.secondary">
+            <Typography
+              data-testid="insurance-renew-ready"
+              role="status"
+              variant="body2"
+              color="text.secondary"
+            >
               Partner renewal page ready.
             </Typography>
           )}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Close</Button>
+        <Button data-testid="insurance-renew-close" onClick={onClose}>
+          Close
+        </Button>
         {safeUrl && (
           <Button
+            data-testid="insurance-renew-partner"
             variant="contained"
             onClick={() => window.open(safeUrl, "_blank", "noopener,noreferrer")}
           >
@@ -177,19 +206,30 @@ export function Renewals() {
   }
 
   return (
-    <Panel title="Customer insurance renewals">
+    <Panel testId="insurance-renewals" title="Customer insurance renewals">
       <Stack spacing={2}>
-        <Stack component="form" onSubmit={apply} direction={{ xs: "column", sm: "row" }} gap={1}>
+        <Stack
+          data-testid="insurance-renewals-form"
+          component="form"
+          onSubmit={apply}
+          direction={{ xs: "column", sm: "row" }}
+          gap={1}
+        >
           <TextField
             label="Search renewals"
             size="small"
             value={draft}
             autoComplete="off"
             sx={{ maxWidth: fieldWidth.search, width: "100%" }}
-            inputProps={{ maxLength: 100 }}
+            inputProps={{ "data-testid": "insurance-renewals-search", maxLength: 100 }}
             onChange={(event) => setDraft(event.target.value)}
           />
           <TextField
+            SelectProps={{
+              SelectDisplayProps: {
+                "data-testid": "insurance-renewals-status",
+              } as HTMLAttributes<HTMLDivElement>,
+            }}
             select
             label="Status"
             size="small"
@@ -200,24 +240,31 @@ export function Renewals() {
               setCursors([]);
             }}
           >
-            <MenuItem value="">All statuses</MenuItem>
+            <MenuItem data-testid="insurance-renewals-status-all" value="">
+              All statuses
+            </MenuItem>
             {Object.entries(labels).map(([key, { label }]) => (
-              <MenuItem value={key} key={key}>
+              <MenuItem data-testid={`insurance-renewals-status-${key}`} value={key} key={key}>
                 {label}
               </MenuItem>
             ))}
           </TextField>
-          <Button type="submit">Search</Button>
+          <Button data-testid="insurance-renewals-submit" type="submit">
+            Search
+          </Button>
         </Stack>
         {query.isError ? (
           <EmptyState
+            testId="insurance-renewals-error"
             title="Renewals unavailable"
             description="Could not load customer insurance renewals."
             actionLabel="Retry"
             onAction={() => void query.refetch()}
           />
         ) : !data ? (
-          <Typography role="status">Loading renewals…</Typography>
+          <Typography data-testid="insurance-renewals-loading" role="status">
+            Loading renewals…
+          </Typography>
         ) : (
           <>
             <Typography variant="body2" color="text.secondary">
@@ -225,6 +272,7 @@ export function Renewals() {
             </Typography>
             {data.items.length === 0 ? (
               <EmptyState
+                testId="insurance-renewals-empty"
                 title="No matching renewals"
                 description="Try clearing the search or status filter."
                 actionLabel={search || status ? "Clear filters" : undefined}
@@ -240,9 +288,15 @@ export function Renewals() {
                 }
               />
             ) : mobile ? (
-              <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+              <Stack
+                component="ul"
+                data-testid="insurance-renewals-list"
+                spacing={1.5}
+                sx={{ listStyle: "none", m: 0, p: 0 }}
+              >
                 {data.items.map((row) => (
                   <Paper
+                    data-testid={`insurance-renewals-row-${row.id}`}
                     component="li"
                     key={row.id}
                     variant="outlined"
@@ -271,6 +325,7 @@ export function Renewals() {
                       </Typography>
                       {row.status !== "renewed" && (
                         <Button
+                          data-testid={`insurance-renewals-open-${row.id}`}
                           size="small"
                           variant="outlined"
                           onClick={() => setSelected(row)}
@@ -285,7 +340,11 @@ export function Renewals() {
               </Stack>
             ) : (
               <TableContainer>
-                <Table size="small" aria-label="Insurance renewal report">
+                <Table
+                  data-testid="insurance-renewals-list"
+                  size="small"
+                  aria-label="Insurance renewal report"
+                >
                   <TableHead>
                     <TableRow>
                       <TableCell>Policy number</TableCell>
@@ -299,7 +358,7 @@ export function Renewals() {
                   </TableHead>
                   <TableBody>
                     {data.items.map((row) => (
-                      <TableRow key={row.id}>
+                      <TableRow data-testid={`insurance-renewals-row-${row.id}`} key={row.id}>
                         <TableCell>{row.policyNumber}</TableCell>
                         <TableCell>{row.holderName}</TableCell>
                         <TableCell>{row.product}</TableCell>
@@ -314,6 +373,7 @@ export function Renewals() {
                         <TableCell align="right">
                           {row.status !== "renewed" ? (
                             <Button
+                              data-testid={`insurance-renewals-open-${row.id}`}
                               size="small"
                               variant="outlined"
                               onClick={() => setSelected(row)}
@@ -333,10 +393,18 @@ export function Renewals() {
             )}
             {(cursors.length > 0 || next) && (
               <Stack direction="row" justifyContent="flex-end">
-                <Button disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>
+                <Button
+                  data-testid="insurance-renewals-previous"
+                  disabled={!cursors.length}
+                  onClick={() => setCursors(cursors.slice(0, -1))}
+                >
                   Previous
                 </Button>
-                <Button disabled={!next} onClick={() => next && setCursors([...cursors, next])}>
+                <Button
+                  data-testid="insurance-renewals-next"
+                  disabled={!next}
+                  onClick={() => next && setCursors([...cursors, next])}
+                >
                   Next
                 </Button>
               </Stack>

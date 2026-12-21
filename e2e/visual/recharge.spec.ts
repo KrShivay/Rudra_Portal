@@ -97,14 +97,14 @@ test("number, amount, plans, review, success, Today and invoice", async ({ page 
   if (test.info().project.name.startsWith("mobile-")) {
     await main(page).getByRole("listitem").first().getByText("Details", { exact: true }).click();
   }
-  const invoiceButton = main(page).getByRole("button", { name: "Invoice", exact: true }).first();
+  const invoiceButton = main(page)
+    .getByTestId(/^recharge-today-invoice-/)
+    .first();
   await expect(invoiceButton).toBeVisible();
   await capture(page, "today");
   await invoiceButton.click();
-  const invoice = page.getByRole("dialog", { name: "Payment receipt" });
-  await expect(invoice.getByRole("article", { name: "Payment receipt" })).toContainText(
-    "9999001234",
-  );
+  const invoice = page.getByTestId("payment-receipt-dialog");
+  await expect(invoice.getByTestId("payment-receipt")).toContainText("9999001234");
   await capture(page, "invoice");
 });
 

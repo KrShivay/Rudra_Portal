@@ -67,6 +67,7 @@ export function CustomerOtp({
 
   return (
     <Stack
+      data-testid="pg-customer-otp-form"
       component="form"
       noValidate
       autoComplete="off"
@@ -88,7 +89,7 @@ export function CustomerOtp({
           type="password"
           value={otp}
           disabled={busy}
-          inputProps={{ inputMode: "numeric", maxLength: 6 }}
+          inputProps={{ "data-testid": "pg-customer-otp", inputMode: "numeric", maxLength: 6 }}
           onChange={(event) => {
             setOtp(event.target.value.replace(/\D/g, ""));
             form.clearError("otp");
@@ -97,11 +98,15 @@ export function CustomerOtp({
         />
       )}
       <Stack direction="row" flexWrap="wrap" gap={1}>
-        <Button variant="contained" type="submit" disabled={busy}>
+        <Button testId="pg-customer-otp-submit" variant="contained" type="submit" disabled={busy}>
           {challenge ? msg.continue : msg.sendOtp}
         </Button>
         {challenge && (
-          <Button disabled={busy || cooldown > 0} onClick={() => void sendCode()}>
+          <Button
+            testId="pg-customer-otp-resend"
+            disabled={busy || cooldown > 0}
+            onClick={() => void sendCode()}
+          >
             {cooldown > 0 ? msg.resendIn(cooldown) : msg.resendOtp}
           </Button>
         )}
