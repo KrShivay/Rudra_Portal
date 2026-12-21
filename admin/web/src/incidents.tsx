@@ -174,7 +174,12 @@ export function Incidents() {
         }
         emptyAction={
           query.data?.length && table.hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+            <Button
+              data-testid="admin-incident-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={table.clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -187,6 +192,7 @@ export function Incidents() {
           children: (
             <>
               <TextField
+                data-testid="admin-incident-search"
                 id={searchId}
                 label={m.search}
                 type="search"
@@ -291,6 +297,7 @@ export function Incidents() {
           selectedItem && (
             <Stack direction="row" justifyContent="flex-end" gap={1}>
               <Button
+                data-testid="admin-incident-detail-edit"
                 variant="outlined"
                 onClick={() => setAction({ kind: "edit", item: selectedItem })}
               >
@@ -366,12 +373,17 @@ function IncidentFields({ invalidFields, item }: { invalidFields: string[]; item
         {...errors("status")}
       >
         {statuses.map((value) => (
-          <MenuItem key={value} value={value}>
+          <MenuItem
+            data-testid={`admin-incident-status-${value.replaceAll("_", "-")}`}
+            key={value}
+            value={value}
+          >
             {m.incidentStatuses[value]}
           </MenuItem>
         ))}
       </TextField>
       <TextField
+        data-testid="admin-incident-message"
         name="message"
         label={m.message}
         multiline

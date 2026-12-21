@@ -408,6 +408,10 @@ function readViewed(key: string) {
   }
 }
 
+function testIdSuffix(value: string) {
+  return value.replace(/[._]/g, "-").replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
+}
+
 function ReasonSelect({
   label,
   reasons,
@@ -423,6 +427,7 @@ function ReasonSelect({
 }) {
   return (
     <TextField
+      data-testid={`${testId}-field`}
       select
       size="small"
       label={label}
@@ -435,11 +440,15 @@ function ReasonSelect({
       }}
       onChange={(event) => change(event.target.value)}
     >
-      <MenuItem value="" disabled>
+      <MenuItem data-testid={`${testId}-placeholder`} value="" disabled>
         Select a reason
       </MenuItem>
       {reasons.map(({ code, label }) => (
-        <MenuItem key={code} value={code}>
+        <MenuItem
+          data-testid={`${testId}-option-${code.replaceAll("_", "-")}`}
+          key={code}
+          value={code}
+        >
           {label}
         </MenuItem>
       ))}
@@ -477,6 +486,7 @@ export function CaseReview({
   return (
     <Stack gap={2}>
       <Button
+        data-testid="kyc-case-back"
         component={Link}
         to={
           openSearch !== undefined
@@ -701,6 +711,7 @@ function Review({
         actions={
           <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
             <Button
+              data-testid="kyc-case-print"
               variant="outlined"
               size="small"
               startIcon={<PrintOutlined fontSize="small" />}
@@ -756,6 +767,7 @@ function Review({
       >
         {current.captured.map((section) => (
           <Button
+            data-testid={`kyc-case-section-${testIdSuffix(section.key)}`}
             key={section.key}
             size="small"
             onClick={() => jumpToSection(section.key)}
@@ -766,6 +778,7 @@ function Review({
         ))}
         {current.captureContext && (
           <Button
+            data-testid="kyc-case-capture-context"
             size="small"
             onClick={() => jumpToSection("captureContext")}
             sx={{ textTransform: "none" }}
@@ -774,6 +787,7 @@ function Review({
           </Button>
         )}
         <Button
+          data-testid="kyc-case-documents"
           size="small"
           onClick={() => jumpToSection("documents")}
           sx={{ textTransform: "none" }}
@@ -782,6 +796,7 @@ function Review({
         </Button>
         {editable && (
           <Button
+            data-testid="kyc-case-decision"
             size="small"
             onClick={() => jumpToSection("decision")}
             sx={{ textTransform: "none" }}
@@ -838,6 +853,7 @@ function Review({
                   const isViewed = viewed.includes(file.documentId);
                   return (
                     <Button
+                      data-testid="kyc-case-document"
                       key={file.documentId}
                       ref={(el) => {
                         tabRefs.current[index] = el;
@@ -1096,7 +1112,11 @@ function Review({
                               </>
                             )}
                             {canClassify && (
-                              <Button size="small" onClick={() => setClassification(file)}>
+                              <Button
+                                data-testid="kyc-case-doc-classify"
+                                size="small"
+                                onClick={() => setClassification(file)}
+                              >
                                 Change document type
                               </Button>
                             )}
@@ -1116,6 +1136,7 @@ function Review({
                           />
                           {selected.reasonCode && documentSection[file.type] && (
                             <TextField
+                              data-testid="kyc-case-doc-field"
                               select
                               size="small"
                               label={`${file.label} field to correct`}
@@ -1129,10 +1150,16 @@ function Review({
                                 )
                               }
                             >
-                              <MenuItem value="">Whole document / no specific field</MenuItem>
+                              <MenuItem data-testid="kyc-case-doc-field-all" value="">
+                                Whole document / no specific field
+                              </MenuItem>
                               {(sectionFields[documentSection[file.type]] ?? []).map(
                                 ({ key, label }) => (
-                                  <MenuItem key={key} value={key}>
+                                  <MenuItem
+                                    data-testid={`kyc-case-doc-field-option-${testIdSuffix(key)}`}
+                                    key={key}
+                                    value={key}
+                                  >
                                     {label}
                                   </MenuItem>
                                 ),
@@ -1197,6 +1224,7 @@ function Review({
                   </Typography>
                 </Stack>
                 <TextField
+                  data-testid="kyc-case-remark-field"
                   label="Final remark"
                   size="small"
                   value={remark}
@@ -1208,6 +1236,7 @@ function Review({
                   inputProps={{ maxLength: 500, "data-testid": "kyc-case-remark" }}
                 />
                 <TextField
+                  data-testid="kyc-case-reject-reason-field"
                   select
                   label="Case rejection reason"
                   size="small"
@@ -1226,15 +1255,22 @@ function Review({
                     }
                   }}
                 >
-                  <MenuItem value="">Select a reason</MenuItem>
+                  <MenuItem data-testid="kyc-case-reject-reason-all" value="">
+                    Select a reason
+                  </MenuItem>
                   {reasons.map((reason) => (
-                    <MenuItem key={reason.code} value={reason.code}>
+                    <MenuItem
+                      data-testid={`kyc-case-reject-reason-option-${reason.code.replaceAll("_", "-")}`}
+                      key={reason.code}
+                      value={reason.code}
+                    >
                       {reason.label}
                     </MenuItem>
                   ))}
                 </TextField>
                 {reasonCode && (
                   <TextField
+                    data-testid="kyc-case-reject-section"
                     select
                     label="Section to correct (optional)"
                     size="small"
@@ -1244,9 +1280,15 @@ function Review({
                       setCaseField("");
                     }}
                   >
-                    <MenuItem value="">No specific section</MenuItem>
+                    <MenuItem data-testid="kyc-case-reject-section-all" value="">
+                      No specific section
+                    </MenuItem>
                     {Object.entries(sectionLabels).map(([key, label]) => (
-                      <MenuItem key={key} value={key}>
+                      <MenuItem
+                        data-testid={`kyc-case-reject-section-option-${key}`}
+                        key={key}
+                        value={key}
+                      >
                         {label}
                       </MenuItem>
                     ))}
@@ -1254,15 +1296,22 @@ function Review({
                 )}
                 {reasonCode && caseSection && (
                   <TextField
+                    data-testid="kyc-case-reject-field"
                     select
                     label="Field to correct (optional)"
                     size="small"
                     value={caseField}
                     onChange={(event) => setCaseField(event.target.value)}
                   >
-                    <MenuItem value="">Whole section / no specific field</MenuItem>
+                    <MenuItem data-testid="kyc-case-reject-field-all" value="">
+                      Whole section / no specific field
+                    </MenuItem>
                     {(sectionFields[caseSection] ?? []).map(({ key, label }) => (
-                      <MenuItem key={key} value={key}>
+                      <MenuItem
+                        data-testid={`kyc-case-reject-field-option-${testIdSuffix(key)}`}
+                        key={key}
+                        value={key}
+                      >
                         {label}
                       </MenuItem>
                     ))}
@@ -1271,6 +1320,7 @@ function Review({
                 <FormControlLabel
                   control={
                     <Checkbox
+                      data-testid="kyc-case-terms"
                       size="small"
                       checked={acceptedTerms}
                       onChange={(event) => setAcceptedTerms(event.target.checked)}
@@ -1383,7 +1433,11 @@ function Review({
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setConfirmation(undefined)} disabled={submission.busy}>
+            <Button
+              data-testid="kyc-case-confirm-cancel"
+              onClick={() => setConfirmation(undefined)}
+              disabled={submission.busy}
+            >
               {m.cancel}
             </Button>
             <Button
@@ -1497,23 +1551,29 @@ export function ReassignDialog({
               <Typography>No other active officers are available.</Typography>
             ) : (
               <TextField
+                data-testid="kyc-reassign-officer"
                 select
                 label="Officer"
                 value={officerId}
                 onChange={(event) => setOfficerId(event.target.value)}
                 required
               >
-                <MenuItem value="" disabled>
+                <MenuItem data-testid="kyc-reassign-officer-placeholder" value="" disabled>
                   Select an officer
                 </MenuItem>
                 {available.map((officer) => (
-                  <MenuItem value={officer.id} key={officer.id}>
+                  <MenuItem
+                    data-testid="kyc-reassign-officer-option"
+                    value={officer.id}
+                    key={officer.id}
+                  >
                     {officer.name}
                   </MenuItem>
                 ))}
               </TextField>
             )}
             <TextField
+              data-testid="kyc-reassign-reason-field"
               label="Reason"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
@@ -1525,7 +1585,7 @@ export function ReassignDialog({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={close} disabled={submission.busy}>
+          <Button data-testid="kyc-reassign-cancel" onClick={close} disabled={submission.busy}>
             {m.cancel}
           </Button>
           <Button
@@ -1588,6 +1648,7 @@ function ClassificationDialog({
           <Stack gap={2}>
             {!!submission.error && <MutationError error={submission.error} reload={reload} />}
             <TextField
+              data-testid="kyc-doc-classify-type"
               select
               label="Document type"
               value={type}
@@ -1600,19 +1661,32 @@ function ClassificationDialog({
               required
             >
               {Object.entries(documentTypeLabels).map(([code, label]) => (
-                <MenuItem key={code} value={code}>
+                <MenuItem
+                  data-testid={`kyc-doc-classify-option-${code.replaceAll("_", "-")}`}
+                  key={code}
+                  value={code}
+                >
                   {label}
                 </MenuItem>
               ))}
-              {!documentTypeLabels[type] && <MenuItem value={type}>{sentenceCase(type)}</MenuItem>}
+              {!documentTypeLabels[type] && (
+                <MenuItem data-testid="kyc-doc-classify-current" value={type}>
+                  {sentenceCase(type)}
+                </MenuItem>
+              )}
             </TextField>
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={close} disabled={submission.busy}>
+          <Button data-testid="kyc-doc-classify-cancel" onClick={close} disabled={submission.busy}>
             {m.cancel}
           </Button>
-          <Button type="submit" variant="contained" disabled={!valid || submission.busy}>
+          <Button
+            data-testid="kyc-doc-classify-submit"
+            type="submit"
+            variant="contained"
+            disabled={!valid || submission.busy}
+          >
             Save document type
           </Button>
         </DialogActions>

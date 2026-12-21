@@ -377,6 +377,7 @@ export function SendTransfer({
             content: reversal ? (
               <Stack spacing={1} data-testid="network-members">
                 <TextField
+                  data-testid="network-members-search-field"
                   label={msg.searchMembers}
                   value={search}
                   autoComplete="off"
@@ -556,6 +557,7 @@ export function SendTransfer({
             ) : (
               <Stack ref={formRef}>
                 <TextField
+                  data-testid="network-transfer-identifier-field"
                   name="identifier"
                   label="Agent ID or mobile number"
                   value={identifier}
@@ -603,6 +605,7 @@ export function SendTransfer({
                   }}
                 />
                 <TextField
+                  data-testid="network-transfer-remarks-field"
                   name="remarks"
                   label={reversal ? msg.remarks : "Remarks (optional)"}
                   autoComplete="off"
@@ -653,6 +656,7 @@ export function SendTransfer({
                   }
                 />
                 <SensitiveInput
+                  testId={reversal ? "network-reversal-tpin" : "network-transfer-tpin"}
                   name="tpin"
                   FormHelperTextProps={{
                     ...{ "data-testid": "network-transfer-tpin-error" },
@@ -666,7 +670,6 @@ export function SendTransfer({
                   inputProps={{
                     inputMode: "numeric",
                     maxLength: 6,
-                    "data-testid": reversal ? "network-reversal-tpin" : "network-transfer-tpin",
                   }}
                   error={errorFor("tpin")}
                   helperText={helperFor(

@@ -108,6 +108,7 @@ function CreditToday() {
           <Stack ref={validation.formRef} gap={2}>
             <Typography>{msg.cancelDescription}</Typography>
             <TextField
+              data-testid="credit-cancel-remarks-field"
               name="remarks"
               label={msg.remarks}
               required

@@ -164,6 +164,7 @@ function AddBeneficiary({
             }}
           >
             <TextField
+              data-testid="dmt-beneficiary-name-field"
               name="name"
               label="Beneficiary name"
               value={name}
@@ -223,6 +224,7 @@ function AddBeneficiary({
               </Button>
             )}
             <TextField
+              data-testid="dmt-beneficiary-ifsc-field"
               name="ifsc"
               label="IFSC"
               value={ifsc}
@@ -552,6 +554,7 @@ function Row({
           sx={{ minWidth: 0, cursor: "pointer" }}
         >
           <Radio
+            data-testid="dmt-beneficiary-radio"
             name="dmt-beneficiary"
             checked={selected}
             onChange={onSelect}

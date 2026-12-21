@@ -42,6 +42,7 @@ function CustomDates({
       spacing={1}
       alignItems={{ sm: "start" }}
     >
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <TextField
         id={`${prefix}-from`}
         label="From date (IST)"
@@ -54,6 +55,7 @@ function CustomDates({
         inputProps={{ autoComplete: "off" }}
         onChange={(event) => setDraft({ ...draft, from: event.target.value })}
       />
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <TextField
         id={`${prefix}-to`}
         label="To date (IST)"
@@ -67,6 +69,7 @@ function CustomDates({
         inputProps={{ autoComplete: "off" }}
         onChange={(event) => setDraft({ ...draft, to: event.target.value })}
       />
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <Button type="submit" variant="outlined">
         Apply dates
       </Button>

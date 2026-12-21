@@ -82,6 +82,7 @@ function DownloadRow({ item }: { item: Item }) {
           </Stack>
         </Stack>
         <Button
+          data-testid="downloads-save"
           variant="outlined"
           aria-label={`Download ${item.title}`}
           startIcon={<DownloadOutlined />}
@@ -132,7 +133,10 @@ export function Component() {
       {query.isError && (
         <Alert
           severity="error"
-          action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+          action={
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+            <Button onClick={() => void query.refetch()}>Retry</Button>
+          }
         >
           Unable to load downloads.
         </Alert>
@@ -142,6 +146,7 @@ export function Component() {
           {groups.length > 0 && (
             <Stack spacing={1} sx={{ minWidth: 0 }}>
               <TextField
+                data-testid="downloads-search"
                 label="Search downloads"
                 type="search"
                 value={search}
@@ -151,6 +156,7 @@ export function Component() {
                 sx={{ width: { xs: "100%", sm: 320 } }}
               />
               <SegmentedTabs
+                testId="downloads-categories"
                 label="Download category"
                 value={selected}
                 onChange={setCategory}

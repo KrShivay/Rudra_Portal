@@ -46,6 +46,7 @@ export function KycPartners() {
                   label={labels[item.status]}
                 />
                 <Button
+                  data-testid="kyc-partner-view"
                   component={Link}
                   to={`/kyc/partners/${item.id}`}
                   size="small"

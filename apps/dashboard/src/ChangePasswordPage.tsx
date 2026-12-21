@@ -58,6 +58,7 @@ export function Component() {
             }}
           >
             <SensitiveInput
+              testId="profile-password-current"
               label="Current password"
               autoComplete="new-password"
               value={current}
@@ -68,6 +69,7 @@ export function Component() {
               inputProps={{ maxLength: 1024, readOnly: busy }}
             />
             <SensitiveInput
+              testId="profile-password-next"
               label="New password"
               showLabel="Show new password"
               hideLabel="Hide new password"
@@ -89,6 +91,7 @@ export function Component() {
               inputProps={{ minLength: 12, maxLength: 128, readOnly: busy }}
             />
             <SensitiveInput
+              testId="profile-password-confirm"
               label="Confirm password"
               autoComplete="new-password"
               value={confirmation}
@@ -99,7 +102,12 @@ export function Component() {
               helperText={mismatch ? "Enter the same password in both fields." : undefined}
               inputProps={{ maxLength: 128, readOnly: busy }}
             />
-            <Button type="submit" variant="contained" disabled={!ready || busy || remaining > 0}>
+            <Button
+              data-testid="profile-password-submit"
+              type="submit"
+              variant="contained"
+              disabled={!ready || busy || remaining > 0}
+            >
               Change password
             </Button>
           </Stack>

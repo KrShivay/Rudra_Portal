@@ -168,8 +168,15 @@ function SlipImage({
       )}
       {pdf && url && status === "ready" && (
         <Stack direction="row" gap={1}>
-          <Button onClick={() => setViewerOpen(true)}>{m.viewSlip}</Button>
-          <Button component="a" href={url} download="slip.pdf">
+          <Button data-testid="admin-credit-slip-open" onClick={() => setViewerOpen(true)}>
+            {m.viewSlip}
+          </Button>
+          <Button
+            data-testid="admin-credit-slip-download"
+            component="a"
+            href={url}
+            download="slip.pdf"
+          >
             {m.downloadPdf}
           </Button>
         </Stack>

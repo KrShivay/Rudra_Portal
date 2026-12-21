@@ -78,6 +78,7 @@ export function BankDirectory({
           {levels.map(({ label, value, query, change }, index) => (
             <Stack key={label} spacing={0.5}>
               <TextField
+                data-testid={`settlement-directory-select-${index}`}
                 inputProps={{ "data-testid": `settlement-directory-field-${index}` }}
                 select
                 id={`settlement-directory-${index}`}

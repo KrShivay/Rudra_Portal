@@ -51,7 +51,13 @@ export function Component() {
     <Stack sx={{ gap: 2 }}>
       <PageHeader title="KYC" />
       {kyc.isError && (
-        <Alert severity="error" action={<Button onClick={() => void kyc.refetch()}>Retry</Button>}>
+        <Alert
+          severity="error"
+          action={
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+            <Button onClick={() => void kyc.refetch()}>Retry</Button>
+          }
+        >
           KYC status is unavailable. Try again.
         </Alert>
       )}

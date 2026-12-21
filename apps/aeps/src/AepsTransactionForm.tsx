@@ -431,6 +431,7 @@ export function AepsTransactionForm({
                   error={errors.aadhaar}
                 />
                 <TextField
+                  data-testid="aeps-customer-mobile-field"
                   name="mobile"
                   label="Customer mobile number"
                   value={mobile}
@@ -463,6 +464,7 @@ export function AepsTransactionForm({
                   <FormControlLabel
                     control={
                       <Checkbox
+                        data-testid="aeps-customer-consent-control"
                         name="consent"
                         checked={consent}
                         inputProps={

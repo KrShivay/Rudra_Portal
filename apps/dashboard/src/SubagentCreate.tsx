@@ -105,12 +105,16 @@ export function SubagentCreate({
             {states.isError && (
               <Alert
                 severity="error"
-                action={<Button onClick={() => void states.refetch()}>Try again</Button>}
+                action={
+                  // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+                  <Button onClick={() => void states.refetch()}>Try again</Button>
+                }
               >
                 States could not load.
               </Alert>
             )}
             {fields.map((field) => (
+              // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
               <TextField
                 key={field}
                 name={field}

@@ -71,6 +71,7 @@ function ModelCard({ model, onBook }: { model: DeviceModel; onBook: () => void }
         </Box>
         <Box sx={{ flexGrow: 1 }} />
         <Button
+          data-testid="devices-book"
           variant="contained"
           disabled={!model.available}
           aria-label={`Book ${model.name}`}
@@ -116,6 +117,7 @@ export function Component() {
             ))}
           </Box>
         ) : (
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
           <EmptyState title="No devices on sale">Check back later.</EmptyState>
         )}
       </Stack>

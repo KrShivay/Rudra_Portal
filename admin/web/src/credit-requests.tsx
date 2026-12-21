@@ -287,7 +287,12 @@ export function CreditRequests({
           emptyDescription="Try another agent, status or date range."
           emptyAction={
             hasActiveFilters ? (
-              <Button size="small" variant="outlined" onClick={clearFilters}>
+              <Button
+                data-testid="admin-credit-clear-filters"
+                size="small"
+                variant="outlined"
+                onClick={clearFilters}
+              >
                 Clear filters
               </Button>
             ) : undefined
@@ -301,6 +306,7 @@ export function CreditRequests({
             children: (
               <>
                 <TextField
+                  data-testid="admin-credit-agent-field"
                   id="credit-agent-search"
                   name="agent"
                   size="small"
@@ -317,6 +323,7 @@ export function CreditRequests({
                   gap={1}
                 >
                   <TextField
+                    data-testid="admin-credit-from-field"
                     id="credit-date-from"
                     name="from"
                     label={m.dateFrom}
@@ -330,6 +337,7 @@ export function CreditRequests({
                     sx={{ flex: 1, minWidth: 0 }}
                   />
                   <TextField
+                    data-testid="admin-credit-to-field"
                     id="credit-date-to"
                     name="to"
                     label={m.dateTo}
@@ -600,7 +608,11 @@ function RequestDetailDrawer({
       {queued && timedOut && (
         <Alert
           severity="info"
-          action={<Button onClick={() => void detail.refetch()}>{m.retry}</Button>}
+          action={
+            <Button data-testid="admin-credit-detail-retry" onClick={() => void detail.refetch()}>
+              {m.retry}
+            </Button>
+          }
         >
           {m.pollingTimeout}
         </Alert>
@@ -875,6 +887,7 @@ function DecisionDialog({
             ]}
           />
           <TextField
+            data-testid="admin-credit-reject-reason-field"
             name="reasonCode"
             select
             SelectProps={{ native: true }}
@@ -894,6 +907,7 @@ function DecisionDialog({
             ))}
           </TextField>
           <TextField
+            data-testid="admin-credit-reject-note-field"
             name="note"
             label={m.note}
             multiline

@@ -561,6 +561,7 @@ function RechargeForm({
                             }}
                           >
                             <TextField
+                              data-testid="recharge-number-field"
                               id="recharge-number"
                               label={numberLabel}
                               fullWidth
@@ -583,6 +584,7 @@ function RechargeForm({
                               }}
                             />
                             <TextField
+                              data-testid="recharge-operator-field"
                               id="recharge-operator"
                               label="Operator"
                               autoComplete="off"
@@ -609,6 +611,7 @@ function RechargeForm({
                             </TextField>
                             {prepaid && (
                               <TextField
+                                data-testid="recharge-circle-field"
                                 id="recharge-circle"
                                 label="Circle"
                                 autoComplete="off"
@@ -636,6 +639,7 @@ function RechargeForm({
                             )}
                             {ott && (
                               <TextField
+                                data-testid="recharge-email-field"
                                 id="recharge-email"
                                 label="Email"
                                 type="email"

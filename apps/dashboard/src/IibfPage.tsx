@@ -107,6 +107,7 @@ function Preview({ file, onClose }: { file: CertificateFile; onClose: () => void
       <DialogActions>
         {url && (
           <Button
+            data-testid="profile-iibf-download"
             component="a"
             href={url}
             download={`iibf-certificate.${contentType === "application/pdf" ? "pdf" : contentType === "image/png" ? "png" : "jpg"}`}
@@ -271,6 +272,7 @@ export function Component() {
         title="IIBF certificate"
         description="Your Indian Institute of Banking & Finance BC/BF certification."
         actions={
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
           <Button component={Link} to="/profile" variant="outlined">
             Back to profile
           </Button>

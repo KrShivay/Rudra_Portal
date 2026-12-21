@@ -155,7 +155,12 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
         }
         emptyAction={
           locales.length > 0 && table.hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+            <Button
+              data-testid="admin-languages-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={table.clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -168,6 +173,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
           children: (
             <>
               <TextField
+                data-testid="admin-languages-search"
                 id={searchId}
                 label={m.search}
                 type="search"
@@ -230,6 +236,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
               <TableCell>
                 <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
                   <Button
+                    data-testid="admin-languages-translate"
                     size="small"
                     variant="outlined"
                     onClick={() => setTranslatorLocale(item.tag)}
@@ -237,6 +244,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                     {m.i18nTranslate}
                   </Button>
                   <Button
+                    data-testid="admin-languages-namespaces"
                     size="small"
                     variant="outlined"
                     onClick={() =>
@@ -247,6 +255,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                   </Button>
                   {canManage && item.tag !== "en" && (
                     <Button
+                      data-testid="admin-languages-toggle"
                       size="small"
                       variant="outlined"
                       disabled={!isEnabled && !canEnable}
@@ -304,6 +313,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
           {(fields) => (
             <>
               <TextField
+                data-testid="admin-languages-tag"
                 name="tag"
                 label={m.i18nTag}
                 required
@@ -311,6 +321,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                 placeholder="mr"
               />
               <TextField
+                data-testid="admin-languages-english-name"
                 name="englishName"
                 label={m.i18nEnglishName}
                 required
@@ -318,6 +329,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                 placeholder="Marathi"
               />
               <TextField
+                data-testid="admin-languages-native-name"
                 name="nativeName"
                 label={m.i18nNativeName}
                 required
@@ -325,17 +337,29 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                 placeholder="मराठी"
               />
               <TextField
+                data-testid="admin-languages-script"
                 name="script"
                 label={m.i18nScript}
                 required
                 error={fields.includes("script")}
                 placeholder="Deva"
               />
-              <TextField select name="direction" label={m.i18nDirection} defaultValue="ltr">
-                <MenuItem value="ltr">LTR</MenuItem>
-                <MenuItem value="rtl">RTL</MenuItem>
+              <TextField
+                data-testid="admin-languages-direction"
+                select
+                name="direction"
+                label={m.i18nDirection}
+                defaultValue="ltr"
+              >
+                <MenuItem data-testid="admin-languages-direction-ltr" value="ltr">
+                  LTR
+                </MenuItem>
+                <MenuItem data-testid="admin-languages-direction-rtl" value="rtl">
+                  RTL
+                </MenuItem>
               </TextField>
               <TextField
+                data-testid="admin-languages-min-completeness"
                 name="minCompleteness"
                 type="number"
                 label={m.i18nMinCompleteness}
@@ -344,6 +368,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
               />
               <Box sx={{ gridColumn: "1 / -1" }}>
                 <TextField
+                  data-testid="admin-languages-fallback-chain"
                   fullWidth
                   name="fallbackChain"
                   label={m.i18nFallbackChain}

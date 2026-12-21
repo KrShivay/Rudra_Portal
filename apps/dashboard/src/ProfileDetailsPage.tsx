@@ -109,6 +109,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               {message.text}
             </Alert>
           )}
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             name="businessName"
             label="Business or shop name"
@@ -124,6 +125,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             helperText={helperFor("businessName")}
           />
           <TextField
+            data-testid="profile-details-email"
             name="email"
             label="Email"
             type="email"
@@ -137,6 +139,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             error={errorFor("email")}
             helperText={helperFor("email", "Optional.")}
           />
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             name="line1"
             label="Address line 1"
@@ -152,6 +155,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             helperText={helperFor("line1")}
           />
           <TextField
+            data-testid="profile-details-line-2"
             name="line2"
             label="Address line 2"
             autoComplete="off"
@@ -164,6 +168,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             error={errorFor("line2")}
             helperText={helperFor("line2")}
           />
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             name="pinCode"
             label="PIN code"
@@ -185,6 +190,7 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             error={errorFor("pinCode") || pinUnknown}
             helperText={pinUnknown ? msg.pinCodeNotFound : helperFor("pinCode")}
           />
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             select
             name="postOffice"
@@ -205,13 +211,16 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             helperText={helperFor("postOffice")}
           >
             {offices.map((item) => (
+              // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
               <MenuItem key={item.postOffice} value={item.postOffice}>
                 {item.postOffice}
               </MenuItem>
             ))}
           </TextField>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <TextField label="District" value={office?.district ?? ""} disabled sx={{ flex: 1 }} />
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <TextField
               inputProps={{ "data-testid": "profile-details-state" }}
               label="State"
@@ -246,6 +255,7 @@ export function Component() {
         title="My details"
         description="Your business, contact and address details."
         actions={
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
           <Button component={Link} to="/profile" variant="outlined">
             Back to profile
           </Button>

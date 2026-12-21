@@ -25,7 +25,7 @@ export function KycBanner() {
       variant="outlined"
       sx={{ py: 0.25 }}
       action={
-        <Button component={RouterLink} to="/kyc" size="small">
+        <Button data-testid="kyc-banner-open" component={RouterLink} to="/kyc" size="small">
           {data.status === "in_progress" ? "Continue" : "Verify now"}
         </Button>
       }

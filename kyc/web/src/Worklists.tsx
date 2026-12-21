@@ -214,6 +214,7 @@ export function Queue({ api }: { api: KycApi }) {
           children: (
             <>
               <TextField
+                data-testid="kyc-queue-sort"
                 select
                 label="Sort"
                 size="small"
@@ -222,12 +223,17 @@ export function Queue({ api }: { api: KycApi }) {
                 sx={{ minWidth: 220 }}
               >
                 {Object.entries(sortOptions).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>
+                  <MenuItem
+                    data-testid={`kyc-queue-sort-option-${value.replaceAll("_", "-")}`}
+                    key={value}
+                    value={value}
+                  >
                     {label}
                   </MenuItem>
                 ))}
               </TextField>
               <TextField
+                data-testid="kyc-queue-ref-field"
                 label="Case reference"
                 type="search"
                 size="small"
@@ -241,6 +247,7 @@ export function Queue({ api }: { api: KycApi }) {
                 sx={{ width: { xs: "100%", sm: 190 } }}
               />
               <TextField
+                data-testid="kyc-queue-agent-field"
                 label="Mobile, agent code, or PAN"
                 type="search"
                 size="small"
@@ -258,6 +265,7 @@ export function Queue({ api }: { api: KycApi }) {
               <FormControlLabel
                 control={
                   <Checkbox
+                    data-testid="kyc-queue-actionable"
                     size="small"
                     checked={actionable}
                     onChange={(event) =>
@@ -274,6 +282,7 @@ export function Queue({ api }: { api: KycApi }) {
         pagination={
           query.data && (
             <PagePagination
+              testId="kyc-queue-pagination"
               cursor={{
                 number: pages.length + 1,
                 previous: () => filters.update({ pages: pages.slice(0, -1) }),
@@ -290,11 +299,21 @@ export function Queue({ api }: { api: KycApi }) {
         }
         emptyAction={
           filtered ? (
-            <Button size="small" variant="outlined" onClick={clear}>
+            <Button
+              data-testid="kyc-queue-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={clear}
+            >
               Clear filters
             </Button>
           ) : (
-            <Button size="small" variant="outlined" onClick={query.reload}>
+            <Button
+              data-testid="kyc-queue-refresh"
+              size="small"
+              variant="outlined"
+              onClick={query.reload}
+            >
               Refresh queue
             </Button>
           )
@@ -356,6 +375,7 @@ function OfficerTable({
 }) {
   return (
     <DataTable
+      testId="kyc-dashboard-officers"
       title="Officers activity"
       columns={[
         "Officer",
@@ -379,7 +399,11 @@ function OfficerTable({
           <TableCell align="right">{officer.counts.REJECTED}</TableCell>
           {onSelectOfficer && (
             <TableCell sx={{ whiteSpace: "nowrap" }}>
-              <Button size="small" onClick={() => onSelectOfficer(officer)}>
+              <Button
+                data-testid="kyc-dashboard-officer-activity"
+                size="small"
+                onClick={() => onSelectOfficer(officer)}
+              >
                 View activity
               </Button>
             </TableCell>
@@ -604,6 +628,7 @@ export function Dashboard({ api }: { api: KycApi }) {
         }}
       >
         <TextField
+          data-testid="kyc-dashboard-from"
           label="From (IST)"
           type="date"
           size="small"
@@ -624,6 +649,7 @@ export function Dashboard({ api }: { api: KycApi }) {
           sx={{ width: 148 }}
         />
         <TextField
+          data-testid="kyc-dashboard-to"
           label="To (IST)"
           type="date"
           size="small"
@@ -636,6 +662,7 @@ export function Dashboard({ api }: { api: KycApi }) {
           sx={{ width: 148 }}
         />
         <TextField
+          data-testid="kyc-dashboard-officer-search"
           label="Search officer"
           type="search"
           size="small"
@@ -654,7 +681,14 @@ export function Dashboard({ api }: { api: KycApi }) {
       ) : (
         <>
           {query.data?.syncPending && (
-            <Alert severity="info" action={<Button onClick={query.reload}>Refresh</Button>}>
+            <Alert
+              severity="info"
+              action={
+                <Button data-testid="kyc-dashboard-refresh" onClick={query.reload}>
+                  Refresh
+                </Button>
+              }
+            >
               {m.syncPending}
             </Alert>
           )}
@@ -719,7 +753,14 @@ export function OpenCases({ api }: { api: KycApi }) {
     <Stack gap={2.5}>
       <PageHeader title="Open cases" subtitle="Pending and assigned cases across all officers." />
       {query.data?.syncPending && (
-        <Alert severity="info" action={<Button onClick={query.reload}>Refresh</Button>}>
+        <Alert
+          severity="info"
+          action={
+            <Button data-testid="kyc-open-retry" onClick={query.reload}>
+              Refresh
+            </Button>
+          }
+        >
           {m.syncPending}
         </Alert>
       )}
@@ -759,6 +800,7 @@ export function OpenCases({ api }: { api: KycApi }) {
           children: (
             <>
               <TextField
+                data-testid="kyc-open-sort"
                 select
                 label="Sort"
                 size="small"
@@ -767,12 +809,17 @@ export function OpenCases({ api }: { api: KycApi }) {
                 sx={{ minWidth: 220 }}
               >
                 {Object.entries(sortOptions).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>
+                  <MenuItem
+                    data-testid={`kyc-open-sort-option-${value.replaceAll("_", "-")}`}
+                    key={value}
+                    value={value}
+                  >
                     {label}
                   </MenuItem>
                 ))}
               </TextField>
               <TextField
+                data-testid="kyc-open-officer"
                 select
                 label="Officer"
                 size="small"
@@ -780,10 +827,14 @@ export function OpenCases({ api }: { api: KycApi }) {
                 onChange={(event) => filters.update({ officer: event.target.value, pages: [] })}
                 sx={{ minWidth: 200 }}
               >
-                <MenuItem value="">All officers</MenuItem>
-                <MenuItem value="unassigned">Unassigned</MenuItem>
+                <MenuItem data-testid="kyc-open-officer-all" value="">
+                  All officers
+                </MenuItem>
+                <MenuItem data-testid="kyc-open-officer-unassigned" value="unassigned">
+                  Unassigned
+                </MenuItem>
                 {officers.data?.map((person) => (
-                  <MenuItem key={person.id} value={person.id}>
+                  <MenuItem data-testid="kyc-open-officer-option" key={person.id} value={person.id}>
                     {person.name}
                   </MenuItem>
                 ))}
@@ -794,6 +845,7 @@ export function OpenCases({ api }: { api: KycApi }) {
         pagination={
           query.data && (
             <PagePagination
+              testId="kyc-open-pagination"
               cursor={{
                 number: pages.length + 1,
                 previous: () => filters.update({ pages: pages.slice(0, -1) }),
@@ -811,6 +863,7 @@ export function OpenCases({ api }: { api: KycApi }) {
         emptyAction={
           filtered ? (
             <Button
+              data-testid="kyc-open-clear-filters"
               size="small"
               variant="outlined"
               onClick={() => filters.update({ officer: "", pages: [] })}
@@ -818,7 +871,12 @@ export function OpenCases({ api }: { api: KycApi }) {
               Clear filters
             </Button>
           ) : (
-            <Button size="small" variant="outlined" onClick={query.reload}>
+            <Button
+              data-testid="kyc-open-refresh"
+              size="small"
+              variant="outlined"
+              onClick={query.reload}
+            >
               Refresh cases
             </Button>
           )
@@ -849,6 +907,7 @@ export function OpenCases({ api }: { api: KycApi }) {
             <TableCell data-wide sx={{ whiteSpace: "nowrap" }}>
               <Stack direction="row" gap={0.5} flexWrap="nowrap" alignItems="center">
                 <Button
+                  data-testid="kyc-open-view-case"
                   size="small"
                   component={Link}
                   to={`/manager/cases/${encodeURIComponent(item.reviewId)}`}
@@ -858,6 +917,7 @@ export function OpenCases({ api }: { api: KycApi }) {
                   View case
                 </Button>
                 <Button
+                  data-testid="kyc-open-reassign"
                   size="small"
                   onClick={() => setReassignTarget(item)}
                   sx={{ whiteSpace: "nowrap" }}

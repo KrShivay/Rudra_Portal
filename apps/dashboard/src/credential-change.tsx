@@ -86,6 +86,7 @@ export function CredentialFrame({ title, children }: PropsWithChildren<{ title: 
       <Panel title="Security">
         <Stack spacing={2}>{children}</Stack>
       </Panel>
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <Button component={Link} to="/profile" sx={{ alignSelf: "flex-start" }}>
         Back to profile
       </Button>

@@ -246,6 +246,7 @@ function EditForm({
               <>
                 {fields.map(({ key, label, maxLength }) => (
                   <TextField
+                    data-testid={`credit-edit-details-field-${key.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
                     key={key}
                     name={key}
                     label={label}

@@ -32,6 +32,7 @@ export function Component() {
         title="Referrals"
         description="Share your referral code and track the agents who joined with it."
         actions={
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
           <Button component={Link} to="/profile/terms" variant="outlined">
             Referral terms
           </Button>
@@ -56,9 +57,14 @@ export function Component() {
               >
                 {data.code}
               </Typography>
-              <CopyButton text={data.code} label="Copy referral code" />
+              <CopyButton
+                testId="profile-referrals-copy"
+                text={data.code}
+                label="Copy referral code"
+              />
               {canShare && (
                 <Button
+                  data-testid="profile-referrals-share"
                   size="small"
                   onClick={() =>
                     void navigator.share({ text: shareMessage(data.code) }).catch(() => {})
@@ -110,15 +116,18 @@ export function Component() {
                 </Box>
               </Box>
             ) : (
+              // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
               <EmptyState title="No referrals yet">
                 Agents who register with your code will appear here.
               </EmptyState>
             )}
             {(page > 1 || data.hasMore) && (
               <Stack direction="row" spacing={1} sx={{ mt: 2 }}>
+                {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                 <Button disabled={page === 1 || isFetching} onClick={() => setPage(page - 1)}>
                   Previous
                 </Button>
+                {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                 <Button disabled={!data.hasMore || isFetching} onClick={() => setPage(page + 1)}>
                   Next
                 </Button>

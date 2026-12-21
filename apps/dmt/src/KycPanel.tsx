@@ -46,6 +46,7 @@ function Consent({
       <FormControlLabel
         control={
           <Checkbox
+            data-testid="dmt-kyc-consent-control"
             inputProps={
               {
                 "data-testid": "dmt-kyc-consent",

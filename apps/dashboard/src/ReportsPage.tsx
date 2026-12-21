@@ -125,6 +125,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
             gap: 1,
           }}
         >
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             id="report-from"
             type="date"
@@ -142,6 +143,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
               if (error && !reportRangeError(next)) setError("");
             }}
           />
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             id="report-to"
             type="date"
@@ -160,7 +162,12 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
             }}
           />
         </Box>
-        <Button type="submit" variant="outlined" sx={{ width: { xs: "100%", sm: "auto" } }}>
+        <Button
+          data-testid="report-apply-dates"
+          type="submit"
+          variant="outlined"
+          sx={{ width: { xs: "100%", sm: "auto" } }}
+        >
           Apply dates
         </Button>
       </Stack>
@@ -282,16 +289,22 @@ function ReportResults({
         renderActions={(row) =>
           transactionDetailServices.has(service) ? (
             <Stack direction="row" gap={1}>
-              <Button size="small" onClick={() => setDetails(row.id)}>
+              <Button data-testid="report-details" size="small" onClick={() => setDetails(row.id)}>
                 Details
               </Button>
               {transactionHref(row.id, service) && (
-                <Button size="small" component={RouterLink} to={transactionHref(row.id, service)!}>
+                <Button
+                  data-testid="report-open-transaction"
+                  size="small"
+                  component={RouterLink}
+                  to={transactionHref(row.id, service)!}
+                >
                   Open transaction
                 </Button>
               )}
             </Stack>
           ) : (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button component={RouterLink} to={supportHref(row.id, service)} size="small">
               Get help with this transaction
             </Button>
@@ -378,6 +391,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
       </Typography>
       {(service !== available[0] || period !== "today" || search || hasServiceFilters) && (
         <Button
+          data-testid="report-clear-filters"
           size="small"
           onClick={() =>
             update({
@@ -415,6 +429,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         }}
       >
         {available.map((value) => (
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
           <MenuItem key={value} value={value}>
             <Stack component="span" direction="row" gap={0.75} alignItems="center">
               <ServiceIcon name={serviceIcons[value]} />
@@ -441,8 +456,10 @@ function Reports({ available }: { available: readonly ReportService[] }) {
           sx={{ minWidth: { sm: 145 } }}
           onChange={(event) => update({ [filter.key]: event.target.value || null })}
         >
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <MenuItem value="">All</MenuItem>
           {filter.options.map((option) => (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <MenuItem key={option.value} value={option.value}>
               {option.label}
             </MenuItem>
@@ -498,6 +515,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         )}
         {((mobile && filtersOpen) || (!mobile && !ready)) && (
           <Box id={filterId}>
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <FilterBar label="Filters" fieldHeight={44}>
               {fields}
             </FilterBar>

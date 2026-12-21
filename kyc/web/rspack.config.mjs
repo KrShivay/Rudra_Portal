@@ -14,7 +14,11 @@ export default (_, argv) => {
     title: "KYC",
   });
   // The shared production budget plugin uses a fixed list. This app checks its own budget.
-  if (argv.mode === "production") config.plugins.shift();
+  if (argv.mode === "production") {
+    config.plugins.shift();
+    // Keep the bootstrap dependencies in fewer chunks for better gzip compression.
+    config.optimization.splitChunks.maxSize = 750000;
+  }
   if (argv.mode === "development") {
     config.plugins.push(
       new rspack.DefinePlugin({

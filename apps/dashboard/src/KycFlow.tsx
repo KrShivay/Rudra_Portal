@@ -99,6 +99,7 @@ function AadhaarStep({
       </Typography>
       {errors.form && <Alert severity="error">{errors.form}</Alert>}
       <AadhaarField
+        testId="kyc-aadhaar"
         concealed
         inputRef={aadhaarInput}
         value={aadhaar}
@@ -109,13 +110,18 @@ function AadhaarStep({
       <div>
         <FormControlLabel
           control={
-            <Checkbox checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+            <Checkbox
+              data-testid="kyc-consent"
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+            />
           }
           label={KYC_CONSENT}
         />
         {errors.consent && <FormHelperText error>{errors.consent}</FormHelperText>}
       </div>
       <Button
+        data-testid="kyc-send-otp"
         type="submit"
         variant="contained"
         disabled={busy || retrySeconds > 0}
@@ -170,6 +176,7 @@ function OtpStep({
 
   return (
     <OtpForm
+      testId="kyc-otp"
       label="Aadhaar OTP"
       submitLabel="Verify OTP"
       otp={otp}
@@ -240,6 +247,7 @@ function BiometricStep({ session, onDone }: { session: Session; onDone: () => vo
         installHref={rdServiceGuide}
       />
       <Button
+        data-testid="kyc-biometric-submit"
         type="submit"
         variant="contained"
         disabled={!captured || busy}

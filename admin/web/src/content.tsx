@@ -272,7 +272,12 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
         }
         emptyAction={
           query.data?.length && table.hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+            <Button
+              data-testid="admin-content-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={table.clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -285,6 +290,7 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
           children: (
             <>
               <TextField
+                data-testid="admin-content-search-field"
                 id={searchId}
                 label={m.search}
                 type="search"
@@ -401,12 +407,14 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
           selectedItem && (
             <Stack direction="row" justifyContent="flex-end" gap={1}>
               <Button
+                data-testid="admin-content-detail-edit"
                 variant="outlined"
                 onClick={() => setAction({ kind: "edit", item: selectedItem })}
               >
                 {m.edit}
               </Button>
               <Button
+                data-testid="admin-content-detail-delete"
                 variant="outlined"
                 color="error"
                 onClick={() => setAction({ kind: "delete", item: selectedItem })}
@@ -607,14 +615,20 @@ function ContentFields({
           {...errors("severity")}
         >
           {severities.map((value) => (
-            <MenuItem key={value} value={value}>
+            <MenuItem data-testid={`admin-content-severity-${value}`} key={value} value={value}>
               {m.severities[value]}
             </MenuItem>
           ))}
         </TextField>
       )}
       <FormControlLabel
-        control={<Checkbox name="active" defaultChecked={prior?.active ?? true} />}
+        control={
+          <Checkbox
+            data-testid="admin-content-active"
+            name="active"
+            defaultChecked={prior?.active ?? true}
+          />
+        }
         label={m.active}
       />
     </>

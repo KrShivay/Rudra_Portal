@@ -39,6 +39,7 @@ export function CashBranches({ bank, close }: { bank: DepositBank; close: () => 
             }}
           >
             <TextField
+              data-testid="credit-branches-search-field"
               fullWidth
               label="Search branches"
               placeholder="Branch, city, state or PIN code"

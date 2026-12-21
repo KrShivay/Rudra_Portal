@@ -288,6 +288,7 @@ function CertificateDrawer({
                 (certificate.contentType === "application/pdf" ? (
                   <Stack gap={1}>
                     <Button
+                      data-testid="admin-iibf-preview-full"
                       variant="outlined"
                       size="small"
                       sx={{ alignSelf: "flex-start" }}
@@ -329,6 +330,7 @@ function CertificateDrawer({
                 ))}
               {canReview && certificate.status === "pending_review" && (
                 <TextField
+                  data-testid="admin-iibf-reject-reason"
                   name="reason"
                   label="Rejection reason"
                   multiline
@@ -446,6 +448,7 @@ export function IibfCertificates({ role }: { role: string }) {
         subtitle="Verify uploaded IIBF certificates and record approval or rejection reasons."
       />
       <DataTable
+        testId="admin-iibf-certificates"
         title="IIBF certificates"
         columns={[m.agent, m.status, "Uploaded (IST)", "Reason", m.actions]}
         mobileCards
@@ -459,6 +462,7 @@ export function IibfCertificates({ role }: { role: string }) {
         emptyAction={
           status !== "pending_review" ? (
             <Button
+              data-testid="admin-iibf-pending"
               size="small"
               variant="outlined"
               onClick={() => {
@@ -485,7 +489,14 @@ export function IibfCertificates({ role }: { role: string }) {
             />
           ),
         }}
-        pagination={<PagePagination page={page} hasMore={data?.hasMore} onPageChange={setPage} />}
+        pagination={
+          <PagePagination
+            testId="admin-iibf-pagination"
+            page={page}
+            hasMore={data?.hasMore}
+            onPageChange={setPage}
+          />
+        }
       >
         {items.map((row) => (
           <TableRow
@@ -516,6 +527,7 @@ export function IibfCertificates({ role }: { role: string }) {
             <TableCell>{row.reviewReason ?? "—"}</TableCell>
             <TableCell>
               <Button
+                data-testid="admin-iibf-open"
                 size="small"
                 aria-label={`Open certificate for ${row.agent.name}`}
                 onClick={() => openDrawer(row.agent.id)}

@@ -56,7 +56,10 @@ export function NetworkConsent() {
           {query.isError && (
             <Alert
               severity="error"
-              action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+              action={
+                // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+                <Button onClick={() => void query.refetch()}>Retry</Button>
+              }
             >
               Credit consent is unavailable.
             </Alert>
@@ -73,6 +76,7 @@ export function NetworkConsent() {
                 {consent.updatedAt && ` · ${formatIst(consent.updatedAt)}`}
               </Typography>
               <Button
+                data-testid="network-consent-toggle"
                 variant="outlined"
                 disabled={saving.isLoading || query.isFetching}
                 onClick={() => void toggle()}

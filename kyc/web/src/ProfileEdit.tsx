@@ -117,6 +117,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
         {fields.map(([field, label, type, maxLength]) => (
           <Stack key={field} direction="row" gap={1} alignItems="center">
             <TextField
+              data-testid={`kyc-profile-edit-field-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
               fullWidth
               size="small"
               label={label}
@@ -164,11 +165,18 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
                 <Stack key={doc.documentId} gap={0.5}>
                   <Typography>{doc.label}</Typography>
                   <Stack direction="row" gap={1} flexWrap="wrap">
-                    <Button onClick={() => setView(doc)}>View {doc.label}</Button>
+                    <Button data-testid="kyc-profile-document-view" onClick={() => setView(doc)}>
+                      View {doc.label}
+                    </Button>
                     {closed && (
-                      <Button component="label" disabled={busy}>
+                      <Button
+                        data-testid="kyc-profile-document-replace"
+                        component="label"
+                        disabled={busy}
+                      >
                         Replace {doc.label}
                         <input
+                          data-testid="kyc-profile-document-file"
                           hidden
                           type="file"
                           aria-label={`Replace ${doc.label}`}
@@ -196,6 +204,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
                     )}
                     {selected && (
                       <Button
+                        data-testid="kyc-profile-document-remove"
                         disabled={busy}
                         onClick={() => {
                           changed();
@@ -215,6 +224,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
         {closed && (
           <>
             <TextField
+              data-testid="kyc-profile-reason-code-field"
               select
               SelectProps={{
                 native: true,
@@ -240,6 +250,7 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
               ))}
             </TextField>
             <TextField
+              data-testid="kyc-profile-reason-field"
               label="Correction reason"
               required
               multiline
@@ -282,7 +293,11 @@ function CorrectionForm({ api, profile }: { api: KycApi; profile: Profile }) {
         <DialogTitle id="confirm-profile-title">Submit profile correction?</DialogTitle>
         <DialogContent>This will open a new KYC review for {profile.agentName}.</DialogContent>
         <DialogActions>
-          <Button disabled={save.busy} onClick={() => setConfirmation(undefined)}>
+          <Button
+            data-testid="kyc-profile-confirm-cancel"
+            disabled={save.busy}
+            onClick={() => setConfirmation(undefined)}
+          >
             Cancel
           </Button>
           <Button
@@ -399,6 +414,7 @@ export function ProfileEdit({ api }: { api: KycApi }) {
             gap={1.5}
           >
             <TextField
+              data-testid="kyc-profile-search-field"
               name="mobile"
               label="Mobile, agent code, or PAN"
               type="search"

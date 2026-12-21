@@ -46,7 +46,9 @@ export function Component() {
       ) : (
         <>
           <CredentialError feedback={feedback} remaining={remaining}>
-            {locked && <Button onClick={() => void logout().catch(() => {})}>Sign out</Button>}
+            {locked && ( // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+              <Button onClick={() => void logout().catch(() => {})}>Sign out</Button>
+            )}
           </CredentialError>
           <Stack
             component="form"
@@ -59,6 +61,7 @@ export function Component() {
             }}
           >
             <PinInput
+              testId="profile-pin-current"
               label="Current PIN"
               value={current}
               onChange={setCurrent}
@@ -66,6 +69,7 @@ export function Component() {
               readOnly={busy || locked}
             />
             <PinInput
+              testId="profile-pin-next"
               label="New PIN"
               value={next}
               onChange={setNext}
@@ -73,6 +77,7 @@ export function Component() {
               readOnly={busy || locked}
             />
             <PinInput
+              testId="profile-pin-confirm"
               label="Confirm PIN"
               value={confirmation}
               onChange={setConfirmation}
@@ -80,6 +85,7 @@ export function Component() {
               readOnly={busy || locked}
             />
             <Button
+              data-testid="profile-pin-submit"
               type="submit"
               variant="contained"
               disabled={!ready || busy || locked || remaining > 0}

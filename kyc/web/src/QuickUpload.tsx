@@ -152,6 +152,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
           </Stack>
 
           <TextField
+            data-testid="kyc-upload-mobile"
             name="agentMobile"
             label="Contact Number"
             type="tel"
@@ -170,6 +171,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
           <FormControl size="small" required error={!!fieldErrors.imageType}>
             <InputLabel id="quick-upload-image-type-label">Image Type</InputLabel>
             <Select
+              data-testid="kyc-upload-image-type"
               labelId="quick-upload-image-type-label"
               label="Image Type"
               name="imageType"
@@ -181,7 +183,11 @@ export function QuickUpload({ api }: { api: KycApi }) {
               inputProps={{ "aria-invalid": !!fieldErrors.imageType }}
             >
               {imageTypes.map((option) => (
-                <MenuItem key={option.value} value={option.value}>
+                <MenuItem
+                  data-testid={`kyc-upload-image-type-option-${option.value.replaceAll("_", "-")}`}
+                  key={option.value}
+                  value={option.value}
+                >
                   {option.label}
                 </MenuItem>
               ))}
@@ -191,6 +197,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
 
           <Stack gap={0.5}>
             <Button
+              data-testid="kyc-upload-image-choose"
               component="label"
               variant="outlined"
               disabled={submission.busy || reading.busy}
@@ -198,6 +205,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
             >
               Choose image (max 3 MiB)
               <input
+                data-testid="kyc-upload-image-input"
                 hidden
                 name="file"
                 type="file"
@@ -233,6 +241,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
           </Stack>
 
           <TextField
+            data-testid="kyc-upload-remarks"
             name="remarks"
             label="Remarks"
             required
@@ -250,6 +259,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
           />
 
           <Button
+            data-testid="kyc-upload-submit"
             type="submit"
             variant="contained"
             disabled={submission.busy || reading.busy}
@@ -273,10 +283,15 @@ export function QuickUpload({ api }: { api: KycApi }) {
           for {confirmation?.agentMobile}.
         </DialogContent>
         <DialogActions>
-          <Button disabled={submission.busy} onClick={() => setConfirmation(undefined)}>
+          <Button
+            data-testid="kyc-upload-confirm-cancel"
+            disabled={submission.busy}
+            onClick={() => setConfirmation(undefined)}
+          >
             {m.cancel}
           </Button>
           <Button
+            data-testid="kyc-upload-confirm-submit"
             variant="contained"
             disabled={submission.busy}
             onClick={() => {

@@ -359,6 +359,7 @@ export function RequestForm({
                   value={item.id}
                   control={
                     <Radio
+                      data-testid="credit-account-radio"
                       inputRef={index === 0 ? register("accountId").ref : undefined}
                       inputProps={{
                         ...{ "data-testid": `credit-account-option-${item.id}` },

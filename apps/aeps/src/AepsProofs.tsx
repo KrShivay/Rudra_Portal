@@ -122,6 +122,7 @@ export function AepsProofs({
             }}
           >
             <TextField
+              data-testid="aeps-proof-otp-field"
               name="otp"
               label={msg.otp}
               value={otp}

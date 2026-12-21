@@ -116,6 +116,7 @@ export function RaiseComplaintDialog({
             ) : (
               <>
                 <TextField
+                  data-testid="bbps-complaint-type-field"
                   id="bbps-complaint-disposition"
                   select
                   label="Complaint type"
@@ -145,6 +146,7 @@ export function RaiseComplaintDialog({
                   ))}
                 </TextField>
                 <TextField
+                  data-testid="bbps-complaint-description-field"
                   id="bbps-complaint-description"
                   label="Description"
                   required
@@ -237,6 +239,7 @@ export function ComplaintsPanel() {
           data-testid="bbps-complaints-filter"
         >
           <TextField
+            data-testid="bbps-complaints-search-field"
             label="Search complaints"
             size="small"
             value={draft}
@@ -246,6 +249,7 @@ export function ComplaintsPanel() {
             onChange={(event) => setDraft(event.target.value)}
           />
           <TextField
+            data-testid="bbps-complaints-status-field"
             select
             label="Status"
             size="small"

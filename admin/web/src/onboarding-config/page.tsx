@@ -252,7 +252,12 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
           }
           emptyAction={
             versions.data?.length && table.hasActiveFilters ? (
-              <Button size="small" variant="outlined" onClick={table.clearFilters}>
+              <Button
+                data-testid="admin-onboarding-clear-filters"
+                size="small"
+                variant="outlined"
+                onClick={table.clearFilters}
+              >
                 Clear filters
               </Button>
             ) : undefined
@@ -265,6 +270,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
             children: (
               <>
                 <TextField
+                  data-testid="admin-onboarding-search-field"
                   id={searchId}
                   label="Search"
                   type="search"

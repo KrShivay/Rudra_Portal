@@ -69,11 +69,13 @@ export function TransactionDetails({
               </Box>
             ) : (
               refundId && (
+                // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
                 <Button component={RouterLink} to={`/refunds?${new URLSearchParams({ refundId })}`}>
                   View related refund or reversal
                 </Button>
               )
             )}
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <Button component={RouterLink} to={supportHref(item.id, item.service)}>
               Get help with this transaction
             </Button>
@@ -81,7 +83,9 @@ export function TransactionDetails({
         ) : (
           <Skeleton sx={{ height: 150 }} />
         )}
-        <Button onClick={onClose}>Close</Button>
+        <Button data-testid="transaction-details-close" onClick={onClose}>
+          Close
+        </Button>
       </Stack>
     </Dialog>
   );

@@ -56,6 +56,7 @@ export function ConsentDialog({
             <FormControlLabel
               control={
                 <Checkbox
+                  data-testid="bbps-consent-control"
                   checked={checked}
                   inputProps={{ "data-testid": "bbps-consent-checkbox" } as object}
                   onChange={(event) => {

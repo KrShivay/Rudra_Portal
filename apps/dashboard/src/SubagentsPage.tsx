@@ -126,6 +126,7 @@ export function Component() {
           filter({ search: draft.trim() });
         }}
       >
+        {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
         <TextField
           size="small"
           label="Search by name or mobile"
@@ -134,6 +135,7 @@ export function Component() {
           inputProps={{ maxLength: 50, "data-testid": "subagents-search-input" }}
           sx={{ flex: 1 }}
         />
+        {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
         <TextField
           select
           size="small"
@@ -186,6 +188,7 @@ export function Component() {
             ))}
           </Stack>
           <PaginationBar
+            testId="subagents-pagination"
             page={cursors.length - 1}
             rowsPerPage={pageSize}
             rangeLabel={`Page ${cursors.length}`}

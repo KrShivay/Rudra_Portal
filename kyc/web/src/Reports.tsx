@@ -248,7 +248,12 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
         empty={query.data && !rows.length ? m.noCases : undefined}
         emptyAction={
           hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={clearFilters}>
+            <Button
+              data-testid="kyc-report-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -262,6 +267,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
           children: (
             <>
               <TextField
+                data-testid="kyc-report-status"
                 select
                 label="Status"
                 size="small"
@@ -274,14 +280,21 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                 }
                 sx={{ minWidth: 140 }}
               >
-                <MenuItem value="">All statuses</MenuItem>
+                <MenuItem data-testid="kyc-report-status-all" value="">
+                  All statuses
+                </MenuItem>
                 {Object.entries(statuses).map(([value, label]) => (
-                  <MenuItem key={value} value={value}>
+                  <MenuItem
+                    data-testid={`kyc-report-status-option-${value.replaceAll("_", "-")}`}
+                    key={value}
+                    value={value}
+                  >
                     {label}
                   </MenuItem>
                 ))}
               </TextField>
               <TextField
+                data-testid="kyc-report-from"
                 label="From (IST)"
                 type="date"
                 size="small"
@@ -293,6 +306,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                 sx={{ width: 148 }}
               />
               <TextField
+                data-testid="kyc-report-to"
                 label="To (IST)"
                 error={!!rangeError}
                 type="date"
@@ -308,6 +322,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                 sx={{ width: 148 }}
               />
               <TextField
+                data-testid="kyc-report-agent-field"
                 label="Mobile, agent code, or PAN"
                 type="search"
                 size="small"
@@ -327,6 +342,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
               />
               {manager && officers.data && (
                 <TextField
+                  data-testid="kyc-report-officer"
                   select
                   label="Officer"
                   size="small"
@@ -336,9 +352,15 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
                   }
                   sx={{ minWidth: 160 }}
                 >
-                  <MenuItem value="">All officers</MenuItem>
+                  <MenuItem data-testid="kyc-report-officer-all" value="">
+                    All officers
+                  </MenuItem>
                   {officers.data.map((officer) => (
-                    <MenuItem key={officer.id} value={officer.id}>
+                    <MenuItem
+                      data-testid="kyc-report-officer-option"
+                      key={officer.id}
+                      value={officer.id}
+                    >
                       {officer.name}
                     </MenuItem>
                   ))}
@@ -389,7 +411,13 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
           </>
         }
         pagination={
-          query.data && <PagePagination cursor={cursor} nextCursor={query.data.nextCursor} />
+          query.data && (
+            <PagePagination
+              testId="kyc-report-pagination"
+              cursor={cursor}
+              nextCursor={query.data.nextCursor}
+            />
+          )
         }
       >
         {rows.map((row) => (
@@ -409,6 +437,7 @@ export function Reports({ api, manager }: { api: KycApi; manager: boolean }) {
             </TableCell>
             <TableCell sx={{ whiteSpace: "nowrap" }}>
               <Button
+                data-testid="kyc-report-view-case"
                 size="small"
                 component={Link}
                 to={`/${manager ? "manager" : "officer/report"}/cases/${encodeURIComponent(row.reviewId)}`}

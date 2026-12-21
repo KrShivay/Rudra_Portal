@@ -53,7 +53,14 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
         <OutcomeHost releaseId={releaseId} />
         <AdminFrame profile={profile} signOut={signOut} signingOut={logout.busy}>
           {logout.error && (
-            <Alert severity="error" action={<Button onClick={signOut}>{m.retry}</Button>}>
+            <Alert
+              severity="error"
+              action={
+                <Button data-testid="admin-auth-retry" onClick={signOut}>
+                  {m.retry}
+                </Button>
+              }
+            >
               {logout.error.text}
             </Alert>
           )}
@@ -159,7 +166,12 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
                     <Typography component="h1" variant="h1">
                       {m.notFound}
                     </Typography>
-                    <Button component={Link} to="/" sx={{ alignSelf: "start" }}>
+                    <Button
+                      data-testid="admin-route-back"
+                      component={Link}
+                      to="/"
+                      sx={{ alignSelf: "start" }}
+                    >
                       {m.back}
                     </Button>
                   </Stack>

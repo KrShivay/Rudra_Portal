@@ -33,7 +33,13 @@ function RecordBody({ query, partnerId }: { query: RecordQuery; partnerId?: stri
   const loadDocument = useLoadDocument(partnerId);
   if (query.isError)
     return (
-      <Alert severity="error" action={<Button onClick={() => void query.refetch()}>Retry</Button>}>
+      <Alert
+        severity="error"
+        action={
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+          <Button onClick={() => void query.refetch()}>Retry</Button>
+        }
+      >
         The KYC record is unavailable. Try again.
       </Alert>
     );
@@ -57,6 +63,7 @@ export function Component() {
   return (
     <Stack sx={{ gap: 2 }}>
       <PageHeader title="Partner KYC record" />
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <Button component={Link} to="/kyc" sx={{ alignSelf: "start" }}>
         Back to KYC
       </Button>

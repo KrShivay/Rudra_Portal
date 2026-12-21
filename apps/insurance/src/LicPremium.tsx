@@ -281,6 +281,7 @@ export function LicPremium() {
                     <Stack ref={formRef} spacing={2}>
                       {fields.map(({ name, label, type, ...input }) => (
                         <TextField
+                          data-testid={`insurance-lic-field-${name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
                           FormHelperTextProps={{
                             ...{
                               "data-testid": `insurance-lic-feedback-${name === "policyNumber" ? "policy-number" : name === "dateOfBirth" ? "date-of-birth" : name}`,

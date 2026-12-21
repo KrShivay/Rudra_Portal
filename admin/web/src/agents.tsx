@@ -187,6 +187,7 @@ export function Agents({ role }: { role: AgentRole }) {
           children: (
             <>
               <TextField
+                data-testid="admin-agents-search-field"
                 id="agent-mobile-search"
                 name="mobile"
                 label={m.agentLookup}
@@ -254,6 +255,7 @@ export function Agents({ role }: { role: AgentRole }) {
           {(fields) => (
             <>
               <TextField
+                data-testid="admin-agent-create-name-field"
                 name="name"
                 label={m.name}
                 required
@@ -262,6 +264,7 @@ export function Agents({ role }: { role: AgentRole }) {
                 error={fields.includes("name")}
               />
               <TextField
+                data-testid="admin-agent-create-mobile-field"
                 name="mobile"
                 label={m.mobile}
                 type="tel"
@@ -287,6 +290,7 @@ export function Agents({ role }: { role: AgentRole }) {
 function Entitlements({ initial = [], invalid }: { initial?: string[]; invalid: boolean }) {
   return (
     <TextField
+      data-testid="admin-agent-services"
       name="services"
       sx={{ gridColumn: "1 / -1" }}
       label={m.entitlements}
@@ -558,6 +562,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               actions={
                 device && canReset(role) ? (
                   <Button
+                    data-testid="admin-agent-revoke-device"
                     size="small"
                     variant="outlined"
                     disabled={deviceQuery.isFetching}
@@ -685,6 +690,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               <>
                 <Typography sx={{ gridColumn: "1 / -1" }}>{m.proofHint}</Typography>
                 <TextField
+                  data-testid="admin-agent-proofs-pan-field"
                   name="pan"
                   label={m.pan}
                   autoComplete="off"
@@ -692,6 +698,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   error={fields.includes("pan")}
                 />
                 <TextField
+                  data-testid="admin-agent-proofs-dob-field"
                   name="dob"
                   label={m.dob}
                   type="date"

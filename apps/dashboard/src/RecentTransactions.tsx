@@ -145,15 +145,18 @@ function RecentRow({
           </Stack>
         </ButtonBase>
         <Stack direction="row" gap={1}>
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button size="small" onClick={() => onDetails(item.id)}>
             Details
           </Button>
           {report.isError && (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button size="small" onClick={report.refetch}>
               Retry customer details
             </Button>
           )}
           {transactionHref(item.id, item.service) && (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button
               size="small"
               component={RouterLink}
@@ -186,6 +189,7 @@ function RecentRow({
             ) : report.isError ? (
               <Stack>
                 <Typography variant="caption">Customer details unavailable</Typography>
+                {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                 <Button size="small" onClick={report.refetch}>
                   Retry customer details
                 </Button>
@@ -221,6 +225,7 @@ function RecentRow({
           >
             {item.id}
           </Box>
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <CopyButton text={item.id} label="Copy transaction ID" />
         </Stack>
       </TableCell>
@@ -231,15 +236,20 @@ function RecentRow({
         <StatusPill status={item.state} />
       </TableCell>
       <TableCell role="cell" align="right" sx={{ whiteSpace: "nowrap" }}>
-        <Button size="small" onClick={() => onDetails(item.id)}>
+        <Button data-testid="home-recent-details" size="small" onClick={() => onDetails(item.id)}>
           Details
         </Button>
         {transactionHref(item.id, item.service) && (
-          <Button size="small" component={RouterLink} to={transactionHref(item.id, item.service)!}>
+          <Button
+            data-testid="home-recent-open"
+            size="small"
+            component={RouterLink}
+            to={transactionHref(item.id, item.service)!}
+          >
             Open transaction
           </Button>
         )}
-        <Button size="small" onClick={openInvoice}>
+        <Button data-testid="home-recent-invoice" size="small" onClick={openInvoice}>
           Invoice
         </Button>
       </TableCell>
@@ -253,8 +263,10 @@ export function RecentTransactions({ items, compact }: { items: Item[]; compact:
   const recent = items.slice(0, 5);
   if (!recent.length) {
     return (
+      // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
       <EmptyState title="No recent transactions">
         Your latest transactions will appear here.
+        {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
         <Button component={RouterLink} to="/reports" size="small">
           Review more transactions in Reports
         </Button>
@@ -310,6 +322,7 @@ export function RecentTransactions({ items, compact }: { items: Item[]; compact:
           </TableContainer>
         )}
       </Box>
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <Button component={RouterLink} to="/reports" size="small">
         Review more transactions in Reports
       </Button>

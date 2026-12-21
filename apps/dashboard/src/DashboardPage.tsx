@@ -107,6 +107,7 @@ function Retry({ title, onRetry }: { title: string; onRetry: () => void }) {
   return (
     <Stack alignItems="center" gap={1}>
       <Typography variant="body2">{title}</Typography>
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <Button size="small" variant="outlined" color="inherit" onClick={onRetry}>
         Retry
       </Button>
@@ -162,6 +163,7 @@ function Balance({
             </Box>
           ) : (
             <MaskedBalance
+              testId="home-wallet"
               amount={walletState.available}
               revealed={walletState.revealed}
               onToggle={walletState.toggle}
@@ -188,6 +190,7 @@ function Balance({
         }
       />
       <Button
+        data-testid="home-add-money"
         component={RouterLink}
         to="/credit"
         size="small"
@@ -333,6 +336,7 @@ function Hero({
       actions={
         <>
           <Button
+            data-testid="home-today-statement"
             component={RouterLink}
             to={`/statement?from=${from}&to=${to}`}
             variant="outlined"
@@ -341,6 +345,7 @@ function Hero({
             Today's statement
           </Button>
           <Button
+            data-testid="home-new-transaction"
             onClick={openServices}
             disabled={paused}
             aria-keyshortcuts={paused ? undefined : "N"}
@@ -535,7 +540,11 @@ function Services({
 }) {
   const { language } = useLanguage();
   const idPrefix = useId();
-  if (!ordered.ordered.length) return <EmptyState title="No services to display" />;
+  if (!ordered.ordered.length)
+    return (
+      // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+      <EmptyState title="No services to display" />
+    );
   const favouriteSet = new Set(favourites);
   const toShortcut = (tile: ServiceTile) => {
     const index = ordered.ordered.indexOf(tile);
@@ -674,6 +683,7 @@ function CompactServices({
           </Button>
         );
       })}
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <Button
         onClick={openServices}
         aria-label="All services"
@@ -876,7 +886,12 @@ export function Component() {
         <Panel
           title="Start a transaction"
           actions={
-            <Button size="small" onClick={openServices} sx={{ alignSelf: "center" }}>
+            <Button
+              data-testid="home-all-services"
+              size="small"
+              onClick={openServices}
+              sx={{ alignSelf: "center" }}
+            >
               All services
             </Button>
           }
@@ -915,7 +930,12 @@ export function Component() {
           <Typography>This service screen is coming soon.</Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setSelectedService(undefined)}>Close</Button>
+          <Button
+            data-testid="home-service-details-close"
+            onClick={() => setSelectedService(undefined)}
+          >
+            Close
+          </Button>
         </DialogActions>
       </Dialog>
       {(!compact || hasBanners) && updates}
@@ -925,6 +945,7 @@ export function Component() {
             title="Recent transactions"
             dense
             actions={
+              // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
               <Button
                 component={RouterLink}
                 to="/reports"

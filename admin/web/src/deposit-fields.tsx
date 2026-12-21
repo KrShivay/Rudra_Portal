@@ -32,6 +32,7 @@ export function DepositFields({
         </Alert>
       )}
       <TextField
+        data-testid="admin-deposit-account-number-field"
         name="accountNumber"
         label="Company account number"
         defaultValue={details?.accountNumber}
@@ -45,18 +46,21 @@ export function DepositFields({
         sx={{ "& input": monoSx }}
       />
       <TextField
+        data-testid="admin-deposit-holder-field"
         name="accountHolder"
         label="Account holder"
         defaultValue={details?.accountHolder}
         inputProps={{ maxLength: 100, "data-testid": "admin-deposit-account-holder" }}
       />
       <TextField
+        data-testid="admin-deposit-branch-field"
         name="accountBranch"
         label="Account branch"
         defaultValue={details?.accountBranch}
         inputProps={{ maxLength: 100, "data-testid": "admin-deposit-account-branch" }}
       />
       <TextField
+        data-testid="admin-deposit-challan-field"
         select
         name="challanTemplate"
         label="Cash challan template"
@@ -69,10 +73,17 @@ export function DepositFields({
         <option value="indian_bank">Indian Bank</option>
       </TextField>
       <FormControlLabel
-        control={<Checkbox name="acceptsCheque" defaultChecked={details?.acceptsCheque} />}
+        control={
+          <Checkbox
+            data-testid="admin-deposit-accepts-cheque"
+            name="acceptsCheque"
+            defaultChecked={details?.acceptsCheque}
+          />
+        }
         label="Accepts cheque deposits"
       />
       <TextField
+        data-testid="admin-deposit-instructions"
         name="instructions"
         label="Additional deposit instructions"
         defaultValue={details?.instructions}
@@ -128,7 +139,7 @@ export function DepositFields({
         </Typography>
         {branchCount > 0 && (
           <FormControlLabel
-            control={<Checkbox name="removeBranches" />}
+            control={<Checkbox data-testid="admin-deposit-remove-branches" name="removeBranches" />}
             label={`Remove all ${branchCount} saved cash branches`}
           />
         )}

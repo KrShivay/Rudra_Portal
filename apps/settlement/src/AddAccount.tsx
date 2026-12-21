@@ -342,6 +342,7 @@ export function AddAccount({
 
   const holderInput = (
     <TextField
+      data-testid="settlement-add-holder-field"
       name="holderName"
       label={msg.holderName}
       value={holderName}
@@ -413,6 +414,7 @@ export function AddAccount({
                     </Typography>
                   )}
                   <TextField
+                    data-testid="settlement-add-ifsc-field"
                     name="ifsc"
                     label="IFSC"
                     autoComplete="off"

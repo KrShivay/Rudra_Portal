@@ -153,11 +153,21 @@ export function BankAccounts() {
         emptyDescription="Try another bank name, IFSC, reference or status."
         emptyAction={
           hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={clearFilters}>
+            <Button
+              data-testid="admin-bank-accounts-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={clearFilters}
+            >
               Clear filters
             </Button>
           ) : (
-            <Button size="small" variant="outlined" onClick={() => setEditing("new")}>
+            <Button
+              data-testid="admin-bank-accounts-add-filter"
+              size="small"
+              variant="outlined"
+              onClick={() => setEditing("new")}
+            >
               {m.addBankAccount}
             </Button>
           )
@@ -171,6 +181,7 @@ export function BankAccounts() {
           children: (
             <>
               <TextField
+                data-testid="admin-bank-accounts-search-field"
                 id="bank-account-search"
                 name="search"
                 type="search"
@@ -366,6 +377,7 @@ function AccountRow({
       <TableCell>
         <Stack direction="row" alignItems="center">
           <Switch
+            data-testid="admin-bank-account-status-control"
             size="small"
             checked={account.active}
             disabled={submission.busy || refreshing}
@@ -545,6 +557,7 @@ function AccountEditor({
                     label={m.modes[mode]}
                     control={
                       <Checkbox
+                        data-testid={`admin-bank-account-mode-control-${mode}`}
                         checked={selected.includes(mode)}
                         inputProps={
                           {

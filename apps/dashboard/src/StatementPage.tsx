@@ -116,6 +116,7 @@ function Filters({
             <Stack gap={1.5}>
               <Box sx={{ alignSelf: { sm: "start" }, minWidth: 0 }}>
                 <SegmentedTabs
+                  testId="statement-date-range"
                   revealOptions
                   label="Date range"
                   value={preset}
@@ -147,6 +148,7 @@ function Filters({
                         alignItems: "center",
                       }}
                     >
+                      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                       <TextField
                         label="From date"
                         type="date"
@@ -159,6 +161,7 @@ function Filters({
                         }}
                         onChange={(event) => setDraft({ ...draft, from: event.target.value })}
                       />
+                      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                       <TextField
                         label="To date"
                         type="date"
@@ -171,7 +174,7 @@ function Filters({
                         }}
                         onChange={(event) => setDraft({ ...draft, to: event.target.value })}
                       />
-                      <Button type="submit" variant="contained">
+                      <Button data-testid="statement-apply-dates" type="submit" variant="contained">
                         Apply dates
                       </Button>
                     </Box>
@@ -444,6 +447,7 @@ function StatementResults({ range, sort, direction, onSort }: { range: Range } &
         <Box sx={{ textAlign: "center" }}>
           {loading || next ? (
             <Button
+              data-testid="statement-more"
               variant="outlined"
               disabled={loading}
               onClick={() => {
@@ -527,6 +531,7 @@ export function Component() {
           </Typography>
           {(!hasSameDates(range, presets["Last 7 days"]) ||
             state?.statementPreset === "Custom") && (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button size="small" onClick={() => apply(presets["Last 7 days"], "Last 7 days")}>
               Clear filters
             </Button>

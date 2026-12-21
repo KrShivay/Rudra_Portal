@@ -154,6 +154,7 @@ export function SenderRegistration({
             }}
           >
             <TextField
+              data-testid="dmt-registration-name-field"
               name="name"
               label="Customer name"
               value={name}
@@ -168,6 +169,7 @@ export function SenderRegistration({
             />
             {visibleFields.map((field) => (
               <TextField
+                data-testid={`dmt-registration-profile-field-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
                 key={field}
                 name={field}
                 label={msg[field]}

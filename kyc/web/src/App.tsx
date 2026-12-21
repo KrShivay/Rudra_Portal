@@ -36,7 +36,13 @@ function AccessDenied({ home }: { home?: string }) {
           : "Ask your administrator for access to the KYC portal."}
       </Typography>
       {home && (
-        <Button component={Link} to={home} variant="outlined" sx={{ alignSelf: "start" }}>
+        <Button
+          data-testid="kyc-home-back"
+          component={Link}
+          to={home}
+          variant="outlined"
+          sx={{ alignSelf: "start" }}
+        >
           Back to KYC home
         </Button>
       )}
@@ -129,7 +135,11 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
             <Alert
               severity="error"
               sx={{ mb: 2 }}
-              action={<Button onClick={signOut}>{m.retry}</Button>}
+              action={
+                <Button data-testid="kyc-auth-retry" onClick={signOut}>
+                  {m.retry}
+                </Button>
+              }
             >
               {m.unavailable}
             </Alert>

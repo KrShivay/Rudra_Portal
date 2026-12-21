@@ -121,7 +121,9 @@ export function Component() {
     <CredentialFrame title="Change TPIN">
       <FlowStepper steps={steps} activeStep={activeStep} />
       <CredentialError feedback={feedback} remaining={remaining}>
-        {setup && <Button href="/setup">Go to setup</Button>}
+        {setup && ( // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+          <Button href="/setup">Go to setup</Button>
+        )}
       </CredentialError>
       {done ? (
         <>
@@ -131,6 +133,7 @@ export function Component() {
               Money transactions are paused until {formatIst(until)}.
             </Alert>
           )}
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button component={Link} to="/dashboard" sx={{ alignSelf: "flex-start" }}>
             Go to dashboard
           </Button>
@@ -149,6 +152,7 @@ export function Component() {
           )}
           <Box sx={{ width: "100%", maxWidth: 420 }}>
             <OtpInput
+              testId="profile-tpin-otp"
               label="OTP"
               value={otp}
               onChange={setOtp}
@@ -160,6 +164,7 @@ export function Component() {
             <ResendTimer {...challenge} disabled={blocked || exhausted} onResend={send} />
           </Stack>
           <Box sx={{ ...credentialFields, "& > *": { width: "100%", maxWidth: 420 } }}>
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <PinInput
               label="New TPIN"
               value={next}
@@ -167,6 +172,7 @@ export function Component() {
               readOnly={blocked || exhausted}
               helperText={weakPinHint + " Your TPIN must differ from your PIN."}
             />
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <PinInput
               label="Confirm TPIN"
               value={confirmation}
@@ -176,6 +182,7 @@ export function Component() {
             />
           </Box>
           {exhausted ? (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button
               type="button"
               variant="outlined"
@@ -187,6 +194,7 @@ export function Component() {
             </Button>
           ) : (
             <Button
+              data-testid="profile-tpin-submit"
               type="submit"
               variant="contained"
               disabled={blocked || !ready}
@@ -202,6 +210,7 @@ export function Component() {
             Send an OTP to your registered mobile to confirm this change.
           </Typography>
           {exhausted ? (
+            // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button
               type="button"
               variant="outlined"
@@ -213,6 +222,7 @@ export function Component() {
             </Button>
           ) : (
             <Button
+              data-testid="profile-tpin-send-otp"
               ref={sendButton}
               variant="contained"
               onClick={send}

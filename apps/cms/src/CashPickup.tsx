@@ -260,6 +260,7 @@ export function CashPickup({ active }: { active: boolean }) {
         {!deposition && (
           <>
             <TextField
+              data-testid="cms-pickup-employee-field"
               label={msg.employeeId}
               value={code}
               error={Boolean(fields.errorFor("code") || employeeError)}
@@ -295,6 +296,7 @@ export function CashPickup({ active }: { active: boolean }) {
                   />
                 </Stack>
                 <TextField
+                  data-testid="cms-pickup-amount-field"
                   label={msg.amount}
                   value={amount}
                   disabled={Boolean(trackingKey) || busy}
@@ -346,6 +348,7 @@ export function CashPickup({ active }: { active: boolean }) {
         {challenge && (
           <>
             <TextField
+              data-testid="cms-pickup-otp-field"
               label={msg.otp}
               value={otp}
               type="password"

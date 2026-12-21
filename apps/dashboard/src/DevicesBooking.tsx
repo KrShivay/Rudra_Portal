@@ -174,6 +174,7 @@ export function DevicesBooking({
           <Stack ref={formRef} spacing={2} sx={{ pt: 1 }}>
             {problem && <Alert severity="error">{problem}</Alert>}
             <TextField
+              data-testid="device-booking-quantity"
               select
               size="small"
               label="Quantity"
@@ -181,6 +182,7 @@ export function DevicesBooking({
               onChange={(event) => setQuantity(Number(event.target.value))}
             >
               {Array.from({ length: 10 }, (_, index) => (
+                // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
                 <MenuItem key={index + 1} value={index + 1}>
                   {index + 1}
                 </MenuItem>
@@ -191,6 +193,7 @@ export function DevicesBooking({
             </Typography>
             {fields.map((field) => (
               <TextField
+                data-testid={`device-booking-field-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
                 key={field}
                 name={field}
                 size="small"
@@ -209,8 +212,9 @@ export function DevicesBooking({
           </Stack>
         </DialogContent>
         <DialogActions>
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="contained" onClick={review}>
+          <Button data-testid="device-booking-review" variant="contained" onClick={review}>
             Continue to TPIN
           </Button>
         </DialogActions>

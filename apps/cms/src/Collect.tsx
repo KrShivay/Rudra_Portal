@@ -368,6 +368,7 @@ export function Collect() {
                         const value = fieldValue(field.id);
                         return (
                           <TextField
+                            data-testid={`cms-collect-parameter-field-${field.id.replaceAll("_", "-")}`}
                             key={field.id}
                             FormHelperTextProps={{
                               ...{

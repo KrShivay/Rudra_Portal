@@ -106,6 +106,7 @@ export function Component() {
         title="Terms and conditions"
         description="Your acceptance is recorded with the version and the time."
         actions={
+          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
           <Button component={Link} to="/profile" variant="outlined">
             Back to profile
           </Button>

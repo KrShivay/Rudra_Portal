@@ -68,7 +68,13 @@ export function RequestError({
   return (
     <Alert
       severity="error"
-      action={retry && <Button onClick={retry}>{m.retry}</Button>}
+      action={
+        retry && (
+          <Button data-testid="kyc-request-retry" onClick={retry}>
+            {m.retry}
+          </Button>
+        )
+      }
       sx={{ overflowWrap: "anywhere" }}
     >
       {message ?? (error instanceof ApiError ? error.message : m.unavailable)}

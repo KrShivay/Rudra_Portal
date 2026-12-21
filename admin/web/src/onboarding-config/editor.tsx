@@ -156,6 +156,7 @@ export function OnboardingEditor({
         )}
         {tab === "json" && (
           <TextField
+            data-testid="admin-onboarding-json-field"
             label="Configuration JSON"
             multiline
             minRows={12}
@@ -256,6 +257,7 @@ function StepEditor({ steps, change }: { steps: Step[]; change: (steps: Step[]) 
                   label={name}
                   control={
                     <Checkbox
+                      data-testid={`admin-onboarding-step-enabled-${step.id}`}
                       disabled={locked}
                       checked={step.enabled}
                       inputProps={
@@ -275,6 +277,7 @@ function StepEditor({ steps, change }: { steps: Step[]; change: (steps: Step[]) 
               </Box>
               {!locked && (
                 <TextField
+                  data-testid={`admin-onboarding-step-agent-type-${step.id}`}
                   select
                   SelectProps={{ native: true }}
                   size="small"
@@ -294,6 +297,7 @@ function StepEditor({ steps, change }: { steps: Step[]; change: (steps: Step[]) 
               {reorderable && (
                 <Stack direction="row">
                   <Button
+                    data-testid={`admin-onboarding-step-up-${step.id}`}
                     aria-label={`Move ${name} up`}
                     disabled={index <= ENTRY_STEP_IDS.length}
                     onClick={() => move(index, -1)}
@@ -301,6 +305,7 @@ function StepEditor({ steps, change }: { steps: Step[]; change: (steps: Step[]) 
                     Up
                   </Button>
                   <Button
+                    data-testid={`admin-onboarding-step-down-${step.id}`}
                     aria-label={`Move ${name} down`}
                     disabled={index >= steps.length - TAIL_STEP_IDS.length - 1}
                     onClick={() => move(index, 1)}
@@ -335,6 +340,7 @@ function FieldEditor({
     name: string,
   ) => (
     <TextField
+      data-testid={`admin-onboarding-field-limit-${property.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
       type="number"
       label={name}
       value={input[property] ?? ""}
@@ -349,6 +355,7 @@ function FieldEditor({
       <Stack spacing={2}>
         <Box sx={grid}>
           <TextField
+            data-testid="admin-onboarding-section-field"
             select
             SelectProps={{ native: true }}
             label="Section"
@@ -368,6 +375,7 @@ function FieldEditor({
             ))}
           </TextField>
           <TextField
+            data-testid="admin-onboarding-selector-field"
             select
             SelectProps={{ native: true }}
             label="Field"
@@ -387,6 +395,7 @@ function FieldEditor({
             label="Visible"
             control={
               <Checkbox
+                data-testid="admin-onboarding-field-visible"
                 checked={input.visible}
                 disabled={locked}
                 onChange={(_, visible) => update({ visible, required: visible && input.required })}
@@ -397,6 +406,7 @@ function FieldEditor({
             label="Required"
             control={
               <Checkbox
+                data-testid="admin-onboarding-field-required"
                 checked={input.required}
                 disabled={locked || !input.visible}
                 onChange={(_, required) => update({ required })}
@@ -411,12 +421,14 @@ function FieldEditor({
         </Stack>
         <Box sx={grid}>
           <TextField
+            data-testid="admin-onboarding-field-label-en-field"
             label="Label (EN)"
             value={input.label.en}
             inputProps={{ "data-testid": "admin-onboarding-field-label-en" }}
             onChange={(event) => update({ label: { ...input.label, en: event.target.value } })}
           />
           <TextField
+            data-testid="admin-onboarding-field-label-hi-field"
             label="Label (HI)"
             value={input.label.hi}
             inputProps={{ "data-testid": "admin-onboarding-field-label-hi" }}
@@ -427,6 +439,7 @@ function FieldEditor({
           {DATE_FIELD_KEYS.has(key) && numeric("minAgeYears", "Min age (years)")}
           {DATE_FIELD_KEYS.has(key) && numeric("maxAgeYears", "Max age (years)")}
           <TextField
+            data-testid="admin-onboarding-field-pattern"
             label="Pattern"
             value={input.pattern ?? ""}
             onChange={(event) => update({ pattern: event.target.value || undefined })}
@@ -458,6 +471,7 @@ function OptionsEditor({
         label="Allow Other"
         control={
           <Checkbox
+            data-testid="admin-onboarding-allow-other"
             checked={Boolean(field.allowOther)}
             onChange={(_, allowOther) =>
               change({ allowOther, otherMaxLength: allowOther ? field.otherMaxLength : undefined })
@@ -468,12 +482,14 @@ function OptionsEditor({
       {options.map((option, index) => (
         <Box key={index} sx={grid}>
           <TextField
+            data-testid={`admin-onboarding-option-field-code-${index}`}
             label={`Option ${index + 1} code`}
             value={option.code}
             inputProps={{ "data-testid": `admin-onboarding-option-code-${index}` }}
             onChange={(event) => update(index, { ...option, code: event.target.value })}
           />
           <TextField
+            data-testid={`admin-onboarding-option-en-field-${index}`}
             label={`Option ${index + 1} label (EN)`}
             value={option.label.en}
             inputProps={{ "data-testid": `admin-onboarding-option-en-${index}` }}
@@ -482,6 +498,7 @@ function OptionsEditor({
             }
           />
           <TextField
+            data-testid={`admin-onboarding-option-hi-field-${index}`}
             label={`Option ${index + 1} label (HI)`}
             value={option.label.hi}
             inputProps={{ "data-testid": `admin-onboarding-option-hi-${index}` }}
@@ -568,6 +585,7 @@ function DocumentsEditor({
                     label={DOCUMENT_TYPE_LABELS[docType]}
                     control={
                       <Checkbox
+                        data-testid={`admin-onboarding-document-required-${type}-${docType.replaceAll("_", "-")}`}
                         checked={selected.has(docType)}
                         onChange={(_, checked) => toggle(type, docType, checked)}
                       />
@@ -598,6 +616,7 @@ function DeepLinkEditor({
         {Object.entries(links).map(([name, target]) => (
           <Box key={name} sx={grid}>
             <TextField
+              data-testid="admin-onboarding-deep-link-step"
               select
               SelectProps={{ native: true }}
               label={`Step for ${name}`}
@@ -611,6 +630,7 @@ function DeepLinkEditor({
               ))}
             </TextField>
             <Button
+              data-testid="admin-onboarding-deep-link-remove"
               aria-label={`Remove deep link ${name}`}
               onClick={() => {
                 change(Object.fromEntries(Object.entries(links).filter(([key]) => key !== name)));
@@ -622,11 +642,13 @@ function DeepLinkEditor({
         ))}
         <Box sx={grid}>
           <TextField
+            data-testid="admin-onboarding-deep-link-slug"
             label="New deep link slug"
             value={slug}
             onChange={(event) => setSlug(event.target.value)}
           />
           <Button
+            data-testid="admin-onboarding-deep-link-add"
             disabled={
               slug.length > 64 ||
               !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ||

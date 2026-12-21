@@ -392,6 +392,7 @@ export function AdminFrame({
             <DialogTitle id={lookupId}>{lookups[lookup].title}</DialogTitle>
             <DialogContent>
               <TextField
+                data-testid="admin-lookup-field"
                 autoFocus
                 margin="dense"
                 fullWidth

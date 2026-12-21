@@ -250,6 +250,7 @@ function TicketDrawer({
               >
                 {options.length > 0 && (
                   <TextField
+                    data-testid="complaints-status-field"
                     select
                     SelectProps={{
                       native: true,
@@ -269,6 +270,7 @@ function TicketDrawer({
                   </TextField>
                 )}
                 <TextField
+                  data-testid="complaints-remark-field"
                   name="remark"
                   label={msg.remark}
                   multiline
@@ -361,7 +363,12 @@ export function SupportTickets({ role }: { role: string }) {
         emptyDescription="Try another agent, status or date range."
         emptyAction={
           hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={clearFilters}>
+            <Button
+              data-testid="complaints-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -375,6 +382,7 @@ export function SupportTickets({ role }: { role: string }) {
           children: (
             <>
               <TextField
+                data-testid="complaints-agent-search"
                 name="agent"
                 size="small"
                 label={m.agentSearch}
@@ -383,6 +391,7 @@ export function SupportTickets({ role }: { role: string }) {
                 sx={{ minWidth: { sm: 200 } }}
               />
               <TextField
+                data-testid="complaints-from"
                 name="from"
                 size="small"
                 type="date"
@@ -391,6 +400,7 @@ export function SupportTickets({ role }: { role: string }) {
                 InputLabelProps={{ shrink: true }}
               />
               <TextField
+                data-testid="complaints-to"
                 name="to"
                 size="small"
                 type="date"

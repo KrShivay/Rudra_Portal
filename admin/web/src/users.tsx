@@ -157,11 +157,21 @@ export function Users({ profile }: { profile: Profile }) {
         }
         emptyAction={
           query.data?.length && table.hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+            <Button
+              data-testid="admin-users-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={table.clearFilters}
+            >
               Clear filters
             </Button>
           ) : (
-            <Button size="small" variant="outlined" onClick={() => setAction({ kind: "create" })}>
+            <Button
+              data-testid="admin-users-create-filter"
+              size="small"
+              variant="outlined"
+              onClick={() => setAction({ kind: "create" })}
+            >
               {m.createUser}
             </Button>
           )
@@ -174,6 +184,7 @@ export function Users({ profile }: { profile: Profile }) {
           children: (
             <>
               <TextField
+                data-testid="admin-users-search-field"
                 id={searchId}
                 label={m.search}
                 type="search"
@@ -285,6 +296,7 @@ export function Users({ profile }: { profile: Profile }) {
           selectedUser && (
             <Stack direction="row" justifyContent="flex-end" gap={1}>
               <Button
+                data-testid="admin-users-detail-edit"
                 variant="outlined"
                 onClick={() => setAction({ kind: "edit", user: selectedUser })}
               >
@@ -292,6 +304,7 @@ export function Users({ profile }: { profile: Profile }) {
               </Button>
               {selectedUser.id !== profile.id && (
                 <Button
+                  data-testid="admin-users-detail-toggle"
                   variant="outlined"
                   color={selectedUser.disabledAt ? "primary" : "error"}
                   onClick={() => setAction({ kind: "toggle", user: selectedUser })}
@@ -361,6 +374,7 @@ export function Users({ profile }: { profile: Profile }) {
               <>
                 {action.kind === "create" && (
                   <TextField
+                    data-testid="admin-users-email-field"
                     name="email"
                     label={m.email}
                     type="email"
@@ -371,6 +385,7 @@ export function Users({ profile }: { profile: Profile }) {
                   />
                 )}
                 <TextField
+                  data-testid="admin-users-name-field"
                   name="name"
                   label={m.name}
                   defaultValue={target?.name}
@@ -381,13 +396,18 @@ export function Users({ profile }: { profile: Profile }) {
                 />
                 {target?.id !== profile.id && (
                   <TextField
+                    data-testid="admin-users-role"
                     name="role"
                     label={m.role}
                     select
                     defaultValue={target?.role ?? "support"}
                   >
                     {roles.map((role) => (
-                      <MenuItem key={role} value={role}>
+                      <MenuItem
+                        data-testid={`admin-users-role-option-${role}`}
+                        key={role}
+                        value={role}
+                      >
                         {m.roles[role]}
                       </MenuItem>
                     ))}

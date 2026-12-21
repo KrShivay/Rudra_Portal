@@ -178,6 +178,7 @@ export function ToolPage({
               gap={1.5}
             >
               <TextField
+                data-testid="kyc-tools-lookup-input"
                 name="lookup"
                 label={verification ? "Review reference or agent ID" : "Mobile, agent code, or PAN"}
                 type={verification ? "text" : "search"}
@@ -213,6 +214,7 @@ export function ToolPage({
                 }
               />
               <Button
+                data-testid="kyc-tools-lookup-submit"
                 type="submit"
                 variant="contained"
                 disabled={submission.busy}
@@ -267,6 +269,7 @@ export function ToolPage({
                 )}
                 {reviews?.map((review) => (
                   <Button
+                    data-testid="kyc-tools-view-review"
                     component={Link}
                     key={review.reviewId}
                     to={`${reviewBase}/cases/${encodeURIComponent(review.reviewId)}`}
@@ -275,6 +278,7 @@ export function ToolPage({
                   </Button>
                 ))}
                 <Button
+                  data-testid="kyc-tools-search-report"
                   component={Link}
                   to={`${reviewBase}/report`}
                   state={{ agentMobile: agent.mobile }}
@@ -282,7 +286,12 @@ export function ToolPage({
                   Search KYC report
                 </Button>
                 {canEditProfile && (
-                  <Button component={Link} to="/agent-profile" state={{ lookup: agent.mobile }}>
+                  <Button
+                    data-testid="kyc-tools-edit-profile"
+                    component={Link}
+                    to="/agent-profile"
+                    state={{ lookup: agent.mobile }}
+                  >
                     Edit profile
                   </Button>
                 )}

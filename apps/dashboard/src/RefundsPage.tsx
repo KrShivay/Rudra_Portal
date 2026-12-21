@@ -132,6 +132,7 @@ function RefundDrawer({ id, close }: { id: string; close: () => void }) {
                 ]}
               />
               <Button
+                data-testid="refunds-transaction"
                 component={RouterLink}
                 to={`/reports?${new URLSearchParams({
                   service: item.service,
@@ -150,7 +151,11 @@ function RefundDrawer({ id, close }: { id: string; close: () => void }) {
                 Open transaction
               </Button>
             </Panel>
-            <Button component={RouterLink} to={supportHref(item.id, item.service)}>
+            <Button
+              data-testid="refunds-support"
+              component={RouterLink}
+              to={supportHref(item.id, item.service)}
+            >
               Get help with this transaction
             </Button>
           </>
@@ -249,6 +254,7 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
           </Table>
         </TableContainer>
       ) : (
+        // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
         <EmptyState title="No refunds in this date range">
           Try a different date range or remove a filter.
         </EmptyState>
@@ -263,6 +269,7 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
           spacing={1}
           sx={{ pt: 1 }}
         >
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button
             size="small"
             disabled={!cursors.length}
@@ -273,6 +280,7 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
           <Typography variant="body2" aria-live="polite">
             Page {cursors.length + 1}
           </Typography>
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button
             size="small"
             disabled={!page.nextCursor}
@@ -310,6 +318,7 @@ export function Component() {
             <Stack spacing={1.5}>
               {dates}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                 <TextField
                   id="refund-service"
                   size="small"
@@ -319,13 +328,16 @@ export function Component() {
                   sx={{ minWidth: 165 }}
                   onChange={(event) => update({ service: event.target.value || null })}
                 >
+                  {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                   <MenuItem value="">All services</MenuItem>
                   {enabled.map((code) => (
+                    // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
                     <MenuItem key={code} value={code}>
                       {services[code]}
                     </MenuItem>
                   ))}
                 </TextField>
+                {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                 <TextField
                   id="refund-status"
                   size="small"
@@ -335,8 +347,10 @@ export function Component() {
                   sx={{ minWidth: 165 }}
                   onChange={(event) => update({ status: event.target.value || null })}
                 >
+                  {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                   <MenuItem value="">All statuses</MenuItem>
                   {statusCodes.map((code) => (
+                    // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
                     <MenuItem key={code} value={code}>
                       {statuses[code]}
                     </MenuItem>

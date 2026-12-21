@@ -81,6 +81,7 @@ export function AuthForm({
         )}
         {!mustChange && (
           <TextField
+            data-testid="kyc-auth-email-field"
             label={m.email}
             name={emailName}
             type="email"
@@ -99,6 +100,7 @@ export function AuthForm({
         />
         {mustChange && (
           <SensitiveInput
+            testId="kyc-auth-new-password"
             label="New password"
             name="new"
             autoComplete="new-password"

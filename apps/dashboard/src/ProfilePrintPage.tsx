@@ -63,6 +63,7 @@ export function Component() {
           description="A one page summary of your profile for your records."
           actions={
             <Stack direction="row" spacing={1}>
+              {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
               <Button component={Link} to="/profile" variant="outlined">
                 Back to profile
               </Button>

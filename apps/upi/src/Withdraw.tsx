@@ -220,6 +220,7 @@ export function Withdraw({
               >
                 <Box sx={formColumns}>
                   <TextField
+                    data-testid="upi-withdraw-mobile-field"
                     name="mobile"
                     label="Customer mobile number"
                     autoComplete="off"
@@ -297,6 +298,7 @@ export function Withdraw({
                   <FormControlLabel
                     control={
                       <Checkbox
+                        data-testid="upi-withdraw-consent-control"
                         name="consent"
                         checked={consent}
                         disabled={busy}

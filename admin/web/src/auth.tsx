@@ -112,6 +112,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
         )}
         {!mustChange && (
           <TextField
+            data-testid="admin-auth-email-field"
             label={m.email}
             name={emailName}
             type="email"

@@ -109,6 +109,7 @@ function EditDownload({
       {(invalid) => (
         <>
           <TextField
+            data-testid="admin-download-title"
             label="Title"
             name="title"
             required
@@ -117,6 +118,7 @@ function EditDownload({
             error={invalid.includes("title")}
           />
           <TextField
+            data-testid="admin-download-category"
             label="Category"
             name="category"
             required
@@ -125,6 +127,7 @@ function EditDownload({
             error={invalid.includes("category")}
           />
           <TextField
+            data-testid="admin-download-service"
             label="Service entitlement"
             name="service"
             defaultValue={item?.service ?? ""}
@@ -133,6 +136,7 @@ function EditDownload({
             helperText="Enter an entitlement code such as recharge or aeps. Leave blank for all agents."
           />
           <TextField
+            data-testid="admin-download-description"
             label="Description"
             name="description"
             multiline
@@ -142,6 +146,7 @@ function EditDownload({
             error={invalid.includes("description")}
           />
           <TextField
+            data-testid="admin-download-file"
             label={item ? "Replace file" : "File"}
             name="file"
             type="file"
@@ -153,6 +158,7 @@ function EditDownload({
             helperText={invalid.includes("file") ? `Choose a valid file. ${fileHelp}` : fileHelp}
           />
           <TextField
+            data-testid="admin-download-sort-order"
             label="Sort order"
             name="sortOrder"
             type="number"
@@ -162,7 +168,13 @@ function EditDownload({
             error={invalid.includes("sortOrder")}
           />
           <FormControlLabel
-            control={<Checkbox name="active" defaultChecked={item?.active ?? false} />}
+            control={
+              <Checkbox
+                data-testid="admin-download-active"
+                name="active"
+                defaultChecked={item?.active ?? false}
+              />
+            }
             label="Active"
           />
         </>
@@ -239,7 +251,12 @@ export function Downloads() {
         }
         emptyAction={
           query.data?.length && table.hasActiveFilters ? (
-            <Button size="small" variant="outlined" onClick={table.clearFilters}>
+            <Button
+              data-testid="admin-download-clear-filters"
+              size="small"
+              variant="outlined"
+              onClick={table.clearFilters}
+            >
               Clear filters
             </Button>
           ) : undefined
@@ -252,6 +269,7 @@ export function Downloads() {
           children: (
             <>
               <TextField
+                data-testid="admin-download-search"
                 id={searchId}
                 label="Search"
                 type="search"
@@ -301,6 +319,7 @@ export function Downloads() {
             <TableCell>
               <Stack direction="row" gap={0.5} sx={{ whiteSpace: "nowrap" }}>
                 <Button
+                  data-testid="admin-download-row-edit"
                   size="small"
                   aria-label={`Edit ${row.title}`}
                   onClick={() => setEditor({ item: row })}
@@ -308,6 +327,7 @@ export function Downloads() {
                   Edit
                 </Button>
                 <Button
+                  data-testid="admin-download-row-delete"
                   size="small"
                   color="error"
                   aria-label={`Delete ${row.title}`}
@@ -347,10 +367,19 @@ export function Downloads() {
         footer={
           selectedItem && (
             <Stack direction="row" justifyContent="flex-end" gap={1}>
-              <Button variant="outlined" onClick={() => setEditor({ item: selectedItem })}>
+              <Button
+                data-testid="admin-download-detail-edit"
+                variant="outlined"
+                onClick={() => setEditor({ item: selectedItem })}
+              >
                 Edit
               </Button>
-              <Button variant="outlined" color="error" onClick={() => setDeleting(selectedItem)}>
+              <Button
+                data-testid="admin-download-detail-delete"
+                variant="outlined"
+                color="error"
+                onClick={() => setDeleting(selectedItem)}
+              >
                 Delete
               </Button>
             </Stack>

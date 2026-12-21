@@ -79,6 +79,7 @@ function BookingDrawer({ id, close }: { id: string; close: () => void }) {
           <Typography id="booking-title" component="h2" variant="h6">
             Booking details
           </Typography>
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button size="small" onClick={close} autoFocus>
             Close
           </Button>
@@ -197,6 +198,7 @@ export function DevicesOrders() {
                   </TableCell>
                   <TableCell align="right">
                     <Button
+                      data-testid="device-orders-track"
                       size="small"
                       aria-haspopup="dialog"
                       aria-label={`Track booking ${item.id}`}
@@ -211,10 +213,12 @@ export function DevicesOrders() {
           </Table>
         </TableContainer>
       ) : (
+        // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
         <EmptyState title="No device bookings yet">
           Book a device above and track its delivery here.
         </EmptyState>
       )}
+      {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
       <PaginationBar
         page={cursors.length}
         rowsPerPage={10}

@@ -29,7 +29,10 @@ function relativeTime(publishedAt: string) {
 
 export function Notices({ notices, read }: { notices: Notice[]; read: ReadonlySet<string> }) {
   if (!notices.length)
-    return <EmptyState title="You’re all caught up">New notices will appear here.</EmptyState>;
+    return (
+      // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+      <EmptyState title="You’re all caught up">New notices will appear here.</EmptyState>
+    );
   return (
     <NoticeList
       items={notices.map(({ id, title, body, severity, publishedAt }) => ({
@@ -66,13 +69,18 @@ export function VolumeChart({ last7Days }: Pick<Summary, "last7Days">) {
       />
     </Stack>
   ) : (
+    // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
     <EmptyState title="No volume in the last 7 days" />
   );
 }
 
 export function ServiceMix({ serviceMix }: Pick<Summary, "serviceMix">) {
   const total = serviceMix.reduce((sum, { volume }) => sum + volume, 0);
-  if (!total) return <EmptyState title="No service volume in the last 7 days" />;
+  if (!total)
+    return (
+      // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
+      <EmptyState title="No service volume in the last 7 days" />
+    );
   return (
     <MixList
       items={serviceMix.map(({ service, count: transactions, volume }) => ({

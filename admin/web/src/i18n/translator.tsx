@@ -193,13 +193,14 @@ export function TranslatorView({
       <Panel
         title={m.i18nTranslate}
         actions={
-          <Button variant="outlined" onClick={onBack}>
+          <Button data-testid="admin-translation-back" variant="outlined" onClick={onBack}>
             {m.i18nBackToList}
           </Button>
         }
       >
         <Stack direction="row" flexWrap="wrap" gap={1.5} alignItems="center">
           <TextField
+            data-testid="admin-translation-locale"
             select
             size="small"
             label={m.i18nLocale}
@@ -208,13 +209,18 @@ export function TranslatorView({
             sx={{ minWidth: 180 }}
           >
             {locales.map((item) => (
-              <MenuItem key={item.tag} value={item.tag}>
+              <MenuItem
+                data-testid={`admin-translation-locale-option-${item.tag.toLowerCase()}`}
+                key={item.tag}
+                value={item.tag}
+              >
                 {`${item.nativeName} (${item.tag})`}
               </MenuItem>
             ))}
           </TextField>
 
           <TextField
+            data-testid="admin-translation-namespace"
             select
             size="small"
             label={m.i18nNamespace}
@@ -224,13 +230,18 @@ export function TranslatorView({
             disabled={namespaces.length === 0}
           >
             {namespaces.map((ns) => (
-              <MenuItem key={ns.namespace} value={ns.namespace}>
+              <MenuItem
+                data-testid={`admin-translation-namespace-option-${ns.namespace.toLowerCase().replace(/[._]/g, "-")}`}
+                key={ns.namespace}
+                value={ns.namespace}
+              >
                 {ns.namespace}
               </MenuItem>
             ))}
           </TextField>
 
           <TextField
+            data-testid="admin-translation-filter"
             select
             size="small"
             label={m.i18nFilter}
@@ -238,9 +249,15 @@ export function TranslatorView({
             onChange={(e) => setFilter(e.target.value as FilterMode)}
             sx={{ minWidth: 140 }}
           >
-            <MenuItem value="missing">{m.i18nFilterMissing}</MenuItem>
-            <MenuItem value="changed">{m.i18nFilterChanged}</MenuItem>
-            <MenuItem value="all">{m.i18nFilterAll}</MenuItem>
+            <MenuItem data-testid="admin-translation-filter-missing" value="missing">
+              {m.i18nFilterMissing}
+            </MenuItem>
+            <MenuItem data-testid="admin-translation-filter-changed" value="changed">
+              {m.i18nFilterChanged}
+            </MenuItem>
+            <MenuItem data-testid="admin-translation-filter-all" value="all">
+              {m.i18nFilterAll}
+            </MenuItem>
           </TextField>
 
           {activePack && (
@@ -256,6 +273,7 @@ export function TranslatorView({
           {canManage && activeNs && (
             <Stack direction="row" gap={1} sx={{ marginInlineStart: { sm: "auto" } }}>
               <Button
+                data-testid="admin-translation-save-draft"
                 variant="contained"
                 disabled={!hasEdits || validationErrors.size > 0 || saveSubmission.busy}
                 onClick={() => void handleSaveDraft()}
@@ -264,6 +282,7 @@ export function TranslatorView({
               </Button>
               {draftPack && (
                 <Button
+                  data-testid="admin-translation-publish"
                   variant="outlined"
                   disabled={hasEdits || validationErrors.size > 0}
                   onClick={() => setPublishOpen(true)}
@@ -272,7 +291,11 @@ export function TranslatorView({
                 </Button>
               )}
               {activePack && (
-                <Button variant="outlined" onClick={() => setRetireId(activePack.id)}>
+                <Button
+                  data-testid="admin-translation-retire"
+                  variant="outlined"
+                  onClick={() => setRetireId(activePack.id)}
+                >
                   {m.i18nRetire}
                 </Button>
               )}
@@ -326,6 +349,7 @@ export function TranslatorView({
                 <TableRow>
                   <TableCell colSpan={3}>
                     <EmptyState
+                      testId="admin-translation-empty"
                       title={m.i18nNoKeys}
                       description="Try changing the search or selecting a different namespace."
                     />
@@ -368,6 +392,7 @@ export function TranslatorView({
                         {canManage ? (
                           <Stack spacing={1}>
                             <TextField
+                              data-testid="admin-translation-value"
                               size="small"
                               fullWidth
                               multiline
@@ -385,6 +410,7 @@ export function TranslatorView({
                             {pluralData && (
                               <Box>
                                 <Button
+                                  data-testid="admin-translation-edit-plurals"
                                   size="small"
                                   variant="outlined"
                                   onClick={() =>
@@ -402,6 +428,7 @@ export function TranslatorView({
                                       };
                                       return (
                                         <TextField
+                                          data-testid={`admin-translation-plural-form-${cat}`}
                                           key={cat}
                                           size="small"
                                           label={`${entry.key} (${cat})`}

@@ -78,6 +78,7 @@ function AgentAuthenticationFields({
         <FormControlLabel
           control={
             <Checkbox
+              data-testid="aeps-auth-consent-control"
               autoFocus={autoFocusConsent}
               inputProps={
                 { "data-testid": "aeps-auth-consent" } as InputHTMLAttributes<HTMLInputElement>

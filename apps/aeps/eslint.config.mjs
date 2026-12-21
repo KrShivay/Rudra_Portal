@@ -1,1 +1,1 @@
-export { default } from "@rd/config/eslint";
+export { webAppConfig as default } from "@rd/config/eslint";

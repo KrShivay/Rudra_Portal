@@ -360,6 +360,7 @@ function MoneyTransfer({
       sx={{ width: "100%", maxWidth: formColumnSx.maxWidth }}
     >
       <TextField
+        data-testid="dmt-sender-mobile-field"
         label="Customer mobile number"
         value={input}
         onChange={(event) => {

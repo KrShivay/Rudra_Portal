@@ -213,6 +213,7 @@ export function Transfer({
     <Stack spacing={1.5} data-testid="dmt-transfer-amount" sx={{ width: "100%" }}>
       <Stack spacing={1}>
         <TextField
+          data-testid="dmt-transfer-amount-field"
           fullWidth
           name="amount"
           value={amount}
@@ -281,6 +282,7 @@ export function Transfer({
               value={value}
               control={
                 <Radio
+                  data-testid={`dmt-transfer-mode-control-${value}`}
                   size="small"
                   inputProps={
                     {

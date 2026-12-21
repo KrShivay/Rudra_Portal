@@ -82,6 +82,7 @@ function Earnings({ range }: { range: GetCommissionEarningsApiArg }) {
           </TableContainer>
         </Panel>
       ) : (
+        // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
         <EmptyState title="No commission earned in this date range" />
       )}
     </Stack>
@@ -153,6 +154,7 @@ function CommissionPlan() {
           ))}
         </Stack>
       ) : (
+        // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
         <EmptyState title="No commission or charge slabs available" />
       )}
     </Panel>

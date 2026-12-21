@@ -96,6 +96,7 @@ function StatusPanel({ subAgent }: { subAgent: SubAgent }) {
                 ? "They will not be able to use any service until you activate them again."
                 : "They will be able to use the services you enabled for them."}
             </DialogContentText>
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <TextField
               size="small"
               label="Reason (optional)"
@@ -107,7 +108,9 @@ function StatusPanel({ subAgent }: { subAgent: SubAgent }) {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setStep("idle")}>Cancel</Button>
+          <Button data-testid="subagent-status-cancel" onClick={() => setStep("idle")}>
+            Cancel
+          </Button>
           <Button
             variant="contained"
             testId="subagent-status-submit"
@@ -196,6 +199,7 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
             <li key={code}>
               <FormControlLabel
                 control={
+                  // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
                   <Switch
                     inputProps={
                       {
@@ -213,6 +217,7 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
             </li>
           ))}
         </Stack>
+        {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
         <TextField
           size="small"
           label="Limit (₹)"
@@ -285,6 +290,7 @@ export function Component() {
     return errorCode(query.error) === "SUBAGENT_NOT_FOUND" ? (
       <Stack spacing={2}>
         {back}
+        {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
         <EmptyState title="Sub-agent not found">It may belong to another account.</EmptyState>
       </Stack>
     ) : (

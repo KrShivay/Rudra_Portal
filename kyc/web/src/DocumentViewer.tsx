@@ -99,6 +99,7 @@ export function DocumentViewer({
                 <Tooltip title="Zoom out">
                   <span>
                     <IconButton
+                      data-testid="kyc-doc-zoom-out"
                       size="small"
                       aria-label="Zoom out"
                       disabled={!preview || scale <= 0.5}
@@ -119,6 +120,7 @@ export function DocumentViewer({
                 <Tooltip title="Zoom in">
                   <span>
                     <IconButton
+                      data-testid="kyc-doc-zoom-in"
                       size="small"
                       aria-label="Zoom in"
                       disabled={!preview || scale >= 3}
@@ -131,6 +133,7 @@ export function DocumentViewer({
                 <Tooltip title="Rotate 90°">
                   <span>
                     <IconButton
+                      data-testid="kyc-doc-rotate"
                       size="small"
                       aria-label="Rotate right"
                       disabled={!preview}
@@ -142,6 +145,7 @@ export function DocumentViewer({
                 </Tooltip>
                 {(scale !== 1 || rotation !== 0) && (
                   <Button
+                    data-testid="kyc-doc-reset"
                     size="small"
                     onClick={() => {
                       setScale(1);
@@ -154,6 +158,7 @@ export function DocumentViewer({
               </>
             )}
             <Button
+              data-testid="kyc-doc-expand"
               size="small"
               startIcon={<OpenInFullOutlined fontSize="small" />}
               onClick={() => setExpanded(true)}
@@ -161,7 +166,7 @@ export function DocumentViewer({
               Expand preview
             </Button>
             {close && (
-              <Button size="small" onClick={close}>
+              <Button data-testid="kyc-doc-close" size="small" onClick={close}>
                 Close preview
               </Button>
             )}
@@ -170,7 +175,9 @@ export function DocumentViewer({
         {failed ? (
           <Stack gap={1}>
             <Alert severity="error">{m.badDocument}</Alert>
-            <Button onClick={retry}>{m.retry}</Button>
+            <Button data-testid="kyc-doc-retry" onClick={retry}>
+              {m.retry}
+            </Button>
           </Stack>
         ) : !preview ? (
           <Box
@@ -254,8 +261,10 @@ export function DocumentViewer({
           <Alert severity="error">{m.badDocument}</Alert>
         </DialogContent>
         <DialogActions>
-          <Button onClick={dismiss}>Close</Button>
-          <Button variant="contained" onClick={retry}>
+          <Button data-testid="kyc-doc-dialog-close" onClick={dismiss}>
+            Close
+          </Button>
+          <Button data-testid="kyc-doc-dialog-retry" variant="contained" onClick={retry}>
             {m.retry}
           </Button>
         </DialogActions>

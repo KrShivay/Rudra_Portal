@@ -216,6 +216,7 @@ export function Renewals() {
           gap={1}
         >
           <TextField
+            data-testid="insurance-renewals-search-field"
             label="Search renewals"
             size="small"
             value={draft}
@@ -225,6 +226,7 @@ export function Renewals() {
             onChange={(event) => setDraft(event.target.value)}
           />
           <TextField
+            data-testid="insurance-renewals-status-field"
             SelectProps={{
               SelectDisplayProps: {
                 "data-testid": "insurance-renewals-status",

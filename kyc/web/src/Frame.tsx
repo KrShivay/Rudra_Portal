@@ -81,7 +81,7 @@ export function Frame({
         >
           <ThemeModeSwitch />
           {signOut && (
-            <Button size="small" onClick={signOut} disabled={signingOut}>
+            <Button data-testid="kyc-sign-out" size="small" onClick={signOut} disabled={signingOut}>
               {m.signOut}
             </Button>
           )}

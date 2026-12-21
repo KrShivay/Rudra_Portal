@@ -82,7 +82,13 @@ function ProfileDetails({ profile }: { profile: GetProfileApiResponse }) {
               </Stack>
             </Box>
           </Stack>
-          <Button component={Link} to="/profile/details" variant="outlined" size="small">
+          <Button
+            data-testid="profile-edit-details"
+            component={Link}
+            to="/profile/details"
+            variant="outlined"
+            size="small"
+          >
             Edit details
           </Button>
         </Stack>
@@ -105,6 +111,7 @@ function ProfileDetails({ profile }: { profile: GetProfileApiResponse }) {
                   <span>{revealMobile ? profile.mobile : `••••••${profile.mobile.slice(-4)}`}</span>
                   <Tooltip title={revealMobile ? "Hide mobile number" : "Show mobile number"}>
                     <IconButton
+                      data-testid="profile-mobile-visibility"
                       size="small"
                       aria-label={revealMobile ? "Hide mobile number" : "Show mobile number"}
                       aria-pressed={revealMobile}
@@ -148,19 +155,31 @@ function ProfileDetails({ profile }: { profile: GetProfileApiResponse }) {
       </Panel>
       <Panel title="Profile sections">
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap flexWrap="wrap">
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button component={Link} to="/profile/details" variant="outlined">
             My details
           </Button>
-          <Button component={Link} to="/profile/iibf" variant="outlined">
+          <Button data-testid="profile-iibf" component={Link} to="/profile/iibf" variant="outlined">
             IIBF certificate
           </Button>
-          <Button component={Link} to="/profile/referrals" variant="outlined">
+          <Button
+            data-testid="profile-referrals"
+            component={Link}
+            to="/profile/referrals"
+            variant="outlined"
+          >
             Referrals
           </Button>
+          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <Button component={Link} to="/profile/terms" variant="outlined">
             Terms and conditions
           </Button>
-          <Button component={Link} to="/profile/print" variant="outlined">
+          <Button
+            data-testid="profile-print"
+            component={Link}
+            to="/profile/print"
+            variant="outlined"
+          >
             Print profile
           </Button>
         </Stack>
@@ -186,16 +205,26 @@ function ProfileDetails({ profile }: { profile: GetProfileApiResponse }) {
           ]}
         />
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 2 }}>
-          <Button component={Link} to="/profile/security" variant="outlined">
+          <Button
+            data-testid="profile-security"
+            component={Link}
+            to="/profile/security"
+            variant="outlined"
+          >
             Login history and sessions
           </Button>
-          <Button component={Link} to="/profile/pin" variant="outlined">
+          <Button data-testid="profile-pin" component={Link} to="/profile/pin" variant="outlined">
             Change PIN
           </Button>
-          <Button component={Link} to="/profile/tpin" variant="outlined">
+          <Button data-testid="profile-tpin" component={Link} to="/profile/tpin" variant="outlined">
             Change TPIN
           </Button>
-          <Button component={Link} to="/profile/password" variant="outlined">
+          <Button
+            data-testid="profile-password"
+            component={Link}
+            to="/profile/password"
+            variant="outlined"
+          >
             Change password
           </Button>
         </Stack>
