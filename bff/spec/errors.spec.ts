@@ -431,3 +431,17 @@ it("logs the simulator's original 500 stack frames without the exception message
     await simulator.close();
   }
 });
+
+it("returns the same recovery cooldown end time in EN and HI", () => {
+  const moneyBlockedUntil = "2026-12-22T04:30:00.000Z";
+  const error = new ApplicationError(403, "PASSWORD_RESET_COOL_OFF", "Payment blocked", {
+    reason: "AUTH_PASSWORD_RESET_COOL_OFF_ACTIVE",
+    moneyBlockedUntil,
+  });
+  const en = mapError(error, "request-id", "en");
+  const hi = mapError(error, "request-id", "hi");
+  expect(en).toMatchObject({ code: "PASSWORD_RESET_COOL_OFF", moneyBlockedUntil });
+  expect(hi).toMatchObject({ code: en.code, moneyBlockedUntil });
+  expect(en.detail).toMatch(/Payments are blocked until .*10:00.*IST/);
+  expect(hi.detail).toMatch(/पासवर्ड रीसेट के बाद .*10:00.*IST/);
+});

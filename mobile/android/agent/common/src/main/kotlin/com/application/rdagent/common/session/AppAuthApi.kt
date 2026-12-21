@@ -37,6 +37,15 @@ class AppAuthApi(private val transport: AppTransport) {
     suspend fun verifyOtp(challengeId: String, request: AppOtpVerifyRequest): AppOtpVerifyResponse =
         post(AppRoutes.appOtpVerify(challengeId), AppJson.encodeToString(request))
 
+    suspend fun recoverPassword(request: AppRecoverPasswordRequest): AppRecoverPasswordResponse =
+        post(AppRoutes.appRecoverPassword(), AppJson.encodeToString(request))
+
+    suspend fun verifyRecoveryPassword(request: AppVerifyRecoveryPasswordRequest): AppVerifyRecoveryPasswordResponse =
+        post(AppRoutes.appVerifyRecoveryPassword(), AppJson.encodeToString(request))
+
+    suspend fun resetPassword(request: AppResetPasswordRequest): AppResetPasswordResponse =
+        post(AppRoutes.appResetPassword(), AppJson.encodeToString(request))
+
     suspend fun challenge(challengeId: String): AppChallengeResponse =
         get(AppRoutes.appChallenge(challengeId))
 

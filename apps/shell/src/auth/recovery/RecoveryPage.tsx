@@ -63,13 +63,14 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   const [otp, setOtp] = useState("");
   const [resetToken, setResetToken] = useState("");
   const [secret, setSecret] = useState("");
+  const [pinType, setPinType] = useState<"pin" | "tpin">("tpin");
   const [currentPin, setCurrentPin] = useState("");
   const [error, setError] = useState<unknown>();
   const [retryUntil, setRetryUntil] = useState(0);
   const [busy, setBusy] = useState(false);
   const errorCode = problemCode(error);
   const exhausted = errorCode === "OTP_LIMIT_REACHED";
-  const locked = errorCode === "PIN_LOCKED";
+  const locked = errorCode === "PIN_LOCKED" || errorCode === "TPIN_LOCKED";
   const terminal = exhausted || locked;
   const inlineError = isInlineApiError(error) ? error : undefined;
   const feedback = inlineError ? authFeedback(inlineError) : undefined;
@@ -84,7 +85,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
     (feedback && (feedback.code === "OTP_INVALID" || feedback.code === "OTP_EXPIRED")
       ? messageWithAttempts(feedback)
       : undefined);
-  const currentPinError = fieldMessage(inlineError, "currentPin");
+  const currentPinError = fieldMessage(inlineError, "secret.value");
   const proofError =
     fieldMessage(inlineError, "proof.value") ??
     fieldMessage(inlineError, "proof") ??
@@ -110,7 +111,11 @@ function RecoveryPage({ kind }: { kind: Kind }) {
     const feedback = authFeedback(value);
     setError(value);
     setRetryUntil(feedback.retryUntil);
-    if (feedback.code === "OTP_LIMIT_REACHED" || feedback.code === "PIN_LOCKED") {
+    if (
+      feedback.code === "OTP_LIMIT_REACHED" ||
+      feedback.code === "PIN_LOCKED" ||
+      feedback.code === "TPIN_LOCKED"
+    ) {
       setChallenge(undefined);
       setOtp("");
       setResetToken("");
@@ -196,7 +201,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             : { type: "tpin" as const, value: proofValue };
       if (kind === "password" && proof.type !== "tpin")
         await resetPassword({
-          body: { resetToken, currentPin, proof, newPassword: secret },
+          body: {
+            resetToken,
+            secret: { type: pinType, value: currentPin },
+            proof,
+            newPassword: secret,
+          },
         }).unwrap();
       else await resetPin({ body: { resetToken, proof, newPin: secret } }).unwrap();
       setProofValue("");
@@ -273,7 +283,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
           <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             <Typography>
               {kind === "password"
-                ? "To reset your password after the OTP, you will need your current sign-in PIN and either your PAN or date of birth."
+                ? copy.passwordRecoveryHint
                 : "To reset your sign-in PIN after the OTP, you will need your transaction PIN (TPIN), PAN, or date of birth."}
             </Typography>
             {kind === "password" && (
@@ -371,17 +381,38 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         <Box component="form" autoComplete="off" onSubmit={(event) => void submitReset(event)}>
           <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             {kind === "password" && (
-              <PinInput
-                label="Current sign-in PIN"
-                value={currentPin}
-                onChange={setCurrentPin}
-                error={currentPinError}
-                autoFocus
-                readOnly={busy}
-              />
+              <>
+                <TextField
+                  select
+                  label={copy.recoveryPinType}
+                  value={pinType}
+                  disabled={busy}
+                  data-testid="recovery-secret-type"
+                  onChange={(event) => {
+                    setPinType(event.target.value as typeof pinType);
+                    setCurrentPin("");
+                  }}
+                >
+                  <MenuItem value="tpin" data-testid="recovery-secret-tpin">
+                    {tpinLabel}
+                  </MenuItem>
+                  <MenuItem value="pin" data-testid="recovery-secret-pin">
+                    {copy.webPin}
+                  </MenuItem>
+                </TextField>
+                <PinInput
+                  testId="recovery-secret-input"
+                  label={pinType === "tpin" ? tpinLabel : copy.webPin}
+                  value={currentPin}
+                  onChange={setCurrentPin}
+                  error={currentPinError}
+                  readOnly={busy}
+                />
+              </>
             )}
             <TextField
               select
+              data-testid="recovery-proof-type"
               label={copy.proofType}
               value={proofType}
               onChange={(event) => {
@@ -392,9 +423,17 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 }
               }}
             >
-              {kind === "pin" && <MenuItem value="tpin">{tpinLabel}</MenuItem>}
-              <MenuItem value="pan">{copy.pan}</MenuItem>
-              <MenuItem value="dob">{copy.dateOfBirth}</MenuItem>
+              {kind === "pin" && (
+                <MenuItem value="tpin" data-testid="recovery-proof-tpin">
+                  {tpinLabel}
+                </MenuItem>
+              )}
+              <MenuItem value="pan" data-testid="recovery-proof-pan">
+                {copy.pan}
+              </MenuItem>
+              <MenuItem value="dob" data-testid="recovery-proof-dob">
+                {copy.dateOfBirth}
+              </MenuItem>
             </TextField>
             {proofType === "tpin" ? (
               <PinInput
@@ -407,6 +446,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             ) : (
               <TextField
                 key={proofType}
+                data-testid="recovery-proof-field"
+                inputProps={{ "data-testid": "recovery-proof-input" }}
                 label={proofType === "pan" ? copy.pan : copy.dateOfBirth}
                 type={proofType === "dob" ? "date" : "password"}
                 InputLabelProps={proofType === "dob" ? { shrink: true } : undefined}
@@ -454,8 +495,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         </Box>
       )}
       {(terminal || (kind === "password" && step === "reset")) && (
-        <Button component={RouterLink} to={legalPages.grievance.path}>
-          {terminal ? "Contact support" : "Forgot your sign-in PIN? Contact support"}
+        <Button
+          testId="recovery-contact-support"
+          component={RouterLink}
+          to={legalPages.grievance.path}
+        >
+          {copy.recoverySupport}
         </Button>
       )}
       {step !== "success" && (

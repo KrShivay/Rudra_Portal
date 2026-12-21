@@ -38,14 +38,15 @@ These apply to the BFF and the back-office API.
 1. `GET /v1/captcha` → security question. `POST /v1/login` with mobile, password and captcha answer.
 2. The login returns `403 TWO_FACTOR_REQUIRED` with a pending session cookie. `GET /v1/2fa` lists the allowed methods: `otp` always, `pin` when the agent has set one.
 3. Send an SMS OTP (`POST /v1/2fa/otp`, then `POST /v1/2fa/otp/verify` with `{id, code}`) or verify the PIN (`POST /v1/2fa/pin/verify`). The session cookie is replaced with a full session.
-4. `GET /v1/me` returns the agent profile and a `required` list (`password_change`, `pin_setup`, `tpin_setup`). While that list is not empty, other routes return `403 SETUP_REQUIRED`. When only `tpin_setup` is left, TPIN-protected routes (transactions, device bookings, sub-agents) return `403 TPIN_SETUP_REQUIRED`, and credit and UPI collection routes stay usable.
+4. `GET /v1/me` returns the agent profile and a `required` list (`password_change`, `pin_setup`, `tpin_setup`). While that list is not empty, protected routes enforce the required setup. TPIN-protected routes return `403 TPIN_SETUP_REQUIRED` when the missing setup is TPIN.
 5. Sessions end after 15 minutes idle (sliding) or 10 hours total.
 
-Password and PIN recovery use `/v1/recovery/password` and `/v1/recovery/pin` (OTP, then a proof such as PAN or date of birth, then the reset). The [BFF README](../bff/README.md#auth-development-flows-and-contracts) has every step and error code.
+Password recovery uses `/v1/recovery/password` on web and `/app/auth/v1/recover/password` on app. POST the mobile and captcha, then POST `{mobile,id,code}` to `/verify`. POST `{resetToken,secret:{type,value},proof:{type,value},newPassword}` to `/reset`. The secret is `pin` (web PIN) or `tpin`; the proof is `pan` or `dob`. Success revokes web and app sessions and the app device binding. Web PIN recovery uses `/v1/recovery/pin`. The [BFF README](../bff/README.md#auth-development-flows-and-contracts) has every step and error code.
 
 ### Money requests
 
-- Every money create needs an `Idempotency-Key` header (a UUID). Most also need the 6-digit TPIN in the body: `POST /v1/transactions`, device bookings, LIC and CMS payments, network transfers, PG sessions and PG account status changes. Wallet load requests (`POST /v1/credit/requests`) and UPI collections (`POST /v1/upi/collections`) do not take a TPIN. Retrying with the same key returns the first result and does not charge twice.
+- After password recovery, TPIN-protected submits return HTTP 403 `PASSWORD_RESET_COOL_OFF` with a UTC ISO `moneyBlockedUntil` and an EN/HI detail until the cooling-off period expires. Sign-in and reads stay available.
+- Every money create needs an `Idempotency-Key` header (a UUID). TPIN-protected submits also need the six-digit TPIN in the body: `POST /v1/transactions`, device bookings, LIC and CMS payments, network transfers, PG sessions and PG account status changes. Wallet load requests (`POST /v1/credit/requests`) and UPI collections (`POST /v1/upi/collections`) also require TPIN. Retrying with the same key returns the first result and does not charge twice.
 - The BFF saves the transaction before calling Core. A Core timeout leaves it `pending`. The worker then follows it to a final state and pushes changes to the browser over `GET /v1/transactions/events` (server-sent events).
 - A Core 4xx answer marks the transaction `failed` (`CORE_REJECTED`). If Core is unreachable the BFF returns 503 and releases the key, so the client can retry.
 
@@ -435,6 +436,8 @@ Staff sign in with email and password (`POST /v1/login`). After five wrong passw
 Some KYC routes also need a per-user grant, set by an admin: `kyc_document_verification` (change a document type; KYC roles only), `kyc_crm_agent` (`POST /v1/kyc/crm/agents`) and `kyc_profile_edit` (profile lookup, documents and edit). The last two are checked by grant alone, whatever the role.
 
 Roles are exact: `admin` does not get the other roles' routes automatically. `POST /v1/bootstrap` creates the first admin on an empty server. It works only once, with a one-time token (see "First admin" in the [back-office API README](../admin/api/README.md#first-admin)). The full role table for each route is in that README.
+
+The admin-only `GET /v1/settings/auth` and `PUT /v1/settings/auth` are audited. The body is `{passwordResetCoolOffMinutes: number}` for PUT. The valid range is 0–4320 whole minutes, and 0 disables the block. A null value from GET means the BFF uses `PASSWORD_RESET_COOL_OFF_MINUTES` (default 1440).
 
 ### Routes
 

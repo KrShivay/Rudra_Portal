@@ -20,8 +20,9 @@ async function answerCaptcha(page: Page, recovery = false) {
   await expect(question).toBeVisible();
   const match = (await question.innerText()).match(/(\d+ \+ \d+)/);
   if (!match) throw new Error("Captcha question missing");
+  // The answer field has a show/hide button labelled after it, so select the textbox.
   await page
-    .getByLabel(recovery ? "Security answer" : "Captcha answer")
+    .getByRole("textbox", { name: recovery ? "Security answer" : "Captcha answer", exact: true })
     .fill(solveCaptcha(match[1]!));
 }
 
@@ -477,7 +478,10 @@ test("password recovery resets credentials", async ({ page }) => {
   await recoveryOtp(page, "password");
   const next = "Harbor-Kite-63-Quartz";
   await page.getByLabel("New password").fill(next);
-  await page.getByLabel("Current sign-in PIN", { exact: true }).fill(process.env.TEST_FIXTURE_PIN!);
+  // TPIN is the default secret; this fixture also has a web PIN, so use that path here.
+  await page.getByTestId("recovery-secret-type").getByRole("combobox").click();
+  await page.getByTestId("recovery-secret-pin").click();
+  await page.getByTestId("recovery-secret-input").fill(process.env.TEST_FIXTURE_PIN!);
   await page.getByLabel(/PAN/).and(page.locator("input[type=password]")).fill(fixtureProofs.pan);
   await page.getByRole("button", { name: "Reset password" }).click();
   await expect(page.getByRole("status")).toContainText("password has been reset");

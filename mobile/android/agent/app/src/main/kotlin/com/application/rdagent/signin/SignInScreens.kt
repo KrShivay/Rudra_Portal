@@ -91,6 +91,19 @@ fun SignInFlowScreen(
     onUnlockWithBiometric: () -> Unit,
     onForgotPin: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onForgotPassword: () -> Unit = {},
+    onSubmitRecoveryMobile: (mobile: String, captcha: String) -> Unit = { _, _ -> },
+    onSubmitRecoveryOtp: (String) -> Unit = {},
+    onStartRecoveryResend: () -> Unit = {},
+    onSubmitRecoveryResend: (captcha: String) -> Unit = {},
+    onBackToRecoveryOtp: () -> Unit = {},
+    onSubmitRecoveryReset: (
+        secretType: RecoverySecretType,
+        secret: String,
+        proofType: RecoveryProofType,
+        proofValue: String,
+        newPassword: String,
+    ) -> Unit = { _, _, _, _, _ -> },
     developerPanel: DeveloperPanel? = null,
     logoUrl: String? = null,
     agentCode: String? = null,
@@ -122,6 +135,7 @@ fun SignInFlowScreen(
             onOpenLegal = { legalDocument = it },
             onRefreshCaptcha = onRefreshCaptcha,
             onSubmit = onSubmitLogin,
+            onForgotPassword = onForgotPassword,
         )
         SignInStep.OTP -> OtpVerifyScreen(
             state = state,
@@ -156,6 +170,45 @@ fun SignInFlowScreen(
             onUseBiometric = onUnlockWithBiometric,
             onForgotPin = onForgotPin,
         )
+        SignInStep.FORGOT_PASSWORD_MOBILE -> RecoveryMobileScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onRefreshCaptcha = onRefreshCaptcha,
+            onSubmit = onSubmitRecoveryMobile,
+            onBack = onBackToSignIn,
+        )
+        SignInStep.FORGOT_PASSWORD_OTP -> OtpVerifyScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onSubmit = onSubmitRecoveryOtp,
+            onResend = onStartRecoveryResend,
+            onBack = onBackToSignIn,
+            screenTag = "recovery-otp-screen",
+            inputTag = "recovery-otp-input",
+            submitTag = "recovery-otp-submit",
+        )
+        SignInStep.FORGOT_PASSWORD_RESEND -> RecoveryResendScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onRefreshCaptcha = onRefreshCaptcha,
+            onSubmit = onSubmitRecoveryResend,
+            onBackToOtp = onBackToRecoveryOtp,
+        )
+        SignInStep.FORGOT_PASSWORD_RESET -> RecoveryResetScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onSubmit = onSubmitRecoveryReset,
+            onBack = onBackToSignIn,
+        )
+        SignInStep.FORGOT_PASSWORD_SUCCESS -> RecoverySuccessScreen(
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onGoToSignIn = onBackToSignIn,
+        )
     }
 
     val outcome = state.outcomeError
@@ -187,6 +240,7 @@ private fun SignInFormScreen(
     onOpenLegal: (LegalDocument) -> Unit,
     onRefreshCaptcha: () -> Unit,
     onSubmit: (mobile: String, password: String, captcha: String) -> Unit,
+    onForgotPassword: () -> Unit,
 ) {
     val colors = KitTheme.colors
     val strings = rememberAppStrings()
@@ -339,6 +393,17 @@ private fun SignInFormScreen(
                         .fillMaxWidth()
                         .testTag("signin-submit"),
                 )
+
+                KitButton(
+                    label = strings.forgotPasswordLabel,
+                    variant = KitButtonVariant.Text,
+                    size = KitButtonSize.Sm,
+                    enabled = !state.loading,
+                    onClick = onForgotPassword,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .testTag("signin-forgot-password"),
+                )
             }
 
             Box(modifier = Modifier.testTag("signin-intro-poster")) {
@@ -378,6 +443,9 @@ private fun OtpVerifyScreen(
     onSubmit: (String) -> Unit,
     onResend: () -> Unit,
     onBack: () -> Unit,
+    screenTag: String = "otp-screen",
+    inputTag: String = "otp-input",
+    submitTag: String = "otp-submit",
 ) {
     val colors = KitTheme.colors
     val strings = rememberAppStrings()
@@ -402,7 +470,8 @@ private fun OtpVerifyScreen(
             .fillMaxSize()
             .background(colors.background)
             .imePadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .testTag(screenTag),
     ) {
         PreAuthHeroHeader(
             title = strings.otpTitle,
@@ -432,7 +501,7 @@ private fun OtpVerifyScreen(
                     helperText = strings.otpHelper,
                     error = errorText,
                     enabled = !state.loading,
-                    modifier = Modifier.testTag("otp-input"),
+                    modifier = Modifier.testTag(inputTag),
                 )
                 KitResendTimer(
                     resendInSeconds = state.resendInSeconds,
@@ -454,7 +523,7 @@ private fun OtpVerifyScreen(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("otp-submit"),
+                        .testTag(submitTag),
                 )
             }
             AuthTrustFooter(appVersionLabel = appVersionLabel)

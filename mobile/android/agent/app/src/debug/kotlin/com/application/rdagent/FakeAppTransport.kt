@@ -278,6 +278,20 @@ class FakeAppTransport : AppTransport {
             ?.let { return@synchronized it }
         when {
             pathOrUrl == "/app/auth/v1/login" -> handleLogin(jsonBody)
+            pathOrUrl == "/app/auth/v1/recover/password" -> ok(
+                """{"id":"${UUID.randomUUID()}","expiresIn":300,"resendIn":30,"sendsLeft":2}""",
+            )
+            pathOrUrl == "/app/auth/v1/recover/password/verify" -> ok(
+                """{"resetToken":"${"r".repeat(43)}","expiresIn":300}""",
+            )
+            pathOrUrl == "/app/auth/v1/recover/password/reset" -> {
+                boundDeviceId = null
+                savedPin = null
+                biometricEnabled = false
+                lastAccessToken = null
+                lastRefreshToken = null
+                ok("""{"status":"ok"}""")
+            }
             pathOrUrl.startsWith("/app/auth/v1/challenge/") && pathOrUrl.endsWith("/otp/resend") -> handleResend()
             pathOrUrl.startsWith("/app/auth/v1/challenge/") && pathOrUrl.endsWith("/otp/verify") -> handleVerifyOtp(jsonBody)
             pathOrUrl == "/app/auth/v1/device" -> handleBindDevice(jsonBody)

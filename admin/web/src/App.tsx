@@ -23,6 +23,7 @@ import { canViewOnboardingConfig, onboardingConfigPath } from "./onboarding-conf
 import { canViewLanguages, languagesPath } from "./i18n/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
+const AuthSettingsPage = lazy(() => import("./auth-settings"));
 const LanguagesPage = lazy(() => import("./i18n/page"));
 
 export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
@@ -105,6 +106,20 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
               <Route path="/password/change" element={<Navigate replace to="/" />} />
               {profile.role === "admin" ? (
                 <>
+                  <Route
+                    path="/settings/auth"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-auth-settings-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <AuthSettingsPage />
+                      </Suspense>
+                    }
+                  />
                   <Route path="/users" element={<Users profile={profile} />} />
                   <Route path="/credit/accounts" element={<BankAccounts />} />
                 </>

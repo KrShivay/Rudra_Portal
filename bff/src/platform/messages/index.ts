@@ -16,13 +16,15 @@ export function selectMessageLanguage(header: string | undefined): MessageLangua
 export function userMessage(
   code: string,
   language: MessageLanguage,
-  params?: MessageParams,
+  params?: Readonly<Record<string, number | string>>,
 ): string {
   const entry = Object.hasOwn(messages, code) ? messages[code as keyof typeof messages] : undefined;
   const template = (entry ?? messages.INTERNAL_ERROR)[language];
   return template.replace(/\{(\w+)\}/g, (_match, name: string) => {
     const value = params?.[name];
-    return typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+    return typeof value === "string" || (typeof value === "number" && Number.isFinite(value))
+      ? String(value)
+      : "";
   });
 }
 

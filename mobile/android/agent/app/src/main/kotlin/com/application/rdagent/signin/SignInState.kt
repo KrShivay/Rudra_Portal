@@ -9,6 +9,21 @@ enum class SignInStep {
     PIN_SETUP,
     BIOMETRIC_OFFER,
     UNLOCK,
+    FORGOT_PASSWORD_MOBILE,
+    FORGOT_PASSWORD_OTP,
+    FORGOT_PASSWORD_RESEND,
+    FORGOT_PASSWORD_RESET,
+    FORGOT_PASSWORD_SUCCESS,
+}
+
+enum class RecoverySecretType {
+    TPIN,
+    PIN,
+}
+
+enum class RecoveryProofType {
+    PAN,
+    DOB,
 }
 
 data class OutcomeError(
@@ -40,6 +55,10 @@ data class SignInUiState(
     val pinError: String? = null,
     val confirmPinError: String? = null,
     val unlockError: String? = null,
+    val recoveryMobileError: String? = null,
+    val recoverySecretError: String? = null,
+    val recoveryProofError: String? = null,
+    val recoveryPasswordError: String? = null,
     val attemptsLeft: Long? = null,
     val sessionNotice: String? = null,
     val outcomeError: OutcomeError? = null,

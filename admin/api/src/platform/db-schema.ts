@@ -10,6 +10,7 @@ import {
   jsonb,
   timestamp,
   integer,
+  smallint,
   primaryKey,
   uniqueIndex,
   boolean,
@@ -34,6 +35,11 @@ export const auditLog = pgTable(
   },
   (table) => [primaryKey({ columns: [table.id, table.at] })],
 );
+
+export const authSettings = pgTable("auth_settings", {
+  id: smallint().primaryKey(),
+  passwordResetCoolOffMinutes: integer("password_reset_cool_off_minutes").notNull(),
+});
 
 export const agents = pgTable(
   "agents",

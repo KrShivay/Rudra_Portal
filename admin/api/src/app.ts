@@ -26,6 +26,7 @@ import { createContentRepository } from "./modules/content/repository.js";
 import { registerContentRoutes } from "./modules/content/routes.js";
 import { createContentService } from "./modules/content/service.js";
 import { createCreditRepository } from "./modules/credit/repository.js";
+import { registerAuthSettingsRoutes } from "./modules/auth/settings.js";
 import { registerCreditRoutes } from "./modules/credit/routes.js";
 import { createDownloadRepository } from "./modules/downloads/repository.js";
 import { registerDownloadRoutes } from "./modules/downloads/routes.js";
@@ -215,6 +216,7 @@ export async function buildApp(
         if (route.preHandler) route.attachValidation = true;
       });
       registerAuthRoutes(api, auth, redis);
+      registerAuthSettingsRoutes(api, db, auth);
       registerUserRoutes(api, createUserService(createUserRepository(db), config), auth);
       const transport = createCoreTransport(config);
       api.addHook("onClose", transport.close);

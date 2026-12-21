@@ -70,6 +70,20 @@ export async function revokeAppDevice(
   });
 }
 
+// The caller holds the agent and credential locks for the password reset.
+export async function revokeAppAccessAfterRecovery(tx: Tx, agentId: string, now: Date) {
+  const [device] = await tx
+    .select({ id: appDevices.id })
+    .from(appDevices)
+    .where(and(eq(appDevices.agentId, agentId), eq(appDevices.status, "active")));
+  if (device) await revokeDevice(tx, agentId, device.id, "password_reset", now);
+  await revokeTokens(tx, eq(appRefreshTokens.agentId, agentId), "password_reset", now);
+  await tx
+    .update(appPins)
+    .set({ status: "reset", updatedAt: now })
+    .where(eq(appPins.agentId, agentId));
+}
+
 export type AppRepository = ReturnType<typeof createAppRepository>;
 
 export function createAppRepository(db: Database["db"], config: Config, clock = () => new Date()) {

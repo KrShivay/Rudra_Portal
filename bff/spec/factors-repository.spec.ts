@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createFactorRepository } from "../src/modules/auth/factor-repository.js";
 import { createAuthRepository } from "../src/modules/auth/repository.js";
 import * as passwords from "@rd/server-kit/password";
-import { agents, agentCredentials, pushTokens } from "../src/platform/db-schema.js";
+import { agents, agentCredentials, authSettings, pushTokens } from "../src/platform/db-schema.js";
 import type { Database } from "../src/platform/db.js";
 import { testConfig } from "./helpers.js";
 
@@ -22,9 +22,11 @@ function fixture() {
     pinHash: "hash:246810" as string | null,
     tpinHash: "hash:135790" as string | null,
     tpinChangedAt: new Date(),
+    passwordResetAt: null as Date | null,
     pinFailedCount: 0,
     pinFailedDay: "2026-11-17",
   };
+  const settings = { passwordResetCoolOffMinutes: 1440 };
   const beforeLock = vi.fn();
   const update = vi.fn();
   const remove = vi.fn();
@@ -39,22 +41,28 @@ function fixture() {
     async transaction(work: (tx: unknown) => Promise<unknown>) {
       const tx = {
         select: () => ({
-          from: (table: typeof agents | typeof agentCredentials) => ({
-            where: () => ({
-              for: async (mode: string) => {
-                expect(mode).toBe("update");
-                if (!locked) beforeLock();
-                locked = true;
-                return table === agents ? [{ id: agentId, status: "active" }] : [{ ...credential }];
-              },
-            }),
+          from: (table: typeof agents | typeof agentCredentials | typeof authSettings) => ({
+            where: () =>
+              table === authSettings
+                ? Promise.resolve([settings])
+                : {
+                    for: async (mode: string) => {
+                      expect(mode).toBe("update");
+                      if (!locked) beforeLock();
+                      locked = true;
+                      return table === agents
+                        ? [{ id: agentId, status: "active" }]
+                        : [{ ...credential }];
+                    },
+                  },
           }),
         }),
         update: () => ({ set: (values: unknown) => ({ where: async () => update(values) }) }),
         delete: (table: typeof pushTokens) => ({
-          where: async () => {
+          where: () => {
             expect(locked).toBe(true);
             remove(table);
+            return { returning: async () => [] };
           },
         }),
       };
@@ -79,7 +87,19 @@ function fixture() {
   const config = testConfig();
   const auth = createAuthRepository(database, config);
   const factors = createFactorRepository(database, config, () => new Date("2026-11-17T18:29:59Z"));
-  return { agentId, mobile, credential, beforeLock, update, remove, hash, verify, auth, factors };
+  return {
+    agentId,
+    mobile,
+    credential,
+    settings,
+    beforeLock,
+    update,
+    remove,
+    hash,
+    verify,
+    auth,
+    factors,
+  };
 }
 
 it("re-verifies a login outside the lock after a concurrent password replacement", async () => {
@@ -132,10 +152,30 @@ it.each([
 it("clears a temporary expiry when password recovery writes the replacement", async () => {
   const f = fixture();
   f.credential.temporaryExpiresAt = new Date(0);
-  expect(await f.factors.reset(f.agentId, "password", "replacement", 0)).toBe(true);
+  expect(await f.factors.reset(f.agentId, "password", "replacement", 0)).toMatchObject({
+    status: "ok",
+  });
   expect(f.update).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ passwordHash: "hash:replacement", temporaryExpiresAt: null }),
   );
+});
+
+it("blocks only money checks and reads cooling-off changes live", async () => {
+  const f = fixture();
+  f.credential.passwordResetAt = new Date("2026-11-17T18:00:00Z");
+  const pay = () => f.factors.verifyFactor("tpin", f.agentId, "135790", 0, true);
+  await expect(pay()).rejects.toMatchObject({
+    code: "PASSWORD_RESET_COOL_OFF",
+    extras: { moneyBlockedUntil: "2026-11-18T18:00:00.000Z" },
+  });
+  await expect(f.factors.verifyFactor("tpin", f.agentId, "135790", 0)).resolves.toEqual({
+    status: "ok",
+  });
+  expect(f.update).not.toHaveBeenCalled();
+  f.settings.passwordResetCoolOffMinutes = 0;
+  await expect(pay()).resolves.toEqual({ status: "ok" });
+  f.settings.passwordResetCoolOffMinutes = 10;
+  await expect(pay()).resolves.toEqual({ status: "ok" });
 });
 
 it("counts a failed PIN against the counter read under lock", async () => {
@@ -228,7 +268,7 @@ it.each([
       expect(f.verify).toHaveBeenCalledTimes(verifications);
     });
     const result = await run(f);
-    expect(result === true ? { status: "ok" } : result).toMatchObject({ status: "ok" });
+    expect(result).toMatchObject({ status: "ok" });
     expect(f.beforeLock).toHaveBeenCalledTimes(1);
     expect(f.update).toHaveBeenCalledTimes(1);
     if (clearsTokens) expect(f.remove).toHaveBeenCalledExactlyOnceWith(pushTokens);

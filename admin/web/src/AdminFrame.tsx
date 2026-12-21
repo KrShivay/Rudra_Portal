@@ -32,13 +32,14 @@ import {
   ThemeModeSwitch,
   Typography,
   useCommandShortcut,
+  useLanguage,
   type BackofficeNavGroup,
 } from "@rd/ui";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { GetV1MeApiResponse as Profile } from "./api/generated-api";
 import { agentSearchHtmlPattern } from "./agents";
 import { canViewLanguages, languagesPath } from "./i18n/access";
-import { messages as m } from "./messages";
+import { authSettingsMessages, messages as m } from "./messages";
 import { canViewOnboardingConfig, onboardingConfigPath } from "./onboarding-config/access";
 
 const creditPath = "/credit/requests";
@@ -103,6 +104,7 @@ export function AdminFrame({
   signOut: () => void;
   signingOut: boolean;
 }>) {
+  const { language } = useLanguage();
   const role = !profile?.mustChange && profile?.role;
   const roleLinks =
     role === "admin"
@@ -119,6 +121,16 @@ export function AdminFrame({
             : [];
   const pages = [
     ...roleLinks,
+    ...(role === "admin"
+      ? [
+          {
+            path: "/settings/auth",
+            label: authSettingsMessages[language].title,
+            icon: TuneOutlined,
+            group: configuration,
+          },
+        ]
+      : []),
     ...(canViewOnboardingConfig(role) ? [onboardingConfigLink] : []),
     ...(canViewLanguages(role) ? [languagesLink] : []),
   ];

@@ -86,8 +86,8 @@ cooldown failures do not spend the daily allowance.
 must not erase the browser's newer session. The client handles expiry; explicit
 logout still clears the cookie.
 
-Password reset checks the current PIN and recovery proof after OTP verification.
-A failed proof spends the recovery flow’s attempt budget. See the recovery steps below.
+Password reset checks the current web PIN or TPIN and PAN or date of birth after OTP verification.
+A failed proof spends the shared factor budgets and the recovery flow’s attempt budget. See the recovery steps below.
 
 ## Authentication foundation (P1 baseline)
 
@@ -505,21 +505,21 @@ simulator; `spec/onboarding-flow.spec.ts` covers the pure rules.
 
 ## Legacy reference mapping (read only)
 
-| Old call / rule                                                                       | New route / implementation                                                                                                                                                                                |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| common `/captcha/V1/captcha-image`, token + canvas                                    | GET /v1/captcha → CaptchaProvider, Redis single-use challenge                                                                                                                                             |
-| auth `/auth/V1/login`, encrypted envelope/sessionKey/sessionReferenceNumber           | POST /v1/login → auth service/repository, server Argon2id and opaque cookie; no old envelope/browser encryption                                                                                           |
-| AgentLoginForm registerMobileNo, phoneRegex `^[6-9]\d{9}$`; nonempty password/captcha | login zod input mobile, password and captcha object; mobile rule retained, password not trimmed                                                                                                           |
-| response 200 / 201 plus loginType, trusted lct cookie → OTP/PIN                       | always pending_2fa after the password (agent picks OTP or PIN each login); 403 TWO_FACTOR_REQUIRED; P1.2 factors, no trusted-cookie bypass                                                                |
-| nodeHeaderApi / session storage agent profile                                         | GET /v1/me → active agent profile/role/entitlements from Postgres                                                                                                                                         |
-| `/logout/logoutService` and expired-session client storage cleanup                    | POST /v1/logout revokes Redis, /me returns SESSION_EXPIRED; UI/cache reset P1.3                                                                                                                           |
-| `/auth/generateOtp/sms`, `/auth/2FAVerify/2FA_GENERATE_OTP/sms`                       | POST /v1/2fa/otp, /v1/2fa/otp/verify; six digits, OTP_INVALID / OTP_EXPIRED / OTP_LIMIT_REACHED; resend replaces previous challenge                                                                       |
-| `/auth/2FAVerify/2FA_TPIN_VERIFY/lpin`, SHA256 browser PIN                            | POST /v1/2fa/pin/verify with plaintext over TLS; Argon2id pin_hash and shared lockout, PIN_INVALID                                                                                                        |
-| `/auth/generateOtp2FA`, `/auth/2FA/register`, `/auth/verifyOtpForG2FA`                | Removed in P3a.1: TOTP no longer exists                                                                                                                                                                   |
-| `/auth/V1/resetPassword`, `/auth/resetPassword`, `/auth/generateResetOtp`             | POST /v1/recovery/password with mobile + captcha; same response for missing accounts. /pin starts on the pending 2FA session without a body                                                               |
-| `/auth/verifyOtp/RESET_PASSWORD_V1`, `/auth/resetLpin`                                | POST /v1/recovery/{password,pin}/verify → resetToken; password /reset requires current PIN and PAN/DOB; PIN /reset requires the same pending session and TPIN/PAN/DOB. Single-use and revoke all sessions |
-| client-only resend counters, OTP timeout/limit/invalid errors                         | Redis TTL, atomic attempt cap and resend cooldown; server owns enforcement; P1.3 maps stable codes to translated messages                                                                                 |
-| money TPIN and Firebase token registration                                            | TPIN is sent in each `POST /v1/transactions` body (P3a.1, no step-up window); POST/DELETE /v1/push-tokens for an active session; no browser Firebase work yet                                             |
+| Old call / rule                                                                       | New route / implementation                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| common `/captcha/V1/captcha-image`, token + canvas                                    | GET /v1/captcha → CaptchaProvider, Redis single-use challenge                                                                                                                                                  |
+| auth `/auth/V1/login`, encrypted envelope/sessionKey/sessionReferenceNumber           | POST /v1/login → auth service/repository, server Argon2id and opaque cookie; no old envelope/browser encryption                                                                                                |
+| AgentLoginForm registerMobileNo, phoneRegex `^[6-9]\d{9}$`; nonempty password/captcha | login zod input mobile, password and captcha object; mobile rule retained, password not trimmed                                                                                                                |
+| response 200 / 201 plus loginType, trusted lct cookie → OTP/PIN                       | always pending_2fa after the password (agent picks OTP or PIN each login); 403 TWO_FACTOR_REQUIRED; P1.2 factors, no trusted-cookie bypass                                                                     |
+| nodeHeaderApi / session storage agent profile                                         | GET /v1/me → active agent profile/role/entitlements from Postgres                                                                                                                                              |
+| `/logout/logoutService` and expired-session client storage cleanup                    | POST /v1/logout revokes Redis, /me returns SESSION_EXPIRED; UI/cache reset P1.3                                                                                                                                |
+| `/auth/generateOtp/sms`, `/auth/2FAVerify/2FA_GENERATE_OTP/sms`                       | POST /v1/2fa/otp, /v1/2fa/otp/verify; six digits, OTP_INVALID / OTP_EXPIRED / OTP_LIMIT_REACHED; resend replaces previous challenge                                                                            |
+| `/auth/2FAVerify/2FA_TPIN_VERIFY/lpin`, SHA256 browser PIN                            | POST /v1/2fa/pin/verify with plaintext over TLS; Argon2id pin_hash and shared lockout, PIN_INVALID                                                                                                             |
+| `/auth/generateOtp2FA`, `/auth/2FA/register`, `/auth/verifyOtpForG2FA`                | Removed in P3a.1: TOTP no longer exists                                                                                                                                                                        |
+| `/auth/V1/resetPassword`, `/auth/resetPassword`, `/auth/generateResetOtp`             | POST /v1/recovery/password with mobile + captcha; same response for missing accounts. /pin starts on the pending 2FA session without a body                                                                    |
+| `/auth/verifyOtp/RESET_PASSWORD_V1`, `/auth/resetLpin`                                | POST /v1/recovery/{password,pin}/verify → resetToken; password /reset requires web PIN or TPIN plus PAN/DOB; PIN /reset requires the same pending session and TPIN/PAN/DOB. Single-use and revoke all sessions |
+| client-only resend counters, OTP timeout/limit/invalid errors                         | Redis TTL, atomic attempt cap and resend cooldown; server owns enforcement; P1.3 maps stable codes to translated messages                                                                                      |
+| money TPIN and Firebase token registration                                            | TPIN is sent in each `POST /v1/transactions` body (P3a.1, no step-up window); POST/DELETE /v1/push-tokens for an active session; no browser Firebase work yet                                                  |
 
 Auth tests run pure logic and fastify.inject without containers. Real Redis Lua,
 Postgres row-lock lockout, migrations, durable audit and login tests use
@@ -534,27 +534,28 @@ the worker needs token reads. Continue using a separate migrator owner.
 
 New config keys (schema, example and deployment inventory share the parity test):
 
-| Key                      | Default | Bound / purpose                                                                                            |
-| ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------- |
-| CAPTCHA_TTL_SECONDS      | 300     | Maximum 600; security question lifetime                                                                    |
-| OTP_TTL_SECONDS          | 300     | Maximum 300; challenge lifetime                                                                            |
-| OTP_ATTEMPTS             | 3       | Maximum 10; tries per OTP (P3a.1)                                                                          |
-| OTP_RESEND_SECONDS       | 30      | Positive; resend cooldown                                                                                  |
-| OTP_FLOW_MAX_SENDS       | 3       | Sends per flow (login 2FA session or recovery binding); 1–10                                               |
-| OTP_FLOW_MAX_WRONG       | 6       | Wrong entries across one flow; 1–30                                                                        |
-| OTP_FLOW_TTL_SECONDS     | 900     | Flow state lifetime in Redis                                                                               |
-| RECOVERY_TTL_SECONDS     | 300     | Maximum 600; reset capability lifetime                                                                     |
-| SMS_TRANSPORT            | fake    | `fake` (local/test only) or `gateway`. `DEPLOY_ENV=production` rejects `fake`.                             |
-| PUSH_TRANSPORT           | fake    | `fake` (local/test only) or `fcm`. `DEPLOY_ENV=production` rejects `fake`.                                 |
-| FCM_PROJECT_ID           | unset   | Required when `PUSH_TRANSPORT=fcm`; Firebase project ID for FCM HTTP v1.                                   |
-| FCM_SERVICE_ACCOUNT_FILE | unset   | Required when `PUSH_TRANSPORT=fcm`; path to readable service-account JSON (`client_email`, `private_key`). |
-| EMAIL_TRANSPORT          | fake    | `fake` or `smtp`. `DEPLOY_ENV=production` and production mode require SMTP (unless test auth).             |
-| SMTP_HOST                | unset   | Required with SMTP. The dev example uses `127.0.0.1`.                                                      |
-| SMTP_PORT                | 587     | SMTP server port. The dev example uses 1025.                                                               |
-| SMTP_SECURE              | false   | `true` for implicit TLS. With `false`, use STARTTLS when offered.                                          |
-| SMTP_USER                | unset   | Optional SMTP username. Set along with `SMTP_PASSWORD`.                                                    |
-| SMTP_PASSWORD            | unset   | Optional SMTP password. Set along with `SMTP_USER`.                                                        |
-| EMAIL_FROM               | unset   | Required sender with SMTP. Local stacks use `no-reply@v2.localhost`.                                       |
+| Key                             | Default | Bound / purpose                                                                                                   |
+| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| CAPTCHA_TTL_SECONDS             | 300     | Maximum 600; security question lifetime                                                                           |
+| OTP_TTL_SECONDS                 | 300     | Maximum 300; challenge lifetime                                                                                   |
+| OTP_ATTEMPTS                    | 3       | Maximum 10; tries per OTP (P3a.1)                                                                                 |
+| OTP_RESEND_SECONDS              | 30      | Positive; resend cooldown                                                                                         |
+| OTP_FLOW_MAX_SENDS              | 3       | Sends per flow (login 2FA session or recovery binding); 1–10                                                      |
+| OTP_FLOW_MAX_WRONG              | 6       | Wrong entries across one flow; 1–30                                                                               |
+| OTP_FLOW_TTL_SECONDS            | 900     | Flow state lifetime in Redis                                                                                      |
+| PASSWORD_RESET_COOL_OFF_MINUTES | 1440    | Default payment cooling-off period after password recovery, 0–4320. A database override takes effect immediately. |
+| RECOVERY_TTL_SECONDS            | 300     | Maximum 600; reset capability lifetime                                                                            |
+| SMS_TRANSPORT                   | fake    | `fake` (local/test only) or `gateway`. `DEPLOY_ENV=production` rejects `fake`.                                    |
+| PUSH_TRANSPORT                  | fake    | `fake` (local/test only) or `fcm`. `DEPLOY_ENV=production` rejects `fake`.                                        |
+| FCM_PROJECT_ID                  | unset   | Required when `PUSH_TRANSPORT=fcm`; Firebase project ID for FCM HTTP v1.                                          |
+| FCM_SERVICE_ACCOUNT_FILE        | unset   | Required when `PUSH_TRANSPORT=fcm`; path to readable service-account JSON (`client_email`, `private_key`).        |
+| EMAIL_TRANSPORT                 | fake    | `fake` or `smtp`. `DEPLOY_ENV=production` and production mode require SMTP (unless test auth).                    |
+| SMTP_HOST                       | unset   | Required with SMTP. The dev example uses `127.0.0.1`.                                                             |
+| SMTP_PORT                       | 587     | SMTP server port. The dev example uses 1025.                                                                      |
+| SMTP_SECURE                     | false   | `true` for implicit TLS. With `false`, use STARTTLS when offered.                                                 |
+| SMTP_USER                       | unset   | Optional SMTP username. Set along with `SMTP_PASSWORD`.                                                           |
+| SMTP_PASSWORD                   | unset   | Optional SMTP password. Set along with `SMTP_USER`.                                                               |
+| EMAIL_FROM                      | unset   | Required sender with SMTP. Local stacks use `no-reply@v2.localhost`.                                              |
 
 All new writes require the existing Origin/header CSRF pair. Responses are
 no-store. Regenerate using `pnpm api:generate`; `pnpm api:check` checks OpenAPI,
@@ -579,9 +580,13 @@ the RTK Query client and generated MSW handlers. TOTP was removed in P3a.
 4. Recover a password or PIN.
    - To recover a password, POST `/v1/recovery/password` with `{mobile,captcha:{id,answer}}`.
      POST its `/verify` with `{mobile,id,code}` and `/reset` with
-     `{resetToken,currentPin,proof:{type,value},newPassword}`. The proof type is
-     `pan` or `dob`. Missing accounts use the same challenge and rejection
-     responses. Captcha is checked before the mobile issuance quota.
+     `{resetToken,secret:{type,value},proof:{type,value},newPassword}`. The secret is
+     a six-digit `pin` (web) or `tpin`; the proof is `pan` or `dob` (`YYYY-MM-DD`).
+     Missing accounts use dummy factor and identity checks and the same challenge
+     and rejection responses. Captcha is checked before the mobile issuance quota.
+     App clients use the same bodies and responses at
+     `/app/auth/v1/recover/password`, `/verify` and `/reset`. All three are public,
+     with challenges shared across web and app.
    - To recover a PIN, POST `/v1/recovery/pin` without a body on the original pending 2FA
      session. POST its `/verify` with `{id,code}` and `/reset` with
      `{resetToken,proof:{type,value},newPin}`, where type is `tpin`, `pan` or
@@ -590,8 +595,18 @@ the RTK Query client and generated MSW handlers. TOTP was removed in P3a.
      `PROOF_INVALID` with `attemptsLeft` and spends the same flow budget as a
      wrong OTP. Exhaustion returns `OTP_LIMIT_REACHED` and invalidates the reset
      token. OTP and reset token lifetimes are bounded by the remaining flow TTL.
-     Proof failures leave credential lock counters untouched. A successful
-     reset revokes all sessions and requires sign-in again.
+     Web PIN and identity proof checks leave credential lock counters untouched.
+     Wrong TPINs during password recovery count toward the daily TPIN lock;
+     locked TPINs return `TPIN_LOCKED`. A successful password reset returns
+     `{status:"ok"}`, revokes web and app sessions and the app device binding,
+     and resets the app PIN for setup at the next sign-in. It sends SMS and
+     push security alerts and clears the prior push registrations.
+   - After password recovery, TPIN money submits return HTTP 403
+     `PASSWORD_RESET_COOL_OFF` with `moneyBlockedUntil` (UTC ISO timestamp)
+     and localized detail. The shared guard uses the last reset time plus the
+     current global setting. Sign-in and reads remain available. Back-office
+     admins can GET/PUT `/v1/settings/auth` with `passwordResetCoolOffMinutes`
+     (0 disables; a null GET value means the BFF uses its environment default).
 5. `POST /v1/transactions` carries `tpin` in its body (see P3a.1 below).
 6. POST `/v1/push-tokens` with `{deviceId:<uuid>,token,platform:"web"}`; repeat to
    update the device, DELETE the same route with `{deviceId}` to unregister.
@@ -653,7 +668,7 @@ OTP issue responses include `resendIn` (null when the send cap is reached) and `
   factor until support clears it (`*_locked_at`); a correct entry does not reset the
   day's count; only failures after the password step count; state is Postgres-only
   (`SELECT ... FOR UPDATE`). A PIN or TPIN lock never blocks the password step or OTP
-  login. Recovery's `currentPin` check is read-only.
+  login. Password recovery's web PIN check is read-only.
 - OTP flow limits (Redis Lua, `otp:flow:*`): `OTP_FLOW_MAX_SENDS`, `OTP_ATTEMPTS` per OTP,
   `OTP_FLOW_MAX_WRONG` across the flow. An exhausted flow is 429 `OTP_LIMIT_REACHED` and,
   for login 2FA, revokes the pending session and clears the cookie. `OTP_INVALID` carries

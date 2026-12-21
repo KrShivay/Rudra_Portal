@@ -109,7 +109,8 @@ fun KitDigitInput(
                         enabled = enabled,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
+                            .height(48.dp)
+                            .testTag("kit-digit-box-$index"),
                         shape = KitTheme.shapes.input,
                         color = if (enabled) colors.surface else colors.disabledBg,
                         border = BorderStroke(if (isFocused && enabled) 1.5.dp else 1.dp, borderColor),

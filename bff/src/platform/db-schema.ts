@@ -151,6 +151,7 @@ export const agentCredentials = pgTable(
     tpinLockedAt: timestamp("tpin_locked_at", { withTimezone: true }),
     tpinEnabled: boolean("tpin_enabled").notNull().default(true),
     tpinChangedAt: timestamp("tpin_changed_at", { withTimezone: true }),
+    passwordResetAt: timestamp("password_reset_at", { withTimezone: true }),
     moneyBlockedUntil: timestamp("money_blocked_until", { withTimezone: true }),
     mustChange: boolean("must_change").notNull().default(false),
     temporaryExpiresAt: timestamp("temporary_expires_at", { withTimezone: true }),
@@ -1198,6 +1199,21 @@ export const appPins = pgTable(
       .default("active"),
   },
   (table) => [check("app_pins_status_check", sql`${table.status} in ('active', 'reset')`)],
+);
+
+export const authSettings = pgTable(
+  "auth_settings",
+  {
+    id: smallint().primaryKey(),
+    passwordResetCoolOffMinutes: integer("password_reset_cool_off_minutes").notNull(),
+  },
+  (table) => [
+    check("auth_settings_single_row_check", sql`${table.id} = 1`),
+    check(
+      "auth_settings_cool_off_range_check",
+      sql`${table.passwordResetCoolOffMinutes} between 0 and 4320`,
+    ),
+  ],
 );
 
 export const appAuthSettings = pgTable(

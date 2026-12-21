@@ -100,96 +100,103 @@ async function expectSingleOutcome(message: string | RegExp) {
   ).not.toBeInTheDocument();
 }
 
-it("resets a password with the challenge id and current PIN", async () => {
-  const requests: unknown[] = [];
-  server.use(
-    http.post(`${url}/v1/recovery/password/verify`, async ({ request }) => {
-      requests.push(await request.json());
-      return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
-    }),
-    http.post(`${url}/v1/recovery/password/reset`, async ({ request }) => {
-      const body = (await request.json()) as { newPassword: string };
-      requests.push(body);
-      if (body.newPassword === "distributor2026!")
-        return HttpResponse.json(
-          {
-            code: "WEAK_PASSWORD",
-            fieldErrors: { newPassword: "Choose a less predictable password." },
-          },
-          { status: 422 },
-        );
-      return HttpResponse.json({ status: "ok" });
-    }),
-  );
-  fixture("password");
-  await screen.findByText(/Security question/);
-  expect(
-    screen.getByText(
-      /you will need your current sign-in PIN and either your PAN or date of birth/i,
-    ),
-  ).toBeVisible();
-  for (const label of [/^Mobile number/, /^Security answer/]) {
-    const input = screen.getByLabelText(label, { selector: "input" });
-    expect(input).toHaveValue("");
-    expect(input).toHaveAttribute("autocomplete", "off");
-  }
-  const answer = screen.getByLabelText(/^Security answer/, { selector: "input" });
-  expect(answer).toHaveAttribute("type", "password");
-  fireEvent.click(screen.getByRole("button", { name: "Show Security answer" }));
-  expect(answer).toHaveAttribute("type", "text");
-  fireEvent.click(screen.getByRole("button", { name: "Hide Security answer" }));
-  expect(answer).toHaveAttribute("type", "password");
-  await start();
-  expect(screen.queryByRole("button", { name: "Refresh captcha" })).not.toBeInTheDocument();
-  expect(screen.queryByLabelText("Security answer")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("OTP", { exact: true })).toHaveValue("");
-  expect(screen.getByLabelText("OTP", { exact: true })).toHaveAttribute("autocomplete", "off");
-  expect(screen.getByRole("timer")).toHaveTextContent(/Resend in 0:[23]\d/);
-  expect(screen.queryByRole("button", { name: "Resend OTP" })).not.toBeInTheDocument();
-  expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
-  await verify();
-  await screen.findByLabelText(/^New password/, { selector: "input" });
-  expect(screen.queryByRole("button", { name: "Refresh captcha" })).not.toBeInTheDocument();
-  expect(
-    screen.getByRole("link", { name: "Forgot your sign-in PIN? Contact support" }),
-  ).toHaveAttribute("href", "/legal/grievance");
-  for (const label of [/New password/, /Current sign-in PIN/, /PAN/]) {
-    const input = screen.getByLabelText(label, { selector: "input[type=password]" });
-    expect(input).toHaveValue("");
-    expect(input).toHaveAttribute("autocomplete", "new-password");
-  }
-  const newPassword = screen.getByLabelText(/^New password/, { selector: "input" });
-  fireEvent.change(newPassword, { target: { value: "distributor2026!" } });
-  fireEvent.change(screen.getByLabelText(/Current sign-in PIN/, { selector: "input" }), {
-    target: { value: "123456" },
-  });
-  fireEvent.change(screen.getByLabelText(/PAN/, { selector: "input[type=password]" }), {
-    target: { value: "ABCDE1234F" },
-  });
-  expect(screen.getByText("Step 3 of 3")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
-  await waitFor(() =>
-    expect(newPassword).toHaveAccessibleDescription("Choose a less predictable password."),
-  );
-  expect(
-    screen.queryByText(/choose a less predictable password/i, outcomeMessage),
-  ).not.toBeInTheDocument();
-  fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82-Ridge" } });
-  fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
-  expect(await screen.findByRole("link", { name: "Go to login" })).toHaveAttribute(
-    "href",
-    "/login",
-  );
-  expect(requests).toEqual([
-    { mobile: "9000000001", id, code: "123456" },
-    ...["distributor2026!", "Monsoon-Lantern-82-Ridge"].map((replacement) => ({
-      resetToken: "a".repeat(43),
-      newPassword: replacement,
-      currentPin: "123456",
-      proof: { type: "pan", value: "ABCDE1234F" },
-    })),
-  ]);
-});
+it.each(["pin", "tpin"] as const)(
+  "resets a password with the challenge id and %s",
+  async (type) => {
+    const requests: unknown[] = [];
+    server.use(
+      http.post(`${url}/v1/recovery/password/verify`, async ({ request }) => {
+        requests.push(await request.json());
+        return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
+      }),
+      http.post(`${url}/v1/recovery/password/reset`, async ({ request }) => {
+        const body = (await request.json()) as { newPassword: string };
+        requests.push(body);
+        if (body.newPassword === "distributor2026!")
+          return HttpResponse.json(
+            {
+              code: "WEAK_PASSWORD",
+              fieldErrors: { newPassword: "Choose a less predictable password." },
+            },
+            { status: 422 },
+          );
+        return HttpResponse.json({ status: "ok" });
+      }),
+    );
+    fixture("password");
+    await screen.findByText(/Security question/);
+    expect(
+      screen.getByText(/use your Web PIN or TPIN and either your PAN or date of birth/i),
+    ).toBeVisible();
+    for (const label of [/^Mobile number/, /^Security answer/]) {
+      const input = screen.getByLabelText(label, { selector: "input" });
+      expect(input).toHaveValue("");
+      expect(input).toHaveAttribute("autocomplete", "off");
+    }
+    const answer = screen.getByLabelText(/^Security answer/, { selector: "input" });
+    expect(answer).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show Security answer" }));
+    expect(answer).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByRole("button", { name: "Hide Security answer" }));
+    expect(answer).toHaveAttribute("type", "password");
+    await start();
+    expect(screen.queryByRole("button", { name: "Refresh captcha" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Security answer")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("OTP", { exact: true })).toHaveValue("");
+    expect(screen.getByLabelText("OTP", { exact: true })).toHaveAttribute("autocomplete", "off");
+    expect(screen.getByRole("timer")).toHaveTextContent(/Resend in 0:[23]\d/);
+    expect(screen.queryByRole("button", { name: "Resend OTP" })).not.toBeInTheDocument();
+    expect(screen.getByText("Step 2 of 3")).toBeInTheDocument();
+    await verify();
+    await screen.findByLabelText(/^New password/, { selector: "input" });
+    expect(screen.queryByRole("button", { name: "Refresh captcha" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("recovery-contact-support")).toHaveAttribute(
+      "href",
+      "/legal/grievance",
+    );
+    if (type === "pin") {
+      fireEvent.mouseDown(within(screen.getByTestId("recovery-secret-type")).getByRole("button"));
+      fireEvent.click(screen.getByTestId("recovery-secret-pin"));
+    }
+    const label = type === "pin" ? /^Web PIN$/ : /^Transaction PIN/;
+    for (const field of [/New password/, label, /PAN/]) {
+      const input = screen.getByLabelText(field, { selector: "input[type=password]" });
+      expect(input).toHaveValue("");
+      expect(input).toHaveAttribute("autocomplete", "new-password");
+    }
+    const newPassword = screen.getByLabelText(/^New password/, { selector: "input" });
+    fireEvent.change(newPassword, { target: { value: "distributor2026!" } });
+    fireEvent.change(screen.getByLabelText(label, { selector: "input" }), {
+      target: { value: "123456" },
+    });
+    fireEvent.change(screen.getByLabelText(/PAN/, { selector: "input[type=password]" }), {
+      target: { value: "ABCDE1234F" },
+    });
+    expect(screen.getByText("Step 3 of 3")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    await waitFor(() =>
+      expect(newPassword).toHaveAccessibleDescription("Choose a less predictable password."),
+    );
+    expect(
+      screen.queryByText(/choose a less predictable password/i, outcomeMessage),
+    ).not.toBeInTheDocument();
+    fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82-Ridge" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByRole("link", { name: "Go to login" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+    expect(requests).toEqual([
+      { mobile: "9000000001", id, code: "123456" },
+      ...["distributor2026!", "Monsoon-Lantern-82-Ridge"].map((replacement) => ({
+        resetToken: "a".repeat(43),
+        newPassword: replacement,
+        secret: { type, value: "123456" },
+        proof: { type: "pan", value: "ABCDE1234F" },
+      })),
+    ]);
+  },
+);
 it("resets the PIN and refreshes the revoked session", async () => {
   const me = vi.fn(() =>
     pending

@@ -265,6 +265,7 @@ const envSchema = z.object({
   AUTH_LOCK_THRESHOLD: positiveInt(5),
   AUTH_LOCK_SECONDS: positiveInt(3600),
   FACTOR_DAILY_LOCK_THRESHOLD: positiveInt(3),
+  PASSWORD_RESET_COOL_OFF_MINUTES: z.coerce.number().int().min(0).max(4320).default(1440),
   MONEY_COOLDOWN_SECONDS: positiveInt(21_600),
   CAPTCHA_TTL_SECONDS: positiveInt(300).pipe(z.number().max(600)),
   TEMP_CREDENTIAL_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),

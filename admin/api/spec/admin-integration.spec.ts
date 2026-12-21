@@ -360,6 +360,41 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     for (const secret of secrets) expect(JSON.stringify(event)).not.toContain(secret);
   }
 
+  it("restricts auth settings to admins, enforces the range, and audits changes", async () => {
+    const admin = await staff("admin");
+    const manager = await staff("manager");
+    const sid = cookieOf(await login(admin.email));
+    const managerSid = cookieOf(await login(manager.email));
+    const path = "/settings/auth";
+    const read = await call("GET", path, sid);
+    expect(read.json()).toEqual({ passwordResetCoolOffMinutes: null });
+    expect((await call("GET", path, managerSid)).statusCode).toBe(403);
+    expect(
+      (await call("PUT", path, managerSid, { passwordResetCoolOffMinutes: 0 })).statusCode,
+    ).toBe(403);
+    for (const value of [-1, 4321, 2.5])
+      expect(
+        (await call("PUT", path, sid, { passwordResetCoolOffMinutes: value })).statusCode,
+      ).toBe(422);
+    const changed = await call("PUT", path, sid, { passwordResetCoolOffMinutes: 0 });
+    expect(changed.json()).toEqual({ passwordResetCoolOffMinutes: 0 });
+    expect((await call("GET", path, sid)).json()).toEqual(changed.json());
+    await expectAudit(
+      read,
+      "auth_settings.read",
+      admin.id,
+      "admin",
+      "password_reset_cool_off_minutes",
+    );
+    await expectAudit(
+      changed,
+      "auth_settings.update",
+      admin.id,
+      "admin",
+      "password_reset_cool_off_minutes",
+    );
+  });
+
   it("uses a generic credential error for wrong, missing and disabled users, and locks after five failures", async () => {
     const user = await staff("manager");
     const disabled = await staff("manager", { disabledAt: new Date() });

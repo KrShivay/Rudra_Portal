@@ -73,6 +73,10 @@ const securityAlertCopy: Record<SecurityEvent, { title: string; body: string }> 
     title: "Account security lock",
     body: "A security factor on your account has been locked after repeated failed attempts.",
   },
+  password_reset: {
+    title: "Password reset",
+    body: "Your account password was reset. If this was not you, contact support immediately.",
+  },
   tpin_changed: {
     title: "TPIN changed",
     body: "Your account TPIN was changed. If this was not you, contact support immediately.",

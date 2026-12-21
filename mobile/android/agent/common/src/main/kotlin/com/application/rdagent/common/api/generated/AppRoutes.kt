@@ -611,6 +611,9 @@ object AppRoutes {
     /** POST /app/bbps/v1/complaints */
     fun appRaiseBbpsComplaint(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/complaints", requiresAuth = true)
 
+    /** POST /app/auth/v1/recover/password */
+    fun appRecoverPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password", requiresAuth = false)
+
     /** POST /app/auth/v1/refresh */
     fun appRefresh(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/refresh", requiresAuth = false)
 
@@ -629,6 +632,9 @@ object AppRoutes {
     /** POST /app/cms/v1/depositions/{id}/resend */
     fun appResendCmsDepositionOtp(id: String): AppRoute =
         AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/resend", requiresAuth = true)
+
+    /** POST /app/auth/v1/recover/password/reset */
+    fun appResetPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password/reset", requiresAuth = false)
 
     /** POST /app/pg/v1/inter-ft/agents/search */
     fun appSearchPgInterAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/inter-ft/agents/search", requiresAuth = true)
@@ -727,6 +733,9 @@ object AppRoutes {
 
     /** POST /app/pg/v1/imps/otp/verify */
     fun appVerifyPgImpsOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/otp/verify", requiresAuth = true)
+
+    /** POST /app/auth/v1/recover/password/verify */
+    fun appVerifyRecoveryPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password/verify", requiresAuth = false)
 
     private fun pathSegment(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 }

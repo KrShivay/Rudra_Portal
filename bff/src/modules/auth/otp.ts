@@ -8,20 +8,19 @@ export interface SmsSender {
   available(): boolean;
   // challengeId lets the test-server inbox key a code without exposing it.
   send(mobile: string, code: string, challengeId: string): Promise<void>;
+  sendPasswordReset?(mobile: string): Promise<void>;
 }
 export function fakeSmsSender(config: Config, log: (masked: string) => void): SmsSender {
   const available = () =>
     config.SMS_TRANSPORT === "fake" &&
     config.DEPLOY_ENV !== "production" &&
     config.NODE_ENV !== "production";
-  return {
-    available,
-    async send(mobile) {
-      if (!available())
-        throw new SmsDeliveryError("PROVIDER_UNAVAILABLE", "AUTH_OTP_FALLBACK_SMS_UNAVAILABLE");
-      log(`******${mobile.slice(-4)}`);
-    },
-  };
+  async function send(mobile: string) {
+    if (!available())
+      throw new SmsDeliveryError("PROVIDER_UNAVAILABLE", "AUTH_OTP_FALLBACK_SMS_UNAVAILABLE");
+    log(`******${mobile.slice(-4)}`);
+  }
+  return { available, send, sendPasswordReset: send };
 }
 // Flow state `otp:flow:<binding hash>` = {sends, wrong}; created with the first send and never
 // extended, so OTP_FLOW_TTL_SECONDS bounds the whole flow.

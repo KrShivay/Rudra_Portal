@@ -1,3 +1,24 @@
+export const authSettingsMessages = {
+  en: {
+    title: "Security settings",
+    minutes: "Password reset cooling-off period (minutes)",
+    hint: "Use 0 to turn off the payment block. Maximum 4,320 minutes.",
+    defaultValue: "Server default",
+    save: "Save",
+    saved: "Security settings saved.",
+    loading: "Loading security settings…",
+  },
+  hi: {
+    title: "सुरक्षा सेटिंग",
+    minutes: "पासवर्ड रीसेट के बाद प्रतीक्षा अवधि (मिनट)",
+    hint: "भुगतान पर रोक हटाने के लिए 0 दर्ज करें। अधिकतम 4,320 मिनट।",
+    defaultValue: "सर्वर की डिफ़ॉल्ट अवधि",
+    save: "सहेजें",
+    saved: "सुरक्षा सेटिंग सहेजी गई।",
+    loading: "सुरक्षा सेटिंग लोड हो रही हैं…",
+  },
+} as const;
+
 export const messages = {
   app: "Back office",
   login: "Sign in",

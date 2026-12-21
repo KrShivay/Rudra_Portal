@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { Config } from "../../platform/config.js";
 import { ApplicationError, mapError, problemSchema } from "../../platform/errors.js";
 import { verifyWebhook } from "./crypto.js";
+import { registerPasswordRecoveryRoutes } from "../auth/factor-routes.js";
+import type { createFactorService } from "../auth/factors.js";
 import type { createAppAuthService } from "./service.js";
 
 type Service = ReturnType<typeof createAppAuthService>;
@@ -54,8 +56,10 @@ export function registerAppAuthRoutes(
   app: FastifyInstance,
   service: Service,
   guard: preHandlerHookHandler,
+  factors: ReturnType<typeof createFactorService>,
 ) {
   auditErrors(app, service);
+  registerPasswordRecoveryRoutes(app, factors, true);
   const api = app.withTypeProvider<ZodTypeProvider>();
   api.get(
     "/captcha",

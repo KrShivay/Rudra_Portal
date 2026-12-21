@@ -14,9 +14,16 @@ import com.application.rdagent.common.api.generated.AppNonceResponse
 import com.application.rdagent.common.api.generated.AppOtpResendResponse
 import com.application.rdagent.common.api.generated.AppOtpVerifyResponse
 import com.application.rdagent.common.api.generated.AppProblem
+import com.application.rdagent.common.api.generated.AppRecoverPasswordResponse
 import com.application.rdagent.common.api.generated.AppRegisterBiometricResponse
+import com.application.rdagent.common.api.generated.AppResetPasswordRequest
+import com.application.rdagent.common.api.generated.AppResetPasswordRequestSecretType
+import com.application.rdagent.common.api.generated.AppResetPasswordResponse
 import com.application.rdagent.common.api.generated.AppSetupPinResponse
 import com.application.rdagent.common.api.generated.AppUnlockResponse
+import com.application.rdagent.common.api.generated.AppVerifyRecoveryPasswordResponse
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.session.AgentSessionManager
@@ -355,6 +362,139 @@ class SignInViewModelTest {
         assertNotNull(restored.state.value.challengeId)
     }
 
+    @Test
+    fun forgotPasswordHappyPathClearsSessionAndBinding() = runTest {
+        tokenStore.deviceId = "dev-1"
+        tokenStore.refreshToken = "apr_existing"
+        tokenStore.biometricEnabled = true
+        session = AgentSessionManager(AppAuthApi(transport), tokenStore, deviceKeys)
+
+        val vm = createVm()
+        vm.startForgotPassword()
+        advanceUntilIdle()
+        assertEquals(SignInStep.FORGOT_PASSWORD_MOBILE, vm.state.value.step)
+
+        vm.submitRecoveryMobile("9876543210", "5")
+        advanceUntilIdle()
+        assertEquals(SignInStep.FORGOT_PASSWORD_OTP, vm.state.value.step)
+        assertEquals(30, vm.state.value.resendInSeconds)
+        assertEquals(2, vm.state.value.sendsLeft)
+
+        vm.submitRecoveryOtp("123456")
+        advanceUntilIdle()
+        assertEquals(SignInStep.FORGOT_PASSWORD_RESET, vm.state.value.step)
+
+        vm.submitRecoveryReset(
+            secretType = RecoverySecretType.TPIN,
+            secret = "112233",
+            proofType = RecoveryProofType.PAN,
+            proofValue = "abcde1234f",
+            newPassword = "Str0ng!Pass#2026",
+        )
+        advanceUntilIdle()
+
+        assertEquals(SignInStep.FORGOT_PASSWORD_SUCCESS, vm.state.value.step)
+        val req = transport.lastResetRequest
+        assertNotNull(req)
+        assertEquals(AppResetPasswordRequestSecretType.TPIN, req!!.secret.type)
+        assertEquals("pan", req.proof.jsonObject["type"]?.jsonPrimitive?.content)
+        assertEquals("ABCDE1234F", req.proof.jsonObject["value"]?.jsonPrimitive?.content)
+
+        assertEquals(SessionState.SignedOut, session.state.value)
+        assertNull(tokenStore.deviceId)
+        assertNull(tokenStore.refreshToken)
+        assertFalse(tokenStore.biometricEnabled)
+        assertTrue(deviceKeys.biometricDeleteCount > 0)
+
+        vm.backToSignIn()
+        advanceUntilIdle()
+        assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
+    }
+
+    @Test
+    fun forgotPasswordResendViaCaptchaUpdatesResendTimer() = runTest {
+        val vm = createVm()
+        vm.startForgotPassword()
+        advanceUntilIdle()
+        vm.submitRecoveryMobile("9876543210", "5")
+        advanceUntilIdle()
+
+        vm.startRecoveryResend()
+        advanceUntilIdle()
+        assertEquals(SignInStep.FORGOT_PASSWORD_RESEND, vm.state.value.step)
+
+        vm.submitRecoveryResend("5")
+        advanceUntilIdle()
+        assertEquals(SignInStep.FORGOT_PASSWORD_OTP, vm.state.value.step)
+        assertEquals(1, vm.state.value.sendsLeft)
+    }
+
+    @Test
+    fun forgotPasswordProofInvalidShowsAttemptsLeft() = runTest {
+        val vm = createVm()
+        vm.startForgotPassword()
+        advanceUntilIdle()
+        vm.submitRecoveryMobile("9876543210", "5")
+        advanceUntilIdle()
+        vm.submitRecoveryOtp("123456")
+        advanceUntilIdle()
+
+        transport.nextRecoverResetError = problem(422, "PROOF_INVALID", "Verification details did not match.", attemptsLeft = 2L)
+        vm.submitRecoveryReset(
+            secretType = RecoverySecretType.TPIN,
+            secret = "112233",
+            proofType = RecoveryProofType.DOB,
+            proofValue = "1995-04-12",
+            newPassword = "Str0ng!Pass#2026",
+        )
+        advanceUntilIdle()
+
+        assertEquals(SignInStep.FORGOT_PASSWORD_RESET, vm.state.value.step)
+        assertEquals("Verification details did not match.", vm.state.value.recoveryProofError)
+        assertEquals(2L, vm.state.value.attemptsLeft)
+    }
+
+    @Test
+    fun forgotPasswordTpinLockedSurfacesOutcomeError() = runTest {
+        val vm = createVm()
+        vm.startForgotPassword()
+        advanceUntilIdle()
+        vm.submitRecoveryMobile("9876543210", "5")
+        advanceUntilIdle()
+        vm.submitRecoveryOtp("123456")
+        advanceUntilIdle()
+
+        transport.nextRecoverResetError = problem(403, "TPIN_LOCKED", "TPIN is locked. Contact support.")
+        vm.submitRecoveryReset(
+            secretType = RecoverySecretType.TPIN,
+            secret = "112233",
+            proofType = RecoveryProofType.PAN,
+            proofValue = "ABCDE1234F",
+            newPassword = "Str0ng!Pass#2026",
+        )
+        advanceUntilIdle()
+
+        assertEquals("TPIN_LOCKED", vm.state.value.outcomeError?.code)
+        assertEquals("TPIN is locked. Contact support.", vm.state.value.outcomeError?.message)
+    }
+
+    @Test
+    fun forgotPasswordOtpExpiredRestartsFlow() = runTest {
+        val vm = createVm()
+        vm.startForgotPassword()
+        advanceUntilIdle()
+        vm.submitRecoveryMobile("9876543210", "5")
+        advanceUntilIdle()
+
+        transport.nextRecoverVerifyError = problem(400, "OTP_EXPIRED", "OTP expired. Please request a new one.")
+        vm.submitRecoveryOtp("123456")
+        advanceUntilIdle()
+
+        assertEquals(SignInStep.FORGOT_PASSWORD_MOBILE, vm.state.value.step)
+        assertEquals("OTP_EXPIRED", vm.state.value.outcomeError?.code)
+        assertTrue(transport.captchaCalls >= 2)
+    }
+
     private fun problem(status: Int, code: String, detail: String, attemptsLeft: Long? = null): RawHttpResponse =
         RawHttpResponse(
             status = status,
@@ -399,6 +539,11 @@ private class ScriptedAuthTransport : AppTransport {
     var nextOtpError: RawHttpResponse? = null
     var nextSetupPinError: RawHttpResponse? = null
     var nextUnlockError: RawHttpResponse? = null
+    var nextRecoverError: RawHttpResponse? = null
+    var nextRecoverVerifyError: RawHttpResponse? = null
+    var nextRecoverResetError: RawHttpResponse? = null
+    var recoverCalls = 0
+    var lastResetRequest: AppResetPasswordRequest? = null
     var onDisableBiometric: (() -> RawHttpResponse)? = null
 
     override suspend fun get(pathOrUrl: String, requiresAuth: Boolean, headers: Map<String, String>): RawHttpResponse =
@@ -420,6 +565,20 @@ private class ScriptedAuthTransport : AppTransport {
         pathOrUrl == "/app/auth/v1/login" -> {
             nextLoginError?.also { nextLoginError = null }
                 ?: ok(AppJson.encodeToString(AppLoginResponse("ch-1", loginMethod, 300, "XXXXXX3210")))
+        }
+        pathOrUrl == "/app/auth/v1/recover/password" -> {
+            recoverCalls += 1
+            nextRecoverError?.also { nextRecoverError = null }
+                ?: ok(AppJson.encodeToString(AppRecoverPasswordResponse("rec-$recoverCalls", 300, 30, (3 - recoverCalls).coerceAtLeast(0).toLong())))
+        }
+        pathOrUrl == "/app/auth/v1/recover/password/verify" -> {
+            nextRecoverVerifyError?.also { nextRecoverVerifyError = null }
+                ?: ok(AppJson.encodeToString(AppVerifyRecoveryPasswordResponse("r".repeat(43), 300)))
+        }
+        pathOrUrl == "/app/auth/v1/recover/password/reset" -> {
+            lastResetRequest = AppJson.decodeFromString(AppResetPasswordRequest.serializer(), jsonBody)
+            nextRecoverResetError?.also { nextRecoverResetError = null }
+                ?: ok(AppJson.encodeToString(AppResetPasswordResponse("ok")))
         }
         pathOrUrl.endsWith("/otp/resend") -> ok(AppJson.encodeToString(AppOtpResendResponse(300, 25, 1)))
         pathOrUrl.endsWith("/otp/verify") -> {

@@ -16,10 +16,11 @@ import { passwordProblem } from "@rd/server-kit/password-policy";
 import { signInKey } from "./login-activity.js";
 import type { FactorKind, FactorResult } from "./factor-repository.js";
 
-import type { createProofRepository } from "./proofs.js";
+import { absentAgentId, type createProofRepository } from "./proofs.js";
 import { silentAlerts, type SecurityAlertChannel } from "../notifications/alerts.js";
 import { SmsDeliveryError } from "../notifications/sms-delivery.js";
 
+type RecoverySecret = { type: FactorKind; value: string };
 type IdentityProof = { type: "pan" | "dob"; value: string };
 type RecoveryProof = IdentityProof | { type: "tpin"; value: string };
 type ResetPayload = {
@@ -113,6 +114,7 @@ export function createFactorService(
   proofs: Pick<ReturnType<typeof createProofRepository>, "checkProof">,
   alerts: SecurityAlertChannel = silentAlerts,
   logAlertFailure: () => void = () => {},
+  sendResetPush?: (destinations: Array<{ token: string; platform: string }>) => Promise<void>,
 ) {
   const otp = createOtpStore(redis, config);
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -470,15 +472,23 @@ export function createFactorService(
     payload: ResetPayload,
     secret: string,
     context: AuthContext,
+    passwordEvidence?: { mobile: string; factor: FactorKind },
   ) {
     const claim = await otp.claimReset(payload.binding, key);
     if (claim === "OTP_LIMIT_REACHED") throw exhausted("AUTH_RECOVERY_RESET_CLAIM_EXHAUSTED");
-    if (
-      claim !== "OK" ||
-      !payload.agentId ||
-      !(await repository.reset(payload.agentId, payload.kind, secret, payload.generation))
-    )
+    const reset =
+      claim === "OK" &&
+      payload.agentId &&
+      (await repository.reset(
+        payload.agentId,
+        payload.kind,
+        secret,
+        payload.generation,
+        passwordEvidence?.factor,
+      ));
+    if (!reset || !payload.agentId)
       throw expiredReset("AUTH_RECOVERY_RESET_CLAIM_OR_UPDATE_FAILED");
+    if ("tpinLocked" in reset) rejectFactor("tpin", { status: "locked" });
     await sessions.revokeAll(payload.agentId);
     await audit({
       ...context,
@@ -486,6 +496,12 @@ export function createFactorService(
       action: "auth.recovery.reset",
       meta: { kind: payload.kind },
     });
+    if (passwordEvidence) {
+      await Promise.all([
+        sms.sendPasswordReset?.(passwordEvidence.mobile).catch(logAlertFailure),
+        sendResetPush?.(reset.destinations).catch(logAlertFailure),
+      ]);
+    }
     return { status: "ok" as const };
   }
   const resolveTarget = (
@@ -727,6 +743,7 @@ export function createFactorService(
         session.agentId,
         tpin,
         session.generation,
+        true,
       );
       if (result.status !== "stale" && result.status !== "unset")
         await audit({
@@ -880,24 +897,53 @@ export function createFactorService(
     },
     async resetPassword(
       token: string,
-      currentPin: string,
+      secret: RecoverySecret,
       proof: IdentityProof,
       newPassword: string,
       context: AuthContext,
     ) {
       const { key, payload } = await loadReset(token, "password", context);
-      const [pin, proofValid] = await Promise.all([
-        repository.checkFactor("pin", payload.agentId, currentPin, payload.generation),
+      const scopes = factorScopes(payload.agentId ?? payload.binding, context);
+      await failures.check(scopes);
+      const [factorValid, proofValid] = await Promise.all([
+        secret.type === "tpin"
+          ? repository.verifyFactor(
+              "tpin",
+              payload.agentId ?? absentAgentId,
+              secret.value,
+              payload.generation,
+            )
+          : repository.checkFactor("pin", payload.agentId, secret.value, payload.generation),
         proofs.checkProof(payload.agentId, proof.type, proof.value),
       ]);
-      if (pin.wrong && payload.agentId) void alerts.send(payload.agentId, "wrong_pin");
-      if (!pin.valid || !proofValid) return wrongProof(key, payload.binding);
+      if ("status" in factorValid) {
+        if (payload.agentId) void reportFactor("tpin", payload.agentId, factorValid);
+        if (factorValid.status === "locked") {
+          if (factorValid.justLocked) {
+            await failures.record(scopes);
+            await otp.recordWrong(payload.binding, key);
+          }
+          rejectFactor("tpin", factorValid);
+        }
+      } else if (factorValid.wrong && payload.agentId) {
+        void alerts.send(payload.agentId, "wrong_pin");
+      }
+      if (
+        !proofValid ||
+        !("status" in factorValid ? factorValid.status === "ok" : factorValid.valid)
+      ) {
+        await failures.record(scopes);
+        return wrongProof(key, payload.binding);
+      }
       const identity = payload.agentId && (await repository.identity(payload.agentId));
       if (!identity || identity.generation !== payload.generation)
         throw expiredReset("AUTH_PASSWORD_RESET_IDENTITY_CHANGED");
       if (passwordProblem(newPassword, identity))
         throw weakPassword("AUTH_PASSWORD_RESET_POLICY_REJECTED");
-      return completeReset(key, payload, newPassword, context);
+      return completeReset(key, payload, newPassword, context, {
+        mobile: identity.mobile,
+        factor: secret.type,
+      });
     },
     async resetPin(
       id: string | undefined,

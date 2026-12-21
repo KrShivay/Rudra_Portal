@@ -67,14 +67,23 @@ still fail closed. Monitor fallback usage and maintenance failures.
   profile so the shell can complete them.
 - Redis binds OTP challenges to a session or the recovery mobile and purpose.
   Each flow allows three sends, three tries per OTP and six wrong entries total.
-  Recovery proofs share the six-entry budget. Read-only proof checks leave
-  credential lock counters untouched. The reset token is single-use and successful
-  password or PIN recovery revokes every session. The credential transaction
-  also deletes all push tokens for the agent. TPIN re-setup after a support reset
-  deletes the agent's push tokens in the same transaction as the new TPIN.
-  Password recovery uses dummy PIN and HMAC checks for missing accounts and the
-  same public errors and quotas.
-- Password recovery requires SMS OTP, the current PIN, and PAN or date of birth.
+  Recovery proofs share the six-entry budget. Password recovery also uses the
+  shared per-agent and per-IP factor budgets. Wrong TPIN entries count toward
+  its daily lock. Web PIN and PAN/DOB checks are read-only. The reset token is
+  single-use. Both recovery flows revoke web sessions by changing credential
+  generation and invalidating the Redis session index. Password recovery also
+  revokes app sessions and the app device binding, and resets the app PIN for
+  setup. The credential transaction clears push registrations. A password
+  recovery sends push alerts to the retired registrations and queues an SMS
+  alert. TPIN re-setup after a support reset also clears push registrations.
+  Password recovery uses dummy factor and HMAC checks for missing accounts and
+  the same public rejection responses and quota thresholds.
+- Password recovery requires SMS OTP, the web PIN or TPIN, and PAN or date of birth.
+  Web and app share the OTP and reset budgets. After a reset, the TPIN money
+  guard reads the last reset time and the current global cooling-off setting.
+  It refuses submits until the window closes and returns its end time. The
+  default is 24 hours. Audited back-office admin changes take effect on the
+  next submit, including for earlier resets.
   PIN recovery requires a pending password session, SMS OTP, and TPIN, PAN, or
   date of birth. The identity proofs are weak secrets used only with OTP and an
   additional secret. PAN and date of birth are stored as versioned HMACs.

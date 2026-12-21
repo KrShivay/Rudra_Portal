@@ -88,6 +88,29 @@ const bankAccount: GetV1CreditAccountsApiResponse["items"][number] = {
   cashBranches: [],
 };
 
+it("lets an admin save zero as the password reset cooling-off period", async () => {
+  const path = origin + "/v1/settings/auth";
+  let stored = 1440;
+  const save = vi.fn();
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(path, () => HttpResponse.json({ passwordResetCoolOffMinutes: stored })),
+    http.put(path, async ({ request }) => {
+      const body = (await request.json()) as { passwordResetCoolOffMinutes: number };
+      save(body);
+      stored = body.passwordResetCoolOffMinutes;
+      return HttpResponse.json(body);
+    }),
+  );
+  open("/settings/auth");
+  const input = await screen.findByTestId("admin-auth-settings-minutes");
+  expect(input).toHaveValue(1440);
+  fireEvent.change(input, { target: { value: "0" } });
+  fireEvent.click(screen.getByTestId("admin-auth-settings-save"));
+  expect(await screen.findByTestId("admin-auth-settings-saved")).toBeVisible();
+  expect(save).toHaveBeenCalledExactlyOnceWith({ passwordResetCoolOffMinutes: 0 });
+});
+
 it("pages through bank accounts and starts a new list when searching by IFSC", async () => {
   const accounts = Array.from({ length: 21 }, (_, index) => ({
     ...bankAccount,
@@ -287,7 +310,11 @@ it("signs in with credentials and forces a password change before showing the wo
 });
 
 const roleCases = [
-  ["admin", ["Users", "Bank accounts", "Downloads", "Onboarding config", "Languages"], []],
+  [
+    "admin",
+    ["Users", "Bank accounts", "Downloads", "Security settings", "Onboarding config", "Languages"],
+    [],
+  ],
   [
     "manager",
     [

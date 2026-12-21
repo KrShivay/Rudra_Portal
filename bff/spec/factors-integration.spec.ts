@@ -16,6 +16,7 @@ import { createRedis } from "../src/platform/redis.js";
 import {
   agents,
   agentCredentials,
+  authSettings,
   auditLog,
   devices,
   agentIdentityProofs,
@@ -568,7 +569,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     expect((await f.post("/recovery/password/verify", body)).json().code).toBe("OTP_EXPIRED");
     return {
       resetToken: verified.json().resetToken,
-      currentPin: "246810",
+      secret: { type: "pin", value: "246810" },
       proof: pan,
       newPassword,
     };
@@ -739,7 +740,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     const body = await recoverPassword(f, 2);
     const path = "/recovery/password/reset";
     for (const [index, update] of [
-      { currentPin: "000000" },
+      { secret: { type: "pin", value: "000000" } },
       { proof: { ...pan, value: "ZZZZZ9999Z" } },
       { proof: { ...dob, value: "1990-02-01" } },
     ].entries())
@@ -747,9 +748,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
         code: "PROOF_INVALID",
         attemptsLeft: 3 - index,
       });
-    expect((await f.post(path, { ...body, currentPin: "000000" })).json().code).toBe(
-      "OTP_LIMIT_REACHED",
-    );
+    expect(
+      (await f.post(path, { ...body, secret: { type: "pin", value: "000000" } })).json().code,
+    ).toBe("OTP_LIMIT_REACHED");
     expect((await f.post(path, body)).json().code).toBe("OTP_EXPIRED");
     expect(await credentialOf(f.id)).toMatchObject({
       generation: 0,
@@ -758,6 +759,42 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     });
     await expect.poll(() => queuedEvents(f.id)).toEqual(["wrong_otp", "wrong_pin"]);
   });
+  it.each([pan, dob])("recovers an app-only agent with TPIN and %j", async (proof) => {
+    const f = await fixture({}, { pin: false });
+    const result = await f.post("/recovery/password/reset", {
+      ...(await recoverPassword(f)),
+      secret: { type: "tpin", value: "135790" },
+      proof,
+    });
+    expect(result.statusCode).toBe(200);
+    expect(await credentialOf(f.id)).toMatchObject({
+      pinHash: null,
+      passwordResetAt: expect.any(Date),
+      generation: 1,
+    });
+  });
+
+  it("charges wrong TPINs to the shared factor and recovery budgets", async () => {
+    const f = await fixture({ FACTOR_AGENT_LIMIT: 1 });
+    const body = { ...(await recoverPassword(f)), secret: { type: "tpin", value: "000001" } };
+    const reset = () => f.post("/recovery/password/reset", body);
+    expect((await reset()).json()).toMatchObject({ code: "PROOF_INVALID", attemptsLeft: 5 });
+    expect((await credentialOf(f.id)).tpinFailedCount).toBe(1);
+    expect((await reset()).json().code).toBe("RATE_LIMITED");
+  });
+
+  it("refuses password recovery with a locked TPIN", async () => {
+    const f = await fixture();
+    const body = { ...(await recoverPassword(f)), secret: { type: "tpin", value: "135790" } };
+    await database.db
+      .update(agentCredentials)
+      .set({ tpinLockedAt: new Date() })
+      .where(eq(agentCredentials.agentId, f.id));
+    const result = await f.post("/recovery/password/reset", body);
+    expect(result.statusCode).toBe(403);
+    expect(result.json().code).toBe("TPIN_LOCKED");
+  });
+
   it.each(["missing", "locked"])(
     "password reset treats a %s PIN as a failed proof",
     async (state) => {
@@ -847,17 +884,15 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       });
       const response = await f.post("/recovery/password/reset", {
         resetToken: verified.json().resetToken,
-        currentPin: "000000",
+        secret: { type: "tpin", value: "000000" },
         proof: pan,
         newPassword,
       });
       expect(response.statusCode).toBe(422);
-      responses.push([response.json().code, response.json().attemptsLeft]);
+      responses.push(response.json());
     }
-    expect(responses).toEqual([
-      ["PROOF_INVALID", 5],
-      ["PROOF_INVALID", 5],
-    ]);
+    expect(responses[0]).toMatchObject({ code: "PROOF_INVALID", attemptsLeft: 5 });
+    expect(responses[1]).toEqual({ ...responses[0], requestId: expect.any(String) });
   });
   it("PIN recovery requires pending 2FA and rejects a locked PIN", async () => {
     const f = await fixture(),
@@ -1091,9 +1126,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       sid = cookie(await f.login());
     const store = createSessionStore(redis, config),
       prior = await store.read(sid.split("=")[1]);
-    expect(await createFactorRepository(database, config).reset(f.id, "pin", "654321", 0)).toBe(
-      true,
-    );
+    expect(
+      await createFactorRepository(database, config).reset(f.id, "pin", "654321", 0),
+    ).toMatchObject({ status: "ok" });
     await store.revokeAll(f.id);
     const stale = await store.create(f.id, "active", prior!.expiresAt, {
       generation: prior!.generation,
@@ -1436,11 +1471,16 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
         amount: 100,
         details: { kind: "postpaid", operatorCode: "FICTIONAL", number: "9876543210" },
       };
-      const pay = (key: string, tpin?: string, payload: Record<string, unknown> = body) =>
+      const pay = (
+        key: string,
+        tpin?: string,
+        payload: Record<string, unknown> = body,
+        cookie = sid,
+      ) =>
         f.app.inject({
           method: "POST",
           url: "/v1/transactions",
-          headers: { ...headers, cookie: sid, "idempotency-key": key },
+          headers: { ...headers, cookie, "idempotency-key": key },
           payload: { ...payload, ...(tpin === undefined ? {} : { tpin }) },
         });
       return { ...f, sid, body, pay };
@@ -1510,6 +1550,36 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
         .where(eq(agentCredentials.agentId, m.id));
       expect((await m.pay(randomUUID(), "135790")).statusCode).toBe(201);
     });
+    it("applies the recovery cooling-off and uses DB changes without a restart", async () => {
+      const m = await money();
+      const reset = await m.post("/recovery/password/reset", await recoverPassword(m));
+      expect(reset.statusCode).toBe(200);
+      const row = await credentialOf(m.id);
+      const session = await m.active(row.generation);
+      expect((await m.me(session)).statusCode).toBe(200);
+      const pay = () => m.pay(randomUUID(), "135790", m.body, session);
+      const blocked = await pay();
+      expect(blocked.statusCode).toBe(403);
+      expect(blocked.json()).toMatchObject({
+        code: "PASSWORD_RESET_COOL_OFF",
+        moneyBlockedUntil: new Date(row.passwordResetAt!.getTime() + 86_400_000).toISOString(),
+      });
+      const set = (passwordResetCoolOffMinutes: number) =>
+        database.db
+          .insert(authSettings)
+          .values({ id: 1, passwordResetCoolOffMinutes })
+          .onConflictDoUpdate({ target: authSettings.id, set: { passwordResetCoolOffMinutes } });
+      await set(0);
+      expect((await pay()).statusCode).toBe(201);
+      await set(5);
+      expect((await pay()).json().code).toBe("PASSWORD_RESET_COOL_OFF");
+      await database.db
+        .update(agentCredentials)
+        .set({ passwordResetAt: new Date(Date.now() - 5 * 60_000) })
+        .where(eq(agentCredentials.agentId, m.id));
+      expect((await pay()).statusCode).toBe(201);
+    });
+
     it("asks for setup when the TPIN (or PIN) is not set", async () => {
       const noTpin = await money({ tpin: false });
       const needTpin = await noTpin.pay(randomUUID(), "135790");

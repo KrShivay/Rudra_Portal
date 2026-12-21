@@ -180,7 +180,7 @@ describe.skipIf(!available)("test-server auth with real Postgres and Redis", () 
       resetToken: verified.json().resetToken,
       newPassword,
       proof: { type: "pan", value: "ABCDE1234F" },
-      currentPin: credentials.TEST_FIXTURE_PIN,
+      secret: { type: "pin", value: credentials.TEST_FIXTURE_PIN },
     });
     expect(reset.statusCode).toBe(200);
     expect((await c.login(mobile, newPassword)).statusCode).toBe(403);

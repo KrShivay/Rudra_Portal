@@ -20,6 +20,33 @@ export type FactorRouteOptions = {
   rotateAppSession?: (session: AppSession, generation: number) => Promise<AppFactorTokens>;
 };
 
+const errors = {
+  401: problemSchema,
+  403: problemSchema,
+  409: problemSchema,
+  422: problemSchema,
+  429: problemSchema,
+  503: problemSchema,
+};
+const code = z.string().regex(/^\d{6}$/);
+const context = (r: { id: string; ip: string }) => ({ requestId: r.id, ip: r.ip });
+const ok = z.object({ status: z.literal("ok") });
+const challenge = z.object({
+  id: z.uuid(),
+  expiresIn: z.number().int(),
+  resendIn: z.number().int().nullable(),
+  sendsLeft: z.number().int().min(0),
+});
+const newPassword = z.string().min(12).max(128);
+const passwordProblemResponse = problemSchema.describe(
+  "Invalid request or a replacement password rejected as WEAK_PASSWORD.",
+);
+const otpAnswer = { id: z.uuid(), code };
+const resetToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const panProof = z.strictObject({ type: z.literal("pan"), value: panValue });
+const dobProof = z.strictObject({ type: z.literal("dob"), value: dobValue });
+const token = z.object({ resetToken: z.string(), expiresIn: z.number().int() });
+
 export async function registerFactorRoutes(
   app: FastifyInstance,
   service: ReturnType<typeof createFactorService>,
@@ -27,17 +54,6 @@ export async function registerFactorRoutes(
 ) {
   const appSurface = options.appSurface ?? false;
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const errors = {
-    401: problemSchema,
-    403: problemSchema,
-    409: problemSchema,
-    422: problemSchema,
-    429: problemSchema,
-    503: problemSchema,
-  };
-  const code = z.string().regex(/^\d{6}$/);
-  const context = (r: { id: string; ip: string }) => ({ requestId: r.id, ip: r.ip });
-  const ok = z.object({ status: z.literal("ok") });
   const appRotated = z.object({
     status: z.literal("ok"),
     accessToken: z.string(),
@@ -46,17 +62,6 @@ export async function registerFactorRoutes(
     agentCode: z.string(),
   });
   const active = z.object({ state: z.literal("active") });
-  const challenge = z.object({
-    id: z.uuid(),
-    expiresIn: z.number().int(),
-    resendIn: z.number().int().nullable(),
-    sendsLeft: z.number().int().min(0),
-  });
-  const newPassword = z.string().min(12).max(128);
-  const passwordProblemResponse = problemSchema.describe(
-    "Invalid request or a replacement password rejected as WEAK_PASSWORD.",
-  );
-  const otpAnswer = { id: z.uuid(), code };
   const sessionMaxAge = (expiresAt: number) =>
     Math.max(1, Math.floor((expiresAt - Date.now()) / 1000));
   if (appSurface) {
@@ -226,12 +231,7 @@ export async function registerFactorRoutes(
     );
   setupRoute("pin", "setupPin", z.strictObject({ pin: code }));
   setupRoute("tpin", "setupTpin", z.strictObject({ tpin: code }));
-  const resetToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-  const panProof = z.strictObject({ type: z.literal("pan"), value: panValue });
-  const dobProof = z.strictObject({ type: z.literal("dob"), value: dobValue });
   const tpinProof = z.strictObject({ type: z.literal("tpin"), value: code });
-  const token = z.object({ resetToken: z.string(), expiresIn: z.number().int() });
-  const mobile = z.string().regex(/^[6-9]\d{9}$/);
   const rotated = <T extends z.ZodType>(
     path: string,
     operationId: string,
@@ -280,54 +280,7 @@ export async function registerFactorRoutes(
     (id, body, ctx) => service.changeTpin(id, body.id, body.code, body.newTpin, ctx),
   );
 
-  api.post(
-    "/recovery/password",
-    {
-      schema: {
-        operationId: "recoverPassword",
-        body: z.strictObject({
-          mobile,
-          captcha: z.strictObject({ id: z.uuid(), answer: z.string().min(1).max(64) }),
-        }),
-        response: { 200: challenge, ...errors },
-      },
-    },
-    async (r) => service.recoverPassword(r.body.mobile, r.body.captcha, context(r)),
-  );
-  api.post(
-    "/recovery/password/verify",
-    {
-      schema: {
-        operationId: "verifyRecoveryPassword",
-        body: z.strictObject({ mobile, ...otpAnswer }),
-        response: { 200: token, ...errors },
-      },
-    },
-    async (r) => service.verifyRecoveryPassword(r.body.mobile, r.body.id, r.body.code, context(r)),
-  );
-  api.post(
-    "/recovery/password/reset",
-    {
-      schema: {
-        operationId: "resetPassword",
-        body: z.strictObject({
-          resetToken,
-          currentPin: code,
-          proof: z.discriminatedUnion("type", [panProof, dobProof]),
-          newPassword,
-        }),
-        response: { 200: ok, ...errors, 422: passwordProblemResponse },
-      },
-    },
-    async (r) =>
-      service.resetPassword(
-        r.body.resetToken,
-        r.body.currentPin,
-        r.body.proof,
-        r.body.newPassword,
-        context(r),
-      ),
-  );
+  registerPasswordRecoveryRoutes(app, service);
 
   api.post(
     "/recovery/pin",
@@ -381,5 +334,63 @@ export async function registerFactorRoutes(
       reply.clearCookie(sessionCookie, sessionCookieOptions);
       return result;
     },
+  );
+}
+
+export function registerPasswordRecoveryRoutes(
+  app: FastifyInstance,
+  service: ReturnType<typeof createFactorService>,
+  appSurface = false,
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const path = appSurface ? "/recover/password" : "/recovery/password";
+  const mobile = z.string().regex(/^[6-9]\d{9}$/);
+  api.post(
+    path,
+    {
+      schema: {
+        operationId: appSurface ? "appRecoverPassword" : "recoverPassword",
+        body: z.strictObject({
+          mobile,
+          captcha: z.strictObject({ id: z.uuid(), answer: z.string().min(1).max(64) }),
+        }),
+        response: { 200: challenge, ...errors },
+      },
+    },
+    async (r) => service.recoverPassword(r.body.mobile, r.body.captcha, context(r)),
+  );
+  api.post(
+    `${path}/verify`,
+    {
+      schema: {
+        operationId: appSurface ? "appVerifyRecoveryPassword" : "verifyRecoveryPassword",
+        body: z.strictObject({ mobile, ...otpAnswer }),
+        response: { 200: token, ...errors },
+      },
+    },
+    async (r) => service.verifyRecoveryPassword(r.body.mobile, r.body.id, r.body.code, context(r)),
+  );
+  api.post(
+    `${path}/reset`,
+    {
+      schema: {
+        operationId: appSurface ? "appResetPassword" : "resetPassword",
+        body: z.strictObject({
+          resetToken,
+          secret: z.strictObject({ type: z.enum(["pin", "tpin"]), value: code }),
+          proof: z.discriminatedUnion("type", [panProof, dobProof]),
+          newPassword,
+        }),
+        response: { 200: ok, ...errors, 422: passwordProblemResponse },
+      },
+    },
+    async (r) =>
+      service.resetPassword(
+        r.body.resetToken,
+        r.body.secret,
+        r.body.proof,
+        r.body.newPassword,
+        context(r),
+      ),
   );
 }

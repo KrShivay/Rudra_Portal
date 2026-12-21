@@ -663,6 +663,16 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    getV1SettingsAuth: build.query<GetV1SettingsAuthApiResponse, GetV1SettingsAuthApiArg>({
+      query: () => ({ url: `/v1/settings/auth` }),
+    }),
+    putV1SettingsAuth: build.mutation<PutV1SettingsAuthApiResponse, PutV1SettingsAuthApiArg>({
+      query: (queryArg) => ({
+        url: `/v1/settings/auth`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
     getV1SupportRequestsByRequestId: build.query<
       GetV1SupportRequestsByRequestIdApiResponse,
       GetV1SupportRequestsByRequestIdApiArg
@@ -3260,6 +3270,19 @@ export type PostV1PasswordChangeApiArg = {
     newPassword: string;
   };
 };
+export type GetV1SettingsAuthApiResponse = /** status 200 Default Response */ {
+  /** Null uses the BFF environment default. */
+  passwordResetCoolOffMinutes: number | null;
+};
+export type GetV1SettingsAuthApiArg = void;
+export type PutV1SettingsAuthApiResponse = /** status 200 Default Response */ {
+  passwordResetCoolOffMinutes: number;
+};
+export type PutV1SettingsAuthApiArg = {
+  body: {
+    passwordResetCoolOffMinutes: number;
+  };
+};
 export type GetV1SupportRequestsByRequestIdApiResponse = /** status 200 Default Response */ {
   auditEvents: {
     action: string;
@@ -3539,6 +3562,8 @@ export const {
   usePostV1OnboardingConfigByIdPublishMutation,
   usePostV1OnboardingConfigByIdRollbackMutation,
   usePostV1PasswordChangeMutation,
+  useGetV1SettingsAuthQuery,
+  usePutV1SettingsAuthMutation,
   useGetV1SupportRequestsByRequestIdQuery,
   useGetV1SupportTicketsQuery,
   useGetV1SupportTicketsByIdQuery,

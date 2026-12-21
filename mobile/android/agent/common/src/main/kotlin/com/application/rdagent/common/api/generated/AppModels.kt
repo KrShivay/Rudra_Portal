@@ -16,6 +16,8 @@ data class AppProblem(
     val reason: String? = null,
     val detail: String? = null,
     val requestId: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val moneyBlockedUntil: String? = null,
     /** value 0..9007199254740991 */
     val attemptsLeft: Long? = null,
     val required: List<String>? = null,
@@ -7295,6 +7297,33 @@ data class AppRaiseBbpsComplaintRequest(
 )
 
 @Serializable
+data class AppRecoverPasswordRequest(
+    /** pattern ^[6-9]\d{9}$ */
+    val mobile: String,
+    val captcha: AppRecoverPasswordRequestCaptcha,
+)
+
+@Serializable
+data class AppRecoverPasswordRequestCaptcha(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** length 1..64 */
+    val answer: String,
+)
+
+@Serializable
+data class AppRecoverPasswordResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** value -9007199254740991..9007199254740991 */
+    val expiresIn: Long,
+    /** value -9007199254740991..9007199254740991 */
+    val resendIn: Long?,
+    /** value 0..9007199254740991 */
+    val sendsLeft: Long,
+)
+
+@Serializable
 data class AppRefreshRequest(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val nonceId: String,
@@ -7488,6 +7517,38 @@ data class AppResendCmsDepositionOtpResponseChallenge(
     val resendAt: String,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val expiresAt: String,
+)
+
+@Serializable
+data class AppResetPasswordRequest(
+    /** pattern ^[A-Za-z0-9_-]{43}$ */
+    val resetToken: String,
+    val secret: AppResetPasswordRequestSecret,
+    // fallback: oneOf
+    val proof: kotlinx.serialization.json.JsonElement,
+    /** length 12..128 */
+    val newPassword: String,
+)
+
+@Serializable
+data class AppResetPasswordRequestSecret(
+    val type: AppResetPasswordRequestSecretType,
+    /** pattern ^\d{6}$ */
+    val value: String,
+)
+
+@Serializable
+enum class AppResetPasswordRequestSecretType {
+    @SerialName("pin")
+    PIN,
+    @SerialName("tpin")
+    TPIN,
+}
+
+@Serializable
+data class AppResetPasswordResponse(
+    /** Always "ok" */
+    val status: String,
 )
 
 @Serializable
@@ -8391,3 +8452,20 @@ enum class AppVerifyPgImpsOtpResponsePurpose {
     @SerialName("transfer")
     TRANSFER,
 }
+
+@Serializable
+data class AppVerifyRecoveryPasswordRequest(
+    /** pattern ^[6-9]\d{9}$ */
+    val mobile: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** pattern ^\d{6}$ */
+    val code: String,
+)
+
+@Serializable
+data class AppVerifyRecoveryPasswordResponse(
+    val resetToken: String,
+    /** value -9007199254740991..9007199254740991 */
+    val expiresIn: Long,
+)

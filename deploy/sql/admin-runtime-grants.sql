@@ -8,7 +8,7 @@ GRANT SELECT, INSERT ON public.audit_log TO admin_app;
 -- Row locks on agents and credentials serialize changes with portal sign-in and factor updates.
 GRANT SELECT, INSERT, UPDATE ON public.agents TO admin_app;
 GRANT USAGE ON SEQUENCE public.agent_code_seq TO admin_app;
-GRANT SELECT, INSERT, UPDATE ON public.agent_credentials TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.agent_credentials, public.auth_settings TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_identity_proofs TO admin_app;
 -- Staff replaces the entire set for an agent.
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.entitlements TO admin_app;

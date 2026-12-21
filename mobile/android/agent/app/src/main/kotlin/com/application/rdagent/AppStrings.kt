@@ -75,6 +75,35 @@ data class AppMessageSet(
     val unlockingLabel: String,
     val unlockWithBiometricLabel: String,
     val forgotPinLabel: String,
+    val forgotPasswordLabel: String,
+    val recoveryTitle: String,
+    val recoverySubtitle: String,
+    val recoveryOtpSubtitle: String,
+    val recoveryResendTitle: String,
+    val recoveryResendSubtitle: String,
+    val recoverySendNewOtpLabel: String,
+    val recoveryBackToOtpLabel: String,
+    val recoveryResetTitle: String,
+    val recoveryResetSubtitle: String,
+    val recoveryTpinLabel: String,
+    val recoveryWebPinLabel: String,
+    val recoveryUseWebPinLabel: String,
+    val recoveryUseTpinLabel: String,
+    val recoverySecretErrorLength: String,
+    val recoveryPanLabel: String,
+    val recoveryDobLabel: String,
+    val recoveryDobPlaceholder: String,
+    val recoveryPanErrorInvalid: String,
+    val recoveryDobErrorInvalid: String,
+    val recoveryNewPasswordLabel: String,
+    val recoveryPasswordHint: String,
+    val recoveryPasswordErrorLength: String,
+    val recoveryResetSubmitLabel: String,
+    val recoveryResettingLabel: String,
+    val recoveryErrorTitle: String,
+    val recoverySuccessTitle: String,
+    val recoverySuccessMessage: String,
+    val recoveryGoToSignInLabel: String,
     val unlockErrorTitle: String,
     val sessionExpiredDefault: String,
     val tpinSetupNoticeTitle: String,
@@ -192,6 +221,35 @@ object AppStrings {
     const val unlockingLabel = "Unlocking…"
     const val unlockWithBiometricLabel = "Use fingerprint"
     const val forgotPinLabel = "Forgot PIN?"
+    const val forgotPasswordLabel = "Forgot password?"
+    const val recoveryTitle = "Recover password"
+    const val recoverySubtitle = "Enter your registered mobile number and solve the captcha to receive an OTP."
+    const val recoveryOtpSubtitle = "Enter the 6-digit SMS code sent to your mobile number."
+    const val recoveryResendTitle = "Send a new OTP"
+    const val recoveryResendSubtitle = "Solve the captcha to receive a new verification code."
+    const val recoverySendNewOtpLabel = "Send new OTP"
+    const val recoveryBackToOtpLabel = "Back to OTP"
+    const val recoveryResetTitle = "Set new password"
+    const val recoveryResetSubtitle = "Verify your identity with your TPIN and PAN or date of birth."
+    const val recoveryTpinLabel = "Transaction PIN (TPIN)"
+    const val recoveryWebPinLabel = "Web PIN"
+    const val recoveryUseWebPinLabel = "Use web PIN instead"
+    const val recoveryUseTpinLabel = "Use TPIN instead"
+    const val recoverySecretErrorLength = "Enter a 6-digit PIN."
+    const val recoveryPanLabel = "PAN"
+    const val recoveryDobLabel = "Date of birth"
+    const val recoveryDobPlaceholder = "YYYY-MM-DD"
+    const val recoveryPanErrorInvalid = "Enter a valid 10-character PAN (e.g. ABCDE1234F)."
+    const val recoveryDobErrorInvalid = "Enter date of birth as YYYY-MM-DD."
+    const val recoveryNewPasswordLabel = "New password"
+    const val recoveryPasswordHint = "12–128 characters with uppercase, lowercase, a digit, and a symbol."
+    const val recoveryPasswordErrorLength = "Password must be 12 to 128 characters."
+    const val recoveryResetSubmitLabel = "Reset password"
+    const val recoveryResettingLabel = "Resetting…"
+    const val recoveryErrorTitle = "Password recovery failed"
+    const val recoverySuccessTitle = "Password reset"
+    const val recoverySuccessMessage = "Your password has been reset. Please sign in again to set a new app PIN on this device."
+    const val recoveryGoToSignInLabel = "Go to sign in"
     const val unlockErrorTitle = "Could not unlock"
 
     const val sessionExpiredDefault = "Your session has ended. Please sign in again."
@@ -304,6 +362,35 @@ object AppStrings {
         unlockingLabel = unlockingLabel,
         unlockWithBiometricLabel = unlockWithBiometricLabel,
         forgotPinLabel = forgotPinLabel,
+        forgotPasswordLabel = forgotPasswordLabel,
+        recoveryTitle = recoveryTitle,
+        recoverySubtitle = recoverySubtitle,
+        recoveryOtpSubtitle = recoveryOtpSubtitle,
+        recoveryResendTitle = recoveryResendTitle,
+        recoveryResendSubtitle = recoveryResendSubtitle,
+        recoverySendNewOtpLabel = recoverySendNewOtpLabel,
+        recoveryBackToOtpLabel = recoveryBackToOtpLabel,
+        recoveryResetTitle = recoveryResetTitle,
+        recoveryResetSubtitle = recoveryResetSubtitle,
+        recoveryTpinLabel = recoveryTpinLabel,
+        recoveryWebPinLabel = recoveryWebPinLabel,
+        recoveryUseWebPinLabel = recoveryUseWebPinLabel,
+        recoveryUseTpinLabel = recoveryUseTpinLabel,
+        recoverySecretErrorLength = recoverySecretErrorLength,
+        recoveryPanLabel = recoveryPanLabel,
+        recoveryDobLabel = recoveryDobLabel,
+        recoveryDobPlaceholder = recoveryDobPlaceholder,
+        recoveryPanErrorInvalid = recoveryPanErrorInvalid,
+        recoveryDobErrorInvalid = recoveryDobErrorInvalid,
+        recoveryNewPasswordLabel = recoveryNewPasswordLabel,
+        recoveryPasswordHint = recoveryPasswordHint,
+        recoveryPasswordErrorLength = recoveryPasswordErrorLength,
+        recoveryResetSubmitLabel = recoveryResetSubmitLabel,
+        recoveryResettingLabel = recoveryResettingLabel,
+        recoveryErrorTitle = recoveryErrorTitle,
+        recoverySuccessTitle = recoverySuccessTitle,
+        recoverySuccessMessage = recoverySuccessMessage,
+        recoveryGoToSignInLabel = recoveryGoToSignInLabel,
         unlockErrorTitle = unlockErrorTitle,
         sessionExpiredDefault = sessionExpiredDefault,
         tpinSetupNoticeTitle = tpinSetupNoticeTitle,
@@ -412,6 +499,35 @@ object AppStrings {
         unlockingLabel = "अनलॉक हो रहा है…",
         unlockWithBiometricLabel = "फिंगरप्रिंट उपयोग करें",
         forgotPinLabel = "PIN भूल गए?",
+        forgotPasswordLabel = "पासवर्ड भूल गए?",
+        recoveryTitle = "पासवर्ड रीसेट करें",
+        recoverySubtitle = "OTP पाने के लिए अपना पंजीकृत मोबाइल नंबर दर्ज करें और कैप्चा हल करें।",
+        recoveryOtpSubtitle = "अपने मोबाइल नंबर पर भेजा गया 6 अंकों का SMS कोड दर्ज करें।",
+        recoveryResendTitle = "नया OTP भेजें",
+        recoveryResendSubtitle = "नया सत्यापन कोड पाने के लिए कैप्चा हल करें।",
+        recoverySendNewOtpLabel = "नया OTP भेजें",
+        recoveryBackToOtpLabel = "OTP पर वापस जाएँ",
+        recoveryResetTitle = "नया पासवर्ड सेट करें",
+        recoveryResetSubtitle = "अपनी पहचान सत्यापित करने के लिए TPIN और पैन या जन्म तिथि दर्ज करें।",
+        recoveryTpinLabel = "लेन-देन PIN (TPIN)",
+        recoveryWebPinLabel = "वेब PIN",
+        recoveryUseWebPinLabel = "वेब PIN उपयोग करें",
+        recoveryUseTpinLabel = "TPIN उपयोग करें",
+        recoverySecretErrorLength = "6 अंकों का PIN दर्ज करें।",
+        recoveryPanLabel = "पैन",
+        recoveryDobLabel = "जन्म तिथि",
+        recoveryDobPlaceholder = "YYYY-MM-DD",
+        recoveryPanErrorInvalid = "मान्य 10-अक्षर का पैन दर्ज करें (जैसे ABCDE1234F)।",
+        recoveryDobErrorInvalid = "जन्म तिथि YYYY-MM-DD के रूप में दर्ज करें।",
+        recoveryNewPasswordLabel = "नया पासवर्ड",
+        recoveryPasswordHint = "12–128 अक्षर, जिसमें बड़ा अक्षर, छोटा अक्षर, अंक और प्रतीक शामिल हो।",
+        recoveryPasswordErrorLength = "पासवर्ड 12 से 128 अक्षरों का होना चाहिए।",
+        recoveryResetSubmitLabel = "पासवर्ड रीसेट करें",
+        recoveryResettingLabel = "रीसेट हो रहा है…",
+        recoveryErrorTitle = "पासवर्ड रीसेट विफल",
+        recoverySuccessTitle = "पासवर्ड रीसेट हो गया",
+        recoverySuccessMessage = "आपका पासवर्ड रीसेट हो गया है। इस डिवाइस पर नया ऐप PIN सेट करने के लिए कृपया फिर से साइन इन करें।",
+        recoveryGoToSignInLabel = "साइन इन पर जाएँ",
         unlockErrorTitle = "अनलॉक नहीं हो सका",
         sessionExpiredDefault = "आपका सत्र समाप्त हो गया है। कृपया पुनः साइन इन करें।",
         tpinSetupNoticeTitle = "TPIN सेटअप आवश्यक है",

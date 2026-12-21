@@ -37,7 +37,7 @@ async function serviceFixture(
     changeFactor: vi.fn(),
     checkFactor: vi.fn().mockResolvedValue({ valid: true, wrong: false }),
     setFactor: vi.fn().mockResolvedValue({ status: "ok", generation: 1 }),
-    reset: vi.fn().mockResolvedValue(true),
+    reset: vi.fn().mockResolvedValue({ status: "ok", destinations: [] }),
   };
   const auth = {
     completeLogin: vi.fn().mockResolvedValue(true),
@@ -166,6 +166,43 @@ it.each([
   });
   expect(await f.sessions.read(f.session.id)).not.toBeNull();
 });
+it("charges both recovery and shared factor quotas for rejected TPINs", async () => {
+  const wrong = vi.fn().mockResolvedValue(5);
+  vi.spyOn(otpModule, "createOtpStore").mockReturnValue({
+    issue: vi.fn(),
+    consume: vi.fn(),
+    storeReset: vi.fn(),
+    recordWrong: wrong,
+    claimReset: vi.fn(),
+  });
+  const f = await serviceFixture();
+  f.config.FACTOR_AGENT_LIMIT = 1;
+  f.repository.verifyFactor.mockResolvedValueOnce({ status: "invalid", attemptsLeft: 2 });
+  const token = randomUUID();
+  const binding = "recovery:password:fixture";
+  f.rows.set(`reset:${createHash("sha256").update(token).digest("hex")}`, {
+    value: JSON.stringify({ kind: "password", agentId: f.id, generation: 0, binding }),
+    expires: Date.now() + 60_000,
+  });
+  const reset = (ctx: typeof context) =>
+    f.service.resetPassword(
+      token,
+      { type: "tpin", value: "999999" },
+      { type: "dob", value: "1990-01-01" },
+      "fixture-replacement",
+      ctx,
+    );
+  await expect(reset(context)).rejects.toMatchObject({
+    code: "PROOF_INVALID",
+    extras: { attemptsLeft: 5 },
+  });
+  await expect(reset({ ...context, ip: "127.0.0.2" })).rejects.toMatchObject({
+    code: "RATE_LIMITED",
+  });
+  expect(wrong).toHaveBeenCalledExactlyOnceWith(binding, expect.any(String));
+  expect(f.repository.verifyFactor).toHaveBeenCalledOnce();
+});
+
 it("shares the factor failure budget between PIN change and PIN reset matches", async () => {
   vi.spyOn(otpModule, "createOtpStore").mockReturnValue({
     issue: vi.fn(),

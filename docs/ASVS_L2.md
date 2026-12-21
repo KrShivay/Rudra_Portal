@@ -65,56 +65,56 @@ This is a source review. Test references point to existing coverage. Deployed co
 
 ## V2 Authentication
 
-| ID     | Status  | Evidence                                         | Assessment and gap                                                                                                    |
-| ------ | ------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| 2.1.1  | Partial | [Password routes and tests](#evidence-passwords) | New passwords require 12 characters. Test the minimum after whitespace normalization.                                 |
-| 2.1.2  | Partial | [Password routes and tests](#evidence-passwords) | Setters allow 12–128 JS string units. Test Unicode code-point boundaries. Login inputs allow up to 1024 units.        |
-| 2.1.3  | Met     | [Password routes and tests](#evidence-passwords) | Password strings pass directly to Argon2id.                                                                           |
-| 2.1.4  | Met     | [Password routes and tests](#evidence-passwords) | Server password setters do not restrict the character classes.                                                        |
-| 2.1.5  | Met     | [Password routes and tests](#evidence-passwords) | Both APIs expose password change and have flow tests.                                                                 |
-| 2.1.6  | Met     | [Password routes and tests](#evidence-passwords) | Normal change validates the current password and accepts the replacement.                                             |
-| 2.1.7  | Partial | [Password routes and tests](#evidence-passwords) | New passwords are screened against an offline blocklist. Checking existing passwords at login remains open.           |
-| 2.1.8  | Not met | [Password screens](#evidence-authui)             | Password forms need strength feedback on enrollment, reset and change.                                                |
-| 2.1.9  | Met     | [Password routes and tests](#evidence-passwords) | Password setters impose length without character class rules.                                                         |
-| 2.1.10 | Met     | [Password routes and tests](#evidence-passwords) | Forced initial/reset change is implemented. The ordinary change paths impose no history or periodic rotation.         |
-| 2.1.11 | Partial | [Password screens](#evidence-authui)             | Plain inputs accept native paste. Update autocomplete policy with the owner to support password managers.             |
-| 2.1.12 | Partial | [Password screens](#evidence-authui)             | Agent login offers visibility. Verify and add equivalent controls across staff and reset screens.                     |
-| 2.2.1  | Partial | [Auth services and tests](#evidence-auth)        | Login limits and lockouts have tests. Verify configured limits and resistance to account lockout abuse in deployment. |
-| 2.2.2  | Partial | [OTP store and tests](#evidence-otp)             | SMS is secondary and rate-limited. Add a stronger independent factor and production delivery evidence.                |
-| 2.2.3  | Partial | [Notifications](#evidence-alerts)                | Agent push covers some credential events and devices. Cover all users, resets and staff security events.              |
-| 2.3.1  | Met     | [Temporary credentials](#evidence-temporary)     | New temporary passwords use a CSPRNG, expire after 24 hours by default (1–168 hours), and force change.               |
-| 2.3.2  | Not met | [Auth threat model](#evidence-threat)            | Add a staff phishing-resistant factor and assess agent enrollment of user-managed authenticators.                     |
-| 2.3.3  | N/A     | [OTP store and tests](#evidence-otp)             | No renewable time-bound enrolled authenticators. SMS codes are per challenge.                                         |
-| 2.4.1  | Met     | [Password hashing](#evidence-hash)               | Both APIs use salted Argon2id.                                                                                        |
-| 2.4.2  | Met     | [Password hashing](#evidence-hash)               | Native Argon2id generates and encodes per-hash salts.                                                                 |
-| 2.4.3  | N/A     | [Password hashing](#evidence-hash)               | Argon2id is used on both surfaces.                                                                                    |
-| 2.4.4  | N/A     | [Password hashing](#evidence-hash)               | Argon2id is used on both surfaces.                                                                                    |
-| 2.4.5  | Not met | [Password hashing](#evidence-hash)               | Add a separately protected verifier secret if required by the chosen ASVS profile.                                    |
-| 2.5.1  | Partial | [Temporary credentials](#evidence-temporary)     | HTTPS issuance responses carry short-lived temporary passwords. Define secure handoff.                                |
-| 2.5.2  | Partial | [Auth threat model](#evidence-threat)            | Password hints are absent from the documented flows. Recovery accepts PAN or date of birth as knowledge proofs.       |
-| 2.5.3  | Met     | [Password hashing](#evidence-hash)               | Recovery sets a replacement and stored passwords are one-way hashes.                                                  |
-| 2.5.4  | Partial | [Temporary credentials](#evidence-temporary)     | Named users are provisioned and fixtures are gated. Verify no shared or fixture accounts in production.               |
-| 2.5.5  | Partial | [Notifications](#evidence-alerts)                | Agent alerts cover TPIN change. Verify notification for every reset and factor replacement, including staff.          |
-| 2.5.6  | Partial | [OTP store and tests](#evidence-otp)             | Single-use proofs and session revocation exist. SMS delivery and staff recovery assurance remain gaps.                |
-| 2.5.7  | Partial | [Auth threat model](#evidence-threat)            | Agent recovery combines multiple proofs. Define equivalent identity proofing for support-assisted resets.             |
-| 2.6.1  | N/A     | [OTP store and tests](#evidence-otp)             | No pre-issued recovery code list. One-time recovery grants are tracked under recovery.                                |
-| 2.6.2  | N/A     | [OTP store and tests](#evidence-otp)             | No pre-issued recovery secrets.                                                                                       |
-| 2.6.3  | N/A     | [OTP store and tests](#evidence-otp)             | No pre-issued recovery secrets.                                                                                       |
-| 2.7.1  | Not met | [OTP store and tests](#evidence-otp)             | SMS is the default out-of-band factor. Offer phishing-resistant authentication first.                                 |
-| 2.7.2  | Met     | [OTP store and tests](#evidence-otp)             | Config caps SMS OTP at 300 seconds and Redis enforces expiration.                                                     |
-| 2.7.3  | Met     | [OTP store and tests](#evidence-otp)             | Binding and atomic consumption enforce original flow and single use.                                                  |
-| 2.7.4  | Not met | [OTP store and tests](#evidence-otp)             | SMS has no secure independent-channel assurance. Production SMS transport is pending.                                 |
-| 2.7.5  | Met     | [OTP store and tests](#evidence-otp)             | Redis stores an HMAC digest of the code. Test inbox is independently gated.                                           |
-| 2.7.6  | Partial | [OTP store and tests](#evidence-otp)             | Six CSPRNG digits provide about 19.93 bits. Verify the strict 20-bit threshold with the owner.                        |
-| 2.8.1  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP generator. SMS challenge lifetime is covered in V2.7.                                      |
-| 2.8.2  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP keys.                                                                                      |
-| 2.8.3  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP generation or verification.                                                                |
-| 2.8.4  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP generator.                                                                                 |
-| 2.8.5  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP token.                                                                                     |
-| 2.8.6  | N/A     | [OTP store and tests](#evidence-otp)             | No physical OTP generators.                                                                                           |
-| 2.9.1  | N/A     | [Auth services and tests](#evidence-auth)        | No cryptographic challenge-response authenticator is deployed.                                                        |
-| 2.9.2  | N/A     | [Auth services and tests](#evidence-auth)        | No cryptographic authenticator challenge is used.                                                                     |
-| 2.9.3  | N/A     | [Auth services and tests](#evidence-auth)        | No cryptographic authenticator protocol is implemented.                                                               |
+| ID     | Status  | Evidence                                         | Assessment and gap                                                                                                                        |
+| ------ | ------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.1.1  | Partial | [Password routes and tests](#evidence-passwords) | New passwords require 12 characters. Test the minimum after whitespace normalization.                                                     |
+| 2.1.2  | Partial | [Password routes and tests](#evidence-passwords) | Setters allow 12–128 JS string units. Test Unicode code-point boundaries. Login inputs allow up to 1024 units.                            |
+| 2.1.3  | Met     | [Password routes and tests](#evidence-passwords) | Password strings pass directly to Argon2id.                                                                                               |
+| 2.1.4  | Met     | [Password routes and tests](#evidence-passwords) | Server password setters do not restrict the character classes.                                                                            |
+| 2.1.5  | Met     | [Password routes and tests](#evidence-passwords) | Both APIs expose password change and have flow tests.                                                                                     |
+| 2.1.6  | Met     | [Password routes and tests](#evidence-passwords) | Normal change validates the current password and accepts the replacement.                                                                 |
+| 2.1.7  | Partial | [Password routes and tests](#evidence-passwords) | New passwords are screened against an offline blocklist. Checking existing passwords at login remains open.                               |
+| 2.1.8  | Not met | [Password screens](#evidence-authui)             | Password forms need strength feedback on enrollment, reset and change.                                                                    |
+| 2.1.9  | Met     | [Password routes and tests](#evidence-passwords) | Password setters impose length without character class rules.                                                                             |
+| 2.1.10 | Met     | [Password routes and tests](#evidence-passwords) | Forced initial/reset change is implemented. The ordinary change paths impose no history or periodic rotation.                             |
+| 2.1.11 | Partial | [Password screens](#evidence-authui)             | Plain inputs accept native paste. Update autocomplete policy with the owner to support password managers.                                 |
+| 2.1.12 | Partial | [Password screens](#evidence-authui)             | Agent login offers visibility. Verify and add equivalent controls across staff and reset screens.                                         |
+| 2.2.1  | Partial | [Auth services and tests](#evidence-auth)        | Login limits and lockouts have tests. Verify configured limits and resistance to account lockout abuse in deployment.                     |
+| 2.2.2  | Partial | [OTP store and tests](#evidence-otp)             | SMS is secondary and rate-limited. Add a stronger independent factor and production delivery evidence.                                    |
+| 2.2.3  | Partial | [Notifications](#evidence-alerts)                | Agent push covers some credential events and devices. Cover all users, resets and staff security events.                                  |
+| 2.3.1  | Met     | [Temporary credentials](#evidence-temporary)     | New temporary passwords use a CSPRNG, expire after 24 hours by default (1–168 hours), and force change.                                   |
+| 2.3.2  | Not met | [Auth threat model](#evidence-threat)            | Add a staff phishing-resistant factor and assess agent enrollment of user-managed authenticators.                                         |
+| 2.3.3  | N/A     | [OTP store and tests](#evidence-otp)             | No renewable time-bound enrolled authenticators. SMS codes are per challenge.                                                             |
+| 2.4.1  | Met     | [Password hashing](#evidence-hash)               | Both APIs use salted Argon2id.                                                                                                            |
+| 2.4.2  | Met     | [Password hashing](#evidence-hash)               | Native Argon2id generates and encodes per-hash salts.                                                                                     |
+| 2.4.3  | N/A     | [Password hashing](#evidence-hash)               | Argon2id is used on both surfaces.                                                                                                        |
+| 2.4.4  | N/A     | [Password hashing](#evidence-hash)               | Argon2id is used on both surfaces.                                                                                                        |
+| 2.4.5  | Not met | [Password hashing](#evidence-hash)               | Add a separately protected verifier secret if required by the chosen ASVS profile.                                                        |
+| 2.5.1  | Partial | [Temporary credentials](#evidence-temporary)     | HTTPS issuance responses carry short-lived temporary passwords. Define secure handoff.                                                    |
+| 2.5.2  | Partial | [Auth threat model](#evidence-threat)            | Recovery uses SMS OTP, web PIN or TPIN, and PAN or date of birth. PAN and DOB remain weak knowledge proofs.                               |
+| 2.5.3  | Met     | [Password hashing](#evidence-hash)               | Recovery sets a replacement and stored passwords are one-way hashes.                                                                      |
+| 2.5.4  | Partial | [Temporary credentials](#evidence-temporary)     | Named users are provisioned and fixtures are gated. Verify no shared or fixture accounts in production.                                   |
+| 2.5.5  | Partial | [Notifications](#evidence-alerts)                | Agent password recovery sends SMS and push alerts. Verify delivery with production providers and coverage of staff resets.                |
+| 2.5.6  | Partial | [OTP store and tests](#evidence-otp)             | Single-use recovery revokes web sessions, app sessions and the app device binding. SMS delivery and staff recovery assurance remain gaps. |
+| 2.5.7  | Partial | [Auth threat model](#evidence-threat)            | Agent recovery combines multiple proofs. Define equivalent identity proofing for support-assisted resets.                                 |
+| 2.6.1  | N/A     | [OTP store and tests](#evidence-otp)             | No pre-issued recovery code list. One-time recovery grants are tracked under recovery.                                                    |
+| 2.6.2  | N/A     | [OTP store and tests](#evidence-otp)             | No pre-issued recovery secrets.                                                                                                           |
+| 2.6.3  | N/A     | [OTP store and tests](#evidence-otp)             | No pre-issued recovery secrets.                                                                                                           |
+| 2.7.1  | Not met | [OTP store and tests](#evidence-otp)             | SMS is the default out-of-band factor. Offer phishing-resistant authentication first.                                                     |
+| 2.7.2  | Met     | [OTP store and tests](#evidence-otp)             | Config caps SMS OTP at 300 seconds and Redis enforces expiration.                                                                         |
+| 2.7.3  | Met     | [OTP store and tests](#evidence-otp)             | Binding and atomic consumption enforce original flow and single use.                                                                      |
+| 2.7.4  | Not met | [OTP store and tests](#evidence-otp)             | SMS has no secure independent-channel assurance. Production SMS transport is pending.                                                     |
+| 2.7.5  | Met     | [OTP store and tests](#evidence-otp)             | Redis stores an HMAC digest of the code. Test inbox is independently gated.                                                               |
+| 2.7.6  | Partial | [OTP store and tests](#evidence-otp)             | Six CSPRNG digits provide about 19.93 bits. Verify the strict 20-bit threshold with the owner.                                            |
+| 2.8.1  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP generator. SMS challenge lifetime is covered in V2.7.                                                          |
+| 2.8.2  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP keys.                                                                                                          |
+| 2.8.3  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP generation or verification.                                                                                    |
+| 2.8.4  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP generator.                                                                                                     |
+| 2.8.5  | N/A     | [OTP store and tests](#evidence-otp)             | No enrolled time-based OTP token.                                                                                                         |
+| 2.8.6  | N/A     | [OTP store and tests](#evidence-otp)             | No physical OTP generators.                                                                                                               |
+| 2.9.1  | N/A     | [Auth services and tests](#evidence-auth)        | No cryptographic challenge-response authenticator is deployed.                                                                            |
+| 2.9.2  | N/A     | [Auth services and tests](#evidence-auth)        | No cryptographic authenticator challenge is used.                                                                                         |
+| 2.9.3  | N/A     | [Auth services and tests](#evidence-auth)        | No cryptographic authenticator protocol is implemented.                                                                                   |
 
 ## V3 Session management
 

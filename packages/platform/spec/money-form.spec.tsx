@@ -121,6 +121,22 @@ it("waits for Retry-After on 503 and asks for a fresh TPIN with the same key", a
   expect(result.current.form.result).toEqual(view);
 });
 
+it.each([
+  "Payments are blocked until 23 Dec 2026, 10:00 am IST after your password reset.",
+  "पासवर्ड रीसेट के बाद 23 दिस॰ 2026, 10:00 am IST तक पैसों का लेन-देन बंद है।",
+])("shows the server's password reset cooling-off message on a blocked payment", async (detail) => {
+  const { result, start, confirm, submit } = renderForm();
+  submit.mockRejectedValueOnce({
+    status: 403,
+    data: { code: "PASSWORD_RESET_COOL_OFF", moneyBlockedUntil: timestamp, detail },
+  });
+  start();
+  await confirm();
+  expect(result.current.form.error).toBe(detail);
+  expect(result.current.form.dialogProps.open).toBe(false);
+  expect(result.current.form.pending).toBe(false);
+});
+
 it("limits REQUEST_IN_PROGRESS to three retries and refetches after exhaustion", async () => {
   vi.useFakeTimers();
   const { result, start, confirm, submit, dispatch } = renderForm();

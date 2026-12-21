@@ -14,7 +14,13 @@ import com.application.rdagent.common.api.generated.AppLoginRequest
 import com.application.rdagent.common.api.generated.AppLoginRequestCaptcha
 import com.application.rdagent.common.api.generated.AppLoginResponseMethod
 import com.application.rdagent.common.api.generated.AppOtpVerifyRequest
+import com.application.rdagent.common.api.generated.AppRecoverPasswordRequest
+import com.application.rdagent.common.api.generated.AppRecoverPasswordRequestCaptcha
+import com.application.rdagent.common.api.generated.AppResetPasswordRequest
+import com.application.rdagent.common.api.generated.AppResetPasswordRequestSecret
+import com.application.rdagent.common.api.generated.AppResetPasswordRequestSecretType
 import com.application.rdagent.common.api.generated.AppSetupPinRequest
+import com.application.rdagent.common.api.generated.AppVerifyRecoveryPasswordRequest
 import com.application.rdagent.common.session.AgentSessionManager
 import com.application.rdagent.common.session.AppAuthApi
 import com.application.rdagent.common.session.AppAuthException
@@ -26,6 +32,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * State machine for splash → sign in → OTP / SIM unavailable → device bind → PIN setup →
@@ -52,6 +60,11 @@ class SignInViewModel(
 
     private val mutableState = MutableStateFlow(restoreState(initialSessionNotice))
     val state: StateFlow<SignInUiState> = mutableState.asStateFlow()
+
+    // In-memory only: recovery tokens and identifiers are never written to SavedStateHandle.
+    private var recoveryMobile: String? = null
+    private var recoveryId: String? = null
+    private var recoveryResetToken: String? = null
 
     fun bootstrap() {
         val current = mutableState.value
@@ -672,16 +685,460 @@ class SignInViewModel(
         refreshCaptcha()
     }
 
+    fun startForgotPassword() {
+        clearRecoveryInMemory()
+        updateState {
+            copy(
+                step = SignInStep.FORGOT_PASSWORD_MOBILE,
+                loading = false,
+                captchaError = null,
+                otpError = null,
+                recoveryMobileError = null,
+                recoverySecretError = null,
+                recoveryProofError = null,
+                recoveryPasswordError = null,
+                attemptsLeft = null,
+                sessionNotice = null,
+                outcomeError = null,
+            )
+        }
+        persistStepState()
+        refreshCaptcha()
+    }
+
+    fun submitRecoveryMobile(mobile: String, captchaAnswer: String) {
+        val trimmedMobile = mobile.trim()
+        val trimmedCaptcha = captchaAnswer.trim()
+        val mobileError = if (!MOBILE_REGEX.matches(trimmedMobile)) strings().mobileErrorInvalid else null
+        val captchaError = if (trimmedCaptcha.isEmpty()) strings().captchaErrorEmpty else null
+
+        if (mobileError != null || captchaError != null) {
+            updateState {
+                copy(
+                    recoveryMobileError = mobileError,
+                    captchaError = captchaError,
+                )
+            }
+            return
+        }
+
+        val captchaId = mutableState.value.captchaId
+        if (captchaId == null) {
+            refreshCaptcha()
+            updateState { copy(captchaError = strings().captchaLoadFailed) }
+            return
+        }
+
+        viewModelScope.launch {
+            updateState {
+                copy(
+                    loading = true,
+                    recoveryMobileError = null,
+                    captchaError = null,
+                )
+            }
+            try {
+                val resp = authApi.recoverPassword(
+                    AppRecoverPasswordRequest(
+                        mobile = trimmedMobile,
+                        captcha = AppRecoverPasswordRequestCaptcha(id = captchaId, answer = trimmedCaptcha),
+                    ),
+                )
+                recoveryMobile = trimmedMobile
+                recoveryId = resp.id
+                recoveryResetToken = null
+                updateState {
+                    copy(
+                        step = SignInStep.FORGOT_PASSWORD_OTP,
+                        loading = false,
+                        maskedMobile = "XXXXXX${trimmedMobile.takeLast(4)}",
+                        resendInSeconds = resp.resendIn?.toInt(),
+                        sendsLeft = resp.sendsLeft.toInt(),
+                        otpError = null,
+                        attemptsLeft = null,
+                    )
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                handleRecoveryIssueError(error)
+            }
+        }
+    }
+
+    fun startRecoveryResend() {
+        if (recoveryMobile.isNullOrBlank()) {
+            restartRecoveryFlow()
+            return
+        }
+        updateState {
+            copy(
+                step = SignInStep.FORGOT_PASSWORD_RESEND,
+                loading = false,
+                captchaError = null,
+                otpError = null,
+            )
+        }
+        persistStepState()
+        refreshCaptcha()
+    }
+
+    fun backToRecoveryOtp() {
+        if (recoveryId.isNullOrBlank() || recoveryMobile.isNullOrBlank()) {
+            restartRecoveryFlow()
+            return
+        }
+        updateState {
+            copy(
+                step = SignInStep.FORGOT_PASSWORD_OTP,
+                loading = false,
+                captchaError = null,
+            )
+        }
+        persistStepState()
+    }
+
+    fun submitRecoveryResend(captchaAnswer: String) {
+        val mobile = recoveryMobile
+        if (mobile.isNullOrBlank()) {
+            restartRecoveryFlow()
+            return
+        }
+        val trimmedCaptcha = captchaAnswer.trim()
+        if (trimmedCaptcha.isEmpty()) {
+            updateState { copy(captchaError = strings().captchaErrorEmpty) }
+            return
+        }
+        val captchaId = mutableState.value.captchaId
+        if (captchaId == null) {
+            refreshCaptcha()
+            updateState { copy(captchaError = strings().captchaLoadFailed) }
+            return
+        }
+        viewModelScope.launch {
+            updateState { copy(loading = true, captchaError = null) }
+            try {
+                val resp = authApi.recoverPassword(
+                    AppRecoverPasswordRequest(
+                        mobile = mobile,
+                        captcha = AppRecoverPasswordRequestCaptcha(id = captchaId, answer = trimmedCaptcha),
+                    ),
+                )
+                recoveryId = resp.id
+                updateState {
+                    copy(
+                        step = SignInStep.FORGOT_PASSWORD_OTP,
+                        loading = false,
+                        resendInSeconds = resp.resendIn?.toInt(),
+                        sendsLeft = resp.sendsLeft.toInt(),
+                        otpError = null,
+                        attemptsLeft = null,
+                    )
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                handleRecoveryIssueError(error)
+            }
+        }
+    }
+
+    private fun handleRecoveryIssueError(error: AppAuthException) {
+        when (error.code) {
+            "CAPTCHA_INVALID" -> {
+                updateState { copy(loading = false, captchaError = error.message) }
+                refreshCaptcha(clearError = false)
+            }
+            "VALIDATION_ERROR" -> {
+                updateState {
+                    copy(
+                        loading = false,
+                        recoveryMobileError = if (mutableState.value.step == SignInStep.FORGOT_PASSWORD_MOBILE) error.message else null,
+                        outcomeError = if (mutableState.value.step == SignInStep.FORGOT_PASSWORD_RESEND) {
+                            OutcomeError(
+                                title = strings().recoveryErrorTitle,
+                                message = error.message,
+                                code = error.code,
+                                requestId = error.requestId,
+                            )
+                        } else null,
+                    )
+                }
+                refreshCaptcha()
+            }
+            "OTP_LIMIT_REACHED" -> {
+                restartRecoveryFlow(
+                    OutcomeError(
+                        title = strings().recoveryErrorTitle,
+                        message = error.message,
+                        code = error.code,
+                        requestId = error.requestId,
+                    ),
+                )
+            }
+            else -> {
+                updateState {
+                    copy(
+                        loading = false,
+                        outcomeError = OutcomeError(
+                            title = strings().recoveryErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
+                if (error.status != 429 && !error.code.contains("RATE", ignoreCase = true)) {
+                    refreshCaptcha()
+                }
+            }
+        }
+    }
+
+    fun submitRecoveryOtp(code: String) {
+        val digits = code.filter(Char::isDigit)
+        if (digits.length != 6) {
+            updateState { copy(otpError = strings().otpErrorInvalidLength) }
+            return
+        }
+        val mobile = recoveryMobile
+        val id = recoveryId
+        if (mobile.isNullOrBlank() || id.isNullOrBlank()) {
+            restartRecoveryFlow()
+            return
+        }
+        viewModelScope.launch {
+            updateState { copy(loading = true, otpError = null, attemptsLeft = null) }
+            try {
+                val resp = authApi.verifyRecoveryPassword(
+                    AppVerifyRecoveryPasswordRequest(
+                        mobile = mobile,
+                        id = id,
+                        code = digits,
+                    ),
+                )
+                recoveryResetToken = resp.resetToken
+                updateState {
+                    copy(
+                        step = SignInStep.FORGOT_PASSWORD_RESET,
+                        loading = false,
+                        otpError = null,
+                        attemptsLeft = null,
+                        recoverySecretError = null,
+                        recoveryProofError = null,
+                        recoveryPasswordError = null,
+                    )
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                when (error.code) {
+                    "OTP_INVALID" -> updateState {
+                        copy(
+                            loading = false,
+                            otpError = error.message,
+                            attemptsLeft = error.attemptsLeft,
+                        )
+                    }
+                    "OTP_EXPIRED", "OTP_LIMIT_REACHED" -> restartRecoveryFlow(
+                        OutcomeError(
+                            title = strings().otpErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                    "VALIDATION_ERROR" -> updateState {
+                        copy(loading = false, otpError = error.message)
+                    }
+                    else -> updateState {
+                        copy(
+                            loading = false,
+                            outcomeError = OutcomeError(
+                                title = strings().otpErrorTitle,
+                                message = error.message,
+                                code = error.code,
+                                requestId = error.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitRecoveryReset(
+        secretType: RecoverySecretType,
+        secret: String,
+        proofType: RecoveryProofType,
+        proofValue: String,
+        newPassword: String,
+    ) {
+        val secretDigits = secret.filter(Char::isDigit)
+        val trimmedProof = proofValue.trim().let {
+            if (proofType == RecoveryProofType.PAN) it.uppercase() else it
+        }
+        val secretError = if (secretDigits.length != 6) strings().recoverySecretErrorLength else null
+        val proofError = when (proofType) {
+            RecoveryProofType.PAN -> if (!PAN_REGEX.matches(trimmedProof)) strings().recoveryPanErrorInvalid else null
+            RecoveryProofType.DOB -> if (!DOB_REGEX.matches(trimmedProof)) strings().recoveryDobErrorInvalid else null
+        }
+        val passwordError = if (newPassword.length !in 12..128) strings().recoveryPasswordErrorLength else null
+
+        if (secretError != null || proofError != null || passwordError != null) {
+            updateState {
+                copy(
+                    recoverySecretError = secretError,
+                    recoveryProofError = proofError,
+                    recoveryPasswordError = passwordError,
+                )
+            }
+            return
+        }
+
+        val token = recoveryResetToken
+        if (token.isNullOrBlank()) {
+            restartRecoveryFlow()
+            return
+        }
+
+        viewModelScope.launch {
+            updateState {
+                copy(
+                    loading = true,
+                    recoverySecretError = null,
+                    recoveryProofError = null,
+                    recoveryPasswordError = null,
+                    attemptsLeft = null,
+                )
+            }
+            try {
+                val proofJson = buildJsonObject {
+                    put("type", if (proofType == RecoveryProofType.PAN) "pan" else "dob")
+                    put("value", trimmedProof)
+                }
+                authApi.resetPassword(
+                    AppResetPasswordRequest(
+                        resetToken = token,
+                        secret = AppResetPasswordRequestSecret(
+                            type = if (secretType == RecoverySecretType.PIN) {
+                                AppResetPasswordRequestSecretType.PIN
+                            } else {
+                                AppResetPasswordRequestSecretType.TPIN
+                            },
+                            value = secretDigits,
+                        ),
+                        proof = proofJson,
+                        newPassword = newPassword,
+                    ),
+                )
+                session.forgetDevice()
+                onTpinSetupRequiredChanged(false)
+                clearRecoveryInMemory()
+                clearTransientStepState()
+                updateState {
+                    copy(
+                        step = SignInStep.FORGOT_PASSWORD_SUCCESS,
+                        loading = false,
+                        authenticated = false,
+                        challengeId = null,
+                        maskedMobile = "",
+                        deviceId = null,
+                        tpinSetupRequired = false,
+                        forgotPinMode = false,
+                        biometricEnabled = false,
+                        resendInSeconds = null,
+                        sendsLeft = null,
+                        recoveryMobileError = null,
+                        recoverySecretError = null,
+                        recoveryProofError = null,
+                        recoveryPasswordError = null,
+                        attemptsLeft = null,
+                    )
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                when (error.code) {
+                    "PROOF_INVALID" -> updateState {
+                        copy(
+                            loading = false,
+                            recoveryProofError = error.message,
+                            attemptsLeft = error.attemptsLeft,
+                        )
+                    }
+                    "WEAK_PASSWORD" -> updateState {
+                        copy(
+                            loading = false,
+                            recoveryPasswordError = error.message,
+                        )
+                    }
+                    "OTP_EXPIRED", "OTP_LIMIT_REACHED" -> restartRecoveryFlow(
+                        OutcomeError(
+                            title = strings().recoveryErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                    else -> updateState {
+                        copy(
+                            loading = false,
+                            outcomeError = OutcomeError(
+                                title = strings().recoveryErrorTitle,
+                                message = error.message,
+                                code = error.code,
+                                requestId = error.requestId,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun restartRecoveryFlow(outcome: OutcomeError? = null) {
+        clearRecoveryInMemory()
+        updateState {
+            copy(
+                step = SignInStep.FORGOT_PASSWORD_MOBILE,
+                loading = false,
+                maskedMobile = "",
+                resendInSeconds = null,
+                sendsLeft = null,
+                otpError = null,
+                recoveryMobileError = null,
+                recoverySecretError = null,
+                recoveryProofError = null,
+                recoveryPasswordError = null,
+                attemptsLeft = null,
+                outcomeError = outcome,
+            )
+        }
+        persistStepState()
+        refreshCaptcha()
+    }
+
+    private fun clearRecoveryInMemory() {
+        recoveryMobile = null
+        recoveryId = null
+        recoveryResetToken = null
+    }
+
     fun backToSignIn() {
+        clearRecoveryInMemory()
         updateState {
             copy(
                 step = SignInStep.SIGN_IN,
                 loading = false,
                 challengeId = null,
+                maskedMobile = "",
+                resendInSeconds = null,
+                sendsLeft = null,
                 otpError = null,
                 attemptsLeft = null,
                 pinError = null,
                 confirmPinError = null,
+                recoveryMobileError = null,
+                recoverySecretError = null,
+                recoveryProofError = null,
+                recoveryPasswordError = null,
             )
         }
         persistStepState()
@@ -747,6 +1204,11 @@ class SignInViewModel(
         } ?: SignInStep.SPLASH
         val safeStep = when (savedStep) {
             SignInStep.BIND_DEVICE -> SignInStep.SIGN_IN
+            SignInStep.FORGOT_PASSWORD_OTP,
+            SignInStep.FORGOT_PASSWORD_RESEND,
+            SignInStep.FORGOT_PASSWORD_RESET,
+            SignInStep.FORGOT_PASSWORD_SUCCESS,
+            -> SignInStep.FORGOT_PASSWORD_MOBILE
             else -> savedStep
         }
         return SignInUiState(
@@ -787,6 +1249,8 @@ class SignInViewModel(
 
     private companion object {
         val MOBILE_REGEX = Regex("^[6-9]\\d{9}$")
+        val PAN_REGEX = Regex("^[A-Z]{5}[0-9]{4}[A-Z]$")
+        val DOB_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
         const val DEFAULT_RESEND_SECONDS = 30
         const val DEFAULT_SENDS_LEFT = 2
 

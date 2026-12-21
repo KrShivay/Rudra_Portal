@@ -1,10 +1,18 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import type { Config } from "../../platform/config.js";
-import { agents, agentCredentials, devices, pushTokens } from "../../platform/db-schema.js";
+import {
+  agents,
+  agentCredentials,
+  authSettings,
+  devices,
+  pushTokens,
+} from "../../platform/db-schema.js";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "@rd/server-kit/password";
 import { passwordProblem } from "@rd/server-kit/password-policy";
 
+import { ApplicationError } from "../../platform/errors.js";
+import type { revokeAppAccessAfterRecovery } from "../app-auth/repository.js";
 import { absentAgentId } from "./proofs.js";
 import { passwordFailure } from "./repository.js";
 
@@ -28,6 +36,7 @@ export function createFactorRepository(
   database: Database,
   config: Config,
   clock: () => Date = () => new Date(),
+  revokeAppAccess?: typeof revokeAppAccessAfterRecovery,
 ) {
   const field = (kind: FactorKind, row: typeof agentCredentials.$inferSelect) =>
     kind === "pin"
@@ -186,13 +195,31 @@ export function createFactorRepository(
       agentId: string,
       secret: string,
       generation: number,
+      moneySubmit = false,
     ): Promise<FactorResult> {
       const snapshot = await readCredential(agentId);
       const hash = snapshot ? field(kind, snapshot).hash : null;
       const valid = await verifyPassword(hash ?? (await dummyPasswordHash), secret);
-      return database.db.transaction(async (tx) =>
-        verifyLocked(tx, kind, await lockCredential(tx, agentId), hash, valid, generation),
-      );
+      return database.db.transaction(async (tx) => {
+        const row = await lockCredential(tx, agentId);
+        if (moneySubmit && row?.generation === generation && row.passwordResetAt) {
+          const [settings] = await tx.select().from(authSettings).where(eq(authSettings.id, 1));
+          const minutes =
+            settings?.passwordResetCoolOffMinutes ?? config.PASSWORD_RESET_COOL_OFF_MINUTES;
+          const until = new Date(row.passwordResetAt.getTime() + minutes * 60_000);
+          if (minutes > 0 && until > clock())
+            throw new ApplicationError(
+              403,
+              "PASSWORD_RESET_COOL_OFF",
+              "Payments temporarily blocked",
+              {
+                reason: "AUTH_PASSWORD_RESET_COOL_OFF_ACTIVE",
+                moneyBlockedUntil: until.toISOString(),
+              },
+            );
+        }
+        return verifyLocked(tx, kind, row, hash, valid, generation);
+      });
     },
     async checkFactor(
       kind: FactorKind,
@@ -313,12 +340,26 @@ export function createFactorRepository(
         return { status: "ok", generation: next } as const;
       });
     },
-    async reset(agentId: string, kind: "password" | "pin", secret: string, generation: number) {
+    async reset(
+      agentId: string,
+      kind: "password" | "pin",
+      secret: string,
+      generation: number,
+      proofFactor?: FactorKind,
+    ) {
       const encoded = await hashPassword(secret);
       const checkedOtherHash =
         kind === "pin" ? otherHash(kind, await readCredential(agentId)) : null;
       const sameAsOther = await matchesOther(checkedOtherHash, secret);
       return database.db.transaction(async (tx) => {
+        if (kind === "password") {
+          const [agent] = await tx
+            .select({ status: agents.status })
+            .from(agents)
+            .where(eq(agents.id, agentId))
+            .for("update");
+          if (agent?.status !== "active") return false;
+        }
         const row = await lockCredential(tx, agentId);
         if (!row || row.generation !== generation) return false;
         if (kind === "pin") {
@@ -326,20 +367,28 @@ export function createFactorRepository(
             return false;
           await writeFactor(tx, kind, row, encoded);
         } else {
+          if (proofFactor === "tpin" && row.tpinLockedAt) return { tpinLocked: true } as const;
+          const at = clock();
           await tx
             .update(agentCredentials)
             .set({
               passwordHash: encoded,
+              mustChange: false,
               temporaryExpiresAt: null,
               failedCount: 0,
               lockedUntil: null,
               generation: generation + 1,
-              changedAt: clock(),
+              passwordResetAt: at,
+              changedAt: at,
             })
             .where(eq(agentCredentials.agentId, agentId));
+          await revokeAppAccess?.(tx, agentId, at);
         }
-        await clearPushTokens(tx, agentId);
-        return true;
+        const destinations = await tx
+          .delete(pushTokens)
+          .where(eq(pushTokens.agentId, agentId))
+          .returning({ token: pushTokens.token, platform: pushTokens.platform });
+        return { status: "ok", destinations } as const;
       });
     },
   };

@@ -29,6 +29,10 @@ import {
 import { createRedis } from "../src/platform/redis.js";
 import { testConfig } from "./helpers.js";
 
+import { createProofRepository, fixtureProofs } from "../src/modules/auth/proofs.js";
+import { createSessionStore } from "../src/platform/session.js";
+import { createPushTokenRepository } from "../src/modules/agents/push-tokens.js";
+
 let dockerAvailable = true;
 try {
   await getContainerRuntimeClient();
@@ -95,13 +99,17 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
       pinHash: await hashPassword(pin),
     });
     let otp = "";
+    const sendPasswordReset = vi.fn<(mobile: string) => Promise<void>>(async () => {});
+    const push = vi.fn(async () => {});
     const app = await buildApp(config, {
       database,
       redis,
       ...(core && { core }),
       appAuthRepository: createAppRepository(database.db, config, () => new Date(now)),
+      pushSender: { send: push },
       smsSender: {
         available: () => true,
+        sendPasswordReset,
         async send(_mobile, code) {
           otp = code;
         },
@@ -179,6 +187,10 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
     return {
       app,
       agentId,
+      mobile,
+      otp: () => otp,
+      sendPasswordReset,
+      push,
       post,
       bind,
       proof,
@@ -188,6 +200,80 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
       },
     };
   }
+
+  it("recovers a password on the app surface and revokes existing access and the app PIN", async () => {
+    const f = await fixture();
+    const { deviceId, challengeId, key } = await f.bind();
+    expect((await f.post("/pin/setup", { deviceId, challengeId, pin })).statusCode).toBe(200);
+    const unlocked = await f.post("/unlock", {
+      deviceId,
+      pin,
+      ...(await f.proof(deviceId, "unlock", key)),
+    });
+    expect(unlocked.statusCode).toBe(200);
+    const { accessToken, refreshToken } = unlocked.json<Tokens>();
+    const refreshProof = await f.proof(deviceId, "refresh", key);
+    const web = await createSessionStore(redis, config).create(f.agentId, "active");
+    const target = randomUUID();
+    await createPushTokenRepository(database).upsert(f.agentId, {
+      deviceId: target,
+      token: target,
+      platform: "android",
+    });
+    await createProofRepository(database.db, config).writeProofs(f.agentId, fixtureProofs);
+    const path = "/recover/password";
+    const captcha = (await f.app.inject(prefix + "/captcha")).json<{
+      id: string;
+      challenge: string;
+    }>();
+    const answer = String(
+      captcha.challenge
+        .split(" + ")
+        .map(Number)
+        .reduce((a, b) => a + b),
+    );
+    const start = (answer: string) =>
+      f.post(path, { mobile: f.mobile, captcha: { id: captcha.id, answer } });
+    const issued = await start(answer);
+    expect(issued.statusCode).toBe(200);
+    expect((await start(answer)).json().code).toBe("CAPTCHA_INVALID");
+    const { id } = issued.json<{ id: string }>();
+    const verify = (code: string) => f.post(path + "/verify", { mobile: f.mobile, id, code });
+    const code = f.otp();
+    expect((await verify(code === "000000" ? "000001" : "000000")).json().code).toBe("OTP_INVALID");
+    const verified = await verify(code);
+    expect(verified.statusCode).toBe(200);
+    const reset = {
+      resetToken: verified.json().resetToken,
+      secret: { type: "tpin", value: tpin },
+      proof: { type: "dob", value: fixtureProofs.dob },
+      newPassword: randomBytes(32).toString("base64url"),
+    };
+    expect(
+      (
+        await f.post(path + "/reset", { ...reset, proof: { type: "dob", value: "1991-01-01" } })
+      ).json(),
+    ).toMatchObject({ code: "PROOF_INVALID", attemptsLeft: 4 });
+    expect((await f.post(path + "/reset", reset)).json()).toEqual({ status: "ok" });
+    expect((await f.post(path + "/reset", reset)).json().code).toBe("OTP_EXPIRED");
+    expect((await f.session(accessToken)).statusCode).toBe(401);
+    expect((await f.post("/refresh", { refreshToken, ...refreshProof })).statusCode).toBe(401);
+    expect(await createSessionStore(redis, config).read(web.id)).toBeNull();
+    const [device] = await database.db.select().from(appDevices).where(eq(appDevices.id, deviceId));
+    expect(device).toMatchObject({ status: "revoked", revokedReason: "password_reset" });
+    const refresh = await database.db
+      .select()
+      .from(appRefreshTokens)
+      .where(eq(appRefreshTokens.agentId, f.agentId));
+    // PIN setup and unlock each issue a refresh token; the reset revokes every one.
+    expect(refresh.length).toBeGreaterThan(0);
+    for (const row of refresh)
+      expect(row).toMatchObject({ status: "revoked", revokedReason: "password_reset" });
+    const [appPin] = await database.db.select().from(appPins).where(eq(appPins.agentId, f.agentId));
+    expect(appPin?.status).toBe("reset");
+    expect(f.sendPasswordReset).toHaveBeenCalledExactlyOnceWith(f.mobile);
+    expect(f.push).toHaveBeenCalledExactlyOnceWith(target, "password_reset", "android");
+  });
 
   it("reads the wallet on the app surface after binding and unlocking a device", async () => {
     const wallet = {

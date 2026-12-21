@@ -19,6 +19,7 @@ export const problemSchema = z.object({
   reason: z.string().optional(),
   detail: z.string(),
   requestId: z.string(),
+  moneyBlockedUntil: z.iso.datetime().optional(),
   attemptsLeft: z.number().int().min(0).optional(),
   required: z.array(z.string()).optional(),
   fieldErrors: z.record(z.string(), z.string()).optional(),
@@ -30,6 +31,7 @@ export const moneyProblemSchema = problemSchema.describe(
 
 export interface ErrorExtras {
   session?: { agentId?: string; deviceId?: string; revokedReason?: string | null };
+  moneyBlockedUntil?: string;
   attemptsLeft?: number;
   required?: string[];
   fieldErrors?: Record<string, FieldMessage>;
@@ -147,7 +149,16 @@ export function mapError(error: unknown, requestId: string, language: MessageLan
     status,
     code,
     ...(generic || reason ? { reason: generic ? code : reason } : {}),
-    detail: userMessage(code, language, extras.messageParams),
+    detail: extras.moneyBlockedUntil
+      ? userMessage(code, language, {
+          until: new Intl.DateTimeFormat(language === "hi" ? "hi-IN" : "en-IN", {
+            dateStyle: "medium",
+            timeStyle: "short",
+            timeZone: "Asia/Kolkata",
+          }).format(new Date(extras.moneyBlockedUntil)),
+        })
+      : userMessage(code, language, extras.messageParams),
+    ...(extras.moneyBlockedUntil ? { moneyBlockedUntil: extras.moneyBlockedUntil } : {}),
     requestId,
     ...(extras.attemptsLeft !== undefined ? { attemptsLeft: extras.attemptsLeft } : {}),
     ...(extras.required ? { required: extras.required } : {}),

@@ -46,6 +46,9 @@ const authorization = (type: "app" | "sdk") =>
 const publicAuthOperations = new Set([
   "appCaptcha",
   "appLogin",
+  "appRecoverPassword",
+  "appVerifyRecoveryPassword",
+  "appResetPassword",
   "appOtpResend",
   "appOtpVerify",
   "appChallenge",
@@ -855,9 +858,9 @@ describe("app service routes", () => {
       expect(replay.statusCode).toBe(deletion ? 204 : 200);
       expect(replay.body).toEqual(accepted.body);
       expect(verifyFactor.mock.calls).toEqual([
-        ["tpin", agentId, tpin, 7],
-        ["tpin", agentId, "842619", 7],
-        ["tpin", agentId, tpin, 7],
+        ["tpin", agentId, tpin, 7, true],
+        ["tpin", agentId, "842619", 7, true],
+        ["tpin", agentId, tpin, 7, true],
       ]);
       expect(coreCall).toHaveBeenCalledOnce();
       if (!deletion) expect(coreCall.mock.calls[0]![inputIndex]).not.toHaveProperty("tpin");
@@ -891,9 +894,9 @@ describe("app service routes", () => {
     expect(replay.statusCode).toBe(200);
     expect(replay.json()).toEqual(created.json());
     expect(verifyFactor.mock.calls).toEqual([
-      ["tpin", agentId, tpin, 7],
-      ["tpin", agentId, "842619", 7],
-      ["tpin", agentId, tpin, 7],
+      ["tpin", agentId, tpin, 7, true],
+      ["tpin", agentId, "842619", 7, true],
+      ["tpin", agentId, tpin, 7, true],
     ]);
     expect(createTransaction).toHaveBeenCalledTimes(1);
     expect(createTransaction).toHaveBeenCalledWith(
@@ -1053,7 +1056,13 @@ describe("app service routes", () => {
       expect(replay.json()).toEqual(accepted.json());
     }
     expect(f.verifyFactor.mock.calls).toEqual(
-      [tpin, "842619", tpin, "842619", tpin].map((candidate) => ["tpin", f.agentId, candidate, 7]),
+      [tpin, "842619", tpin, "842619", tpin].map((candidate) => [
+        "tpin",
+        f.agentId,
+        candidate,
+        7,
+        true,
+      ]),
     );
     expect(core).toHaveBeenCalledOnce();
     expect(core.mock.calls[0]![domain === "transactions" ? 0 : 1]).not.toHaveProperty("tpin");

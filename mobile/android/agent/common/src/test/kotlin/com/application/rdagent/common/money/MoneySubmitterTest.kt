@@ -10,6 +10,7 @@ import com.application.rdagent.common.net.response
 import com.application.rdagent.common.net.testStore
 import com.application.rdagent.common.ui.AgentStrings
 import dev.rd.kit.core.KitError
+import dev.rd.kit.core.http.RawHttpResponse
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -124,6 +125,27 @@ class MoneySubmitterTest {
             assertEquals(1, transport.calls.size)
             assertTrue(store.records().isEmpty())
         }
+    }
+
+    @Test
+    fun passwordResetCoolOffReturnsFailedWithServerDetail() = runTest {
+        val detail = "Money transfers are paused until 22 Dec, 10:30 PM IST after a password reset."
+        val transport = FakeAppTransport {
+            RawHttpResponse(
+                status = 403,
+                body = """{"status":403,"code":"PASSWORD_RESET_COOL_OFF","detail":"$detail","moneyBlockedUntil":"2026-12-22T17:00:00.000Z","requestId":"cool-off-ref"}""".toByteArray(),
+                etag = null,
+                requestId = "cool-off-ref",
+                durationMs = 0,
+            )
+        }
+        val prompt = Prompt("111111")
+        val store = memory()
+        val outcome = submitter(transport, prompt, store).submit(action())
+        assertEquals(MoneyOutcome.Failed("PASSWORD_RESET_COOL_OFF", detail, "cool-off-ref"), outcome)
+        assertEquals(1, prompt.calls.size)
+        assertEquals(1, transport.calls.size)
+        assertTrue(store.records().isEmpty())
     }
 
     @Test

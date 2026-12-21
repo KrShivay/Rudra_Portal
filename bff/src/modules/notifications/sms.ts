@@ -12,7 +12,7 @@ import {
 } from "./sms-delivery.js";
 
 const jobSchema = z.strictObject({
-  purpose: z.literal("otp"),
+  purpose: z.enum(["otp", "password_reset"]),
   envelope: z.strictObject({ version: z.string(), value: z.string() }),
 });
 const messageSchema = z.strictObject({
@@ -20,6 +20,7 @@ const messageSchema = z.strictObject({
   code: z.string(),
   challengeId: z.string(),
 });
+const passwordResetMessage = z.strictObject({ mobile: z.string() });
 type Keyring = Pick<ReturnType<typeof createKeyring>, "encrypt" | "decrypt">;
 type DeliveryStore = ReturnType<typeof createSmsDeliveryStore>;
 
@@ -27,7 +28,11 @@ export function createSmsSender(
   config: Config,
   options: { log: (maskedMobile: string) => void; testSender?: SmsSender },
 ): SmsSender {
-  if (config.TEST_AUTH_ENABLED && options.testSender) return options.testSender;
+  if (config.TEST_AUTH_ENABLED && options.testSender)
+    return {
+      ...options.testSender,
+      sendPasswordReset: async (mobile) => options.log(`******${mobile.slice(-4)}`),
+    };
   if (config.SMS_TRANSPORT === "fake") return fakeSmsSender(config, options.log);
   throw new ConfigurationError(
     ["SMS_TRANSPORT"],
@@ -42,6 +47,7 @@ export function trackInProcessSms(
 ): SmsSender {
   return {
     available: () => sender.available(),
+    sendPasswordReset: (mobile) => sender.sendPasswordReset?.(mobile) ?? Promise.resolve(),
     async send(mobile, code, challengeId) {
       await delivery.queued(challengeId);
       try {
@@ -102,6 +108,11 @@ export function createSmsQueue(
         );
       }
     },
+    async sendPasswordReset(mobile: string) {
+      if (!available()) throw new Error("SMS sender unavailable");
+      const envelope = keyring.encrypt(JSON.stringify({ mobile }));
+      await queue.add("send", { purpose: "password_reset", envelope });
+    },
     close: () => queue.close(),
   } satisfies SmsSender & { close(): Promise<void> };
 }
@@ -117,15 +128,27 @@ export function createSmsWorker(
     "sms",
     async (job) => {
       if (Date.now() - job.timestamp >= config.OTP_TTL_SECONDS * 1000) return;
-      let message: z.infer<typeof messageSchema>;
+      let decoded: unknown;
+      let purpose: z.infer<typeof jobSchema>["purpose"];
       try {
-        const { envelope } = jobSchema.parse(job.data);
-        message = messageSchema.parse(
-          JSON.parse(keyring.decrypt(envelope.version, envelope.value)),
-        );
+        const jobData = jobSchema.parse(job.data);
+        purpose = jobData.purpose;
+        const { envelope } = jobData;
+        decoded = JSON.parse(keyring.decrypt(envelope.version, envelope.value));
       } catch {
         throw new UnrecoverableError("SMS job could not be decoded");
       }
+      if (purpose === "password_reset") {
+        const alert = passwordResetMessage.safeParse(decoded);
+        if (!alert.success) throw new UnrecoverableError("SMS job could not be decoded");
+        if (!sender.sendPasswordReset)
+          throw new UnrecoverableError("SMS alert provider unavailable");
+        await sender.sendPasswordReset(alert.data.mobile);
+        return;
+      }
+      const parsed = messageSchema.safeParse(decoded);
+      if (!parsed.success) throw new UnrecoverableError("SMS job could not be decoded");
+      const message = parsed.data;
       try {
         if (!sender.available())
           throw new SmsDeliveryError(

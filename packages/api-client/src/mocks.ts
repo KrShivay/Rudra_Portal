@@ -1133,7 +1133,7 @@ export function createHandlers(
         if (denied) return denied;
         const body = (await request.json()) as {
           proof?: { type: "pan" | "dob" | "tpin"; value: string };
-          currentPin?: string;
+          secret?: { type: "pin" | "tpin"; value: string };
           newPassword?: string;
           newPin?: string;
         };
@@ -1141,7 +1141,11 @@ export function createHandlers(
         if (
           !body.proof ||
           body.proof.value.trim().toUpperCase() !== demo[body.proof.type] ||
-          (kind === "password" && (body.currentPin !== "246810" || !body.newPassword))
+          (kind === "password" &&
+            (body.proof.type === "tpin" ||
+              !body.secret ||
+              body.secret.value !== (body.secret.type === "pin" ? "246810" : demo.tpin) ||
+              !body.newPassword))
         )
           return problem(422, "PROOF_INVALID");
         if (kind === "pin") {

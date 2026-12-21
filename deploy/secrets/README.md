@@ -87,6 +87,7 @@ runtime config before migration or restart.
 | `AUTH_LOCK_THRESHOLD`             | Failures before lockout, default 5                                                                                                                         |
 | `AUTH_LOCK_SECONDS`               | Password lockout interval (automatic unlock), default 3600 seconds                                                                                         |
 | `FACTOR_DAILY_LOCK_THRESHOLD`     | Wrong PIN or TPIN entries per IST day before a support-only lock, default 3                                                                                |
+| `PASSWORD_RESET_COOL_OFF_MINUTES` | Default password recovery money-write block, 0–4320 minutes (default 1440). The database setting takes priority.                                           |
 | `MONEY_COOLDOWN_SECONDS`          | Money-write block after TPIN change or re-setup following a support reset, default 21600                                                                   |
 | `SENTRY_DSN`                      | Optional self-hosted Sentry DSN (`rd-bff`, `rd-worker`, `rd-core-sim`); empty disables SDK initialization                                                  |
 | `SENTRY_ENVIRONMENT`              | Optional Sentry environment tag (`local`, `test`, `production`; defaults to `DEPLOY_ENV` when unset)                                                       |

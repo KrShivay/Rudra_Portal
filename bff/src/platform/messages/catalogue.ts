@@ -621,6 +621,10 @@ export const messages = {
     en: "Turn off simulated location and share your current location.",
     hi: "नकली लोकेशन बंद करें और अपनी मौजूदा लोकेशन शेयर करें।",
   },
+  PASSWORD_RESET_COOL_OFF: {
+    en: "Payments are blocked until {until} IST after your password reset.",
+    hi: "पासवर्ड रीसेट के बाद {until} IST तक पैसों का लेन-देन बंद है।",
+  },
   MONEY_COOLDOWN: {
     en: "Payments are temporarily blocked. Please try again later.",
     hi: "भुगतान कुछ समय के लिए बंद हैं। कृपया बाद में फिर कोशिश करें।",

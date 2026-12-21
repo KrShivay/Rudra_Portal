@@ -1,5 +1,10 @@
 [
   {
+    "reason": "AUTH_PASSWORD_RESET_COOL_OFF_ACTIVE",
+    "code": "PASSWORD_RESET_COOL_OFF",
+    "meaning": "The password recovery cooling-off window still applies to money submits."
+  },
+  {
     "reason": "AEPS_CORE_AGENT_BIOMETRIC_REJECTED",
     "code": "AGENT_AUTH_FAILED",
     "meaning": "Core reported failed agent biometric authentication."

@@ -2927,7 +2927,10 @@ export type ResetPasswordApiResponse = /** status 200 Default Response */ {
 export type ResetPasswordApiArg = {
   body: {
     resetToken: string;
-    currentPin: string;
+    secret: {
+      type: "pin" | "tpin";
+      value: string;
+    };
     proof:
       | {
           type: "pan";

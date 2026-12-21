@@ -180,6 +180,13 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 },
                 onForgotPin = signInVm::startForgotPin,
                 onDismissOutcome = signInVm::dismissOutcome,
+                onForgotPassword = signInVm::startForgotPassword,
+                onSubmitRecoveryMobile = signInVm::submitRecoveryMobile,
+                onSubmitRecoveryOtp = signInVm::submitRecoveryOtp,
+                onStartRecoveryResend = signInVm::startRecoveryResend,
+                onSubmitRecoveryResend = signInVm::submitRecoveryResend,
+                onBackToRecoveryOtp = signInVm::backToRecoveryOtp,
+                onSubmitRecoveryReset = signInVm::submitRecoveryReset,
                 logoUrl = brandConfig.logoUrl,
             )
         } else {

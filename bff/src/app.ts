@@ -1,6 +1,11 @@
 import { registerNetworkRoutes } from "./modules/network/routes.js";
 import { registerCmsRoutes } from "./modules/cms/routes.js";
-import { createPushQueue, pushAlertChannel } from "./modules/notifications/push.js";
+import {
+  createPushQueue,
+  createPushSender,
+  pushAlertChannel,
+  type PushSender,
+} from "./modules/notifications/push.js";
 import { createSecurityAlerts, silentAlerts } from "./modules/notifications/alerts.js";
 import { createProofRepository } from "./modules/auth/proofs.js";
 import { OtpRetryError } from "./modules/auth/otp.js";
@@ -140,7 +145,11 @@ import { createSdkConfigStore, type SdkConfigStore } from "./modules/sdk/config-
 import { createDbOptionSource, type SdkOptionSource } from "./modules/sdk/options.js";
 import { createSdkRepository, type SdkRepository } from "./modules/sdk/repository.js";
 import { createAppAuthGuard, rejectAppTokensOutsideApp } from "./modules/app-auth/auth.js";
-import { createAppRepository, type AppRepository } from "./modules/app-auth/repository.js";
+import {
+  createAppRepository,
+  revokeAppAccessAfterRecovery,
+  type AppRepository,
+} from "./modules/app-auth/repository.js";
 import {
   registerAppAuthRoutes,
   registerAppSmsInbound,
@@ -156,6 +165,7 @@ export interface Dependencies {
   factorRepository?: ReturnType<typeof createFactorRepository>;
   authAudit?: AuditWriter;
   smsSender?: SmsSender;
+  pushSender?: PushSender;
   emailSender?: EmailOtpSender;
   core?: CoreClient;
   logDestination?: Parameters<typeof createLogger>[1];
@@ -528,7 +538,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   const factorRepository =
     dependencies.factorRepository ??
     (dependencies.database.db
-      ? createFactorRepository(dependencies.database as Database, config)
+      ? createFactorRepository(
+          dependencies.database as Database,
+          config,
+          undefined,
+          revokeAppAccessAfterRecovery,
+        )
       : {
           identity: unavailable,
           findMobile: unavailable,
@@ -585,15 +600,6 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     await app.register(async (api) => routes(api, false), { prefix: portalPrefix });
     appServices.push({ prefix: `/app/${domain}/v1`, register: (api) => routes(api, true) });
   }
-  await app.register(async (api) => registerAppAuthRoutes(api, appAuth, appGuard), {
-    prefix: "/app/auth/v1",
-  });
-  await app.register(async (api) => registerAppSmsInbound(api, config, appAuth), {
-    prefix: "/partner/sms/v1",
-  });
-  await app.register(async (api) => registerAppSmsSimulation(api, config, appAuth), {
-    prefix: "/_sim/app/sms",
-  });
   const factors = createFactorService(
     config,
     dependencies.redis,
@@ -609,7 +615,26 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       : { checkProof: unavailable },
     alerts,
     logAlertFailure,
+    async (destinations) => {
+      if (!destinations.length) return;
+      const sender =
+        dependencies.pushSender ??
+        createPushSender(config, (event) => app.log.info({ event }, "Fake push requested"));
+      const deliveries = await Promise.allSettled(
+        destinations.map(({ token, platform }) => sender.send(token, "password_reset", platform)),
+      );
+      if (deliveries.some(({ status }) => status === "rejected")) logAlertFailure();
+    },
   );
+  await app.register(async (api) => registerAppAuthRoutes(api, appAuth, appGuard, factors), {
+    prefix: "/app/auth/v1",
+  });
+  await app.register(async (api) => registerAppSmsInbound(api, config, appAuth), {
+    prefix: "/partner/sms/v1",
+  });
+  await app.register(async (api) => registerAppSmsSimulation(api, config, appAuth), {
+    prefix: "/_sim/app/sms",
+  });
   await mountService(
     "auth",
     (api, appSurface) =>

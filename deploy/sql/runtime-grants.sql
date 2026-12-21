@@ -77,7 +77,7 @@ GRANT SELECT, INSERT ON public.sdk_files, public.sdk_submissions, public.sdk_loc
 GRANT UPDATE (status, updated_at) ON public.sdk_files TO app;
 -- Agent app authentication retains device, PIN and token records through status changes.
 GRANT SELECT, INSERT, UPDATE ON public.app_devices, public.app_pins, public.app_refresh_tokens TO app;
-GRANT SELECT ON public.app_auth_settings TO app;
+GRANT SELECT ON public.app_auth_settings, public.auth_settings TO app;
 -- 0048 settlement/credit parity (also granted in the migration).
 GRANT SELECT, INSERT ON public.settlement_slips, public.credit_edits TO app;
 GRANT UPDATE (status, error_code, processed_at) ON public.credit_edits TO app;

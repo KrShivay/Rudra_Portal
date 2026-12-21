@@ -230,6 +230,55 @@ class SignInScreensTest {
                 )
             }
         }
+        assertNoUntaggedClickableNodes()
+    }
+
+    @Test
+    fun recoveryScreensHaveTestTagsAndShowProofAttemptsLeft() {
+        val steps = listOf(
+            SignInUiState(step = SignInStep.FORGOT_PASSWORD_MOBILE, captchaId = "c-1", captchaChallenge = "2 + 3"),
+            SignInUiState(step = SignInStep.FORGOT_PASSWORD_OTP, maskedMobile = "XXXXXX3210", resendInSeconds = 20, sendsLeft = 2),
+            SignInUiState(step = SignInStep.FORGOT_PASSWORD_RESEND, captchaId = "c-2", captchaChallenge = "4 + 1"),
+            SignInUiState(
+                step = SignInStep.FORGOT_PASSWORD_RESET,
+                recoveryProofError = "PAN did not match.",
+                attemptsLeft = 2L,
+            ),
+            SignInUiState(step = SignInStep.FORGOT_PASSWORD_SUCCESS),
+        )
+        val currentState = androidx.compose.runtime.mutableStateOf(steps.first())
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = currentState.value,
+                    developerPanel = null,
+                    appVersionLabel = "v1.0.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = {},
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        for (uiState in steps) {
+            currentState.value = uiState
+            composeRule.waitForIdle()
+            if (uiState.step == SignInStep.FORGOT_PASSWORD_RESET) {
+                composeRule.onNodeWithText("PAN did not match. 2 attempts left.").performScrollTo().assertIsDisplayed()
+            }
+            assertNoUntaggedClickableNodes()
+        }
+    }
+
+    private fun assertNoUntaggedClickableNodes() {
         val untagged = composeRule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
             SemanticsProperties.TestTag !in node.config &&
                 !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))

@@ -278,14 +278,14 @@ All accounts below are fictional and exist only in local databases. Never create
 
 ### Mode 1 (mock APIs)
 
-| What                                        | Value                                                                 |
-| ------------------------------------------- | --------------------------------------------------------------------- |
-| Mobile and password                         | Anything                                                              |
-| SMS OTP, PIN at sign-in                     | `123456`                                                              |
-| Current PIN (PIN change, password recovery) | `246810`                                                              |
-| TPIN (money actions)                        | `135790`                                                              |
-| Recovery proofs                             | PAN `ABCDE1234F`, date of birth `1990-01-01` or TPIN `135790`         |
-| KYC web (`KYC_MOCK=1`)                      | `officer@example.test` or `manager@example.test`, password `kyc-demo` |
+| What                                         | Value                                                                 |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| Mobile and password                          | Anything                                                              |
+| SMS OTP, PIN at sign-in                      | `123456`                                                              |
+| Web PIN (PIN change or password recovery)    | `246810`                                                              |
+| TPIN (money actions and recovery)            | `135790`                                                              |
+| Identity proofs for password or PIN recovery | PAN `ABCDE1234F`, date of birth `1990-01-01`                          |
+| KYC web (`KYC_MOCK=1`)                       | `officer@example.test` or `manager@example.test`, password `kyc-demo` |
 
 ### Mode 2 (development stack)
 
@@ -297,6 +297,8 @@ Created by the two `db:seed` commands. Running them again does not change existi
 | Agent `9000000002`                                                                             | `Fake-development-only!42` | First login: must set PIN and TPIN        |
 | Agent `9000000003`                                                                             | `Fake-development-only!42` | Suspended                                 |
 | `admin@`, `manager@`, `officer@`, `support@`, `kyc_officer@`, `kyc_manager@backoffice.example` | `Fake-backoffice-only!42`  | Must change the password at first sign-in |
+
+Password recovery requires SMS OTP, the web PIN or TPIN, and PAN or date of birth. After recovery, the agent must sign in again and set up an app PIN on a newly bound device. TPIN-protected payments are paused for 24 hours by default. Back-office admins can adjust the duration in Security settings.
 
 **OTPs in this mode.** The development BFF uses a fake SMS sender that logs only a masked number, so you cannot read SMS OTPs. Sign in with the PIN (`9000000001`, PIN `246810`). Emails (onboarding email OTPs) are captured in Mailpit at <http://127.0.0.1:8025>. To work with SMS OTPs, use mode 3.
 
