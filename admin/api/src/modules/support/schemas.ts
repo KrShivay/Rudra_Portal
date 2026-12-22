@@ -1,3 +1,4 @@
+import { storedGeo } from "../../platform/geo.js";
 import { z } from "zod";
 
 const status = z.enum(["open", "in_review", "resolved"]);
@@ -58,6 +59,7 @@ export const requestIdParams = z.object({
 });
 
 const requestAuditEvent = z.object({
+  geo: storedGeo.nullable().optional(),
   id: z.uuid(),
   actorId: z.uuid().nullable(),
   action: z.string(),

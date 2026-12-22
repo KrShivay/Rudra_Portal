@@ -5,6 +5,12 @@ import {
   deviceBookingPageSchema,
   deviceCatalogueSchema,
 } from "../../src/core/contract/devices.js";
+import {
+  deviceDispatchSchema,
+  deviceDispatchPageSchema,
+  deviceDispatchRecipientSchema,
+  deviceSubscriptionPageSchema,
+} from "../../src/core/contract/device-dispatch.js";
 import { coreProblemSchema, walletSchema } from "../../src/core/contract/schemas.js";
 import { simulatorControlPaths } from "../../src/core/contract/simulator-control.js";
 import {
@@ -151,6 +157,113 @@ describe.skipIf(!runtimeAvailable)("Core Devices conformance", () => {
   });
 
   describe.skipIf(Boolean(externalUrl))("Devices (simulator fixtures)", () => {
+    it("pages subscription statuses and allocates each purchased device at most once", async () => {
+      const agentId = randomUUID();
+      const other = randomUUID();
+      const recipientId = randomUUID();
+      for (const id of [agentId, other])
+        await control(simulatorControlPaths.subAgentsSeed, {
+          agentId: id,
+          ...(id === agentId && { networkFixture: { id: recipientId, mobile: "9999010440" } }),
+        });
+      const path = `/v1/agents/${agentId}/devices`;
+      const subscriptions = (
+        await call(`${path}/subscriptions?limit=1`, 200, deviceSubscriptionPageSchema)
+      ).body;
+      expect(subscriptions.items[0]?.status).toBe("active");
+      expect(subscriptions.nextCursor).toBeTruthy();
+      expect(
+        (
+          await call(
+            `${path}/subscriptions?cursor=${subscriptions.nextCursor}`,
+            200,
+            deviceSubscriptionPageSchema,
+          )
+        ).body.items[0]?.status,
+      ).toBe("expired");
+      const lookup = json("POST", { mobile: "9999010440" });
+      expect(
+        (
+          await call(
+            `${path}/dispatch-recipients/lookup`,
+            200,
+            deviceDispatchRecipientSchema,
+            lookup,
+          )
+        ).body.id,
+      ).toBe(recipientId);
+      expect(
+        await problemCode(`/v1/agents/${other}/devices/dispatch-recipients/lookup`, 404, lookup),
+      ).toBe("DEVICE_DISPATCH_RECIPIENT_NOT_FOUND");
+      await call(
+        simulatorControlPaths.wallets,
+        200,
+        walletSchema,
+        json("POST", { agentId, balance: 1_000_000 }),
+      );
+      const booked = (
+        await call(
+          "/v1/devices/bookings",
+          201,
+          deviceBookingDetailSchema,
+          post({
+            agentId,
+            clientRef: randomUUID(),
+            modelId: "rd-scan",
+            quantity: 1,
+            address,
+            total: 194_700,
+            deadline: new Date(Date.now() + 60_000).toISOString(),
+          }),
+        )
+      ).body;
+      const payload = {
+        clientRef: randomUUID(),
+        bookingId: booked.id,
+        recipientId,
+        quantity: 1,
+        shippingDetails: "Fixture office",
+      };
+      const pair = await Promise.all([
+        raw(`${path}/dispatches`, post(payload)),
+        raw(`${path}/dispatches`, post({ ...payload, clientRef: randomUUID() })),
+      ]);
+      expect(pair.map((res) => res.status).sort()).toEqual([201, 409]);
+      const succeeded = deviceDispatchSchema.parse(
+        await pair.find((res) => res.status === 201)!.json(),
+      );
+      expect(
+        (
+          await call(
+            `${path}/dispatches`,
+            200,
+            deviceDispatchSchema,
+            post({ ...payload, clientRef: succeeded.id }),
+          )
+        ).body,
+      ).toEqual(succeeded);
+      expect(
+        await problemCode(
+          `${path}/dispatches`,
+          409,
+          post({ ...payload, clientRef: succeeded.id, quantity: 2 }),
+        ),
+      ).toBe("IDEMPOTENCY_CONFLICT");
+      expect(await problemCode(`/v1/agents/${other}/devices/dispatches/${succeeded.id}`, 404)).toBe(
+        "DEVICE_DISPATCH_NOT_FOUND",
+      );
+      expect(
+        (await call(`${path}/dispatches/${succeeded.id}`, 200, deviceDispatchSchema)).body,
+      ).toEqual(succeeded);
+      expect(
+        (await call(`${path}/dispatches`, 200, deviceDispatchPageSchema)).body.items,
+      ).toHaveLength(1);
+      expect(
+        (await call(`${path}/bookings`, 200, deviceBookingPageSchema)).body.items[0]
+          ?.remainingQuantity,
+      ).toBe(0);
+    });
+
     it("tracks dispatch/delivery, insufficient balance, reversal refunds and 503 unavailability", async () => {
       const agent = randomUUID();
       await call(

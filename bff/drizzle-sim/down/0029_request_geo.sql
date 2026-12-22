@@ -1,0 +1,11 @@
+ALTER TABLE transactions DROP COLUMN geo;
+ALTER TABLE dmt_transfers DROP COLUMN geo;
+ALTER TABLE cms_payments DROP COLUMN geo;
+ALTER TABLE lic_payments DROP COLUMN geo;
+ALTER TABLE network_transfers DROP COLUMN geo;
+ALTER TABLE upi_collections DROP COLUMN geo;
+ALTER TABLE pg_payments DROP COLUMN geo;
+ALTER TABLE pg_transfer_writes DROP COLUMN geo;
+ALTER TABLE pg_top_ups DROP COLUMN geo;
+ALTER TABLE device_dispatches DROP COLUMN geo;
+ALTER TABLE credit_request_edits DROP COLUMN geo;

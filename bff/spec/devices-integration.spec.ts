@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { hash } from "@node-rs/argon2";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import {
   GenericContainer,
@@ -45,6 +45,7 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
   let cookie: string;
   let otherCookie: string;
   let noAepsCookie: string;
+  let loseDispatchResponse = false;
   const address = {
     recipient: "Ravi Fictional",
     line1: "12 Sample Street",
@@ -82,6 +83,15 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
           headers: Object.fromEntries(new Headers(init?.headers)),
           payload: typeof init?.body === "string" ? init.body : undefined,
         });
+        if (
+          loseDispatchResponse &&
+          init?.method === "POST" &&
+          url.pathname.endsWith("/dispatches") &&
+          result.statusCode === 201
+        ) {
+          loseDispatchResponse = false;
+          throw new Error("Simulated response loss after dispatch commit");
+        }
         return new Response(result.body, {
           status: result.statusCode,
           headers: { "content-type": "application/json" },
@@ -95,6 +105,7 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
         mobile: `999900003${index}`,
         name: `Device agent ${index}`,
         status: "active" as const,
+        role: id === agentId ? "distributor" : "agent",
       })),
     );
     const tpinHash = await hash(tpin);
@@ -219,5 +230,66 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).not.toBeNull();
     expect((await get("/v1/devices/bookings", otherCookie)).json().items).toEqual([]);
+  });
+  it("resolves an uncertain dispatch by key, requires fresh TPIN on replay and keeps shipping details out of audit", async () => {
+    const seeded = await simulator.inject({
+      method: "POST",
+      url: simulatorControlPaths.subAgentsSeed,
+      payload: { agentId, networkFixture: { id: otherId, mobile: "9999000031" } },
+    });
+    expect(seeded.statusCode).toBe(204);
+    const lookup = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dispatch-recipients/lookup",
+      headers: headers(cookie),
+      payload: { mobile: "9999000031" },
+    });
+    expect(lookup.json()).toMatchObject({ id: otherId, name: "Ready Agent" });
+    const booking = await book();
+    expect(booking.json().status).toBe("booked");
+    const payload = {
+      bookingId: booking.json().id,
+      recipientId: otherId,
+      shippingDetails: "Delivery to fixture office",
+      quantity: 1,
+    };
+    const dispatch = (key: string, proof?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/devices/dispatches",
+        headers: headers(cookie, key),
+        payload: { ...payload, ...(proof && { tpin: proof }) },
+      });
+    const key = randomUUID();
+    loseDispatchResponse = true;
+    const pending = await dispatch(key, tpin);
+    expect(pending.statusCode).toBe(202);
+    const found = await get(`/v1/devices/dispatches/by-key/${key}`);
+    expect(found.json().dispatch).toMatchObject(payload);
+    const dispatchId = found.json().dispatch.id;
+    expect((await dispatch(key)).json().code).toBe("TPIN_REQUIRED");
+    expect((await dispatch(key, "000000")).statusCode).toBe(422);
+    const replay = await dispatch(key, tpin);
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().id).toBe(dispatchId);
+    const exhausted = await dispatch(randomUUID(), tpin);
+    expect(exhausted.json()).toMatchObject({
+      code: "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
+      fieldErrors: { quantity: expect.any(String) },
+    });
+    const list = await get("/v1/devices/dispatches");
+    expect(list.json().items).toEqual([expect.objectContaining({ id: dispatchId })]);
+    expect((await get("/v1/devices/dispatches", otherCookie)).statusCode).toBe(403);
+    const audit = await database.db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.actorId, agentId), eq(auditLog.action, "device.dispatch.created")));
+    expect(audit.filter((row) => row.requestId === pending.json().requestId)).toHaveLength(1);
+    expect(audit.find((row) => row.requestId === pending.json().requestId)?.meta).toMatchObject({
+      dispatchId,
+      bookingId: payload.bookingId,
+      quantity: 1,
+    });
+    expect(JSON.stringify(audit)).not.toContain(payload.shippingDetails);
   });
 });

@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { createHash, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import {
@@ -278,9 +279,10 @@ export async function payLicPremium(sql: postgres.Sql, agentId: string, input: C
     if (status === "success") await debit(tx, owner, quote.total, 0, now);
     if (status === "pending")
       await tx`update wallets set held=held+${quote.total},updated_at=${now} where agent_id=${owner}`;
-    const [row] = await tx`insert into lic_payments (id,agent_id,client_ref,fetch_ref,policy_number,
+    const [row] =
+      await tx`insert into lic_payments (geo,id,agent_id,client_ref,fetch_ref,policy_number,
       amount,fee,status,reason,created_at,completed_at,resolves_at)
-      values (${randomUUID()},${owner},${clientRef},${fetchRef},${policyNumber},${quote.amount},${quote.fee},
+      values (${requestGeoJson(tx)},${randomUUID()},${owner},${clientRef},${fetchRef},${policyNumber},${quote.amount},${quote.fee},
       ${status},${reason},${now},${status === "pending" ? null : now},
       ${status === "pending" ? new Date(now.getTime() + 8000) : null}) returning *`;
     return { payment: view(row!), replayed: false };

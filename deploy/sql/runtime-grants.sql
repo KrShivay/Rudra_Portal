@@ -3,6 +3,8 @@
 -- migrator). New tables or new statements need a reviewed change here. Never grant ownership,
 -- DDL, TRUNCATE, migration-schema access or UPDATE/DELETE on audit_log.
 GRANT SELECT, INSERT ON public.audit_log TO app;
+GRANT SELECT, INSERT, UPDATE ON public.session_locations TO app;
+GRANT INSERT ON public.money_submissions TO app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.outbox TO app;
 -- Login and factor transactions lock the agent row (SELECT ... FOR UPDATE needs UPDATE on at
 -- least one column). The onboarding worker also inserts newly approved agents.

@@ -5,6 +5,7 @@ import { SpanKind } from "@opentelemetry/api";
 import { readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { Agent, fetch as undiciFetch, type Response as UndiciResponse } from "undici";
+import { getRequestGeo } from "../platform/request-geo.js";
 import type { Config } from "../platform/config.js";
 import { activeTraceparent, traceOperation } from "../platform/tracing.js";
 import {
@@ -100,6 +101,10 @@ export function createHttpCoreClient(
     if (context.traceparent) headers[coreHeaders.traceparent] = context.traceparent;
     if (operation.requiresIdempotencyKey)
       headers[coreHeaders.idempotencyKey] = (body as { clientRef: string }).clientRef;
+    if (operation.method !== "GET") {
+      const geo = context.geo ?? getRequestGeo();
+      if (geo) headers[coreHeaders.agentGeo] = JSON.stringify(geo);
+    }
     if (body) headers["content-type"] = "application/json";
 
     const attempt = async () => {
@@ -779,6 +784,37 @@ export function createHttpCoreClient(
       subAgentCall("setSubAgentStatus", context, { agentId, subAgentId }, undefined, body),
     updateSubAgentServices: (agentId, subAgentId, body, context) =>
       subAgentCall("updateSubAgentServices", context, { agentId, subAgentId }, undefined, body),
+    async listDeviceSubscriptions(agentId, query, context) {
+      return (await call("listDeviceSubscriptions", "devices", context, { agentId }, query))
+        .value as Awaited<ReturnType<CoreClient["listDeviceSubscriptions"]>>;
+    },
+    async lookupDispatchRecipient(agentId, body, context) {
+      return (
+        await call("lookupDispatchRecipient", "devices", context, { agentId }, undefined, body)
+      ).value as Awaited<ReturnType<CoreClient["lookupDispatchRecipient"]>>;
+    },
+    async dispatchDevices(agentId, body, context) {
+      const { value, status } = await call(
+        "dispatchDevices",
+        "devices",
+        context,
+        { agentId },
+        undefined,
+        body,
+      );
+      return {
+        dispatch: value as Awaited<ReturnType<CoreClient["getDeviceDispatch"]>>,
+        replayed: status === 200,
+      };
+    },
+    async listDeviceDispatches(agentId, query, context) {
+      return (await call("listDeviceDispatches", "devices", context, { agentId }, query))
+        .value as Awaited<ReturnType<CoreClient["listDeviceDispatches"]>>;
+    },
+    async getDeviceDispatch(agentId, id, context) {
+      return (await call("getDeviceDispatch", "devices", context, { agentId, id }))
+        .value as Awaited<ReturnType<CoreClient["getDeviceDispatch"]>>;
+    },
     async listDeviceCatalogue(context) {
       return (await call("listDeviceCatalogue", "devices", context)).value as Awaited<
         ReturnType<CoreClient["listDeviceCatalogue"]>

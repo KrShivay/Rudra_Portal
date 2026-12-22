@@ -153,6 +153,7 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
           target: auditLog.target,
           requestId: auditLog.requestId,
           meta: auditLog.meta,
+          geo: auditLog.geo,
           at: auditLog.at,
         })
         .from(auditLog)
@@ -206,6 +207,7 @@ export function createSupportRepository(db: Database["db"], sealer: Sealer) {
           target: row.target,
           requestId: row.requestId,
           meta: row.meta,
+          geo: row.geo,
           at: row.at.toISOString(),
         })),
         recentDeviceRevocations: revocations.map((row) => ({

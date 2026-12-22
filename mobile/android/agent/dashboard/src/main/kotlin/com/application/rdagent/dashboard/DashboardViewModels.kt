@@ -29,8 +29,19 @@ import com.application.rdagent.common.api.generated.AppGetWalletResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItem
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItemDirection
+import com.application.rdagent.common.api.generated.AppDispatchDevicesRequest
+import com.application.rdagent.common.api.generated.AppDispatchDevicesResponse
+import com.application.rdagent.common.api.generated.AppFindDeviceDispatchResponse
+import com.application.rdagent.common.api.generated.AppGetDeviceDispatchResponse
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponse
+import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponse
+import com.application.rdagent.common.api.generated.AppListDeviceDispatchesResponse
+import com.application.rdagent.common.api.generated.AppListDeviceDispatchesResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListDeviceSubscriptionsResponse
+import com.application.rdagent.common.api.generated.AppListDeviceSubscriptionsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppLookupDispatchRecipientRequest
+import com.application.rdagent.common.api.generated.AppLookupDispatchRecipientResponse
 import com.application.rdagent.common.api.generated.AppListReportResponse
 import com.application.rdagent.common.api.generated.AppListReportResponseCounts
 import com.application.rdagent.common.api.generated.AppListReportResponseFiltersItem
@@ -39,13 +50,20 @@ import com.application.rdagent.common.api.generated.AppListTransactionsResponse
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
 import com.application.rdagent.common.api.generated.AppRoutes
+import com.application.rdagent.common.money.MoneyAction
+import com.application.rdagent.common.money.MoneyOutcome
+import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
+import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
+import com.application.rdagent.common.ui.ReceiptRow
+import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.ReportRow
 import java.net.URLEncoder
 import java.util.Collections
+import java.util.UUID
 import java.util.WeakHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -944,16 +962,72 @@ class CommissionViewModel(private val host: AgentHost) {
     }
 }
 
+enum class DevicesTab {
+    ORDERS,
+    SUBSCRIPTION,
+    DISPATCH,
+}
+
+data class DispatchFieldErrors(
+    val order: String? = null,
+    val mobile: String? = null,
+    val shipping: String? = null,
+    val quantity: String? = null,
+) {
+    val hasErrors: Boolean
+        get() = order != null || mobile != null || shipping != null || quantity != null
+}
+
+data class PendingDispatchState(
+    val idempotencyKey: String,
+    val dispatchId: String? = null,
+    val message: String,
+    val requestId: String? = null,
+    val checking: Boolean = false,
+)
+
 data class DevicesUiState(
     val loading: Boolean = false,
+    val isDistributor: Boolean = false,
+    val selectedTab: DevicesTab = DevicesTab.ORDERS,
     val bookings: AppListDeviceBookingsResponse? = null,
     val catalogue: AppListDeviceCatalogueResponse? = null,
     val error: UiError? = null,
-)
+    val subscriptions: List<AppListDeviceSubscriptionsResponseItemsItem> = emptyList(),
+    val subscriptionsLoaded: Boolean = false,
+    val subscriptionsNextCursor: String? = null,
+    val subscriptionsLoading: Boolean = false,
+    val subscriptionsLoadingMore: Boolean = false,
+    val subscriptionsError: UiError? = null,
+    val dispatches: List<AppListDeviceDispatchesResponseItemsItem> = emptyList(),
+    val dispatchesLoaded: Boolean = false,
+    val dispatchesNextCursor: String? = null,
+    val dispatchesLoading: Boolean = false,
+    val dispatchesLoadingMore: Boolean = false,
+    val dispatchesError: UiError? = null,
+    val selectedBookingId: String? = null,
+    val dispatchMobile: String = "",
+    val dispatchLookingUp: Boolean = false,
+    val dispatchRecipient: AppLookupDispatchRecipientResponse? = null,
+    val dispatchShipping: String = "",
+    val dispatchQuantity: String = "1",
+    val dispatchFieldErrors: DispatchFieldErrors = DispatchFieldErrors(),
+    val dispatchSubmitting: Boolean = false,
+    val pendingDispatch: PendingDispatchState? = null,
+    val dispatchOutcomeError: UiError? = null,
+    val activeDispatchReceipt: ReceiptModel? = null,
+    val dispatchDetailLoading: Boolean = false,
+) {
+    val eligibleBookings: List<AppListDeviceBookingsResponseItemsItem>
+        get() = bookings?.items.orEmpty().filter { (it.remainingQuantity ?: 0L) > 0L }
+}
 
 class DevicesViewModel(private val host: AgentHost) {
     private val _state = MutableStateFlow(DevicesUiState())
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
+    private var lastDispatchAction: MoneyAction<AppDispatchDevicesRequest, AppDispatchDevicesResponse>? = null
+
+    private fun strings(): DashboardMessageSet = DashboardStrings.forLang(host.language.value)
 
     suspend fun load() {
         if (_state.value.loading) return
@@ -972,13 +1046,35 @@ class DevicesViewModel(private val host: AgentHost) {
                         AppListDeviceCatalogueResponse.serializer(),
                     )
                 }
+                val profileDef = async {
+                    runCatching {
+                        host.call(
+                            AppRoutes.appGetProfile(),
+                            AppGetProfileResponse.serializer(),
+                        )
+                    }.getOrNull()
+                }
                 val bookings = bookingsDef.await()
                 val catalogue = catalogueDef.await()
-                _state.update {
-                    it.copy(
+                val profile = profileDef.await()
+                val isDistributor = profile?.role == "distributor"
+                _state.update { cur ->
+                    val eligible = bookings.items.filter { (it.remainingQuantity ?: 0L) > 0L }
+                    val selectedOrder = cur.selectedBookingId
+                        ?.takeIf { id -> eligible.any { it.id == id } }
+                        ?: eligible.firstOrNull()?.id
+                    val nextTab = if (cur.selectedTab == DevicesTab.DISPATCH && !isDistributor) {
+                        DevicesTab.ORDERS
+                    } else {
+                        cur.selectedTab
+                    }
+                    cur.copy(
                         loading = false,
+                        isDistributor = isDistributor,
+                        selectedTab = nextTab,
                         bookings = bookings,
                         catalogue = catalogue,
+                        selectedBookingId = selectedOrder,
                         error = null,
                     )
                 }
@@ -993,6 +1089,575 @@ class DevicesViewModel(private val host: AgentHost) {
             }
         }
     }
+
+    fun selectTab(tab: DevicesTab) {
+        if (tab == DevicesTab.DISPATCH && !_state.value.isDistributor) return
+        _state.update { it.copy(selectedTab = tab) }
+    }
+
+    suspend fun loadSubscriptions(reset: Boolean = true) {
+        val current = _state.value
+        if (reset && current.subscriptionsLoading) return
+        if (!reset && (current.subscriptionsLoading || current.subscriptionsLoadingMore)) return
+        val cursor = if (reset) null else current.subscriptionsNextCursor ?: return
+        _state.update {
+            it.copy(
+                subscriptionsLoading = reset,
+                subscriptionsLoadingMore = !reset,
+                subscriptionsError = if (reset) null else it.subscriptionsError,
+            )
+        }
+        try {
+            val path = buildQueryPath(
+                AppRoutes.appListDeviceSubscriptions().path,
+                listOf(
+                    "cursor" to cursor,
+                    "limit" to "25",
+                ),
+            )
+            val response = host.call(
+                AppRoutes.appListDeviceSubscriptions(),
+                AppListDeviceSubscriptionsResponse.serializer(),
+                pathOverride = path,
+            )
+            _state.update { cur ->
+                val merged = LinkedHashMap<String, AppListDeviceSubscriptionsResponseItemsItem>()
+                if (!reset) cur.subscriptions.forEach { merged[it.id] = it }
+                response.items.forEach { merged[it.id] = it }
+                cur.copy(
+                    subscriptions = merged.values.toList(),
+                    subscriptionsLoaded = true,
+                    subscriptionsNextCursor = response.nextCursor?.takeIf { it.isNotBlank() },
+                    subscriptionsLoading = false,
+                    subscriptionsLoadingMore = false,
+                    subscriptionsError = null,
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    subscriptionsLoading = false,
+                    subscriptionsLoadingMore = false,
+                    subscriptionsError = t.toUiError(),
+                )
+            }
+        }
+    }
+
+    suspend fun loadMoreSubscriptions() {
+        loadSubscriptions(reset = false)
+    }
+
+    suspend fun loadDispatches(reset: Boolean = true) {
+        if (!_state.value.isDistributor) return
+        val current = _state.value
+        if (reset && current.dispatchesLoading) return
+        if (!reset && (current.dispatchesLoading || current.dispatchesLoadingMore)) return
+        val cursor = if (reset) null else current.dispatchesNextCursor ?: return
+        _state.update {
+            it.copy(
+                dispatchesLoading = reset,
+                dispatchesLoadingMore = !reset,
+                dispatchesError = if (reset) null else it.dispatchesError,
+            )
+        }
+        try {
+            val path = buildQueryPath(
+                AppRoutes.appListDeviceDispatches().path,
+                listOf(
+                    "cursor" to cursor,
+                    "limit" to "25",
+                ),
+            )
+            val response = host.call(
+                AppRoutes.appListDeviceDispatches(),
+                AppListDeviceDispatchesResponse.serializer(),
+                pathOverride = path,
+            )
+            _state.update { cur ->
+                val merged = LinkedHashMap<String, AppListDeviceDispatchesResponseItemsItem>()
+                if (!reset) cur.dispatches.forEach { merged[it.id] = it }
+                response.items.forEach { merged[it.id] = it }
+                cur.copy(
+                    dispatches = merged.values.toList(),
+                    dispatchesLoaded = true,
+                    dispatchesNextCursor = response.nextCursor?.takeIf { it.isNotBlank() },
+                    dispatchesLoading = false,
+                    dispatchesLoadingMore = false,
+                    dispatchesError = null,
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    dispatchesLoading = false,
+                    dispatchesLoadingMore = false,
+                    dispatchesError = t.toUiError(),
+                )
+            }
+        }
+    }
+
+    suspend fun loadMoreDispatches() {
+        loadDispatches(reset = false)
+    }
+
+    fun selectBooking(bookingId: String) {
+        _state.update {
+            it.copy(
+                selectedBookingId = bookingId,
+                dispatchFieldErrors = it.dispatchFieldErrors.copy(order = null, quantity = null),
+            )
+        }
+    }
+
+    fun updateDispatchMobile(value: String) {
+        val digits = value.filter { it.isDigit() }.take(10)
+        _state.update {
+            val changed = digits != it.dispatchMobile
+            it.copy(
+                dispatchMobile = digits,
+                dispatchRecipient = if (changed) null else it.dispatchRecipient,
+                dispatchFieldErrors = it.dispatchFieldErrors.copy(mobile = null),
+            )
+        }
+    }
+
+    fun updateDispatchShipping(value: String) {
+        _state.update {
+            it.copy(
+                dispatchShipping = value.take(500),
+                dispatchFieldErrors = it.dispatchFieldErrors.copy(shipping = null),
+            )
+        }
+    }
+
+    fun updateDispatchQuantity(value: String) {
+        val digits = value.filter { it.isDigit() }.take(2)
+        _state.update {
+            it.copy(
+                dispatchQuantity = digits,
+                dispatchFieldErrors = it.dispatchFieldErrors.copy(quantity = null),
+            )
+        }
+    }
+
+    suspend fun lookupRecipient() {
+        val current = _state.value
+        if (!current.isDistributor || current.dispatchLookingUp) return
+        val mobile = current.dispatchMobile.trim()
+        if (!DISPATCH_MOBILE_REGEX.matches(mobile)) {
+            _state.update {
+                it.copy(
+                    dispatchRecipient = null,
+                    dispatchFieldErrors = it.dispatchFieldErrors.copy(mobile = strings().devices.dispatchMobileInvalid),
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(
+                dispatchLookingUp = true,
+                dispatchRecipient = null,
+                dispatchFieldErrors = it.dispatchFieldErrors.copy(mobile = null),
+            )
+        }
+        try {
+            val recipient = host.call(
+                route = AppRoutes.appLookupDispatchRecipient(),
+                responseSerializer = AppLookupDispatchRecipientResponse.serializer(),
+                jsonBody = AppJson.encodeToString(
+                    AppLookupDispatchRecipientRequest.serializer(),
+                    AppLookupDispatchRecipientRequest(mobile = mobile),
+                ),
+            )
+            _state.update {
+                it.copy(
+                    dispatchLookingUp = false,
+                    dispatchRecipient = recipient,
+                    dispatchFieldErrors = it.dispatchFieldErrors.copy(mobile = null),
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    dispatchLookingUp = false,
+                    dispatchRecipient = null,
+                    dispatchFieldErrors = it.dispatchFieldErrors.copy(mobile = t.toUiError().message),
+                )
+            }
+        }
+    }
+
+    suspend fun submitDispatch() {
+        val current = _state.value
+        if (!current.isDistributor || current.dispatchSubmitting) return
+        val s = strings()
+        val ds = s.devices
+        val booking = current.eligibleBookings.firstOrNull { it.id == current.selectedBookingId }
+        val orderError = if (booking == null) ds.dispatchOrderRequired else null
+        val mobile = current.dispatchMobile.trim()
+        val mobileError = when {
+            !DISPATCH_MOBILE_REGEX.matches(mobile) -> ds.dispatchMobileInvalid
+            current.dispatchRecipient == null -> ds.dispatchRecipientRequired
+            else -> null
+        }
+        val shipping = current.dispatchShipping.trim()
+        val shippingError = when {
+            shipping.isEmpty() -> ds.dispatchShippingRequired
+            shipping.length > 500 || !PRINTABLE_ASCII_REGEX.matches(shipping) -> ds.dispatchShippingInvalid
+            else -> null
+        }
+        val maxQty = (booking?.remainingQuantity ?: 10L).coerceIn(1L, 10L)
+        val parsedQty = current.dispatchQuantity.trim().toLongOrNull()
+        val quantityError = if (booking != null && (parsedQty == null || parsedQty < 1L || parsedQty > maxQty)) {
+            ds.dispatchQuantityInvalidFormat.format(maxQty)
+        } else {
+            null
+        }
+        val fieldErrors = DispatchFieldErrors(
+            order = orderError,
+            mobile = mobileError,
+            shipping = shippingError,
+            quantity = quantityError,
+        )
+        if (fieldErrors.hasErrors || booking == null || current.dispatchRecipient == null || parsedQty == null) {
+            _state.update { it.copy(dispatchFieldErrors = fieldErrors) }
+            return
+        }
+        val recipient = current.dispatchRecipient
+        val action = MoneyAction(
+            serviceId = "devices",
+            route = AppRoutes.appDispatchDevices(),
+            title = ds.dispatchTpinTitle,
+            amountPaise = null,
+            buildBody = { tpin ->
+                AppDispatchDevicesRequest(
+                    bookingId = booking.id,
+                    recipientId = recipient.id,
+                    shippingDetails = shipping,
+                    quantity = parsedQty,
+                    tpin = tpin,
+                )
+            },
+            serializer = AppDispatchDevicesRequest.serializer(),
+            responseSerializer = AppDispatchDevicesResponse.serializer(),
+            stateOf = { resp ->
+                when {
+                    resp.status.equals("pending", ignoreCase = true) -> TxnState.PENDING
+                    resp.status.equals("recorded", ignoreCase = true) -> TxnState.SUCCESS
+                    else -> TxnState.FAILED
+                }
+            },
+            referenceOf = { it.id },
+            messageOf = { it.message },
+            tpinRequired = true,
+        )
+        lastDispatchAction = action
+        val key = UUID.randomUUID().toString()
+        _state.update {
+            it.copy(
+                dispatchSubmitting = true,
+                dispatchFieldErrors = DispatchFieldErrors(),
+                dispatchOutcomeError = null,
+            )
+        }
+        val outcome = host.money.submit(action, key)
+        handleDispatchOutcome(outcome, key)
+    }
+
+    suspend fun retryPendingDispatch() {
+        val pending = _state.value.pendingDispatch ?: return
+        val action = lastDispatchAction ?: return
+        if (_state.value.dispatchSubmitting) return
+        _state.update { it.copy(dispatchSubmitting = true, dispatchOutcomeError = null) }
+        val outcome = host.money.submit(action, pending.idempotencyKey)
+        handleDispatchOutcome(outcome, pending.idempotencyKey)
+    }
+
+    suspend fun checkPendingDispatchStatus() {
+        val pending = _state.value.pendingDispatch ?: return
+        if (pending.checking) return
+        _state.update { it.copy(pendingDispatch = pending.copy(checking = true)) }
+        try {
+            val dispatchId = pending.dispatchId
+            if (dispatchId != null) {
+                val detail = host.call(
+                    route = AppRoutes.appGetDeviceDispatch(dispatchId),
+                    responseSerializer = AppGetDeviceDispatchResponse.serializer(),
+                )
+                applyResolvedDispatch(
+                    id = detail.id,
+                    bookingId = detail.bookingId,
+                    device = detail.device,
+                    recipientName = detail.recipientName,
+                    quantity = detail.quantity,
+                    shippingDetails = detail.shippingDetails,
+                    status = detail.status,
+                    createdAt = detail.createdAt,
+                    message = detail.message,
+                )
+            } else {
+                val found = host.call(
+                    route = AppRoutes.appFindDeviceDispatch(pending.idempotencyKey),
+                    responseSerializer = AppFindDeviceDispatchResponse.serializer(),
+                )
+                val d = found.dispatch
+                if (d == null) {
+                    _state.update { it.copy(pendingDispatch = pending.copy(checking = false)) }
+                } else {
+                    applyResolvedDispatch(
+                        id = d.id,
+                        bookingId = d.bookingId,
+                        device = d.device,
+                        recipientName = d.recipientName,
+                        quantity = d.quantity,
+                        shippingDetails = d.shippingDetails,
+                        status = d.status,
+                        createdAt = d.createdAt,
+                        message = d.message,
+                    )
+                }
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    pendingDispatch = pending.copy(checking = false),
+                    dispatchOutcomeError = t.toUiError(),
+                )
+            }
+        }
+    }
+
+    suspend fun openDispatchDetail(id: String) {
+        if (_state.value.dispatchDetailLoading) return
+        _state.update { it.copy(dispatchDetailLoading = true, dispatchOutcomeError = null) }
+        try {
+            val detail = host.call(
+                route = AppRoutes.appGetDeviceDispatch(id),
+                responseSerializer = AppGetDeviceDispatchResponse.serializer(),
+            )
+            _state.update {
+                it.copy(
+                    dispatchDetailLoading = false,
+                    activeDispatchReceipt = buildDispatchReceiptModel(
+                        id = detail.id,
+                        bookingId = detail.bookingId,
+                        device = detail.device,
+                        recipientName = detail.recipientName,
+                        quantity = detail.quantity,
+                        shippingDetails = detail.shippingDetails,
+                        status = detail.status,
+                        createdAt = detail.createdAt,
+                        message = detail.message,
+                        lang = host.language.value,
+                    ),
+                )
+            }
+        } catch (t: Throwable) {
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    dispatchDetailLoading = false,
+                    dispatchOutcomeError = t.toUiError(),
+                )
+            }
+        }
+    }
+
+    fun dismissDispatchReceipt() {
+        _state.update { it.copy(activeDispatchReceipt = null) }
+    }
+
+    fun dismissDispatchOutcomeError() {
+        _state.update { it.copy(dispatchOutcomeError = null) }
+    }
+
+    private suspend fun handleDispatchOutcome(
+        outcome: MoneyOutcome<AppDispatchDevicesResponse>,
+        key: String,
+    ) {
+        when (outcome) {
+            is MoneyOutcome.Cancelled -> {
+                _state.update { it.copy(dispatchSubmitting = false) }
+            }
+            is MoneyOutcome.SessionExpired -> {
+                _state.update { it.copy(dispatchSubmitting = false) }
+                host.navigator.sessionExpired()
+            }
+            is MoneyOutcome.Success -> {
+                val r = outcome.response
+                applyResolvedDispatch(
+                    id = r.id,
+                    bookingId = r.bookingId,
+                    device = r.device,
+                    recipientName = r.recipientName,
+                    quantity = r.quantity,
+                    shippingDetails = r.shippingDetails,
+                    status = r.status,
+                    createdAt = r.createdAt,
+                    message = r.message,
+                )
+            }
+            is MoneyOutcome.Pending -> {
+                val resp = outcome.response
+                _state.update {
+                    it.copy(
+                        dispatchSubmitting = false,
+                        pendingDispatch = PendingDispatchState(
+                            idempotencyKey = key,
+                            dispatchId = resp?.id,
+                            message = outcome.message ?: resp?.message ?: "",
+                            requestId = outcome.requestId,
+                            checking = false,
+                        ),
+                    )
+                }
+            }
+            is MoneyOutcome.Failed -> {
+                val mappedFields = mapDispatchFieldErrors(outcome.fieldErrors)
+                _state.update {
+                    it.copy(
+                        dispatchSubmitting = false,
+                        dispatchFieldErrors = mappedFields,
+                        dispatchOutcomeError = if (mappedFields.hasErrors) {
+                            null
+                        } else {
+                            UiError(
+                                code = outcome.code,
+                                message = outcome.message ?: strings().errorTitle,
+                                requestId = outcome.requestId,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun applyResolvedDispatch(
+        id: String,
+        bookingId: String,
+        device: String,
+        recipientName: String,
+        quantity: Long,
+        shippingDetails: String,
+        status: String,
+        createdAt: String,
+        message: String,
+    ) {
+        if (status.equals("pending", ignoreCase = true)) {
+            _state.update { cur ->
+                cur.copy(
+                    dispatchSubmitting = false,
+                    pendingDispatch = cur.pendingDispatch?.copy(
+                        dispatchId = id,
+                        message = message,
+                        checking = false,
+                    ),
+                )
+            }
+            return
+        }
+        val receipt = buildDispatchReceiptModel(
+            id = id,
+            bookingId = bookingId,
+            device = device,
+            recipientName = recipientName,
+            quantity = quantity,
+            shippingDetails = shippingDetails,
+            status = status,
+            createdAt = createdAt,
+            message = message,
+            lang = host.language.value,
+        )
+        _state.update { cur ->
+            val updatedBookings = cur.bookings?.let { list ->
+                list.copy(
+                    items = list.items.map { b ->
+                        val rem = b.remainingQuantity
+                        if (b.id == bookingId && rem != null) {
+                            b.copy(remainingQuantity = (rem - quantity).coerceAtLeast(0L))
+                        } else {
+                            b
+                        }
+                    },
+                )
+            }
+            val nextSelected = updatedBookings?.items
+                ?.firstOrNull { (it.remainingQuantity ?: 0L) > 0L }
+                ?.id
+            cur.copy(
+                bookings = updatedBookings,
+                selectedBookingId = nextSelected,
+                dispatchMobile = "",
+                dispatchRecipient = null,
+                dispatchShipping = "",
+                dispatchQuantity = "1",
+                dispatchFieldErrors = DispatchFieldErrors(),
+                dispatchSubmitting = false,
+                pendingDispatch = null,
+                dispatchOutcomeError = null,
+                activeDispatchReceipt = receipt,
+            )
+        }
+        loadDispatches(reset = true)
+    }
+
+    private fun mapDispatchFieldErrors(fieldErrors: Map<String, List<String>>): DispatchFieldErrors {
+        if (fieldErrors.isEmpty()) return DispatchFieldErrors()
+        return DispatchFieldErrors(
+            order = fieldErrors["bookingId"]?.firstOrNull(),
+            mobile = fieldErrors["recipientId"]?.firstOrNull() ?: fieldErrors["mobile"]?.firstOrNull(),
+            shipping = fieldErrors["shippingDetails"]?.firstOrNull(),
+            quantity = fieldErrors["quantity"]?.firstOrNull(),
+        )
+    }
+
+    private companion object {
+        val DISPATCH_MOBILE_REGEX = Regex("^[6-9]\\d{9}$")
+        val PRINTABLE_ASCII_REGEX = Regex("^[ -~]{1,500}$")
+    }
+}
+
+private fun buildDispatchReceiptModel(
+    id: String,
+    bookingId: String,
+    device: String,
+    recipientName: String,
+    quantity: Long,
+    shippingDetails: String,
+    status: String,
+    createdAt: String,
+    message: String,
+    lang: String,
+): ReceiptModel {
+    val s = DashboardStrings.forLang(lang)
+    val ds = s.devices
+    val receiptStatus = when {
+        status.equals("pending", ignoreCase = true) -> ReceiptStatus.PENDING
+        status.equals("recorded", ignoreCase = true) -> ReceiptStatus.SUCCESS
+        else -> ReceiptStatus.FAILED
+    }
+    return ReceiptModel(
+        title = ds.dispatchReceiptTitle,
+        status = receiptStatus,
+        amountPaise = null,
+        rows = listOf(
+            ReceiptRow("device", ds.dispatchDeviceLabel, device, ReceiptAudience.Customer),
+            ReceiptRow("recipient", ds.dispatchRecipientLabel, recipientName, ReceiptAudience.Customer),
+            ReceiptRow("quantity", s.deviceQuantityLabel, quantity.toString(), ReceiptAudience.Customer),
+            ReceiptRow("shipping", ds.dispatchShippingLabel, shippingDetails, ReceiptAudience.Customer),
+            ReceiptRow("bookingId", ds.dispatchBookingIdLabel, bookingId, ReceiptAudience.Agent),
+        ),
+        reference = id,
+        occurredAtMillis = parseIsoMillis(createdAt),
+        message = message.takeIf { it.isNotBlank() },
+    )
 }
 
 data class SecurityChangeUiState(

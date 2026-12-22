@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.43";
+export const coreContractVersion = "1.0.0-draft.45";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -79,6 +79,11 @@ export const coreErrorCodes = [
   "DEVICE_UNAVAILABLE",
   "DEVICE_PRICE_CHANGED",
   "DEVICE_BOOKING_NOT_FOUND",
+  "DEVICE_DISPATCH_FORBIDDEN",
+  "DEVICE_DISPATCH_NOT_FOUND",
+  "DEVICE_DISPATCH_ORDER_NOT_FOUND",
+  "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
+  "DEVICE_DISPATCH_RECIPIENT_NOT_FOUND",
   "KYC_AADHAAR_INVALID",
   "KYC_ALREADY_VERIFIED",
   "KYC_SESSION_NOT_FOUND",
@@ -1163,9 +1168,10 @@ export type CommissionPlan = z.infer<typeof commissionPlanSchema>;
 export type CommissionEarningsQuery = z.input<typeof commissionEarningsQuerySchema>;
 export type CommissionEarnings = z.infer<typeof commissionEarningsSchema>;
 
-// Headers sent on every Core call; Idempotency-Key only on POST /v1/transactions.
+// Shared Core headers. Idempotency and location apply to writes.
 export const coreHeaders = {
   requestId: "x-request-id",
   traceparent: "traceparent",
+  agentGeo: "x-agent-geo",
   idempotencyKey: "idempotency-key",
 } as const;

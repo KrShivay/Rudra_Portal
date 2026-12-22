@@ -139,6 +139,27 @@ describe("HTTP Core client", () => {
     await api.getTransaction("a/b ?", context);
     expect(String(fetcher.mock.calls[1]![0])).toContain("a%2Fb%20%3F");
   });
+  it("sends the agent fix on writes only", async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response(transaction, 201))
+      .mockResolvedValueOnce(response(wallet));
+    const api = client(fetcher);
+    const geo = {
+      latitude: 19,
+      longitude: 73,
+      accuracyM: 10,
+      fixAt: timestamp,
+      precision: "precise" as const,
+      mock: false,
+    };
+    await api.createTransaction(input, { ...context, geo });
+    await api.getWallet(agent, { ...context, geo });
+    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get("x-agent-geo")).toBe(
+      JSON.stringify(geo),
+    );
+    expect(new Headers(fetcher.mock.calls[1]?.[1]?.headers).has("x-agent-geo")).toBe(false);
+  });
   it("sends idempotent POST and interprets replay statuses", async () => {
     const fetcher = vi
       .fn<typeof fetch>()

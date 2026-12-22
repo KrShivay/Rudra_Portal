@@ -14,7 +14,7 @@ if [[ $mode == deploy ]]; then
 fi
 [[ $BFF_PORTS == '3001 3002' ]] || { echo 'nginx upstream currently requires BFF_PORTS="3001 3002"' >&2; exit 2; }
 [[ $KEEP_RELEASES =~ ^[1-9][0-9]*$ ]] || { echo 'KEEP_RELEASES must be positive' >&2; exit 2; }
-for value in "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN"; do
+for value in "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$DEVICES_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN"; do
     [[ $value =~ ^[a-zA-Z0-9.-]+$ ]] || { echo 'Invalid domain' >&2; exit 2; }
 done
 for value in "$HTTP_PORT" "$HTTPS_PORT"; do
@@ -35,7 +35,7 @@ if $DRY_RUN; then
     exit 0
 fi
 umask 077
-mkdir -p "$LOCAL_ROOT" "$base" "$envdir" "$admin_api" "$admin_web" "$kyc_web" "$admin_envdir" "$LOG_DIR" "$LAUNCH_AGENTS" "$NGINX_DIR/logs" "$NGINX_DIR/tmp" "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/shell"
+mkdir -p "$LOCAL_ROOT" "$base" "$envdir" "$admin_api" "$admin_web" "$kyc_web" "$admin_envdir" "$LOG_DIR" "$LAUNCH_AGENTS" "$NGINX_DIR/logs" "$NGINX_DIR/tmp" "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/devices" "$SRV/portal/shell"
 chmod 700 "$envdir" "$admin_envdir"
 mkdir "$lock" 2>/dev/null || { echo "Deployment locked: $lock" >&2; exit 1; }
 work=$(mktemp -d "$LOCAL_ROOT/.activation.XXXXXX")
@@ -53,6 +53,7 @@ old_pg=$(readlink "$SRV/portal/pg/current" || true)
 old_insurance=$(readlink "$SRV/portal/insurance/current" || true)
 old_cms=$(readlink "$SRV/portal/cms/current" || true)
 old_network=$(readlink "$SRV/portal/network/current" || true)
+old_devices=$(readlink "$SRV/portal/devices/current" || true)
 old_shell=$(readlink "$SRV/portal/shell/current" || true)
 previous_bff=$(readlink "$base/previous" || true)
 previous_dashboard=$(readlink "$SRV/portal/dashboard/previous" || true)
@@ -67,6 +68,7 @@ previous_pg=$(readlink "$SRV/portal/pg/previous" || true)
 previous_insurance=$(readlink "$SRV/portal/insurance/previous" || true)
 previous_cms=$(readlink "$SRV/portal/cms/previous" || true)
 previous_network=$(readlink "$SRV/portal/network/previous" || true)
+previous_devices=$(readlink "$SRV/portal/devices/previous" || true)
 previous_shell=$(readlink "$SRV/portal/shell/previous" || true)
 old_admin_api=$(readlink "$admin_api/current" || true)
 old_admin_web=$(readlink "$admin_web/current" || true)
@@ -158,6 +160,7 @@ cleanup() {
         restore_link "$old_insurance" "$SRV/portal/insurance/current" || echo 'ROLLBACK FAILED: insurance link' >&2
         restore_link "$old_cms" "$SRV/portal/cms/current" || echo 'ROLLBACK FAILED: cms link' >&2
         restore_link "$old_network" "$SRV/portal/network/current" || echo 'ROLLBACK FAILED: network link' >&2
+        restore_link "$old_devices" "$SRV/portal/devices/current" || echo 'ROLLBACK FAILED: devices link' >&2
         restore_link "$old_shell" "$SRV/portal/shell/current" || echo 'ROLLBACK FAILED: shell link' >&2
         restore_link "$previous_bff" "$base/previous" || echo 'ROLLBACK FAILED: previous bff link' >&2
         restore_link "$previous_dashboard" "$SRV/portal/dashboard/previous" || echo 'ROLLBACK FAILED: previous dashboard link' >&2
@@ -172,6 +175,7 @@ cleanup() {
         restore_link "$previous_insurance" "$SRV/portal/insurance/previous" || echo 'ROLLBACK FAILED: previous insurance link' >&2
         restore_link "$previous_cms" "$SRV/portal/cms/previous" || echo 'ROLLBACK FAILED: previous cms link' >&2
         restore_link "$previous_network" "$SRV/portal/network/previous" || echo 'ROLLBACK FAILED: previous network link' >&2
+        restore_link "$previous_devices" "$SRV/portal/devices/previous" || echo 'ROLLBACK FAILED: previous devices link' >&2
         restore_link "$previous_shell" "$SRV/portal/shell/previous" || echo 'ROLLBACK FAILED: previous shell link' >&2
         restore_link "$old_admin_api" "$admin_api/current" || echo 'ROLLBACK FAILED: admin API link' >&2
         restore_link "$old_admin_web" "$admin_web/current" || echo 'ROLLBACK FAILED: admin web link' >&2
@@ -213,6 +217,7 @@ if [[ $mode == --rollback ]]; then
     target_insurance=$previous_insurance
     target_cms=$previous_cms
     target_network=$previous_network
+    target_devices=$previous_devices
     target_shell=$(readlink "$SRV/portal/shell/previous" || true)
     [[ -n $RELEASE && -n $target_dashboard && -n $target_shell && -f $envdir/previous.env && -f $envdir/previous-migrator.env ]] || { echo 'Previous release or matching environments missing' >&2; exit 1; }
     cp -p "$envdir/previous.env" "$work/new-bff.env"
@@ -227,7 +232,7 @@ if [[ $mode == --rollback ]]; then
         cp -p "$admin_envdir/previous-admin-api.env" "$work/new-admin-api.env"
     fi
 else
-    target_dashboard=$RELEASE target_credit=$RELEASE target_recharge=$RELEASE target_bbps=$RELEASE target_dmt=$RELEASE target_aeps=$RELEASE target_settlement=$RELEASE target_upi=$RELEASE target_pg=$RELEASE target_insurance=$RELEASE target_cms=$RELEASE target_network=$RELEASE target_shell=$RELEASE target_admin_api=$RELEASE target_admin_web=$RELEASE
+    target_dashboard=$RELEASE target_credit=$RELEASE target_recharge=$RELEASE target_bbps=$RELEASE target_dmt=$RELEASE target_aeps=$RELEASE target_settlement=$RELEASE target_upi=$RELEASE target_pg=$RELEASE target_insurance=$RELEASE target_cms=$RELEASE target_network=$RELEASE target_devices=$RELEASE target_shell=$RELEASE target_admin_api=$RELEASE target_admin_web=$RELEASE
     target_kyc_web=; [[ ! -f $kyc_web/$RELEASE/index.html ]] || target_kyc_web=$RELEASE
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/admin.env.enc" > "$work/new-admin-api.env"
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/local.env.enc" |
@@ -293,6 +298,10 @@ if [[ -n $target_network && ! -d $SRV/portal/network/$target_network ]]; then
     echo "Release missing: $SRV/portal/network/$target_network" >&2
     exit 1
 fi
+if [[ -n $target_devices && ! -d $SRV/portal/devices/$target_devices ]]; then
+    echo "Release missing: $SRV/portal/devices/$target_devices" >&2
+    exit 1
+fi
 if [[ -n $target_pg && ! -d $SRV/portal/pg/$target_pg ]]; then
     echo "Release missing: $SRV/portal/pg/$target_pg" >&2
     exit 1
@@ -330,7 +339,7 @@ if [[ $mode == deploy ]]; then
         docker exec -i "$PG_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d bff
 fi
 # Render public inputs and launchd agents; templates contain no secret values.
-printf 'PORTAL_DOMAIN=%s\nAPI_DOMAIN=%s\nDASHBOARD_DOMAIN=%s\nCREDIT_DOMAIN=%s\nRECHARGE_DOMAIN=%s\nBBPS_DOMAIN=%s\nDMT_DOMAIN=%s\nAEPS_DOMAIN=%s\nSETTLEMENT_DOMAIN=%s\nUPI_DOMAIN=%s\nPG_DOMAIN=%s\nINSURANCE_DOMAIN=%s\nCMS_DOMAIN=%s\nNETWORK_DOMAIN=%s\nADMIN_DOMAIN=%s\nADMIN_API_DOMAIN=%s\nKYC_DOMAIN=%s\nTLS_CERTIFICATE=%s\nTLS_CERTIFICATE_KEY=%s\n' "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$CA_DIR/v2.localhost.pem" "$CA_DIR/v2.localhost.key.pem" > "$work/domains.env"
+printf 'PORTAL_DOMAIN=%s\nAPI_DOMAIN=%s\nDASHBOARD_DOMAIN=%s\nCREDIT_DOMAIN=%s\nRECHARGE_DOMAIN=%s\nBBPS_DOMAIN=%s\nDMT_DOMAIN=%s\nAEPS_DOMAIN=%s\nSETTLEMENT_DOMAIN=%s\nUPI_DOMAIN=%s\nPG_DOMAIN=%s\nINSURANCE_DOMAIN=%s\nCMS_DOMAIN=%s\nNETWORK_DOMAIN=%s\nDEVICES_DOMAIN=%s\nADMIN_DOMAIN=%s\nADMIN_API_DOMAIN=%s\nKYC_DOMAIN=%s\nTLS_CERTIFICATE=%s\nTLS_CERTIFICATE_KEY=%s\n' "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$DEVICES_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$CA_DIR/v2.localhost.pem" "$CA_DIR/v2.localhost.key.pem" > "$work/domains.env"
 NGINX_RELEASE_ROOT=$SRV/portal NGINX_ADMIN_RELEASE_ROOT=$admin_web NGINX_KYC_RELEASE_ROOT=$kyc_web NGINX_INCLUDE_DIR=$NGINX_DIR/portal NGINX_API_ACCESS_LOG=$NGINX_DIR/logs/access.log NGINX_HTTP_LISTEN=127.0.0.1:$HTTP_PORT NGINX_HTTPS_LISTEN=127.0.0.1:$HTTPS_PORT NGINX_HTTPS_PUBLIC_PORT=$HTTPS_PORT bash "$ROOT/deploy/scripts/render-nginx.sh" "$work/domains.env" "$work/rendered"
 python3 - "$work/rendered/api.conf" <<'PY'
 import pathlib, sys
@@ -416,6 +425,7 @@ restore_link "$target_pg" "$SRV/portal/pg/current"
 restore_link "$target_insurance" "$SRV/portal/insurance/current"
 restore_link "$target_cms" "$SRV/portal/cms/current"
 restore_link "$target_network" "$SRV/portal/network/current"
+restore_link "$target_devices" "$SRV/portal/devices/current"
 switch_link "$target_shell" "$SRV/portal/shell/current"
 rm -rf "$NGINX_DIR/portal"
 cp -R "$work/rendered" "$NGINX_DIR/portal"
@@ -436,6 +446,7 @@ restore_link "$old_pg" "$SRV/portal/pg/previous"
 restore_link "$old_insurance" "$SRV/portal/insurance/previous"
 restore_link "$old_cms" "$SRV/portal/cms/previous"
 restore_link "$old_network" "$SRV/portal/network/previous"
+restore_link "$old_devices" "$SRV/portal/devices/previous"
 restore_link "$old_shell" "$SRV/portal/shell/previous"
 if [[ -n $old_bff ]]; then switch_link "$old_bff" "$base/previous"; else rm -f "$base/previous"; fi
 if [[ -f $work/bff.env ]]; then cp -p "$work/bff.env" "$envdir/previous.env"; else rm -f "$envdir/previous.env"; fi
@@ -450,7 +461,7 @@ else
     rm -f "$admin_envdir/previous-admin-api.env"
 fi
 changed=false
-for dir in "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/shell" "$base" "$admin_api" "$admin_web" "$kyc_web"; do
+for dir in "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/devices" "$SRV/portal/shell" "$base" "$admin_api" "$admin_web" "$kyc_web"; do
     current=$(readlink "$dir/current" || true)
     old=$(readlink "$dir/previous" || true)
     count=0

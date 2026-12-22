@@ -50,6 +50,7 @@ docker run --rm \
     -v "$work/portal/insurance.conf:/etc/nginx/conf.d/insurance.conf:ro" \
     -v "$work/portal/cms.conf:/etc/nginx/conf.d/cms.conf:ro" \
     -v "$work/portal/network.conf:/etc/nginx/conf.d/network.conf:ro" \
+    -v "$work/portal/devices.conf:/etc/nginx/conf.d/devices.conf:ro" \
     -v "$work/portal/credit.conf:/etc/nginx/conf.d/credit.conf:ro" \
     -v "$work/portal/api.conf:/etc/nginx/conf.d/api.conf:ro" \
     -v "$work/portal/admin.conf:/etc/nginx/conf.d/admin.conf:ro" \

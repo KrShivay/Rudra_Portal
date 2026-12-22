@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { api, createApiStore, portalBaseQuery } from "../src/index";
+import { api, createApiStore, formatGeoHeader, portalBaseQuery, setGeoFix } from "../src/index";
 import { createHandlers } from "../src/generated-handlers";
 const apiUrl = "https://api.example.test";
 const server = setupServer(...createHandlers(apiUrl));
@@ -130,4 +130,43 @@ it("does not automatically retry writes", async () => {
   );
   expect(result.error?.status).toBe(503);
   expect(calls).toBe(1);
+});
+
+it("formats X-Geo and attaches it to requests only when a fix is set", async () => {
+  expect(
+    formatGeoHeader({
+      latitude: 12.9716004,
+      longitude: 77.5946009,
+      accuracyM: 18.6,
+      fixAt: 1700000000123,
+      precision: "precise",
+    }),
+  ).toBe("12.9716,77.594601,19,1700000000123,precise");
+
+  const headers: (string | null)[] = [];
+  server.use(
+    http.get(apiUrl + "/healthz", ({ request }) => {
+      headers.push(request.headers.get("X-Geo"));
+      return HttpResponse.json({ status: "ok" });
+    }),
+  );
+  const store = createApiStore({ apiUrl, onUnauthorized: vi.fn() });
+  try {
+    setGeoFix(null);
+    await store.dispatch(api.endpoints.getHealthz.initiate(undefined, { subscribe: false }));
+    setGeoFix({
+      latitude: 12.9716,
+      longitude: 77.5946,
+      accuracyM: 25,
+      fixAt: 1700000000000,
+      precision: "approximate",
+    });
+    await store.dispatch(
+      api.endpoints.getHealthz.initiate(undefined, { subscribe: false, forceRefetch: true }),
+    );
+    expect(headers).toEqual([null, "12.9716,77.5946,25,1700000000000,approximate"]);
+  } finally {
+    setGeoFix(null);
+    store.dispatch(api.util.resetApiState());
+  }
 });

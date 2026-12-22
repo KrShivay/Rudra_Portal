@@ -52,10 +52,12 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
       cookie: "sid=fake",
       agent: { mobileNumber: "8888888888", account: "9876543210" },
       settlementReceipt: { accountNumber: "998877665544" },
+      headers: { "x-geo": "fixture-raw-geo", "x-agent-geo": "fixture-core-geo" },
+      location: { geo: { latitude: 37.12345, longitude: 70.12345 } },
       req: {
         id: "req-1",
         method: "POST",
-        url: "/?mobile=7777777777",
+        url: "/v1/transactions/events?mobile=7777777777&geo=fixture-query-geo",
         body: { pin: "1234" },
         headers: { authorization: "Bearer private", cookie: "private" },
       },
@@ -74,6 +76,11 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
     "998877665544",
     "7777777777",
     "private",
+    "fixture-raw-geo",
+    "fixture-core-geo",
+    "fixture-query-geo",
+    "37.12345",
+    "70.12345",
   ]) {
     expect(output).not.toContain(secret);
   }

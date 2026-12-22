@@ -9,5 +9,10 @@ export default defineConfig({
   globalSetup: "./support/global-setup.ts",
   timeout: 60_000,
   workers: 1,
-  use: { baseURL: baseUrl(), ignoreHTTPSErrors: true },
+  use: {
+    geolocation: { latitude: 12.9716, longitude: 77.5946 },
+    permissions: ["geolocation"],
+    baseURL: baseUrl(),
+    ignoreHTTPSErrors: true,
+  },
 });

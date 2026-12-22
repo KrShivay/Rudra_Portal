@@ -5,7 +5,7 @@ const [
   app,
   release,
   configFile,
-  deployedApps = "shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network",
+  deployedApps = "shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices",
 ] = process.argv.slice(2);
 if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(release ?? "")) throw new Error("Invalid release ID");
 const portalPlaceholder = "__PORTAL_ORIGIN__";

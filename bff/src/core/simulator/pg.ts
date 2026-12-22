@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { createHash, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import type { z } from "zod";
@@ -415,9 +416,9 @@ export async function createPgSession(
       now.getTime() +
         (pgScenario(quote.amount) === "expired" ? 10 : config.sessionValiditySeconds) * 1000,
     );
-    const [row] = await tx`insert into pg_payments (id,agent_id,client_ref,request_hash,
+    const [row] = await tx`insert into pg_payments (geo,id,agent_id,client_ref,request_hash,
       checkout_token,account_id,account_last4,destination,mode,customer_mobile,quote,status,return_url,created_at,expires_at)
-      values (${randomUUID()},${agentId},${input.clientRef},${hash},${randomUUID()},${input.accountId},
+      values (${requestGeoJson(tx)},${randomUUID()},${agentId},${input.clientRef},${hash},${randomUUID()},${input.accountId},
       ${last4},${destination ? tx.json(destination) : null},${input.mode},${mobile},${tx.json(quote)},
       'pending',${input.returnUrl},${now},${expires}) returning *`;
     return { session: view(row!), replayed: false };

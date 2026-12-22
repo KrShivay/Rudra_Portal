@@ -9,5 +9,10 @@ export default defineConfig({
   testDir: "./onboarding",
   timeout: 180_000,
   workers: 1,
-  use: { baseURL: apiUrl(), ignoreHTTPSErrors: true },
+  use: {
+    geolocation: { latitude: 12.9716, longitude: 77.5946 },
+    permissions: ["geolocation"],
+    baseURL: apiUrl(),
+    ignoreHTTPSErrors: true,
+  },
 });

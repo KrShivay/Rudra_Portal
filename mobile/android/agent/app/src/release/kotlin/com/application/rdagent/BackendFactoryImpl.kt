@@ -6,6 +6,7 @@ import com.application.rdagent.aeps.IntentRdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
+import com.application.rdagent.common.ui.lastKnownGeoFix
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 
@@ -18,6 +19,7 @@ private object ReleaseBackendFactory : AppBackendFactory {
             authProvider = { null },
             localeProvider = localeProvider,
             logger = Diagnostics.sharedHttpLogger,
+            geoProvider = { lastKnownGeoFix(AppGraph.appContext) },
         ),
     )
 

@@ -372,6 +372,13 @@
       "when": 1797777600001,
       "tag": "0052_password_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797944400000,
+      "tag": "0053_request_geo",
+      "breakpoints": true
     }
   ]
 }

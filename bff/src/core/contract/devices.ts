@@ -65,6 +65,7 @@ export const deviceBookingSummarySchema = z.object({
   model: deviceModelSchema,
   quantity: deviceQuantitySchema,
   total: amount.positive(),
+  remainingQuantity: z.number().int().nonnegative().max(10).optional(),
   status: deviceBookingStatusSchema,
   createdAt: date,
   courier: z.string().max(100).nullable(),

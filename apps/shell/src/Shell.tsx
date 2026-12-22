@@ -9,6 +9,7 @@ import {
   type RouteObject,
 } from "react-router-dom";
 import {
+  LocationGate,
   RequireActive,
   RequireAnonymous,
   RequirePending,
@@ -29,7 +30,7 @@ import {
 } from "./remotes";
 import { useLanguage } from "@rd/ui";
 import { reportError, setActiveRemote } from "./observability";
-import { shellMessages } from "./messages";
+import { locationMessages, shellMessages } from "./messages";
 
 type RetryRemote = (name: string) => Promise<boolean>;
 type RemoteErrorProps = { name?: string; retry?: RetryRemote; testId?: string };
@@ -150,6 +151,14 @@ function RouteError() {
     </Alert>
   );
 }
+function ShellLocationGate() {
+  const { language } = useLanguage();
+  return (
+    <LocationGate messages={locationMessages[language]}>
+      <Outlet />
+    </LocationGate>
+  );
+}
 // Agents who still owe a PIN, TPIN or password change are held on the setup screen.
 function RequireSetup({ children }: PropsWithChildren) {
   const session = useSession();
@@ -164,26 +173,20 @@ function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteOb
     );
     if (remote.failed)
       return [
-        { path: `/${remote.name}/*`, element: error },
+        `/${remote.name}/*`,
         ...(remote.name === "dashboard"
           ? [
-              { path: "/statement", element: error },
-              ...[
-                ...profilePages,
-                ...profileSectionPages,
-                downloadsPage,
-                kycPage,
-                { path: "/profile/security" },
-                ...["/refunds", "/commission", "/devices", "/subagents/*"].map((path) => ({
-                  path,
-                })),
-              ].map(({ path }) => ({
-                path,
-                element: error,
-              })),
+              "/statement",
+              "/profile/security",
+              "/refunds",
+              "/commission",
+              "/subagents/*",
+              ...[...profilePages, ...profileSectionPages, downloadsPage, kycPage].map(
+                (p) => p.path,
+              ),
             ]
           : []),
-      ];
+      ].map((path) => ({ path, element: error }));
     return [
       {
         element: (
@@ -218,67 +221,74 @@ function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteOb
       },
     })),
     {
-      path: "/login",
-      element: (
-        <RequireAnonymous>
-          <LoginPage />
-        </RequireAnonymous>
-      ),
-    },
-    {
-      path: "/recover/password",
-      element: (
-        <RequireAnonymous>
-          <PasswordRecoveryPage />
-        </RequireAnonymous>
-      ),
-    },
-    {
-      path: "/2fa",
-      element: (
-        <RequirePending>
-          <FactorPage />
-        </RequirePending>
-      ),
-    },
-    {
-      path: "/recover/pin",
-      element: <PinRecoveryPage />,
-    },
-    {
-      path: "/setup",
-      element: <SetupPage />,
-    },
-    {
-      element: (
-        <RequireActive>
-          <RequireSetup>
-            <Layout remotes={remotes}>
-              <Outlet />
-            </Layout>
-          </RequireSetup>
-        </RequireActive>
-      ),
-      errorElement: <RouteError />,
+      element: <ShellLocationGate />,
       children: [
         {
-          index: true,
-          element: first ? (
-            <Navigate replace to={first} />
-          ) : failedRemote ? (
-            <RemoteError name={failedRemote.name} retry={retry} />
-          ) : (
-            <Typography>Choose a page when it becomes available.</Typography>
+          path: "/login",
+          element: (
+            <RequireAnonymous>
+              <LoginPage />
+            </RequireAnonymous>
           ),
         },
-        ...children,
         {
-          path: supportPage.path,
-          lazy: async () => ({ Component: (await import("./support/SupportPage")).SupportPage }),
+          path: "/recover/password",
+          element: (
+            <RequireAnonymous>
+              <PasswordRecoveryPage />
+            </RequireAnonymous>
+          ),
         },
         {
-          path: "*",
-          element: <NotFound />,
+          path: "/2fa",
+          element: (
+            <RequirePending>
+              <FactorPage />
+            </RequirePending>
+          ),
+        },
+        {
+          path: "/recover/pin",
+          element: <PinRecoveryPage />,
+        },
+        {
+          path: "/setup",
+          element: <SetupPage />,
+        },
+        {
+          element: (
+            <RequireActive>
+              <RequireSetup>
+                <Layout remotes={remotes}>
+                  <Outlet />
+                </Layout>
+              </RequireSetup>
+            </RequireActive>
+          ),
+          errorElement: <RouteError />,
+          children: [
+            {
+              index: true,
+              element: first ? (
+                <Navigate replace to={first} />
+              ) : failedRemote ? (
+                <RemoteError name={failedRemote.name} retry={retry} />
+              ) : (
+                <Typography>Choose a page when it becomes available.</Typography>
+              ),
+            },
+            ...children,
+            {
+              path: supportPage.path,
+              lazy: async () => ({
+                Component: (await import("./support/SupportPage")).SupportPage,
+              }),
+            },
+            {
+              path: "*",
+              element: <NotFound />,
+            },
+          ],
         },
       ],
     },

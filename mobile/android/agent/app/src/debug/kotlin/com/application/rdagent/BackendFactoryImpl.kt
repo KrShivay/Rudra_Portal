@@ -18,6 +18,7 @@ import com.application.rdagent.aeps.SimulatedRdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
+import com.application.rdagent.common.ui.lastKnownGeoFix
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.ui.components.KitModalDialog
@@ -78,6 +79,7 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
                 localeProvider = localeProvider,
                 debugHostAddress = BuildConfig.DEBUG_HOST_ADDRESS,
                 logger = Diagnostics.sharedHttpLogger,
+                geoProvider = { lastKnownGeoFix(AppGraph.appContext) },
             ),
         )
     }

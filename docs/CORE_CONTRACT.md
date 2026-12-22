@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.43`.
+back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.45`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -36,6 +36,9 @@ API values are English. Send codes for enumerated choices, Latin-script free tex
 English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
+
+- `1.0.0-draft.45` adds optional device-location metadata on agent writes.
+- `1.0.0-draft.44` adds device subscription status and distributor dispatch to active sub-agents.
 
 - `1.0.0-draft.43` adds CMS employee lookup and employee OTP cash pickup authorization, settlement, and history.
 - `1.0.0-draft.42` adds direct-member network reversals, available member balances and separate, versioned reversal consent.
@@ -840,6 +843,63 @@ booking to `dispatched` or `delivered` immediately, and the `reversal` scenario 
 
 The generated [device booking](core-handover/devices.md) page has request and response
 examples for every status.
+
+### Agent location on writes (draft 45)
+
+The BFF sends the validated device fix in the optional X-Agent-Geo header
+on Core writes made for an agent request. The header contains one JSON object
+using the same schema as onboarding capture geo: latitude (−90 to 90),
+longitude (−180 to 180), accuracyM (nonnegative integer), fixAt (ISO UTC
+timestamp), precision (precise or approximate), and mock (boolean).
+Reads and background or non-agent writes can omit it. Invalid metadata receives
+a field-free 422 response. Location is stored with the original transaction
+when created and excluded from responses and idempotency comparisons.
+
+### Subscription status and sub-agent dispatch (draft 44)
+
+Paths are relative to `/v1/agents/{agentId}/devices`.
+
+| Operation                 | Method and path                    | Purpose                                                                        |
+| ------------------------- | ---------------------------------- | ------------------------------------------------------------------------------ |
+| `listDeviceSubscriptions` | `GET /subscriptions`               | List subscription statuses by start date, newest first.                        |
+| `lookupDispatchRecipient` | `POST /dispatch-recipients/lookup` | Resolve a 10-digit Indian mobile to the caller’s active sub-agent ID and name. |
+| `dispatchDevices`         | `POST /dispatches`                 | Record an allocation of purchased units to a sub-agent.                        |
+| `listDeviceDispatches`    | `GET /dispatches`                  | List dispatch summaries newest first.                                          |
+| `getDeviceDispatch`       | `GET /dispatches/{id}`             | Read an agent-scoped receipt by the original `clientRef`.                      |
+
+Subscription records carry a device, optional serial, plan, start date, optional end
+and renewal dates, and status (`active`, `expired`, `pending`, `cancelled`). The list
+includes all statuses. Both lists accept `cursor` and `limit` (default 25, maximum 100) and return a nullable `nextCursor`.
+
+Booking lists return `remainingQuantity` for dispatch selection. The property is
+optional on the wire for compatibility with draft 43, and draft 44 providers
+should populate it on list rows. Zero denotes an ineligible or fully allocated
+order. A dispatch takes the booking ID, looked-up recipient ID, quantity and one
+shipping-details string. Core checks current recipient ownership and status,
+order ownership and eligibility, and `quantity <= purchasedQuantity - alreadyDispatched`
+under the same transaction that records the allocation. The simulator allows
+settled purchases outside its cancellation/refund scenario. It records the
+allocation without a wallet debit. The receipt includes the saved recipient and
+device names, quantity, shipping details, recording time and `recorded` status.
+
+Dispatch requires a distributor. The BFF verifies a fresh six-digit TPIN before
+each write, including a replay. TPIN stays in the BFF. Core matches `Idempotency-Key`
+to `clientRef`, uses that reference as the receipt ID and returns 201 on creation
+or 200 on the same request. A changed request on the same key returns 409
+`IDEMPOTENCY_CONFLICT`. Core returns 404 for an unavailable recipient, purchase or
+receipt, and 409 `DEVICE_DISPATCH_QUANTITY_UNAVAILABLE` for insufficient stock.
+The BFF resolves an uncertain result through its idempotency key and the Core
+receipt read. A missing receipt can still be followed by the original write
+completing. A retry uses the same payload and key. Keep shipping details and the
+lookup mobile out of logs and audit metadata.
+
+**Questions for the Java team**
+
+Does dispatch transfer stock, ownership or both? Who fulfils shipping, and
+which events, tracking details and reversal rules will Core expose? Can a paid
+order be allocated before physical delivery? Which directory states qualify a
+recipient? Confirm when subscriptions start, who renews them, how they are billed
+(see question 36), and whether dispatch moves the subscription or serial assignment.
 
 ## Agent KYC
 

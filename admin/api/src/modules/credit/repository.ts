@@ -105,7 +105,7 @@ function cursorCondition(cursor: string) {
 async function getRequest(db: CreditDb | CreditTx, id: string) {
   const [row] = await requestRows(db).where(eq(creditRequests.id, id));
   if (!row) throw notFound();
-  return requestView(row);
+  return { ...requestView(row), geo: row.request.geo };
 }
 
 function accountCursorCondition(cursor: string) {

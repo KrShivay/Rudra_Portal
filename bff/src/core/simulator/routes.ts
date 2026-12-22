@@ -156,6 +156,15 @@ import {
   type CreateDeviceBooking,
   type DeviceBookingQuery,
 } from "../contract/devices.js";
+import type { CreateDeviceDispatch } from "../contract/device-dispatch.js";
+import {
+  dispatchDevices,
+  getDeviceDispatch,
+  listDeviceDispatches,
+  listDeviceSubscriptions,
+  lookupDispatchRecipient,
+  seedDeviceSubscriptions,
+} from "./device-dispatch.js";
 import {
   advanceDeviceDispatch,
   getDeviceBooking,
@@ -811,6 +820,35 @@ export function registerSimulatorRoutes(
               params.subAgentId!,
               request.body as SubAgentServicesInput,
             );
+          case "listDeviceSubscriptions":
+            return listDeviceSubscriptions(
+              store.sql,
+              params.agentId!,
+              request.query as DeviceBookingQuery,
+            );
+          case "lookupDispatchRecipient":
+            return lookupDispatchRecipient(
+              store.sql,
+              params.agentId!,
+              (request.body as { mobile: string }).mobile,
+            );
+          case "dispatchDevices": {
+            const { dispatch, replayed } = await dispatchDevices(
+              store.sql,
+              params.agentId!,
+              request.body as CreateDeviceDispatch,
+              request.headers["idempotency-key"],
+            );
+            return reply.code(replayed ? 200 : 201).send(dispatch);
+          }
+          case "listDeviceDispatches":
+            return listDeviceDispatches(
+              store.sql,
+              params.agentId!,
+              request.query as DeviceBookingQuery,
+            );
+          case "getDeviceDispatch":
+            return getDeviceDispatch(store.sql, params.agentId!, params.id!);
           case "listDeviceCatalogue":
             return simulatorDeviceCatalogue;
           case "listDeviceBookings":
@@ -1293,7 +1331,9 @@ export function registerSimulatorRoutes(
     simulatorControlPaths.subAgentsSeed,
     { schema: { body: subAgentSeedSchema } },
     async (req, reply) => {
-      await seedSubAgents(store.sql, subAgentSeedSchema.parse(req.body));
+      const seed = subAgentSeedSchema.parse(req.body);
+      await seedSubAgents(store.sql, seed);
+      await seedDeviceSubscriptions(store.sql, seed.agentId);
       return reply.code(204).send();
     },
   );

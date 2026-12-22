@@ -1,3 +1,4 @@
+import type { RequestGeo } from "../../platform/request-geo.js";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -41,6 +42,7 @@ export const wallets = pgTable(
 export const transactions = pgTable(
   "transactions",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: text("id").primaryKey(),
     clientRef: uuid("client_ref").notNull().unique(),
     agentId: uuid("agent_id")
@@ -254,6 +256,7 @@ export const dmtQuotes = pgTable(
 export const dmtTransfers = pgTable(
   "dmt_transfers",
   {
+    geo: jsonb().$type<RequestGeo>(),
     transactionId: text("transaction_id")
       .primaryKey()
       .references(() => transactions.id),
@@ -349,6 +352,39 @@ export const deviceBookings = pgTable("device_bookings", {
   deliveredAt: time("delivered_at"),
 });
 
+export const deviceSubscriptions = pgTable(
+  "device_subscriptions",
+  {
+    agentId: uuid("agent_id").notNull(),
+    id: uuid().notNull(),
+    startsOn: date("starts_on").notNull(),
+    details: jsonb().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.id] }),
+    index("device_subscriptions_page_idx").on(t.agentId, t.startsOn.desc(), t.id.desc()),
+  ],
+);
+
+export const deviceDispatches = pgTable(
+  "device_dispatches",
+  {
+    geo: jsonb().$type<RequestGeo>(),
+    agentId: uuid("agent_id").notNull(),
+    id: uuid().notNull(),
+    bookingId: text("booking_id").notNull(),
+    quantity: integer().notNull(),
+    createdAt: time("created_at").notNull(),
+    details: jsonb().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.agentId, t.id] }),
+    index("device_dispatches_page_idx").on(t.agentId, t.createdAt.desc(), t.id.desc()),
+    index("device_dispatches_booking_idx").on(t.bookingId),
+    check("device_dispatches_quantity_check", sql`${t.quantity} between 1 and 10`),
+  ],
+);
+
 // Agent eKYC. Only the masked Aadhaar and the deterministic outcome are kept, never the number.
 export const agentKyc = pgTable("agent_kyc", {
   agentId: uuid("agent_id").primaryKey(),
@@ -425,6 +461,7 @@ export const subAgents = pgTable(
 export const upiCollections = pgTable(
   "upi_collections",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     clientRef: uuid("client_ref").notNull(),
     agentId: uuid("agent_id").notNull(),
@@ -585,6 +622,7 @@ export const cmsFetches = pgTable(
 export const cmsPayments = pgTable(
   "cms_payments",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id").notNull(),
     clientRef: uuid("client_ref").notNull(),
@@ -631,6 +669,7 @@ export const licFetches = pgTable(
 export const licPayments = pgTable(
   "lic_payments",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id").notNull(),
     clientRef: uuid("client_ref").notNull(),
@@ -660,6 +699,7 @@ export const licPayments = pgTable(
 export const pgPayments = pgTable(
   "pg_payments",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id").notNull(),
     clientRef: uuid("client_ref").notNull(),
@@ -718,6 +758,7 @@ export const networkQuotes = pgTable(
 export const networkTransfers = pgTable(
   "network_transfers",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     clientRef: uuid("client_ref").notNull(),
     quoteId: uuid("quote_id").notNull(),
@@ -866,6 +907,7 @@ export const onboardingAttempts = pgTable(
 export const creditRequestEdits = pgTable(
   "credit_request_edits",
   {
+    geo: jsonb().$type<RequestGeo>(),
     clientRef: uuid("client_ref").notNull(),
     transactionId: text("transaction_id").notNull(),
     agentId: uuid("agent_id").notNull(),
@@ -882,6 +924,7 @@ export const creditRequestEdits = pgTable(
 export const pgTransferWrites = pgTable(
   "pg_transfer_writes",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id").notNull(),
     clientRef: uuid("client_ref").notNull(),
@@ -995,6 +1038,7 @@ export const pgImpsVerifications = pgTable("pg_imps_verifications", {
 export const pgTopUps = pgTable(
   "pg_top_ups",
   {
+    geo: jsonb().$type<RequestGeo>(),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id").notNull(),
     checkoutToken: uuid("checkout_token").notNull().unique(),

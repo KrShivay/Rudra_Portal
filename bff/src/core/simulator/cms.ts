@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import {
@@ -300,9 +301,9 @@ export async function payCms(sql: postgres.Sql, agentId: string, input: CoreCmsP
     if (status === "pending")
       await tx`update wallets set held=held+${quote.total},updated_at=${now} where agent_id=${owner}`;
     const [row] =
-      await tx`insert into cms_payments (id,agent_id,client_ref,fetch_ref,biller_id,biller_name,reference,
+      await tx`insert into cms_payments (geo,id,agent_id,client_ref,fetch_ref,biller_id,biller_name,reference,
       amount,fee,status,reason,created_at,completed_at,resolves_at)
-      values (${randomUUID()},${owner},${clientRef},${fetchRef},${biller.id},${biller.name},${reference},
+      values (${requestGeoJson(tx)},${randomUUID()},${owner},${clientRef},${fetchRef},${biller.id},${biller.name},${reference},
       ${quote.amount},${quote.fee},${status},${reason},${now},${status === "pending" ? null : now},
       ${status === "pending" ? new Date(now.getTime() + 8000) : null}) returning *`;
     return { payment: view(row!), replayed: false };
@@ -487,9 +488,9 @@ export async function initiateCmsDeposition(
       });
     // The simulator models partner SMS using the fixture code for this challenge generation.
     const [row] = await tx`insert into cms_payments
-      (id,agent_id,client_ref,fetch_ref,biller_id,biller_name,reference,amount,fee,status,
+      (geo,id,agent_id,client_ref,fetch_ref,biller_id,biller_name,reference,amount,fee,status,
        created_at,kind,employee_challenge)
-      values (${clientRef},${owner},${clientRef},${randomUUID()},'cash_pickup','Cash pickup',
+      values (${requestGeoJson(tx)},${clientRef},${owner},${clientRef},${randomUUID()},'cash_pickup','Cash pickup',
         ${employeeCode},${amount},${fee},'pending',${now},'cash_pickup',
         ${tx.json(newChallenge(now))}) returning *`;
     return { deposition: depositionView(row!), replayed: false };

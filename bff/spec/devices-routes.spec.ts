@@ -2,10 +2,14 @@ import cookie from "@fastify/cookie";
 import Fastify, { type FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CoreProblemError, CoreUnavailableError } from "../src/core/contract/client.js";
+import {
+  CoreOutcomeUnknownError,
+  CoreProblemError,
+  CoreUnavailableError,
+} from "../src/core/contract/client.js";
 import { registerDeviceRoutes } from "../src/modules/devices/routes.js";
 import { ApplicationError, mapError } from "../src/platform/errors.js";
-import { idempotencyKeys } from "../src/platform/db-schema.js";
+import { auditLog, idempotencyKeys, moneySubmissions } from "../src/platform/db-schema.js";
 import { registerResponseSecurityHeaders } from "../src/platform/security.js";
 import { testConfig } from "./helpers.js";
 
@@ -50,7 +54,13 @@ let app: FastifyInstance;
 afterEach(async () => app?.close());
 
 async function setup(
-  options: { aeps?: boolean; required?: string[]; stored?: unknown; blockedUntil?: Date } = {},
+  options: {
+    aeps?: boolean;
+    required?: string[];
+    stored?: unknown;
+    blockedUntil?: Date;
+    role?: string;
+  } = {},
 ) {
   app = Fastify();
   app.setValidatorCompiler(validatorCompiler);
@@ -82,11 +92,17 @@ async function setup(
     createDeviceBooking: vi.fn().mockResolvedValue({ booking, replayed: false }),
     listDeviceBookings: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
     getDeviceBooking: vi.fn().mockResolvedValue(booking),
+    listDeviceSubscriptions: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    lookupDispatchRecipient: vi.fn().mockResolvedValue({ id: agentId, name: "Fixture Recipient" }),
+    listDeviceDispatches: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+    getDeviceDispatch: vi.fn(),
+    dispatchDevices: vi.fn(),
   };
   const factors = {
     current: vi.fn().mockResolvedValue({
       session: { agentId },
       profile: {
+        role: options.role ?? "agent",
         required: options.required ?? [],
         moneyBlockedUntil: options.blockedUntil ?? null,
         entitlements: [{ serviceCode: "aeps", enabled: options.aeps ?? true }],
@@ -130,6 +146,104 @@ describe("device routes", () => {
     expect((await app.inject("/v1/devices/bookings/bad id")).statusCode).toBe(422);
   });
 
+  it("lists subscription status for agents and gates dispatch by distributor role", async () => {
+    const { core } = await setup();
+    expect((await app.inject("/v1/devices/subscriptions")).json()).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+    const denied = await app.inject("/v1/devices/dispatches");
+    expect([denied.statusCode, denied.json().code]).toEqual([403, "DEVICE_DISPATCH_FORBIDDEN"]);
+    expect(core.listDeviceDispatches).not.toHaveBeenCalled();
+  });
+
+  it("validates dispatch fields and looks up recipients without TPIN", async () => {
+    const { core, factors } = await setup({ role: "distributor" });
+    const lookup = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dispatch-recipients/lookup",
+      payload: { mobile: "9999000001" },
+    });
+    expect(lookup.json()).toEqual({ id: agentId, name: "Fixture Recipient" });
+    const bad = await app.inject({
+      method: "POST",
+      url: "/v1/devices/dispatches",
+      headers: { "idempotency-key": key },
+      payload: {
+        bookingId: booking.id,
+        recipientId: agentId,
+        shippingDetails: "",
+        quantity: 0,
+        tpin: "123",
+      },
+    });
+    expect(bad.statusCode).toBe(422);
+    expect(Object.keys(bad.json().fieldErrors).sort()).toEqual([
+      "quantity",
+      "shippingDetails",
+      "tpin",
+    ]);
+    expect(factors.verifyTpin).not.toHaveBeenCalled();
+    expect(core.dispatchDevices).not.toHaveBeenCalled();
+  });
+
+  it("recovers a pending dispatch by key and verifies fresh TPIN before replaying", async () => {
+    const { requestHash } = await import("../src/platform/idempotency.js");
+    const input = {
+      bookingId: booking.id,
+      recipientId: agentId,
+      shippingDetails: "Fixture office",
+      quantity: 1,
+    };
+    const stored = {
+      operation: "device.dispatch.created",
+      requestHash: requestHash(input),
+      resourceId: "00000000-0000-4000-8000-0000000000cc",
+    };
+    const dispatch = {
+      ...input,
+      id: stored.resourceId,
+      device: model.name,
+      recipientName: "Fixture Recipient",
+      status: "recorded",
+      createdAt: booking.createdAt,
+    };
+    const { core, factors, inserted } = await setup({ role: "distributor", stored });
+    const send = (tpin?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/devices/dispatches",
+        headers: { "idempotency-key": key },
+        payload: { ...input, tpin },
+      });
+    core.dispatchDevices.mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout"));
+    expect((await send("123456")).json()).toMatchObject({
+      status: "pending",
+      requestId: expect.any(String),
+    });
+    core.getDeviceDispatch.mockResolvedValueOnce(dispatch);
+    const found = await app.inject(`/v1/devices/dispatches/by-key/${key}`);
+    expect(found.json().dispatch).toMatchObject(dispatch);
+    factors.verifyTpin.mockRejectedValueOnce(
+      new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", { reason: "TEST_TPIN_REQUIRED" }),
+    );
+    expect((await send()).json().code).toBe("TPIN_REQUIRED");
+    expect(core.dispatchDevices).toHaveBeenCalledTimes(1);
+    core.dispatchDevices.mockResolvedValueOnce({ dispatch, replayed: true });
+    expect((await send("654321")).statusCode).toBe(200);
+    expect(factors.verifyTpin.mock.calls.map((args) => args[1])).toEqual([
+      "123456",
+      undefined,
+      "654321",
+    ]);
+    expect(core.dispatchDevices).toHaveBeenLastCalledWith(
+      agentId,
+      { ...input, clientRef: stored.resourceId },
+      expect.anything(),
+    );
+    expect(inserted).toHaveLength(0);
+  });
+
   it("requires the AePS entitlement", async () => {
     const { core } = await setup({ aeps: false });
     for (const response of [await app.inject("/v1/devices/catalogue"), await post()])
@@ -150,9 +264,9 @@ describe("device routes", () => {
     const sent = core.createDeviceBooking.mock.calls[0]![0];
     expect(sent).toMatchObject({ agentId, modelId: "rd-scan", total: 177_000 });
     expect(sent).not.toHaveProperty("tpin");
-    expect(inserted).toHaveLength(2);
+    expect(inserted.map(([table]) => table)).toEqual([idempotencyKeys, auditLog, moneySubmissions]);
     expect(JSON.stringify(inserted.map(([, value]) => value))).not.toContain("Sample Street");
-    expect(inserted[0]![0]).toBe(idempotencyKeys);
+    expect(inserted[2]![1]).toMatchObject({ id: sent.clientRef, agentId });
   });
 
   it("rejects bad input and money guards before Core", async () => {

@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { createHash, randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { z } from "zod";
@@ -375,9 +376,9 @@ async function createCollection(
     const label = cash ? "Cash%20withdrawal" : "Merchant%20payment";
     const payee = cash ? "Fictional%20Cash" : "Fictional%20Merchant";
     const qrPayload = `upi://pay?pa=${id.slice(0, 8)}@simbank&pn=${payee}&tr=${id}&am=${rupees}&cu=INR&tn=${label}`;
-    await tx`insert into upi_collections (id,client_ref,agent_id,request_hash,customer_mobile,kind,amount,fee,
+    await tx`insert into upi_collections (geo,id,client_ref,agent_id,request_hash,customer_mobile,kind,amount,fee,
       commission,status,scenario,pay_at,expires_at,qr_payload,created_at,updated_at)
-      values (${id},${input.clientRef},${agentId},${hash},${cash?.customerMobile ?? ""},${kind},${input.amount},${fee},
+      values (${requestGeoJson(tx)},${id},${input.clientRef},${agentId},${hash},${cash?.customerMobile ?? ""},${kind},${input.amount},${fee},
       ${cash ? commissionOf(input.amount) : 0},'pending',${scenario},${payAt},${expiresAt},${qrPayload},${now},${now})`;
     return { id, replayed: false };
   });

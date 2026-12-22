@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
-import { api, type createApiStore, type TransactionView } from "@rd/api-client";
+import {
+  api,
+  formatGeoHeader,
+  getGeoFix,
+  type createApiStore,
+  type TransactionView,
+} from "@rd/api-client";
 import { z } from "zod";
 import { useAppConfig } from "./index";
 import { useSession } from "./session";
@@ -67,9 +73,13 @@ export function useTransactionEvents(onEvent?: (view: TransactionView) => void) 
     function connect() {
       if (paused) return;
       setStatus("connecting");
-      const stream = new EventSource(apiUrl.replace(/\/$/, "") + "/v1/transactions/events", {
-        withCredentials: true,
-      });
+      // EventSource cannot send headers, so the location travels as the same X-Geo value.
+      const geo = getGeoFix();
+      const query = geo ? `?geo=${encodeURIComponent(formatGeoHeader(geo))}` : "";
+      const stream = new EventSource(
+        apiUrl.replace(/\/$/, "") + "/v1/transactions/events" + query,
+        { withCredentials: true },
+      );
       source = stream;
       stream.onopen = () => {
         if (source !== stream) return;

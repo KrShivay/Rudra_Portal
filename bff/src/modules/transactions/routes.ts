@@ -1,3 +1,4 @@
+import { assertRealRequestLocation } from "../../platform/location.js";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -163,6 +164,10 @@ export async function registerTransactionRoutes(
       },
     },
     async (r, reply) => {
+      const { service, details } = r.body;
+      // AePS enquiries use the transaction endpoint but do not move money.
+      if (service !== "aeps" || !["balance", "mini_statement"].includes(String(details.kind)))
+        assertRealRequestLocation();
       const { session, blockedUntil } = authorized.get(r.raw)!;
       const enabled = await deps.database.db
         .select({ enabled: entitlements.enabled })
@@ -280,7 +285,13 @@ export async function registerTransactionRoutes(
   if (!appSurface) {
     api.get(
       "/transactions/events",
-      { schema: { operationId: "streamTransactions", response: { ...errors } } },
+      {
+        schema: {
+          operationId: "streamTransactions",
+          querystring: z.object({ geo: z.string().optional() }),
+          response: { ...errors },
+        },
+      },
       async (r, reply) => {
         const id = r.cookies[sessionCookie];
         const { session } = await deps.factors.current(id, true);

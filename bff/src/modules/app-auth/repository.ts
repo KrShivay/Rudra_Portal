@@ -1,3 +1,4 @@
+import { saveSessionGeo } from "../../platform/session-geo.js";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "@rd/server-kit/password";
@@ -123,6 +124,7 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
       ),
     );
     await tx.insert(appRefreshTokens).values({ ...app, tokenHash, createdAt: now, expiresAt });
+    await saveSessionGeo(tx, `app:${app.familyId}`, app.agentId);
     await tx.update(appDevices).set({ lastSeenAt: now }).where(eq(appDevices.id, app.deviceId));
   }
 
@@ -207,6 +209,7 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
       };
     if (row.refreshExpiresAt <= clock())
       return { error: sessionExpired("APP_REFRESH_FAMILY_EXPIRED", ids) };
+    await saveSessionGeo(db, `app:${app.familyId}`, agentId);
     return {
       identity: {
         agentCode: String(row.agentCode),

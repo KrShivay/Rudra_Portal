@@ -21,12 +21,19 @@ export function startupDiagnostic(error: unknown): string {
 }
 
 const redactionPaths = [
-  ...onboardingContextHeaders.flatMap((name) => [
+  ...[...onboardingContextHeaders, "x-agent-geo", "X-Geo", "X-Agent-Geo"].flatMap((name) => [
     `['${name}']`,
     `headers['${name}']`,
     `*.headers['${name}']`,
     `*['${name}']`,
   ]),
+  "geo",
+  "location.geo",
+  "record.geo",
+  "latitude",
+  "longitude",
+  "*.latitude",
+  "*.longitude",
   "context",
   "*.context",
   "*.body.context",

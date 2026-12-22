@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useListDeviceCatalogueQuery } from "@rd/api-client";
+import { useLanguage, useSession } from "@rd/platform";
 import {
   Box,
   Button,
@@ -17,6 +18,10 @@ import {
 } from "@rd/ui";
 import { DevicesBooking, type DeviceModel } from "./DevicesBooking";
 import { DevicesOrders } from "./DevicesOrders";
+import { deviceStatusMessages } from "./device-status-messages";
+
+const Subscription = lazy(() => import("./DevicesSubscription"));
+const Dispatch = lazy(() => import("./DevicesDispatch"));
 
 const kinds = { rd: "RD device", matm: "mATM" } as const;
 const money = (paise: number) => formatInr(paise / 100);
@@ -88,45 +93,89 @@ export function Component() {
   const catalogue = useListDeviceCatalogueQuery(undefined, { refetchOnMountOrArgChange: true });
   const [model, setModel] = useState<DeviceModel>();
   const { notify } = useToast();
+  const session = useSession();
+  const distributor = session.status === "active" && session.agent.role === "distributor";
+  const { language } = useLanguage();
+  const msg = deviceStatusMessages[language];
+  const [tab, setTab] = useState<"booking" | "orders" | "subscription" | "dispatch">("booking");
+  const [openedDispatch, setOpenedDispatch] = useState(false);
+
   return (
     <Stack spacing={3}>
       <PageHeader
         title="Device booking"
         description="Book RD fingerprint scanners and mATM devices for AePS and track their delivery."
       />
-      <Stack spacing={1.5} component="section" aria-labelledby="device-models">
-        <Typography id="device-models" component="h2" variant="h3">
-          Devices
-        </Typography>
-        {catalogue.isError ? (
-          <ErrorState title="Devices unavailable" onRetry={catalogue.refetch} />
-        ) : !catalogue.currentData ? (
-          <Box role="status" aria-label="Loading devices">
-            <Skeleton sx={{ height: 200 }} />
-          </Box>
-        ) : catalogue.currentData.items.length ? (
-          <Box
-            sx={{
-              display: "grid",
-              gap: 2,
-              gridTemplateColumns: { xs: "1fr", md: "repeat(auto-fill, minmax(280px, 1fr))" },
-            }}
-          >
-            {catalogue.currentData.items.map((item) => (
-              <ModelCard key={item.id} model={item} onBook={() => setModel(item)} />
-            ))}
-          </Box>
-        ) : (
-          // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
-          <EmptyState title="No devices on sale">Check back later.</EmptyState>
+      <Stack direction="row" flexWrap="wrap" gap={1}>
+        {(["booking", "orders", "subscription", ...(distributor ? ["dispatch"] : [])] as const).map(
+          (item) => {
+            const name = item as typeof tab;
+            return (
+              <Button
+                key={name}
+                data-testid={`devices-${name}-tab`}
+                aria-pressed={tab === name}
+                variant={tab === name ? "contained" : "outlined"}
+                onClick={() => {
+                  setTab(name);
+                  if (name === "dispatch") setOpenedDispatch(true);
+                }}
+              >
+                {msg[name]}
+              </Button>
+            );
+          },
         )}
       </Stack>
-      <Stack spacing={1.5} component="section" aria-labelledby="device-orders">
-        <Typography id="device-orders" component="h2" variant="h3">
-          My bookings
-        </Typography>
-        <DevicesOrders />
-      </Stack>
+      {tab === "booking" && (
+        <Stack spacing={1.5} component="section" aria-labelledby="device-models">
+          <Typography id="device-models" component="h2" variant="h3">
+            Devices
+          </Typography>
+          {catalogue.isError ? (
+            <ErrorState title="Devices unavailable" onRetry={catalogue.refetch} />
+          ) : !catalogue.currentData ? (
+            <Box role="status" aria-label="Loading devices">
+              <Skeleton sx={{ height: 200 }} />
+            </Box>
+          ) : catalogue.currentData.items.length ? (
+            <Box
+              sx={{
+                display: "grid",
+                gap: 2,
+                gridTemplateColumns: { xs: "1fr", md: "repeat(auto-fill, minmax(280px, 1fr))" },
+              }}
+            >
+              {catalogue.currentData.items.map((item) => (
+                <ModelCard key={item.id} model={item} onBook={() => setModel(item)} />
+              ))}
+            </Box>
+          ) : (
+            // eslint-disable-next-line rd/require-test-id -- Preserved from dashboard DevicesPage.
+            <EmptyState title="No devices on sale">Check back later.</EmptyState>
+          )}
+        </Stack>
+      )}
+      {(tab === "booking" || tab === "orders") && (
+        <Stack spacing={1.5} component="section" aria-labelledby="device-orders">
+          <Typography id="device-orders" component="h2" variant="h3">
+            My bookings
+          </Typography>
+          <DevicesOrders />
+        </Stack>
+      )}
+      {tab === "subscription" && (
+        <Suspense fallback={<Skeleton data-testid="devices-subscription-loading" />}>
+          <Subscription />
+        </Suspense>
+      )}
+      {openedDispatch && distributor && (
+        <Box hidden={tab !== "dispatch"}>
+          <Suspense fallback={<Skeleton data-testid="devices-dispatch-loading" />}>
+            <Dispatch />
+          </Suspense>
+        </Box>
+      )}
       {model && (
         <DevicesBooking
           model={model}

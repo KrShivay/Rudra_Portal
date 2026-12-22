@@ -2,6 +2,9 @@ package com.application.rdagent.signin
 
 import android.Manifest
 import android.app.Application
+import android.location.LocationManager
+import android.provider.Settings
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
@@ -12,10 +15,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
-import androidx.activity.compose.LocalActivityResultRegistryOwner
 import com.application.rdagent.common.ui.AgentStrings
 import dev.rd.kit.ui.theme.KitTheme
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +34,12 @@ class SignInLocationPromptTest {
     val rule = createComposeRule()
 
     private fun app(): Application = RuntimeEnvironment.getApplication()
+
+    private fun setGpsEnabled(enabled: Boolean) {
+        val lm = app().getSystemService(LocationManager::class.java)
+        shadowOf(lm).setLocationEnabled(enabled)
+        shadowOf(lm).setProviderEnabled(LocationManager.GPS_PROVIDER, enabled)
+    }
 
     private fun deniedPermissionRegistryOwner(): ActivityResultRegistryOwner =
         object : ActivityResultRegistryOwner {
@@ -55,34 +63,33 @@ class SignInLocationPromptTest {
         }
 
     @Test
-    fun showsExplanationPromptWhenPermissionMissingAndAllowsSkip() {
+    fun blocksSignInWhenPermissionMissingWithNoSkipOption() {
         shadowOf(app()).denyPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
-        var dismissed = false
+        setGpsEnabled(true)
 
         rule.setContent {
             KitTheme {
-                SignInLocationPrompt(onDismissed = { dismissed = true })
+                SignInLocationPrompt()
             }
         }
 
         rule.onNodeWithTag("signin-location-dialog").assertIsDisplayed()
         rule.onNodeWithText(AgentStrings.en.signInLocationTitle).assertIsDisplayed()
         rule.onNodeWithText(AgentStrings.en.locationAllow).assertIsDisplayed()
-        rule.onNodeWithText(AgentStrings.en.signInLocationNotNow).performClick()
-
-        assertTrue(dismissed)
-        rule.onNodeWithTag("signin-location-dialog").assertDoesNotExist()
+        rule.onNodeWithText("Not now").assertDoesNotExist()
+        rule.onNodeWithText("Continue to sign in").assertDoesNotExist()
     }
 
     @Test
-    fun refusedPermissionExplainsAndAllowsRetryWithoutBlocking() {
+    fun refusedPermissionBlocksWithOpenSettingsAndRetry() {
         shadowOf(app()).denyPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
+        setGpsEnabled(true)
 
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides deniedPermissionRegistryOwner()) {
@@ -95,16 +102,44 @@ class SignInLocationPromptTest {
         rule.onNodeWithText(AgentStrings.en.locationAllow).performClick()
         rule.onNodeWithTag("signin-location-refused-banner").assertIsDisplayed()
         rule.onNodeWithText(AgentStrings.en.locationRetry).assertIsDisplayed()
-        rule.onNodeWithText(AgentStrings.en.signInLocationContinue).performClick()
-        rule.onNodeWithTag("signin-location-dialog").assertDoesNotExist()
+        rule.onNodeWithText(AgentStrings.en.locationOpenSettings).performClick()
+
+        val started = shadowOf(app()).nextStartedActivity
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, started?.action)
+        rule.onNodeWithTag("signin-location-dialog").assertIsDisplayed()
     }
 
     @Test
-    fun doesNotShowPromptWhenPermissionAlreadyGranted() {
+    fun gpsDisabledBlocksWithOpenLocationSettingsAndRetry() {
         shadowOf(app()).grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
+        setGpsEnabled(false)
+
+        rule.setContent {
+            KitTheme {
+                SignInLocationPrompt()
+            }
+        }
+
+        rule.onNodeWithTag("signin-location-dialog").assertIsDisplayed()
+        rule.onNodeWithText(AgentStrings.en.locationGpsTitle).assertIsDisplayed()
+        rule.onNodeWithText(AgentStrings.en.locationRetry).assertIsDisplayed()
+        rule.onNodeWithText(AgentStrings.en.locationOpenSettings).performClick()
+
+        val started = shadowOf(app()).nextStartedActivity
+        assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, started?.action)
+        rule.onNodeWithTag("signin-location-dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun doesNotShowPromptWhenPermissionAndGpsReady() {
+        shadowOf(app()).grantPermissions(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        )
+        setGpsEnabled(true)
 
         rule.setContent {
             KitTheme {

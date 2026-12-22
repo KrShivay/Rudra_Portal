@@ -16,7 +16,7 @@ node --input-type=module <<'JS'
 import { readFileSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { BlockList, isIP } from 'node:net';
 import { resolve, dirname } from 'node:path';
-const remotes = ['dashboard', 'credit', 'recharge', 'bbps', 'dmt', 'aeps', 'settlement', 'upi', 'pg', 'insurance', 'cms', 'network'].map(name => {
+const remotes = ['dashboard', 'credit', 'recharge', 'bbps', 'dmt', 'aeps', 'settlement', 'upi', 'pg', 'insurance', 'cms', 'network', 'devices'].map(name => {
   const key = name.toUpperCase() + '_DOMAIN';
   const domain = process.env[key];
   if (!domain) throw new Error(`${key} is required to render the ${name} origin`);

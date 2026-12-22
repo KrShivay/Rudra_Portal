@@ -1,3 +1,4 @@
+import { enforceLocation } from "./platform/location.js";
 import { registerNetworkRoutes } from "./modules/network/routes.js";
 import { registerCmsRoutes } from "./modules/cms/routes.js";
 import {
@@ -468,6 +469,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   });
   await registerSecurity(app, config, dependencies.redis, (request) => globalRejection(request));
   registerResponseSecurityHeaders(app);
+  app.addHook("onRequest", enforceLocation(config.LOCATION_MAX_AGE_SECONDS));
   const { registry, sse, globalRejection, countSecurityEvent } = registerMetrics(
     app,
     dependencies.database.poolStats ? { poolStats: dependencies.database.poolStats } : undefined,
@@ -524,7 +526,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     dependencies.redis,
     repository,
     createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS),
-    createSessionStore(dependencies.redis, config),
+    createSessionStore(dependencies.redis, config, Date.now, dependencies.database.db),
     audit,
     pushRepository.remove,
     alerts,
@@ -606,7 +608,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     factorRepository,
     repository,
     createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS),
-    createSessionStore(dependencies.redis, config),
+    createSessionStore(dependencies.redis, config, Date.now, dependencies.database.db),
     smsSender,
     audit,
     Date.now,
@@ -651,7 +653,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         database: dependencies.database as Database,
         redis: dependencies.redis,
         factors,
-        sessions: createSessionStore(dependencies.redis, config),
+        sessions: createSessionStore(
+          dependencies.redis,
+          config,
+          Date.now,
+          dependencies.database.db,
+        ),
         audit,
       }),
     { prefix: "/v1" },
@@ -744,7 +751,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         redis: dependencies.redis,
         database: dependencies.database as Database,
         factors,
-        sessions: createSessionStore(dependencies.redis, config),
+        sessions: createSessionStore(
+          dependencies.redis,
+          config,
+          Date.now,
+          dependencies.database.db,
+        ),
         service: transactions,
         bbps,
         dmtQuotes,

@@ -97,6 +97,20 @@ function AccountMenu({
   const close = () => setAnchor(null);
   const subheaderSx = { lineHeight: "2rem", bgcolor: "var(--rd-fx-surface)" };
 
+  const menuLink = (path: string, label: string, opts?: { end?: boolean; active?: boolean }) => (
+    <MenuItem
+      key={path}
+      data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
+      component={NavLink}
+      to={path}
+      end={opts?.end}
+      onClick={close}
+      sx={opts?.active ? { "&[aria-current=page]": activeTint } : undefined}
+    >
+      {label}
+    </MenuItem>
+  );
+
   return (
     <>
       <Tooltip title={text("Account")}>
@@ -164,67 +178,32 @@ function AccountMenu({
         <ListSubheader component="li" sx={subheaderSx}>
           {text("Account")}
         </ListSubheader>
-        {(mobile ? [profilePage] : [profilePage, downloadsPage, kycPage]).map(({ path, label }) => (
-          <MenuItem
-            key={path}
-            data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
-            component={NavLink}
-            to={path}
-            onClick={close}
-            sx={{ "&[aria-current=page]": activeTint }}
-          >
-            {text(label)}
-          </MenuItem>
-        ))}
+        {(mobile ? [profilePage] : [profilePage, downloadsPage, kycPage]).map(({ path, label }) =>
+          menuLink(path, text(label), { active: true }),
+        )}
         {!mobile && showSubagents && <Divider component="li" />}
         {!mobile && showSubagents && (
           <ListSubheader component="li" sx={subheaderSx}>
             Business
           </ListSubheader>
         )}
-        {!mobile && showSubagents && (
-          <MenuItem
-            data-testid="shell-account-subagents"
-            component={NavLink}
-            to={subagentsPage.path}
-            onClick={close}
-            sx={{ "&[aria-current=page]": activeTint }}
-          >
-            {subagentsPage.label}
-          </MenuItem>
-        )}
+        {!mobile &&
+          showSubagents &&
+          menuLink(subagentsPage.path, subagentsPage.label, { active: true })}
         <Divider component="li" />
         <ListSubheader component="li" sx={subheaderSx}>
           {text(mobile ? "Security" : "Security settings")}
         </ListSubheader>
-        {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) => (
-          <MenuItem
-            key={path}
-            data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
-            component={NavLink}
-            to={path}
-            end
-            onClick={close}
-            sx={{ "&[aria-current=page]": activeTint }}
-          >
-            {label}
-          </MenuItem>
-        ))}
+        {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) =>
+          menuLink(path, label, { end: true, active: true }),
+        )}
         <Divider component="li" />
         <ListSubheader component="li" sx={subheaderSx}>
           Help
         </ListSubheader>
-        {[supportPage, ...Object.values(legalPages)].map(({ path, label }) => (
-          <MenuItem
-            key={path}
-            data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
-            component={NavLink}
-            to={path}
-            onClick={close}
-          >
-            {label}
-          </MenuItem>
-        ))}
+        {[supportPage, ...Object.values(legalPages)].map(({ path, label }) =>
+          menuLink(path, label),
+        )}
         {mobile && <Divider component="li" />}
         {mobile && (
           <ListSubheader component="li" sx={subheaderSx}>
@@ -438,12 +417,22 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
       setView={setSearchView}
     />
   );
-  const walletLabels = {
-    showLabel: text("Show balance"),
-    hideLabel: text("Hide balance"),
-    refreshLabel: text("Refresh balance"),
-  };
   const languageSwitch = <LanguageSwitch testId="shell-language-select" />;
+  const maskedBalance = (
+    <MaskedBalance
+      amount={walletState.isError ? undefined : walletState.available}
+      revealed={walletState.isError ? false : walletState.revealed}
+      onToggle={walletState.toggle}
+      onRefresh={walletState.refresh}
+      refreshing={walletState.refreshing}
+      maskedText={walletState.isError ? "" : undefined}
+      compact
+      showLabel={text("Show balance")}
+      hideLabel={text("Hide balance")}
+      refreshLabel={text("Refresh balance")}
+      testId="shell-wallet-balance"
+    />
+  );
   const balanceChip = (
     <Tooltip
       title={
@@ -479,32 +468,14 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             <Typography component="span" variant="caption" aria-label={text("Balance unavailable")}>
               {text("Balance unavailable")}
             </Typography>
-            <MaskedBalance
-              revealed={false}
-              onToggle={walletState.toggle}
-              onRefresh={walletState.refresh}
-              refreshing={walletState.refreshing}
-              maskedText=""
-              compact
-              {...walletLabels}
-              testId="shell-wallet-balance"
-            />
+            {maskedBalance}
           </Stack>
         ) : walletState.isLoading ? (
           <Typography component="span" variant="caption" aria-label={text("Loading balance")}>
             {text("Loading balance")}
           </Typography>
         ) : (
-          <MaskedBalance
-            amount={walletState.available}
-            revealed={walletState.revealed}
-            onToggle={walletState.toggle}
-            onRefresh={walletState.refresh}
-            refreshing={walletState.refreshing}
-            compact
-            {...walletLabels}
-            testId="shell-wallet-balance"
-          />
+          maskedBalance
         )}
       </Stack>
     </Tooltip>

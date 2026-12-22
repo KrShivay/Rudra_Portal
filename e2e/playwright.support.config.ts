@@ -10,6 +10,8 @@ export default defineConfig({
   timeout: 120_000,
   workers: 1,
   use: {
+    geolocation: { latitude: 12.9716, longitude: 77.5946 },
+    permissions: ["geolocation"],
     baseURL: baseUrl(),
     browserName: "chromium",
     ignoreHTTPSErrors: true,

@@ -1,3 +1,4 @@
+import { captureGeoSchema } from "../src/core/contract/capture-context.js";
 import { moneyParityOperations } from "../src/core/contract/money-parity-operations.js";
 import { pgTransferOperations } from "../src/core/contract/pg-transfers.js";
 import { onboardingSchemas } from "../src/core/contract/onboarding-operations.js";
@@ -111,6 +112,14 @@ import {
   deviceQuantitySchema,
   deviceSubscriptionSchema,
 } from "../src/core/contract/devices.js";
+import {
+  createDeviceDispatchSchema,
+  deviceDispatchMobileSchema,
+  deviceDispatchRecipientSchema,
+  deviceDispatchSchema,
+  deviceDispatchPageSchema,
+  deviceSubscriptionPageSchema,
+} from "../src/core/contract/device-dispatch.js";
 import {
   agentKycRecordSchema,
   agentKycSchema,
@@ -259,6 +268,7 @@ import {
 
 const outputPath = fileURLToPath(new URL("../../contracts/core-api/openapi.json", import.meta.url));
 const namedSchemas = {
+  CaptureGeo: captureGeoSchema,
   RefundPage: refundPageSchema,
   RefundDetail: refundDetailSchema,
   CommissionPlan: commissionPlanSchema,
@@ -447,6 +457,12 @@ const namedSchemas = {
   CoreDeviceBookingParams: coreDeviceBookingParamsSchema,
   CreateDeviceBooking: createDeviceBookingSchema,
   DeviceAddress: deviceAddressSchema,
+  CreateDeviceDispatch: createDeviceDispatchSchema,
+  DeviceDispatchMobile: deviceDispatchMobileSchema,
+  DeviceDispatchRecipient: deviceDispatchRecipientSchema,
+  DeviceDispatch: deviceDispatchSchema,
+  DeviceDispatchPage: deviceDispatchPageSchema,
+  DeviceSubscriptionPage: deviceSubscriptionPageSchema,
   DeviceBookingDetail: deviceBookingDetailSchema,
   DeviceBookingEvent: deviceBookingEventSchema,
   DeviceBookingInput: deviceBookingInputSchema,
@@ -589,6 +605,18 @@ export function buildCoreOpenApi() {
         ...parameters(operation.params, "path"),
         ...parameters(operation.query, "query"),
         ...headers,
+        ...(operation.method === "GET"
+          ? []
+          : [
+              {
+                name: "X-Agent-Geo",
+                in: "header",
+                required: false,
+                description:
+                  "Device fix from the agent request. Omitted by background or non-agent callers.",
+                content: { "application/json": { schema: ref(captureGeoSchema) } },
+              },
+            ]),
       ],
       ...(operation.body
         ? {

@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { api, createApiStore, type TransactionView } from "@rd/api-client";
+import { api, createApiStore, setGeoFix, type TransactionView } from "@rd/api-client";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { PropsWithChildren } from "react";
@@ -131,6 +131,25 @@ it("opens only when active, reconnects on epoch change and stops on logout or un
   unmount();
   act(() => vi.advanceTimersByTime(60_000));
   expect(streams()).toHaveLength(3);
+});
+
+it("sends the current location as the geo query, since EventSource has no headers", () => {
+  setGeoFix({
+    latitude: 12.9716,
+    longitude: 77.5946,
+    accuracyM: 20,
+    fixAt: 1,
+    precision: "precise",
+  });
+  try {
+    session = active(1);
+    renderEvents();
+    expect(streams()[0].url).toBe(
+      apiUrl + "/v1/transactions/events?geo=" + encodeURIComponent("12.9716,77.5946,20,1,precise"),
+    );
+  } finally {
+    setGeoFix(null);
+  }
 });
 
 it("backs off from 1s to 30s and resets the delay after a successful open", () => {

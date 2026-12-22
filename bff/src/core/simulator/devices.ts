@@ -129,6 +129,7 @@ function bookingView(row: Row, now: Date) {
     ...row.details,
     ...deviceDispatch(row, now),
     total: Number(row.amount),
+    remainingQuantity: row.remaining_quantity,
     createdAt: row.created_at.toISOString(),
     payment: {
       id: row.id,
@@ -166,7 +167,12 @@ export async function listDeviceBookings(
       });
     }
   }
-  const rows = await sql`select ${sql.unsafe(columns)} from device_bookings b
+  const rows = await sql`select ${sql.unsafe(columns)},
+    case when t.state='success' and t.scenario <> 'reversal'
+      then (b.details->>'quantity')::integer - coalesce((
+        select sum(d.quantity)::integer from device_dispatches d where d.booking_id=t.id
+      ), 0) else 0 end as remaining_quantity
+    from device_bookings b
     join transactions t on t.id=b.transaction_id where t.agent_id=${agentId} and t.service='devices'
     ${after ? sql`and (t.created_at,t.id) < (${after[0]}::timestamptz,${after[1]})` : sql``}
     order by t.created_at desc,t.id desc limit ${limit + 1}`;

@@ -2,10 +2,9 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { Blob as NodeBlob } from "node:buffer";
 import { http, HttpResponse } from "msw";
 import { afterEach, expect, it, vi } from "vitest";
-import { fieldWidth, ToastProvider } from "@rd/ui";
+import { fieldWidth } from "@rd/ui";
 import { apiUrl, open } from "./harness";
 import { Component as DashboardPage } from "../src/DashboardPage";
-import { Component as DevicesPage } from "../src/DevicesPage";
 import { Component as IibfPage } from "../src/IibfPage";
 import { Component as DetailsPage } from "../src/ProfileDetailsPage";
 import { Component as ProfilePage } from "../src/ProfilePage";
@@ -90,59 +89,6 @@ it("paginates 25 sign-in history rows and separates Log out everywhere in Securi
   fireEvent.click(within(nav).getByRole("button", { name: "Next page" }));
   expect(await screen.findByText("Browser 11")).toBeVisible();
   expect(within(nav).getByText("11–20 of 25")).toBeVisible();
-});
-
-it("uses PaginationBar and shortens long simulator tracking IDs on Devices", async () => {
-  const longTracking = "SIM-2b729ab3-4c12-4e8a-9f01-1234567890ab";
-  await open(
-    () => (
-      <ToastProvider>
-        <DevicesPage />
-      </ToastProvider>
-    ),
-    {
-      url: "/devices",
-      requireActive: true,
-      handlers: [
-        http.get(`${apiUrl}/v1/devices/catalogue`, () => HttpResponse.json({ items: [] })),
-        http.get(`${apiUrl}/v1/devices/bookings`, () =>
-          HttpResponse.json({
-            items: [
-              {
-                id: "00000000-0000-4000-8000-0000000000b2",
-                model: {
-                  id: "rd-scan",
-                  name: "RD Fingerprint Scanner",
-                  kind: "rd",
-                  price: 150_000,
-                  deposit: 0,
-                  subscription: null,
-                  gst: 27_000,
-                  total: 177_000,
-                  available: true,
-                },
-                quantity: 1,
-                total: 177_000,
-                status: "dispatched",
-                createdAt: "2026-11-21T09:00:00.000Z",
-                courier: "Simulator Courier",
-                trackingNumber: longTracking,
-                dispatchedAt: "2026-11-21T09:05:00.000Z",
-                deliveredAt: null,
-                payment: { id: "p", state: "success", reason: null },
-              },
-            ],
-            nextCursor: null,
-          }),
-        ),
-      ],
-    },
-  );
-  expect(await screen.findByText(/SIM-2b729ab3…/)).toBeVisible();
-  expect(screen.queryByText(longTracking)).toBeNull();
-  const nav = screen.getByRole("navigation", { name: "Device bookings pagination" });
-  expect(within(nav).getByRole("button", { name: "Previous page" })).toBeDisabled();
-  expect(within(nav).getByRole("button", { name: "Next page" })).toBeDisabled();
 });
 
 it("formats Statement header dates in IST and keeps IIBF dialog open on Escape", async () => {

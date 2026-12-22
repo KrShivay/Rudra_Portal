@@ -325,6 +325,7 @@ const envSchema = z.object({
     z.string().regex(/\S/).optional(),
   ),
   CORE_TIMEOUT_MS: positiveInt(8000).pipe(z.number().max(30_000)),
+  LOCATION_MAX_AGE_SECONDS: positiveInt(300),
   CORE_READ_TIMEOUT_MS: positiveInt(3000).pipe(z.number().max(30_000)),
   CORE_BULKHEAD_LIMIT: positiveInt(20),
   CORE_BREAKER_ERROR_PERCENT: positiveInt(50).pipe(z.number().max(100)),

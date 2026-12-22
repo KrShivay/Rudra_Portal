@@ -58,3 +58,23 @@ test("detects unused --rd-* CSS tokens across var() and cssVar() calls", () => {
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test("counts template-literal var() prefixes and Android Kotlin members as token use", () => {
+  const temp = mkdtempSync(join(tmpdir(), "rd-tokens-dynamic-"));
+  try {
+    write(
+      temp,
+      "packages/tokens/fintech.css",
+      ":root {\n  --rd-fx-status-ok-fg: #fff;\n  --rd-fx-space-3: 12px;\n  --rd-fx-brand-hover: #000;\n  --rd-fx-lonely: #123;\n}\n",
+    );
+    write(temp, "kyc/web/src/W.tsx", "const s = `var(--rd-fx-status-${tone}-fg)`;");
+    write(
+      temp,
+      "mobile/android/ui/K.kt",
+      "val a = KitTokens.Space.s3\nval b = KitTokens.Light.brandHover",
+    );
+    assert.deepEqual(findUnusedAssets(temp).cssTokens, ["--rd-fx-lonely"]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

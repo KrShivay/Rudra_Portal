@@ -11,7 +11,12 @@ export default defineConfig({
   testMatch: ["*.spec.ts"],
   timeout: 60_000,
   workers: process.env.E2E_TARGET === "local-deploy" ? 1 : 2,
-  use: { baseURL: "http://127.0.0.1:4200", reducedMotion: "reduce" },
+  use: {
+    geolocation: { latitude: 12.9716, longitude: 77.5946 },
+    permissions: ["geolocation"],
+    baseURL: "http://127.0.0.1:4200",
+    reducedMotion: "reduce",
+  },
   projects: Object.entries(sizes).flatMap(([size, viewport]) =>
     (["light", "dark"] as const).map((colorScheme) => ({
       name: `${size}-${colorScheme}`,
@@ -79,6 +84,11 @@ export default defineConfig({
       name: "Network transfers",
       command: "pnpm --filter @rd/network dev",
       url: "http://127.0.0.1:4212/mf-manifest.json",
+    },
+    {
+      name: "Devices",
+      command: "pnpm --filter @rd/devices dev",
+      url: "http://127.0.0.1:4213/mf-manifest.json",
     },
     {
       name: "UPI",

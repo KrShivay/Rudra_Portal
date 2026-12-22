@@ -1,3 +1,5 @@
+import type { Database } from "./db.js";
+import { saveSessionGeo } from "./session-geo.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Redis } from "ioredis";
 import { z } from "zod";
@@ -80,7 +82,12 @@ redis.call('SET', KEYS[2], cjson.encode({agentId=session.agentId, deviceId=sessi
   'PX', ARGV[3])
 return raw`;
 
-export function createSessionStore(redis: Redis, config: Config, now = Date.now) {
+export function createSessionStore(
+  redis: Redis,
+  config: Config,
+  now = Date.now,
+  db?: Database["db"],
+) {
   const keyring = createKeyring(config);
   const keys = (id: string) => (/^[A-Za-z0-9_-]{43}$/.test(id) ? keyring.sessionKeys(id) : []);
   const revocationKey = (agentId: string) => `agent:${agentId}:session-revocation`;
@@ -126,6 +133,7 @@ return 1`,
       timestamp,
       expiresAt,
     );
+    await saveSessionGeo(db, keyring.sessionKeys(id)[0]!, agentId);
     return { id, session };
   }
   async function readWithExpiry(id: string | undefined) {
@@ -141,7 +149,11 @@ return 1`,
           config.SESSION_IDLE_SECONDS * 1000,
           expiryDiagnosticMs,
         );
-        if (typeof raw === "string") return { session: recordSchema.parse(JSON.parse(raw)) };
+        if (typeof raw === "string") {
+          const session = recordSchema.parse(JSON.parse(raw));
+          await saveSessionGeo(db, key, session.agentId);
+          return { session };
+        }
         if (Array.isArray(raw) && (raw[0] === "idle" || raw[0] === "absolute"))
           expiry ??= { kind: raw[0], agentId: raw[1], deviceId: raw[2] || undefined };
         else if (raw === null) {

@@ -196,3 +196,42 @@ export const supportMessages = {
     escalate: "अनसुलझी शिकायत आगे बढ़ाएँ",
   },
 } as const;
+
+export const locationMessages = {
+  en: {
+    title: "Location required",
+    reason: "Location is needed to use the portal.",
+    status: {
+      asking: "Waiting for location…",
+      denied: "Location blocked.",
+      unavailable: "Location unavailable.",
+      insecure: "HTTPS required.",
+    },
+    stepsHeading: "How to enable",
+    steps: {
+      chromium: "Allow Location from the address bar lock icon, then retry.",
+      safari: "Allow in Safari Settings → Websites → Location, then retry.",
+      firefox: "Clear the Location block from the address bar lock icon, then retry.",
+      other: "Allow Location in site settings, then retry.",
+    },
+    retry: "Retry",
+  },
+  hi: {
+    title: "स्थान आवश्यक है",
+    reason: "पोर्टल उपयोग के लिए स्थान आवश्यक है।",
+    status: {
+      asking: "स्थान की प्रतीक्षा है…",
+      denied: "स्थान अवरुद्ध है।",
+      unavailable: "स्थान उपलब्ध नहीं है।",
+      insecure: "HTTPS आवश्यक है।",
+    },
+    stepsHeading: "कैसे चालू करें",
+    steps: {
+      chromium: "एड्रेस बार लॉक आइकन से Location Allow करें, फिर पुनः प्रयास करें।",
+      safari: "Safari Settings → Websites → Location में अनुमति दें, फिर पुनः प्रयास करें।",
+      firefox: "एड्रेस बार लॉक आइकन से Location ब्लॉक हटाएँ, फिर पुनः प्रयास करें।",
+      other: "साइट सेटिंग्स में स्थान अनुमति दें, फिर पुनः प्रयास करें।",
+    },
+    retry: "पुनः प्रयास करें",
+  },
+} as const;

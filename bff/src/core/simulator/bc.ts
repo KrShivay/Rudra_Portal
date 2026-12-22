@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import type { z } from "zod";
@@ -424,8 +425,8 @@ export async function recordBc(
         : String(bc.beneficiary?.name).toUpperCase()
       : null;
   await tx`insert into dmt_transfers
-    (transaction_id,sender_mobile,beneficiary_id,kind,amount,verified_name,account_hash,ifsc)
-    values (${row.id},${details.senderMobile},${"beneficiaryId" in details ? details.beneficiaryId : null},
+    (geo,transaction_id,sender_mobile,beneficiary_id,kind,amount,verified_name,account_hash,ifsc)
+    values (${requestGeoJson(tx)},${row.id},${details.senderMobile},${"beneficiaryId" in details ? details.beneficiaryId : null},
     ${details.kind},${bc.transferAmount},${verifiedName},${account ? hashAccount(account.accountNumber) : null},${account?.ifsc ?? null})`;
   if (bc.quoteRef) await tx`update dmt_quotes set used_by=${clientRef} where ref=${bc.quoteRef}`;
   const finalized = row.state === "success" ? await finalizeBcSuccess(tx, row.id) : row;

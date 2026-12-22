@@ -137,6 +137,15 @@ export { ApiErrorToasts } from "./ApiErrorToasts";
 export { WalletBalance, useMaskedWalletBalance, type WalletBalanceProps } from "./WalletBalance";
 export { useSupportIdentity, useSupportBuild, useOutcomeSupport } from "./support";
 export {
+  LocationGate,
+  detectLocationBrowser,
+  useGeo,
+  type GeoState,
+  type LocationBrowser,
+  type LocationGateMessages,
+  type LocationStatus,
+} from "./location";
+export {
   LeaveGuardDialog,
   getActiveLeaveGuards,
   releaseLeaveGuards,

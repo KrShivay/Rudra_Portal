@@ -7,7 +7,7 @@ RUN pnpm install --frozen-lockfile \
   && pnpm admin:web:build \
   && pnpm kyc:web:build \
   && mkdir -p /srv/rudra/portal /srv/rudra/admin /srv/rudra/kyc \
-  && for app in shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network; do \
+  && for app in shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices; do \
        cp -r "apps/$app/dist" "/srv/rudra/portal/$app"; \
      done \
   && cp -r admin/web/dist /srv/rudra/admin/web \

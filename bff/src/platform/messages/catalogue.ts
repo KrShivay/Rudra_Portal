@@ -13,6 +13,32 @@ export const bbpsCategoryNames: ReadonlyMap<string, Record<MessageLanguage, stri
 ]);
 
 export const messages = {
+  DEVICE_DISPATCH_FORBIDDEN: {
+    en: "Only distributors can dispatch devices.",
+    hi: "केवल वितरक डिवाइस भेज सकते हैं।",
+  },
+  DEVICE_DISPATCH_RECIPIENT_NOT_FOUND: {
+    en: "No active sub-agent was found for these details.",
+    hi: "इन विवरणों से कोई सक्रिय उप-एजेंट नहीं मिला।",
+  },
+  DEVICE_DISPATCH_ORDER_NOT_FOUND: {
+    en: "The purchased order is unavailable for dispatch.",
+    hi: "यह खरीदा हुआ ऑर्डर भेजने के लिए उपलब्ध नहीं है।",
+  },
+  DEVICE_DISPATCH_QUANTITY_UNAVAILABLE: {
+    en: "The order has fewer devices available. Check the remaining quantity.",
+    hi: "ऑर्डर में कम डिवाइस उपलब्ध हैं। बाकी संख्या देखें।",
+  },
+  FIELD_DEVICE_DISPATCH_QUANTITY_AVAILABLE: {
+    en: "Enter a quantity within the remaining stock.",
+    hi: "बाकी स्टॉक के भीतर संख्या डालें।",
+  },
+  DEVICE_DISPATCH_NOT_FOUND: { en: "Dispatch receipt not found.", hi: "डिस्पैच रसीद नहीं मिली।" },
+  DEVICE_DISPATCH_CREATED: { en: "Device dispatch recorded.", hi: "डिवाइस डिस्पैच दर्ज हो गया।" },
+  DEVICE_DISPATCH_PENDING: {
+    en: "Dispatch confirmation is pending. Check the status before retrying.",
+    hi: "डिस्पैच की पुष्टि बाकी है। दोबारा कोशिश करने से पहले स्थिति देखें।",
+  },
   AEPS_INTENT_REQUIRED: {
     en: "Start a new AePS transaction.",
     hi: "नया AePS लेन-देन शुरू करें।",
@@ -616,6 +642,18 @@ export const messages = {
   LIC_POLICY_NOT_FOUND: {
     en: "No LIC policy matches these details. Check them and try again.",
     hi: "इन जानकारियों से कोई LIC पॉलिसी नहीं मिली। जानकारी जाँचकर फिर कोशिश करें।",
+  },
+  LOCATION_REQUIRED: {
+    en: "Allow location access and try again.",
+    hi: "लोकेशन की अनुमति दें और फिर कोशिश करें।",
+  },
+  LOCATION_STALE: {
+    en: "Get your current location and try again.",
+    hi: "अपनी मौजूदा लोकेशन लेकर फिर कोशिश करें।",
+  },
+  LOCATION_MOCKED: {
+    en: "Turn off simulated location before making this transaction.",
+    hi: "इस लेन-देन से पहले नकली लोकेशन बंद करें।",
   },
   MOCK_LOCATION_BLOCKED: {
     en: "Turn off simulated location and share your current location.",

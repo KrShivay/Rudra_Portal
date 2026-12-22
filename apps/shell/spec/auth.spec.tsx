@@ -29,7 +29,33 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
 });
 const url = "http://localhost:3001";
 const server = setupServer();
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: "error" });
+  Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  Object.defineProperty(navigator, "geolocation", {
+    value: {
+      watchPosition: (ok: PositionCallback) => {
+        ok({
+          coords: {
+            latitude: 12.9716,
+            longitude: 77.5946,
+            accuracy: 10,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: null,
+            toJSON: () => ({}),
+          },
+          timestamp: 1700000000000,
+          toJSON: () => ({}),
+        });
+        return 1;
+      },
+      clearWatch: () => {},
+    },
+    configurable: true,
+  });
+});
 afterEach(() => {
   server.resetHandlers();
   sessionStorage.clear();

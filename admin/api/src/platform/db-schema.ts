@@ -1,3 +1,4 @@
+import type { StoredGeo } from "./geo.js";
 import type { OnboardingConfig } from "@rd/server-kit/onboarding-config";
 import { sql } from "drizzle-orm";
 import type { CashBranch, DepositDetails } from "../modules/credit/deposit-schemas.js";
@@ -24,6 +25,7 @@ import {
 export const auditLog = pgTable(
   "audit_log",
   {
+    geo: jsonb().$type<StoredGeo>(),
     id: uuid().defaultRandom().notNull(),
     actorId: uuid("actor_id"),
     action: text().notNull(),
@@ -195,6 +197,7 @@ export const creditSlips = pgTable(
 export const creditRequests = pgTable(
   "credit_requests",
   {
+    geo: jsonb().$type<StoredGeo>(),
     id: uuid().primaryKey().defaultRandom(),
     agentId: uuid("agent_id")
       .notNull()

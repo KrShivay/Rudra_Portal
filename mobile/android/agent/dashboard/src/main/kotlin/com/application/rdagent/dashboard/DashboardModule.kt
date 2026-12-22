@@ -170,6 +170,22 @@ object DashboardModule : AgentModule {
                 state = state,
                 onBack = host.navigator::back,
                 onRefresh = { scope.launch { vm.load() } },
+                onSelectTab = vm::selectTab,
+                onLoadSubscriptions = { scope.launch { vm.loadSubscriptions(reset = true) } },
+                onLoadMoreSubscriptions = { scope.launch { vm.loadMoreSubscriptions() } },
+                onLoadDispatches = { scope.launch { vm.loadDispatches(reset = true) } },
+                onLoadMoreDispatches = { scope.launch { vm.loadMoreDispatches() } },
+                onSelectBooking = vm::selectBooking,
+                onDispatchMobileChange = vm::updateDispatchMobile,
+                onLookupRecipient = { scope.launch { vm.lookupRecipient() } },
+                onDispatchShippingChange = vm::updateDispatchShipping,
+                onDispatchQuantityChange = vm::updateDispatchQuantity,
+                onSubmitDispatch = { scope.launch { vm.submitDispatch() } },
+                onCheckPendingDispatch = { scope.launch { vm.checkPendingDispatchStatus() } },
+                onRetryPendingDispatch = { scope.launch { vm.retryPendingDispatch() } },
+                onOpenDispatchDetail = { dispatchId -> scope.launch { vm.openDispatchDetail(dispatchId) } },
+                onDismissDispatchReceipt = vm::dismissDispatchReceipt,
+                onDismissDispatchOutcomeError = vm::dismissDispatchOutcomeError,
             )
         }
 

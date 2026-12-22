@@ -155,7 +155,14 @@ export { downloadFile, downloadTypes } from "./downloads";
 export { downloadIibfCertificate } from "./iibf-file";
 export { downloadKycDocumentFile } from "./kyc-document";
 export { changeCredential } from "./credential-changes";
-export { portalBaseQuery, type ClientOptions } from "./base-api";
+export {
+  formatGeoHeader,
+  getGeoFix,
+  portalBaseQuery,
+  setGeoFix,
+  type ClientOptions,
+  type GeoFix,
+} from "./base-api";
 const goToLogin = () => window.location.assign("/login");
 const attachErrorHeaders: Middleware = () => (next) => (action) => {
   if (isRejectedWithValue(action)) {

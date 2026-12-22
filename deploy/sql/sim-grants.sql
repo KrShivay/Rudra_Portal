@@ -11,7 +11,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.aeps_agent_auth TO coresim_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.settlement_accounts, public.settlement_verifications, public.settlement_quotes TO coresim_app;
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.device_bookings TO coresim_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.device_bookings, public.device_subscriptions, public.device_dispatches TO coresim_app;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.agent_kyc, public.agent_kyc_sessions, public.partner_kyc_items TO coresim_app;
 

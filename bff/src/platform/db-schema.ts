@@ -1,4 +1,5 @@
 import type { CaptureContext } from "../core/contract/capture-context.js";
+import { getRequestGeo, type RequestGeo } from "./request-geo.js";
 import { sql } from "drizzle-orm";
 import type { CashBranch, DepositDetails } from "../modules/credit/deposit-schemas.js";
 import type { OnboardingConfig } from "../modules/onboarding/config-schema.js";
@@ -28,6 +29,9 @@ import {
 export const auditLog = pgTable(
   "audit_log",
   {
+    geo: jsonb()
+      .$type<RequestGeo>()
+      .$defaultFn(() => getRequestGeo() ?? sql`NULL`),
     id: uuid().defaultRandom().notNull(),
     actorId: uuid("actor_id"),
     action: text().notNull(),
@@ -274,6 +278,9 @@ export const testAgents = pgTable("test_agents", {
 export const transactions = pgTable(
   "transactions",
   {
+    geo: jsonb()
+      .$type<RequestGeo>()
+      .$defaultFn(() => getRequestGeo() ?? sql`NULL`),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id")
       .notNull()
@@ -520,6 +527,9 @@ export const creditSlips = pgTable(
 export const creditRequests = pgTable(
   "credit_requests",
   {
+    geo: jsonb()
+      .$type<RequestGeo>()
+      .$defaultFn(() => getRequestGeo() ?? sql`NULL`),
     wallet: text({ enum: ["main", "pg"] })
       .notNull()
       .default("main"),
@@ -573,6 +583,9 @@ export const creditRequests = pgTable(
 export const creditEdits = pgTable(
   "credit_edits",
   {
+    geo: jsonb()
+      .$type<RequestGeo>()
+      .$defaultFn(() => getRequestGeo() ?? sql`NULL`),
     id: uuid().primaryKey().defaultRandom(),
     requestId: uuid("request_id")
       .notNull()
@@ -615,6 +628,9 @@ export const creditEdits = pgTable(
 export const creditDecisions = pgTable(
   "credit_decisions",
   {
+    geo: jsonb()
+      .$type<RequestGeo>()
+      .$defaultFn(() => getRequestGeo() ?? sql`NULL`),
     id: uuid().primaryKey().defaultRandom(),
     requestId: uuid("request_id")
       .notNull()
@@ -1080,6 +1096,9 @@ export type StandaloneStatus = (typeof standaloneStatuses)[number];
 export const standaloneTransactions = pgTable(
   "standalone_transactions",
   {
+    geo: jsonb()
+      .$type<RequestGeo>()
+      .$defaultFn(() => getRequestGeo() ?? sql`NULL`),
     id: uuid().primaryKey(),
     agentId: uuid("agent_id")
       .notNull()
@@ -1231,3 +1250,18 @@ export const appAuthSettings = pgTable(
     check("app_auth_settings_sim_binding_check", sql`${table.simBinding} in ('off', 'required')`),
   ],
 );
+
+export const sessionLocations = pgTable("session_locations", {
+  sessionKey: text("session_key").primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  geo: jsonb().$type<RequestGeo>().notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+});
+
+export const moneySubmissions = pgTable("money_submissions", {
+  id: uuid().primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  operation: text().notNull(),
+  geo: jsonb().$type<RequestGeo>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});

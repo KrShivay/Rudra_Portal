@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { ApplicationError } from "../../platform/errors.js";
@@ -71,8 +72,8 @@ export async function pgMoney<K extends PgTransferOperation>(
     const id = randomUUID();
     const value = await post(tx, id);
     const validated = schema.parse(value) as PgTransferResponse<K>;
-    await tx`insert into pg_transfer_writes (id, agent_id, client_ref, operation, request_hash, receipt, counterparty_id)
-      values (${id},${agentId},${clientRef},${operation},${hash},${tx.json(validated)},${counterparty ?? null})`;
+    await tx`insert into pg_transfer_writes (geo,id, agent_id, client_ref, operation, request_hash, receipt, counterparty_id)
+      values (${requestGeoJson(tx)},${id},${agentId},${clientRef},${operation},${hash},${tx.json(validated)},${counterparty ?? null})`;
     return { value: validated, replayed: false };
   });
 }

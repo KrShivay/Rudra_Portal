@@ -98,6 +98,14 @@ import type {
   deviceCatalogueSchema,
 } from "./devices.js";
 import type {
+  CreateDeviceDispatch,
+  deviceDispatchMobileSchema,
+  deviceDispatchRecipientSchema,
+  deviceDispatchSchema,
+  deviceDispatchPageSchema,
+  deviceSubscriptionPageSchema,
+} from "./device-dispatch.js";
+import type {
   AgentKyc,
   AgentKycRecord,
   AgentLookup,
@@ -215,6 +223,7 @@ import type {
 } from "./schemas.js";
 
 export interface CoreCallContext {
+  geo?: NonNullable<import("./capture-context.js").CaptureContext["geo"]>;
   requestId: string;
   traceparent?: string;
   signal?: AbortSignal;
@@ -821,6 +830,31 @@ export interface CoreClient {
     body: SubAgentServicesInput,
     context: CoreCallContext,
   ): Promise<SubAgentDetail>;
+  listDeviceSubscriptions(
+    agentId: string,
+    query: Partial<DeviceBookingQuery>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof deviceSubscriptionPageSchema>>;
+  lookupDispatchRecipient(
+    agentId: string,
+    body: z.infer<typeof deviceDispatchMobileSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof deviceDispatchRecipientSchema>>;
+  dispatchDevices(
+    agentId: string,
+    body: CreateDeviceDispatch,
+    context: CoreCallContext,
+  ): Promise<{ dispatch: z.infer<typeof deviceDispatchSchema>; replayed: boolean }>;
+  listDeviceDispatches(
+    agentId: string,
+    query: Partial<DeviceBookingQuery>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof deviceDispatchPageSchema>>;
+  getDeviceDispatch(
+    agentId: string,
+    id: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof deviceDispatchSchema>>;
   listDeviceCatalogue(context: CoreCallContext): Promise<z.infer<typeof deviceCatalogueSchema>>;
   createDeviceBooking(
     body: CreateDeviceBooking,

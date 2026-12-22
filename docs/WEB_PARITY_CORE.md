@@ -25,7 +25,7 @@ Rule: follow legacy flows, fields and validation; only UI/design follow Rudra; s
 - **CMS:** Rudra's native biller flow (lookup → fetch → pay + TPIN, Core routes to the partner); no partner iframes (Airtel, FingPay) or Zupee form.
 - **Registration:** build one **dynamic registration component** like legacy AirtelRegistration: the backend sends the flow (steps, form fields rendered from config, OTP, biometric capture), so new registration modules can be created without a release. Drop the fixed YesBank/MATM/IRCTC tabs, NYE, Axis CDM locations and bank challans.
 - **Report row actions** (refund with OTP, re-initiate, DMT full KYC): skipped for launch.
-- **Sign-in:** SMS OTP + 6-digit PIN, no Google Authenticator for now. Add a location-access check at sign-in (web and app): request permission, and if it is denied or unavailable show why it is needed and how to enable it; sign-in is not blocked (money services that need location keep their own gate).
+- **Sign-in:** SMS OTP + 6-digit PIN, no Google Authenticator for now. Location: see RULES §3 (owner, 22 Dec 2026: location is required and blocks sign-in and use on web and app; replaces the 14 Dec "do not block" decision).
 - Classic S2S SMS OTP is replaced by TPIN (standing rule).
 
 ## Executive Summary: Parity Gap Counts

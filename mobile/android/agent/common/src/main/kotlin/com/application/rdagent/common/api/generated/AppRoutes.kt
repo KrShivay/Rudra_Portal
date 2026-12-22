@@ -123,6 +123,9 @@ object AppRoutes {
     /** POST /app/auth/v1/biometric/disable */
     fun appDisableBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/biometric/disable", requiresAuth = true)
 
+    /** POST /app/devices/v1/dispatches */
+    fun appDispatchDevices(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatches", requiresAuth = true)
+
     /** GET /app/profile/v1/me/profile/iibf/file */
     fun appDownloadIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/iibf/file", requiresAuth = true)
 
@@ -152,6 +155,10 @@ object AppRoutes {
     /** GET /app/cms/v1/depositions/by-key/{key} */
     fun appFindCmsDeposition(key: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/by-key/${pathSegment(key)}", requiresAuth = true)
+
+    /** GET /app/devices/v1/dispatches/by-key/{key} */
+    fun appFindDeviceDispatch(key: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches/by-key/${pathSegment(key)}", requiresAuth = true)
 
     /** GET /app/network/v1/reversals/by-key/{key} */
     fun appFindNetworkReversal(key: String): AppRoute =
@@ -196,6 +203,10 @@ object AppRoutes {
     /** GET /app/devices/v1/bookings/{id} */
     fun appGetDeviceBooking(id: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings/${pathSegment(id)}", requiresAuth = true)
+
+    /** GET /app/devices/v1/dispatches/{id} */
+    fun appGetDeviceDispatch(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches/${pathSegment(id)}", requiresAuth = true)
 
     /** GET /app/dmt/v1/transfers/{clientRef}/chunks/{chunkId} */
     fun appGetDmtChunk(clientRef: String, chunkId: String): AppRoute =
@@ -389,6 +400,18 @@ object AppRoutes {
     /** GET /app/devices/v1/catalogue */
     fun appListDeviceCatalogue(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/catalogue", requiresAuth = true)
 
+    /**
+     * GET /app/devices/v1/dispatches
+     * // query: cursor, limit
+     */
+    fun appListDeviceDispatches(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches", requiresAuth = true)
+
+    /**
+     * GET /app/devices/v1/subscriptions
+     * // query: cursor, limit
+     */
+    fun appListDeviceSubscriptions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/subscriptions", requiresAuth = true)
+
     /** GET /app/dmt/v1/banks */
     fun appListDmtBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dmt/v1/banks", requiresAuth = true)
 
@@ -513,6 +536,9 @@ object AppRoutes {
     /** GET /app/cms/v1/employees/{code} */
     fun appLookupCmsEmployee(code: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/cms/v1/employees/${pathSegment(code)}", requiresAuth = true)
+
+    /** POST /app/devices/v1/dispatch-recipients/lookup */
+    fun appLookupDispatchRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatch-recipients/lookup", requiresAuth = true)
 
     /** GET /app/dmt/v1/ifsc/{ifsc} */
     fun appLookupDmtIfsc(ifsc: String): AppRoute =

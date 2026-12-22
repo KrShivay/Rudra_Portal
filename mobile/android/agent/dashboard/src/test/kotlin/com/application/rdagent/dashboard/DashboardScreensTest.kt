@@ -46,6 +46,10 @@ import com.application.rdagent.common.api.generated.AppListDeviceBookingsRespons
 import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponse
 import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItemKind
+import com.application.rdagent.common.api.generated.AppListDeviceDispatchesResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListDeviceSubscriptionsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListDeviceSubscriptionsResponseItemsItemStatus
+import com.application.rdagent.common.api.generated.AppLookupDispatchRecipientResponse
 import com.application.rdagent.common.api.generated.AppListReportResponseCounts
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -599,6 +603,135 @@ class DashboardScreensTest {
         assertTrue(
             "Untagged clickable nodes in ProfileDevicesScreen: ${untaggedDevices.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
             untaggedDevices.isEmpty(),
+        )
+    }
+
+    @Test
+    fun profileDevicesSubscriptionAndDistributorDispatchTagsRender() {
+        val subscriptionState = DevicesUiState(
+            isDistributor = false,
+            selectedTab = DevicesTab.SUBSCRIPTION,
+            subscriptionsLoaded = true,
+            subscriptions = listOf(
+                AppListDeviceSubscriptionsResponseItemsItem(
+                    id = "sub-1",
+                    device = "Morpho MSO 1300",
+                    serial = "SN-101",
+                    plan = "Annual RD",
+                    startsOn = "2026-01-01",
+                    endsOn = "2026-12-31",
+                    renewsOn = null,
+                    status = AppListDeviceSubscriptionsResponseItemsItemStatus.ACTIVE,
+                ),
+            ),
+        )
+        rule.setContent {
+            KitTheme {
+                ProfileDevicesScreen(
+                    agentCode = "10000001",
+                    state = subscriptionState,
+                    onBack = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("devices-tab-orders").assertIsDisplayed()
+        rule.onNodeWithTag("devices-tab-subscription").assertIsDisplayed()
+        rule.onNodeWithTag("devices-tab-dispatch").assertDoesNotExist()
+        rule.onNodeWithTag("devices-subscription-list").assertIsDisplayed()
+        rule.onNodeWithTag("devices-subscription-row-sub-1").assertIsDisplayed()
+    }
+
+    @Test
+    fun profileDevicesDispatchTabTagsRenderForDistributor() {
+        val dispatchState = DevicesUiState(
+            isDistributor = true,
+            selectedTab = DevicesTab.DISPATCH,
+            bookings = AppListDeviceBookingsResponse(
+                items = listOf(
+                    AppListDeviceBookingsResponseItemsItem(
+                        id = "bk-1",
+                        model = AppListDeviceBookingsResponseItemsItemModel(
+                            id = "m1",
+                            name = "Morpho MSO 1300",
+                            kind = AppListDeviceBookingsResponseItemsItemModelKind.RD,
+                            price = 150_000,
+                            deposit = 0,
+                            subscription = null,
+                            gst = 27_000,
+                            total = 177_000,
+                            available = true,
+                        ),
+                        quantity = 3,
+                        total = 531_000,
+                        remainingQuantity = 2,
+                        status = AppListDeviceBookingsResponseItemsItemStatus.BOOKED,
+                        createdAt = "2026-12-20T10:00:00Z",
+                        courier = null,
+                        trackingNumber = null,
+                        dispatchedAt = null,
+                        deliveredAt = null,
+                        payment = AppListDeviceBookingsResponseItemsItemPayment(
+                            id = "pay-1",
+                            state = AppListDeviceBookingsResponseItemsItemPaymentState.SUCCESS,
+                            reason = null,
+                        ),
+                    ),
+                ),
+                nextCursor = null,
+            ),
+            selectedBookingId = "bk-1",
+            dispatchMobile = "9876543210",
+            dispatchRecipient = AppLookupDispatchRecipientResponse(
+                id = "rec-1",
+                name = "Asha Sub-Agent",
+            ),
+            dispatchShipping = "BlueDart AWB123",
+            dispatchQuantity = "1",
+            dispatchesLoaded = true,
+            dispatches = listOf(
+                AppListDeviceDispatchesResponseItemsItem(
+                    bookingId = "bk-1",
+                    recipientId = "rec-1",
+                    quantity = 1,
+                    id = "disp-1",
+                    device = "Morpho MSO 1300",
+                    recipientName = "Asha Sub-Agent",
+                    status = "recorded",
+                    createdAt = "2026-12-20T12:00:00Z",
+                ),
+            ),
+        )
+        rule.setContent {
+            KitTheme {
+                ProfileDevicesScreen(
+                    agentCode = "10000001",
+                    state = dispatchState,
+                    onBack = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("devices-tab-dispatch").assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-order").assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-mobile").assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-lookup").assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-recipient").assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-shipping").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-quantity").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-submit").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-list")
+            .performScrollToNode(hasTestTag("devices-dispatch-history"))
+        rule.onNodeWithTag("devices-dispatch-history").assertIsDisplayed()
+        rule.onNodeWithTag("devices-dispatch-list")
+            .performScrollToNode(hasTestTag("devices-dispatch-row-disp-1"))
+        rule.onNodeWithTag("devices-dispatch-row-disp-1").assertIsDisplayed()
+
+        val untaggedDispatch = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes in ProfileDevicesScreen dispatch tab: ${untaggedDispatch.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untaggedDispatch.isEmpty(),
         )
     }
 

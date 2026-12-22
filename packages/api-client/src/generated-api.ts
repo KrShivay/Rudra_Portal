@@ -273,7 +273,12 @@ const injectedRtkApi = api.injectEndpoints({
       StreamTransactionsApiResponse,
       StreamTransactionsApiArg
     >({
-      query: () => ({ url: `/v1/transactions/events` }),
+      query: (queryArg) => ({
+        url: `/v1/transactions/events`,
+        params: {
+          geo: queryArg.geo,
+        },
+      }),
     }),
     getTransaction: build.query<
       GetTransactionApiResponse,
@@ -791,6 +796,67 @@ const injectedRtkApi = api.injectEndpoints({
       GetDeviceBookingApiArg
     >({
       query: (queryArg) => ({ url: `/v1/devices/bookings/${queryArg.id}` }),
+    }),
+    listDeviceSubscriptions: build.query<
+      ListDeviceSubscriptionsApiResponse,
+      ListDeviceSubscriptionsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/devices/subscriptions`,
+        params: {
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    lookupDispatchRecipient: build.mutation<
+      LookupDispatchRecipientApiResponse,
+      LookupDispatchRecipientApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/devices/dispatch-recipients/lookup`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listDeviceDispatches: build.query<
+      ListDeviceDispatchesApiResponse,
+      ListDeviceDispatchesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/devices/dispatches`,
+        params: {
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    dispatchDevices: build.mutation<
+      DispatchDevicesApiResponse,
+      DispatchDevicesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/devices/dispatches`,
+        method: "POST",
+        body: queryArg.body,
+        headers: {
+          "idempotency-key": queryArg["idempotency-key"],
+        },
+      }),
+    }),
+    getDeviceDispatch: build.query<
+      GetDeviceDispatchApiResponse,
+      GetDeviceDispatchApiArg
+    >({
+      query: (queryArg) => ({ url: `/v1/devices/dispatches/${queryArg.id}` }),
+    }),
+    findDeviceDispatch: build.query<
+      FindDeviceDispatchApiResponse,
+      FindDeviceDispatchApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/devices/dispatches/by-key/${queryArg.key}`,
+      }),
     }),
     getAgentKyc: build.query<GetAgentKycApiResponse, GetAgentKycApiArg>({
       query: () => ({ url: `/v1/kyc` }),
@@ -3285,7 +3351,9 @@ export type ListTransactionsApiArg = {
   service?: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
 };
 export type StreamTransactionsApiResponse = unknown;
-export type StreamTransactionsApiArg = void;
+export type StreamTransactionsApiArg = {
+  geo?: string;
+};
 export type GetTransactionApiResponse = /** status 200 Default Response */ {
   dmtChunks?: {
     amount: number;
@@ -4489,6 +4557,7 @@ export type ListDeviceBookingsApiResponse = /** status 200 Default Response */ {
     };
     quantity: number;
     total: number;
+    remainingQuantity?: number;
     status:
       | "pending"
       | "failed"
@@ -4547,6 +4616,7 @@ export type CreateDeviceBookingApiResponse =
       };
       quantity: number;
       total: number;
+      remainingQuantity?: number;
       status:
         | "pending"
         | "failed"
@@ -4618,6 +4688,7 @@ export type CreateDeviceBookingApiResponse =
       };
       quantity: number;
       total: number;
+      remainingQuantity?: number;
       status:
         | "pending"
         | "failed"
@@ -4707,6 +4778,7 @@ export type GetDeviceBookingApiResponse = /** status 200 Default Response */ {
   };
   quantity: number;
   total: number;
+  remainingQuantity?: number;
   status:
     | "pending"
     | "failed"
@@ -4761,6 +4833,124 @@ export type GetDeviceBookingApiResponse = /** status 200 Default Response */ {
 };
 export type GetDeviceBookingApiArg = {
   id: string;
+};
+export type ListDeviceSubscriptionsApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      device: string;
+      serial: string | null;
+      plan: string;
+      startsOn: string;
+      endsOn: string | null;
+      renewsOn: string | null;
+      status: "active" | "expired" | "pending" | "cancelled";
+    }[];
+    nextCursor: string | null;
+  };
+export type ListDeviceSubscriptionsApiArg = {
+  cursor?: string;
+  limit?: number;
+};
+export type LookupDispatchRecipientApiResponse =
+  /** status 200 Default Response */ {
+    id: string;
+    name: string;
+  };
+export type LookupDispatchRecipientApiArg = {
+  body: {
+    mobile: string;
+  };
+};
+export type ListDeviceDispatchesApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      bookingId: string;
+      recipientId: string;
+      quantity: number;
+      id: string;
+      device: string;
+      recipientName: string;
+      status: "recorded";
+      createdAt: string;
+    }[];
+    nextCursor: string | null;
+  };
+export type ListDeviceDispatchesApiArg = {
+  cursor?: string;
+  limit?: number;
+};
+export type DispatchDevicesApiResponse =
+  | /** status 200 Default Response */ {
+      bookingId: string;
+      recipientId: string;
+      quantity: number;
+      id: string;
+      device: string;
+      recipientName: string;
+      status: "recorded";
+      createdAt: string;
+      shippingDetails: string;
+      message: string;
+    }
+  | /** status 201 Default Response */ {
+      bookingId: string;
+      recipientId: string;
+      quantity: number;
+      id: string;
+      device: string;
+      recipientName: string;
+      status: "recorded";
+      createdAt: string;
+      shippingDetails: string;
+      message: string;
+    }
+  | /** status 202 Default Response */ {
+      status: "pending";
+      message: string;
+      requestId: string;
+    };
+export type DispatchDevicesApiArg = {
+  "idempotency-key": string;
+  body: {
+    bookingId: string;
+    recipientId: string;
+    shippingDetails: string;
+    quantity: number;
+    tpin?: string;
+  };
+};
+export type GetDeviceDispatchApiResponse = /** status 200 Default Response */ {
+  bookingId: string;
+  recipientId: string;
+  quantity: number;
+  id: string;
+  device: string;
+  recipientName: string;
+  status: "recorded";
+  createdAt: string;
+  shippingDetails: string;
+  message: string;
+};
+export type GetDeviceDispatchApiArg = {
+  id: string;
+};
+export type FindDeviceDispatchApiResponse = /** status 200 Default Response */ {
+  dispatch: {
+    bookingId: string;
+    recipientId: string;
+    quantity: number;
+    id: string;
+    device: string;
+    recipientName: string;
+    status: "recorded";
+    createdAt: string;
+    shippingDetails: string;
+    message: string;
+  } | null;
+};
+export type FindDeviceDispatchApiArg = {
+  key: string;
 };
 export type GetAgentKycApiResponse = /** status 200 Default Response */ {
   status: "not_started" | "in_progress" | "verified" | "rejected" | "rekyc_due";
@@ -20958,6 +21148,12 @@ export const {
   useListDeviceBookingsQuery,
   useCreateDeviceBookingMutation,
   useGetDeviceBookingQuery,
+  useListDeviceSubscriptionsQuery,
+  useLookupDispatchRecipientMutation,
+  useListDeviceDispatchesQuery,
+  useDispatchDevicesMutation,
+  useGetDeviceDispatchQuery,
+  useFindDeviceDispatchQuery,
   useGetAgentKycQuery,
   useStartAgentKycOtpMutation,
   useResendAgentKycOtpMutation,

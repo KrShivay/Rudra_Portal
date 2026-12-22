@@ -10,7 +10,8 @@
     "pg": "https://pg.example.com/mf-manifest.json",
     "insurance": "https://insurance.example.com/mf-manifest.json",
     "cms": "https://cms.example.com/mf-manifest.json",
-    "network": "https://network.example.com/mf-manifest.json"
+    "network": "https://network.example.com/mf-manifest.json",
+    "devices": "https://devices.example.com/mf-manifest.json"
   },
   "flags": {
     "mockApi": false

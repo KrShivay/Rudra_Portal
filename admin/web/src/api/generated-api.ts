@@ -1450,6 +1450,14 @@ export type GetV1CreditRequestsByIdApiResponse = /** status 200 Default Response
   decidedBy: string | null;
   decisionStatus: "none" | "queued" | "applied" | "conflict";
   depositDate: string;
+  geo?: {
+    accuracyM: number;
+    fixAt: string;
+    latitude: number;
+    longitude: number;
+    mock: boolean;
+    precision: "precise" | "approximate";
+  } | null;
   hasSlip: boolean;
   id: string;
   mode: "neft" | "rtgs" | "imps" | "cash";
@@ -3288,6 +3296,14 @@ export type GetV1SupportRequestsByRequestIdApiResponse = /** status 200 Default 
     action: string;
     actorId: string | null;
     at: string;
+    geo?: {
+      accuracyM: number;
+      fixAt: string;
+      latitude: number;
+      longitude: number;
+      mock: boolean;
+      precision: "precise" | "approximate";
+    } | null;
     id: string;
     meta: {
       [key: string]: any;

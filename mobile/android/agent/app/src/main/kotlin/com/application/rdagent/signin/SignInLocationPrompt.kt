@@ -19,7 +19,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.application.rdagent.common.ui.AgentMessageSet
 import com.application.rdagent.common.ui.LOCATION_PERMISSIONS
-import com.application.rdagent.common.ui.hasLocationPermission
+import com.application.rdagent.common.ui.LocationGateStatus
+import com.application.rdagent.common.ui.evaluateLocationGate
+import com.application.rdagent.common.ui.openAppPermissionSettings
+import com.application.rdagent.common.ui.openLocationSourceSettings
 import com.application.rdagent.common.ui.rememberAgentStrings
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -27,74 +30,91 @@ import dev.rd.kit.ui.components.KitModalDialog
 import dev.rd.kit.ui.theme.KitTheme
 
 /**
- * Prompts for location permission on sign-in with an explanation.
- * If refused, explains why location is used and allows retry, without blocking sign-in.
+ * Blocking location gate on sign-in: requires both location permission and enabled
+ * device location services before the user can sign in.
  */
 @Composable
 fun SignInLocationPrompt(
     strings: AgentMessageSet = rememberAgentStrings(),
-    permissionChecker: (Context) -> Boolean = ::hasLocationPermission,
-    onDismissed: () -> Unit = {},
+    statusProvider: (Context) -> LocationGateStatus = ::evaluateLocationGate,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val currentChecker by rememberUpdatedState(permissionChecker)
+    val currentStatusProvider by rememberUpdatedState(statusProvider)
 
-    var dismissed by remember { mutableStateOf(false) }
     var refused by remember { mutableStateOf(false) }
-    var granted by remember { mutableStateOf(currentChecker(context)) }
+    var status by remember { mutableStateOf(currentStatusProvider(context)) }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        if (currentChecker(context)) {
-            granted = true
-            dismissed = true
-            onDismissed()
-        } else {
-            refused = true
-        }
+        val next = currentStatusProvider(context)
+        status = next
+        refused = next == LocationGateStatus.PERMISSION_REQUIRED
     }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                if (currentChecker(context)) {
-                    granted = true
-                    dismissed = true
-                }
+                val next = currentStatusProvider(context)
+                status = next
+                if (next != LocationGateStatus.PERMISSION_REQUIRED) refused = false
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (granted || dismissed) return
+    if (status == LocationGateStatus.READY) return
+
+    val isPermissionMissing = status == LocationGateStatus.PERMISSION_REQUIRED
+    val title = when {
+        !isPermissionMissing -> strings.locationGpsTitle
+        refused -> strings.signInLocationRefusedTitle
+        else -> strings.signInLocationTitle
+    }
+    val body = if (isPermissionMissing) strings.signInLocationBody else strings.locationGpsBody
 
     KitModalDialog(
-        title = if (refused) strings.signInLocationRefusedTitle else strings.signInLocationTitle,
-        onDismissRequest = {
-            dismissed = true
-            onDismissed()
+        title = title,
+        onDismissRequest = {},
+        confirmLabel = when {
+            !isPermissionMissing -> strings.locationOpenSettings
+            refused -> strings.locationRetry
+            else -> strings.locationAllow
         },
-        confirmLabel = if (refused) strings.locationRetry else strings.locationAllow,
-        onConfirm = { launcher.launch(LOCATION_PERMISSIONS) },
-        dismissLabel = if (refused) strings.signInLocationContinue else strings.signInLocationNotNow,
-        onDismiss = {
-            dismissed = true
-            onDismissed()
+        onConfirm = {
+            if (isPermissionMissing) {
+                launcher.launch(LOCATION_PERMISSIONS)
+            } else {
+                openLocationSourceSettings(context)
+            }
         },
-        dismissible = true,
+        dismissLabel = when {
+            !isPermissionMissing -> strings.locationRetry
+            refused -> strings.locationOpenSettings
+            else -> null
+        },
+        onDismiss = when {
+            !isPermissionMissing -> {
+                { status = currentStatusProvider(context) }
+            }
+            refused -> {
+                { openAppPermissionSettings(context) }
+            }
+            else -> null
+        },
+        dismissible = false,
         modifier = Modifier.testTag("signin-location-dialog"),
     ) {
         Text(
-            text = strings.signInLocationBody,
+            text = body,
             style = KitTheme.type.body,
             color = KitTheme.colors.textSecondary,
         )
-        if (refused) {
+        if (isPermissionMissing && refused) {
             KitAlertBanner(
-                severity = KitAlertSeverity.Info,
+                severity = KitAlertSeverity.Warning,
                 message = strings.signInLocationRefusedBody,
                 modifier = Modifier.testTag("signin-location-refused-banner"),
             )

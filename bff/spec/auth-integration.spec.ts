@@ -12,7 +12,13 @@ import type { CoreClient } from "../src/core/contract/client.js";
 import { testConfig } from "./helpers.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
 import { createRedis } from "../src/platform/redis.js";
-import { agents, agentCredentials, auditLog, entitlements } from "../src/platform/db-schema.js";
+import {
+  agents,
+  agentCredentials,
+  auditLog,
+  entitlements,
+  sessionLocations,
+} from "../src/platform/db-schema.js";
 import { buildApp, type Dependencies } from "../src/app.js";
 import { hashPassword } from "@rd/server-kit/password";
 import { createSessionStore } from "../src/platform/session.js";
@@ -58,7 +64,12 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     await container?.stop();
     await pg?.stop();
   });
-  async function fixture(status = "active", limits = {}, dependencies: Partial<Dependencies> = {}) {
+  async function fixture(
+    status = "active",
+    limits = {},
+    dependencies: Partial<Dependencies> = {},
+    build = buildApp,
+  ) {
     await redis.flushdb();
     const mobile = `90000${String(++serial).padStart(5, "0")}`;
     const [agent] = await database.db
@@ -69,7 +80,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     await database.db
       .insert(entitlements)
       .values({ agentId: agent!.id, serviceCode: "recharge", enabled: true });
-    const app = await buildApp({ ...config, ...limits }, { database, redis, ...dependencies });
+    const app = await build({ ...config, ...limits }, { database, redis, ...dependencies });
     apps.push(app);
     const challenge = async () => {
       const captcha = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS).issue();
@@ -95,6 +106,79 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       `__Host-sid=${(await createSessionStore(redis, config).create(agent!.id, "active")).id}`;
     return { app, login, mobile, id: agent!.id, challenge, active };
   }
+  it("saves the sign-in fix and throttles last-known session updates across reads", async () => {
+    const actual = await vi.importActual<typeof import("../src/app.js")>("../src/app.js");
+    const { app, id, mobile, challenge, active } = await fixture("active", {}, {}, actual.buildApp);
+    const fixAt = new Date();
+    const requestGeo = (lat: number, mock = false) =>
+      [lat, 72.8777, 10, fixAt.getTime(), "precise", ...(mock ? ["mock"] : [])].join(",");
+    const response = await app.inject({
+      method: "POST",
+      url: "/v1/login",
+      headers: { ...headers, "x-geo": requestGeo(19.076) },
+      payload: { mobile, password: "fictional-password", captcha: await challenge() },
+    });
+    expect(response.json().code).toBe("TWO_FACTOR_REQUIRED");
+    const audit = await database.db.select().from(auditLog).where(eq(auditLog.actorId, id));
+    expect(audit.find((row) => row.action === "auth.login.accepted")?.geo).toMatchObject({
+      latitude: 19.076,
+      fixAt: fixAt.toISOString(),
+      mock: false,
+    });
+    const locations = () =>
+      database.db.select().from(sessionLocations).where(eq(sessionLocations.agentId, id));
+    expect(await locations()).toMatchObject([{ geo: { latitude: 19.076 } }]);
+    await database.db
+      .update(agentCredentials)
+      .set({ pinHash: passwordHash, tpinHash: passwordHash })
+      .where(eq(agentCredentials.agentId, id));
+    const cookie = await active();
+    const read = (geo: string) => app.inject({ url: "/v1/me", headers: { cookie, "x-geo": geo } });
+    expect((await app.inject({ url: "/v1/me", headers: { cookie } })).json().code).toBe(
+      "LOCATION_REQUIRED",
+    );
+    expect((await read(requestGeo(20).replace(String(fixAt.getTime()), "1000"))).json().code).toBe(
+      "LOCATION_STALE",
+    );
+    expect((await read(requestGeo(20, true))).statusCode).toBe(200);
+    const first = (await locations()).find((row) => row.geo.latitude === 20)!;
+    expect(first.geo.mock).toBe(true);
+    expect((await read(requestGeo(21))).statusCode).toBe(200);
+    expect((await locations()).find((row) => row.sessionKey === first.sessionKey)?.geo).toEqual(
+      first.geo,
+    );
+    await database.db
+      .update(sessionLocations)
+      .set({ receivedAt: new Date(first.receivedAt.getTime() - 30_001) })
+      .where(eq(sessionLocations.sessionKey, first.sessionKey));
+    expect((await read(requestGeo(21))).statusCode).toBe(200);
+    expect(
+      (await locations()).find((row) => row.sessionKey === first.sessionKey)?.geo.latitude,
+    ).toBe(21);
+    const mockedWrite = await app.inject({
+      method: "POST",
+      url: "/v1/transactions",
+      headers: {
+        ...headers,
+        cookie,
+        "idempotency-key": randomUUID(),
+        "x-geo": requestGeo(20, true),
+      },
+      payload: {
+        service: "recharge",
+        amount: 10_000,
+        details: {
+          kind: "prepaid",
+          operatorCode: "EXAMPLE",
+          circleCode: "KA",
+          number: "9876543210",
+        },
+        tpin: "135790",
+      },
+    });
+    expect(mockedWrite.statusCode).toBe(403);
+    expect(mockedWrite.json().code).toBe("LOCATION_MOCKED");
+  });
   it("verifies single-use network reversal SMS consent against real Redis and audits the change", async () => {
     const managerId = randomUUID();
     const termsVersion = "reversal-1";

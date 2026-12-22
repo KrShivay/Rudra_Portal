@@ -61,8 +61,17 @@ function toKebab(token) {
     .toLowerCase();
 }
 
+// Android reads generated tokens as Kotlin members: --rd-fx-brand-hover -> .brandHover, space-3 -> .s3.
+function kotlinMemberNames(prop) {
+  const name = prop.replace(/^--rd-[a-z0-9]+-/, "");
+  const camel = name.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
+  const space = /^space-(\d+)$/.exec(name);
+  return space ? [camel, `s${space[1]}`] : [camel];
+}
+
 function collectUsedCssProps(text) {
   const used = new Set();
+  for (const match of text.matchAll(/var\(\s*(--rd-[a-z0-9-]+-)\$\{/g)) used.add(`${match[1]}*`);
   for (const match of text.matchAll(/var\(\s*(--rd-[a-z0-9-]+)/g)) {
     used.add(match[1]);
   }
@@ -123,11 +132,25 @@ export function findUnusedAssets(root) {
   }
 
   const usedProps = new Set();
+  const kotlinMembers = new Set();
   for (const file of searchable) {
     for (const prop of collectUsedCssProps(file.content)) usedProps.add(prop);
+    if (file.rel.endsWith(".kt")) {
+      for (const match of file.content.matchAll(/\.([A-Za-z][A-Za-z0-9_]*)/g)) {
+        kotlinMembers.add(match[1]);
+      }
+    }
   }
+  const prefixes = [...usedProps].filter((prop) => prop.endsWith("*")).map((p) => p.slice(0, -1));
 
-  const cssTokens = [...definedProps].filter((prop) => !usedProps.has(prop)).sort();
+  const cssTokens = [...definedProps]
+    .filter(
+      (prop) =>
+        !usedProps.has(prop) &&
+        !prefixes.some((prefix) => prop.startsWith(prefix)) &&
+        !kotlinMemberNames(prop).some((name) => kotlinMembers.has(name)),
+    )
+    .sort();
   return { ...unusedAssets, cssTokens };
 }
 

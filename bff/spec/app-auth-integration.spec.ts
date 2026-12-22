@@ -25,6 +25,7 @@ import {
   appRefreshTokens,
   auditLog,
   entitlements,
+  sessionLocations,
 } from "../src/platform/db-schema.js";
 import { createRedis } from "../src/platform/redis.js";
 import { testConfig } from "./helpers.js";
@@ -297,6 +298,16 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
     });
     expect(unlocked.statusCode).toBe(200);
     const { accessToken, refreshToken } = unlocked.json<Tokens>();
+    const fixes = await database.db
+      .select()
+      .from(sessionLocations)
+      .where(eq(sessionLocations.agentId, f.agentId));
+    expect(fixes).toContainEqual(
+      expect.objectContaining({
+        sessionKey: expect.stringMatching(/^app:/),
+        geo: expect.objectContaining({ latitude: 19.076, mock: false }),
+      }),
+    );
     const readWallet = () =>
       f.app.inject({
         url: "/app/wallet/v1/wallet",

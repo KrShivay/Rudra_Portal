@@ -10,6 +10,30 @@ import pkg from "../package.json";
 
 const clientHeader = `portal@${pkg.version}`;
 
+export interface GeoFix {
+  latitude: number;
+  longitude: number;
+  accuracyM: number;
+  fixAt: number;
+  precision: "precise" | "approximate";
+}
+
+let currentGeoFix: GeoFix | null = null;
+
+export function setGeoFix(fix: GeoFix | null): void {
+  currentGeoFix = fix;
+}
+
+export function getGeoFix(): GeoFix | null {
+  return currentGeoFix;
+}
+
+const round6 = (n: number) => Math.round(n * 1e6) / 1e6 || 0;
+
+export function formatGeoHeader(fix: GeoFix): string {
+  return `${round6(fix.latitude)},${round6(fix.longitude)},${Math.max(0, Math.round(fix.accuracyM))},${Math.round(fix.fixAt)},${fix.precision}`;
+}
+
 export interface ClientOptions {
   apiUrl: string;
   onUnauthorized: () => void | boolean;
@@ -63,6 +87,8 @@ export const portalBaseQuery: BaseQueryFn<
       const language =
         typeof document !== "undefined" && document.documentElement.lang === "hi" ? "hi" : "en";
       headers.set("Accept-Language", language);
+      const geo = getGeoFix();
+      if (geo) headers.set("X-Geo", formatGeoHeader(geo));
       return headers;
     },
   });

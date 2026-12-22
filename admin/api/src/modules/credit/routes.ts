@@ -20,6 +20,7 @@ import {
   requestFilters,
   requestPage,
   requestView,
+  requestDetail,
   slipGrantResponse,
   slipViewInput,
 } from "./schemas.js";
@@ -113,7 +114,7 @@ export function registerCreditRoutes(
     "/credit/requests/:id",
     {
       preHandler: read,
-      schema: { params: idParams, response: { 200: requestView, ...targetErrors } },
+      schema: { params: idParams, response: { 200: requestDetail, ...targetErrors } },
     },
     async (request) => repository.getRequest(request.params.id),
   );

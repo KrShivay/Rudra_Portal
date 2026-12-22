@@ -60,6 +60,7 @@ export async function registerSecurity(
       "X-Requested-With",
       "X-Request-ID",
       "X-Client",
+      "X-Geo",
       "Idempotency-Key",
       "traceparent",
     ],

@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.location.LocationManager
 import android.provider.Settings
+import androidx.compose.material3.Text
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -120,5 +121,25 @@ class LocationGateTest {
         val started = shadowOf(app()).nextStartedActivity
         assertEquals(Settings.ACTION_LOCATION_SOURCE_SETTINGS, started?.action)
         assertFalse(proceeded)
+    }
+
+    @Test
+    fun appLocationGateBlocksWhenPermissionRevokedOrGpsOffAndShowsContentWhenReady() {
+        setLocationPermission(false)
+        setGpsEnabled(true)
+
+        rule.setContent {
+            KitTheme {
+                AppLocationGate {
+                    Text("Signed-in content")
+                }
+            }
+        }
+
+        rule.onNodeWithTag("location-gate").assertIsDisplayed()
+        rule.onNodeWithTag("location-gate-retry").assertIsDisplayed()
+        rule.onNodeWithTag("location-gate-settings").performClick()
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app()).nextStartedActivity?.action)
+        rule.onNodeWithText("Signed-in content").assertDoesNotExist()
     }
 }

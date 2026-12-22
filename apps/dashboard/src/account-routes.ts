@@ -1,6 +1,5 @@
 export { Component as Profile } from "./ProfilePage";
 export { Component as Downloads } from "./DownloadsPage";
-export { Component as Devices } from "./DevicesPage";
 export { Component as Security } from "./SecurityPage";
 export { Component as Kyc } from "./KycPage";
 export { Component as KycRecord } from "./KycRecord";

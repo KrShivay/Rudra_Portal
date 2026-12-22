@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { resolveDueNetwork } from "./network.js";
 import { resolveDueCms } from "./cms.js";
 import { resolveDueLic } from "./insurance.js";
@@ -123,7 +124,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
     // The required scenario column distinguishes cash at approval without storing the details.
     const scenario = mode === "cash" ? "credit_cash" : "credit";
     const [row] =
-      await tx`insert into transactions (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,deadline,scenario,credit_account_ref,credit_utr,credit_deposit_date,credit_wallet,created_at,updated_at,completed_at) values (${id},${input.clientRef},${input.agentId},'credit',${input.amount},${hash},${reason ? "failed" : "pending"},${reason},${reason},${input.deadline},${scenario},${accountRef},${utr},${input.details.depositDate},${wallet},${now},${now},${reason ? now : null}) returning *`;
+      await tx`insert into transactions (geo,id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,deadline,scenario,credit_account_ref,credit_utr,credit_deposit_date,credit_wallet,created_at,updated_at,completed_at) values (${requestGeoJson(tx)},${id},${input.clientRef},${input.agentId},'credit',${input.amount},${hash},${reason ? "failed" : "pending"},${reason},${reason},${input.deadline},${scenario},${accountRef},${utr},${input.details.depositDate},${wallet},${now},${now},${reason ? now : null}) returning *`;
     if (!row) throw new Error("Insert failed");
     await tx`insert into changes (transaction_id,at) values (${id},${now})`;
     return { transaction: view(row), replayed: false, latencyMs: 0 };
@@ -192,8 +193,8 @@ export function createSimulatorStore(config: SimulatorConfig) {
       String(bc.beneficiary?.account_masked).endsWith("73");
     const due = new Date(now.getTime() + selected.pendingMs);
     await tx`insert into transactions
-      (id,client_ref,agent_id,service,amount,request_hash,state,deadline,scenario,created_at,updated_at)
-      values (${id},${input.clientRef},${input.agentId},'bc',${input.amount},${hash},'pending',
+      (geo,id,client_ref,agent_id,service,amount,request_hash,state,deadline,scenario,created_at,updated_at)
+      values (${requestGeoJson(tx)},${id},${input.clientRef},${input.agentId},'bc',${input.amount},${hash},'pending',
         ${input.deadline},'dmt_batch',${now},${now})`;
     for (const [index, chunk] of chunks.entries()) {
       // Derive a UUID from the parent client reference and ordinal for partner idempotency.
@@ -213,10 +214,10 @@ export function createSimulatorStore(config: SimulatorConfig) {
       const state = reason ? "failed" : pending ? "pending" : "success";
       const total = chunk.amount + chunk.fee;
       const [child] = await tx`insert into transactions
-        (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,
+        (geo,id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,
          partner_ref,deadline,scenario,resolve_at,reverse_at,created_at,updated_at,completed_at,
          dmt_parent_id,dmt_chunk_index)
-        values (${childId},${childId},${input.agentId},'bc',${total},${hash},${state},
+        values (${requestGeoJson(tx)},${childId},${childId},${input.agentId},'bc',${total},${hash},${state},
           ${reason},${reason},${`DMT-${childId}`},${input.deadline},${scenario},${pending ? due : null},
           ${state === "success" && scenario === "reversal" ? due : null},${now},${now},${pending ? null : now},
           ${id},${index}) returning *`;
@@ -371,7 +372,7 @@ export function createSimulatorStore(config: SimulatorConfig) {
             ? (settlementOutcome?.bankRef ?? aepsResult?.rrn ?? simulatorRef())
             : null;
         const [inserted] =
-          await tx`insert into transactions (id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,partner_ref,result,deadline,scenario,resolve_at,reverse_at,created_at,updated_at,completed_at,settlement_transfer_amount,aeps_kind) values (${id},${input.clientRef},${input.agentId},${input.service},${input.amount},${hash},${state},${reason},${reason},${partnerRef},${result ? tx.json(result) : null},${input.deadline},${selected.scenario},${pending ? due : null},${state === "success" && selected.scenario === "reversal" ? due : null},${now},${now},${state === "pending" ? null : now},${payoutAmount},${aepsKind}) returning *`;
+          await tx`insert into transactions (geo,id,client_ref,agent_id,service,amount,request_hash,state,reason_code,reason_message,partner_ref,result,deadline,scenario,resolve_at,reverse_at,created_at,updated_at,completed_at,settlement_transfer_amount,aeps_kind) values (${requestGeoJson(tx)},${id},${input.clientRef},${input.agentId},${input.service},${input.amount},${hash},${state},${reason},${reason},${partnerRef},${result ? tx.json(result) : null},${input.deadline},${selected.scenario},${pending ? due : null},${state === "success" && selected.scenario === "reversal" ? due : null},${now},${now},${state === "pending" ? null : now},${payoutAmount},${aepsKind}) returning *`;
         if (!inserted) throw new Error("Insert failed");
         const row = bc ? await recordBc(tx, inserted, bc, input.clientRef) : inserted;
         if (settlement) await recordSettlement(tx, row, settlement);
@@ -451,8 +452,8 @@ export function createSimulatorStore(config: SimulatorConfig) {
       }
 
       await tx`insert into credit_request_edits
-        (client_ref,transaction_id,agent_id,request_hash,previous_utr,previous_deposit_date,utr,deposit_date)
-        values (${clientRef},${id},${agentId},${hash},${row.credit_utr},${row.credit_deposit_date},${utr},${depositDate})`;
+        (geo,client_ref,transaction_id,agent_id,request_hash,previous_utr,previous_deposit_date,utr,deposit_date)
+        values (${requestGeoJson(tx)},${clientRef},${id},${agentId},${hash},${row.credit_utr},${row.credit_deposit_date},${utr},${depositDate})`;
       await tx`update transactions set credit_utr=${utr},credit_deposit_date=${depositDate},
         updated_at=clock_timestamp() where id=${id}`;
     });

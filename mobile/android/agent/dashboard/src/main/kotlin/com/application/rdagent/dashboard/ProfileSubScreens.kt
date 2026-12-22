@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
@@ -43,6 +44,7 @@ import com.application.rdagent.common.ui.SupportDetails
 import dev.rd.kit.ui.components.KitDigitInput
 import dev.rd.kit.ui.components.KitMaskedTextField
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,9 +59,13 @@ import com.application.rdagent.common.api.generated.AppGetProfileTermsResponseDo
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemModelKind
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemStatus
 import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItemKind
+import com.application.rdagent.common.api.generated.AppListDeviceSubscriptionsResponseItemsItemStatus
 import com.application.rdagent.common.legal.LegalDocument
 import com.application.rdagent.common.legal.LegalDocumentScreen
+import com.application.rdagent.common.ui.ReceiptScreen as CommonReceiptScreen
+import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
 import dev.rd.kit.ui.components.KitButton
@@ -71,10 +77,14 @@ import dev.rd.kit.ui.components.KitEmptyState
 import dev.rd.kit.ui.components.KitErrorState
 import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
+import dev.rd.kit.ui.components.KitModalDialog
+import dev.rd.kit.ui.components.KitSegmentedTabs
+import dev.rd.kit.ui.components.KitSelect
 import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitStatus
 import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitSwitch
+import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.theme.KitTheme
 
@@ -647,11 +657,53 @@ fun ProfileDevicesScreen(
     state: DevicesUiState = DevicesUiState(),
     onBack: () -> Unit,
     onRefresh: () -> Unit = {},
+    onSelectTab: (DevicesTab) -> Unit = {},
+    onLoadSubscriptions: () -> Unit = {},
+    onLoadMoreSubscriptions: () -> Unit = {},
+    onLoadDispatches: () -> Unit = {},
+    onLoadMoreDispatches: () -> Unit = {},
+    onSelectBooking: (String) -> Unit = {},
+    onDispatchMobileChange: (String) -> Unit = {},
+    onLookupRecipient: () -> Unit = {},
+    onDispatchShippingChange: (String) -> Unit = {},
+    onDispatchQuantityChange: (String) -> Unit = {},
+    onSubmitDispatch: () -> Unit = {},
+    onCheckPendingDispatch: () -> Unit = {},
+    onRetryPendingDispatch: () -> Unit = {},
+    onOpenDispatchDetail: (String) -> Unit = {},
+    onDismissDispatchReceipt: () -> Unit = {},
+    onDismissDispatchOutcomeError: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
     val spacing = KitTheme.spacing
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android device" }
+
+    val visibleTabs = remember(state.isDistributor) {
+        if (state.isDistributor) {
+            listOf(DevicesTab.ORDERS, DevicesTab.SUBSCRIPTION, DevicesTab.DISPATCH)
+        } else {
+            listOf(DevicesTab.ORDERS, DevicesTab.SUBSCRIPTION)
+        }
+    }
+
+    LaunchedEffect(state.selectedTab, state.isDistributor) {
+        when (state.selectedTab) {
+            DevicesTab.SUBSCRIPTION -> {
+                if (!state.subscriptionsLoaded && !state.subscriptionsLoading && state.subscriptionsError == null) {
+                    onLoadSubscriptions()
+                }
+            }
+            DevicesTab.DISPATCH -> {
+                if (state.isDistributor && !state.dispatchesLoaded && !state.dispatchesLoading && state.dispatchesError == null) {
+                    onLoadDispatches()
+                }
+            }
+            DevicesTab.ORDERS -> Unit
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -664,177 +716,560 @@ fun ProfileDevicesScreen(
             onBack = onBack,
             backContentDescription = strings.backLabel,
         )
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().testTag("profile-devices-list"),
-            contentPadding = PaddingValues(spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(spacing.lg),
-        ) {
-            item(key = "current-device") {
-                KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-devices-current-card")) {
-                    Text(
-                        text = strings.currentDeviceLabel,
-                        style = KitTheme.type.sectionTitle,
-                        color = colors.textPrimary,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    KitDivider()
-                    KitKeyValueList(
-                        rows = buildList {
-                            add(KitKeyValueRow(strings.currentDeviceLabel, deviceName))
-                            agentCode?.let { add(KitKeyValueRow(strings.agentCodeLabel, it)) }
-                            add(KitKeyValueRow("Binding", "Active"))
-                        },
-                    )
-                    KitDivider()
-                    KitAlertBanner(
-                        severity = KitAlertSeverity.Info,
-                        message = strings.devicePolicyNote,
-                    )
+        KitSegmentedTabs(
+            tabs = visibleTabs,
+            selected = state.selectedTab.takeIf { it in visibleTabs } ?: DevicesTab.ORDERS,
+            onSelect = onSelectTab,
+            tabLabel = { tab ->
+                when (tab) {
+                    DevicesTab.ORDERS -> strings.devices.ordersTab
+                    DevicesTab.SUBSCRIPTION -> strings.devices.subscriptionTab
+                    DevicesTab.DISPATCH -> strings.devices.dispatchTab
+                }
+            },
+            tabTestTag = { tab ->
+                when (tab) {
+                    DevicesTab.ORDERS -> "devices-tab-orders"
+                    DevicesTab.SUBSCRIPTION -> "devices-tab-subscription"
+                    DevicesTab.DISPATCH -> "devices-tab-dispatch"
+                }
+            },
+            modifier = Modifier
+                .padding(horizontal = spacing.lg, vertical = spacing.sm)
+                .testTag("devices-tabs"),
+        )
+
+        when (state.selectedTab.takeIf { it in visibleTabs } ?: DevicesTab.ORDERS) {
+            DevicesTab.ORDERS -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("profile-devices-list"),
+                    contentPadding = PaddingValues(spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                ) {
+                    item(key = "current-device") {
+                        KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-devices-current-card")) {
+                            Text(
+                                text = strings.currentDeviceLabel,
+                                style = KitTheme.type.sectionTitle,
+                                color = colors.textPrimary,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            KitDivider()
+                            KitKeyValueList(
+                                rows = buildList {
+                                    add(KitKeyValueRow(strings.currentDeviceLabel, deviceName))
+                                    agentCode?.let { add(KitKeyValueRow(strings.agentCodeLabel, it)) }
+                                    add(KitKeyValueRow("Binding", "Active"))
+                                },
+                            )
+                            KitDivider()
+                            KitAlertBanner(
+                                severity = KitAlertSeverity.Info,
+                                message = strings.devicePolicyNote,
+                            )
+                        }
+                    }
+
+                    when {
+                        state.loading && state.bookings == null && state.catalogue == null -> {
+                            item(key = "devices-loading") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().testTag("profile-devices-loading"),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                                ) {
+                                    repeat(2) { KitSkeletonCard() }
+                                }
+                            }
+                        }
+                        state.error != null && state.bookings == null && state.catalogue == null -> {
+                            item(key = "devices-error") {
+                                KitErrorState(
+                                    title = strings.errorTitle,
+                                    message = state.error.message,
+                                    retryLabel = strings.retryLabel,
+                                    onRetry = onRefresh,
+                                    modifier = Modifier.testTag("profile-devices-error"),
+                                )
+                            }
+                        }
+                        else -> {
+                            item(key = "bookings-heading") {
+                                Text(
+                                    text = strings.deviceBookingsSection,
+                                    style = KitTheme.type.sectionTitle,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.semantics { heading() },
+                                )
+                            }
+                            val bookings = state.bookings?.items.orEmpty()
+                            if (bookings.isEmpty()) {
+                                item(key = "bookings-empty") {
+                                    KitEmptyState(
+                                        title = strings.deviceBookingsEmptyTitle,
+                                        description = strings.deviceBookingsEmptyDesc,
+                                        icon = Icons.Filled.Phone,
+                                        modifier = Modifier.testTag("profile-devices-bookings-empty"),
+                                    )
+                                }
+                            } else {
+                                items(bookings, key = { "booking-${it.id}" }) { booking ->
+                                    val statusTone = when (booking.status) {
+                                        AppListDeviceBookingsResponseItemsItemStatus.DELIVERED,
+                                        AppListDeviceBookingsResponseItemsItemStatus.BOOKED,
+                                        AppListDeviceBookingsResponseItemsItemStatus.DISPATCHED,
+                                        -> KitStatus.Success
+                                        AppListDeviceBookingsResponseItemsItemStatus.PENDING -> KitStatus.Pending
+                                        AppListDeviceBookingsResponseItemsItemStatus.FAILED,
+                                        AppListDeviceBookingsResponseItemsItemStatus.CANCELLED,
+                                        -> KitStatus.Failed
+                                        AppListDeviceBookingsResponseItemsItemStatus.REFUNDED -> KitStatus.Neutral
+                                    }
+                                    val kindLabel = when (booking.model.kind) {
+                                        AppListDeviceBookingsResponseItemsItemModelKind.RD -> strings.deviceKindRd
+                                        AppListDeviceBookingsResponseItemsItemModelKind.MATM -> strings.deviceKindMatm
+                                    }
+                                    KitCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("profile-device-booking-${booking.id}"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = booking.model.name,
+                                                    style = KitTheme.type.bodyMedium,
+                                                    color = colors.textPrimary,
+                                                )
+                                                Text(
+                                                    text = "$kindLabel · ${formatIstDateTimeSafe(booking.createdAt)}",
+                                                    style = KitTheme.type.caption,
+                                                    color = colors.textSecondary,
+                                                )
+                                            }
+                                            KitStatusPill(
+                                                status = statusTone,
+                                                label = booking.status.name.lowercase().replaceFirstChar { it.uppercaseChar() },
+                                            )
+                                        }
+                                        KitDivider()
+                                        KitKeyValueList(
+                                            rows = buildList {
+                                                add(KitKeyValueRow(strings.deviceQuantityLabel, booking.quantity.toString()))
+                                                add(KitKeyValueRow(strings.totalLabel, formatRupees(booking.total)))
+                                                booking.courier?.takeIf { it.isNotBlank() }?.let {
+                                                    add(KitKeyValueRow(strings.deviceCourierLabel, it))
+                                                }
+                                                booking.trackingNumber?.takeIf { it.isNotBlank() }?.let {
+                                                    add(KitKeyValueRow(strings.deviceTrackingLabel, it))
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+
+                            val models = state.catalogue?.items.orEmpty()
+                            if (models.isNotEmpty()) {
+                                item(key = "catalogue-heading") {
+                                    Text(
+                                        text = strings.deviceCatalogueSection,
+                                        style = KitTheme.type.sectionTitle,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.semantics { heading() },
+                                    )
+                                }
+                                items(models, key = { "model-${it.id}" }) { model ->
+                                    val kindLabel = when (model.kind) {
+                                        AppListDeviceCatalogueResponseItemsItemKind.RD -> strings.deviceKindRd
+                                        AppListDeviceCatalogueResponseItemsItemKind.MATM -> strings.deviceKindMatm
+                                    }
+                                    KitCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("profile-device-model-${model.id}"),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = model.name,
+                                                    style = KitTheme.type.bodyMedium,
+                                                    color = colors.textPrimary,
+                                                )
+                                                Text(
+                                                    text = "$kindLabel · ${formatRupees(model.total)}",
+                                                    style = KitTheme.type.caption,
+                                                    color = colors.textSecondary,
+                                                )
+                                            }
+                                            KitStatusPill(
+                                                status = if (model.available) KitStatus.Success else KitStatus.Neutral,
+                                                label = if (model.available) strings.deviceStatusAvailable else strings.deviceStatusUnavailable,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            when {
-                state.loading && state.bookings == null && state.catalogue == null -> {
-                    item(key = "devices-loading") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().testTag("profile-devices-loading"),
-                            verticalArrangement = Arrangement.spacedBy(spacing.md),
-                        ) {
-                            repeat(2) { KitSkeletonCard() }
-                        }
-                    }
-                }
-                state.error != null && state.bookings == null && state.catalogue == null -> {
-                    item(key = "devices-error") {
-                        KitErrorState(
-                            title = strings.errorTitle,
-                            message = state.error.message,
-                            retryLabel = strings.retryLabel,
-                            onRetry = onRefresh,
-                            modifier = Modifier.testTag("profile-devices-error"),
-                        )
-                    }
-                }
-                else -> {
-                    item(key = "bookings-heading") {
-                        Text(
-                            text = strings.deviceBookingsSection,
-                            style = KitTheme.type.sectionTitle,
-                            color = colors.textPrimary,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                    val bookings = state.bookings?.items.orEmpty()
-                    if (bookings.isEmpty()) {
-                        item(key = "bookings-empty") {
-                            KitEmptyState(
-                                title = strings.deviceBookingsEmptyTitle,
-                                description = strings.deviceBookingsEmptyDesc,
-                                icon = Icons.Filled.Phone,
-                                modifier = Modifier.testTag("profile-devices-bookings-empty"),
-                            )
-                        }
-                    } else {
-                        items(bookings, key = { "booking-${it.id}" }) { booking ->
-                            val statusTone = when (booking.status) {
-                                AppListDeviceBookingsResponseItemsItemStatus.DELIVERED,
-                                AppListDeviceBookingsResponseItemsItemStatus.BOOKED,
-                                AppListDeviceBookingsResponseItemsItemStatus.DISPATCHED,
-                                -> KitStatus.Success
-                                AppListDeviceBookingsResponseItemsItemStatus.PENDING -> KitStatus.Pending
-                                AppListDeviceBookingsResponseItemsItemStatus.FAILED,
-                                AppListDeviceBookingsResponseItemsItemStatus.CANCELLED,
-                                -> KitStatus.Failed
-                                AppListDeviceBookingsResponseItemsItemStatus.REFUNDED -> KitStatus.Neutral
-                            }
-                            val kindLabel = when (booking.model.kind) {
-                                AppListDeviceBookingsResponseItemsItemModelKind.RD -> strings.deviceKindRd
-                                AppListDeviceBookingsResponseItemsItemModelKind.MATM -> strings.deviceKindMatm
-                            }
-                            KitCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("profile-device-booking-${booking.id}"),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+            DevicesTab.SUBSCRIPTION -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("devices-subscription-list"),
+                    contentPadding = PaddingValues(spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    when {
+                        state.subscriptionsLoading && !state.subscriptionsLoaded -> {
+                            item(key = "subscriptions-loading") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().testTag("devices-subscription-loading"),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.md),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = booking.model.name,
-                                            style = KitTheme.type.bodyMedium,
-                                            color = colors.textPrimary,
-                                        )
-                                        Text(
-                                            text = "$kindLabel · ${formatIstDateTimeSafe(booking.createdAt)}",
-                                            style = KitTheme.type.caption,
-                                            color = colors.textSecondary,
-                                        )
+                                    repeat(2) { KitSkeletonCard() }
+                                }
+                            }
+                        }
+                        state.subscriptionsError != null && !state.subscriptionsLoaded -> {
+                            item(key = "subscriptions-error") {
+                                KitErrorState(
+                                    title = strings.errorTitle,
+                                    message = state.subscriptionsError.message,
+                                    retryLabel = strings.retryLabel,
+                                    onRetry = onLoadSubscriptions,
+                                    modifier = Modifier.testTag("devices-subscription-error"),
+                                )
+                            }
+                        }
+                        state.subscriptions.isEmpty() -> {
+                            item(key = "subscriptions-empty") {
+                                KitEmptyState(
+                                    title = strings.devices.subscriptionsEmptyTitle,
+                                    description = strings.devices.subscriptionsEmptyDesc,
+                                    icon = Icons.Filled.Phone,
+                                    modifier = Modifier.testTag("devices-subscription-empty"),
+                                )
+                            }
+                        }
+                        else -> {
+                            items(state.subscriptions, key = { "sub-${it.id}" }) { sub ->
+                                val (statusTone, statusLabel) = when (sub.status) {
+                                    AppListDeviceSubscriptionsResponseItemsItemStatus.ACTIVE ->
+                                        KitStatus.Success to strings.devices.subscriptionStatusActive
+                                    AppListDeviceSubscriptionsResponseItemsItemStatus.PENDING ->
+                                        KitStatus.Pending to strings.devices.subscriptionStatusPending
+                                    AppListDeviceSubscriptionsResponseItemsItemStatus.EXPIRED ->
+                                        KitStatus.Failed to strings.devices.subscriptionStatusExpired
+                                    AppListDeviceSubscriptionsResponseItemsItemStatus.CANCELLED ->
+                                        KitStatus.Neutral to strings.devices.subscriptionStatusCancelled
+                                }
+                                KitCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("devices-subscription-row-${sub.id}"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = sub.device,
+                                                style = KitTheme.type.bodyMedium,
+                                                color = colors.textPrimary,
+                                            )
+                                            Text(
+                                                text = sub.plan,
+                                                style = KitTheme.type.caption,
+                                                color = colors.textSecondary,
+                                            )
+                                        }
+                                        KitStatusPill(status = statusTone, label = statusLabel)
                                     }
-                                    KitStatusPill(
-                                        status = statusTone,
-                                        label = booking.status.name.lowercase().replaceFirstChar { it.uppercaseChar() },
+                                    KitDivider()
+                                    KitKeyValueList(
+                                        rows = buildList {
+                                            add(KitKeyValueRow(strings.devices.subscriptionPlanLabel, sub.plan))
+                                            sub.serial?.takeIf { it.isNotBlank() }?.let {
+                                                add(KitKeyValueRow(strings.devices.subscriptionSerialLabel, it))
+                                            }
+                                            add(KitKeyValueRow(strings.devices.subscriptionStartsLabel, sub.startsOn))
+                                            sub.endsOn?.takeIf { it.isNotBlank() }?.let {
+                                                add(KitKeyValueRow(strings.devices.subscriptionEndsLabel, it))
+                                            }
+                                            sub.renewsOn?.takeIf { it.isNotBlank() }?.let {
+                                                add(KitKeyValueRow(strings.devices.subscriptionRenewsLabel, it))
+                                            }
+                                        },
                                     )
                                 }
-                                KitDivider()
-                                KitKeyValueList(
-                                    rows = buildList {
-                                        add(KitKeyValueRow(strings.deviceQuantityLabel, booking.quantity.toString()))
-                                        add(KitKeyValueRow(strings.totalLabel, formatRupees(booking.total)))
-                                        booking.courier?.takeIf { it.isNotBlank() }?.let {
-                                            add(KitKeyValueRow(strings.deviceCourierLabel, it))
-                                        }
-                                        booking.trackingNumber?.takeIf { it.isNotBlank() }?.let {
-                                            add(KitKeyValueRow(strings.deviceTrackingLabel, it))
-                                        }
+                            }
+                            if (state.subscriptionsNextCursor != null) {
+                                item(key = "subscriptions-load-more") {
+                                    KitButton(
+                                        label = strings.loadMore,
+                                        onClick = onLoadMoreSubscriptions,
+                                        enabled = !state.subscriptionsLoadingMore,
+                                        variant = KitButtonVariant.Secondary,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("devices-subscription-load-more"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            DevicesTab.DISPATCH -> {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth().testTag("devices-dispatch-list"),
+                    contentPadding = PaddingValues(spacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                ) {
+                    item(key = "dispatch-form") {
+                        KitCard(modifier = Modifier.fillMaxWidth().testTag("devices-dispatch-form")) {
+                            Text(
+                                text = strings.devices.dispatchFormTitle,
+                                style = KitTheme.type.sectionTitle,
+                                color = colors.textPrimary,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            KitDivider()
+                            val eligible = state.eligibleBookings
+                            if (eligible.isEmpty()) {
+                                KitEmptyState(
+                                    title = strings.devices.dispatchNoOrdersTitle,
+                                    description = strings.devices.dispatchNoOrdersDesc,
+                                    icon = Icons.Filled.Phone,
+                                    modifier = Modifier.testTag("devices-dispatch-no-orders"),
+                                )
+                            } else {
+                                val selectedOrder = eligible.firstOrNull { it.id == state.selectedBookingId }
+                                KitSelect(
+                                    label = strings.devices.dispatchOrderLabel,
+                                    options = eligible,
+                                    selected = selectedOrder,
+                                    onSelect = { onSelectBooking(it.id) },
+                                    optionLabel = { b ->
+                                        val rem = b.remainingQuantity ?: 0L
+                                        "${b.model.name} (${b.id}) · ${strings.devices.dispatchRemainingFormat.format(rem)}"
                                     },
+                                    placeholder = strings.devices.dispatchOrderSelectHint,
+                                    error = state.dispatchFieldErrors.order,
+                                    modifier = Modifier.testTag("devices-dispatch-order"),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    KitTextField(
+                                        value = state.dispatchMobile,
+                                        onValueChange = onDispatchMobileChange,
+                                        label = strings.devices.dispatchMobileLabel,
+                                        placeholder = strings.devices.dispatchMobilePlaceholder,
+                                        error = state.dispatchFieldErrors.mobile,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Phone,
+                                            imeAction = ImeAction.Search,
+                                        ),
+                                        keyboardActions = KeyboardActions(onSearch = { onLookupRecipient() }),
+                                        modifier = Modifier.weight(1f).testTag("devices-dispatch-mobile"),
+                                    )
+                                    KitButton(
+                                        label = if (state.dispatchLookingUp) strings.devices.dispatchLookingUpLabel else strings.devices.dispatchLookupLabel,
+                                        onClick = onLookupRecipient,
+                                        enabled = !state.dispatchLookingUp && !state.dispatchSubmitting,
+                                        variant = KitButtonVariant.Secondary,
+                                        size = KitButtonSize.Md,
+                                        modifier = Modifier
+                                            .padding(top = spacing.lg)
+                                            .testTag("devices-dispatch-lookup"),
+                                    )
+                                }
+                                state.dispatchRecipient?.let { recipient ->
+                                    KitAlertBanner(
+                                        severity = KitAlertSeverity.Success,
+                                        message = "${strings.devices.dispatchRecipientLabel}: ${recipient.name}",
+                                        modifier = Modifier.testTag("devices-dispatch-recipient"),
+                                    )
+                                }
+                                KitTextField(
+                                    value = state.dispatchShipping,
+                                    onValueChange = onDispatchShippingChange,
+                                    label = strings.devices.dispatchShippingLabel,
+                                    placeholder = strings.devices.dispatchShippingPlaceholder,
+                                    error = state.dispatchFieldErrors.shipping,
+                                    maxLength = 500,
+                                    singleLine = false,
+                                    minLines = 2,
+                                    modifier = Modifier.fillMaxWidth().testTag("devices-dispatch-shipping"),
+                                )
+                                KitTextField(
+                                    value = state.dispatchQuantity,
+                                    onValueChange = onDispatchQuantityChange,
+                                    label = strings.devices.dispatchQuantityLabel,
+                                    error = state.dispatchFieldErrors.quantity,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.fillMaxWidth().testTag("devices-dispatch-quantity"),
+                                )
+                                KitButton(
+                                    label = if (state.dispatchSubmitting) strings.devices.dispatchSubmittingLabel else strings.devices.dispatchSubmitLabel,
+                                    onClick = onSubmitDispatch,
+                                    enabled = !state.dispatchSubmitting,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("devices-dispatch-submit"),
                                 )
                             }
                         }
                     }
 
-                    val models = state.catalogue?.items.orEmpty()
-                    if (models.isNotEmpty()) {
-                        item(key = "catalogue-heading") {
-                            Text(
-                                text = strings.deviceCatalogueSection,
-                                style = KitTheme.type.sectionTitle,
-                                color = colors.textPrimary,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                        }
-                        items(models, key = { "model-${it.id}" }) { model ->
-                            val kindLabel = when (model.kind) {
-                                AppListDeviceCatalogueResponseItemsItemKind.RD -> strings.deviceKindRd
-                                AppListDeviceCatalogueResponseItemsItemKind.MATM -> strings.deviceKindMatm
-                            }
-                            KitCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("profile-device-model-${model.id}"),
-                            ) {
+                    state.pendingDispatch?.let { pending ->
+                        item(key = "dispatch-pending") {
+                            KitCard(modifier = Modifier.fillMaxWidth().testTag("devices-dispatch-pending")) {
+                                KitAlertBanner(
+                                    severity = KitAlertSeverity.Warning,
+                                    message = pending.message.ifBlank { strings.devices.dispatchPendingTitle },
+                                )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = model.name,
-                                            style = KitTheme.type.bodyMedium,
-                                            color = colors.textPrimary,
-                                        )
-                                        Text(
-                                            text = "$kindLabel · ${formatRupees(model.total)}",
-                                            style = KitTheme.type.caption,
-                                            color = colors.textSecondary,
+                                    KitButton(
+                                        label = if (pending.checking) strings.devices.dispatchCheckingStatusLabel else strings.devices.dispatchCheckStatusLabel,
+                                        onClick = onCheckPendingDispatch,
+                                        enabled = !pending.checking && !state.dispatchSubmitting,
+                                        variant = KitButtonVariant.Secondary,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("devices-dispatch-check-status"),
+                                    )
+                                    KitButton(
+                                        label = strings.devices.dispatchRetryLabel,
+                                        onClick = onRetryPendingDispatch,
+                                        enabled = !pending.checking && !state.dispatchSubmitting,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("devices-dispatch-retry"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "dispatch-history-heading") {
+                        Text(
+                            text = strings.devices.dispatchHistoryTitle,
+                            style = KitTheme.type.sectionTitle,
+                            color = colors.textPrimary,
+                            modifier = Modifier
+                                .semantics { heading() }
+                                .testTag("devices-dispatch-history"),
+                        )
+                    }
+
+                    when {
+                        state.dispatchesLoading && !state.dispatchesLoaded -> {
+                            item(key = "dispatches-loading") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().testTag("devices-dispatch-history-loading"),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                                ) {
+                                    repeat(2) { KitSkeletonCard() }
+                                }
+                            }
+                        }
+                        state.dispatchesError != null && !state.dispatchesLoaded -> {
+                            item(key = "dispatches-error") {
+                                KitErrorState(
+                                    title = strings.errorTitle,
+                                    message = state.dispatchesError.message,
+                                    retryLabel = strings.retryLabel,
+                                    onRetry = onLoadDispatches,
+                                    modifier = Modifier.testTag("devices-dispatch-history-error"),
+                                )
+                            }
+                        }
+                        state.dispatches.isEmpty() -> {
+                            item(key = "dispatches-empty") {
+                                KitEmptyState(
+                                    title = strings.devices.dispatchHistoryEmptyTitle,
+                                    description = strings.devices.dispatchHistoryEmptyDesc,
+                                    icon = Icons.Filled.Phone,
+                                    modifier = Modifier.testTag("devices-dispatch-history-empty"),
+                                )
+                            }
+                        }
+                        else -> {
+                            items(state.dispatches, key = { "dispatch-${it.id}" }) { item ->
+                                KitCard(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("devices-dispatch-row-${item.id}")
+                                        .clickable { onOpenDispatchDetail(item.id) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.device,
+                                                style = KitTheme.type.bodyMedium,
+                                                color = colors.textPrimary,
+                                            )
+                                            Text(
+                                                text = "${item.recipientName} · ${formatIstDateTimeSafe(item.createdAt)}",
+                                                style = KitTheme.type.caption,
+                                                color = colors.textSecondary,
+                                            )
+                                        }
+                                        KitStatusPill(
+                                            status = if (item.status.equals("pending", ignoreCase = true)) {
+                                                KitStatus.Pending
+                                            } else {
+                                                KitStatus.Success
+                                            },
+                                            label = if (item.status.equals("pending", ignoreCase = true)) {
+                                                strings.statusPendingLabel
+                                            } else {
+                                                strings.devices.dispatchStatusRecorded
+                                            },
                                         )
                                     }
-                                    KitStatusPill(
-                                        status = if (model.available) KitStatus.Success else KitStatus.Neutral,
-                                        label = if (model.available) strings.deviceStatusAvailable else strings.deviceStatusUnavailable,
+                                    KitDivider()
+                                    KitKeyValueList(
+                                        rows = listOf(
+                                            KitKeyValueRow(strings.deviceQuantityLabel, item.quantity.toString()),
+                                            KitKeyValueRow(strings.devices.dispatchBookingIdLabel, item.bookingId),
+                                        ),
+                                    )
+                                }
+                            }
+                            if (state.dispatchesNextCursor != null) {
+                                item(key = "dispatches-load-more") {
+                                    KitButton(
+                                        label = strings.loadMore,
+                                        onClick = onLoadMoreDispatches,
+                                        enabled = !state.dispatchesLoadingMore,
+                                        variant = KitButtonVariant.Secondary,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("devices-dispatch-load-more"),
                                     )
                                 }
                             }
@@ -843,6 +1278,40 @@ fun ProfileDevicesScreen(
                 }
             }
         }
+    }
+
+    state.activeDispatchReceipt?.let { receipt ->
+        KitModalDialog(
+            title = strings.receiptTitle,
+            onDismissRequest = onDismissDispatchReceipt,
+            confirmLabel = strings.closeLabel,
+            onConfirm = onDismissDispatchReceipt,
+        ) {
+            CommonReceiptScreen(
+                receipt = receipt,
+                onShare = {
+                    scope.launch {
+                        val uri = createReceiptImageUri(context, receipt)
+                        shareReceipt(context, uri)
+                    }
+                },
+                onDone = onDismissDispatchReceipt,
+                modifier = Modifier.testTag("devices-dispatch-receipt"),
+            )
+        }
+    }
+
+    state.dispatchOutcomeError?.let { err ->
+        AgentOutcomeDialog(
+            status = ReceiptStatus.FAILED,
+            title = strings.errorTitle,
+            message = err.message,
+            support = SupportDetails(
+                agentCode = agentCode,
+                requestId = err.requestId,
+            ),
+            onClose = onDismissDispatchOutcomeError,
+        )
     }
 }
 

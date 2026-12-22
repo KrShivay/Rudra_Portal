@@ -8,9 +8,12 @@ const mobileWidths = [320, 360, 390] as const;
 
 export default defineConfig({
   testDir: "./layout",
+  testMatch: ["layout.spec.ts", "location.spec.ts"],
   timeout: 180_000,
   workers: 1,
   use: {
+    geolocation: { latitude: 12.9716, longitude: 77.5946 },
+    permissions: ["geolocation"],
     baseURL: baseUrl(),
     browserName: "chromium",
     ignoreHTTPSErrors: true,

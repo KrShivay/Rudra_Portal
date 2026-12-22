@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import { ApplicationError } from "../../platform/errors.js";
@@ -299,8 +300,8 @@ export async function createPgTopUp(
     checkPgAmount(input.amount, config.topUp);
     const expires = new Date(Date.now() + config.topUp.sessionValiditySeconds * 1000);
     const [row] =
-      await tx`insert into pg_top_ups (id,agent_id,checkout_token,return_url,amount,expires_at)
-      values (${id},${agentId},${randomUUID()},${input.returnUrl},${input.amount},${expires}) returning *`;
+      await tx`insert into pg_top_ups (geo,id,agent_id,checkout_token,return_url,amount,expires_at)
+      values (${requestGeoJson(tx)},${id},${agentId},${randomUUID()},${input.returnUrl},${input.amount},${expires}) returning *`;
     return topUpView(row!, origin);
   });
   return result.replayed

@@ -1,4 +1,5 @@
 import type { IncomingHttpHeaders } from "node:http";
+import { parseGeoHeader } from "../../platform/location.js";
 import { z } from "zod";
 import {
   captureGeoSchema,
@@ -267,7 +268,10 @@ export function parseContextHeaders(headers: IncomingHttpHeaders): RequestDevice
     context.carrier =
       read(carrier.safeParse(decode(encodedCarrier, "x-network")), "x-network") || null;
   }
-  if (geo !== undefined) {
+  if (geo?.includes(",")) {
+    context.geo = parseGeoHeader(geo);
+    if (!context.geo) throw invalid("ONBOARDING_REQUEST_GEO_HEADER_INVALID", "x-geo");
+  } else if (geo !== undefined) {
     const match =
       /^(-?\d{1,3}(?:\.\d{1,6})?);(-?\d{1,3}(?:\.\d{1,6})?);(\d+);(\d+);([01]);(precise|approximate)$/.exec(
         geo,

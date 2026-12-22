@@ -1763,6 +1763,41 @@ data class AppDisableBiometricResponse(
 )
 
 @Serializable
+data class AppDispatchDevicesRequest(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val bookingId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val recipientId: String,
+    /** pattern ^[ -~]+$, length 1..500 */
+    val shippingDetails: String,
+    /** value 1..10 */
+    val quantity: Long,
+    /** pattern ^\d{6}$ */
+    val tpin: String? = null,
+)
+
+@Serializable
+data class AppDispatchDevicesResponse(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val bookingId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val recipientId: String,
+    /** value 1..10 */
+    val quantity: Long,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val device: String,
+    val recipientName: String,
+    /** Always "recorded" */
+    val status: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^[ -~]+$, length 1..500 */
+    val shippingDetails: String,
+    val message: String,
+)
+
+@Serializable
 data class AppEditCreditRequestRequest(
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
     val depositDate: String? = null,
@@ -2016,6 +2051,32 @@ data class AppFindCmsDepositionResponseDepositionChallenge(
     val resendAt: String,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val expiresAt: String,
+)
+
+@Serializable
+data class AppFindDeviceDispatchResponse(
+    val dispatch: AppFindDeviceDispatchResponseDispatch?,
+)
+
+@Serializable
+data class AppFindDeviceDispatchResponseDispatch(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val bookingId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val recipientId: String,
+    /** value 1..10 */
+    val quantity: Long,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val device: String,
+    val recipientName: String,
+    /** Always "recorded" */
+    val status: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^[ -~]+$, length 1..500 */
+    val shippingDetails: String,
+    val message: String,
 )
 
 @Serializable
@@ -2511,6 +2572,8 @@ data class AppGetDeviceBookingResponse(
     val quantity: Long,
     /** value 0..100000000 */
     val total: Long,
+    /** value 0..10 */
+    val remainingQuantity: Long? = null,
     val status: AppGetDeviceBookingResponseStatus,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val createdAt: String,
@@ -2674,6 +2737,27 @@ enum class AppGetDeviceBookingResponseEventsItemStatus {
     @SerialName("refunded")
     REFUNDED,
 }
+
+@Serializable
+data class AppGetDeviceDispatchResponse(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val bookingId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val recipientId: String,
+    /** value 1..10 */
+    val quantity: Long,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val device: String,
+    val recipientName: String,
+    /** Always "recorded" */
+    val status: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^[ -~]+$, length 1..500 */
+    val shippingDetails: String,
+    val message: String,
+)
 
 @Serializable
 data class AppGetDmtChunkResponse(
@@ -5023,6 +5107,8 @@ data class AppListDeviceBookingsResponseItemsItem(
     val quantity: Long,
     /** value 0..100000000 */
     val total: Long,
+    /** value 0..10 */
+    val remainingQuantity: Long? = null,
     val status: AppListDeviceBookingsResponseItemsItemStatus,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val createdAt: String,
@@ -5184,6 +5270,66 @@ data class AppListDeviceCatalogueResponseItemsItemSubscription(
     /** value 0..100000000 */
     val price: Long,
 )
+
+@Serializable
+data class AppListDeviceDispatchesResponse(
+    val items: List<AppListDeviceDispatchesResponseItemsItem>,
+    /** maximum length 200 */
+    val nextCursor: String?,
+)
+
+@Serializable
+data class AppListDeviceDispatchesResponseItemsItem(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val bookingId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val recipientId: String,
+    /** value 1..10 */
+    val quantity: Long,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val device: String,
+    val recipientName: String,
+    /** Always "recorded" */
+    val status: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+data class AppListDeviceSubscriptionsResponse(
+    val items: List<AppListDeviceSubscriptionsResponseItemsItem>,
+    /** maximum length 200 */
+    val nextCursor: String?,
+)
+
+@Serializable
+data class AppListDeviceSubscriptionsResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val device: String,
+    val serial: String?,
+    val plan: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val startsOn: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val endsOn: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val renewsOn: String?,
+    val status: AppListDeviceSubscriptionsResponseItemsItemStatus,
+)
+
+@Serializable
+enum class AppListDeviceSubscriptionsResponseItemsItemStatus {
+    @SerialName("active")
+    ACTIVE,
+    @SerialName("expired")
+    EXPIRED,
+    @SerialName("pending")
+    PENDING,
+    @SerialName("cancelled")
+    CANCELLED,
+}
 
 @Serializable
 data class AppListDmtBanksResponse(
@@ -6569,6 +6715,20 @@ data class AppLookupCmsEmployeeResponse(
     val state: String,
     /** pattern ^\*{6}\d{4}$ */
     val maskedMobile: String,
+)
+
+@Serializable
+data class AppLookupDispatchRecipientRequest(
+    /** pattern ^[6-9]\d{9}$ */
+    val mobile: String,
+)
+
+@Serializable
+data class AppLookupDispatchRecipientResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    /** minimum length 1 */
+    val name: String,
 )
 
 @Serializable

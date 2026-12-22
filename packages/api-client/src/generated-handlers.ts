@@ -737,6 +737,7 @@ export const createHandlers = (baseUrl: string) => [
         },
         quantity: 0,
         total: 0,
+        remainingQuantity: 0,
         status: "pending",
         createdAt: "",
         courier: "",
@@ -779,6 +780,7 @@ export const createHandlers = (baseUrl: string) => [
         },
         quantity: 0,
         total: 0,
+        remainingQuantity: 0,
         status: "pending",
         createdAt: "",
         courier: "",
@@ -803,6 +805,71 @@ export const createHandlers = (baseUrl: string) => [
       },
       { status: 200 },
     ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/subscriptions", () =>
+    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/v1/devices/dispatch-recipients/lookup",
+    () => HttpResponse.json({ id: "", name: "" }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches", () =>
+    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches", () =>
+    HttpResponse.json(
+      {
+        bookingId: "",
+        recipientId: "",
+        quantity: 0,
+        id: "",
+        device: "",
+        recipientName: "",
+        status: "recorded",
+        createdAt: "",
+        shippingDetails: "",
+        message: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches/{id}", () =>
+    HttpResponse.json(
+      {
+        bookingId: "",
+        recipientId: "",
+        quantity: 0,
+        id: "",
+        device: "",
+        recipientName: "",
+        status: "recorded",
+        createdAt: "",
+        shippingDetails: "",
+        message: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches/by-key/{key}",
+    () =>
+      HttpResponse.json(
+        {
+          dispatch: {
+            bookingId: "",
+            recipientId: "",
+            quantity: 0,
+            id: "",
+            device: "",
+            recipientName: "",
+            status: "recorded",
+            createdAt: "",
+            shippingDetails: "",
+            message: "",
+          },
+        },
+        { status: 200 },
+      ),
   ),
   http.get(baseUrl.replace(/\/$/, "") + "/v1/kyc", () =>
     HttpResponse.json(

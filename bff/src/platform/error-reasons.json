@@ -1,5 +1,30 @@
 [
   {
+    "reason": "REQUEST_LOCATION_MISSING_OR_INVALID",
+    "code": "LOCATION_REQUIRED",
+    "meaning": "The request lacks a valid X-Geo fix."
+  },
+  {
+    "reason": "REQUEST_LOCATION_FIX_EXPIRED",
+    "code": "LOCATION_STALE",
+    "meaning": "The device fix exceeded the configured maximum age."
+  },
+  {
+    "reason": "REQUEST_LOCATION_MOCK_ON_MONEY_WRITE",
+    "code": "LOCATION_MOCKED",
+    "meaning": "A money write supplied a simulated fix."
+  },
+  {
+    "reason": "SIM_AGENT_GEO_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Core request location metadata is malformed."
+  },
+  {
+    "reason": "ONBOARDING_REQUEST_GEO_HEADER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Onboarding received an invalid comma-delimited geo header."
+  },
+  {
     "reason": "AUTH_PASSWORD_RESET_COOL_OFF_ACTIVE",
     "code": "PASSWORD_RESET_COOL_OFF",
     "meaning": "The password recovery cooling-off window still applies to money submits."
@@ -642,6 +667,10 @@
   {
     "reason": "BILL_COLLECT_CORE_RECOGNIZED_PROBLEM",
     "code": [
+      "DEVICE_DISPATCH_FORBIDDEN",
+      "DEVICE_DISPATCH_NOT_FOUND",
+      "DEVICE_DISPATCH_ORDER_NOT_FOUND",
+      "DEVICE_DISPATCH_RECIPIENT_NOT_FOUND",
       "AMOUNT_OUT_OF_RANGE",
       "BANK_IFSC_MISMATCH",
       "BENEFICIARY_EXISTS",
@@ -1077,6 +1106,16 @@
     "reason": "DEVICES_CORE_UNMAPPED_PROBLEM",
     "code": "VALIDATION_ERROR",
     "meaning": "Core rejected the device request with an unrecognized client error."
+  },
+  {
+    "reason": "DEVICES_DISPATCH_ROLE_REQUIRED",
+    "code": "DEVICE_DISPATCH_FORBIDDEN",
+    "meaning": "Device dispatch requires a distributor session."
+  },
+  {
+    "reason": "DEVICES_DISPATCH_STOCK_CHANGED",
+    "code": "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
+    "meaning": "The requested quantity exceeds the remaining stock."
   },
   {
     "reason": "DEVICES_MONEY_COOLDOWN_ACTIVE",
@@ -2710,6 +2749,46 @@
     "reason": "SIM_DEVICE_BOOKING_UNAVAILABLE",
     "code": "SERVICE_UNAVAILABLE",
     "meaning": "Simulator device booking unavailable."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_ACTIVE_RECIPIENT_MISSING",
+    "code": "DEVICE_DISPATCH_RECIPIENT_NOT_FOUND",
+    "meaning": "The recipient is outside the caller’s active sub-agents."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The Core idempotency key differs from clientRef."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_MANAGER_REQUIRED",
+    "code": "DEVICE_DISPATCH_FORBIDDEN",
+    "meaning": "The caller has no simulator manager record."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_PURCHASE_MISSING",
+    "code": "DEVICE_DISPATCH_ORDER_NOT_FOUND",
+    "meaning": "The order is not an eligible purchase of the caller."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_RECEIPT_MISSING",
+    "code": "DEVICE_DISPATCH_NOT_FOUND",
+    "meaning": "The dispatch receipt is absent for this caller."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "A prior dispatch used the same key with a different request."
+  },
+  {
+    "reason": "SIM_DEVICE_DISPATCH_STOCK_EXCEEDED",
+    "code": "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
+    "meaning": "The order has insufficient unallocated stock."
+  },
+  {
+    "reason": "SIM_DEVICE_STATUS_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The subscription or dispatch cursor could not be decoded."
   },
   {
     "reason": "SIM_DMT_ADD_BENEFICIARY_ALREADY_EXISTS",

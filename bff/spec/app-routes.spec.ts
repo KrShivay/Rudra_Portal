@@ -183,6 +183,7 @@ function moneyDatabase(getEntitlement: () => boolean, isPasswordLocked: () => bo
         return {
           returning: async () => (table === creditSlips ? [slip] : [transaction]),
           onConflictDoNothing: async () => {},
+          onConflictDoUpdate: async () => {},
         };
       },
     }),
@@ -208,7 +209,7 @@ function moneyDatabase(getEntitlement: () => boolean, isPasswordLocked: () => bo
   return { db, ping: async () => {} } as unknown as Dependencies["database"];
 }
 
-async function fixture() {
+async function fixture(role = "distributor") {
   const config = testConfig();
   // These in-process fixtures exercise auth and routing independently of load shedding.
   config.MAX_EVENT_LOOP_DELAY_MS = Number.MAX_SAFE_INTEGER;
@@ -488,6 +489,7 @@ async function fixture() {
       ],
     }),
     listDeviceBookings: async () => ({ items: [], nextCursor: null }),
+    listDeviceSubscriptions: async () => ({ items: [], nextCursor: null }),
     getDeviceBooking: async (_agentId: string, id: string) => ({
       id,
       model: {
@@ -553,7 +555,7 @@ async function fixture() {
               agentCode: "10000001",
               name,
               mobile,
-              role: "distributor",
+              role,
               status: "active",
               entitlements: ["network", "upi", "cms", "pg", "recharge", "aeps"].map(
                 (serviceCode) => ({
@@ -1219,10 +1221,10 @@ describe("app service routes", () => {
   });
 
   it("documents unique bearer-secured app operations and excludes portal session routes", async () => {
-    const { app, headers } = await fixture();
+    const { app, headers } = await fixture("agent");
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
     expect(operations.filter(({ path }) => path.startsWith("/app/support/v1/"))).toHaveLength(5);
-    expect(operations).toHaveLength(179);
+    expect(operations).toHaveLength(185);
     expect(
       operations.filter(({ path }) => path.startsWith("/app/cms/v1/depositions")),
     ).toHaveLength(6);
@@ -1247,6 +1249,11 @@ describe("app service routes", () => {
     });
     expect(upload.statusCode).toBe(415);
     expect(app.hasRoute({ method: "POST", url: "/app/devices/v1/bookings" })).toBe(false);
+    const dispatch = "/app/devices/v1/dispatches";
+    expect(app.hasRoute({ method: "POST", url: dispatch })).toBe(true);
+    expect((await app.inject({ url: dispatch })).statusCode).toBe(401);
+    const denied = await app.inject({ url: dispatch, headers });
+    expect([denied.statusCode, denied.json().code]).toEqual([403, "DEVICE_DISPATCH_FORBIDDEN"]);
   });
 
   it("shares commission and read-only device routes with the portal and enforces entitlements", async () => {
@@ -1260,6 +1267,7 @@ describe("app service routes", () => {
       ],
       ["/v1/devices/catalogue", "/app/devices/v1/catalogue"],
       ["/v1/devices/bookings", "/app/devices/v1/bookings"],
+      ["/v1/devices/subscriptions", "/app/devices/v1/subscriptions"],
       [`/v1/devices/bookings/${bookingId}`, `/app/devices/v1/bookings/${bookingId}`],
     ]) {
       const portal = await app.inject({ url: portalPath, headers: { cookie } });

@@ -130,7 +130,7 @@ private val privacySections = listOf(
         listOf("Besides the information above, the app uses the following data from your phone."),
         bullets = listOf(
             "Device identifiers: a device ID, an app install ID, phone make and model, Android version, app version and network type (Wi-Fi or mobile). They bind your account to this device and help detect misuse. They are sent with your requests.",
-            "Location: your approximate or precise location is read once when you submit a money transaction. It is recorded with the transaction for regulatory and fraud checks. The app does not collect location in the background and does not track you between transactions.",
+            "Location: the app needs your precise or approximate location while you use it. While you are signed in and the app is open, your current location is sent with each request. It is recorded with your session, your sign-in, each transaction and each account change, and shared with the bank or payment partner that processes a transaction, for regulatory and fraud checks. The app never collects location in the background or when it is closed.",
             "Biometric unlock: if you turn on fingerprint or face unlock, your phone checks it through Android BiometricPrompt. The app only receives a yes or no result. Your fingerprint or face data stays on the phone and is never sent to us.",
             "AePS fingerprint: when you take a customer fingerprint for AePS, an external fingerprint device service (RD service) installed on your phone captures it and encrypts it. The app passes the encrypted data on to complete the transaction and does not store it.",
             "Files you choose: when you upload a deposit proof in Credit, you pick a photo or document with the Android file picker. Only the file you pick is uploaded; the app cannot browse your photos or files. Receipts you share are saved briefly in the app's private storage and removed after a day.",
@@ -146,7 +146,7 @@ private val privacySections = listOf(
     LegalSection(
         "Your choices",
         listOf(
-            "You can withdraw the location and biometric permissions in your phone settings. Without location you cannot submit money transactions. You can turn off biometric unlock in Profile and use your app PIN instead.",
+            "You can withdraw the location and biometric permissions in your phone settings. Without location you cannot sign in or use the app. You can turn off biometric unlock in Profile and use your app PIN instead.",
         ),
     ),
     LegalSection(
@@ -196,8 +196,8 @@ private val permissionSections = listOf(
         listOf(
             "Permissions: ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION. Asked at run time.",
             "Why: transaction location is recorded for regulatory and fraud checks when you submit a money transaction such as a recharge, bill payment or money transfer.",
-            "When: only at the moment you submit a money transaction, plus an optional one-time request after sign-in that you can skip. The app never reads your location in the background.",
-            "Optional: yes. Without it you can browse the app, but you cannot submit money transactions. The device location (GPS) switch must also be on.",
+            "When: whenever you use the app while signed in; never in the background.",
+            "Optional: No. The app cannot be used without location. The legal pages stay available.",
         ),
     ),
     LegalSection(

@@ -82,6 +82,11 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         content: `${brand.legalName} uses account, contact and identity verification information to identify agents, secure their accounts and provide portal access. Transaction details and support correspondence help process payments, investigate problems and respond to complaints.`,
       },
       {
+        title: "Location",
+        content:
+          "The portal needs your device's location to work. While you are signed in, your browser shares your current location with each request. We record it with your session, your sign-in, each transaction and each account change, and share it with the bank or payment partner that processes a transaction, for regulatory and fraud checks. We do not use it for marketing or any other purpose. If location is off or blocked, you cannot sign in or use the portal until you turn it on. These legal pages stay available without location.",
+      },
+      {
         title: "Sharing and confidentiality",
         content:
           "Information needed to process a transaction may be shared with the relevant payment provider. Information may also be disclosed to authorities when required by law. Account and transaction records are handled confidentially and retained as required by applicable law and regulation.",

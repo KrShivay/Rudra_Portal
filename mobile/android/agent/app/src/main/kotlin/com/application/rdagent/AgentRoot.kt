@@ -38,6 +38,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AppLocationGate
 import com.application.rdagent.common.ui.TpinSheet
 import com.application.rdagent.frame.AppFrameScreen
 import com.application.rdagent.frame.AppTab
@@ -209,31 +210,33 @@ fun AgentRoot(activity: FragmentActivity? = null) {
             var selectedTab by remember { mutableStateOf(AppTab.HOME) }
             var noticeDismissed by remember { mutableStateOf(false) }
 
-            NavHost(navController = navController, startDestination = "frame") {
-                composable("frame") {
-                    AppFrameScreen(
-                        host = host,
-                        selectedTab = selectedTab,
-                        services = services,
-                        tpinSetupNoticeVisible = (tpinSetupRequired || signInState.tpinSetupRequired) && !noticeDismissed,
-                        onSelectTab = { selectedTab = it },
-                        onOpenModule = { module -> navController.navigate(module.startRoute) },
-                        onLockNow = {
-                            scope.launch { AppGraph.session.logout() }
-                        },
-                        onDismissTpinNotice = { noticeDismissed = true },
-                        logoUrl = brandConfig.logoUrl,
-                        appearance = appearance,
-                        onSelectAppearance = AppGraph::setAppearance,
-                        language = language,
-                        onSelectLanguage = AppGraph::setLanguage,
-                        appVersionLabel = "v${AppGraph.appVersion}",
-                        onSignOut = {
-                            scope.launch { host.navigator.signOut() }
-                        },
-                    )
+            AppLocationGate {
+                NavHost(navController = navController, startDestination = "frame") {
+                    composable("frame") {
+                        AppFrameScreen(
+                            host = host,
+                            selectedTab = selectedTab,
+                            services = services,
+                            tpinSetupNoticeVisible = (tpinSetupRequired || signInState.tpinSetupRequired) && !noticeDismissed,
+                            onSelectTab = { selectedTab = it },
+                            onOpenModule = { module -> navController.navigate(module.startRoute) },
+                            onLockNow = {
+                                scope.launch { AppGraph.session.logout() }
+                            },
+                            onDismissTpinNotice = { noticeDismissed = true },
+                            logoUrl = brandConfig.logoUrl,
+                            appearance = appearance,
+                            onSelectAppearance = AppGraph::setAppearance,
+                            language = language,
+                            onSelectLanguage = AppGraph::setLanguage,
+                            appVersionLabel = "v${AppGraph.appVersion}",
+                            onSignOut = {
+                                scope.launch { host.navigator.signOut() }
+                            },
+                        )
+                    }
+                    allAgentModules.forEach { it.register(this, host) }
                 }
-                allAgentModules.forEach { it.register(this, host) }
             }
         }
 

@@ -24,7 +24,6 @@ export const routes = {
     account("/kyc/partners/:id", "KycRecord"),
     account("/subagents", "Subagents"),
     account("/subagents/:id", "SubagentDetail"),
-    account("/devices", "Devices"),
     history("/refunds", "Refunds"),
     history("/commission", "Commission"),
     account("/profile/details", "ProfileDetails"),
@@ -39,12 +38,5 @@ export const routes = {
   services: [
     { code: "refunds", name: "Refunds", path: "/refunds", icon: "receipt" },
     { code: "commission", name: "My commission", path: "/commission", icon: "wallet" },
-    {
-      code: "devices",
-      name: "Device booking",
-      path: "/devices",
-      icon: "device",
-      entitlement: "aeps",
-    },
   ],
 } satisfies RemoteRoutes;

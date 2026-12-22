@@ -1,3 +1,4 @@
+import { requestGeoJson } from "../../platform/request-geo.js";
 import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
 import type { z } from "zod";
@@ -355,9 +356,9 @@ export async function createNetworkTransfer(
         ? "pending"
         : "success";
     const [transfer] = await tx<Transfer[]>`insert into network_transfers
-      (id,client_ref,quote_id,sender_id,recipient_id,recipient_name,recipient_mobile,sender_name,sender_mobile,
+      (geo,id,client_ref,quote_id,sender_id,recipient_id,recipient_name,recipient_mobile,sender_name,sender_mobile,
        kind,amount,fee,remarks,status,reason,created_at,completed_at,resolves_at)
-      values (${randomUUID()},${input.clientRef},${quote.id},${sender},${recipient.id},${party(recipient).name},${recipient.mobile},
+      values (${requestGeoJson(tx)},${randomUUID()},${input.clientRef},${quote.id},${sender},${recipient.id},${party(recipient).name},${recipient.mobile},
       ${senderContact ? party(senderContact).name : null},${senderContact?.mobile ?? null},${quote.kind},${quote.amount},${quote.fee},
       ${remarks},${status},${reason},${now},${status === "pending" ? null : now},${status === "pending" ? new Date(now.getTime() + 8000) : null})
       returning *`;

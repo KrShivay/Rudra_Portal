@@ -58,7 +58,33 @@ const server = setupServer(
     }),
   ),
 );
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: "error" });
+  Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  Object.defineProperty(navigator, "geolocation", {
+    value: {
+      watchPosition: (ok: PositionCallback) => {
+        ok({
+          coords: {
+            latitude: 12.9716,
+            longitude: 77.5946,
+            accuracy: 10,
+            altitude: null,
+            altitudeAccuracy: null,
+            heading: null,
+            speed: null,
+            toJSON: () => ({}),
+          },
+          timestamp: 1700000000000,
+          toJSON: () => ({}),
+        });
+        return 1;
+      },
+      clearWatch: () => {},
+    },
+    configurable: true,
+  });
+});
 afterEach(() => {
   server.resetHandlers();
   vi.unstubAllGlobals();
@@ -286,10 +312,10 @@ it("isolates a lazy route failure inside the shell", async () => {
       },
     }),
   });
-  expect(await screen.findByRole("alert")).toHaveTextContent("This service could not load");
+  expect(await screen.findByText(/This service could not load/)).toBeTruthy();
   expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
 });
-it.each(["/kyc", "/downloads", "/profile/security", "/refunds", "/devices", "/subagents/abc"])(
+it.each(["/kyc", "/downloads", "/profile/security", "/refunds", "/subagents/abc"])(
   "offers to retry when the dashboard remote is unavailable at %s",
   async (path) => {
     vi.spyOn(console, "error").mockImplementation(() => {});

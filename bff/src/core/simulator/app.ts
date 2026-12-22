@@ -1,3 +1,6 @@
+import { captureGeoSchema } from "../contract/capture-context.js";
+import { coreHeaders } from "../contract/schemas.js";
+import { runWithRequestGeo } from "../../platform/request-geo.js";
 import { randomUUID } from "node:crypto";
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyRequest } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
@@ -50,6 +53,31 @@ export async function buildSimulator(config: SimulatorConfig, deps?: { store?: S
     reply.header("X-Request-ID", request.id);
     if (config.DEPLOY_ENV === "production" && request.url.startsWith("/_sim/"))
       throw new ApplicationError(404, "NOT_FOUND", "Not found", { reason: "SIM_CONTROL_DISABLED" });
+  });
+  app.addHook("onRequest", (request, _reply, done) => {
+    const raw = request.headers[coreHeaders.agentGeo];
+    if (
+      raw === undefined ||
+      ["GET", "HEAD", "OPTIONS"].includes(request.method) ||
+      !request.routeOptions.url?.startsWith("/v1/")
+    )
+      return done();
+    let value: unknown;
+    if (typeof raw === "string" && raw.length <= 512) {
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        // Treat JSON syntax and schema failures alike without echoing submitted data.
+      }
+    }
+    const parsed = captureGeoSchema.safeParse(value);
+    if (!parsed.success)
+      return done(
+        new ApplicationError(422, "VALIDATION_ERROR", "Invalid agent location metadata.", {
+          reason: "SIM_AGENT_GEO_INVALID",
+        }),
+      );
+    runWithRequestGeo(parsed.data, new Date(), done);
   });
   app.setErrorHandler((error, request, reply) => {
     if (!reply.hasHeader("X-Request-ID")) reply.header("X-Request-ID", request.id);

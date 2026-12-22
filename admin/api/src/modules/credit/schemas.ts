@@ -1,3 +1,4 @@
+import { storedGeo } from "../../platform/geo.js";
 import { z } from "zod";
 import { cashBranches, depositDetails } from "./deposit-schemas.js";
 
@@ -125,5 +126,7 @@ export type AccountInput = z.infer<typeof accountInput>;
 export type AccountPatch = z.infer<typeof accountPatch>;
 export type AccountFilters = z.infer<typeof accountFilters>;
 export type RequestFilters = z.infer<typeof requestFilters>;
+export const requestDetail = requestView.extend({ geo: storedGeo.nullable().optional() });
+
 export type RequestView = z.infer<typeof requestView>;
 export type DecisionInput = z.infer<typeof decisionInput>;

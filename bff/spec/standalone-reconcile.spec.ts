@@ -107,6 +107,7 @@ function makeFakeDb(initialRows: StandaloneTransactionRow[]) {
 function makeRow(overrides: Partial<StandaloneTransactionRow> = {}): StandaloneTransactionRow {
   const createdAt = new Date("2026-12-10T10:00:00.000Z");
   return {
+    geo: null,
     id: randomUUID(),
     agentId: randomUUID(),
     service: "cms",

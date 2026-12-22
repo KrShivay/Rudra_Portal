@@ -15,7 +15,7 @@ Rule: follow legacy flows, fields and validation; only UI/design follow Rudra; s
 - **Already done after this inventory was read:** pre-login posters and service highlight cards (RC2, `e66e4754`); Reports service chips, working filters and invoice preview before share (RC, `303e35b3`). Re-check those rows before building.
 - **Follow legacy (owner default):** SIM binding flow on the simulated provider (disclosure, permissions, SIM pick, silent SMS, polling); forgot/reset password, change password and change TPIN (no TPIN disable); pre-login language switch, helpline and T&C link; RM Buddy (call/WhatsApp, no Jitsi) and support tickets as on web; commission / My Plan screen; certificates under Terms & documents; device list and revoke; FCM push (simulated provider); root / Play Integrity block.
 - **Taken from the review's recommendations (minor):** VPN warning only if compliance requires it; no low-battery banner.
-- Location check at sign-in as on web (`docs/WEB_PARITY_CORE.md` section 0): ask, explain, do not block.
+- Location: required and blocking on sign-in and every screen (RULES §3, owner 22 Dec 2026).
 
 ## Summary Table
 

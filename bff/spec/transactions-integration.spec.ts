@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GenericContainer,
   getContainerRuntimeClient,
@@ -11,7 +11,8 @@ import { eq } from "drizzle-orm";
 import { CoreUnavailableError, type CoreClient } from "../src/core/contract/client.js";
 import type { Transaction } from "../src/core/contract/schemas.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
-import { agents, transactions } from "../src/platform/db-schema.js";
+import { runWithRequestGeo } from "../src/platform/request-geo.js";
+import { agents, auditLog, transactions } from "../src/platform/db-schema.js";
 import { mapError } from "../src/platform/errors.js";
 import { createRedis } from "../src/platform/redis.js";
 import { createTransactionService } from "../src/modules/transactions/service.js";
@@ -86,11 +87,49 @@ describe.skipIf(!available)("transaction persistence", () => {
       now: () => clock,
     });
   });
+  beforeEach(() => {
+    createCore.mockClear();
+  });
   afterAll(async () => {
     redis?.disconnect();
     await database?.close();
     await container?.stop();
     await pg?.stop();
+  });
+  it("saves the creating fix on the transaction and audit, preserving it on replay", async () => {
+    const body = { ...input(), requestId: randomUUID() };
+    const geo = {
+      latitude: 19.076,
+      longitude: 72.8777,
+      accuracyM: 10,
+      fixAt: clock.toISOString(),
+      precision: "precise" as const,
+      mock: false,
+    };
+    createCore.mockImplementationOnce(async (value: { clientRef: string }) => ({
+      transaction: result(value.clientRef, "success"),
+      replayed: false,
+    }));
+    const create = (fix: typeof geo) =>
+      new Promise<Awaited<ReturnType<typeof service.create>>>((resolve, reject) =>
+        runWithRequestGeo(fix, clock, () => {
+          void service.create(body).then(resolve, reject);
+        }),
+      );
+    const created = await create(geo);
+    expect((await create({ ...geo, latitude: 20 })).replayed).toBe(true);
+    expect(
+      await database.db
+        .select({ geo: transactions.geo })
+        .from(transactions)
+        .where(eq(transactions.id, created.transaction.id)),
+    ).toEqual([{ geo }]);
+    expect(
+      await database.db
+        .select({ geo: auditLog.geo })
+        .from(auditLog)
+        .where(eq(auditLog.requestId, body.requestId)),
+    ).toEqual([{ geo }]);
   });
   it("reserves once, conflicts on another body, and replays current state", async () => {
     const body = input();
@@ -111,8 +150,8 @@ describe.skipIf(!available)("transaction persistence", () => {
     });
     release();
     const created = await first;
-    expect(createCore).toHaveBeenCalledTimes(1);
     expect((await service.create(body)).transaction.state).toBe("success");
+    expect(createCore).toHaveBeenCalledTimes(1);
     expect(
       await database.db
         .select()

@@ -84,6 +84,7 @@ class KitHttpClient internal constructor(
     httpClient: OkHttpClient? = null,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val geoProvider: (() -> GeoFix?)? = null,
 ) {
     constructor(
         baseUrl: String,
@@ -93,6 +94,7 @@ class KitHttpClient internal constructor(
         deviceContextProvider: DeviceContextProvider? = null,
         logger: KitLogger = KitLogger.None,
         debugHostAddress: String? = null,
+        geoProvider: (() -> GeoFix?)? = null,
     ) : this(
         baseUrl = baseUrl,
         authProvider = authProvider,
@@ -102,6 +104,7 @@ class KitHttpClient internal constructor(
         logger = logger,
         debugHostAddress = debugHostAddress,
         allowInsecureForTests = false,
+        geoProvider = geoProvider,
     )
     private val baseRoot: HttpUrl = requireNotNull(baseUrl.trimEnd('/').plus("/").toHttpUrlOrNull()) {
         "Invalid baseUrl"
@@ -121,6 +124,7 @@ class KitHttpClient internal constructor(
         host = baseRoot.host,
         hostAddress = debugHostAddress,
         allowInsecureForTests = allowInsecureForTests,
+        geoProvider = geoProvider,
     )
 
     suspend fun get(
@@ -563,6 +567,7 @@ class KitHttpClient internal constructor(
             host: String,
             hostAddress: String?,
             allowInsecureForTests: Boolean,
+            geoProvider: (() -> GeoFix?)?,
         ): OkHttpClient {
             val builder = OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
@@ -571,6 +576,9 @@ class KitHttpClient internal constructor(
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .cache(null)
+                .apply {
+                    if (geoProvider != null) addInterceptor(GeoHeaderInterceptor(geoProvider))
+                }
                 .connectionSpecs(
                     if (allowInsecureForTests) {
                         listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.CLEARTEXT)

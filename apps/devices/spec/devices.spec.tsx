@@ -209,3 +209,49 @@ it("keeps the key on a wrong TPIN and reports a changed price", async () => {
   await waitFor(() => expect(keys).toHaveLength(2));
   expect(keys[0]).toBe(keys[1]);
 });
+
+it("uses PaginationBar and shortens long simulator tracking IDs on Devices", async () => {
+  const longTracking = "SIM-2b729ab3-4c12-4e8a-9f01-1234567890ab";
+  await open(Screen, {
+    url: "/devices",
+    requireActive: true,
+    handlers: [
+      http.get(`${apiUrl}/v1/devices/catalogue`, () => HttpResponse.json({ items: [] })),
+      http.get(`${apiUrl}/v1/devices/bookings`, () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "00000000-0000-4000-8000-0000000000b2",
+              model: {
+                id: "rd-scan",
+                name: "RD Fingerprint Scanner",
+                kind: "rd",
+                price: 150_000,
+                deposit: 0,
+                subscription: null,
+                gst: 27_000,
+                total: 177_000,
+                available: true,
+              },
+              quantity: 1,
+              total: 177_000,
+              status: "dispatched",
+              createdAt: "2026-11-21T09:00:00.000Z",
+              courier: "Simulator Courier",
+              trackingNumber: longTracking,
+              dispatchedAt: "2026-11-21T09:05:00.000Z",
+              deliveredAt: null,
+              payment: { id: "p", state: "success", reason: null },
+            },
+          ],
+          nextCursor: null,
+        }),
+      ),
+    ],
+  });
+  expect(await screen.findByText(/SIM-2b729ab3…/)).toBeVisible();
+  expect(screen.queryByText(longTracking)).toBeNull();
+  const nav = screen.getByRole("navigation", { name: "Device bookings pagination" });
+  expect(within(nav).getByRole("button", { name: "Previous page" })).toBeDisabled();
+  expect(within(nav).getByRole("button", { name: "Next page" })).toBeDisabled();
+});

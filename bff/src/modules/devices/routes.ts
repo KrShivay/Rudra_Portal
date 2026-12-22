@@ -23,6 +23,8 @@ import { outcomeMessage } from "../../platform/messages/index.js";
 import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
+import { registerDeviceDispatchRoutes, type DeviceDispatchCore } from "./dispatch-routes.js";
+
 const errors = {
   401: problemSchema,
   403: problemSchema,
@@ -76,7 +78,8 @@ export async function registerDeviceRoutes(
     core: Pick<
       CoreClient,
       "listDeviceCatalogue" | "createDeviceBooking" | "listDeviceBookings" | "getDeviceBooking"
-    >;
+    > &
+      DeviceDispatchCore;
     database: Database;
     redis: Redis;
     config: Config;
@@ -91,7 +94,11 @@ export async function registerDeviceRoutes(
   const api = app.withTypeProvider<ZodTypeProvider>();
   const access = new WeakMap<
     FastifyRequest,
-    { agentId: string; session: Awaited<ReturnType<typeof deps.factors.current>>["session"] }
+    {
+      agentId: string;
+      role: string;
+      session: Awaited<ReturnType<typeof deps.factors.current>>["session"];
+    }
   >();
   const context = (r: FastifyRequest) => ({
     requestId: r.id,
@@ -99,7 +106,9 @@ export async function registerDeviceRoutes(
   });
   // Devices are sold to AePS agents (RD and mATM hardware), so the AePS entitlement gates them.
   api.addHook("preValidation", async (request, reply) => {
-    const write = request.method === "POST";
+    const write =
+      request.method === "POST" &&
+      !request.routeOptions.url?.endsWith("/dispatch-recipients/lookup");
     const { session, profile } = await currentFor(request, true);
     if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "aeps"))
       throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
@@ -131,7 +140,7 @@ export async function registerDeviceRoutes(
         reason: "DEVICES_MONEY_COOLDOWN_ACTIVE",
       });
     }
-    access.set(request, { agentId: session.agentId, session });
+    access.set(request, { agentId: session.agentId, role: profile.role, session });
   });
 
   api.get(
@@ -177,6 +186,8 @@ export async function registerDeviceRoutes(
       };
     },
   );
+
+  registerDeviceDispatchRoutes(app, deps, (request) => access.get(request)!);
 
   if (!appSurface) {
     api.post(

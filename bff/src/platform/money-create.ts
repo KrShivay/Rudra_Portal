@@ -12,7 +12,8 @@ import {
 } from "../modules/bill-collect/reconcile-schema.js";
 import type { Config } from "./config.js";
 import type { Database } from "./db.js";
-import { auditLog } from "./db-schema.js";
+import { getRequestGeo } from "./request-geo.js";
+import { auditLog, moneySubmissions } from "./db-schema.js";
 import { ApplicationError, isRedisUnavailable, outcomeUnknown } from "./errors.js";
 import { createIdempotencyStore, requestHash } from "./idempotency.js";
 import { createKeyring } from "./keyring.js";
@@ -139,6 +140,14 @@ export function createMoneySubmitter(
               createdAt: at,
               updatedAt: at,
               nextCheckAt: new Date(at.getTime() + config.TXN_STATUS_DELAYS_MS[0]!),
+            });
+          } else {
+            await tx.insert(moneySubmissions).values({
+              id: clientRef,
+              agentId,
+              operation,
+              geo: getRequestGeo(),
+              createdAt: at,
             });
           }
         });
