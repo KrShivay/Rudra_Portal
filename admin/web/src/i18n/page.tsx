@@ -310,14 +310,14 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
             void localesQuery.refetch();
           }}
         >
-          {(fields) => (
+          {(_fields, help) => (
             <>
               <TextField
                 data-testid="admin-languages-tag"
                 name="tag"
                 label={m.i18nTag}
                 required
-                error={fields.includes("tag")}
+                {...help("tag")}
                 placeholder="mr"
               />
               <TextField
@@ -325,7 +325,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                 name="englishName"
                 label={m.i18nEnglishName}
                 required
-                error={fields.includes("englishName")}
+                {...help("englishName")}
                 placeholder="Marathi"
               />
               <TextField
@@ -333,7 +333,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                 name="nativeName"
                 label={m.i18nNativeName}
                 required
-                error={fields.includes("nativeName")}
+                {...help("nativeName")}
                 placeholder="मराठी"
               />
               <TextField
@@ -341,7 +341,7 @@ export default function LanguagesPage({ canManage }: { canManage: boolean }) {
                 name="script"
                 label={m.i18nScript}
                 required
-                error={fields.includes("script")}
+                {...help("script")}
                 placeholder="Deva"
               />
               <TextField

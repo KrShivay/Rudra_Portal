@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test as base, type BrowserContext, type Page } from "@playwright/test";
+import { geoHeaders } from "../support/geo";
 import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { adminApiOrigin, adminOrigin, localSecrets } from "../support/local-deploy";
 import { primaryNavigation } from "../support/navigation";
@@ -431,7 +432,7 @@ test("agent cancels a pending request and the manager cannot decide it", async (
   const cancellation = await page.request.post(
     new URL(`/v1/credit/requests/${request.id}/cancel`, apiUrl()).href,
     {
-      headers: { Origin: new URL(baseUrl()).origin, "X-Requested-With": "portal" },
+      headers: geoHeaders({ Origin: new URL(baseUrl()).origin, "X-Requested-With": "portal" }),
       data: { remarks: "Cancelled by agent" },
     },
   );

@@ -1,4 +1,5 @@
 import { test, expect } from "../support/fixtures";
+import { geoHeaders } from "../support/geo";
 import { apiUrl, baseUrl, fixtures, solveCaptcha } from "../support/helpers";
 
 test("real BFF is ready and the ready fixture passes the password step", async ({ request }) => {
@@ -9,10 +10,10 @@ test("real BFF is ready and the ready fixture passes the password step", async (
   expect(challenge.ok()).toBeTruthy();
   const captcha = await challenge.json();
   const response = await request.post(`${apiUrl()}/v1/login`, {
-    headers: {
+    headers: geoHeaders({
       Origin: baseUrl(),
       "X-Requested-With": "portal",
-    },
+    }),
     data: {
       mobile: fixtures.ready,
       password: process.env.TEST_FIXTURE_PASSWORD,

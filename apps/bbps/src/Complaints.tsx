@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   DialogActions,
   DialogContent,
@@ -20,22 +20,23 @@ import {
   useRaiseBbpsComplaintMutation,
   type ListBbpsComplaintsApiArg,
 } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
+import { describeApiError, useLanguage } from "@rd/platform";
 import {
   Alert,
   Button,
   Dialog,
   EmptyState,
   fieldWidth,
-  focusFirstError,
   formatDateTime,
   Panel,
   Paper,
   Stack,
   StatusBadge,
   Typography,
+  useFieldErrors,
   useToast,
 } from "@rd/ui";
+import { bbpsMessages } from "./messages";
 
 type ComplaintStatus = NonNullable<ListBbpsComplaintsApiArg["status"]>;
 
@@ -58,28 +59,27 @@ export function RaiseComplaintDialog({
   onClose: () => void;
   onRaised: () => void;
 }) {
+  const { language } = useLanguage();
+  const msg = bbpsMessages[language];
   const { notify } = useToast();
   const reasons = useListBbpsComplaintReasonsQuery();
   const [raiseComplaint, state] = useRaiseBbpsComplaintMutation();
   const [disposition, setDisposition] = useState("");
   const [description, setDescription] = useState("");
-  const [errors, setErrors] = useState<{ disposition?: string; description?: string }>({});
-  const formRef = useRef<HTMLDivElement>(null);
+  const fields = useFieldErrors<"disposition" | "description">();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const nextErrors: { disposition?: string; description?: string } = {};
-    if (!disposition) nextErrors.disposition = "Select a complaint type.";
     const trimmed = description.trim();
-    if (!trimmed) nextErrors.description = "Enter complaint details.";
-    else if (trimmed.length < 5)
-      nextErrors.description = "Enter at least 5 characters describing the issue.";
-    if (nextErrors.disposition || nextErrors.description) {
-      setErrors(nextErrors);
-      setTimeout(() => focusFirstError(formRef.current), 0);
-      return;
-    }
-    setErrors({});
+    const ok = fields.validate(() => ({
+      disposition: disposition ? undefined : msg.complaintTypeRequired,
+      description: !trimmed
+        ? msg.complaintDetailsRequired
+        : trimmed.length < 5
+          ? msg.complaintDetailsMin
+          : undefined,
+    }));
+    if (!ok) return;
     try {
       const created = await raiseComplaint({
         body: { transactionId, disposition, description: trimmed },
@@ -87,8 +87,8 @@ export function RaiseComplaintDialog({
       notify({ message: `Complaint ${created.complaintRef} raised.` });
       onRaised();
       onClose();
-    } catch {
-      // Shown via Alert below.
+    } catch (error) {
+      fields.applyServerErrors(error);
     }
   }
 
@@ -104,7 +104,7 @@ export function RaiseComplaintDialog({
       <DialogTitle id="bbps-raise-complaint-title">Raise BBPS complaint</DialogTitle>
       <form onSubmit={(event) => void submit(event)} noValidate data-testid="bbps-complaint-form">
         <DialogContent dividers>
-          <Stack spacing={2} ref={formRef}>
+          <Stack spacing={2} ref={fields.formRef}>
             {reasons.isError ? (
               <EmptyState
                 testId="bbps-complaint-reasons-error"
@@ -125,14 +125,13 @@ export function RaiseComplaintDialog({
                   size="small"
                   value={disposition}
                   disabled={reasons.isLoading}
-                  error={Boolean(errors.disposition)}
-                  helperText={errors.disposition}
+                  {...fields.fieldProps("disposition", { testId: "bbps-complaint-type-select" })}
                   SelectProps={{
                     SelectDisplayProps: { "data-testid": "bbps-complaint-type-select" } as object,
                   }}
                   onChange={(event) => {
                     setDisposition(event.target.value);
-                    setErrors((prev) => ({ ...prev, disposition: undefined }));
+                    fields.clearError("disposition");
                   }}
                 >
                   {(reasons.currentData?.items ?? []).map((item) => (
@@ -156,16 +155,18 @@ export function RaiseComplaintDialog({
                   autoComplete="off"
                   inputProps={{ maxLength: 500, "data-testid": "bbps-complaint-description-input" }}
                   value={description}
-                  error={Boolean(errors.description)}
-                  helperText={errors.description ?? "Describe the issue (5–500 characters)."}
+                  {...fields.fieldProps("description", {
+                    testId: "bbps-complaint-description-input",
+                    fallback: "Describe the issue (5–500 characters).",
+                  })}
                   onChange={(event) => {
                     setDescription(event.target.value);
-                    setErrors((prev) => ({ ...prev, description: undefined }));
+                    fields.clearError("description");
                   }}
                 />
               </>
             )}
-            {state.isError && (
+            {state.isError && !fields.hasErrors && (
               <Alert severity="error" data-testid="bbps-complaint-error">
                 {describeApiError(state.error).message}
               </Alert>

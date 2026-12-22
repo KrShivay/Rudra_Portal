@@ -4,11 +4,17 @@ import ExpandMoreOutlined from "@mui/icons-material/ExpandMoreOutlined";
 import { NavLink, useLocation } from "react-router-dom";
 import { Box, Button, ServiceIcon, Stack, Typography, useLanguage } from "@rd/ui";
 import { chromeText } from "./messages";
-import { activeTint, groupServices, overviewPages, type ShellService } from "./navigation";
+import {
+  activeTint,
+  groupServices,
+  overviewPages,
+  registrationPage,
+  type ShellService,
+} from "./navigation";
 
 const highlighted = {
-  color: "inherit",
-  bgcolor: "color-mix(in srgb, var(--rd-text-inverse) 12%, transparent)",
+  color: "var(--rd-p-navigation-active-text)",
+  bgcolor: "var(--rd-p-navigation-active)",
 };
 const navItem = {
   borderRadius: "var(--rd-fx-radius-pill)",
@@ -16,7 +22,7 @@ const navItem = {
   minHeight: 48,
   fontSize: "var(--rd-fx-type-body)",
   fontWeight: 500,
-  color: "color-mix(in srgb, var(--rd-text-inverse) 80%, transparent)",
+  color: "var(--rd-p-navigation-text)",
   whiteSpace: "nowrap",
   "&:hover, &[aria-current=page], &[aria-expanded=true]": highlighted,
   "& .MuiButton-endIcon": { ml: 0.5 },
@@ -156,6 +162,14 @@ export function DesktopNavigation({
           {text(label)}
         </Button>
       ))}
+      <Button
+        component={NavLink}
+        to={registrationPage.path}
+        sx={navItem}
+        data-testid="desktop-nav-registration"
+      >
+        {text(registrationPage.label)}
+      </Button>
       {settlement && (
         <Button
           component={NavLink}

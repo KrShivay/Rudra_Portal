@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { geoHeaders } from "../support/geo";
 import { apiUrl, fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { agentId, credential, signInAgent, simPost, type Credentials } from "../support/session";
@@ -253,7 +254,7 @@ test("expired, declined, cancelled and late-paid QR", async ({ page, credentials
       timeout: 1000,
     });
   }).toPass(outcomeTimeout);
-  const refused = await page.request.get(`${apiUrl()}/v1/upi/limits`);
+  const refused = await page.request.get(`${apiUrl()}/v1/upi/limits`, { headers: geoHeaders() });
   expect(refused.status()).toBe(403);
   expect((await refused.json()).code ?? JSON.stringify(await refused.json())).toContain(
     "UPI_SERVICE_DISABLED",

@@ -24,6 +24,7 @@ export const createHandlers = (baseUrl: string) => [
         entitlements: [],
         required: [],
         moneyBlockedUntil: "",
+        redirect: { target: "", reason: "" },
       },
       { status: 200 },
     ),
@@ -713,6 +714,18 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.post(baseUrl.replace(/\/$/, "") + "/v1/aeps/authenticate", () =>
     HttpResponse.json({ validUntil: "" }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/registration", () =>
+    HttpResponse.json(
+      { items: [], redirect: { target: "", reason: "" } },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/v1/registration/{option}", () =>
+    HttpResponse.json("", { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/v1/registration/{option}", () =>
+    HttpResponse.json("", { status: 200 }),
   ),
   http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/catalogue", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),

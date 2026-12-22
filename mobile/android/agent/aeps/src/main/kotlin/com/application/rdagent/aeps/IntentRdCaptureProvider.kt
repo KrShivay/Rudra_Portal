@@ -10,6 +10,8 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureResult
 import com.application.rdagent.common.aeps.RdDeviceInfo
 import com.application.rdagent.common.aeps.RdDeviceProfile
+import com.application.rdagent.common.aeps.RdPidOptionsCaptureProvider
+import com.application.rdagent.common.aeps.RdPidOptionsOutcome
 import java.io.IOException
 import java.io.StringReader
 import java.io.StringWriter
@@ -19,7 +21,7 @@ import org.xmlpull.v1.XmlPullParserException
 class IntentRdCaptureProvider(
     private val langProvider: () -> String,
     private val launch: suspend (Intent) -> ActivityResult?,
-) : RdCaptureProvider {
+) : RdCaptureProvider, RdPidOptionsCaptureProvider {
     constructor(launch: suspend (Intent) -> ActivityResult?) : this({ "en" }, launch)
     override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome {
         val lang = langProvider()
@@ -43,6 +45,39 @@ class IntentRdCaptureProvider(
         } catch (_: SecurityException) {
             RdCaptureOutcome.Failed(AepsStrings.rdServiceInaccessible(profile.rdServiceAppName, lang))
         }
+    }
+
+    /** Registration capture: the server supplies the PID options; tries each supported RD service. */
+    override suspend fun captureWithPidOptions(pidOptions: String): RdPidOptionsOutcome {
+        val lang = langProvider()
+        var lastFailure: RdPidOptionsOutcome? = null
+        for (profile in RdDeviceProfile.entries) {
+            try {
+                val info = launch(Intent(ACTION_INFO).setPackage(profile.packageName))
+                    ?: return RdPidOptionsOutcome.Failed(AepsStrings.rdCaptureUnavailable(lang))
+                if (info.resultCode != Activity.RESULT_OK) return RdPidOptionsOutcome.Cancelled
+                val status = parseRdServiceStatus(info.data?.getStringExtra(EXTRA_RD_SERVICE_INFO))
+                val device = parseDeviceInfo(info.data?.getStringExtra(EXTRA_DEVICE_INFO))
+                if (status != "READY" || device == null) {
+                    lastFailure = RdPidOptionsOutcome.Failed(AepsStrings.rdServiceNotReady(profile.rdServiceAppName, lang))
+                    continue
+                }
+                val capture = launch(
+                    Intent(ACTION_CAPTURE).setPackage(profile.packageName).putExtra(EXTRA_PID_OPTIONS, pidOptions),
+                ) ?: return RdPidOptionsOutcome.Failed(AepsStrings.rdCaptureUnavailable(lang))
+                if (capture.resultCode != Activity.RESULT_OK) return RdPidOptionsOutcome.Cancelled
+                return when (val parsed = parsePidData(capture.data?.getStringExtra(EXTRA_PID_DATA), profile, lang)) {
+                    is RdCaptureOutcome.Success -> RdPidOptionsOutcome.Captured(parsed.result.pidData)
+                    is RdCaptureOutcome.Failed -> RdPidOptionsOutcome.Failed(parsed.message)
+                    RdCaptureOutcome.Cancelled -> RdPidOptionsOutcome.Cancelled
+                }
+            } catch (_: ActivityNotFoundException) {
+                continue
+            } catch (_: SecurityException) {
+                lastFailure = RdPidOptionsOutcome.Failed(AepsStrings.rdServiceInaccessible(profile.rdServiceAppName, lang))
+            }
+        }
+        return lastFailure ?: RdPidOptionsOutcome.RdMissing
     }
 
     companion object {

@@ -6,10 +6,14 @@ import { sessionCookie, sessionCookieOptions } from "../../platform/session.js";
 import type { createAuthService } from "./service.js";
 import { summarizeDevice } from "./login-activity.js";
 
+import { redirectSchema } from "../../core/contract/registration.js";
+import type { createRegistrationBootstrap } from "../registration/routes.js";
+
 export async function registerAuthRoutes(
   app: FastifyInstance,
   service: ReturnType<typeof createAuthService>,
   absoluteSeconds: number,
+  registrationBootstrap?: ReturnType<typeof createRegistrationBootstrap>,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const errors = {
@@ -92,12 +96,16 @@ export async function registerAuthRoutes(
             entitlements: z.array(z.object({ serviceCode: z.string(), enabled: z.boolean() })),
             required: z.array(z.enum(["password_change", "pin_setup", "tpin_setup"])),
             moneyBlockedUntil: z.iso.datetime().nullable(),
+            redirect: redirectSchema.optional(),
           }),
           ...errors,
         },
       },
     },
-    async (request) => service.me(request.cookies[sessionCookie], context(request)),
+    async (request) => {
+      const profile = await service.me(request.cookies[sessionCookie], context(request));
+      return { ...profile, redirect: await registrationBootstrap?.(request, profile.id, false) };
+    },
   );
   api.post(
     "/logout",

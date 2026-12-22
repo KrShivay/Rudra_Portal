@@ -5,6 +5,8 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureResult
 import com.application.rdagent.common.aeps.RdDeviceInfo
 import com.application.rdagent.common.aeps.RdDeviceProfile
+import com.application.rdagent.common.aeps.RdPidOptionsCaptureProvider
+import com.application.rdagent.common.aeps.RdPidOptionsOutcome
 import java.util.Base64
 
 /**
@@ -13,7 +15,12 @@ import java.util.Base64
  */
 class SimulatedRdCaptureProvider(
     private val qScore: Int = 75,
-) : RdCaptureProvider {
+) : RdCaptureProvider, RdPidOptionsCaptureProvider {
+    override suspend fun captureWithPidOptions(pidOptions: String): RdPidOptionsOutcome =
+        RdPidOptionsOutcome.Captured(
+            "<PidData><Resp errCode=\"0\" qScore=\"$qScore\"/><Data type=\"X\">SIMULATED_PID</Data></PidData>",
+        )
+
     override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome {
         val (dpId, rdsId, mi) = when (profile) {
             RdDeviceProfile.MANTRA_L1 -> Triple("MANTRA.L1", "MANTRA.WIN.001", "MFS110")

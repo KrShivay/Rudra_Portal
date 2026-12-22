@@ -75,6 +75,10 @@ import { createBbpsCatalogue } from "./modules/bbps/catalogue.js";
 import { createAepsCatalogue } from "./modules/aeps/catalogue.js";
 import { createAepsReceiptReader, withAepsReceipts } from "./modules/aeps/receipts.js";
 import { registerAepsRoutes } from "./modules/aeps/routes.js";
+import {
+  createRegistrationBootstrap,
+  registerRegistrationRoutes,
+} from "./modules/registration/routes.js";
 import { registerDeviceRoutes } from "./modules/devices/routes.js";
 import { registerKycRoutes } from "./modules/kyc/routes.js";
 import { registerSubAgentRoutes } from "./modules/subagents/routes.js";
@@ -521,6 +525,13 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   const alerts = pushQueue
     ? createSecurityAlerts(pushAlertChannel(pushQueue), dependencies.redis, config, logAlertFailure)
     : silentAlerts;
+  const core =
+    dependencies.core ??
+    createHttpCoreClient(config, {
+      metrics: createCoreMetrics(registry),
+      logger: app.log,
+    });
+  const registrationBootstrap = createRegistrationBootstrap(core);
   const service = createAuthService(
     config,
     dependencies.redis,
@@ -532,7 +543,8 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     alerts,
   );
   await app.register(
-    async (api) => registerAuthRoutes(api, service, config.SESSION_ABSOLUTE_SECONDS),
+    async (api) =>
+      registerAuthRoutes(api, service, config.SESSION_ABSOLUTE_SECONDS, registrationBootstrap),
     { prefix: "/v1" },
   );
   let smsQueue: ReturnType<typeof createSmsQueue> | undefined;
@@ -628,9 +640,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       if (deliveries.some(({ status }) => status === "rejected")) logAlertFailure();
     },
   );
-  await app.register(async (api) => registerAppAuthRoutes(api, appAuth, appGuard, factors), {
-    prefix: "/app/auth/v1",
-  });
+  await app.register(
+    async (api) => registerAppAuthRoutes(api, appAuth, appGuard, factors, registrationBootstrap),
+    {
+      prefix: "/app/auth/v1",
+    },
+  );
   await app.register(async (api) => registerAppSmsInbound(api, config, appAuth), {
     prefix: "/partner/sms/v1",
   });
@@ -664,12 +679,6 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     { prefix: "/v1" },
   );
   await mountService("push", (api) => registerPushTokenRoutes(api, factors, pushRepository, audit));
-  const core =
-    dependencies.core ??
-    createHttpCoreClient(config, {
-      metrics: createCoreMetrics(registry),
-      logger: app.log,
-    });
   const recharge = createRechargeCatalogue(dependencies.redis, core);
   const bbps = createBbpsCatalogue(dependencies.redis, core);
   const aeps = createAepsCatalogue(dependencies.redis, core, dependencies.database as Database);
@@ -851,6 +860,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         factors,
       }),
     "/v1/aeps",
+  );
+  await mountService(
+    "registration",
+    (api, appSurface) => registerRegistrationRoutes(api, core, factors, audit, appSurface),
+    "/v1/registration",
   );
   await mountService(
     "devices",

@@ -270,6 +270,9 @@ import {
 
 import { settlementDirectory } from "./settlement-directory.js";
 
+import * as registration from "./registration.js";
+import type { RegistrationInput } from "../contract/registration.js";
+
 export function registerSimulatorRoutes(
   app: FastifyInstance,
   store: SimulatorStore,
@@ -354,6 +357,21 @@ export function registerSimulatorRoutes(
             hostedOrigin,
           );
         switch (key) {
+          case "listRegistrations":
+            reply.header("Cache-Control", "no-store");
+            return registration.listRegistrations(store.sql, params.agentId!);
+          case "getRegistrationStep":
+            reply.header("Cache-Control", "no-store");
+            return registration.getRegistrationStep(store.sql, params.agentId!, params.option!);
+          case "submitRegistrationStep":
+            reply.header("Cache-Control", "no-store");
+            return registration.submitRegistrationStep(
+              store.sql,
+              params.agentId!,
+              params.option!,
+              request.body as RegistrationInput & { clientRef: string },
+              request.headers["idempotency-key"],
+            );
           case "listKycReviewChanges":
             reply.header("Cache-Control", "no-store");
             return reviews.listKycReviewChanges(store.sql, request.query as ChangesQuery);

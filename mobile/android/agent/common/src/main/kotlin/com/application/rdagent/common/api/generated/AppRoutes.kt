@@ -312,6 +312,10 @@ object AppRoutes {
      */
     fun appGetRechargeSuggestions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/suggestions", requiresAuth = true)
 
+    /** GET /app/registration/v1/{option} */
+    fun appGetRegistrationStep(option: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true)
+
     /** GET /app/support/v1/tickets/{id} */
     fun appGetSupportTicket(id: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets/${pathSegment(id)}", requiresAuth = true)
@@ -484,6 +488,9 @@ object AppRoutes {
      * // query: operatorCode, circleCode
      */
     fun appListRechargePlans(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/plans", requiresAuth = true)
+
+    /** GET /app/registration/v1 */
+    fun appListRegistrations(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/registration/v1", requiresAuth = true)
 
     /**
      * GET /app/reports/v1/reports
@@ -706,6 +713,10 @@ object AppRoutes {
 
     /** POST /app/dmt/v1/senders/kyc/biometric */
     fun appSubmitDmtKycBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/biometric", requiresAuth = true)
+
+    /** POST /app/registration/v1/{option} */
+    fun appSubmitRegistrationStep(option: String): AppRoute =
+        AppRoute(AppHttpMethod.POST, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true)
 
     /** POST /app/auth/v1/unlock */
     fun appUnlock(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/unlock", requiresAuth = false)

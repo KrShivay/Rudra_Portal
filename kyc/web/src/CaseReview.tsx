@@ -43,6 +43,7 @@ import {
   Stack,
   StatusBadge,
   Typography,
+  useFieldErrors,
 } from "@rd/ui";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -1511,10 +1512,17 @@ export function ReassignDialog({
   const [officerId, setOfficerId] = useState("");
   const [reason, setReason] = useState("");
   const available = query.data?.filter((officer) => officer.id !== detail.officer?.id);
-  const valid = !!reason.trim() && available?.some((officer) => officer.id === officerId);
+  const fields = useFieldErrors<"officerId" | "reason">();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!available?.length) return;
+    const valid = fields.validate(() => ({
+      officerId: available.some((officer) => officer.id === officerId)
+        ? undefined
+        : m.reassignOfficerRequired,
+      reason: reason.trim() ? undefined : m.reassignReasonRequired,
+    }));
     if (!valid) return;
     void submission.run(async () => {
       await api.reassign(detail.reviewId, {
@@ -1538,7 +1546,7 @@ export function ReassignDialog({
       fullWidth
       maxWidth="xs"
     >
-      <Box component="form" onSubmit={submit} autoComplete="off">
+      <Box ref={fields.formRef} component="form" noValidate onSubmit={submit} autoComplete="off">
         <DialogTitle id={title}>Reassign case</DialogTitle>
         <DialogContent dividers>
           <Stack gap={2}>
@@ -1555,8 +1563,12 @@ export function ReassignDialog({
                 select
                 label="Officer"
                 value={officerId}
-                onChange={(event) => setOfficerId(event.target.value)}
+                onChange={(event) => {
+                  setOfficerId(event.target.value);
+                  fields.clearError("officerId");
+                }}
                 required
+                {...fields.fieldProps("officerId", { testId: "kyc-reassign-officer" })}
               >
                 <MenuItem data-testid="kyc-reassign-officer-placeholder" value="" disabled>
                   Select an officer
@@ -1576,8 +1588,12 @@ export function ReassignDialog({
               data-testid="kyc-reassign-reason-field"
               label="Reason"
               value={reason}
-              onChange={(event) => setReason(event.target.value)}
+              onChange={(event) => {
+                setReason(event.target.value);
+                fields.clearError("reason");
+              }}
               required
+              {...fields.fieldProps("reason", { testId: "kyc-reassign-reason" })}
               multiline
               minRows={2}
               inputProps={{ maxLength: 500, "data-testid": "kyc-reassign-reason" }}
@@ -1592,7 +1608,7 @@ export function ReassignDialog({
             type="submit"
             variant="contained"
             testId="kyc-reassign-submit"
-            disabled={!valid || submission.busy}
+            disabled={submission.busy || !available?.length}
           >
             Confirm reassignment
           </Button>

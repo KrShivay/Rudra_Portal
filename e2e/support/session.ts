@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { geoHeaders } from "./geo";
 import { solveCaptcha } from "./helpers";
 import { localSecrets } from "./local-deploy";
 
@@ -48,7 +49,7 @@ export async function signInStaff(
 
 // Signed-in agent id, read from the BFF with the page's session.
 export async function agentId(page: Page, apiOrigin: string) {
-  const response = await page.request.get(`${apiOrigin}/v1/me`);
+  const response = await page.request.get(`${apiOrigin}/v1/me`, { headers: geoHeaders() });
   expect(response.ok()).toBe(true);
   return (await response.json()).id as string;
 }

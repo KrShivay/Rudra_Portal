@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -138,6 +139,7 @@ fun <T> KitRadioGroup(
     optionLabel: (T) -> String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    optionTestTag: ((T) -> String)? = null,
 ) {
     val colors = KitTheme.colors
     Column(
@@ -151,6 +153,7 @@ fun <T> KitRadioGroup(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clickable(enabled = enabled, role = Role.RadioButton) { onSelect(option) }
+                    .then(if (optionTestTag != null) Modifier.testTag(optionTestTag(option)) else Modifier)
                     .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,

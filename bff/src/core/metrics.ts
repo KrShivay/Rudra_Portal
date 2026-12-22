@@ -6,6 +6,7 @@ export type CoreKey =
   | "wallet"
   | "transactions"
   | "kyc"
+  | "registration"
   | "subagents"
   | "upi"
   | "pg"
@@ -58,6 +59,7 @@ export function createCoreMetrics(registry: Registry): CoreMetrics {
     "wallet",
     "transactions",
     "kyc",
+    "registration",
     "subagents",
     "upi",
     "pg",

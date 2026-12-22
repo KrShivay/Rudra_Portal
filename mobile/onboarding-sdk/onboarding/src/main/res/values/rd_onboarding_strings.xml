@@ -348,4 +348,8 @@
     <string name="rd_business_proof_subtype">Document type</string>
     <string name="rd_view_example">View example</string>
     <string name="rd_example_photo_title">Example: %1$s</string>
+    <string name="rd_err_select_pep">Select Yes or No</string>
+    <string name="rd_err_accept_declaration">Accept the declaration to continue</string>
+    <string name="rd_err_select_name">Select a name to continue</string>
+    <string name="rd_err_confirm_name">Confirm your name selection to continue</string>
 </resources>

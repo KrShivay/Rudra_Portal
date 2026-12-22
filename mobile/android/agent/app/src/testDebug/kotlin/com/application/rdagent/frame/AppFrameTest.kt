@@ -34,6 +34,7 @@ class AppFrameTest {
     fun drawerItemsRenderAndTriggerActions() {
         val navigated = mutableListOf<String>()
         var aboutOpened = false
+        var registrationOpened = false
         var signOutRequested = false
         var selectedAppearance: KitAppearance? = null
         var selectedLanguage: String? = null
@@ -49,6 +50,7 @@ class AppFrameTest {
                     onSelectLanguage = { selectedLanguage = it },
                     onNavigateSubPage = { navigated.add(it) },
                     onOpenAbout = { aboutOpened = true },
+                    onOpenRegistration = { registrationOpened = true },
                     onRequestSignOut = { signOutRequested = true },
                 )
             }
@@ -60,6 +62,7 @@ class AppFrameTest {
 
         rule.onNodeWithText(AppStrings.drawerAppearanceDark).performScrollTo().performClick()
         rule.onNodeWithText(AppStrings.drawerLanguageHi).performScrollTo().performClick()
+        rule.onNodeWithText(AppStrings.drawerRegistration).performScrollTo().performClick()
         rule.onNodeWithText(AppStrings.drawerSecurity).performScrollTo().performClick()
         rule.onNodeWithText(AppStrings.drawerDevices).performScrollTo().performClick()
         rule.onNodeWithText(AppStrings.drawerSupport).performScrollTo().performClick()
@@ -82,6 +85,8 @@ class AppFrameTest {
             ),
             navigated,
         )
+        assertTrue(registrationOpened)
+        rule.onNodeWithTag("drawer-item-registration").performScrollTo().assertIsDisplayed()
         assertTrue(aboutOpened)
         assertTrue(signOutRequested)
     }

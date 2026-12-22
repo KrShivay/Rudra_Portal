@@ -135,24 +135,6 @@ internal class FormDraft(val state: StepState, private val viewModel: Onboarding
             ?: fallbackRes?.let { stringResource(it) }
 }
 
-@Composable
-private fun fieldErrorText(error: Validators.FieldError?, bffMessage: String? = null): String? {
-    if (!bffMessage.isNullOrBlank()) return bffMessage
-    return when (error) {
-        null -> null
-        Validators.FieldError.Required -> stringResource(R.string.rd_field_required)
-        is Validators.FieldError.MinLength -> stringResource(R.string.rd_field_min_length, error.min)
-        is Validators.FieldError.MaxLength -> stringResource(R.string.rd_field_max_length, error.max)
-        Validators.FieldError.Pattern -> stringResource(R.string.rd_field_pattern)
-        Validators.FieldError.InvalidDate -> stringResource(R.string.rd_field_pattern)
-        is Validators.FieldError.MinAge -> stringResource(R.string.rd_field_min_age, error.minYears)
-        is Validators.FieldError.MaxAge -> stringResource(R.string.rd_field_max_age, error.maxYears)
-        Validators.FieldError.InvalidOption -> stringResource(R.string.rd_field_pattern)
-        Validators.FieldError.LatinOnly -> stringResource(R.string.rd_field_latin_only)
-        Validators.FieldError.InvalidEmail -> stringResource(R.string.rd_field_pattern)
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Modifier.focusOnCorrection(focused: Boolean, focusTrigger: Int = 0): Modifier {
@@ -191,6 +173,7 @@ internal fun Field(
     isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
     placeholder: Int? = null,
+    errorText: String? = null,
 ) {
     Field(
         labelText = stringResource(label),
@@ -206,6 +189,7 @@ internal fun Field(
         isError = isError,
         supportingText = supportingText,
         placeholderText = placeholder?.let { stringResource(it) },
+        errorText = errorText,
     )
 }
 
@@ -226,6 +210,7 @@ internal fun Field(
     placeholderText: String? = null,
     maskedOverride: Boolean? = null,
     revealSeconds: Int? = null,
+    errorText: String? = null,
 ) {
     val nonLatin = value.isNotEmpty() && !Validators.isLatinOnly(value)
     val isMasked = maskedOverride ?: (keyboard == KeyboardType.NumberPassword)
@@ -266,44 +251,60 @@ internal fun Field(
         isMasked -> toggleIcon
         else -> trailingIcon
     }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onValue(it.take(max)) },
-        label = { Text(labelText) },
-        placeholder = placeholderText?.let { text -> { Text(text) } },
-        modifier = Modifier.fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .focusOnCorrection(focused, focusTrigger)
-            .then(if (tag != null) Modifier.testTag(tag) else Modifier),
-        enabled = !busy,
-        singleLine = true,
-        shape = FieldShape,
-        trailingIcon = resolvedTrailingIcon,
-        isError = isError || nonLatin,
-        supportingText = if (nonLatin) {
-            { Text(stringResource(R.string.rd_type_in_english)) }
-        } else {
-            supportingText
-        },
-        visualTransformation = if (isMasked && !revealed) PasswordVisualTransformation()
-        else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = keyboard,
-            autoCorrectEnabled = false,
-            hintLocales = EnglishKeyboardLocales,
-        ),
-    )
+    val activeError = if (nonLatin) stringResource(R.string.rd_type_in_english) else errorText
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { onValue(it.take(max)) },
+            label = { Text(labelText) },
+            placeholder = placeholderText?.let { text -> { Text(text) } },
+            modifier = Modifier.fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .focusOnCorrection(focused, focusTrigger)
+                .then(if (tag != null) Modifier.testTag(tag) else Modifier),
+            enabled = !busy,
+            singleLine = true,
+            shape = FieldShape,
+            trailingIcon = resolvedTrailingIcon,
+            isError = isError || activeError != null,
+            supportingText = if (activeError != null) null else supportingText,
+            visualTransformation = if (isMasked && !revealed) PasswordVisualTransformation()
+            else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboard,
+                autoCorrectEnabled = false,
+                hintLocales = EnglishKeyboardLocales,
+            ),
+        )
+        if (activeError != null) {
+            FieldErrorText(activeError, tag, isInlineBlock = true, fieldSupportingPadding = true)
+        }
+    }
 }
 
 @Composable
-internal fun CheckRow(label: Int, checked: Boolean, busy: Boolean, tag: String? = null, onChange: (Boolean) -> Unit) {
-    CheckRow(stringResource(label), checked, busy, tag, onChange)
+internal fun CheckRow(
+    label: Int,
+    checked: Boolean,
+    busy: Boolean,
+    tag: String? = null,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit,
+) {
+    CheckRow(stringResource(label), checked, busy, tag, modifier, onChange)
 }
 
 @Composable
-internal fun CheckRow(labelText: String, checked: Boolean, busy: Boolean, tag: String? = null, onChange: (Boolean) -> Unit) {
+internal fun CheckRow(
+    labelText: String,
+    checked: Boolean,
+    busy: Boolean,
+    tag: String? = null,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .toggleable(checked, enabled = !busy, role = Role.Checkbox, onValueChange = onChange)
             .padding(vertical = 8.dp),
@@ -342,6 +343,7 @@ internal fun Picker(
     focusTrigger: Int = 0,
     isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
+    errorText: String? = null,
     onSelect: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -350,47 +352,52 @@ internal fun Picker(
     val display = options.firstOrNull { it.first == value }?.second ?: value
     val useSheet = searchable || options.size > 8
 
-    ExposedDropdownMenuBox(
-        expanded = expanded && !useSheet,
-        onExpandedChange = { next -> if (canOpen) expanded = next },
-    ) {
-        OutlinedTextField(
-            value = display,
-            onValueChange = {},
-            readOnly = true,
-            enabled = canOpen,
-            singleLine = true,
-            shape = FieldShape,
-            label = { Text(fieldLabel) },
-            placeholder = { Text(stringResource(R.string.rd_select_option, fieldLabel)) },
-            isError = isError,
-            supportingText = supportingText,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = canOpen)
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 56.dp)
-                .focusOnCorrection(focused, focusTrigger)
-                .testTag(tag),
-        )
-        if (!useSheet) {
-            ExposedDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                options.forEach { (key, text) ->
-                    DropdownMenuItem(
-                        text = { Text(text) },
-                        onClick = {
-                            expanded = false
-                            onSelect(key)
-                        },
-                        contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
-                        modifier = Modifier.testTag("$tag-option-$key"),
-                    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ExposedDropdownMenuBox(
+            expanded = expanded && !useSheet,
+            onExpandedChange = { next -> if (canOpen) expanded = next },
+        ) {
+            OutlinedTextField(
+                value = display,
+                onValueChange = {},
+                readOnly = true,
+                enabled = canOpen,
+                singleLine = true,
+                shape = FieldShape,
+                label = { Text(fieldLabel) },
+                placeholder = { Text(stringResource(R.string.rd_select_option, fieldLabel)) },
+                isError = isError || errorText != null,
+                supportingText = if (errorText != null) null else supportingText,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                modifier = Modifier
+                    .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = canOpen)
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .focusOnCorrection(focused, focusTrigger)
+                    .testTag(tag),
+            )
+            if (!useSheet) {
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    options.forEach { (key, text) ->
+                        DropdownMenuItem(
+                            text = { Text(text) },
+                            onClick = {
+                                expanded = false
+                                onSelect(key)
+                            },
+                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                            modifier = Modifier.testTag("$tag-option-$key"),
+                        )
+                    }
                 }
             }
+        }
+        if (errorText != null) {
+            FieldErrorText(errorText, tag, isInlineBlock = true, fieldSupportingPadding = true)
         }
     }
 
@@ -527,46 +534,51 @@ internal fun DobField(
     val dobTooOld = value.isNotEmpty() && effectiveMaxAge != null &&
         !Validators.isDob(value, maxAgeYears = effectiveMaxAge, nowMillis = now)
     val dobMalformed = value.isNotEmpty() && !Validators.isDob(value, nowMillis = now)
+    val resolvedBff = resolveServerFieldError(bffError)
     val errorText = when {
-        !bffError.isNullOrBlank() -> bffError
+        !resolvedBff.isNullOrBlank() -> resolvedBff
         dobTooYoung -> stringResource(R.string.rd_field_min_age, effectiveMinAge!!)
         dobTooOld -> stringResource(R.string.rd_field_max_age, effectiveMaxAge!!)
         dobMalformed -> stringResource(R.string.rd_field_pattern)
         !requiredError.isNullOrBlank() -> requiredError
         else -> null
     }
-    OutlinedTextField(
-        value = value,
-        onValueChange = {},
-        readOnly = true,
-        enabled = !busy,
-        singleLine = true,
-        shape = FieldShape,
-        label = { Text(labelText ?: stringResource(R.string.rd_dob)) },
-        placeholder = { Text("YYYY-MM-DD") },
-        isError = errorText != null,
-        supportingText = errorText?.let { msg -> { Text(msg) } },
-        trailingIcon = {
-            IconButton(onClick = { if (!busy) open = true }, enabled = !busy) {
-                Icon(
-                    painter = painterResource(R.drawable.rd_ic_calendar),
-                    contentDescription = openLabel,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        },
-        interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .focusOnCorrection(focused, focusTrigger)
-            .testTag("dob")
-            .semantics {
-                onClick(label = openLabel) {
-                    if (!busy) open = true
-                    !busy
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            enabled = !busy,
+            singleLine = true,
+            shape = FieldShape,
+            label = { Text(labelText ?: stringResource(R.string.rd_dob)) },
+            placeholder = { Text("YYYY-MM-DD") },
+            isError = errorText != null,
+            trailingIcon = {
+                IconButton(onClick = { if (!busy) open = true }, enabled = !busy) {
+                    Icon(
+                        painter = painterResource(R.drawable.rd_ic_calendar),
+                        contentDescription = openLabel,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             },
-    )
+            interactionSource = interactionSource,
+            modifier = Modifier.fillMaxWidth()
+                .defaultMinSize(minHeight = 56.dp)
+                .focusOnCorrection(focused, focusTrigger)
+                .testTag("dob")
+                .semantics {
+                    onClick(label = openLabel) {
+                        if (!busy) open = true
+                        !busy
+                    }
+                },
+        )
+        if (errorText != null) {
+            FieldErrorText(errorText, "dob", isInlineBlock = true, fieldSupportingPadding = true)
+        }
+    }
     if (open) {
         val minDobUtcStart = remember(now, effectiveMaxAge) { DobPicker.minSelectableUtcMillis(now, effectiveMaxAge) }
         val maxDobUtcStart = remember(now, effectiveMinAge) { DobPicker.maxSelectableUtcMillis(now, effectiveMinAge) }
@@ -799,16 +811,8 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
     val focusTrigger = attemptTrigger + rememberBffFocusTrigger(bffErrors)
 
     @Composable
-    fun errFor(key: String, value: String?, defaultRequired: Boolean = false, requiredRes: Int = R.string.rd_field_required): String? {
-        val fieldName = key.substringAfter('.')
-        val bffMsg = bffErrors["data.$fieldName"] ?: bffErrors[key] ?: bffErrors[fieldName]
-        if (!bffMsg.isNullOrBlank()) return bffMsg
-        if (value.isNullOrBlank()) {
-            val isRequired = form.fieldConfig(key)?.required ?: defaultRequired
-            return if (attempted && isRequired) stringResource(requiredRes) else null
-        }
-        return fieldErrorText(Validators.validateField(key, value, form.fieldConfig(key)), null)
-    }
+    fun errFor(key: String, value: String?, defaultRequired: Boolean = false, requiredRes: Int = R.string.rd_field_required): String? =
+        fieldErrorMessage(key, value, form.fieldConfig(key), bffErrors, attempted, defaultRequired, requiredRes)
 
     val nameErr = if (form.isVisible("personal.name")) errFor("personal.name", name, defaultRequired = true, R.string.rd_err_enter_name) else null
     val dobCfg = form.fieldConfig("personal.dob")
@@ -848,7 +852,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = firstErrorKey == "personal.name",
                 focusTrigger = focusTrigger,
                 isError = nameErr != null,
-                supportingText = nameErr?.let { msg -> { Text(msg) } },
+                errorText = nameErr,
                 placeholderText = form.placeholder("personal.name", R.string.rd_sample_name),
             )
         }
@@ -877,7 +881,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = firstErrorKey == "personal.email",
                 focusTrigger = focusTrigger,
                 isError = emailErr != null,
-                supportingText = emailErr?.let { msg -> { Text(msg) } },
+                errorText = emailErr,
                 placeholderText = form.placeholder("personal.email"),
             )
         }
@@ -903,7 +907,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = firstErrorKey == "personal.gender",
                 focusTrigger = focusTrigger,
                 isError = genderErr != null,
-                supportingText = genderErr?.let { msg -> { Text(msg) } },
+                errorText = genderErr,
             ) { gender = it }
         }
     }
@@ -922,7 +926,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                     focused = educationChoice != SELECT_OTHER_CODE && firstErrorKey == "personal.education",
                     focusTrigger = focusTrigger,
                     isError = educationChoice != SELECT_OTHER_CODE && eduErr != null,
-                    supportingText = if (educationChoice != SELECT_OTHER_CODE) eduErr?.let { msg -> { Text(msg) } } else null,
+                    errorText = if (educationChoice != SELECT_OTHER_CODE) eduErr else null,
                 ) { chosen ->
                     educationChoice = chosen
                     education = if (chosen == SELECT_OTHER_CODE) educationOther else chosen
@@ -942,7 +946,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                         focused = firstErrorKey == "personal.education",
                         focusTrigger = focusTrigger,
                         isError = eduErr != null,
-                        supportingText = eduErr?.let { msg -> { Text(msg) } },
+                        errorText = eduErr,
                     )
                 }
             }
@@ -956,7 +960,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                     focused = maritalChoice != SELECT_OTHER_CODE && firstErrorKey == "personal.maritalStatus",
                     focusTrigger = focusTrigger,
                     isError = maritalChoice != SELECT_OTHER_CODE && maritalErr != null,
-                    supportingText = if (maritalChoice != SELECT_OTHER_CODE) maritalErr?.let { msg -> { Text(msg) } } else null,
+                    errorText = if (maritalChoice != SELECT_OTHER_CODE) maritalErr else null,
                 ) { chosen ->
                     maritalChoice = chosen
                     marital = if (chosen == SELECT_OTHER_CODE) maritalOther else chosen
@@ -976,7 +980,7 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                         focused = firstErrorKey == "personal.maritalStatus",
                         focusTrigger = focusTrigger,
                         isError = maritalErr != null,
-                        supportingText = maritalErr?.let { msg -> { Text(msg) } },
+                        errorText = maritalErr,
                     )
                 }
             }
@@ -987,10 +991,11 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                     onValue = { religion = it },
                     busy = busy,
                     max = form.fieldConfig("personal.religion")?.maxLength ?: 80,
+                    tag = "religion",
                     focused = firstErrorKey == "personal.religion",
                     focusTrigger = focusTrigger,
                     isError = religionErr != null,
-                    supportingText = religionErr?.let { msg -> { Text(msg) } },
+                    errorText = religionErr,
                     placeholderText = form.placeholder("personal.religion"),
                 )
             }
@@ -1006,10 +1011,11 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                     onValue = { referral = it },
                     busy = busy,
                     max = form.fieldConfig("personal.referralCode")?.maxLength ?: 6,
+                    tag = "referral-code",
                     focused = firstErrorKey == "personal.referralCode",
                     focusTrigger = focusTrigger,
                     isError = referralErr != null,
-                    supportingText = referralErr?.let { msg -> { Text(msg) } },
+                    errorText = referralErr,
                     placeholderText = form.placeholder("personal.referralCode"),
                 )
             }
@@ -1020,10 +1026,11 @@ internal fun PersonalForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                     onValue = { employee = it },
                     busy = busy,
                     max = form.fieldConfig("personal.employeeCode")?.maxLength ?: 100,
+                    tag = "employee-code",
                     focused = firstErrorKey == "personal.employeeCode",
                     focusTrigger = focusTrigger,
                     isError = employeeErr != null,
-                    supportingText = employeeErr?.let { msg -> { Text(msg) } },
+                    errorText = employeeErr,
                     placeholderText = form.placeholder("personal.employeeCode"),
                 )
             }
@@ -1107,16 +1114,8 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
         ?: stringResource(R.string.rd_use_pincode_lookup)
 
     @Composable
-    fun addrErr(key: String, value: String?, defaultRequired: Boolean = false, requiredRes: Int = R.string.rd_field_required): String? {
-        val fieldName = key.substringAfter('.')
-        val bffMsg = bffErrors["data.$fieldName"] ?: bffErrors[key] ?: bffErrors[fieldName]
-        if (!bffMsg.isNullOrBlank()) return bffMsg
-        if (value.isNullOrBlank()) {
-            val isRequired = form.fieldConfig(key)?.required ?: defaultRequired
-            return if (attempted && isRequired) stringResource(requiredRes) else null
-        }
-        return fieldErrorText(Validators.validateField(key, value, form.fieldConfig(key)), null)
-    }
+    fun addrErr(key: String, value: String?, defaultRequired: Boolean = false, requiredRes: Int = R.string.rd_field_required): String? =
+        fieldErrorMessage(key, value, form.fieldConfig(key), bffErrors, attempted, defaultRequired, requiredRes)
 
     val line1Err = if (form.isVisible("address.line1")) addrErr("address.line1", line1, defaultRequired = true, R.string.rd_err_enter_address) else null
     val line2Err = if (form.isVisible("address.line2")) addrErr("address.line2", line2, defaultRequired = false) else null
@@ -1160,7 +1159,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                 focused = firstErrorKey == "address.line1",
                 focusTrigger = focusTrigger,
                 isError = line1Err != null,
-                supportingText = line1Err?.let { msg -> { Text(msg) } },
+                errorText = line1Err,
                 placeholderText = form.placeholder("address.line1", R.string.rd_sample_address_line1),
             )
         }
@@ -1171,10 +1170,11 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                 onValue = { line2 = it },
                 busy = busy,
                 max = form.fieldConfig("address.line2")?.maxLength ?: 160,
+                tag = "address-line2",
                 focused = firstErrorKey == "address.line2",
                 focusTrigger = focusTrigger,
                 isError = line2Err != null,
-                supportingText = line2Err?.let { msg -> { Text(msg) } },
+                errorText = line2Err,
                 placeholderText = form.placeholder("address.line2"),
             )
         }
@@ -1207,7 +1207,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                 focused = firstErrorKey == "address.pincode",
                 focusTrigger = focusTrigger,
                 isError = pinErr != null,
-                supportingText = pinErr?.let { msg -> { Text(msg) } },
+                errorText = pinErr,
                 placeholderText = form.placeholder("address.pincode"),
                 trailingIcon = if (!isManual) {
                     {
@@ -1252,7 +1252,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                     focused = firstErrorKey == "address.state",
                     focusTrigger = focusTrigger,
                     isError = stateErr != null,
-                    supportingText = stateErr?.let { msg -> { Text(msg) } },
+                    errorText = stateErr,
                 ) {
                     state = it
                     district = ""
@@ -1267,7 +1267,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                     focused = firstErrorKey == "address.district",
                     focusTrigger = focusTrigger,
                     isError = districtErr != null,
-                    supportingText = districtErr?.let { msg -> { Text(msg) } },
+                    errorText = districtErr,
                 ) {
                     district = it
                     tehsil = ""
@@ -1281,7 +1281,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                     focused = firstErrorKey == "address.tehsil",
                     focusTrigger = focusTrigger,
                     isError = tehsilErr != null,
-                    supportingText = tehsilErr?.let { msg -> { Text(msg) } },
+                    errorText = tehsilErr,
                 ) { tehsil = it }
             }
             if (form.isVisible("address.entryMode")) {
@@ -1306,7 +1306,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                     focused = firstErrorKey == "address.state",
                     focusTrigger = focusTrigger,
                     isError = stateErr != null,
-                    supportingText = stateErr?.let { msg -> { Text(msg) } },
+                    errorText = stateErr,
                 ) { state = it }
             }
             if (form.isVisible("address.district")) {
@@ -1320,7 +1320,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                     focused = firstErrorKey == "address.district",
                     focusTrigger = focusTrigger,
                     isError = districtErr != null,
-                    supportingText = districtErr?.let { msg -> { Text(msg) } },
+                    errorText = districtErr,
                 )
             }
             if (form.isVisible("address.tehsil")) {
@@ -1334,7 +1334,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                     focused = firstErrorKey == "address.tehsil",
                     focusTrigger = focusTrigger,
                     isError = tehsilErr != null,
-                    supportingText = tehsilErr?.let { msg -> { Text(msg) } },
+                    errorText = tehsilErr,
                 )
             }
             if (form.isVisible("address.entryMode")) {
@@ -1368,7 +1368,7 @@ internal fun AddressForm(form: FormDraft, busy: Boolean, model: OnboardingViewMo
                 focused = firstErrorKey == "address.city",
                 focusTrigger = focusTrigger,
                 isError = cityErr != null,
-                supportingText = cityErr?.let { msg -> { Text(msg) } },
+                errorText = cityErr,
                 placeholderText = form.placeholder("address.city"),
             )
         }
@@ -1396,32 +1396,66 @@ internal fun DeclarationsForm(
     val initial = form.state.details.declarations
     var pep by form.value(PEP, initial?.politicallyExposed?.toString().orEmpty())
     var accepted by form.value(SELF_DECLARED, initial?.selfDeclared?.toString().orEmpty())
+    val bffErrors = form.bffFieldErrors()
+    var attempted by remember { mutableStateOf(false) }
+    var attemptTrigger by remember { mutableStateOf(0) }
+    val focusTrigger = attemptTrigger + rememberBffFocusTrigger(bffErrors)
+    val formFocus = rememberSdkFormFocusState("pep", "self-declaration")
+
     val pepLabel = form.label("declarations.politicallyExposed", R.string.rd_pep)
     val selfDeclareLabel = form.label("declarations.selfDeclared", R.string.rd_self_declare)
+    val pepRequired = form.isVisible("declarations.politicallyExposed") &&
+        form.fieldConfig("declarations.politicallyExposed")?.required != false
+    val selfRequired = form.isVisible("declarations.selfDeclared") &&
+        form.fieldConfig("declarations.selfDeclared")?.required != false
+
+    val pepBff = resolveServerFieldError(
+        SdkFieldErrorMapper.firstMessage(bffErrors, "data.politicallyExposed", "declarations.politicallyExposed", "politicallyExposed"),
+    )
+    val selfBff = resolveServerFieldError(
+        SdkFieldErrorMapper.firstMessage(bffErrors, "data.selfDeclared", "declarations.selfDeclared", "selfDeclared"),
+    )
+    val pepErr = pepBff ?: if (attempted && pepRequired && pep.isEmpty()) stringResource(R.string.rd_err_select_pep) else null
+    val selfErr = selfBff ?: if (attempted && selfRequired && accepted != "true") stringResource(R.string.rd_err_accept_declaration) else null
+    SdkScrollToFirstErrorEffect(mapOf("pep" to pepErr, "self-declaration" to selfErr), formFocus, focusTrigger)
+
     RdSectionCard {
         if (form.isVisible("declarations.politicallyExposed")) {
-            Text(pepLabel, style = MaterialTheme.typography.titleMedium)
+            Text(
+                pepLabel,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.sdkFormField(formFocus, "pep"),
+            )
             Choices(listOf("true" to stringResource(R.string.rd_yes), "false" to stringResource(R.string.rd_no)), pep, busy) {
                 pep = it
             }
+            if (pepErr != null) FieldErrorText(pepErr, tag = "pep", isInlineBlock = true)
         }
         if (form.isVisible("declarations.politicallyExposed") && form.isVisible("declarations.selfDeclared")) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
         if (form.isVisible("declarations.selfDeclared")) {
-            CheckRow(selfDeclareLabel, accepted == "true", busy, tag = "self-declaration") { accepted = it.toString() }
+            CheckRow(
+                selfDeclareLabel,
+                accepted == "true",
+                busy,
+                tag = "self-declaration",
+                modifier = Modifier.sdkFormField(formFocus, "self-declaration", focusable = false),
+            ) { accepted = it.toString() }
+            if (selfErr != null) FieldErrorText(selfErr, tag = "self-declaration", isInlineBlock = true)
         }
     }
-    val pepReady = !form.isVisible("declarations.politicallyExposed") ||
-        form.fieldConfig("declarations.politicallyExposed")?.required == false ||
-        pep.isNotEmpty()
-    val selfReady = !form.isVisible("declarations.selfDeclared") ||
-        form.fieldConfig("declarations.selfDeclared")?.required == false ||
-        accepted == "true"
-    StepButtons(
-        busy, ready = pepReady && selfReady, onBack = onBack,
-        onContinue = { submit(Declarations(pep == "true", accepted == "true")) },
-    )
+    val pepReady = !pepRequired || pep.isNotEmpty()
+    val selfReady = !selfRequired || accepted == "true"
+    ValidatedContinue(
+        valid = pepReady && selfReady,
+        busy = busy,
+        onBack = onBack,
+        onAttemptInvalid = {
+            attempted = true
+            attemptTrigger++
+        },
+    ) { submit(Declarations(pep == "true", accepted == "true")) }
 }
 
 @Composable
@@ -1482,16 +1516,8 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
     val focusTrigger = attemptTrigger + rememberBffFocusTrigger(bffErrors)
 
     @Composable
-    fun bizErr(key: String, value: String?, defaultRequired: Boolean = false, requiredRes: Int = R.string.rd_field_required): String? {
-        val fieldName = key.substringAfter('.')
-        val bffMsg = bffErrors["data.$fieldName"] ?: bffErrors[key] ?: bffErrors[fieldName]
-        if (!bffMsg.isNullOrBlank()) return bffMsg
-        if (value.isNullOrBlank()) {
-            val isRequired = form.fieldConfig(key)?.required ?: defaultRequired
-            return if (attempted && isRequired) stringResource(requiredRes) else null
-        }
-        return fieldErrorText(Validators.validateField(key, value, form.fieldConfig(key)), null)
-    }
+    fun bizErr(key: String, value: String?, defaultRequired: Boolean = false, requiredRes: Int = R.string.rd_field_required): String? =
+        fieldErrorMessage(key, value, form.fieldConfig(key), bffErrors, attempted, defaultRequired, requiredRes)
 
     val nameErr = if (form.isVisible("business.name")) bizErr("business.name", name, defaultRequired = true, R.string.rd_err_enter_business_name) else null
     val catErr = if (form.isVisible("business.category")) bizErr("business.category", resolvedCategory, defaultRequired = true, R.string.rd_err_select_category) else null
@@ -1518,7 +1544,7 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = firstErrorKey == "business.name",
                 focusTrigger = focusTrigger,
                 isError = nameErr != null,
-                supportingText = nameErr?.let { msg -> { Text(msg) } },
+                errorText = nameErr,
                 placeholderText = form.placeholder("business.name"),
             )
         }
@@ -1532,7 +1558,7 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = categoryChoice != SELECT_OTHER_CODE && firstErrorKey == "business.category",
                 focusTrigger = focusTrigger,
                 isError = categoryChoice != SELECT_OTHER_CODE && catErr != null,
-                supportingText = if (categoryChoice != SELECT_OTHER_CODE) catErr?.let { msg -> { Text(msg) } } else null,
+                errorText = if (categoryChoice != SELECT_OTHER_CODE) catErr else null,
             ) { chosen ->
                 categoryChoice = chosen
                 category = if (chosen == SELECT_OTHER_CODE) categoryOther else chosen
@@ -1552,7 +1578,7 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                     focused = firstErrorKey == "business.category",
                     focusTrigger = focusTrigger,
                     isError = catErr != null,
-                    supportingText = catErr?.let { msg -> { Text(msg) } },
+                    errorText = catErr,
                 )
             }
         }
@@ -1566,7 +1592,7 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = firstErrorKey == "business.areaType",
                 focusTrigger = focusTrigger,
                 isError = areaErr != null,
-                supportingText = areaErr?.let { msg -> { Text(msg) } },
+                errorText = areaErr,
             ) { areaType = it }
         }
         if (form.isVisible("business.gstin")) {
@@ -1581,7 +1607,7 @@ internal fun BusinessForm(form: FormDraft, busy: Boolean, onBack: () -> Unit, su
                 focused = firstErrorKey == "business.gstin",
                 focusTrigger = focusTrigger,
                 isError = gstinErr != null,
-                supportingText = gstinErr?.let { msg -> { Text(msg) } },
+                errorText = gstinErr,
                 placeholderText = form.placeholder("business.gstin"),
             )
         }
@@ -1647,16 +1673,8 @@ internal fun BankForm(
     val focusTrigger = attemptTrigger + rememberBffFocusTrigger(bffErrors)
 
     @Composable
-    fun bankErr(key: String, value: String, cfg: OnboardingFieldConfigDto?, requiredRes: Int): String? {
-        val fieldName = key.substringAfter('.')
-        val bffMsg = bffErrors[fieldName] ?: bffErrors["data.$fieldName"] ?: bffErrors[key]
-        if (!bffMsg.isNullOrBlank()) return bffMsg
-        if (value.isBlank()) {
-            val isRequired = cfg?.required ?: true
-            return if (attempted && isRequired) stringResource(requiredRes) else null
-        }
-        return fieldErrorText(Validators.validateField(key, value, cfg), null)
-    }
+    fun bankErr(key: String, value: String, cfg: OnboardingFieldConfigDto?, requiredRes: Int): String? =
+        fieldErrorMessage(key, value, cfg, bffErrors, attempted, defaultRequired = true, requiredRes = requiredRes)
 
     val acctTypeErr = if (acctTypeCfg?.visible != false) bankErr("bank.accountType", accountType, acctTypeCfg, R.string.rd_err_select_account_type) else null
     val acctErr = if (acctCfg?.visible != false) bankErr("bank.accountNumber", account, acctCfg, R.string.rd_err_enter_account_number) else null
@@ -1685,7 +1703,7 @@ internal fun BankForm(
                 focused = firstErrorKey == "bank.accountType",
                 focusTrigger = focusTrigger,
                 isError = acctTypeErr != null,
-                supportingText = acctTypeErr?.let { msg -> { Text(msg) } },
+                errorText = acctTypeErr,
             ) { accountType = it }
         }
         if (acctCfg?.visible != false) {
@@ -1701,7 +1719,7 @@ internal fun BankForm(
                 focused = firstErrorKey == "bank.accountNumber",
                 focusTrigger = focusTrigger,
                 isError = acctErr != null,
-                supportingText = acctErr?.let { msg -> { Text(msg) } },
+                errorText = acctErr,
                 placeholderText = draft?.placeholder("bank.accountNumber"),
                 maskedOverride = acctCfg?.masked,
                 revealSeconds = acctCfg?.revealSeconds,
@@ -1719,7 +1737,7 @@ internal fun BankForm(
                 focused = firstErrorKey == "bank.holderName",
                 focusTrigger = focusTrigger,
                 isError = holderErr != null,
-                supportingText = holderErr?.let { msg -> { Text(msg) } },
+                errorText = holderErr,
                 placeholderText = draft?.placeholder("bank.holderName", R.string.rd_sample_name),
             )
         }
@@ -1734,7 +1752,7 @@ internal fun BankForm(
                 focused = firstErrorKey == "bank.ifsc",
                 focusTrigger = focusTrigger,
                 isError = ifscErr != null,
-                supportingText = ifscErr?.let { msg -> { Text(msg) } },
+                errorText = ifscErr,
                 placeholderText = draft?.placeholder("bank.ifsc"),
             )
         }

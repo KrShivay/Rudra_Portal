@@ -211,6 +211,13 @@
       "when": 1797944400000,
       "tag": "0029_request_geo",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797944460000,
+      "tag": "0030_registration",
+      "breakpoints": true
     }
   ]
 }

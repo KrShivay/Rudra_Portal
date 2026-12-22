@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Home
@@ -59,6 +60,8 @@ import com.application.rdagent.AppStrings
 import com.application.rdagent.rememberAppStrings
 import com.application.rdagent.BrandLogo
 import com.application.rdagent.allAgentModules
+import com.application.rdagent.registration.RegistrationLinks
+import com.application.rdagent.registration.RegistrationModule
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.ServiceConfig
@@ -171,6 +174,10 @@ fun AppFrameScreen(
                 onNavigateSubPage = { route ->
                     scope.launch { drawerState.close() }
                     host.navigator.openService(DashboardModule.id, route)
+                },
+                onOpenRegistration = {
+                    scope.launch { drawerState.close() }
+                    host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
                 },
                 onOpenAbout = {
                     scope.launch { drawerState.close() }
@@ -326,6 +333,7 @@ internal fun AppNavigationDrawerContent(
     onOpenAbout: () -> Unit,
     onRequestSignOut: () -> Unit,
     host: AgentHost? = null,
+    onOpenRegistration: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
@@ -347,6 +355,7 @@ internal fun AppNavigationDrawerContent(
             onNavigateSubPage = onNavigateSubPage,
             onOpenAbout = onOpenAbout,
             onRequestSignOut = onRequestSignOut,
+            onOpenRegistration = onOpenRegistration,
         )
     }
 }
@@ -363,6 +372,7 @@ internal fun AppNavigationDrawerBody(
     onOpenAbout: () -> Unit,
     onRequestSignOut: () -> Unit,
     host: AgentHost? = null,
+    onOpenRegistration: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
@@ -450,6 +460,14 @@ internal fun AppNavigationDrawerBody(
                 unselectedIconColor = colors.textSecondary,
             )
 
+            NavigationDrawerItem(
+                label = { Text(strings.drawerRegistration, style = KitTheme.type.bodyMedium) },
+                selected = false,
+                onClick = onOpenRegistration,
+                icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.testTag("drawer-item-registration"),
+            )
             NavigationDrawerItem(
                 label = { Text(strings.drawerSecurity, style = KitTheme.type.bodyMedium) },
                 selected = false,

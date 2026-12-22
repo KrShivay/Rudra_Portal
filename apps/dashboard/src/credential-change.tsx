@@ -6,7 +6,6 @@ import { describeApiError } from "@rd/platform";
 import { Alert, Button, PageHeader, Panel, Stack, useRemainingSeconds } from "@rd/ui";
 
 export const weakPinHint = "Avoid repeated or consecutive digits such as 111111 or 123456.";
-export const confirmationError = "Enter the same code in both fields.";
 
 const messages: Partial<Record<string, string>> = {
   PIN_INVALID: "The current PIN is incorrect.",

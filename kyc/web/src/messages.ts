@@ -23,6 +23,16 @@ export const messages = {
   noCases: "No cases match these filters.",
   termsRequired: "Accept the terms and conditions to submit a decision.",
   quickUploadSuccess: "Replacement image submitted for KYC review.",
+  emailRequired: "Enter a valid staff email address.",
+  passwordRequired: "Enter your password.",
+  newPasswordRequired: "Enter a new password of at least 12 characters.",
+  weakPassword: "Choose a stronger password.",
+  quickUploadMobileRequired: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
+  quickUploadTypeRequired: "Select an image type.",
+  quickUploadFileRequired: "Choose a JPEG, PNG or WebP image up to 3 MiB.",
+  reassignOfficerRequired: "Select an officer.",
+  reassignReasonRequired: "Enter a reason for the reassignment.",
+  quickUploadRemarksRequired: "Enter remarks for replacing this image.",
 };
 
 export const statuses = {

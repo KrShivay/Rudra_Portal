@@ -11,6 +11,7 @@ import {
 import {
   BiometricCapturePanel,
   describeApiError,
+  useLanguage,
   kycCaptureOptions,
   kycDeviceInfo,
   rdServiceGuide,
@@ -26,8 +27,10 @@ import {
   Stack,
   StatusBadge,
   Typography,
+  useFieldErrors,
   useRemainingSeconds,
 } from "@rd/ui";
+import { dashboardMessages } from "./messages";
 import { describeKycReason, formatKycSupport } from "./kyc-reasons";
 import { startKycOtp, submitKycBiometric } from "./kyc-requests";
 
@@ -48,7 +51,10 @@ function AadhaarStep({
   const aadhaarInput = useRef<HTMLInputElement>(null);
   const [aadhaar, setAadhaar] = useState("");
   const [consent, setConsent] = useState(false);
-  const [errors, setErrors] = useState<{ aadhaar?: string; consent?: string; form?: string }>({});
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
+  const fields = useFieldErrors<"aadhaar" | "consent">();
+  const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [retryUntil, setRetryUntil] = useState(0);
   const retrySeconds = useRemainingSeconds(retryUntil);
@@ -56,10 +62,12 @@ function AadhaarStep({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || retrySeconds) return;
-    const fieldError = aadhaarError(aadhaar);
-    const consentError = consent ? undefined : "Consent is required to continue.";
-    setErrors({ aadhaar: fieldError, consent: consentError });
-    if (fieldError || consentError) return;
+    setFormError(undefined);
+    const valid = fields.validate(() => ({
+      aadhaar: aadhaarError(aadhaar),
+      consent: consent ? undefined : msg.consentRequired,
+    }));
+    if (!valid) return;
     setBusy(true);
     try {
       const body = { aadhaar, consent: true } as const;
@@ -75,15 +83,15 @@ function AadhaarStep({
         code === "OTP_LIMIT_REACHED" ||
         code === "RATE_LIMITED";
       if (limited && detail.retryAfter) setRetryUntil(Date.now() + detail.retryAfter * 1000);
-      setErrors({
-        form: `${detail.message} Your Aadhaar number was cleared for privacy. ${
+      setFormError(
+        `${detail.message} Your Aadhaar number was cleared for privacy. ${
           limited
             ? detail.retryAfter !== undefined
               ? `Wait ${detail.retryAfter} seconds before re-entering it to request a new code.`
               : "Wait until requests are available again, then re-enter it to request a new code."
             : "Re-enter it and select Send Aadhaar OTP to request a new code."
         }`,
-      });
+      );
       aadhaarInput.current?.focus();
     } finally {
       setBusy(false);
@@ -91,20 +99,29 @@ function AadhaarStep({
   }
 
   return (
-    <Stack component="form" spacing={2} onSubmit={(event) => void submit(event)} noValidate>
+    <Stack
+      ref={fields.formRef}
+      component="form"
+      spacing={2}
+      onSubmit={(event) => void submit(event)}
+      noValidate
+    >
       <Typography color="text.secondary">
         {rekyc
           ? "Your KYC is due for renewal. Enter your Aadhaar number to send an OTP to the linked mobile."
           : "Enter your Aadhaar number. An OTP goes to the mobile number linked with it."}
       </Typography>
-      {errors.form && <Alert severity="error">{errors.form}</Alert>}
+      {formError && <Alert severity="error">{formError}</Alert>}
       <AadhaarField
         testId="kyc-aadhaar"
         concealed
         inputRef={aadhaarInput}
         value={aadhaar}
-        onChange={setAadhaar}
-        error={errors.aadhaar}
+        onChange={(digits) => {
+          setAadhaar(digits);
+          fields.clearError("aadhaar");
+        }}
+        error={fields.errors.aadhaar}
         sx={{ maxWidth: 360 }}
       />
       <div>
@@ -112,13 +129,22 @@ function AadhaarStep({
           control={
             <Checkbox
               data-testid="kyc-consent"
+              name="consent"
               checked={consent}
-              onChange={(event) => setConsent(event.target.checked)}
+              inputProps={{ "aria-invalid": fields.errorFor("consent") }}
+              onChange={(event) => {
+                setConsent(event.target.checked);
+                fields.clearError("consent");
+              }}
             />
           }
           label={KYC_CONSENT}
         />
-        {errors.consent && <FormHelperText error>{errors.consent}</FormHelperText>}
+        {fields.errors.consent && (
+          <FormHelperText error data-testid="kyc-consent-error">
+            {fields.errors.consent}
+          </FormHelperText>
+        )}
       </div>
       <Button
         data-testid="kyc-send-otp"

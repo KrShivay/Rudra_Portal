@@ -267,7 +267,10 @@ export interface CoreOperation {
 const pgCustomerParams = agentParamsSchema.extend(pgCustomerIdSchema.shape);
 const pgReportParams = agentParamsSchema.extend(pgReportIdSchema.shape);
 
+import { registrationOperations } from "./registration-operations.js";
+
 export const coreOperations = {
+  ...registrationOperations,
   ...moneyParityOperations,
   listNetworkMembers: {
     method: "POST",

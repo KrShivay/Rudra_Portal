@@ -37,6 +37,15 @@ class AppAuthApi(private val transport: AppTransport) {
     suspend fun verifyOtp(challengeId: String, request: AppOtpVerifyRequest): AppOtpVerifyResponse =
         post(AppRoutes.appOtpVerify(challengeId), AppJson.encodeToString(request))
 
+    suspend fun fallbackToSmsOtp(challengeId: String): AppOtpResendResponse =
+        post(
+            AppRoute(
+                AppHttpMethod.POST,
+                "/app/auth/v1/challenge/${java.net.URLEncoder.encode(challengeId, "UTF-8").replace("+", "%20")}/otp/fallback",
+                requiresAuth = false,
+            ),
+        )
+
     suspend fun recoverPassword(request: AppRecoverPasswordRequest): AppRecoverPasswordResponse =
         post(AppRoutes.appRecoverPassword(), AppJson.encodeToString(request))
 

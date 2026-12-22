@@ -1,7 +1,15 @@
 import { useLayoutEffect, useMemo, type PropsWithChildren } from "react";
 import { CssBaseline, ThemeProvider as MuiThemeProvider, type PaletteMode } from "@mui/material";
-import { createTheme } from "@mui/material/styles";
-import { cssVar, fintech, fintechCssVariables, tokens } from "@rd/tokens";
+import { alpha, createTheme as createMuiTheme } from "@mui/material/styles";
+import {
+  cssVar,
+  fintech,
+  fintechCssVariables,
+  paletteCssVariables,
+  palettes,
+  tokens,
+  type PaletteModeColors,
+} from "@rd/tokens";
 
 const shared = fintech.shared;
 
@@ -17,20 +25,31 @@ export const monoSx = {
   fontFeatureSettings: "normal",
 } as const;
 
-const { color, fontSize, fontWeight } = tokens;
+const { fontSize, fontWeight } = tokens;
 const cardRadius = cssVar("fx-radius-card");
 const controlRadius = cssVar("fx-radius-control");
-const border = `1px solid ${cssVar("fx-border")}`;
-const strongBorder = cssVar("fx-control-border");
-const brandText = cssVar("fx-brand-text");
+const border = `1px solid var(--rd-p-border, ${cssVar("fx-border")})`;
+const strongBorder = `var(--rd-p-border-strong, ${cssVar("fx-control-border")})`;
+const brandText = `var(--rd-p-primary, ${cssVar("fx-brand-text")})`;
 export const focusRing = {
-  outline: `2px solid ${brandText}`,
+  outline: `2px solid var(--rd-p-focus-ring, ${brandText})`,
   outlineOffset: 2,
 };
 const headings = { fontWeight: 600, lineHeight: 1.25 };
 
-export function createPortalTheme(mode: PaletteMode = "light") {
-  const c = fintech[mode];
+function resolveModeColors(
+  mode: PaletteMode,
+  brandColors?: Partial<PaletteModeColors>,
+): PaletteModeColors {
+  const base = {
+    ...palettes.palettes[palettes.default][mode],
+    ...palettes.semantic[mode],
+  };
+  return brandColors ? { ...base, ...brandColors } : base;
+}
+
+export function createTheme(brandColors?: Partial<PaletteModeColors>, mode: PaletteMode = "light") {
+  const c = resolveModeColors(mode, brandColors);
   const dark = mode === "dark";
   const alertStatus = {
     error: "failed",
@@ -38,23 +57,37 @@ export function createPortalTheme(mode: PaletteMode = "light") {
     info: "info",
     success: "success",
   } as const;
-  return createTheme({
+  const defaultVars = {
+    ...paletteCssVariables(palettes.default, mode),
+    ...fintechCssVariables(mode),
+    ...(brandColors
+      ? Object.fromEntries(Object.entries(brandColors).map(([k, v]) => [`--rd-p-${k}`, v]))
+      : {}),
+  };
+  return createMuiTheme({
     palette: {
       mode,
       contrastThreshold: 4.5,
-      primary: { main: c.primary, dark: c["brand-hover"], contrastText: c["primary-foreground"] },
-      secondary: {
-        main: dark ? color.accentMuted : color.accent,
-        contrastText: dark ? c.background : color.textInverse,
-      },
+      primary: { main: c.primary, dark: c["primary-hover"], contrastText: c["on-primary"] },
+      secondary: { main: c.secondary, contrastText: c["on-secondary"] },
       background: { default: c.background, paper: c.surface },
-      text: { primary: c.foreground, secondary: c.muted, disabled: c["text-tertiary"] },
-      action: { disabled: c["text-tertiary"], disabledBackground: c.track },
+      text: {
+        primary: c["text-primary"],
+        secondary: c["text-secondary"],
+        disabled: c["disabled-text"],
+      },
+      action: {
+        hover: alpha(c.primary, dark ? 0.08 : 0.04),
+        selected: c["primary-subtle"],
+        disabled: c["disabled-text"],
+        disabledBackground: c["disabled-bg"],
+        focus: alpha(c["focus-ring"], 0.16),
+      },
       divider: c.border,
-      error: { main: c["status-failed-fg"] },
-      success: { main: c["status-success-fg"] },
-      warning: { main: c["status-pending-fg"] },
-      info: { main: c["status-info-fg"] },
+      error: { main: c.error, contrastText: dark ? c.background : c["navigation-active-text"] },
+      success: { main: c.success, contrastText: dark ? c.background : c["navigation-active-text"] },
+      warning: { main: c.warning, contrastText: dark ? c.background : c["navigation-active-text"] },
+      info: { main: c.info, contrastText: dark ? c.background : c["navigation-active-text"] },
     },
     typography: {
       htmlFontSize: 16,
@@ -86,17 +119,20 @@ export function createPortalTheme(mode: PaletteMode = "light") {
       MuiAutocomplete: { defaultProps: { autoComplete: false } },
       MuiCssBaseline: {
         styleOverrides: {
-          ":root": {
-            ...fintechCssVariables(mode),
+          ":where(:root)": {
+            ...defaultVars,
             colorScheme: mode,
-            "--rd-primary-tint": dark ? color.primaryTintDark : color.primaryTint,
-            "--rd-primary-shadow": color.primaryShadow,
-            "--rd-primary-dark": color.primaryDark,
-            "--rd-text-inverse": color.textInverse,
-            "--rd-neutral-0-a200": color.neutral0A200,
-            "--rd-indigo-a060": color.indigoA060,
-            "--rd-indigo-a080": color.indigoA080,
           },
+          "*": {
+            scrollbarColor: "var(--rd-p-border-strong) transparent",
+            scrollbarWidth: "thin",
+          },
+          "*::-webkit-scrollbar": { width: 8, height: 8 },
+          "*::-webkit-scrollbar-thumb": {
+            backgroundColor: "var(--rd-p-border-strong)",
+            borderRadius: 999,
+          },
+          "*::-webkit-scrollbar-track": { backgroundColor: "transparent" },
           body: tabularNumerals,
           kbd: {
             fontFamily: "inherit",
@@ -124,20 +160,73 @@ export function createPortalTheme(mode: PaletteMode = "light") {
             borderRadius: controlRadius,
             paddingInline: 14,
             "&.Mui-focusVisible": focusRing,
+            "&.Mui-disabled": {
+              color: "var(--rd-p-disabled-text)",
+            },
           },
           sizeSmall: { minHeight: 36, paddingInline: 12, fontSize: shared["type-small"] },
-          outlined: { borderColor: strongBorder },
-          textPrimary: { color: brandText },
-          outlinedPrimary: { color: brandText },
-          containedPrimary: {
+          outlined: {
+            borderColor: strongBorder,
+            "&.Mui-disabled": {
+              borderColor: "var(--rd-p-border)",
+              color: "var(--rd-p-disabled-text)",
+            },
+          },
+          textPrimary: {
+            color: brandText,
             "@media (hover: hover)": {
-              "&:hover": { color: dark ? c.background : c["primary-foreground"] },
+              "&:hover": { backgroundColor: "var(--rd-p-primary-subtle)" },
+            },
+            "&:active": {
+              backgroundColor:
+                "color-mix(in srgb, var(--rd-p-primary-subtle) 80%, var(--rd-p-primary))",
+            },
+          },
+          outlinedPrimary: {
+            color: brandText,
+            "@media (hover: hover)": {
+              "&:hover": {
+                backgroundColor: "var(--rd-p-primary-subtle)",
+                borderColor: "var(--rd-p-primary)",
+              },
+            },
+            "&:active": {
+              backgroundColor:
+                "color-mix(in srgb, var(--rd-p-primary-subtle) 80%, var(--rd-p-primary))",
+            },
+          },
+          containedPrimary: {
+            backgroundColor: "var(--rd-p-primary)",
+            color: "var(--rd-p-on-primary)",
+            "@media (hover: hover)": {
+              "&:hover": {
+                backgroundColor: "var(--rd-p-primary-hover)",
+                color: "var(--rd-p-on-primary)",
+              },
+            },
+            "&:active": {
+              backgroundColor: "var(--rd-p-primary-pressed)",
+            },
+            "&.Mui-disabled": {
+              backgroundColor: "var(--rd-p-disabled-bg)",
+              color: "var(--rd-p-disabled-text)",
             },
           },
         },
       },
       MuiIconButton: {
-        styleOverrides: { root: { minHeight: 36, minWidth: 36, "&.Mui-focusVisible": focusRing } },
+        styleOverrides: {
+          root: {
+            minHeight: 36,
+            minWidth: 36,
+            "&.Mui-focusVisible": focusRing,
+            "@media (hover: hover)": {
+              "&:hover": { backgroundColor: "var(--rd-p-surface-subtle)" },
+            },
+            "&:active": { backgroundColor: "var(--rd-p-border)" },
+            "&.Mui-disabled": { color: "var(--rd-p-disabled-text)" },
+          },
+        },
       },
       MuiLink: {
         styleOverrides: {
@@ -150,7 +239,8 @@ export function createPortalTheme(mode: PaletteMode = "light") {
         styleOverrides: {
           root: {
             "&.Mui-focused:not(.Mui-error)": { color: brandText },
-            "&.Mui-disabled": { color: cssVar("fx-text-tertiary") },
+            "&.Mui-error": { color: "var(--rd-p-error)" },
+            "&.Mui-disabled": { color: "var(--rd-p-disabled-text)" },
           },
         },
       },
@@ -163,11 +253,37 @@ export function createPortalTheme(mode: PaletteMode = "light") {
             "&.Mui-focused:not(.Mui-error) .MuiOutlinedInput-notchedOutline": {
               borderColor: brandText,
             },
+            "&.Mui-error .MuiOutlinedInput-notchedOutline": {
+              borderColor: "var(--rd-p-error)",
+            },
+            "&.Mui-disabled": {
+              backgroundColor: "var(--rd-p-disabled-bg)",
+              color: "var(--rd-p-disabled-text)",
+            },
+            "&.Mui-disabled .MuiOutlinedInput-notchedOutline": {
+              borderColor: "var(--rd-p-border)",
+            },
           },
           // The notched outline border indicates focus; the global :focus-visible ring on the
           // square inner input would stack outside it and cover the label and helper text.
           input: { padding: "12px", "&:focus-visible": { outline: "none", boxShadow: "none" } },
           notchedOutline: { borderColor: strongBorder },
+        },
+      },
+      MuiSkeleton: {
+        styleOverrides: {
+          root: { backgroundColor: "var(--rd-p-surface-subtle)" },
+        },
+      },
+      MuiCircularProgress: {
+        styleOverrides: {
+          colorPrimary: { color: "var(--rd-p-primary)" },
+        },
+      },
+      MuiLinearProgress: {
+        styleOverrides: {
+          colorPrimary: { backgroundColor: "var(--rd-p-primary-subtle)" },
+          barColorPrimary: { backgroundColor: "var(--rd-p-primary)" },
         },
       },
       MuiPaper: {
@@ -266,13 +382,22 @@ export function createPortalTheme(mode: PaletteMode = "light") {
       MuiTooltip: {
         styleOverrides: {
           tooltip: {
-            backgroundColor: cssVar("fx-foreground"),
-            color: cssVar("fx-surface"),
+            backgroundColor: "var(--rd-p-text-primary)",
+            color: "var(--rd-p-surface)",
             borderRadius: controlRadius,
             fontSize: shared["type-caption"],
             ...tabularNumerals,
           },
-          arrow: { color: cssVar("fx-foreground") },
+          arrow: { color: "var(--rd-p-text-primary)" },
+        },
+      },
+      MuiSnackbarContent: {
+        styleOverrides: {
+          root: {
+            backgroundColor: "var(--rd-p-text-primary)",
+            color: "var(--rd-p-surface)",
+            borderRadius: controlRadius,
+          },
         },
       },
       MuiMenu: {
@@ -286,17 +411,37 @@ export function createPortalTheme(mode: PaletteMode = "light") {
         },
       },
       MuiMenuItem: {
-        styleOverrides: { root: { minHeight: 44, "&.Mui-focusVisible": focusRing } },
+        styleOverrides: {
+          root: {
+            minHeight: 44,
+            "&.Mui-focusVisible": focusRing,
+            "&.Mui-selected": {
+              backgroundColor: "var(--rd-p-primary-subtle)",
+              color: "var(--rd-p-text-primary)",
+            },
+            "&.Mui-selected:hover": {
+              backgroundColor: "var(--rd-p-primary-subtle)",
+            },
+          },
+        },
       },
     },
   });
 }
 
+export function createPortalTheme(
+  mode: PaletteMode = "light",
+  brandColors?: Partial<PaletteModeColors>,
+) {
+  return createTheme(brandColors, mode);
+}
+
 export function ThemeProvider({
   mode = "light",
+  brandColors,
   children,
-}: PropsWithChildren<{ mode?: PaletteMode }>) {
-  const theme = useMemo(() => createPortalTheme(mode), [mode]);
+}: PropsWithChildren<{ mode?: PaletteMode; brandColors?: Partial<PaletteModeColors> }>) {
+  const theme = useMemo(() => createPortalTheme(mode, brandColors), [mode, brandColors]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.toggleAttribute("data-rd-dark", mode === "dark");

@@ -484,4 +484,71 @@ class CreditViewModelTest {
         assertNull(vm.state.value.requestsError)
         assertTrue(vm.state.value.requests.isEmpty())
     }
+
+    @Test
+    fun depositBankWhitelistFiltersAccountsAndRequiresWhitelistedSelection() = runTest {
+        val twoAccountsJson = """
+            {
+              "accounts": [
+                {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+                  "bankName": "HDFC Bank",
+                  "accountLast4": "4821",
+                  "ifsc": "HDFC0000240",
+                  "modes": ["neft", "cash"]
+                },
+                {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+                  "bankName": "Non-Whitelisted Bank",
+                  "accountLast4": "9999",
+                  "ifsc": "TEST0000001",
+                  "modes": ["neft"]
+                }
+              ],
+              "limits": {
+                "minAmount": 10000,
+                "maxAmount": 50000000,
+                "depositDateWindowDays": 30
+              }
+            }
+        """.trimIndent()
+        val depositBanksJson = """
+            {
+              "banks": [
+                {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+                  "bankName": "HDFC Bank",
+                  "accountLast4": "4821",
+                  "ifsc": "HDFC0000240",
+                  "modes": ["neft", "cash"],
+                  "depositDetails": null,
+                  "hasCashBranches": false
+                }
+              ]
+            }
+        """.trimIndent()
+        val host = FakeCreditHost(
+            getHandler = { path ->
+                if (path == "/app/credit/v1/deposit-banks") ok(depositBanksJson)
+                else ok(twoAccountsJson)
+            },
+        )
+        val vm = CreditViewModel(host, clock = fixedClock)
+        vm.loadAccounts()
+        vm.selectAccount("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2")
+        assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2", vm.state.value.selectedAccountId)
+
+        vm.loadDepositBanks()
+        assertTrue(vm.state.value.depositBanksLoaded)
+        assertEquals(1, vm.state.value.whitelistedAccounts.size)
+        assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", vm.state.value.whitelistedAccounts.first().id)
+        // Previously selected non-whitelisted account is cleared.
+        assertEquals("", vm.state.value.selectedAccountId)
+
+        // Cannot select a non-whitelisted bank.
+        vm.selectAccount("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2")
+        assertEquals("", vm.state.value.selectedAccountId)
+        assertFalse(vm.validateForConfirm())
+        assertNotNull(vm.state.value.fieldErrors.accountId)
+    }
 }

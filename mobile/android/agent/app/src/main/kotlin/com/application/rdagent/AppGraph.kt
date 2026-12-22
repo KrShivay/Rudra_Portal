@@ -12,6 +12,10 @@ import com.application.rdagent.common.session.AndroidKeystoreDeviceKeys
 import com.application.rdagent.common.session.AppAuthApi
 import com.application.rdagent.common.session.DeviceKeys
 import com.application.rdagent.common.session.TokenStore
+import com.application.rdagent.push.PushTokenProvider
+import com.application.rdagent.push.PushTokenRegistrar
+import com.application.rdagent.registration.RegistrationRedirects
+import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.core.config.BrandConfig
 import dev.rd.kit.core.repo.BundledBrand
 import dev.rd.kit.core.store.SecureStore
@@ -65,6 +69,28 @@ object AppGraph {
 
     lateinit var moneySubmitter: MoneySubmitter
         private set
+
+    lateinit var simBindingProvider: SimBindingProvider
+        private set
+
+    lateinit var pushTokenProvider: PushTokenProvider
+        private set
+
+    lateinit var pushTokenRegistrar: PushTokenRegistrar
+        private set
+
+    private val mutablePendingDeepLink = MutableStateFlow<String?>(null)
+    val pendingDeepLink: StateFlow<String?> = mutablePendingDeepLink.asStateFlow()
+
+    fun setPendingDeepLink(link: String?) {
+        if (!link.isNullOrBlank()) {
+            mutablePendingDeepLink.value = link
+        }
+    }
+
+    fun consumePendingDeepLink() {
+        mutablePendingDeepLink.value = null
+    }
 
     private val mutableSessionNotice = MutableStateFlow<String?>(null)
     val sessionNotice: StateFlow<String?> = mutableSessionNotice.asStateFlow()
@@ -137,6 +163,8 @@ object AppGraph {
         tokenStore = TokenStore(secureStore)
         deviceKeys = AndroidKeystoreDeviceKeys()
         tpinController = TpinController()
+        simBindingProvider = backendFactory.createSimBindingProvider()
+        pushTokenProvider = backendFactory.createPushTokenProvider { tokenStore.installId }
 
         rebuildSessionGraph()
     }
@@ -147,6 +175,8 @@ object AppGraph {
         val info = authApi.session(headers)
         mutableServices.value = serviceConfigOf(info.entitlements)
         mutableMoneyBlockedUntil.value = info.moneyBlockedUntil
+        // Server-controlled redirect (CORE-6f): only an allowed registration link, once per session.
+        RegistrationRedirects.claim(info.redirect?.target)?.let { setPendingDeepLink(it.raw) }
     }
 
     /** The single module host; see [AppAgentHost]. */
@@ -191,6 +221,11 @@ object AppGraph {
             tokens = tokenStore,
             keys = deviceKeys,
             unlockIdleSeconds = backendFactory.unlockIdleSeconds,
+        )
+        pushTokenRegistrar = PushTokenRegistrar(
+            transport = transport,
+            session = session,
+            tokenProvider = pushTokenProvider,
         )
         rebuildPendingStoreForDevice(tokenStore.deviceId)
         mutableSessionGeneration.value += 1

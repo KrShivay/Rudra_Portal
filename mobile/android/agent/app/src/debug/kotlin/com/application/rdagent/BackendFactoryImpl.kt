@@ -19,6 +19,8 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
 import com.application.rdagent.common.ui.lastKnownGeoFix
+import com.application.rdagent.push.PushTokenProvider
+import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.ui.components.KitModalDialog
@@ -86,6 +88,12 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
 
     override fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider =
         SimulatedRdCaptureProvider()
+
+    override fun createSimBindingProvider(): SimBindingProvider =
+        SimulatedSimBindingProvider { challengeId -> fakeTransport.simulateBindingSmsSent(challengeId) }
+
+    override fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider =
+        SimulatedPushTokenProvider(installIdProvider)
 
     private val activeBadge: @Composable () -> Unit = {
         KitStatusPill(status = KitStatus.Info, label = DebugSettingsStrings.devActiveBadge)

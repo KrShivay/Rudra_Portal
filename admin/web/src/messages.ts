@@ -7,6 +7,7 @@ export const authSettingsMessages = {
     save: "Save",
     saved: "Security settings saved.",
     loading: "Loading security settings…",
+    minutesInvalid: "Enter a whole number from 0 to 4,320.",
   },
   hi: {
     title: "सुरक्षा सेटिंग",
@@ -16,6 +17,7 @@ export const authSettingsMessages = {
     save: "सहेजें",
     saved: "सुरक्षा सेटिंग सहेजी गई।",
     loading: "सुरक्षा सेटिंग लोड हो रही हैं…",
+    minutesInvalid: "0 से 4,320 के बीच की पूरी संख्या दर्ज करें।",
   },
 } as const;
 
@@ -28,6 +30,9 @@ export const messages = {
   currentPassword: "Current password",
   newPassword: "New password",
   weakPassword: "Choose a less predictable password. Try a passphrase with unrelated words.",
+  emailRequired: "Enter a valid email address.",
+  passwordEntryRequired: "Enter your password.",
+  newPasswordRequired: "Choose a new password between 12 and 128 characters.",
   changePassword: "Change password",
   changePrompt: "Choose a new password between 12 and 128 characters to continue.",
   light: "Light theme",
@@ -124,6 +129,7 @@ export const messages = {
   rateLimitedAfter: (seconds: number) => `Too many requests. Try again in ${seconds} seconds.`,
   validationError: "Check the form and try again.",
   invalidField: "Check this field and try again.",
+  requiredField: "Fill in this field.",
   emailExists: "A user with this email already exists.",
   mobileExists: "An agent with this mobile number already exists.",
   invalidAgentStatus: "The agent’s current status does not allow this action.",

@@ -348,4 +348,8 @@
     <string name="rd_business_proof_subtype">दस्तावेज़ का प्रकार</string>
     <string name="rd_view_example">उदाहरण देखें</string>
     <string name="rd_example_photo_title">उदाहरण: %1$s</string>
+    <string name="rd_err_select_pep">हाँ या नहीं चुनें</string>
+    <string name="rd_err_accept_declaration">आगे बढ़ने के लिए घोषणा स्वीकार करें</string>
+    <string name="rd_err_select_name">आगे बढ़ने के लिए एक नाम चुनें</string>
+    <string name="rd_err_confirm_name">आगे बढ़ने के लिए नाम की पुष्टि करें</string>
 </resources>

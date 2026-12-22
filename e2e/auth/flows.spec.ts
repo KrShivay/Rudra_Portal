@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { fixtureProofs, test, expect } from "../support/fixtures";
+import { geoHeader, geoHeaders } from "../support/geo";
 import {
   apiUrl,
   captureOtpChallenge,
@@ -166,7 +167,7 @@ test("OTP resend waits for cooldown and issues a new challenge", async ({ page }
   // Two independent SMS codes can coincide. An obsolete challenge ID must always fail.
   if (oldCode === nextCode) {
     const expired = await page.request.post(`${apiUrl()}/v1/2fa/otp/verify`, {
-      headers: { Origin: new URL(page.url()).origin, "X-Requested-With": "portal" },
+      headers: geoHeaders({ Origin: new URL(page.url()).origin, "X-Requested-With": "portal" }),
       data: { id: first.id, code: oldCode },
     });
     expect(expired.status()).toBe(422);
@@ -357,7 +358,7 @@ test("changes the TPIN and blocks money transactions during the cooldown", async
   );
 
   const blocked = await page.evaluate(
-    async ({ origin, tpin }) => {
+    async ({ origin, tpin, geo }) => {
       const response = await fetch(new URL("/v1/transactions", origin), {
         method: "POST",
         credentials: "include",
@@ -365,13 +366,14 @@ test("changes the TPIN and blocks money transactions during the cooldown", async
           "Content-Type": "application/json",
           "X-Requested-With": "portal",
           "Idempotency-Key": crypto.randomUUID(),
+          "X-Geo": geo,
         },
         body: JSON.stringify({ service: "recharge", amount: 10_000, details: {}, tpin }),
       });
       const { code } = await response.json();
       return { status: response.status, code };
     },
-    { origin: apiUrl(), tpin: next },
+    { origin: apiUrl(), tpin: next, geo: geoHeader() },
   );
   expect(blocked).toEqual({ status: 403, code: "MONEY_COOLDOWN" });
 });

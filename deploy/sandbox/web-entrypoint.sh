@@ -20,6 +20,8 @@ PG_PORT="${SANDBOX_PG_PORT:-13018}"
 INSURANCE_PORT="${SANDBOX_INSURANCE_PORT:-13019}"
 CMS_PORT="${SANDBOX_CMS_PORT:-13020}"
 NETWORK_PORT="${SANDBOX_NETWORK_PORT:-13021}"
+DEVICES_PORT="${SANDBOX_DEVICES_PORT:-13022}"
+REGISTRATION_PORT="${SANDBOX_REGISTRATION_PORT:-13023}"
 
 PORTAL_ORIGIN="http://localhost:${PORTAL_PORT}"
 API_ORIGIN="http://localhost:${API_PORT}"
@@ -41,7 +43,8 @@ cat > /srv/rudra/portal/shell/config.json <<EOF
     "insurance": "http://localhost:${INSURANCE_PORT}/mf-manifest.json",
     "cms": "http://localhost:${CMS_PORT}/mf-manifest.json",
     "network": "http://localhost:${NETWORK_PORT}/mf-manifest.json",
-    "devices": "http://localhost:${DEVICES_PORT}/mf-manifest.json"
+    "devices": "http://localhost:${DEVICES_PORT}/mf-manifest.json",
+    "registration": "http://localhost:${REGISTRATION_PORT}/mf-manifest.json"
   },
   "flags": {
     "mockApi": false
@@ -52,9 +55,9 @@ EOF
 printf '{"adminApiUrl":"%s"}\n' "${ADMIN_API_ORIGIN}" > /srv/rudra/admin/web/config.json
 printf '{"adminApiUrl":"%s"}\n' "${ADMIN_API_ORIGIN}" > /srv/rudra/kyc/web/config.json
 
-REMOTE_ORIGINS="http://localhost:${DASHBOARD_PORT} http://localhost:${CREDIT_PORT} http://localhost:${RECHARGE_PORT} http://localhost:${BBPS_PORT} http://localhost:${DMT_PORT} http://localhost:${AEPS_PORT} http://localhost:${SETTLEMENT_PORT} http://localhost:${UPI_PORT} http://localhost:${PG_PORT} http://localhost:${INSURANCE_PORT} http://localhost:${CMS_PORT} http://localhost:${NETWORK_PORT} http://localhost:${DEVICES_PORT}"
+REMOTE_ORIGINS="http://localhost:${DASHBOARD_PORT} http://localhost:${CREDIT_PORT} http://localhost:${RECHARGE_PORT} http://localhost:${BBPS_PORT} http://localhost:${DMT_PORT} http://localhost:${AEPS_PORT} http://localhost:${SETTLEMENT_PORT} http://localhost:${UPI_PORT} http://localhost:${PG_PORT} http://localhost:${INSURANCE_PORT} http://localhost:${CMS_PORT} http://localhost:${NETWORK_PORT} http://localhost:${DEVICES_PORT} http://localhost:${REGISTRATION_PORT}"
 
-for remote in dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices; do
+for remote in dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices registration; do
   if [ -f "/srv/rudra/portal/${remote}/index.html" ]; then
     sed -i "s|__PORTAL_ORIGIN__|${PORTAL_ORIGIN}|g" "/srv/rudra/portal/${remote}/index.html"
   fi
@@ -218,3 +221,4 @@ append_remote insurance "${INSURANCE_PORT}"
 append_remote cms "${CMS_PORT}"
 append_remote network "${NETWORK_PORT}"
 append_remote devices "${DEVICES_PORT}"
+append_remote registration "${REGISTRATION_PORT}"

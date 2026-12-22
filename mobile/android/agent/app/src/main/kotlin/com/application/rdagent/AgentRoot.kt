@@ -42,6 +42,11 @@ import com.application.rdagent.common.ui.AppLocationGate
 import com.application.rdagent.common.ui.TpinSheet
 import com.application.rdagent.frame.AppFrameScreen
 import com.application.rdagent.frame.AppTab
+import com.application.rdagent.push.InAppDeepLinkRouter
+import com.application.rdagent.push.InAppTarget
+import com.application.rdagent.registration.RegistrationLinks
+import com.application.rdagent.registration.RegistrationModule
+import com.application.rdagent.registration.RegistrationRedirects
 import com.application.rdagent.signin.BiometricHelper
 import com.application.rdagent.signin.SignInFlowScreen
 import com.application.rdagent.signin.SignInViewModel
@@ -80,6 +85,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                     onTpinSetupRequiredChanged = { required -> AppGraph.setTpinSetupRequired(required) },
                     initialSessionNotice = sessionNotice,
                     langProvider = { AppGraph.language.value },
+                    simBindingProvider = AppGraph.simBindingProvider,
                 ) as T
             }
         }
@@ -118,6 +124,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
             } catch (_: Exception) {
                 // Keep the last known services; the next unlock retries.
             }
+            AppGraph.pushTokenRegistrar.registerIfReady(context, AppGraph.tokenStore.deviceId)
         } else {
             AppGraph.clearSessionInfo()
         }
@@ -182,6 +189,12 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 onForgotPin = signInVm::startForgotPin,
                 onDismissOutcome = signInVm::dismissOutcome,
                 onForgotPassword = signInVm::startForgotPassword,
+                simBindingHasPermissions = { ctx -> AppGraph.simBindingProvider.hasPermissions(ctx) },
+                onSimBindingPermissionsResult = signInVm::onSimBindingPermissionsResult,
+                onSelectSim = signInVm::onSelectSim,
+                onSendSimBindingSms = signInVm::sendSimBindingSms,
+                onRetrySimBindingPolling = signInVm::retrySimBindingPolling,
+                onFallbackToSmsOtp = signInVm::fallbackToSmsOtp,
                 onSubmitRecoveryMobile = signInVm::submitRecoveryMobile,
                 onSubmitRecoveryOtp = signInVm::submitRecoveryOtp,
                 onStartRecoveryResend = signInVm::startRecoveryResend,
@@ -207,8 +220,35 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 onDispose { host.detach(navController) }
             }
             val services by host.services.collectAsState()
+            val pendingDeepLink by AppGraph.pendingDeepLink.collectAsState()
             var selectedTab by remember { mutableStateOf(AppTab.HOME) }
             var noticeDismissed by remember { mutableStateOf(false) }
+
+            LaunchedEffect(pendingDeepLink, services) {
+                val link = pendingDeepLink ?: return@LaunchedEffect
+                val target = InAppDeepLinkRouter.resolve(link, services, allAgentModules)
+                AppGraph.consumePendingDeepLink()
+                when (target) {
+                    is InAppTarget.Tab -> {
+                        selectedTab = target.tab
+                        navController.popBackStack("frame", inclusive = false)
+                    }
+                    is InAppTarget.SubRoute -> {
+                        host.navigator.openService("dashboard", target.route)
+                    }
+                    is InAppTarget.Service -> {
+                        host.navigator.openService(target.serviceId, target.route)
+                    }
+                    is InAppTarget.Registration -> {
+                        RegistrationRedirects.markOpened(target.link)
+                        host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
+                        target.link.option?.let {
+                            host.navigator.openService(RegistrationModule.id, RegistrationLinks.optionRoute(it))
+                        }
+                    }
+                    null -> Unit // Ignore unknown or disabled routes per CORE-6f.
+                }
+            }
 
             AppLocationGate {
                 NavHost(navController = navController, startDestination = "frame") {

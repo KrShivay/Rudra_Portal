@@ -493,11 +493,7 @@ function AccountEditor({
         });
       }}
     >
-      {(fields) => {
-        const errorProps = (name: string) => ({
-          error: fields.includes(name),
-          helperText: fields.includes(name) ? m.invalidField : undefined,
-        });
+      {(fields, errorProps) => {
         return (
           <>
             <TextField

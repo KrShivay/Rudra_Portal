@@ -222,7 +222,10 @@ it("validates and shows or hides a new password, then refreshes after changing i
   fill("Current password", "fictional-password");
   fill("New password", "too-short");
   fill("Confirm password", "too-short");
-  expect(submit).toBeDisabled();
+  fireEvent.click(submit);
+  expect(field("New password")).toHaveAccessibleDescription(/12 to 128 characters/i);
+  expect(field("New password")).toHaveAttribute("aria-invalid", "true");
+  expect(field("New password")).toHaveFocus();
   expect(field("New password")).toHaveAttribute("maxlength", "128");
   click("Show new password");
   expect(field("New password")).toHaveAttribute("type", "text");

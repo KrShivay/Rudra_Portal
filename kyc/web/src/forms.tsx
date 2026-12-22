@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Typography } from "@rd/ui";
+export { focusFirstError } from "@rd/ui";
 import { ApiError } from "./api";
 import { messages as m } from "./messages";
 import { isInlineApiError } from "./outcome";
@@ -84,16 +85,6 @@ export function RequestError({
 
 export function Loading() {
   return <Typography role="status">{m.loading}</Typography>;
-}
-
-export function focusFirstError(container: HTMLElement | null | undefined) {
-  if (!container) return;
-  const target = container.querySelector<HTMLElement>(
-    '[aria-invalid="true"], input:invalid, select:invalid, textarea:invalid',
-  );
-  if (!target) return;
-  target.scrollIntoView?.({ block: "center" });
-  target.focus?.();
 }
 
 const documentSignatures = {

@@ -67,6 +67,9 @@ import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.components.formatIstDateTime
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -303,6 +306,15 @@ private fun UpiWithdrawContent(
     onResumePending: () -> Unit,
     onDismissPendingBanner: () -> Unit,
 ) {
+    val formFocus = rememberKitFormFocusState("mobile", "amount", "consent")
+    val errorMap = remember(state.fieldErrors) {
+        mapOf(
+            "mobile" to state.fieldErrors.mobile,
+            "amount" to state.fieldErrors.amount,
+            "consent" to state.fieldErrors.consent,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -352,13 +364,13 @@ private fun UpiWithdrawContent(
                             helperText = upiStrings.customerMobileHelper,
                             error = state.fieldErrors.mobile,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.testTag("upi-mobile-field"),
+                            modifier = Modifier.kitFormField(formFocus, "mobile").testTag("upi-mobile-field"),
                         )
                         AgentAmountFieldWithPresets(
                             value = state.amountInput,
                             onValueChange = onAmountChange,
                             label = upiStrings.amountLabel,
-                            fieldModifier = Modifier.testTag("upi-amount-field"),
+                            fieldModifier = Modifier.kitFormField(formFocus, "amount").testTag("upi-amount-field"),
                             placeholder = upiStrings.withdrawAmountPlaceholder,
                             helperText = upiStrings.withdrawAmountHelper(
                                 formatRupees(limits.minAmount),

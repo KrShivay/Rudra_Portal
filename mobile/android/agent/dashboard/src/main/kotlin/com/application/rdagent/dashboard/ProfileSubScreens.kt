@@ -86,6 +86,9 @@ import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitSwitch
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 
 private fun copySupportText(context: Context, text: String) {
@@ -394,6 +397,15 @@ fun ProfileChangePasswordScreen(
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
         ) {
             item(key = "change-password-form") {
+                val formFocus = rememberKitFormFocusState("currentPassword", "newPassword", "confirmPassword")
+                val errorMap = remember(state.currentPasswordError, state.newPasswordError, state.confirmPasswordError) {
+                    mapOf(
+                        "currentPassword" to state.currentPasswordError,
+                        "newPassword" to state.newPasswordError,
+                        "confirmPassword" to state.confirmPasswordError,
+                    )
+                }
+                KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = strings.changePasswordHelp,
@@ -413,7 +425,7 @@ fun ProfileChangePasswordScreen(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Next,
                         ),
-                        modifier = Modifier.fillMaxWidth().testTag("change-password-current-input"),
+                        modifier = Modifier.fillMaxWidth().kitFormField(formFocus, "currentPassword").testTag("change-password-current-input"),
                     )
                     KitMaskedTextField(
                         value = newPassword,
@@ -428,7 +440,7 @@ fun ProfileChangePasswordScreen(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Next,
                         ),
-                        modifier = Modifier.fillMaxWidth().testTag("change-password-new-input"),
+                        modifier = Modifier.fillMaxWidth().kitFormField(formFocus, "newPassword").testTag("change-password-new-input"),
                     )
                     KitMaskedTextField(
                         value = confirmPassword,
@@ -444,7 +456,7 @@ fun ProfileChangePasswordScreen(
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = { if (!state.busy) submit() }),
-                        modifier = Modifier.fillMaxWidth().testTag("change-password-confirm-input"),
+                        modifier = Modifier.fillMaxWidth().kitFormField(formFocus, "confirmPassword").testTag("change-password-confirm-input"),
                     )
                     KitButton(
                         label = strings.changePasswordSubmit,
@@ -564,6 +576,15 @@ fun ProfileChangeTpinScreen(
                             )
                         }
                         if (state.otpChallengeId != null) {
+                            val formFocus = rememberKitFormFocusState("otp", "newTpin", "confirmTpin")
+                            val errorMap = remember(state.otpError, state.newTpinError, state.confirmTpinError) {
+                                mapOf(
+                                    "otp" to state.otpError,
+                                    "newTpin" to state.newTpinError,
+                                    "confirmTpin" to state.confirmTpinError,
+                                )
+                            }
+                            KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
                             KitDigitInput(
                                 value = otp,
                                 onValueChange = {

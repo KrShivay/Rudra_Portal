@@ -44,6 +44,28 @@ data class AppMessageSet(
     val otpErrorTitle: String,
     val simBindingUnavailableTitle: String,
     val simBindingUnavailableMessage: String,
+    val simBindingTitle: String,
+    val simBindingDisclosureSubtitle: String,
+    val simBindingDisclosureBody: String,
+    val simBindingPermissionPhoneTitle: String,
+    val simBindingPermissionPhoneDesc: String,
+    val simBindingPermissionSmsTitle: String,
+    val simBindingPermissionSmsDesc: String,
+    val simBindingPermissionDeniedMessage: String,
+    val simBindingGrantPermissionLabel: String,
+    val simBindingOpenSettingsLabel: String,
+    val simBindingSelectSimTitle: String,
+    val simBindingSelectSimSubtitle: String,
+    val simBindingNoSimError: String,
+    val simBindingSendSmsLabel: String,
+    val simBindingSendingLabel: String,
+    val simBindingPollingTitle: String,
+    val simBindingPollingSubtitle: String,
+    val simBindingMismatchError: String,
+    val simBindingExpiredError: String,
+    val simBindingTimeoutError: String,
+    val simBindingRetryLabel: String,
+    val simBindingFallbackOtpLabel: String,
     val backLabel: String,
     val bindDeviceLoading: String,
     val bindDeviceErrorTitle: String,
@@ -132,6 +154,7 @@ data class AppMessageSet(
     val drawerTerms: String,
     val drawerPrivacy: String,
     val drawerPermissions: String,
+    val drawerRegistration: String,
     val drawerAbout: String,
     val drawerSignOut: String,
     val drawerSignOutConfirmTitle: String,
@@ -186,6 +209,28 @@ object AppStrings {
 
     const val simBindingUnavailableTitle = "SIM verification unavailable"
     const val simBindingUnavailableMessage = "SIM verification is not available in this version"
+    const val simBindingTitle = "Verify your SIM"
+    const val simBindingDisclosureSubtitle = "Confirm your registered mobile number on this device."
+    const val simBindingDisclosureBody = "To bind this device securely, the app needs to read your SIM slot list and send one verification SMS to our server."
+    const val simBindingPermissionPhoneTitle = "Phone & SIM state"
+    const val simBindingPermissionPhoneDesc = "Used only to list active SIM cards on dual-SIM phones."
+    const val simBindingPermissionSmsTitle = "Send verification SMS"
+    const val simBindingPermissionSmsDesc = "Sends one verification SMS from your chosen SIM. The app never reads your SMS inbox."
+    const val simBindingPermissionDeniedMessage = "Phone and SMS permissions are required for SIM verification. Grant permissions or use SMS OTP instead."
+    const val simBindingGrantPermissionLabel = "Grant permissions"
+    const val simBindingOpenSettingsLabel = "Open app settings"
+    const val simBindingSelectSimTitle = "Choose SIM card"
+    const val simBindingSelectSimSubtitle = "Select the SIM linked to your registered mobile number."
+    const val simBindingNoSimError = "No active SIM card found on this device. Use SMS OTP instead."
+    const val simBindingSendSmsLabel = "Send verification SMS"
+    const val simBindingSendingLabel = "Sending SMS…"
+    const val simBindingPollingTitle = "Verifying SIM"
+    const val simBindingPollingSubtitle = "Waiting for verification confirmation…"
+    const val simBindingMismatchError = "The SIM used does not match your registered mobile number."
+    const val simBindingExpiredError = "SIM verification expired. Please try again or use SMS OTP."
+    const val simBindingTimeoutError = "Verification confirmation timed out. You can retry or use SMS OTP."
+    const val simBindingRetryLabel = "Retry verification"
+    const val simBindingFallbackOtpLabel = "Use SMS OTP instead"
     const val backLabel = "Back"
 
     const val bindDeviceLoading = "Securing this device…"
@@ -283,6 +328,7 @@ object AppStrings {
     const val drawerTerms = "Terms & conditions"
     const val drawerPrivacy = "Privacy policy"
     const val drawerPermissions = "App permissions"
+    const val drawerRegistration = "Registration"
     const val drawerAbout = "About"
     const val drawerSignOut = "Sign out"
     const val drawerSignOutConfirmTitle = "Sign out?"
@@ -331,6 +377,28 @@ object AppStrings {
         otpErrorTitle = otpErrorTitle,
         simBindingUnavailableTitle = simBindingUnavailableTitle,
         simBindingUnavailableMessage = simBindingUnavailableMessage,
+        simBindingTitle = simBindingTitle,
+        simBindingDisclosureSubtitle = simBindingDisclosureSubtitle,
+        simBindingDisclosureBody = simBindingDisclosureBody,
+        simBindingPermissionPhoneTitle = simBindingPermissionPhoneTitle,
+        simBindingPermissionPhoneDesc = simBindingPermissionPhoneDesc,
+        simBindingPermissionSmsTitle = simBindingPermissionSmsTitle,
+        simBindingPermissionSmsDesc = simBindingPermissionSmsDesc,
+        simBindingPermissionDeniedMessage = simBindingPermissionDeniedMessage,
+        simBindingGrantPermissionLabel = simBindingGrantPermissionLabel,
+        simBindingOpenSettingsLabel = simBindingOpenSettingsLabel,
+        simBindingSelectSimTitle = simBindingSelectSimTitle,
+        simBindingSelectSimSubtitle = simBindingSelectSimSubtitle,
+        simBindingNoSimError = simBindingNoSimError,
+        simBindingSendSmsLabel = simBindingSendSmsLabel,
+        simBindingSendingLabel = simBindingSendingLabel,
+        simBindingPollingTitle = simBindingPollingTitle,
+        simBindingPollingSubtitle = simBindingPollingSubtitle,
+        simBindingMismatchError = simBindingMismatchError,
+        simBindingExpiredError = simBindingExpiredError,
+        simBindingTimeoutError = simBindingTimeoutError,
+        simBindingRetryLabel = simBindingRetryLabel,
+        simBindingFallbackOtpLabel = simBindingFallbackOtpLabel,
         backLabel = backLabel,
         bindDeviceLoading = bindDeviceLoading,
         bindDeviceErrorTitle = bindDeviceErrorTitle,
@@ -419,6 +487,7 @@ object AppStrings {
         drawerTerms = drawerTerms,
         drawerPrivacy = drawerPrivacy,
         drawerPermissions = drawerPermissions,
+        drawerRegistration = drawerRegistration,
         drawerAbout = drawerAbout,
         drawerSignOut = drawerSignOut,
         drawerSignOutConfirmTitle = drawerSignOutConfirmTitle,
@@ -468,6 +537,28 @@ object AppStrings {
         otpErrorTitle = "सत्यापन विफल",
         simBindingUnavailableTitle = "SIM सत्यापन उपलब्ध नहीं",
         simBindingUnavailableMessage = "इस संस्करण में SIM सत्यापन उपलब्ध नहीं है",
+        simBindingTitle = "अपना SIM सत्यापित करें",
+        simBindingDisclosureSubtitle = "इस डिवाइस पर अपना पंजीकृत मोबाइल नंबर पुष्टि करें।",
+        simBindingDisclosureBody = "इस डिवाइस को सुरक्षित रूप से जोड़ने के लिए, ऐप को आपके SIM स्लॉट की सूची पढ़ने और हमारे सर्वर पर एक सत्यापन SMS भेजने की आवश्यकता है।",
+        simBindingPermissionPhoneTitle = "फ़ोन और SIM स्थिति",
+        simBindingPermissionPhoneDesc = "केवल डुअल-SIM फ़ोन पर सक्रिय SIM कार्ड दिखाने के लिए उपयोग किया जाता है।",
+        simBindingPermissionSmsTitle = "सत्यापन SMS भेजें",
+        simBindingPermissionSmsDesc = "आपके चुने हुए SIM से एक सत्यापन SMS भेजता है। ऐप कभी आपका SMS इनबॉक्स नहीं पढ़ता।",
+        simBindingPermissionDeniedMessage = "SIM सत्यापन के लिए फ़ोन और SMS अनुमतियाँ आवश्यक हैं। अनुमतियाँ दें या SMS OTP उपयोग करें।",
+        simBindingGrantPermissionLabel = "अनुमतियाँ दें",
+        simBindingOpenSettingsLabel = "ऐप सेटिंग्स खोलें",
+        simBindingSelectSimTitle = "SIM कार्ड चुनें",
+        simBindingSelectSimSubtitle = "अपने पंजीकृत मोबाइल नंबर से जुड़ा SIM चुनें।",
+        simBindingNoSimError = "इस डिवाइस पर कोई सक्रिय SIM कार्ड नहीं मिला। इसके बजाय SMS OTP उपयोग करें।",
+        simBindingSendSmsLabel = "सत्यापन SMS भेजें",
+        simBindingSendingLabel = "SMS भेजा जा रहा है…",
+        simBindingPollingTitle = "SIM सत्यापित हो रहा है",
+        simBindingPollingSubtitle = "सत्यापन पुष्टि की प्रतीक्षा है…",
+        simBindingMismatchError = "उपयोग किया गया SIM आपके पंजीकृत मोबाइल नंबर से मेल नहीं खाता।",
+        simBindingExpiredError = "SIM सत्यापन की समय-सीमा समाप्त हो गई। कृपया पुनः प्रयास करें या SMS OTP उपयोग करें।",
+        simBindingTimeoutError = "सत्यापन पुष्टि का समय समाप्त हो गया। आप पुनः प्रयास कर सकते हैं या SMS OTP उपयोग करें।",
+        simBindingRetryLabel = "पुनः प्रयास करें",
+        simBindingFallbackOtpLabel = "इसके बजाय SMS OTP उपयोग करें",
         backLabel = "वापस",
         bindDeviceLoading = "यह डिवाइस सुरक्षित हो रहा है…",
         bindDeviceErrorTitle = "डिवाइस सेटअप विफल",
@@ -556,6 +647,7 @@ object AppStrings {
         drawerTerms = "नियम एवं शर्तें",
         drawerPrivacy = "गोपनीयता नीति",
         drawerPermissions = "ऐप अनुमतियाँ",
+        drawerRegistration = "पंजीकरण",
         drawerAbout = "ऐप के बारे में",
         drawerSignOut = "साइन आउट",
         drawerSignOutConfirmTitle = "साइन आउट करें?",

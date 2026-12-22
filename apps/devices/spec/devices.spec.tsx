@@ -255,3 +255,41 @@ it("uses PaginationBar and shortens long simulator tracking IDs on Devices", asy
   expect(within(nav).getByRole("button", { name: "Previous page" })).toBeDisabled();
   expect(within(nav).getByRole("button", { name: "Next page" })).toBeDisabled();
 });
+
+it("shows all required booking field errors at once, focuses first field, and maps server fieldErrors", async () => {
+  await open(Screen, {
+    url: "/devices",
+    requireActive: true,
+    handlers: [
+      ...base,
+      http.post(`${apiUrl}/v1/devices/bookings`, () =>
+        HttpResponse.json(
+          {
+            code: "VALIDATION_ERROR",
+            fieldErrors: { "address.postalCode": "PIN code not serviceable" },
+          },
+          { status: 422 },
+        ),
+      ),
+    ],
+  });
+  const dialog = await openBooking();
+  fireEvent.change(within(dialog).getByLabelText("Recipient name"), { target: { value: "" } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to TPIN" }));
+
+  expect(within(dialog).getAllByText("Required")).toHaveLength(4);
+  expect(within(dialog).getByText("Enter a 6-digit PIN code")).toBeVisible();
+  expect(document.activeElement).toBe(within(dialog).getByLabelText("Recipient name"));
+
+  fireEvent.change(within(dialog).getByLabelText("Recipient name"), {
+    target: { value: address.recipient },
+  });
+  fillAddress(dialog);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue to TPIN" }));
+  await enterTpin();
+
+  expect(
+    await within(dialog).findByTestId("device-booking-field-postal-code-error"),
+  ).toHaveTextContent("PIN code not serviceable");
+  expect(document.activeElement).toBe(within(dialog).getByLabelText("PIN code"));
+});

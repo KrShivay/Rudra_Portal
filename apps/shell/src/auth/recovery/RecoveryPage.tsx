@@ -12,6 +12,7 @@ import {
   SensitiveInput,
   Stack,
   Typography,
+  useFieldErrors,
   useRemainingSeconds,
 } from "@rd/ui";
 import { MenuItem, TextField } from "@mui/material";
@@ -34,6 +35,7 @@ import {
   retryLabel,
 } from "../feedback";
 import { credentialMessages, messages as m } from "../messages";
+import { shellMessages } from "../../messages";
 import { AuthFrame } from "../AuthFrame";
 import { useLoginCaptcha } from "../useLoginCaptcha";
 import { legalPages } from "../../support/links";
@@ -50,6 +52,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   const { language } = useLanguage();
   const copy = credentialMessages[language];
   const tpinLabel = copy.setupLabels.tpin_setup;
+  const msg = shellMessages[language];
+  const fields = useFieldErrors<"mobile" | "answer" | "code" | "currentPin" | "proof" | "secret">();
   const { refresh, logout } = useSessionActions();
   const [step, setStep] = useState<Step>("request");
   const [mobile, setMobile] = useState("");
@@ -74,24 +78,28 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   const terminal = exhausted || locked;
   const inlineError = isInlineApiError(error) ? error : undefined;
   const feedback = inlineError ? authFeedback(inlineError) : undefined;
-  const mobileError = fieldMessage(inlineError, "mobile");
+  const mobileError = fields.errors.mobile ?? fieldMessage(inlineError, "mobile");
   const answerError =
+    fields.errors.answer ??
     fieldMessage(inlineError, "answer") ??
     fieldMessage(inlineError, "captcha.answer") ??
     fieldMessage(inlineError, "captcha") ??
     (feedback?.code === "CAPTCHA_INVALID" ? messageWithAttempts(feedback) : undefined);
   const otpError =
+    fields.errors.code ??
     fieldMessage(inlineError, "code") ??
     (feedback && (feedback.code === "OTP_INVALID" || feedback.code === "OTP_EXPIRED")
       ? messageWithAttempts(feedback)
       : undefined);
-  const currentPinError = fieldMessage(inlineError, "secret.value");
+  const currentPinError = fields.errors.currentPin ?? fieldMessage(inlineError, "secret.value");
   const proofError =
+    fields.errors.proof ??
     fieldMessage(inlineError, "proof.value") ??
     fieldMessage(inlineError, "proof") ??
     (feedback?.code === "PROOF_INVALID" ? messageWithAttempts(feedback) : undefined);
   const weakPassword = kind === "password" && errorCode === "WEAK_PASSWORD";
   const secretError =
+    fields.errors.secret ??
     fieldMessage(inlineError, kind === "pin" ? "newPin" : "newPassword") ??
     (feedback &&
     (weakPassword || isPinPolicyError(feedback.code) || feedback.code === "OTP_EXPIRED")
@@ -139,6 +147,15 @@ function RecoveryPage({ kind }: { kind: Kind }) {
           Date.now() < challenge.issuedAt + challenge.resendIn * 1000))
     )
       return;
+    if (
+      kind === "password" &&
+      !fields.validate(() => ({
+        mobile:
+          step === "request" && !/^[6-9][0-9]{9}$/.test(mobile) ? msg.mobileRequired : undefined,
+        answer: answer.trim() ? undefined : msg.captchaRequired,
+      }))
+    )
+      return;
     if (kind === "password" && Date.now() >= captcha.refreshAt) {
       captcha.refresh();
       return;
@@ -168,6 +185,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   async function verifyCode(event: FormEvent) {
     event.preventDefault();
     if (busy || terminal || retryRemaining || !challenge) return;
+    if (!fields.validate(() => ({ code: /^\d{6}$/.test(otp) ? undefined : msg.otpRequired })))
+      return;
     setBusy(true);
     setError(undefined);
     try {
@@ -190,6 +209,28 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   async function submitReset(event: FormEvent) {
     event.preventDefault();
     if (busy || terminal || retryRemaining) return;
+    const pinPattern = /^\d{6}$/;
+    const proofMissing = proofType === "tpin" ? !pinPattern.test(proofValue) : !proofValue.trim();
+    if (
+      !fields.validate(() => ({
+        currentPin:
+          kind === "password" && !pinPattern.test(currentPin)
+            ? pinType === "tpin"
+              ? msg.tpinRequired
+              : msg.pinRequired
+            : undefined,
+        proof: proofMissing ? msg.proofRequired : undefined,
+        secret:
+          kind === "pin"
+            ? pinPattern.test(secret)
+              ? undefined
+              : msg.pinRequired
+            : secret.length >= 12 && secret.length <= 128
+              ? undefined
+              : msg.newPasswordRequired,
+      }))
+    )
+      return;
     setBusy(true);
     setError(undefined);
     try {
@@ -252,7 +293,10 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         error={Boolean(answerError)}
         helperText={answerError}
         FormHelperTextProps={{ "aria-live": "polite" }}
-        onChange={(event) => setAnswer(event.target.value)}
+        onChange={(event) => {
+          setAnswer(event.target.value);
+          fields.clearError("answer");
+        }}
         required
         autoComplete="off"
       />
@@ -287,6 +331,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       {step === "request" && !terminal && (
         <Box
           component="form"
+          ref={fields.formRef}
+          noValidate
           autoComplete="off"
           data-testid="recovery-request-form"
           onSubmit={(event) => void requestCode(event)}
@@ -306,7 +352,10 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                   error={Boolean(mobileError)}
                   helperText={mobileError}
                   FormHelperTextProps={{ "aria-live": "polite" }}
-                  onChange={(event) => setMobile(event.target.value)}
+                  onChange={(event) => {
+                    setMobile(event.target.value);
+                    fields.clearError("mobile");
+                  }}
                   required
                   autoFocus
                   inputProps={{
@@ -339,6 +388,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
           </Typography>
           <Box
             component="form"
+            ref={fields.formRef}
+            noValidate
             autoComplete="off"
             data-testid="recovery-otp-form"
             onSubmit={(event) => void verifyCode(event)}
@@ -348,7 +399,10 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 testId="recovery-otp-input"
                 label="OTP"
                 value={otp}
-                onChange={setOtp}
+                onChange={(value) => {
+                  setOtp(value);
+                  fields.clearError("code");
+                }}
                 autoFocus
                 readOnly={busy}
                 error={otpError}
@@ -388,6 +442,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       {step === "resend" && !terminal && (
         <Box
           component="form"
+          ref={fields.formRef}
+          noValidate
           autoComplete="off"
           data-testid="recovery-resend-form"
           onSubmit={(event) => void requestCode(event)}
@@ -420,6 +476,8 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       {step === "reset" && !terminal && (
         <Box
           component="form"
+          ref={fields.formRef}
+          noValidate
           autoComplete="off"
           data-testid="recovery-reset-form"
           onSubmit={(event) => void submitReset(event)}
@@ -449,7 +507,10 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                   testId="recovery-secret-input"
                   label={pinType === "tpin" ? tpinLabel : copy.webPin}
                   value={currentPin}
-                  onChange={setCurrentPin}
+                  onChange={(value) => {
+                    setCurrentPin(value);
+                    fields.clearError("currentPin");
+                  }}
                   error={currentPinError}
                   readOnly={busy}
                 />
@@ -485,7 +546,10 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 testId="recovery-proof-tpin-input"
                 label={tpinLabel}
                 value={proofValue}
-                onChange={setProofValue}
+                onChange={(value) => {
+                  setProofValue(value);
+                  fields.clearError("proof");
+                }}
                 error={proofError}
                 readOnly={busy}
               />
@@ -501,7 +565,10 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 error={Boolean(proofError)}
                 helperText={proofError}
                 FormHelperTextProps={{ "aria-live": "polite" }}
-                onChange={(event) => setProofValue(event.target.value)}
+                onChange={(event) => {
+                  setProofValue(event.target.value);
+                  fields.clearError("proof");
+                }}
                 autoComplete={proofType === "pan" ? "new-password" : "off"}
                 required
               />
@@ -513,6 +580,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 value={secret}
                 onChange={(value) => {
                   setSecret(value);
+                  fields.clearError("secret");
                   if (secretError) setError(undefined);
                 }}
                 error={secretError}
@@ -529,6 +597,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 FormHelperTextProps={{ "aria-live": "polite" }}
                 onChange={(event) => {
                   setSecret(event.target.value);
+                  fields.clearError("secret");
                   if (weakPassword) setError(undefined);
                 }}
                 required

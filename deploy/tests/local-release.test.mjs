@@ -35,7 +35,8 @@ test("deploy and rollback dry runs stage in order without creating a release", (
     assert.ok(output.indexOf("insurance/test-release") < output.indexOf("cms/test-release"));
     assert.ok(output.indexOf("cms/test-release") < output.indexOf("network/test-release"));
     assert.ok(output.indexOf("network/test-release") < output.indexOf("devices/test-release"));
-    assert.ok(output.indexOf("devices/test-release") < output.indexOf("shell/test-release"));
+    assert.ok(output.indexOf("devices/test-release") < output.indexOf("registration/test-release"));
+    assert.ok(output.indexOf("registration/test-release") < output.indexOf("shell/test-release"));
     assert.match(output, /restore previous state on failure/);
     assert.equal(existsSync(env.LOCAL_ROOT), false);
     const rollback = execFileSync("bash", ["deploy/local/rollback.sh", "--dry-run"], {
@@ -165,6 +166,7 @@ for (const rollback of [false, true]) {
           "cms",
           "network",
           "devices",
+          "registration",
           "shell",
         ]) {
           for (const release of ["old", "new"])

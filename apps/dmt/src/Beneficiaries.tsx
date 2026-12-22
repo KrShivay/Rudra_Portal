@@ -18,7 +18,6 @@ import {
 } from "@rd/api-client";
 import { extractFieldErrors, useLanguage } from "@rd/platform";
 import {
-  focusFirstError,
   formColumnSx,
   monoSx,
   BankMark,
@@ -33,6 +32,7 @@ import {
   SearchSelect,
   SensitiveInput,
   Stack,
+  useFieldErrors,
   Typography,
   type ResultDialogProps,
 } from "@rd/ui";
@@ -73,9 +73,7 @@ function AddBeneficiary({
   const [ifsc, setIfsc] = useState("");
   const banks = useListDmtBanksQuery();
   const bankItems = banks.currentData?.items ?? [];
-  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
-  const [focusTick, setFocusTick] = useState(0);
-  const formRef = useRef<HTMLFormElement>(null);
+  const fields = useFieldErrors<"name" | "account" | "confirm" | "ifsc">();
   const [draft, setDraft] = useState<Draft>();
   const [add, adding] = useAddDmtBeneficiaryMutation();
   const saving = useRef(false);
@@ -83,22 +81,13 @@ function AddBeneficiary({
   const lookup = useLookupDmtIfscQuery({ ifsc }, { skip: !validIfsc });
   const notFound = validIfsc && (lookup.error as { status?: unknown } | undefined)?.status === 404;
 
-  useEffect(() => {
-    if (focusTick === 0) return;
-    focusFirstError(formRef.current, Object.keys(errors));
-  }, [focusTick, errors]);
-
   function validatedDraft(): Draft | undefined {
-    const problems: Record<string, string | undefined> = {
+    const ok = fields.validate(() => ({
       name: name.trim() ? undefined : msg.beneficiaryNameRequired,
       ...accountError(account, confirm),
       ifsc: validIfsc ? (notFound ? msg.ifscNotFound : undefined) : msg.ifscInvalid,
-    };
-    setErrors(problems);
-    if (Object.values(problems).some(Boolean) || !lookup.currentData) {
-      setFocusTick((t) => t + 1);
-      return;
-    }
+    }));
+    if (!ok || !lookup.currentData) return;
     return { name: name.trim(), accountNumber: account, ifsc, bankName: lookup.currentData.bank };
   }
 
@@ -117,13 +106,12 @@ function AddBeneficiary({
       }).unwrap();
       onAdded(added, accountNumber, Boolean(verificationRef));
     } catch (error) {
-      const fields = extractFieldErrors<"name" | "account" | "confirm" | "ifsc">(error, {
+      const mapped = extractFieldErrors<"name" | "account" | "confirm" | "ifsc">(error, {
         accountNumber: "account",
       });
-      if (fields && (fields.name || fields.account || fields.ifsc)) {
+      if (mapped && (mapped.name || mapped.account || mapped.ifsc)) {
         setDraft(undefined);
-        setErrors(fields);
-        setFocusTick((t) => t + 1);
+        fields.showErrors(mapped);
       }
     } finally {
       saving.current = false;
@@ -152,7 +140,7 @@ function AddBeneficiary({
         <DialogTitle id="dmt-add-title">Add beneficiary</DialogTitle>
         <DialogContent dividers>
           <Box
-            ref={formRef}
+            ref={fields.formRef}
             component="form"
             noValidate
             onSubmit={submit}
@@ -165,15 +153,13 @@ function AddBeneficiary({
           >
             <TextField
               data-testid="dmt-beneficiary-name-field"
-              name="name"
               label="Beneficiary name"
               value={name}
               onChange={(event) => {
-                setErrors((previous) => ({ ...previous, name: undefined }));
+                fields.clearError("name");
                 setName(event.target.value);
               }}
-              error={Boolean(errors.name)}
-              helperText={errors.name}
+              {...fields.fieldProps("name", { testId: "dmt-beneficiary-name" })}
               inputProps={{
                 autoComplete: "off",
                 maxLength: 80,
@@ -185,11 +171,10 @@ function AddBeneficiary({
               testId="dmt-beneficiary-account"
               value={account}
               onChange={(event) => {
-                setErrors((previous) => ({ ...previous, account: undefined }));
+                fields.clearError("account");
                 setAccount(digitsOnly(event.target.value, 18));
               }}
-              error={Boolean(errors.account)}
-              helperText={errors.account ?? "9 to 18 digits"}
+              {...fields.fieldProps("account", { fallback: "9 to 18 digits" })}
               inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 18 }}
             />
             <SensitiveInput
@@ -197,11 +182,10 @@ function AddBeneficiary({
               testId="dmt-beneficiary-account-confirm"
               value={confirm}
               onChange={(event) => {
-                setErrors((previous) => ({ ...previous, confirm: undefined }));
+                fields.clearError("confirm");
                 setConfirm(digitsOnly(event.target.value, 18));
               }}
-              error={Boolean(errors.confirm)}
-              helperText={errors.confirm ?? "Re-enter the account number"}
+              {...fields.fieldProps("confirm", { fallback: "Re-enter the account number" })}
               inputProps={{ inputMode: "numeric", autoComplete: "off", maxLength: 18 }}
             />
             <SearchSelect
@@ -213,7 +197,7 @@ function AddBeneficiary({
               getOptionKey={(item) => item.ifscPrefix}
               onChange={(item) => {
                 setIfsc(item?.ifscPrefix ?? "");
-                setErrors((previous) => ({ ...previous, ifsc: undefined }));
+                fields.clearError("ifsc");
               }}
               loading={banks.isFetching}
               disablePortal
@@ -229,7 +213,7 @@ function AddBeneficiary({
               label="IFSC"
               value={ifsc}
               onChange={(event) => {
-                setErrors((previous) => ({ ...previous, ifsc: undefined }));
+                fields.clearError("ifsc");
                 setIfsc(
                   event.target.value
                     .replace(/[^A-Za-z0-9]/g, "")
@@ -237,9 +221,9 @@ function AddBeneficiary({
                     .slice(0, 11),
                 );
               }}
-              error={Boolean(errors.ifsc) || notFound}
+              error={fields.errorFor("ifsc") || notFound}
               helperText={
-                errors.ifsc ??
+                fields.helperFor("ifsc") ??
                 (notFound
                   ? "IFSC not found"
                   : lookup.currentData

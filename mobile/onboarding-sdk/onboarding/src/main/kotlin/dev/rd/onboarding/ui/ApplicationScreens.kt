@@ -120,7 +120,7 @@ internal fun ApplicationStep(
         AADHAAR_OTP -> {
             val challenge = step.otp
             if (challenge == null) {
-                AadhaarNumberForm(busy, back) { model.startCheck(current, it) }
+                AadhaarNumberForm(busy, back, form.bffFieldErrors()) { model.startCheck(current, it) }
             } else {
                 ApplicationOtp(challenge, busy, current, model)
             }
@@ -327,15 +327,46 @@ private fun PanScreen(form: FormDraft, busy: Boolean, model: OnboardingViewModel
     val step = form.state
     val check = step.details.panCheck
     val correction = step.corrections.isNotEmpty()
+    val bffErrors = form.bffFieldErrors()
     var name by form.value(DraftField.NAME, step.details.personal.name)
     var pan by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+    var attemptTrigger by remember { mutableStateOf(0) }
+    val focusTrigger = attemptTrigger + rememberBffFocusTrigger(bffErrors)
+
+    val nameBff = resolveServerFieldError(SdkFieldErrorMapper.firstMessage(bffErrors, "name", "data.name", "pan.name"))
+    val panBff = resolveServerFieldError(SdkFieldErrorMapper.firstMessage(bffErrors, "pan", "data.pan"))
+    val nameErr = nameBff ?: if (attempted && !Validators.text(name.trim(), 100)) {
+        if (name.isBlank()) stringResource(R.string.rd_err_enter_name) else stringResource(R.string.rd_field_latin_only)
+    } else null
+    val panErr = panBff ?: if (correction && attempted && !Validators.isPan(pan)) {
+        stringResource(R.string.rd_invalid_pan)
+    } else null
+    val firstError = when {
+        nameErr != null -> "pan-name"
+        panErr != null -> "pan"
+        else -> null
+    }
 
     RdSectionCard {
         Field(
             R.string.rd_pan_submitted_name, name, { name = it }, busy, 100,
             tag = "pan-name", placeholder = R.string.rd_sample_name,
+            focused = firstError == "pan-name",
+            focusTrigger = focusTrigger,
+            isError = nameErr != null,
+            errorText = nameErr,
         )
-        if (correction) Field(R.string.rd_pan, pan, { pan = Validators.panInput(it) }, busy, 10)
+        if (correction) {
+            Field(
+                R.string.rd_pan, pan, { pan = Validators.panInput(it) }, busy, 10,
+                tag = "pan",
+                focused = firstError == "pan",
+                focusTrigger = focusTrigger,
+                isError = panErr != null,
+                errorText = panErr,
+            )
+        }
         check?.let {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Entry(R.string.rd_pan_registered_name, it.name)
@@ -353,14 +384,22 @@ private fun PanScreen(form: FormDraft, busy: Boolean, model: OnboardingViewModel
     val checkedPan = remember { mutableStateOf<String?>(null) }
     val confirmedCorrection = correction && unchangedName && checkedPan.value == pan && step.allowedNextSteps.isNotEmpty()
     val advance = canAdvance || confirmedCorrection
+    val valid = advance || (Validators.text(name.trim(), 100) && (!correction || Validators.isPan(pan)))
     StepButtons(
-        busy, ready = advance || (Validators.text(name.trim(), 100) && (!correction || Validators.isPan(pan))),
+        busy,
         continueLabel = if (advance) R.string.rd_continue else R.string.rd_check_pan,
         onBack = model::back,
         onContinue = {
-            if (advance) model.continueStep(PAN_CHECK) else {
-                checkedPan.value = pan
-                model.startCheck(PAN_CHECK, StepInput.PanRequest(name.trim(), pan.takeIf { correction }))
+            if (advance) {
+                model.continueStep(PAN_CHECK)
+            } else {
+                attempted = true
+                if (valid) {
+                    checkedPan.value = pan
+                    model.startCheck(PAN_CHECK, StepInput.PanRequest(name.trim(), pan.takeIf { correction }))
+                } else {
+                    attemptTrigger++
+                }
             }
         },
     )
@@ -371,36 +410,82 @@ private fun NameDeclaration(step: StepState, busy: Boolean, back: () -> Unit, su
     val check = step.details.panCheck ?: return
     var name by remember(check) { mutableStateOf(check.declaration?.name) }
     var consent by remember { mutableStateOf(false) }
+    var attempted by remember { mutableStateOf(false) }
+    var attemptTrigger by remember { mutableStateOf(0) }
+    val formFocus = rememberSdkFormFocusState("name-declaration-choice", "name-declaration-consent")
+    val nameErr = if (attempted && name == null) stringResource(R.string.rd_err_select_name) else null
+    val consentErr = if (attempted && !consent) stringResource(R.string.rd_err_confirm_name) else null
+    val errors = mapOf("name-declaration-choice" to nameErr, "name-declaration-consent" to consentErr)
+    SdkScrollToFirstErrorEffect(errors, formFocus, attemptTrigger)
+
     RdSectionCard {
-        Text(stringResource(R.string.rd_choose_name), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.rd_choose_name),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.sdkFormField(formFocus, "name-declaration-choice"),
+        )
         Choices(listOf(check.name, check.submittedName).distinct().map { it to it }, name, busy) { name = it }
+        if (nameErr != null) FieldErrorText(nameErr, tag = "name-declaration-choice", isInlineBlock = true)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        CheckRow(R.string.rd_confirm_name, consent, busy) { consent = it }
+        CheckRow(
+            R.string.rd_confirm_name,
+            consent,
+            busy,
+            tag = "name-declaration-consent",
+            modifier = Modifier.sdkFormField(formFocus, "name-declaration-consent", focusable = false),
+        ) { consent = it }
+        if (consentErr != null) FieldErrorText(consentErr, tag = "name-declaration-consent", isInlineBlock = true)
     }
+    val valid = consent && name != null && step.allowedNextSteps.isNotEmpty()
     StepButtons(
-        busy, ready = consent && name != null && step.allowedNextSteps.isNotEmpty(), onBack = back,
-        onContinue = { name?.let { submit(StepInput.DeclareName(it, consent)) } },
+        busy, onBack = back,
+        onContinue = {
+            attempted = true
+            if (valid) {
+                name?.let { submit(StepInput.DeclareName(it, consent)) }
+            } else {
+                attemptTrigger++
+            }
+        },
     )
 }
 
 @Composable
-internal fun AadhaarNumberForm(busy: Boolean, back: () -> Unit, onSend: (StepInput.AadhaarStart) -> Unit) {
+internal fun AadhaarNumberForm(
+    busy: Boolean,
+    back: () -> Unit,
+    bffErrors: Map<String, String> = emptyMap(),
+    onSend: (StepInput.AadhaarStart) -> Unit,
+) {
     var aadhaar by remember { mutableStateOf("") }
     var accepted by remember { mutableStateOf(false) }
     var attempted by remember { mutableStateOf(false) }
+    var attemptTrigger by remember { mutableStateOf(0) }
+    val bffTrigger = rememberBffFocusTrigger(bffErrors)
+    val focusTrigger = attemptTrigger + bffTrigger
+    val bffMsg = resolveServerFieldError(SdkFieldErrorMapper.firstMessage(bffErrors, "aadhaar", "data.aadhaar", "aadhaarNumber"))
+    val aadhaarError = bffMsg ?: if (attempted && !Validators.isAadhaar(aadhaar)) stringResource(R.string.rd_invalid_aadhaar) else null
+
     RdSectionCard {
         Field(
             R.string.rd_aadhaar_number, aadhaar, { aadhaar = Validators.digits(it, 12) }, busy,
             12, KeyboardType.NumberPassword, "aadhaar",
+            focused = aadhaarError != null,
+            focusTrigger = focusTrigger,
+            isError = aadhaarError != null,
+            errorText = aadhaarError,
         )
-        if (attempted && !Validators.isAadhaar(aadhaar)) StepErrorText(stringResource(R.string.rd_invalid_aadhaar))
         CheckRow(R.string.rd_aadhaar_consent, accepted, busy, tag = "aadhaar-consent") { accepted = it }
     }
     StepButtons(
         busy, ready = accepted, continueLabel = R.string.rd_send_code, onBack = back,
         onContinue = {
             attempted = true
-            if (Validators.isAadhaar(aadhaar)) onSend(StepInput.AadhaarStart(aadhaar, true))
+            if (Validators.isAadhaar(aadhaar)) {
+                onSend(StepInput.AadhaarStart(aadhaar, true))
+            } else {
+                attemptTrigger++
+            }
         },
     )
 }

@@ -1,4 +1,5 @@
-import { expect, request as apiRequest, test as base, type Browser } from "@playwright/test";
+import { expect, test as base, type Browser } from "@playwright/test";
+import { geoHeaders, newGeoRequestContext } from "../support/geo";
 import { apiUrl, baseUrl, fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { credential, signInAgent, type Credentials } from "../support/session";
@@ -62,7 +63,9 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
     ).toHaveCount(3);
     await expect(page.getByTestId("profile-security-revoked")).toHaveCount(0);
 
-    const stillValid = await other.page.request.get(`${apiUrl()}/v1/me`);
+    const stillValid = await other.page.request.get(`${apiUrl()}/v1/me`, {
+      headers: geoHeaders(),
+    });
     expect(stillValid.ok()).toBe(true);
 
     await otherDialog.getByTestId("profile-security-tpin-others-input").fill(tpin);
@@ -95,7 +98,7 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
 
     await expect(page).toHaveURL(/\/login$/);
 
-    const oldCookieApi = await apiRequest.newContext({
+    const oldCookieApi = await newGeoRequestContext({
       ignoreHTTPSErrors: true,
       extraHTTPHeaders: { Cookie: cookieHeader },
     });

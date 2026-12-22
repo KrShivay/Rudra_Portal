@@ -34,6 +34,12 @@ class ReleaseBackendAbsenceTest {
         assertClassAbsent("com.application.rdagent.aeps.SimulatedRdCaptureProvider")
     }
 
+    @Test
+    fun releaseExcludesSimulatedSimBindingAndPushProviders() {
+        assertClassAbsent("com.application.rdagent.SimulatedSimBindingProvider")
+        assertClassAbsent("com.application.rdagent.SimulatedPushTokenProvider")
+    }
+
     private fun assertClassAbsent(name: String) {
         try {
             Class.forName(name, false, javaClass.classLoader)

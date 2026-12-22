@@ -1556,3 +1556,54 @@ it("filters Downloads and opens download details in DetailDrawer", async () => {
   const drawer = within(await screen.findByRole("dialog", { name: "Archived Tariff" }));
   expect(drawer.getByText("Old rates")).toBeVisible();
 });
+
+it("validates all sign-in fields at once, focuses first field, and maps server fieldErrors", async () => {
+  server.use(
+    http.post(origin + "/v1/login", () =>
+      HttpResponse.json(
+        { code: "VALIDATION_ERROR", fieldErrors: { password: "Password expired" } },
+        { status: 422 },
+      ),
+    ),
+  );
+
+  open("/");
+  await screen.findByTestId("admin-auth-form");
+  fireEvent.click(screen.getByTestId("admin-auth-submit"));
+
+  expect(await screen.findByTestId("admin-auth-email-error")).toHaveTextContent(
+    "Enter a valid email address.",
+  );
+  expect(screen.getByTestId("admin-auth-password-error")).toHaveTextContent("Enter your password.");
+  expect(document.activeElement).toBe(screen.getByTestId("admin-auth-email"));
+
+  fireEvent.change(screen.getByTestId("admin-auth-email"), {
+    target: { value: "admin@backoffice.example" },
+  });
+  fireEvent.change(screen.getByTestId("admin-auth-password"), {
+    target: { value: "wrong-password" },
+  });
+  fireEvent.click(screen.getByTestId("admin-auth-submit"));
+
+  expect(await screen.findByTestId("admin-auth-password-error")).toHaveTextContent(
+    "Password expired",
+  );
+  expect(document.activeElement).toBe(screen.getByTestId("admin-auth-password"));
+});
+
+it("checks every dialog field at once, focuses the first bad one and clears it on edit", async () => {
+  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))));
+  open("/agents");
+  fireEvent.click(await screen.findByRole("button", { name: "Create agent" }));
+  fireEvent.click(await screen.findByTestId("admin-agent-create-dialog-submit"));
+
+  const dialog = within(screen.getByTestId("admin-agent-create-dialog"));
+  expect((await dialog.findAllByText("Fill in this field.")).length).toBeGreaterThan(1);
+  expect(dialog.getByTestId("name-error")).toBeVisible();
+  expect(dialog.getByTestId("mobile-error")).toBeVisible();
+  expect(document.activeElement).toBe(screen.getByTestId("admin-agent-create-name"));
+
+  fireEvent.change(screen.getByTestId("admin-agent-create-name"), { target: { value: "Asha" } });
+  await waitFor(() => expect(dialog.queryByTestId("name-error")).toBeNull());
+  expect(dialog.getByTestId("mobile-error")).toBeVisible();
+});

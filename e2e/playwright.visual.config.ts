@@ -91,6 +91,11 @@ export default defineConfig({
       url: "http://127.0.0.1:4213/mf-manifest.json",
     },
     {
+      name: "Registration",
+      command: "pnpm --filter @rd/registration dev",
+      url: "http://127.0.0.1:4214/mf-manifest.json",
+    },
+    {
       name: "UPI",
       command: "pnpm --filter @rd/upi dev",
       url: "http://127.0.0.1:4208/mf-manifest.json",

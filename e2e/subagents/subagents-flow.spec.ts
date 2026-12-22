@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { geoHeaders } from "../support/geo";
 import { apiUrl, fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { agentId, auditRows, credential, signInAgent, type Credentials } from "../support/session";
@@ -168,7 +169,7 @@ test("other roles do not see sub-agents", async ({ page, credentials }) => {
   await page.goto("/subagents");
   await expect(page.getByTestId("subagents-forbidden")).toBeVisible();
   for (const path of ["/v1/subagents", "/v1/subagents/states"]) {
-    const response = await page.request.get(`${apiUrl()}${path}`);
+    const response = await page.request.get(`${apiUrl()}${path}`, { headers: geoHeaders() });
     expect(response.status()).toBe(403);
     expect((await response.json()).code).toBe("SUBAGENT_NOT_MANAGER");
   }

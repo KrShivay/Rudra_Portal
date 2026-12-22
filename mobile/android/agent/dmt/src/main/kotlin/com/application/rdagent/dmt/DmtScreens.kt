@@ -74,6 +74,9 @@ import dev.rd.kit.ui.components.KitStepperHeader
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 import kotlinx.coroutines.delay
 
@@ -995,6 +998,16 @@ private fun AddBeneficiaryDialog(
         else -> "11 characters, for example FICT0000001"
     }
 
+    val formFocus = rememberKitFormFocusState("name", "accountNumber", "confirmAccountNumber", "ifsc")
+    val errorMap = remember(state.addFieldErrors) {
+        mapOf(
+            "name" to state.addFieldErrors.name,
+            "accountNumber" to state.addFieldErrors.accountNumber,
+            "confirmAccountNumber" to state.addFieldErrors.confirmAccountNumber,
+            "ifsc" to state.addFieldErrors.ifsc,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
     Dialog(onDismissRequest = { if (!state.addingBeneficiary) onDismiss() }) {
         KitCard(modifier = Modifier.fillMaxWidth().testTag("dmt-add-beneficiary-dialog")) {
             Column(
@@ -1012,7 +1025,7 @@ private fun AddBeneficiaryDialog(
                     label = dmtStrings.beneficiaryNameLabel,
                     error = state.addFieldErrors.name,
                     singleLine = true,
-                    modifier = Modifier.testTag("dmt-add-name"),
+                    modifier = Modifier.kitFormField(formFocus, "name").testTag("dmt-add-name"),
                 )
                 KitTextField(
                     value = state.addAccount,
@@ -1021,7 +1034,7 @@ private fun AddBeneficiaryDialog(
                     error = state.addFieldErrors.accountNumber,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
-                    modifier = Modifier.testTag("dmt-add-account"),
+                    modifier = Modifier.kitFormField(formFocus, "accountNumber").testTag("dmt-add-account"),
                 )
                 KitTextField(
                     value = state.addConfirmAccount,
@@ -1030,7 +1043,7 @@ private fun AddBeneficiaryDialog(
                     error = state.addFieldErrors.confirmAccountNumber,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
-                    modifier = Modifier.testTag("dmt-add-confirm-account"),
+                    modifier = Modifier.kitFormField(formFocus, "confirmAccountNumber").testTag("dmt-add-confirm-account"),
                 )
                 if (state.banks.isNotEmpty()) {
                     KitTextField(
@@ -1072,7 +1085,7 @@ private fun AddBeneficiaryDialog(
                     error = state.addFieldErrors.ifsc ?: if (state.ifscNotFound) "IFSC not found" else null,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     singleLine = true,
-                    modifier = Modifier.testTag("dmt-add-ifsc"),
+                    modifier = Modifier.kitFormField(formFocus, "ifsc").testTag("dmt-add-ifsc"),
                 )
                 if (state.ifscError != null) {
                     KitButton(

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type InputHTMLAttributes } from "react";
+import { useEffect, useId, useState, type FormEvent, type InputHTMLAttributes } from "react";
 import { useDispatch } from "react-redux";
 import {
   Checkbox,
@@ -10,35 +10,45 @@ import {
 } from "@mui/material";
 import { reportApiError, type createApiStore } from "@rd/api-client";
 import { describeApiError, isInlineApiError, useBiometricCapture, useLanguage } from "@rd/platform";
-import { Button, Dialog, Stack, Typography } from "@rd/ui";
+import { Button, Dialog, Stack, Typography, useFieldErrors } from "@rd/ui";
 import { authenticateAgent } from "./api";
 import { agentConsent } from "./aeps";
 import { biometricProof, FingerprintCapture } from "./biometric";
 import { aepsMessages } from "./messages";
 
 function useAgentAuthenticationForm(onAuthenticated: () => void) {
+  const { language } = useLanguage();
+  const msg = aepsMessages[language];
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
   const biometric = useBiometricCapture();
   const [consent, setConsent] = useState(false);
-  const [showConsentError, setShowConsentError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const fields = useFieldErrors<"consent" | "capture">();
+  const proof = biometricProof(biometric);
+
+  useEffect(() => {
+    if (proof) fields.clearError("capture");
+  }, [proof, fields.clearError]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    setShowConsentError(!consent);
-    const proof = biometricProof(biometric);
-    if (!consent || !proof) return;
+    const ok = fields.validate(() => ({
+      consent: consent ? undefined : msg.consentRequired,
+      capture: proof ? undefined : msg.captureRequired,
+    }));
+    if (!ok || !proof) return;
     setBusy(true);
-    setError(undefined);
+    fields.clearAll();
     biometric.reset();
     try {
       await dispatch(authenticateAgent(proof));
       onAuthenticated();
     } catch (failure) {
       if (isInlineApiError(failure)) {
-        setError(describeApiError(failure).message);
+        if (!fields.applyServerErrors(failure)) {
+          fields.setFieldError("capture", describeApiError(failure, language).message);
+        }
       } else {
         reportApiError(failure, { endpointName: "authenticateAepsAgent" });
       }
@@ -50,12 +60,14 @@ function useAgentAuthenticationForm(onAuthenticated: () => void) {
   return {
     biometric,
     consent,
-    setConsent,
-    showConsentError,
+    setConsent: (checked: boolean) => {
+      setConsent(checked);
+      if (checked) fields.clearError("consent");
+    },
+    fields,
     busy,
-    error,
     submit,
-    ready: Boolean(biometricProof(biometric)),
+    ready: Boolean(proof),
   };
 }
 
@@ -66,22 +78,25 @@ function AgentAuthenticationFields({
   state: ReturnType<typeof useAgentAuthenticationForm>;
   autoFocusConsent?: boolean;
 }) {
-  const { language } = useLanguage();
-  const msg = aepsMessages[language];
-  const { biometric, consent, setConsent, showConsentError, busy, error } = state;
+  const { biometric, consent, setConsent, fields, busy } = state;
+  const consentError = fields.helperFor("consent");
+  const captureError = fields.helperFor("capture");
   return (
     <>
       <Typography color="text.secondary">
         Use your own fingerprint to activate AePS until midnight IST.
       </Typography>
-      <div>
+      <div data-field="consent">
         <FormControlLabel
           control={
             <Checkbox
               data-testid="aeps-auth-consent-control"
               autoFocus={autoFocusConsent}
               inputProps={
-                { "data-testid": "aeps-auth-consent" } as InputHTMLAttributes<HTMLInputElement>
+                {
+                  "data-testid": "aeps-auth-consent",
+                  "aria-invalid": fields.errorFor("consent") || undefined,
+                } as InputHTMLAttributes<HTMLInputElement>
               }
               checked={consent}
               disabled={busy}
@@ -90,27 +105,29 @@ function AgentAuthenticationFields({
           }
           label={agentConsent}
         />
-        {showConsentError && !consent && (
+        {consentError && (
           <FormHelperText error data-testid="aeps-auth-consent-error">
-            {msg.consentRequired}
+            {consentError}
           </FormHelperText>
         )}
       </div>
       {!busy && (
         <div
           role="group"
+          data-field="capture"
           data-testid="aeps-auth-capture"
           aria-label="Agent fingerprint"
-          aria-describedby={error ? "aeps-agent-capture-error" : undefined}
+          aria-invalid={fields.errorFor("capture") || undefined}
+          aria-describedby={captureError ? "aeps-agent-capture-error" : undefined}
         >
           <FingerprintCapture testId="aeps-agent-fingerprint" biometric={biometric} />
-          {error && (
+          {captureError && (
             <FormHelperText
               id="aeps-agent-capture-error"
               data-testid="aeps-auth-capture-error"
               error
             >
-              {error}
+              {captureError}
             </FormHelperText>
           )}
         </div>
@@ -154,6 +171,7 @@ function AgentAuthenticationDialogBody({
         <DialogTitle id={titleId}>Authenticate for today</DialogTitle>
         <DialogContent>
           <Stack
+            ref={state.fields.formRef}
             spacing={2}
             sx={{
               pt: 0.5,
@@ -167,12 +185,7 @@ function AgentAuthenticationDialogBody({
           <Button testId="aeps-auth-cancel" onClick={cancel} disabled={state.busy}>
             Cancel
           </Button>
-          <Button
-            testId="aeps-auth-submit"
-            type="submit"
-            variant="contained"
-            disabled={!state.ready || state.busy}
-          >
+          <Button testId="aeps-auth-submit" type="submit" variant="contained" disabled={state.busy}>
             {state.busy ? "Authenticating…" : "Authenticate"}
           </Button>
         </DialogActions>

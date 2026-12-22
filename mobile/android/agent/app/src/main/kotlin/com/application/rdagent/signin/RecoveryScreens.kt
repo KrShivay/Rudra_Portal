@@ -44,7 +44,10 @@ import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
 import dev.rd.kit.ui.components.KitDigitInput
 import dev.rd.kit.ui.components.KitMaskedTextField
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
 import dev.rd.kit.ui.components.KitTextField
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 
 @Composable
@@ -61,6 +64,11 @@ internal fun RecoveryMobileScreen(
     val spacing = KitTheme.spacing
     var mobile by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf("") }
+    val formFocus = rememberKitFormFocusState("mobile", "captcha")
+    val fieldErrors = remember(state.recoveryMobileError, state.captchaError) {
+        mapOf("mobile" to state.recoveryMobileError, "captcha" to state.captchaError)
+    }
+    KitScrollToFirstErrorEffect(errors = fieldErrors, formState = formFocus)
 
     LaunchedEffect(state.captchaId) {
         captcha = ""
@@ -103,7 +111,7 @@ internal fun RecoveryMobileScreen(
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Next,
                     ),
-                    modifier = Modifier.testTag("recovery-mobile"),
+                    modifier = Modifier.kitFormField(formFocus, "mobile").testTag("recovery-mobile"),
                 )
 
                 CaptchaSection(
@@ -115,6 +123,7 @@ internal fun RecoveryMobileScreen(
                     captchaLoading = state.captchaLoading,
                     onRefreshCaptcha = onRefreshCaptcha,
                     onDone = { onSubmit(mobile, captcha) },
+                    captchaModifier = Modifier.kitFormField(formFocus, "captcha"),
                 )
 
                 Spacer(modifier = Modifier.height(spacing.xs))
@@ -247,6 +256,7 @@ internal fun RecoveryResetScreen(
     var proofType by remember { mutableStateOf(RecoveryProofType.PAN) }
     var proofValue by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
+    val formFocus = rememberKitFormFocusState("secret", "proof", "newPassword")
 
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val attempts = state.attemptsLeft?.let { AppStrings.attemptsLeftText(it, lang) }
@@ -254,6 +264,14 @@ internal fun RecoveryResetScreen(
         state.recoveryProofError?.takeIf { it.isNotBlank() },
         attempts,
     ).joinToString(" ").ifBlank { null }
+    val fieldErrors = remember(state.recoverySecretError, proofErrorText, state.recoveryPasswordError) {
+        mapOf(
+            "secret" to state.recoverySecretError,
+            "proof" to proofErrorText,
+            "newPassword" to state.recoveryPasswordError,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = fieldErrors, formState = formFocus)
 
     Column(
         modifier = Modifier
@@ -289,7 +307,7 @@ internal fun RecoveryResetScreen(
                     masked = true,
                     error = state.recoverySecretError,
                     enabled = !state.loading,
-                    modifier = Modifier.testTag("recovery-secret-input"),
+                    modifier = Modifier.kitFormField(formFocus, "secret").testTag("recovery-secret-input"),
                 )
 
                 KitButton(
@@ -378,7 +396,7 @@ internal fun RecoveryResetScreen(
                             imeAction = ImeAction.Next,
                         ),
                         resetKey = proofType,
-                        modifier = Modifier.testTag("recovery-proof-input"),
+                        modifier = Modifier.kitFormField(formFocus, "proof").testTag("recovery-proof-input"),
                     )
                 } else {
                     KitTextField(
@@ -394,7 +412,7 @@ internal fun RecoveryResetScreen(
                             autoCorrectEnabled = false,
                             imeAction = ImeAction.Next,
                         ),
-                        modifier = Modifier.testTag("recovery-proof-input"),
+                        modifier = Modifier.kitFormField(formFocus, "proof").testTag("recovery-proof-input"),
                     )
                 }
 
@@ -418,7 +436,7 @@ internal fun RecoveryResetScreen(
                             }
                         },
                     ),
-                    modifier = Modifier.testTag("recovery-new-password"),
+                    modifier = Modifier.kitFormField(formFocus, "newPassword").testTag("recovery-new-password"),
                 )
 
                 Spacer(modifier = Modifier.height(spacing.xs))
@@ -498,6 +516,7 @@ private fun CaptchaSection(
     captchaLoading: Boolean,
     onRefreshCaptcha: () -> Unit,
     onDone: () -> Unit,
+    captchaModifier: Modifier = Modifier,
 ) {
     val colors = KitTheme.colors
     val strings = rememberAppStrings()
@@ -549,6 +568,6 @@ private fun CaptchaSection(
                 if (!loading) onDone()
             },
         ),
-        modifier = Modifier.testTag("recovery-captcha"),
+        modifier = captchaModifier.testTag("recovery-captcha"),
     )
 }

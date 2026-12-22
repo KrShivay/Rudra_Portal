@@ -8,6 +8,9 @@ import { registerPasswordRecoveryRoutes } from "../auth/factor-routes.js";
 import type { createFactorService } from "../auth/factors.js";
 import type { createAppAuthService } from "./service.js";
 
+import { redirectSchema } from "../../core/contract/registration.js";
+import type { createRegistrationBootstrap } from "../registration/routes.js";
+
 type Service = ReturnType<typeof createAppAuthService>;
 const context = (request: FastifyRequest) => ({ requestId: request.id, ip: request.ip });
 const errors = {
@@ -57,6 +60,7 @@ export function registerAppAuthRoutes(
   service: Service,
   guard: preHandlerHookHandler,
   factors: ReturnType<typeof createFactorService>,
+  registrationBootstrap?: ReturnType<typeof createRegistrationBootstrap>,
 ) {
   auditErrors(app, service);
   registerPasswordRecoveryRoutes(app, factors, true);
@@ -264,11 +268,18 @@ export function registerAppAuthRoutes(
             biometricEnabled: z.boolean(),
             entitlements: z.array(z.object({ serviceCode: z.string(), enabled: z.boolean() })),
             moneyBlockedUntil: z.iso.datetime().nullable(),
+            redirect: redirectSchema.optional(),
           }),
         ),
       },
     },
-    (request) => service.session(request.appSession!, context(request)),
+    async (request) => {
+      const profile = await service.session(request.appSession!, context(request));
+      return {
+        ...profile,
+        redirect: await registrationBootstrap?.(request, request.appSession!.agentId, true),
+      };
+    },
   );
 }
 

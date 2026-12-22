@@ -6,6 +6,8 @@ import androidx.activity.result.ActivityResult
 import androidx.compose.runtime.Composable
 import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
+import com.application.rdagent.push.PushTokenProvider
+import com.application.rdagent.signin.SimBindingProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -35,6 +37,8 @@ interface AppBackendFactory {
     fun initialize(context: Context) {}
     fun createTransport(localeProvider: () -> String = { "en" }): AppTransport
     fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider
+    fun createSimBindingProvider(): SimBindingProvider
+    fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider
 
     companion object {
         private val ALWAYS_FALSE: StateFlow<Boolean> = MutableStateFlow(false)

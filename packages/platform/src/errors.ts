@@ -1,4 +1,4 @@
-import type { Language } from "@rd/ui";
+import { extractFieldErrors as extractUiFieldErrors, type Language } from "@rd/ui";
 import { platformMessages } from "./i18n";
 const jsErrorPattern =
   /^(?:(?:Type|Syntax|Reference|Range|URI|Eval|Internal|Abort|Network)?Error|DOMException)(?::|\b)|^(?:Failed to fetch|Load failed|NetworkError|Network request failed|The operation was aborted|fetch failed)\b/i;
@@ -162,22 +162,4 @@ export function isUnresolvedMoneyError(error: unknown): boolean {
 }
 
 /** Maps BFF `fieldErrors` (path -> message) onto form field names. */
-export function extractFieldErrors<K extends string = string>(
-  error: unknown,
-  fieldMap?: Record<string, K>,
-): Partial<Record<K, string>> | undefined {
-  if (!error || typeof error !== "object") return undefined;
-  const data = (error as { data?: unknown }).data;
-  if (!data || typeof data !== "object") return undefined;
-  const raw = (data as { fieldErrors?: unknown }).fieldErrors;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const mapped: Partial<Record<K, string>> = {};
-  let count = 0;
-  for (const [path, message] of Object.entries(raw)) {
-    if (typeof message !== "string" || !message) continue;
-    const key = (fieldMap?.[path] ?? path) as K;
-    mapped[key] = message;
-    count += 1;
-  }
-  return count > 0 ? mapped : undefined;
-}
+export const extractFieldErrors = extractUiFieldErrors;

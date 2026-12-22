@@ -48,6 +48,23 @@ suspend fun <Res> AgentHost.call(
     }
 }
 
+/**
+ * Authenticated JSON write that sends an `Idempotency-Key`. Reuse the same key only to retry the
+ * same action after an uncertain outcome; use a new key for a new action. Errors as [call].
+ */
+suspend fun <Res> AgentHost.callWithIdempotencyKey(
+    route: AppRoute,
+    responseSerializer: KSerializer<Res>,
+    jsonBody: String,
+    idempotencyKey: String,
+): Res = execute(responseSerializer) { headers ->
+    when (route.method) {
+        AppHttpMethod.PUT -> transport.putJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
+        AppHttpMethod.PATCH -> transport.patchJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
+        else -> transport.postJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
+    }
+}
+
 /** Raw file upload for a module (e.g. a deposit slip); errors as [call]. */
 suspend fun <Res> AgentHost.upload(
     route: AppRoute,

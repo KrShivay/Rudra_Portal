@@ -18,6 +18,7 @@ import { useGetDashboardSummaryQuery, useGetHomeQuery } from "@rd/api-client";
 import {
   AppBar,
   Box,
+  DevPaletteSwitcher,
   Dialog,
   Link,
   MaskedBalance,
@@ -42,6 +43,7 @@ import {
   toggleServiceFavourite,
   useLanguage,
   useMaskedWalletBalance,
+  useOptionalAppConfig,
   useServiceFavourites,
   useSession,
   useSessionActions,
@@ -251,6 +253,7 @@ function AccountMenu({
 
 export function Layout({ remotes, children }: PropsWithChildren<{ remotes: LoadedRemote[] }>) {
   const { pathname } = useLocation();
+  const devTools = useOptionalAppConfig()?.devTools === true;
   const { language } = useLanguage();
   const text = (label: string) => chromeText(label, language);
   const mobile = useMediaQuery("(max-width: 1023.95px)");
@@ -605,6 +608,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             <Box sx={{ flex: 1, minWidth: 0 }}>{breadcrumbs}</Box>
             {search}
             {notifications}
+            <DevPaletteSwitcher enabled={devTools} />
             {account}
           </Toolbar>
         </AppBar>
@@ -618,10 +622,10 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             mx: "auto",
             flexShrink: 0,
             borderRadius: "22px",
-            bgcolor: "var(--rd-primary-shadow)",
-            color: "var(--rd-text-inverse)",
+            bgcolor: "var(--rd-p-navigation)",
+            color: "var(--rd-p-navigation-text)",
             "& :focus-visible, & .Mui-focusVisible": {
-              outlineColor: "var(--rd-text-inverse)",
+              outlineColor: "var(--rd-p-navigation-active-text)",
             },
           }}
         >
@@ -664,6 +668,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
               {notifications}
               {balanceChip}
               {languageSwitch}
+              <DevPaletteSwitcher enabled={devTools} />
               {account}
             </Stack>
           </Toolbar>

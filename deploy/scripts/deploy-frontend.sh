@@ -10,7 +10,7 @@ validate_target
 : "${PORTAL_ORIGIN:?Set PORTAL_ORIGIN to the public HTTPS portal origin}"
 export PORTAL_ORIGIN
 # Current apps only; add newly implemented remotes explicitly.
-APPS=${APPS:-dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices shell}
+APPS=${APPS:-dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices registration shell}
 for app in $APPS; do
     [[ $app =~ ^[a-z][a-z0-9_]*$ && -f $ROOT/apps/$app/package.json ]] || { echo 'Invalid app' >&2; exit 2; }
 done

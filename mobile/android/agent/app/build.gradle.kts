@@ -55,7 +55,12 @@ android {
             buildConfigField("String", "SENTRY_ENVIRONMENT", "\"${sentryEnvironment ?: "debug"}\"")
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             buildConfigField("String", "DEFAULT_BASE_URL", "\"${releaseBaseUrlProp ?: ""}\"")
             buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
             buildConfigField("String", "SENTRY_ENVIRONMENT", "\"${sentryEnvironment ?: "production"}\"")
@@ -160,6 +165,7 @@ dependencies {
     implementation(project(":agent:pg"))
     implementation(project(":agent:cms"))
     implementation(project(":agent:network"))
+    implementation(project(":agent:registration"))
 
     implementation(libs.activity.compose)
     implementation(libs.androidx.biometric)

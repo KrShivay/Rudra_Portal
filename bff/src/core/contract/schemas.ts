@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.45";
+export const coreContractVersion = "1.0.0-draft.46";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -180,6 +180,13 @@ export const coreErrorCodes = [
   "COMPLAINT_NOT_ALLOWED",
   "CUSTOMER_NOT_FOUND",
   "RENEWAL_NOT_FOUND",
+  "REGISTRATION_NOT_FOUND",
+  "REGISTRATION_STEP_STALE",
+  "REGISTRATION_RETRY_REFUSED",
+  "REGISTRATION_OTP_COOLDOWN",
+  "REGISTRATION_OTP_EXPIRED",
+  "REGISTRATION_OTP_INVALID",
+  "REGISTRATION_INPUT_INVALID",
   "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR",
 ] as const;

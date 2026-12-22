@@ -186,6 +186,11 @@ export function SearchSelect<T>({
           placeholder={placeholder}
           error={error}
           helperText={helperText}
+          FormHelperTextProps={
+            testId && error
+              ? ({ "data-testid": `${testId}-error` } as Record<string, unknown>)
+              : undefined
+          }
           inputProps={{
             ...params.inputProps,
             autoComplete: "off",

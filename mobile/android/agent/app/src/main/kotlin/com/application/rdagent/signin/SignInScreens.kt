@@ -1,7 +1,14 @@
 package com.application.rdagent.signin
 
-import androidx.compose.foundation.background
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import com.application.rdagent.common.legal.LegalDocument
 import com.application.rdagent.common.legal.LegalDocumentScreen
@@ -38,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -70,9 +78,13 @@ import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
 import dev.rd.kit.ui.components.KitDigitInput
 import dev.rd.kit.ui.components.KitErrorState
+import dev.rd.kit.ui.components.KitRadioGroup
 import dev.rd.kit.ui.components.KitResendTimer
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 
 @Composable
@@ -92,6 +104,12 @@ fun SignInFlowScreen(
     onForgotPin: () -> Unit,
     onDismissOutcome: () -> Unit,
     onForgotPassword: () -> Unit = {},
+    simBindingHasPermissions: (Context) -> Boolean = { false },
+    onSimBindingPermissionsResult: (Context, Boolean) -> Unit = { _, _ -> },
+    onSelectSim: (Int) -> Unit = {},
+    onSendSimBindingSms: (Context) -> Unit = {},
+    onRetrySimBindingPolling: () -> Unit = {},
+    onFallbackToSmsOtp: () -> Unit = {},
     onSubmitRecoveryMobile: (mobile: String, captcha: String) -> Unit = { _, _ -> },
     onSubmitRecoveryOtp: (String) -> Unit = {},
     onStartRecoveryResend: () -> Unit = {},
@@ -145,7 +163,32 @@ fun SignInFlowScreen(
             onResend = onResendOtp,
             onBack = onBackToSignIn,
         )
-        SignInStep.SIM_BINDING_UNAVAILABLE -> SimBindingUnavailableScreen(onBack = onBackToSignIn)
+        SignInStep.SIM_BINDING_DISCLOSURE -> SimBindingDisclosureScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            hasPermissions = simBindingHasPermissions,
+            onPermissionsResult = onSimBindingPermissionsResult,
+            onFallbackToSmsOtp = onFallbackToSmsOtp,
+            onBack = onBackToSignIn,
+        )
+        SignInStep.SIM_BINDING_SIM_SELECT -> SimBindingSimSelectScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onSelectSim = onSelectSim,
+            onSendSms = onSendSimBindingSms,
+            onFallbackToSmsOtp = onFallbackToSmsOtp,
+            onBack = onBackToSignIn,
+        )
+        SignInStep.SIM_BINDING_POLLING -> SimBindingPollingScreen(
+            state = state,
+            logoUrl = logoUrl,
+            appVersionLabel = appVersionLabel,
+            onRetry = onRetrySimBindingPolling,
+            onFallbackToSmsOtp = onFallbackToSmsOtp,
+            onBack = onBackToSignIn,
+        )
         SignInStep.BIND_DEVICE -> KitLoadingScreen(label = strings.bindDeviceLoading)
         SignInStep.PIN_SETUP -> PinSetupScreen(
             state = state,
@@ -249,6 +292,15 @@ private fun SignInFormScreen(
     var mobile by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var captcha by remember { mutableStateOf("") }
+    val formFocus = rememberKitFormFocusState("mobile", "password", "captcha")
+    val fieldErrors = remember(state.mobileError, state.passwordError, state.captchaError) {
+        mapOf(
+            "mobile" to state.mobileError,
+            "password" to state.passwordError,
+            "captcha" to state.captchaError,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = fieldErrors, formState = formFocus)
 
     LaunchedEffect(state.captchaId) {
         captcha = ""
@@ -313,7 +365,7 @@ private fun SignInFormScreen(
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Next,
                     ),
-                    modifier = Modifier.testTag("signin-mobile"),
+                    modifier = Modifier.kitFormField(formFocus, "mobile").testTag("signin-mobile"),
                 )
 
                 KitTextField(
@@ -328,7 +380,7 @@ private fun SignInFormScreen(
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Next,
                     ),
-                    modifier = Modifier.testTag("signin-password"),
+                    modifier = Modifier.kitFormField(formFocus, "password").testTag("signin-password"),
                 )
 
                 Row(
@@ -378,7 +430,7 @@ private fun SignInFormScreen(
                             if (!state.loading) onSubmit(mobile, password, captcha)
                         },
                     ),
-                    modifier = Modifier.testTag("signin-captcha"),
+                    modifier = Modifier.kitFormField(formFocus, "captcha").testTag("signin-captcha"),
                 )
 
                 Spacer(modifier = Modifier.height(spacing.xs))
@@ -532,30 +584,288 @@ private fun OtpVerifyScreen(
 }
 
 @Composable
-private fun SimBindingUnavailableScreen(onBack: () -> Unit) {
+private fun SimBindingDisclosureScreen(
+    state: SignInUiState,
+    logoUrl: String?,
+    appVersionLabel: String,
+    hasPermissions: (Context) -> Boolean,
+    onPermissionsResult: (Context, Boolean) -> Unit,
+    onFallbackToSmsOtp: () -> Unit,
+    onBack: () -> Unit,
+) {
     val colors = KitTheme.colors
     val strings = rememberAppStrings()
     val spacing = KitTheme.spacing
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val granted = grants[Manifest.permission.READ_PHONE_STATE] == true &&
+            grants[Manifest.permission.SEND_SMS] == true
+        onPermissionsResult(context, granted || hasPermissions(context))
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .testTag("sim-binding-disclosure-screen"),
     ) {
-        KitTopAppBar(title = strings.simBindingUnavailableTitle, onBack = onBack)
-        Box(
+        PreAuthHeroHeader(
+            title = strings.simBindingTitle,
+            subtitle = strings.simBindingDisclosureSubtitle,
+            logoUrl = logoUrl,
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            if (state.simBindingPermissionDenied && !state.simBindingError.isNullOrBlank()) {
+                KitAlertBanner(
+                    severity = KitAlertSeverity.Warning,
+                    message = state.simBindingError,
+                    modifier = Modifier.testTag("sim-binding-permission-error"),
+                )
+            }
+            KitCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = strings.simBindingDisclosureBody,
+                    style = KitTheme.type.body,
+                    color = colors.textPrimary,
+                )
+                Text(
+                    text = "${strings.simBindingPermissionPhoneTitle}: ${strings.simBindingPermissionPhoneDesc}",
+                    style = KitTheme.type.small,
+                    color = colors.textSecondary,
+                )
+                Text(
+                    text = "${strings.simBindingPermissionSmsTitle}: ${strings.simBindingPermissionSmsDesc}",
+                    style = KitTheme.type.small,
+                    color = colors.textSecondary,
+                )
+                KitButton(
+                    label = if (state.simBindingPermissionDenied) {
+                        strings.simBindingGrantPermissionLabel
+                    } else {
+                        strings.continueLabel
+                    },
+                    enabled = !state.loading,
+                    onClick = {
+                        if (hasPermissions(context)) {
+                            onPermissionsResult(context, true)
+                        } else {
+                            launcher.launch(
+                                arrayOf(
+                                    Manifest.permission.READ_PHONE_STATE,
+                                    Manifest.permission.SEND_SMS,
+                                ),
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(
+                            if (state.simBindingPermissionDenied) {
+                                "sim-binding-grant-permission"
+                            } else {
+                                "sim-binding-continue"
+                            },
+                        ),
+                )
+                if (state.simBindingPermissionDenied) {
+                    KitButton(
+                        label = strings.simBindingOpenSettingsLabel,
+                        variant = KitButtonVariant.Outline,
+                        size = KitButtonSize.Sm,
+                        onClick = {
+                            val intent = Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sim-binding-open-settings"),
+                    )
+                }
+                KitButton(
+                    label = strings.simBindingFallbackOtpLabel,
+                    variant = KitButtonVariant.Text,
+                    size = KitButtonSize.Sm,
+                    enabled = !state.loading,
+                    onClick = onFallbackToSmsOtp,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .testTag("sim-binding-fallback-otp"),
+                )
+            }
+            AuthTrustFooter(appVersionLabel = appVersionLabel)
+        }
+    }
+}
+
+@Composable
+private fun SimBindingSimSelectScreen(
+    state: SignInUiState,
+    logoUrl: String?,
+    appVersionLabel: String,
+    onSelectSim: (Int) -> Unit,
+    onSendSms: (Context) -> Unit,
+    onFallbackToSmsOtp: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val strings = rememberAppStrings()
+    val spacing = KitTheme.spacing
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .navigationBarsPadding()
+            .testTag("sim-binding-sim-select-screen"),
+    ) {
+        PreAuthHeroHeader(
+            title = strings.simBindingSelectSimTitle,
+            subtitle = strings.simBindingSelectSimSubtitle,
+            logoUrl = logoUrl,
+            onBack = onBack,
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            if (state.simSlots.isEmpty()) {
+                KitErrorState(
+                    title = strings.simBindingSelectSimTitle,
+                    message = state.simBindingError ?: strings.simBindingNoSimError,
+                    retryLabel = strings.simBindingFallbackOtpLabel,
+                    onRetry = onFallbackToSmsOtp,
+                    modifier = Modifier.testTag("sim-binding-no-sim-error"),
+                )
+            } else {
+                KitCard(modifier = Modifier.fillMaxWidth()) {
+                    val selectedSlot = state.simSlots.firstOrNull {
+                        it.subscriptionId == state.selectedSimSubscriptionId
+                    }
+                    KitRadioGroup(
+                        options = state.simSlots,
+                        selected = selectedSlot,
+                        onSelect = { onSelectSim(it.subscriptionId) },
+                        optionLabel = { slot ->
+                            if (slot.carrierName.isNotBlank()) {
+                                "${slot.displayName} (${slot.carrierName})"
+                            } else {
+                                slot.displayName
+                            }
+                        },
+                        modifier = Modifier.testTag("sim-binding-sim-list"),
+                        optionTestTag = { slot -> "sim-binding-sim-${slot.subscriptionId}" },
+                    )
+                    if (!state.simBindingError.isNullOrBlank()) {
+                        KitAlertBanner(
+                            severity = KitAlertSeverity.Warning,
+                            message = state.simBindingError,
+                            modifier = Modifier.testTag("sim-binding-sim-error"),
+                        )
+                    }
+                    KitButton(
+                        label = strings.simBindingSendSmsLabel,
+                        busyLabel = strings.simBindingSendingLabel,
+                        loading = state.loading,
+                        enabled = !state.loading && selectedSlot != null,
+                        onClick = { onSendSms(context) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sim-binding-send"),
+                    )
+                    KitButton(
+                        label = strings.simBindingFallbackOtpLabel,
+                        variant = KitButtonVariant.Text,
+                        size = KitButtonSize.Sm,
+                        enabled = !state.loading,
+                        onClick = onFallbackToSmsOtp,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag("sim-binding-fallback-otp"),
+                    )
+                }
+            }
+            AuthTrustFooter(appVersionLabel = appVersionLabel)
+        }
+    }
+}
+
+@Composable
+private fun SimBindingPollingScreen(
+    state: SignInUiState,
+    logoUrl: String?,
+    appVersionLabel: String,
+    onRetry: () -> Unit,
+    onFallbackToSmsOtp: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    val strings = rememberAppStrings()
+    val spacing = KitTheme.spacing
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .navigationBarsPadding()
+            .testTag("sim-binding-polling-screen"),
+    ) {
+        PreAuthHeroHeader(
+            title = strings.simBindingPollingTitle,
+            subtitle = strings.simBindingPollingSubtitle,
+            logoUrl = logoUrl,
+            onBack = onBack,
+        )
+        Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(spacing.lg),
-            contentAlignment = Alignment.Center,
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
-            KitErrorState(
-                title = strings.simBindingUnavailableTitle,
-                message = strings.simBindingUnavailableMessage,
-                retryLabel = strings.backLabel,
-                onRetry = onBack,
-                modifier = Modifier.testTag("sim-binding-unavailable-error"),
-            )
+            if (state.loading && state.simBindingError == null) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("sim-binding-polling-progress"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    KitLoadingScreen(label = "${strings.simBindingPollingSubtitle} (${state.simBindingAttempt}/${state.simBindingMaxAttempts})")
+                }
+            } else {
+                KitErrorState(
+                    title = strings.simBindingPollingTitle,
+                    message = state.simBindingError ?: strings.simBindingTimeoutError,
+                    retryLabel = strings.simBindingRetryLabel,
+                    onRetry = onRetry,
+                    modifier = Modifier.testTag("sim-binding-polling-error"),
+                )
+                KitButton(
+                    label = strings.simBindingFallbackOtpLabel,
+                    variant = KitButtonVariant.Outline,
+                    onClick = onFallbackToSmsOtp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("sim-binding-fallback-otp"),
+                )
+            }
+            AuthTrustFooter(appVersionLabel = appVersionLabel)
         }
     }
 }
@@ -573,6 +883,11 @@ private fun PinSetupScreen(
     val spacing = KitTheme.spacing
     var pin by remember { mutableStateOf("") }
     var confirmPin by remember { mutableStateOf("") }
+    val formFocus = rememberKitFormFocusState("pin", "confirmPin")
+    val fieldErrors = remember(state.pinError, state.confirmPinError) {
+        mapOf("pin" to state.pinError, "confirmPin" to state.confirmPinError)
+    }
+    KitScrollToFirstErrorEffect(errors = fieldErrors, formState = formFocus)
 
     Column(
         modifier = Modifier
@@ -604,7 +919,7 @@ private fun PinSetupScreen(
                     helperText = strings.pinWeakHint,
                     error = state.pinError,
                     enabled = !state.loading,
-                    modifier = Modifier.testTag("pin-setup-input"),
+                    modifier = Modifier.kitFormField(formFocus, "pin").testTag("pin-setup-input"),
                 )
                 KitDigitInput(
                     value = confirmPin,
@@ -614,7 +929,7 @@ private fun PinSetupScreen(
                     masked = true,
                     error = state.confirmPinError,
                     enabled = !state.loading,
-                    modifier = Modifier.testTag("pin-setup-confirm"),
+                    modifier = Modifier.kitFormField(formFocus, "confirmPin").testTag("pin-setup-confirm"),
                 )
                 KitButton(
                     label = strings.pinSaveLabel,

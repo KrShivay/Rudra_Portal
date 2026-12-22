@@ -101,6 +101,7 @@ import dev.rd.kit.ui.components.KitImagePreview
 import dev.rd.kit.ui.components.KitKeyValueList
 import dev.rd.kit.ui.components.KitKeyValueRow
 import dev.rd.kit.ui.components.KitModalDialog
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
 import dev.rd.kit.ui.components.KitSegmentedTabs
 import dev.rd.kit.ui.components.KitSelect
 import dev.rd.kit.ui.components.KitSelectableTile
@@ -108,6 +109,8 @@ import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitSnackbarHost
 import dev.rd.kit.ui.components.KitStatus
 import dev.rd.kit.ui.components.KitStatusPill
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
@@ -331,22 +334,45 @@ private fun CreditNewRequestContent(
     val listState = rememberLazyListState()
     val creditStrings = rememberCreditStrings()
     val strings = creditStrings
-    LaunchedEffect(state.fieldErrors) {
-        val errors = state.fieldErrors
-        if (!errors.hasAny) return@LaunchedEffect
-        val prefixItems = (if (state.isEditing) 1 else 0) + (if (state.availablePendingRecord != null) 1 else 0)
-        val accountsCount = if (state.isEditing) 1 else state.accounts.size
-        val targetIndex = when {
-            errors.accountId != null -> prefixItems
-            errors.mode != null -> prefixItems + 1 + accountsCount
-            errors.amount != null || errors.depositDate != null || errors.utr != null ||
-                errors.branchName != null || errors.branchCode != null ||
-                errors.slip != null || errors.remarks != null ->
-                prefixItems + 1 + accountsCount + 2
-            else -> 0
-        }
-        listState.animateScrollToItem(targetIndex.coerceAtLeast(0))
+    val visibleAccounts = state.whitelistedAccounts
+    val formFocus = rememberKitFormFocusState(
+        "accountId",
+        "mode",
+        "amount",
+        "depositDate",
+        "utr",
+        "branchName",
+        "branchCode",
+        "slip",
+        "remarks",
+    )
+    val errorMap = remember(state.fieldErrors) {
+        mapOf(
+            "accountId" to state.fieldErrors.accountId,
+            "mode" to state.fieldErrors.mode,
+            "amount" to state.fieldErrors.amount,
+            "depositDate" to state.fieldErrors.depositDate,
+            "utr" to state.fieldErrors.utr,
+            "branchName" to state.fieldErrors.branchName,
+            "branchCode" to state.fieldErrors.branchCode,
+            "slip" to state.fieldErrors.slip,
+            "remarks" to state.fieldErrors.remarks,
+        )
     }
+    val prefixItems = (if (state.isEditing) 1 else 0) + (if (state.availablePendingRecord != null) 1 else 0)
+    val accountsCount = if (state.isEditing) 1 else visibleAccounts.size
+    KitScrollToFirstErrorEffect(
+        errors = errorMap,
+        formState = formFocus,
+        lazyListState = listState,
+        lazyItemIndex = { field ->
+            when (field) {
+                "accountId" -> prefixItems
+                "mode" -> prefixItems + 1 + accountsCount
+                else -> prefixItems + 1 + accountsCount + 2
+            }
+        },
+    )
 
     LazyColumn(
         state = listState,
@@ -380,21 +406,21 @@ private fun CreditNewRequestContent(
         }
 
         when {
-            state.loadingAccounts && !state.isEditing -> {
+            (state.loadingAccounts || (!state.depositBanksLoaded && state.loadingDepositBanks)) && !state.isEditing -> {
                 item { KitSkeletonCard() }
                 item { KitSkeletonCard() }
             }
-            state.accountsError != null && !state.isEditing -> {
+            (state.accountsError ?: state.depositBanksError) != null && !state.isEditing && visibleAccounts.isEmpty() -> {
                 item {
                     KitErrorState(
                         title = strings.accountsUnavailableTitle,
-                        message = state.accountsError,
+                        message = state.accountsError ?: state.depositBanksError.orEmpty(),
                         retryLabel = "Retry",
                         onRetry = onRetryAccounts,
                     )
                 }
             }
-            state.accounts.isEmpty() && !state.isEditing -> {
+            visibleAccounts.isEmpty() && !state.isEditing -> {
                 item {
                     KitEmptyState(
                         title = strings.noAccountsTitle,
@@ -431,7 +457,7 @@ private fun CreditNewRequestContent(
                         }
                     }
                 } else {
-                    items(state.accounts, key = { it.id }) { account ->
+                    items(visibleAccounts, key = { it.id }) { account ->
                         AccountSelectionCard(
                             account = account,
                             selected = account.id == state.selectedAccountId,
@@ -533,6 +559,7 @@ private fun CreditNewRequestContent(
                         DepositFieldsCard(
                             state = state,
                             limits = state.limits,
+                            formFocus = formFocus,
                             onAmountChange = onAmountChange,
                             onDepositDateChange = onDepositDateChange,
                             onUtrChange = onUtrChange,
@@ -589,6 +616,7 @@ private fun AccountSelectionCard(
 private fun DepositFieldsCard(
     state: CreditUiState,
     limits: AppGetCreditAccountsResponseLimits?,
+    formFocus: dev.rd.kit.ui.components.KitFormFocusState,
     onAmountChange: (String) -> Unit,
     onDepositDateChange: (String) -> Unit,
     onUtrChange: (String) -> Unit,
@@ -618,7 +646,7 @@ private fun DepositFieldsCard(
             error = state.fieldErrors.amount,
             enabled = !state.isEditing,
             readOnly = state.isEditing,
-            modifier = Modifier.testTag("credit-amount-field"),
+            modifier = Modifier.kitFormField(formFocus, "amount").testTag("credit-amount-field"),
         )
 
         KitDatePickerField(
@@ -632,7 +660,7 @@ private fun DepositFieldsCard(
             },
             confirmLabel = creditStrings.done,
             dismissLabel = creditStrings.cancel,
-            modifier = Modifier.testTag("credit-date-field"),
+            modifier = Modifier.kitFormField(formFocus, "depositDate", focusable = false).testTag("credit-date-field"),
         )
         Text(
             text = creditStrings.dateWindowHint(dateWindowDays),
@@ -649,7 +677,7 @@ private fun DepositFieldsCard(
                 helperText = "Entered in English letters and digits",
                 error = state.fieldErrors.utr,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                modifier = Modifier.testTag("credit-utr-field"),
+                modifier = Modifier.kitFormField(formFocus, "utr").testTag("credit-utr-field"),
             )
         }
 
@@ -660,7 +688,7 @@ private fun DepositFieldsCard(
             placeholder = strings.branchNamePlaceholder,
             error = state.fieldErrors.branchName,
             maxLength = 55,
-            modifier = Modifier.testTag("credit-branch-name-field"),
+            modifier = Modifier.kitFormField(formFocus, "branchName").testTag("credit-branch-name-field"),
         )
 
         KitTextField(
@@ -670,7 +698,7 @@ private fun DepositFieldsCard(
             placeholder = strings.branchCodePlaceholder,
             error = state.fieldErrors.branchCode,
             maxLength = 15,
-            modifier = Modifier.testTag("credit-branch-code-field"),
+            modifier = Modifier.kitFormField(formFocus, "branchCode").testTag("credit-branch-code-field"),
         )
 
         KitDivider()
@@ -1779,6 +1807,9 @@ private fun CancelCreditRequestDialog(
 ) {
     val strings = rememberCreditStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
+    val formFocus = rememberKitFormFocusState("cancelRemarks")
+    val errorMap = remember(remarksError) { mapOf("cancelRemarks" to remarksError) }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
     KitModalDialog(
         title = strings.cancelDialogTitle,
         onDismissRequest = onDismiss,
@@ -1800,7 +1831,7 @@ private fun CancelCreditRequestDialog(
                 placeholder = strings.cancelRemarksPlaceholder,
                 error = remarksError,
                 maxLength = 140,
-                modifier = Modifier.testTag("credit-cancel-remarks"),
+                modifier = Modifier.kitFormField(formFocus, "cancelRemarks").testTag("credit-cancel-remarks"),
             )
         }
     }

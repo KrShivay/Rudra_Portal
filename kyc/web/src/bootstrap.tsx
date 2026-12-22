@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import { Alert, ThemeModeProvider } from "@rd/ui";
+import { Alert, ThemeModeProvider, applyCachedBrand, refreshBrandConfig } from "@rd/ui";
 import { App } from "./App";
 import { AuthCard } from "./auth";
 import { Frame } from "./Frame";
@@ -42,14 +42,19 @@ async function apiConfig(): Promise<{ origin: string; releaseId?: string }> {
       !(process.env.NODE_ENV === "development" && url.protocol === "http:"))
   )
     throw new Error(m.config);
+  if ("devTools" in config && process.env.NODE_ENV === "production") {
+    throw new Error(m.config);
+  }
   const releaseId =
     "releaseId" in config && typeof config.releaseId === "string" ? config.releaseId : undefined;
   return { origin: url.origin, releaseId };
 }
 
+applyCachedBrand();
 renderStatus();
 void apiConfig()
   .then(({ origin, releaseId }) => {
+    void refreshBrandConfig({ url: `${origin}/v1/brand` });
     root.render(
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <App adminApiUrl={origin} releaseId={releaseId} />

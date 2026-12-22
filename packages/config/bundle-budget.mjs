@@ -50,6 +50,7 @@ const budgets = {
   // 16 Dec: WEB-1b + LANG-W web language switch and Hindi packs (owner approved generous headroom).
   network: remoteBudget(22000, 480000),
   devices: remoteBudget(16000, 575000),
+  registration: remoteBudget(16000, 575000),
   // 10 Dec: MSG-1 step 4 backend outcome messages put it 2 B over the old exact fit; ~1% headroom.
   // 14 Dec: BILLS-1 legacy parity (consent dialog, complaints tab, param option dropdowns): +~2.8 KB.
   // 16 Dec: WEB-1b lazy Hindi packs for history/platform (~5.1 KB gzip per bundle that uses them): +~4-5 KB.

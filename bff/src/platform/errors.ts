@@ -35,6 +35,7 @@ export interface ErrorExtras {
   attemptsLeft?: number;
   required?: string[];
   fieldErrors?: Record<string, FieldMessage>;
+  fieldErrorCodes?: Record<string, string>;
   messageParams?: Readonly<Record<string, number>>;
 }
 
@@ -136,6 +137,7 @@ export function mapError(error: unknown, requestId: string, language: MessageLan
         fieldMessage(message, language),
       ]),
     ),
+    ...extras.fieldErrorCodes,
   };
   if (status === 500 && !(error instanceof ApplicationError)) reason = "UNHANDLED_EXCEPTION";
   // Keep authentication failures indistinguishable within each existing public code.

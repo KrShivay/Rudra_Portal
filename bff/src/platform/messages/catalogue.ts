@@ -13,6 +13,60 @@ export const bbpsCategoryNames: ReadonlyMap<string, Record<MessageLanguage, stri
 ]);
 
 export const messages = {
+  REGISTRATION_NOT_FOUND: {
+    en: "Registration option unavailable.",
+    hi: "पंजीकरण का विकल्प उपलब्ध नहीं है।",
+  },
+  REGISTRATION_STEP_STALE: {
+    en: "This step changed. Reopen the registration to continue.",
+    hi: "यह चरण बदल गया है। जारी रखने के लिए पंजीकरण फिर खोलें।",
+  },
+  REGISTRATION_RETRY_REFUSED: {
+    en: "This registration cannot be retried.",
+    hi: "इस पंजीकरण के लिए दोबारा प्रयास नहीं किया जा सकता।",
+  },
+  REGISTRATION_OTP_COOLDOWN: {
+    en: "Wait before requesting another OTP.",
+    hi: "दूसरा ओटीपी माँगने से पहले प्रतीक्षा करें।",
+  },
+  REGISTRATION_OTP_EXPIRED: {
+    en: "The OTP expired. Request a new one.",
+    hi: "ओटीपी की समय सीमा समाप्त हो गई है। नया ओटीपी माँगें।",
+  },
+  REGISTRATION_OTP_INVALID: { en: "Enter the correct OTP.", hi: "सही ओटीपी दर्ज करें।" },
+  REGISTRATION_INPUT_INVALID: {
+    en: "Check the registration details and try again.",
+    hi: "पंजीकरण का विवरण जाँचें और दोबारा प्रयास करें।",
+  },
+  REGISTRATION_FORM_INVALID: {
+    en: "Check the highlighted registration fields.",
+    hi: "चिह्नित पंजीकरण फ़ील्ड जाँचें।",
+  },
+  REGISTRATION_FIELD_REQUIRED: { en: "This field is required.", hi: "यह फ़ील्ड ज़रूरी है।" },
+  REGISTRATION_FIELD_UNKNOWN: {
+    en: "Submit only the fields shown in this step.",
+    hi: "केवल इस चरण में दिखाए गए फ़ील्ड भरें।",
+  },
+  REGISTRATION_FIELD_VALUE_INVALID: { en: "Enter a valid value.", hi: "सही मान दर्ज करें।" },
+  REGISTRATION_EXAMPLE_BANK: { en: "Example bank", hi: "उदाहरण बैंक" },
+  REGISTRATION_BUSINESS_DETAILS: { en: "Business details", hi: "व्यवसाय का विवरण" },
+  REGISTRATION_RD_MISSING: {
+    en: "Connect your registered device and try again.",
+    hi: "अपना पंजीकृत डिवाइस कनेक्ट करें और दोबारा प्रयास करें।",
+  },
+  REGISTRATION_CAPTURE_FAILED: {
+    en: "Biometric capture failed. Try again.",
+    hi: "बायोमेट्रिक कैप्चर विफल रहा। दोबारा प्रयास करें।",
+  },
+  REGISTRATION_REJECTED: {
+    en: "The registration was rejected.",
+    hi: "पंजीकरण अस्वीकार कर दिया गया।",
+  },
+  REGISTRATION_REQUIRED: {
+    en: "Complete the required registration.",
+    hi: "ज़रूरी पंजीकरण पूरा करें।",
+  },
+
   DEVICE_DISPATCH_FORBIDDEN: {
     en: "Only distributors can dispatch devices.",
     hi: "केवल वितरक डिवाइस भेज सकते हैं।",

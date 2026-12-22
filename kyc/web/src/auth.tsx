@@ -1,6 +1,15 @@
-import { useId, type FormEvent, type PropsWithChildren } from "react";
+import { useId, useState, type FormEvent, type PropsWithChildren } from "react";
 import { TextField } from "@mui/material";
-import { SensitiveInput, Alert, Box, Button, Paper, Stack, Typography } from "@rd/ui";
+import {
+  SensitiveInput,
+  Alert,
+  Box,
+  Button,
+  Paper,
+  Stack,
+  Typography,
+  useFieldErrors,
+} from "@rd/ui";
 import type { KycApi, Staff } from "./api";
 import { ApiError } from "./api";
 import { RequestError, useSubmission } from "./forms";
@@ -38,6 +47,10 @@ export function AuthForm({
   denied?: boolean;
 }) {
   const auth = useSubmission(mustChange ? "postV1PasswordChange" : "postV1Login");
+  const fields = useFieldErrors<"email" | "password" | "new">();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const credentialId = useId();
   const emailName = `${credentialId}-1`;
   const passwordName = `${credentialId}-2`;
@@ -45,19 +58,42 @@ export function AuthForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const password = String(fields.get(passwordName));
+    const ok = fields.validate(() => ({
+      email:
+        !mustChange && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+          ? m.emailRequired
+          : undefined,
+      password: password ? undefined : m.passwordRequired,
+      new: mustChange && newPassword.trim().length < 12 ? m.newPasswordRequired : undefined,
+    }));
+    if (!ok) return;
     void auth.run(async () => {
-      const staff = mustChange
-        ? await api.changePassword(password, String(fields.get("new")))
-        : await api.login(String(fields.get(emailName)).trim(), password);
-      onSignedIn(staff);
+      try {
+        const staff = mustChange
+          ? await api.changePassword(password, newPassword)
+          : await api.login(email.trim(), password);
+        onSignedIn(staff);
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "WEAK_PASSWORD") {
+          fields.setFieldError("new", m.weakPassword);
+          return;
+        }
+        if (fields.applyServerErrors(err)) return;
+        throw err;
+      }
     });
   }
 
   return (
     <AuthCard>
-      <Stack component="form" autoComplete="off" gap={2.5} onSubmit={submit}>
+      <Stack
+        ref={fields.formRef}
+        component="form"
+        autoComplete="off"
+        noValidate
+        gap={2.5}
+        onSubmit={submit}
+      >
         <Typography component="h1" variant="h1">
           {title}
         </Typography>
@@ -73,7 +109,7 @@ export function AuthForm({
                   : auth.error.status === 403 && !mustChange
                     ? m.denied
                     : auth.error.code === "WEAK_PASSWORD"
-                      ? "Choose a stronger password."
+                      ? m.weakPassword
                       : undefined
                 : undefined
             }
@@ -86,6 +122,14 @@ export function AuthForm({
             name={emailName}
             type="email"
             autoComplete="off"
+            value={email}
+            onChange={(event) => {
+              setEmail(event.target.value);
+              fields.clearError("email");
+            }}
+            error={fields.errorFor("email")}
+            helperText={fields.helperFor("email")}
+            FormHelperTextProps={fields.helperPropsFor("email", "kyc-auth-email") as object}
             inputProps={{ maxLength: 254, "data-testid": "kyc-auth-email" }}
             required
           />
@@ -95,6 +139,13 @@ export function AuthForm({
           name={passwordName}
           testId="kyc-auth-password"
           autoComplete="new-password"
+          value={password}
+          onChange={(event) => {
+            setPassword(event.target.value);
+            fields.clearError("password");
+          }}
+          error={fields.errorFor("password")}
+          helperText={fields.helperFor("password")}
           inputProps={{ maxLength: 1024 }}
           required
         />
@@ -104,6 +155,13 @@ export function AuthForm({
             label="New password"
             name="new"
             autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => {
+              setNewPassword(event.target.value);
+              fields.clearError("new");
+            }}
+            error={fields.errorFor("new")}
+            helperText={fields.helperFor("new")}
             inputProps={{ minLength: 12, maxLength: 128 }}
             required
           />

@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "react";
-import { Box, BrandPanel, PageHeader, Stack, ThemeModeSwitch } from "@rd/ui";
+import { Box, BrandPanel, DevPaletteSwitcher, PageHeader, Stack, ThemeModeSwitch } from "@rd/ui";
+import { useOptionalAppConfig } from "@rd/platform";
 import { LanguageSwitch } from "../LanguageSwitch";
 
 export function AuthFrame({
@@ -12,6 +13,7 @@ export function AuthFrame({
   description?: string;
   testId?: string;
 }>) {
+  const devTools = useOptionalAppConfig()?.devTools === true;
   return (
     <Box
       sx={{
@@ -43,6 +45,7 @@ export function AuthFrame({
           sx={{ position: "absolute", top: 2, insetInlineEnd: { xs: 16, md: 32 } }}
         >
           <LanguageSwitch testId="signin-language-select" />
+          <DevPaletteSwitcher enabled={devTools} />
           <ThemeModeSwitch />
         </Stack>
         <Stack spacing={3} sx={{ width: "100%", maxWidth: 400, minWidth: 0 }}>

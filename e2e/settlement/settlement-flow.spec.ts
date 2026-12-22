@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { geoHeaders } from "../support/geo";
 import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { button, ifsc, main, openSettlement } from "../support/settlement";
@@ -268,7 +269,9 @@ test("declines an account ending in 0000 and keeps the details editable on Back"
 });
 
 test("selects the account after the simulator backdates its cooldown and the page reloads", async () => {
-  const session = await page.request.get(new URL("/v1/me", apiUrl()).href);
+  const session = await page.request.get(new URL("/v1/me", apiUrl()).href, {
+    headers: geoHeaders(),
+  });
   expect(session.ok()).toBe(true);
   const { id } = (await session.json()) as { id: string };
   // Local deploy binds Core's test controls to loopback, as used by fixtures.sh --reset.

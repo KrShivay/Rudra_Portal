@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { geoHeader } from "../support/geo";
 import { fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { credential, signInAgent, type Credentials } from "../support/session";
@@ -135,13 +136,14 @@ test("rejects an amount above the partial-payment bounds in the UI and API", asy
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   const result = await page.evaluate(
-    async ({ endpoint, amount, fetchRef, accountNumber }) => {
+    async ({ endpoint, amount, fetchRef, accountNumber, geo }) => {
       const response = await fetch(endpoint, {
         method: "POST",
         credentials: "include",
         headers: {
           "content-type": "application/json",
           "x-requested-with": "portal",
+          "x-geo": geo,
         },
         body: JSON.stringify({
           billAmount: amount,
@@ -157,6 +159,7 @@ test("rejects an amount above the partial-payment bounds in the UI and API", asy
       amount: excessive,
       fetchRef: bill.fetchRef,
       accountNumber: account,
+      geo: geoHeader(),
     },
   );
   expect(result).toEqual({ status: 422, code: "AMOUNT_NOT_ALLOWED" });

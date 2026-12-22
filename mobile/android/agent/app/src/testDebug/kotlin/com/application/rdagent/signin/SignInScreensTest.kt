@@ -236,6 +236,24 @@ class SignInScreensTest {
     @Test
     fun recoveryScreensHaveTestTagsAndShowProofAttemptsLeft() {
         val steps = listOf(
+            SignInUiState(
+                step = SignInStep.SIM_BINDING_DISCLOSURE,
+                simBindingDestination = "+919999999999",
+                simBindingPayload = "RDA 123456",
+            ),
+            SignInUiState(
+                step = SignInStep.SIM_BINDING_SIM_SELECT,
+                simSlots = listOf(
+                    SimSlotInfo(1, 0, "SIM 1", "Airtel"),
+                    SimSlotInfo(2, 1, "SIM 2", "Jio"),
+                ),
+                selectedSimSubscriptionId = 1,
+            ),
+            SignInUiState(
+                step = SignInStep.SIM_BINDING_POLLING,
+                loading = false,
+                simBindingError = "Verification confirmation timed out.",
+            ),
             SignInUiState(step = SignInStep.FORGOT_PASSWORD_MOBILE, captchaId = "c-1", captchaChallenge = "2 + 3"),
             SignInUiState(step = SignInStep.FORGOT_PASSWORD_OTP, maskedMobile = "XXXXXX3210", resendInSeconds = 20, sendsLeft = 2),
             SignInUiState(step = SignInStep.FORGOT_PASSWORD_RESEND, captchaId = "c-2", captchaChallenge = "4 + 1"),

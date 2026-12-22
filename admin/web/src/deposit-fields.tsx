@@ -16,6 +16,8 @@ export function DepositFields({
   onFile: (file?: File) => void;
 }) {
   const details = account?.depositDetails;
+  const invalidNumber =
+    fields.includes("depositDetails.accountNumber") || fields.includes("accountNumber");
   const branchCount = account?.cashBranches?.length ?? 0;
   return (
     <>
@@ -36,8 +38,12 @@ export function DepositFields({
         name="accountNumber"
         label="Company account number"
         defaultValue={details?.accountNumber}
-        error={fields.includes("depositDetails.accountNumber")}
-        helperText="Must match the stored last four digits."
+        error={invalidNumber}
+        helperText={
+          invalidNumber
+            ? "Enter 6 to 34 digits that match the stored last four."
+            : "Must match the stored last four digits."
+        }
         inputProps={{
           inputMode: "numeric",
           pattern: "[0-9]{6,34}",

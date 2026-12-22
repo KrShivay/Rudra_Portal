@@ -913,6 +913,7 @@ function DecisionDialog({
             multiline
             inputProps={{ maxLength: 200, "data-testid": "admin-credit-reject-note" }}
             error={fields.includes("note")}
+            helperText={fields.includes("note") ? m.invalidField : undefined}
           />
         </>
       )}

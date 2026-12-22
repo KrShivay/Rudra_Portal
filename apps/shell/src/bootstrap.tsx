@@ -5,6 +5,8 @@ import {
   ApiStoreProvider,
   ConfigGate,
   SessionProvider,
+  applyCachedBrand,
+  refreshBrandConfig,
   type AppConfig,
 } from "@rd/platform";
 import { ThemeModeProvider, ToastProvider } from "@rd/ui";
@@ -16,6 +18,7 @@ function Start({ config }: { config: AppConfig }) {
   useEffect(() => {
     const removeHandlers = installGlobalErrorHandlers();
     void initializeObservability(config);
+    void refreshBrandConfig({ url: `${config.apiUrl}/portal/config/v1/brand` });
     return removeHandlers;
   }, [config]);
   useEffect(() => {
@@ -46,6 +49,7 @@ function Start({ config }: { config: AppConfig }) {
     <p role="status">Starting portal…</p>
   );
 }
+applyCachedBrand();
 createRoot(document.getElementById("root")!).render(
   <ThemeModeProvider>
     <ConfigGate>{(config) => <Start config={config} />}</ConfigGate>

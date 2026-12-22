@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,9 @@ import dev.rd.kit.ui.components.KitSkeletonCard
 import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -263,6 +267,16 @@ private fun RaiseComplaintCard(
     val spacing = KitTheme.spacing
     val busy = state.lookingUp || state.submitting
     val serviceOptions: List<String?> = listOf(null) + state.availableServices
+    val formFocus = rememberKitFormFocusState("serviceCode", "transactionRef", "subject", "description")
+    val errorMap = remember(state.fieldErrors) {
+        mapOf(
+            "serviceCode" to state.fieldErrors.serviceCode,
+            "transactionRef" to state.fieldErrors.transactionRef,
+            "subject" to state.fieldErrors.subject,
+            "description" to state.fieldErrors.description,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
 
     KitCard(
         modifier = Modifier
@@ -290,7 +304,7 @@ private fun RaiseComplaintCard(
             helperText = strings.chooseService,
             enabled = !busy,
             searchable = false,
-            modifier = Modifier.testTag("support-service-select"),
+            modifier = Modifier.kitFormField(formFocus, "serviceCode", focusable = false).testTag("support-service-select"),
         )
 
         if (state.selectedService != null) {
@@ -301,7 +315,7 @@ private fun RaiseComplaintCard(
                 error = state.fieldErrors.transactionRef,
                 enabled = !busy,
                 singleLine = true,
-                modifier = Modifier.testTag("support-transaction-id-input"),
+                modifier = Modifier.kitFormField(formFocus, "transactionRef").testTag("support-transaction-id-input"),
             )
 
             KitButton(
@@ -330,7 +344,7 @@ private fun RaiseComplaintCard(
             error = state.fieldErrors.subject,
             enabled = !busy,
             singleLine = true,
-            modifier = Modifier.testTag("support-subject-input"),
+            modifier = Modifier.kitFormField(formFocus, "subject").testTag("support-subject-input"),
         )
 
         KitTextField(
@@ -342,7 +356,7 @@ private fun RaiseComplaintCard(
             singleLine = false,
             minLines = 3,
             maxLines = 6,
-            modifier = Modifier.testTag("support-description-input"),
+            modifier = Modifier.kitFormField(formFocus, "description").testTag("support-description-input"),
         )
 
         KitButton(

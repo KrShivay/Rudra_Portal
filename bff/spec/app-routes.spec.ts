@@ -1224,7 +1224,7 @@ describe("app service routes", () => {
     const { app, headers } = await fixture("agent");
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
     expect(operations.filter(({ path }) => path.startsWith("/app/support/v1/"))).toHaveLength(5);
-    expect(operations).toHaveLength(185);
+    expect(operations).toHaveLength(188);
     expect(
       operations.filter(({ path }) => path.startsWith("/app/cms/v1/depositions")),
     ).toHaveLength(6);

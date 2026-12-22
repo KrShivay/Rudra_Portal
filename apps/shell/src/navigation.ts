@@ -26,6 +26,7 @@ export const profileSectionPages = [
 ] as const;
 export const downloadsPage = { path: "/downloads", label: "Downloads" } as const;
 export const kycPage = { path: "/kyc", label: "KYC" } as const;
+export const registrationPage = { path: "/registration", label: "Registration" } as const;
 export const kycPartnerPage = { path: "/kyc/partners/:id", label: "Partner KYC" } as const;
 export const securityPage = { path: "/profile/security", label: "Security" } as const;
 // Only distributors see this entry; the BFF refuses everyone else.
@@ -41,6 +42,7 @@ export const pages = [
   ...profileSectionPages,
   downloadsPage,
   kycPage,
+  registrationPage,
   securityPage,
 ];
 

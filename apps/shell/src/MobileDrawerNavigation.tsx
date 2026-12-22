@@ -10,6 +10,7 @@ import LockOutlined from "@mui/icons-material/LockOutlined";
 import PasswordOutlined from "@mui/icons-material/PasswordOutlined";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import ShieldOutlined from "@mui/icons-material/ShieldOutlined";
+import HowToRegOutlined from "@mui/icons-material/HowToRegOutlined";
 import VerifiedUserOutlined from "@mui/icons-material/VerifiedUserOutlined";
 import { NavLink } from "react-router-dom";
 import {
@@ -28,6 +29,7 @@ import {
   activeTint,
   downloadsPage,
   kycPage,
+  registrationPage,
   overviewPages,
   profilePage,
   securityPage,
@@ -171,6 +173,12 @@ export function MobileDrawerNavigation({
               />
             );
           })}
+          <DrawerLink
+            {...registrationPage}
+            label={text(registrationPage.label)}
+            icon={<HowToRegOutlined fontSize="small" />}
+            onClose={onClose}
+          />
         </DrawerGroup>
         <DrawerGroup label={text("Services")}>
           {services.map(({ path, name, icon, availability }) => (

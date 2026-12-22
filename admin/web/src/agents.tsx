@@ -252,7 +252,7 @@ export function Agents({ role }: { role: AgentRole }) {
           close={() => setCreate(false)}
           submit={createAgent}
         >
-          {(fields) => (
+          {(fields, help) => (
             <>
               <TextField
                 data-testid="admin-agent-create-name-field"
@@ -261,7 +261,7 @@ export function Agents({ role }: { role: AgentRole }) {
                 required
                 autoFocus
                 inputProps={{ maxLength: 120, "data-testid": "admin-agent-create-name" }}
-                error={fields.includes("name")}
+                {...help("name")}
               />
               <TextField
                 data-testid="admin-agent-create-mobile-field"
@@ -275,7 +275,7 @@ export function Agents({ role }: { role: AgentRole }) {
                   inputMode: "numeric",
                   "data-testid": "admin-agent-create-mobile",
                 }}
-                error={fields.includes("mobile")}
+                {...help("mobile")}
               />
               <Entitlements invalid={fields.includes("entitlements")} />
             </>
@@ -685,7 +685,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
           submit={save}
           label={action === "proofs" || action === "entitlements" ? m.save : m.confirm}
         >
-          {(fields) =>
+          {(fields, help) =>
             action === "proofs" ? (
               <>
                 <Typography sx={{ gridColumn: "1 / -1" }}>{m.proofHint}</Typography>
@@ -695,7 +695,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   label={m.pan}
                   autoComplete="off"
                   inputProps={{ maxLength: 64, "data-testid": "admin-agent-proofs-pan" }}
-                  error={fields.includes("pan")}
+                  {...help("pan")}
                 />
                 <TextField
                   data-testid="admin-agent-proofs-dob-field"
@@ -704,7 +704,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   type="date"
                   InputLabelProps={{ shrink: true }}
                   inputProps={{ "data-testid": "admin-agent-proofs-dob" }}
-                  error={fields.includes("dob")}
+                  {...help("dob")}
                 />
               </>
             ) : action === "entitlements" ? (

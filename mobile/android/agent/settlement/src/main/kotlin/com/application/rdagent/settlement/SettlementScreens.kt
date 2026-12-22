@@ -100,6 +100,9 @@ import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.components.formatIstDateTime
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 
 @Composable
@@ -901,11 +904,19 @@ fun AddAccountScreen(
         }
     }
 
-    LaunchedEffect(state.addFieldErrors) {
-        if (state.addFieldErrors.hasAny) {
-            scrollState.animateScrollTo(0)
-        }
+    val formFocus = rememberKitFormFocusState("bankName", "ifsc", "accountNumber", "confirmAccountNumber", "holderName", "slip", "otpCode")
+    val errorMap = remember(state.addFieldErrors) {
+        mapOf(
+            "bankName" to state.addFieldErrors.bankName,
+            "ifsc" to state.addFieldErrors.ifsc,
+            "accountNumber" to state.addFieldErrors.accountNumber,
+            "confirmAccountNumber" to state.addFieldErrors.confirmAccountNumber,
+            "holderName" to state.addFieldErrors.holderName,
+            "slip" to state.addFieldErrors.slip,
+            "otpCode" to state.addFieldErrors.otpCode,
+        )
     }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
 
     Scaffold(
         containerColor = colors.background,
@@ -1033,7 +1044,7 @@ fun AddAccountScreen(
                         placeholder = strings.bankNamePlaceholder,
                         error = state.addFieldErrors.bankName,
                         maxLength = 80,
-                        modifier = Modifier.testTag("add-account-bank-name"),
+                        modifier = Modifier.kitFormField(formFocus, "bankName").testTag("add-account-bank-name"),
                     )
 
                     IfscWithDirectoryField(
@@ -1054,7 +1065,7 @@ fun AddAccountScreen(
                             capitalization = KeyboardCapitalization.Characters,
                             keyboardType = KeyboardType.Ascii,
                         ),
-                        modifier = Modifier.testTag("add-account-number"),
+                        modifier = Modifier.kitFormField(formFocus, "accountNumber").testTag("add-account-number"),
                     )
 
                     KitTextField(
@@ -1068,7 +1079,7 @@ fun AddAccountScreen(
                             capitalization = KeyboardCapitalization.Characters,
                             keyboardType = KeyboardType.Ascii,
                         ),
-                        modifier = Modifier.testTag("add-account-confirm-number"),
+                        modifier = Modifier.kitFormField(formFocus, "confirmAccountNumber").testTag("add-account-confirm-number"),
                     )
 
                     KitTextField(
@@ -1078,7 +1089,7 @@ fun AddAccountScreen(
                         placeholder = strings.holderNamePlaceholder,
                         error = state.addFieldErrors.holderName,
                         maxLength = 80,
-                        modifier = Modifier.testTag("add-account-holder-name"),
+                        modifier = Modifier.kitFormField(formFocus, "holderName").testTag("add-account-holder-name"),
                     )
                 }
 
@@ -1188,7 +1199,7 @@ fun AddAccountScreen(
                                     capitalization = KeyboardCapitalization.Characters,
                                     keyboardType = KeyboardType.Ascii,
                                 ),
-                                modifier = Modifier.testTag("add-account-number"),
+                                modifier = Modifier.kitFormField(formFocus, "accountNumber").testTag("add-account-number"),
                             )
 
                             KitTextField(
@@ -1202,7 +1213,7 @@ fun AddAccountScreen(
                                     capitalization = KeyboardCapitalization.Characters,
                                     keyboardType = KeyboardType.Ascii,
                                 ),
-                                modifier = Modifier.testTag("add-account-confirm-number"),
+                                modifier = Modifier.kitFormField(formFocus, "confirmAccountNumber").testTag("add-account-confirm-number"),
                             )
                         }
                     }
@@ -1260,7 +1271,7 @@ fun AddAccountScreen(
                                 placeholder = strings.holderNamePlaceholder,
                                 error = state.addFieldErrors.holderName,
                                 maxLength = 80,
-                                modifier = Modifier.testTag("add-account-holder-name"),
+                                modifier = Modifier.kitFormField(formFocus, "holderName").testTag("add-account-holder-name"),
                             )
                         }
 

@@ -19,17 +19,31 @@ test("token generator reproduces portal outputs", () => {
       cpSync(join(root, "packages/tokens", name), join(temp, "packages/tokens", name));
     }
     execFileSync(process.execPath, [join(temp, "scripts/gen-tokens.mjs")]);
-    for (const name of ["portal.css", "fintech.css", "src/index.ts"]) {
+    for (const name of [
+      "portal.css",
+      "fintech.css",
+      "palettes.css",
+      "src/index.ts",
+      "src/palettes.ts",
+    ]) {
       assert.equal(
         readFileSync(join(temp, "packages/tokens", name), "utf8"),
         readFileSync(join(root, "packages/tokens", name), "utf8"),
         name,
       );
     }
+    const palettesCss = readFileSync(join(root, "packages/tokens/palettes.css"), "utf8");
+    assert.match(palettesCss, /--rd-p-primary:\s*#047857;/);
+    assert.match(palettesCss, /:root\[data-rd-palette="emerald-green"\]/);
+    assert.match(palettesCss, /:root\[data-rd-palette="petrol-teal"\]\[data-rd-theme="dark"\]/);
+    const palettesTs = readFileSync(join(root, "packages/tokens/src/palettes.ts"), "utf8");
+    assert.match(palettesTs, /export type PaletteId =/);
+    assert.match(palettesTs, /export const palettes =/);
     const fintechCss = readFileSync(join(root, "packages/tokens/fintech.css"), "utf8");
     assert.match(fintechCss, /--rd-fx-type-page-title:\s*1\.5rem;/);
     assert.match(fintechCss, /--rd-fx-type-body:\s*0\.875rem;/);
     assert.match(fintechCss, /--rd-fx-type-small:\s*0\.8125rem;/);
+    assert.match(fintechCss, /--rd-fx-primary:\s*var\(--rd-p-primary\);/);
     const indexTs = readFileSync(join(root, "packages/tokens/src/index.ts"), "utf8");
     assert.match(indexTs, /sm:\s*"0\.875rem"/);
     assert.match(indexTs, /"2xl":\s*"1\.5rem"/);

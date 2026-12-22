@@ -20,7 +20,7 @@ if [[ -f $NGINX_DIR/logs/nginx.pid ]]; then
 else
     echo 'nginx pid file absent'
 fi
-for link in "$SRV/bff/current" "$SRV/portal/shell/current" "$SRV/portal/dashboard/current" "$SRV/portal/credit/current" "$SRV/portal/recharge/current" "$SRV/portal/bbps/current" "$SRV/portal/dmt/current" "$SRV/portal/aeps/current" "$SRV/portal/settlement/current" "$SRV/portal/upi/current" "$SRV/portal/pg/current" "$SRV/portal/insurance/current" "$SRV/portal/cms/current" "$SRV/portal/network/current" "$SRV/portal/devices/current" "$SRV/admin-api/current" "$SRV/admin/web/current" "$SRV/kyc/web/current"; do
+for link in "$SRV/bff/current" "$SRV/portal/shell/current" "$SRV/portal/dashboard/current" "$SRV/portal/credit/current" "$SRV/portal/recharge/current" "$SRV/portal/bbps/current" "$SRV/portal/dmt/current" "$SRV/portal/aeps/current" "$SRV/portal/settlement/current" "$SRV/portal/upi/current" "$SRV/portal/pg/current" "$SRV/portal/insurance/current" "$SRV/portal/cms/current" "$SRV/portal/network/current" "$SRV/portal/devices/current" "$SRV/portal/registration/current" "$SRV/admin-api/current" "$SRV/admin/web/current" "$SRV/kyc/web/current"; do
     if [[ -L $link ]]; then printf '%s -> %s\n' "$link" "$(readlink "$link")"; else printf '%s: absent\n' "$link"; fi
 done
 curl --fail --silent --show-error http://127.0.0.1:3201/readyz

@@ -9,7 +9,14 @@ import {
   type DeviceBooking,
   type ListDeviceCatalogueApiResponse,
 } from "@rd/api-client";
-import { describeApiError, extractFieldErrors, useSession, useSessionActions } from "@rd/platform";
+import {
+  describeApiError,
+  extractFieldErrors,
+  useLanguage,
+  useSession,
+  useSessionActions,
+} from "@rd/platform";
+import { deviceStatusMessages } from "./device-status-messages";
 import {
   Alert,
   Button,
@@ -34,12 +41,14 @@ const labels: Record<Field, string> = {
   postalCode: "PIN code",
 };
 
-function validate(values: Record<Field, string>) {
+function validate(
+  values: Record<Field, string>,
+  msg: { requiredError: string; postalCodeError: string },
+) {
   const errors: Partial<Record<Field, string>> = {};
   for (const field of ["recipient", "line1", "city", "state"] as const)
-    if (!values[field].trim()) errors[field] = "Required";
-  if (!/^[1-9]\d{5}$/.test(values.postalCode.trim()))
-    errors.postalCode = "Enter a 6-digit PIN code";
+    if (!values[field].trim()) errors[field] = msg.requiredError;
+  if (!/^[1-9]\d{5}$/.test(values.postalCode.trim())) errors.postalCode = msg.postalCodeError;
   return errors;
 }
 const errorCode = (error: unknown) => (error as { data?: { code?: string } })?.data?.code;
@@ -53,6 +62,8 @@ export function DevicesBooking({
   onClose: () => void;
   onBooked: (booking: DeviceBooking) => void;
 }) {
+  const { language } = useLanguage();
+  const msg = deviceStatusMessages[language];
   const session = useSession();
   const store = useStore() as ReturnType<typeof createApiStore>;
   const { notify } = useToast();
@@ -70,8 +81,7 @@ export function DevicesBooking({
   const [quantity, setQuantity] = useState(1);
   const {
     formRef,
-    errorFor,
-    helperFor,
+    fieldProps,
     validate: runValidate,
     showErrors,
     clearError,
@@ -98,7 +108,7 @@ export function DevicesBooking({
   }
 
   function review() {
-    if (!runValidate(() => validate(values))) return;
+    if (!runValidate(() => validate(values, msg))) return;
     const payload = JSON.stringify(body());
     if (attempt.current?.payload !== payload)
       attempt.current = { payload, key: crypto.randomUUID() };
@@ -191,21 +201,22 @@ export function DevicesBooking({
             <Typography variant="subtitle2" component="h3">
               Delivery address
             </Typography>
-            {fields.map((field) => (
-              <TextField
-                data-testid={`device-booking-field-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
-                key={field}
-                name={field}
-                size="small"
-                label={labels[field]}
-                value={values[field]}
-                onChange={set(field)}
-                error={errorFor(field)}
-                helperText={helperFor(field)}
-                inputProps={{ maxLength: field === "postalCode" ? 6 : 160 }}
-                autoComplete="off"
-              />
-            ))}
+            {fields.map((field) => {
+              const testId = `device-booking-field-${field.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`;
+              return (
+                <TextField
+                  data-testid={testId}
+                  key={field}
+                  size="small"
+                  label={labels[field]}
+                  value={values[field]}
+                  onChange={set(field)}
+                  {...fieldProps(field, { testId })}
+                  inputProps={{ maxLength: field === "postalCode" ? 6 : 160 }}
+                  autoComplete="off"
+                />
+              );
+            })}
             <Typography>
               Total to pay: <strong>{formatInr(total / 100)}</strong> from your wallet
             </Typography>

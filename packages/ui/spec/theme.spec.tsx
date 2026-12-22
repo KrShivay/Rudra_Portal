@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { cssVar, fintech } from "@rd/tokens";
+import { cssVar, fintech, palettes } from "@rd/tokens";
 import { readFileSync } from "node:fs";
 import { Autocomplete, InputBase, TextField } from "@mui/material";
 import {
@@ -37,9 +37,10 @@ it("disables browser autocomplete for text and OTP inputs and preserves credenti
   }
 });
 it("builds distinct light/dark themes from the shared tokens", () => {
-  expect(createPortalTheme("light").palette.primary.main).toBe(fintech.light.primary);
-  expect(createPortalTheme("dark").palette.primary.main).toBe(fintech.dark.primary);
-  expect(createPortalTheme("dark").palette.background.default).toBe(fintech.dark.background);
+  const preset = palettes.palettes[palettes.default];
+  expect(createPortalTheme("light").palette.primary.main).toBe(preset.light.primary);
+  expect(createPortalTheme("dark").palette.primary.main).toBe(preset.dark.primary);
+  expect(createPortalTheme("dark").palette.background.default).toBe(preset.dark.background);
 });
 it("expresses theme typography sizes and line-heights in rem with a 16px root basis", () => {
   const { typography } = createPortalTheme("light");
@@ -75,19 +76,21 @@ it("uses border colour only on focused inputs (no focus box-shadow) and accessib
     unknown
   >;
   expect(outlinedRoot["&.Mui-focused"]).toEqual({ boxShadow: "none" });
-  expect(dark.palette.action.disabled).toBe(fintech.dark["text-tertiary"]);
-  expect(dark.palette.action.disabledBackground).toBe(fintech.dark.track);
+  expect(dark.palette.action.disabled).toBe(palettes.semantic.dark["disabled-text"]);
+  expect(dark.palette.action.disabledBackground).toBe(palettes.semantic.dark["disabled-bg"]);
 });
 
 it("ships the same portal variables in CSS and TypeScript", () => {
   const css = readFileSync("../tokens/portal.css", "utf8");
   const [light, dark] = css.split(":root[data-rd-dark]");
-  for (const [key, value] of Object.entries({ ...fintech.shared, ...fintech.light })) {
-    expect(light).toContain(`--rd-fx-${key}: ${value};`);
+  const preset = palettes.palettes[palettes.default];
+  for (const [key, value] of Object.entries({ ...preset.light, ...palettes.semantic.light })) {
+    expect(light).toContain(`--rd-p-${key}: ${value};`);
   }
-  for (const [key, value] of Object.entries(fintech.dark)) {
-    expect(dark).toContain(`--rd-fx-${key}: ${value};`);
+  for (const [key, value] of Object.entries({ ...preset.dark, ...palettes.semantic.dark })) {
+    expect(dark).toContain(`--rd-p-${key}: ${value};`);
   }
+  expect(css).toContain("--rd-fx-primary: var(--rd-p-primary);");
   expect(Object.keys(fintech.light)).toEqual(Object.keys(fintech.dark));
   expect(cssVar("fx-muted")).toBe("var(--rd-fx-muted)");
   expect(cssVar("primary")).toBe("var(--rd-primary)");

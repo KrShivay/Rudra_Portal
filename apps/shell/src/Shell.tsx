@@ -14,6 +14,7 @@ import {
   RequireAnonymous,
   RequirePending,
   useAppConfig,
+  useRegistrationRedirect,
   useSession,
 } from "@rd/platform";
 import { LoginPage, FactorPage, SetupPage } from "./auth/screens";
@@ -162,8 +163,9 @@ function ShellLocationGate() {
 // Agents who still owe a PIN, TPIN or password change are held on the setup screen.
 function RequireSetup({ children }: PropsWithChildren) {
   const session = useSession();
-  if (session.status === "active" && session.required.length)
-    return <Navigate to="/setup" replace />;
+  const setupDue = session.status === "active" && session.required.length > 0;
+  useRegistrationRedirect(session.status === "active" && !setupDue ? session.agent.redirect : null);
+  if (setupDue) return <Navigate to="/setup" replace />;
   return <>{children}</>;
 }
 function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteObject[] {

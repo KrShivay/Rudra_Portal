@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   DialogActions,
@@ -35,6 +35,8 @@ import {
   formatIst,
   useToast,
 } from "@rd/ui";
+import { useLanguage } from "@rd/platform";
+import { dashboardMessages } from "./messages";
 import { SubagentTpin } from "./SubagentTpin";
 import { subAgentStatus } from "./SubagentsPage";
 
@@ -163,6 +165,9 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
   const { notify } = useToast();
   const saved = Object.fromEntries(subAgent.services.map(({ code, enabled }) => [code, enabled]));
   const [switches, setSwitches] = useState<Record<string, boolean>>(saved);
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
+  const limitInput = useRef<HTMLInputElement>(null);
   const [limitText, setLimitText] = useState(String(subAgent.limit / 100));
   const [tpin, setTpin] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -170,9 +175,9 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
   const limit = Number(limitText);
   const limitError =
     limitText === "" || !Number.isInteger(limit)
-      ? "Enter a whole amount in rupees"
+      ? msg.limitWhole
       : limit > ceiling
-        ? `Cannot be more than your own limit of ${rupees(subAgent.managerLimit)}`
+        ? msg.limitCeiling(rupees(subAgent.managerLimit))
         : undefined;
   const limitChanged = !limitError && limit * 100 !== subAgent.limit;
   const switchesChanged = subAgent.services.some(({ code }) => switches[code] !== saved[code]);
@@ -224,7 +229,8 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
           value={limitText}
           onChange={(event) => setLimitText(event.target.value.replace(/\D/g, ""))}
           error={Boolean(limitError)}
-          helperText={limitError ?? `Up to ${rupees(subAgent.managerLimit)}`}
+          helperText={limitError ?? msg.limitUpTo(rupees(subAgent.managerLimit))}
+          inputRef={limitInput}
           inputProps={{ inputMode: "numeric", maxLength: 9, "data-testid": "subagent-limit" }}
           sx={{ maxWidth: 280 }}
           autoComplete="off"
@@ -233,8 +239,13 @@ function ServicesPanel({ subAgent }: { subAgent: SubAgent }) {
           <Button
             variant="contained"
             testId="subagent-services-save"
-            disabled={Boolean(limitError) || (!switchesChanged && !limitChanged)}
+            disabled={!switchesChanged && !limitChanged && !limitError}
             onClick={() => {
+              if (limitError) {
+                limitInput.current?.scrollIntoView?.({ block: "center" });
+                limitInput.current?.focus();
+                return;
+              }
               setProblem(undefined);
               setTpin(true);
             }}

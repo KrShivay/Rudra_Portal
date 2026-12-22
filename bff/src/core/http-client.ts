@@ -784,6 +784,29 @@ export function createHttpCoreClient(
       subAgentCall("setSubAgentStatus", context, { agentId, subAgentId }, undefined, body),
     updateSubAgentServices: (agentId, subAgentId, body, context) =>
       subAgentCall("updateSubAgentServices", context, { agentId, subAgentId }, undefined, body),
+    async listRegistrations(agentId, context) {
+      return (await call("listRegistrations", "registration", context, { agentId }))
+        .value as Awaited<ReturnType<CoreClient["listRegistrations"]>>;
+    },
+    async getRegistrationStep(agentId, option, context) {
+      return (await call("getRegistrationStep", "registration", context, { agentId, option }))
+        .value as Awaited<ReturnType<CoreClient["getRegistrationStep"]>>;
+    },
+    async submitRegistrationStep(agentId, option, input, key, context) {
+      return (
+        await call(
+          "submitRegistrationStep",
+          "registration",
+          context,
+          { agentId, option },
+          undefined,
+          {
+            ...input,
+            clientRef: key,
+          },
+        )
+      ).value as Awaited<ReturnType<CoreClient["submitRegistrationStep"]>>;
+    },
     async listDeviceSubscriptions(agentId, query, context) {
       return (await call("listDeviceSubscriptions", "devices", context, { agentId }, query))
         .value as Awaited<ReturnType<CoreClient["listDeviceSubscriptions"]>>;

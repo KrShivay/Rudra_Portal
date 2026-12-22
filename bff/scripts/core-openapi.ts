@@ -1,3 +1,4 @@
+import { conditionSchema, fieldSchema } from "@rd/server-kit/sdk-config";
 import { captureGeoSchema } from "../src/core/contract/capture-context.js";
 import { moneyParityOperations } from "../src/core/contract/money-parity-operations.js";
 import { pgTransferOperations } from "../src/core/contract/pg-transfers.js";
@@ -266,8 +267,20 @@ import {
   walletSchema,
 } from "../src/core/contract/schemas.js";
 
+import {
+  registrationStepSchema,
+  registrationListSchema,
+  redirectSchema,
+} from "../src/core/contract/registration.js";
+import { registrationOperations } from "../src/core/contract/registration-operations.js";
+
 const outputPath = fileURLToPath(new URL("../../contracts/core-api/openapi.json", import.meta.url));
 const namedSchemas = {
+  RegistrationStep: registrationStepSchema,
+  RegistrationFieldV1: fieldSchema,
+  RegistrationFieldConditionV1: conditionSchema,
+  RegistrationList: registrationListSchema,
+  RegistrationRedirect: redirectSchema,
   CaptureGeo: captureGeoSchema,
   RefundPage: refundPageSchema,
   RefundDetail: refundDetailSchema,
@@ -530,6 +543,7 @@ export function buildCoreOpenApi() {
   for (const [operation, entry] of Object.entries({
     ...pgTransferOperations,
     ...moneyParityOperations,
+    ...registrationOperations,
   })) {
     const route: CoreOperation = entry;
     const schemas = { Body: route.body, Result: route.responses[200] };

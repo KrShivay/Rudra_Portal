@@ -123,6 +123,7 @@ data class CreditUiState(
     val detailError: String? = null,
     // Deposit banks, branches & challan
     val depositBanks: List<AppListCreditDepositBanksResponseBanksItem> = emptyList(),
+    val depositBanksLoaded: Boolean = false,
     val loadingDepositBanks: Boolean = false,
     val depositBanksError: String? = null,
     val depositModeFilter: AppListCreditDepositBanksResponseBanksItemModesItem? = null,
@@ -141,8 +142,33 @@ data class CreditUiState(
 ) {
     val isEditing: Boolean get() = editingRequestId != null
 
+    val whitelistedAccounts: List<AppGetCreditAccountsResponseAccountsItem>
+        get() {
+            if (!depositBanksLoaded) return accounts
+            val allowedIds = depositBanks.mapTo(HashSet()) { it.id }
+            val filtered = accounts.filter { it.id in allowedIds }
+            if (filtered.isNotEmpty() || accounts.isNotEmpty()) return filtered
+            return depositBanks.map { bank ->
+                AppGetCreditAccountsResponseAccountsItem(
+                    id = bank.id,
+                    bankName = bank.bankName,
+                    accountLast4 = bank.accountLast4,
+                    ifsc = bank.ifsc,
+                    modes = bank.modes.mapNotNull { mode ->
+                        when (mode) {
+                            AppListCreditDepositBanksResponseBanksItemModesItem.NEFT -> AppGetCreditAccountsResponseAccountsItemModesItem.NEFT
+                            AppListCreditDepositBanksResponseBanksItemModesItem.RTGS -> AppGetCreditAccountsResponseAccountsItemModesItem.RTGS
+                            AppListCreditDepositBanksResponseBanksItemModesItem.IMPS -> AppGetCreditAccountsResponseAccountsItemModesItem.IMPS
+                            AppListCreditDepositBanksResponseBanksItemModesItem.CASH -> AppGetCreditAccountsResponseAccountsItemModesItem.CASH
+                            AppListCreditDepositBanksResponseBanksItemModesItem.CHEQUE -> null
+                        }
+                    },
+                )
+            }
+        }
+
     val selectedAccount: AppGetCreditAccountsResponseAccountsItem?
-        get() = accounts.firstOrNull { it.id == selectedAccountId } ?: lockedAccount
+        get() = whitelistedAccounts.firstOrNull { it.id == selectedAccountId } ?: lockedAccount
 
     val filteredDepositBanks: List<AppListCreditDepositBanksResponseBanksItem>
         get() = depositModeFilter?.let { mode ->
@@ -234,6 +260,7 @@ class CreditViewModel(
 
     fun selectAccount(accountId: String) {
         if (_state.value.isEditing) return
+        if (_state.value.whitelistedAccounts.none { it.id == accountId }) return
         _state.update {
             it.copy(
                 selectedAccountId = accountId,
@@ -1037,11 +1064,18 @@ class CreditViewModel(
                 route = AppRoutes.appListCreditDepositBanks(),
                 responseSerializer = AppListCreditDepositBanksResponse.serializer(),
             )
-            _state.update {
-                it.copy(
+            _state.update { current ->
+                val allowedIds = response.banks.mapTo(HashSet()) { it.id }
+                val keepSelection = current.isEditing ||
+                    current.selectedAccountId.isEmpty() ||
+                    current.selectedAccountId in allowedIds
+                current.copy(
                     depositBanks = response.banks,
+                    depositBanksLoaded = true,
                     loadingDepositBanks = false,
                     depositBanksError = null,
+                    selectedAccountId = if (keepSelection) current.selectedAccountId else "",
+                    selectedMode = if (keepSelection) current.selectedMode else null,
                 )
             }
         } catch (error: AgentCallException) {

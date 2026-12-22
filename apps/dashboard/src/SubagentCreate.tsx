@@ -8,7 +8,9 @@ import {
   type createApiStore,
   type SubAgent,
 } from "@rd/api-client";
+import { useLanguage } from "@rd/platform";
 import { Alert, Button, Dialog, Stack, useFieldErrors } from "@rd/ui";
+import { dashboardMessages } from "./messages";
 import { SubagentTpin } from "./SubagentTpin";
 
 const fields = ["firstName", "lastName", "mobile", "address", "state", "pinCode"] as const;
@@ -22,12 +24,15 @@ const labels: Record<Field, string> = {
   pinCode: "PIN code",
 };
 
-function validate(values: Record<Field, string>) {
+function validate(
+  values: Record<Field, string>,
+  msg: { required: string; mobileInvalid: string; pinCodeInvalid: string },
+) {
   const errors: Partial<Record<Field, string>> = {};
   for (const field of ["firstName", "lastName", "address", "state"] as const)
-    if (!values[field].trim()) errors[field] = "Required";
-  if (!/^[6-9]\d{9}$/.test(values.mobile.trim())) errors.mobile = "Enter a 10-digit mobile number";
-  if (!/^[1-9]\d{5}$/.test(values.pinCode.trim())) errors.pinCode = "Enter a 6-digit PIN code";
+    if (!values[field].trim()) errors[field] = msg.required;
+  if (!/^[6-9]\d{9}$/.test(values.mobile.trim())) errors.mobile = msg.mobileInvalid;
+  if (!/^[1-9]\d{5}$/.test(values.pinCode.trim())) errors.pinCode = msg.pinCodeInvalid;
   return errors;
 }
 
@@ -39,6 +44,8 @@ export function SubagentCreate({
   onClose: () => void;
   onCreated: (subAgent: SubAgent) => void;
 }) {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const store = useStore() as ReturnType<typeof createApiStore>;
   const states = useListSubAgentStatesQuery();
   const [values, setValues] = useState<Record<Field, string>>({
@@ -69,7 +76,7 @@ export function SubagentCreate({
   });
 
   function review() {
-    if (!runValidate(() => validate(values))) return;
+    if (!runValidate(() => validate(values, msg))) return;
     setProblem(undefined);
     setStep("tpin");
   }

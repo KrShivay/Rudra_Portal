@@ -45,6 +45,7 @@ export const dmtMessages = {
     ifscInvalid: "Enter the 11-character IFSC.",
     ifscNotFound: "IFSC not found.",
     mobileRequired: "Enter a 10-digit mobile number starting with 6–9.",
+    fingerprintRequired: "Capture the customer's fingerprint before verifying.",
   },
   hi: {
     partialSuccess: "ट्रांसफ़र आंशिक रूप से सफल हुआ",
@@ -91,5 +92,6 @@ export const dmtMessages = {
     ifscInvalid: "11 अक्षरों का IFSC दर्ज करें।",
     ifscNotFound: "IFSC नहीं मिला।",
     mobileRequired: "6–9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।",
+    fingerprintRequired: "सत्यापन से पहले ग्राहक का फ़िंगरप्रिंट कैप्चर करें।",
   },
 } as const;

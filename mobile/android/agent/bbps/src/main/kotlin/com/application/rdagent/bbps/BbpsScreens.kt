@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,10 @@ import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitFormFocusState
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 import java.time.Instant
 import kotlinx.coroutines.launch
@@ -467,6 +472,9 @@ fun BbpsPayScreen(
             }
 
             item {
+                val fieldKeys = biller.params.map { it.name }
+                val formFocus = remember(fieldKeys) { KitFormFocusState(fieldKeys) }
+                KitScrollToFirstErrorEffect(errors = state.paramErrors, formState = formFocus)
                 KitCard {
                     Text(
                         text = biller.name,
@@ -491,7 +499,7 @@ fun BbpsPayScreen(
                                 placeholder = "${strings.selectPrefix}${param.label.lowercase()}",
                                 searchPlaceholder = strings.searchPlaceholder,
                                 error = state.paramErrors[param.name],
-                                modifier = Modifier.testTag("bbps-param-${param.name}"),
+                                modifier = Modifier.kitFormField(formFocus, param.name, focusable = false).testTag("bbps-param-${param.name}"),
                             )
                         } else {
                             KitTextField(
@@ -500,7 +508,7 @@ fun BbpsPayScreen(
                                 label = param.label,
                                 error = state.paramErrors[param.name],
                                 maxLength = param.maxLength.toInt(),
-                                modifier = Modifier.testTag("bbps-param-${param.name}"),
+                                modifier = Modifier.kitFormField(formFocus, param.name).testTag("bbps-param-${param.name}"),
                             )
                         }
                     }
@@ -617,6 +625,17 @@ fun BbpsPayerScreen(
     val colors = KitTheme.colors
     val v = state.payerValues
     val e = state.payerErrors
+    val formFocus = rememberKitFormFocusState(
+        "mobile", "name", "dob", "gender", "line1", "pinCode", "postOffice", "documentType", "documentNumber",
+    )
+    val errorMap = remember(e) {
+        mapOf(
+            "mobile" to e.mobile, "name" to e.name, "dob" to e.dob, "gender" to e.gender,
+            "line1" to e.line1, "pinCode" to e.pinCode, "postOffice" to e.postOffice,
+            "documentType" to e.documentType, "documentNumber" to e.documentNumber,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
 
     Scaffold(
         containerColor = colors.background,
@@ -648,6 +667,7 @@ fun BbpsPayerScreen(
                         error = e.mobile,
                         maxLength = 10,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.kitFormField(formFocus, "mobile").testTag("bbps-payer-mobile"),
                     )
                     KitTextField(
                         value = v.name,
@@ -655,6 +675,7 @@ fun BbpsPayerScreen(
                         label = strings.payerNameLabel,
                         error = e.name,
                         maxLength = 80,
+                        modifier = Modifier.kitFormField(formFocus, "name").testTag("bbps-payer-name"),
                     )
                     KitTextField(
                         value = v.dob,
@@ -662,6 +683,7 @@ fun BbpsPayerScreen(
                         label = strings.dobLabel,
                         placeholder = "YYYY-MM-DD",
                         error = e.dob,
+                        modifier = Modifier.kitFormField(formFocus, "dob").testTag("bbps-payer-dob"),
                     )
                     KitSearchSelect(
                         label = strings.genderLabel,
@@ -671,6 +693,7 @@ fun BbpsPayerScreen(
                         optionLabel = { it.second },
                         error = e.gender,
                         searchable = false,
+                        modifier = Modifier.kitFormField(formFocus, "gender", focusable = false).testTag("bbps-payer-gender"),
                     )
                     KitTextField(
                         value = v.line1,
@@ -678,6 +701,7 @@ fun BbpsPayerScreen(
                         label = strings.addressLabel,
                         error = e.line1,
                         maxLength = 100,
+                        modifier = Modifier.kitFormField(formFocus, "line1").testTag("bbps-payer-line1"),
                     )
                     KitTextField(
                         value = v.pinCode,
@@ -689,6 +713,7 @@ fun BbpsPayerScreen(
                         helperText = if (state.lookingUpPin) "Looking up post offices…" else null,
                         maxLength = 6,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.kitFormField(formFocus, "pinCode").testTag("bbps-payer-pinCode"),
                     )
                     KitSearchSelect(
                         label = strings.postOfficeLabel,
@@ -698,6 +723,7 @@ fun BbpsPayerScreen(
                         optionLabel = { it },
                         error = e.postOffice,
                         enabled = state.postOffices.isNotEmpty(),
+                        modifier = Modifier.kitFormField(formFocus, "postOffice", focusable = false).testTag("bbps-payer-postOffice"),
                     )
                     KitSearchSelect(
                         label = strings.idDocumentTypeLabel,
@@ -707,6 +733,7 @@ fun BbpsPayerScreen(
                         optionLabel = { it.second },
                         error = e.documentType,
                         searchable = false,
+                        modifier = Modifier.kitFormField(formFocus, "documentType", focusable = false).testTag("bbps-payer-documentType"),
                     )
                     KitTextField(
                         value = v.documentNumber,
@@ -714,6 +741,7 @@ fun BbpsPayerScreen(
                         label = strings.idDocumentNumberLabel,
                         error = e.documentNumber,
                         maxLength = 20,
+                        modifier = Modifier.kitFormField(formFocus, "documentNumber").testTag("bbps-payer-documentNumber"),
                     )
                 }
             }

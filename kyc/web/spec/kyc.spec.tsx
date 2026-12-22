@@ -292,10 +292,16 @@ describe("case actions", () => {
       open("/manager/cases/" + id, manager);
       fireEvent.click(await screen.findByRole("button", { name: "Reassign" }));
       const dialog = screen.getByRole("dialog", { name: "Reassign case" });
-      expect(within(dialog).getByRole("button", { name: "Confirm reassignment" })).toBeDisabled();
       await within(dialog).findByRole("button", { name: /^Officer/ });
+      click("Confirm reassignment");
+      expect(within(dialog).getByTestId("kyc-reassign-officer-error")).toHaveTextContent(
+        "Select an officer.",
+      );
+      expect(within(dialog).getByTestId("kyc-reassign-reason-error")).toHaveTextContent(
+        "Enter a reason for the reassignment.",
+      );
+      expect(within(dialog).getByRole("button", { name: /^Officer/ })).toHaveFocus();
       select("Officer", "Second Officer");
-      expect(within(dialog).getByRole("button", { name: "Confirm reassignment" })).toBeDisabled();
       fireEvent.change(within(dialog).getByRole("textbox", { name: "Reason" }), {
         target: { value: "Queue balancing" },
       });
@@ -1280,6 +1286,46 @@ describe("KYC-1 legacy parity", () => {
     expect(
       await screen.findByRole("alertdialog", { name: "Pending review created" }),
     ).toHaveTextContent(/Replacement image submitted for KYC review\./);
+  });
+
+  it("maps server fieldErrors onto QuickUpload fields and focuses the first bad field", async () => {
+    server.use(
+      http.post(origin + "/v1/kyc/profile/quick-upload", () =>
+        HttpResponse.json(
+          {
+            code: "VALIDATION_ERROR",
+            fieldErrors: { remarks: "Include ticket reference in remarks" },
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    open("/update-agent", manager);
+    await screen.findByRole("heading", { name: "Update agent details" });
+    fireEvent.change(screen.getByLabelText(/Contact Number/), {
+      target: { value: "9000000003" },
+    });
+    fireEvent.mouseDown(screen.getByLabelText(/Image Type/));
+    fireEvent.click(await screen.findByRole("option", { name: "Bank photo for verification" }));
+    const pngBytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+    const pngFile = new File([pngBytes], "bank.png", { type: "image/png" });
+    Object.defineProperty(pngFile, "arrayBuffer", {
+      value: async () => pngBytes.buffer,
+    });
+    fireEvent.change(screen.getByLabelText("Image"), { target: { files: [pngFile] } });
+    expect(await screen.findByText(/Selected: bank\.png/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Remarks/), {
+      target: { value: "Updated bank proof image" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    expect(await screen.findByRole("heading", { name: "Update agent image?" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm upload" }));
+
+    expect(await screen.findByTestId("kyc-upload-remarks-error")).toHaveTextContent(
+      "Include ticket reference in remarks",
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText(/Remarks/));
   });
 
   it("supports Dashboard officer search and drill-down and preserves Report filters on Back", async () => {

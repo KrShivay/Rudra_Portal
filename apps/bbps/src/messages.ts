@@ -10,6 +10,10 @@ export const bbpsMessages = {
     pinCheck: "Check the pincode.",
     docInvalid: "Enter a valid ID document number.",
     postOfficeRequired: "Choose a post office.",
+    complaintTypeRequired: "Select a complaint type.",
+    complaintDetailsRequired: "Enter complaint details.",
+    complaintDetailsMin: "Enter at least 5 characters describing the issue.",
+    consentRequired: "Confirm the BBPS terms before continuing.",
   },
   hi: {
     enterField: (label: string) => `${label} दर्ज करें।`,
@@ -22,5 +26,9 @@ export const bbpsMessages = {
     pinCheck: "पिनकोड जांचें।",
     docInvalid: "मान्य आईडी दस्तावेज़ नंबर दर्ज करें।",
     postOfficeRequired: "डाकघर चुनें।",
+    complaintTypeRequired: "शिकायत का प्रकार चुनें।",
+    complaintDetailsRequired: "शिकायत का विवरण दर्ज करें।",
+    complaintDetailsMin: "समस्या का वर्णन करने के लिए कम से कम 5 अक्षर दर्ज करें।",
+    consentRequired: "आगे बढ़ने से पहले BBPS शर्तों की पुष्टि करें।",
   },
 } as const;

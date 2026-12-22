@@ -11,9 +11,19 @@ import {
   Select,
   TextField,
 } from "@mui/material";
-import { Alert, Box, Button, Dialog, PageHeader, Paper, Stack, Typography } from "@rd/ui";
+import {
+  Alert,
+  Box,
+  Button,
+  Dialog,
+  PageHeader,
+  Paper,
+  Stack,
+  Typography,
+  useFieldErrors,
+} from "@rd/ui";
 import { ApiError, type KycApi, type QuickUploadInput } from "./api";
-import { RequestError, encodeDocumentFile, focusFirstError, useSubmission } from "./forms";
+import { RequestError, encodeDocumentFile, useSubmission } from "./forms";
 import { messages as m } from "./messages";
 import { showOutcome } from "./outcome";
 
@@ -37,13 +47,12 @@ const encodeImage = (file: File) =>
 type FieldKey = "agentMobile" | "imageType" | "file" | "remarks";
 
 export function QuickUpload({ api }: { api: KycApi }) {
-  const formRef = useRef<HTMLFormElement>(null);
   const clientRef = useRef<string>();
   const [agentMobile, setAgentMobile] = useState("");
   const [imageType, setImageType] = useState<QuickUploadInput["imageType"] | "">("");
   const [file, setFile] = useState<QuickUploadInput["file"]>();
   const [remarks, setRemarks] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
+  const fields = useFieldErrors<FieldKey>();
   const [confirmation, setConfirmation] = useState<QuickUploadInput>();
   const [result, setResult] = useState<{
     reviewId: string;
@@ -56,35 +65,19 @@ export function QuickUpload({ api }: { api: KycApi }) {
   function clearField(field: FieldKey) {
     clientRef.current = undefined;
     submission.clear();
-    setFieldErrors((prev) => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
+    fields.clearError(field);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const nextErrors: Partial<Record<FieldKey, string>> = {};
     const trimmedMobile = agentMobile.trim();
-    if (!mobilePattern.test(trimmedMobile)) {
-      nextErrors.agentMobile = "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.";
-    }
-    if (!imageType) {
-      nextErrors.imageType = "Select an image type.";
-    }
-    if (!file) {
-      nextErrors.file = "Choose a JPEG, PNG or WebP image up to 3 MiB.";
-    }
-    if (!remarks.trim()) {
-      nextErrors.remarks = "Enter remarks for replacing this image.";
-    }
-    setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) {
-      requestAnimationFrame(() => focusFirstError(formRef.current));
-      return;
-    }
+    const ok = fields.validate(() => ({
+      agentMobile: mobilePattern.test(trimmedMobile) ? undefined : m.quickUploadMobileRequired,
+      imageType: imageType ? undefined : m.quickUploadTypeRequired,
+      file: file ? undefined : m.quickUploadFileRequired,
+      remarks: remarks.trim() ? undefined : m.quickUploadRemarksRequired,
+    }));
+    if (!ok) return;
     clientRef.current ??= crypto.randomUUID();
     setConfirmation({
       agentMobile: trimmedMobile,
@@ -118,7 +111,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
         sx={{ width: "100%", maxWidth: 640, mx: "auto", p: { xs: 2.5, sm: 3.5 } }}
       >
         <Stack
-          ref={formRef}
+          ref={fields.formRef}
           component="form"
           onSubmit={submit}
           noValidate
@@ -163,12 +156,15 @@ export function QuickUpload({ api }: { api: KycApi }) {
               clearField("agentMobile");
               setAgentMobile(event.target.value);
             }}
-            error={!!fieldErrors.agentMobile}
-            helperText={fieldErrors.agentMobile ?? "10-digit agent mobile number"}
+            error={fields.errorFor("agentMobile")}
+            helperText={fields.helperFor("agentMobile", "10-digit agent mobile number")}
+            FormHelperTextProps={
+              fields.helperPropsFor("agentMobile", "kyc-upload-mobile") as object
+            }
             inputProps={{ maxLength: 10, inputMode: "numeric" }}
           />
 
-          <FormControl size="small" required error={!!fieldErrors.imageType}>
+          <FormControl size="small" required error={fields.errorFor("imageType")}>
             <InputLabel id="quick-upload-image-type-label">Image Type</InputLabel>
             <Select
               data-testid="kyc-upload-image-type"
@@ -180,7 +176,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
                 clearField("imageType");
                 setImageType(event.target.value as QuickUploadInput["imageType"]);
               }}
-              inputProps={{ "aria-invalid": !!fieldErrors.imageType }}
+              inputProps={{ "aria-invalid": fields.errorFor("imageType") }}
             >
               {imageTypes.map((option) => (
                 <MenuItem
@@ -192,7 +188,11 @@ export function QuickUpload({ api }: { api: KycApi }) {
                 </MenuItem>
               ))}
             </Select>
-            {fieldErrors.imageType && <FormHelperText>{fieldErrors.imageType}</FormHelperText>}
+            {fields.helperFor("imageType") && (
+              <FormHelperText data-testid="kyc-upload-image-type-error">
+                {fields.helperFor("imageType")}
+              </FormHelperText>
+            )}
           </FormControl>
 
           <Stack gap={0.5}>
@@ -210,7 +210,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
                 name="file"
                 type="file"
                 aria-label="Image"
-                aria-invalid={!!fieldErrors.file}
+                aria-invalid={fields.errorFor("file")}
                 accept=".jpeg,.jpg,.png,.webp,image/jpeg,image/png,image/webp"
                 onChange={(event) => {
                   const chosen = event.target.files?.[0];
@@ -223,10 +223,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
                       setFile(encoded);
                     } catch (err) {
                       setFile(undefined);
-                      setFieldErrors((prev) => ({
-                        ...prev,
-                        file: (err as Error).message,
-                      }));
+                      fields.setFieldError("file", (err as Error).message);
                     }
                   });
                 }}
@@ -237,12 +234,15 @@ export function QuickUpload({ api }: { api: KycApi }) {
                 Selected: {file.filename} ({Math.ceil(file.sizeBytes / 1024)} KiB)
               </Typography>
             )}
-            {fieldErrors.file && <FormHelperText error>{fieldErrors.file}</FormHelperText>}
+            {fields.helperFor("file") && (
+              <FormHelperText error data-testid="kyc-upload-image-input-error">
+                {fields.helperFor("file")}
+              </FormHelperText>
+            )}
           </Stack>
 
           <TextField
             data-testid="kyc-upload-remarks"
-            name="remarks"
             label="Remarks"
             required
             multiline
@@ -253,8 +253,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
               clearField("remarks");
               setRemarks(event.target.value);
             }}
-            error={!!fieldErrors.remarks}
-            helperText={fieldErrors.remarks}
+            {...fields.fieldProps("remarks", { testId: "kyc-upload-remarks" })}
             inputProps={{ maxLength: 500 }}
           />
 
@@ -315,10 +314,7 @@ export function QuickUpload({ api }: { api: KycApi }) {
                     message: `${m.quickUploadSuccess} Reference ${res.reviewId}`,
                   });
                 } catch (err) {
-                  if (err instanceof ApiError && err.fieldErrors) {
-                    setFieldErrors(err.fieldErrors as Partial<Record<FieldKey, string>>);
-                    requestAnimationFrame(() => focusFirstError(formRef.current));
-                  }
+                  fields.applyServerErrors(err);
                   throw err;
                 } finally {
                   setConfirmation(undefined);

@@ -7,6 +7,10 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
 import com.application.rdagent.common.ui.lastKnownGeoFix
+import com.application.rdagent.push.PushTokenProvider
+import com.application.rdagent.push.ReleasePushTokenProvider
+import com.application.rdagent.signin.AndroidSimBindingProvider
+import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 
@@ -25,4 +29,9 @@ private object ReleaseBackendFactory : AppBackendFactory {
 
     override fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider =
         IntentRdCaptureProvider(langProvider = { AppGraph.language.value }, launch = launch)
+
+    override fun createSimBindingProvider(): SimBindingProvider = AndroidSimBindingProvider()
+
+    override fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider =
+        ReleasePushTokenProvider()
 }

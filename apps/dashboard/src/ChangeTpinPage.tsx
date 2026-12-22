@@ -5,7 +5,7 @@ import {
   useIssueTpinChangeOtpMutation,
   type IssueTpinChangeOtpApiResponse,
 } from "@rd/api-client";
-import { useSession, useSessionActions } from "@rd/platform";
+import { useLanguage, useSession, useSessionActions } from "@rd/platform";
 import {
   Alert,
   Box,
@@ -16,10 +16,10 @@ import {
   ResendTimer,
   Stack,
   Typography,
+  useFieldErrors,
   useRemainingSeconds,
 } from "@rd/ui";
 import {
-  confirmationError,
   CredentialError,
   credentialFields,
   CredentialFrame,
@@ -28,11 +28,14 @@ import {
   weakPinHint,
 } from "./credential-change";
 import { formatIst } from "./ist";
+import { dashboardMessages } from "./messages";
 
 const steps = ["Send OTP", "Verify and change TPIN", "Done"] as const;
 type Challenge = IssueTpinChangeOtpApiResponse & { issuedAt: number };
 
 export function Component() {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const { refresh } = useSessionActions();
   const session = useSession();
   const { dispatch, run, busy, feedback, remaining, clearFeedback } = useCredentialTask();
@@ -43,6 +46,7 @@ export function Component() {
   const [confirmation, setConfirmation] = useState("");
   const [used, setUsed] = useState(false);
   const [done, setDone] = useState(false);
+  const fields = useFieldErrors<"otp" | "next" | "confirmation">();
   const otpInput = useRef<HTMLInputElement>(null);
   const sendButton = useRef<HTMLButtonElement>(null);
   const expiry = useRemainingSeconds(
@@ -54,9 +58,6 @@ export function Component() {
   const exhausted =
     feedback?.code === "OTP_LIMIT_REACHED" ||
     Boolean(challenge && (used || !expiry) && challenge.sendsLeft === 0);
-  const mismatch = confirmation.length === 6 && confirmation !== next;
-  const ready =
-    !used && expiry > 0 && otp.length === 6 && next.length === 6 && next === confirmation;
   const blocked = busy || remaining > 0 || locked || setup;
   const until = session.status === "active" ? session.moneyBlockedUntil : null;
 
@@ -77,7 +78,14 @@ export function Component() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!challenge || !ready || blocked || exhausted) return;
+    if (!challenge || blocked || exhausted || used || !expiry) return;
+    const ok = fields.validate(() => ({
+      otp: otp.length === 6 ? undefined : msg.otpRequired,
+      next: next.length === 6 ? undefined : msg.tpinRequired,
+      confirmation:
+        confirmation.length === 6 && confirmation === next ? undefined : msg.codeMismatch,
+    }));
+    if (!ok) return;
     void run(
       async () => {
         const request = dispatch(
@@ -139,7 +147,14 @@ export function Component() {
           </Button>
         </>
       ) : challenge ? (
-        <Stack component="form" autoComplete="off" onSubmit={submit} spacing={1.5}>
+        <Stack
+          ref={fields.formRef}
+          component="form"
+          autoComplete="off"
+          noValidate
+          onSubmit={submit}
+          spacing={1.5}
+        >
           <Typography variant="body2">
             Enter the OTP sent to your registered mobile and choose a new TPIN.
           </Typography>
@@ -155,7 +170,11 @@ export function Component() {
               testId="profile-tpin-otp"
               label="OTP"
               value={otp}
-              onChange={setOtp}
+              onChange={(value) => {
+                setOtp(value);
+                fields.clearError("otp");
+              }}
+              error={fields.helperFor("otp")}
               inputRef={otpInput}
               readOnly={blocked || exhausted || used || !expiry}
             />
@@ -166,19 +185,28 @@ export function Component() {
           <Box sx={{ ...credentialFields, "& > *": { width: "100%", maxWidth: 420 } }}>
             {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <PinInput
+              testId="profile-tpin-next"
               label="New TPIN"
               value={next}
-              onChange={setNext}
+              onChange={(value) => {
+                setNext(value);
+                fields.clearError("next");
+              }}
+              error={fields.helperFor("next")}
               readOnly={blocked || exhausted}
               helperText={weakPinHint + " Your TPIN must differ from your PIN."}
             />
             {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
             <PinInput
+              testId="profile-tpin-confirm"
               label="Confirm TPIN"
               value={confirmation}
-              onChange={setConfirmation}
+              onChange={(value) => {
+                setConfirmation(value);
+                fields.clearError("confirmation");
+              }}
               readOnly={blocked || exhausted}
-              error={mismatch ? confirmationError : undefined}
+              error={fields.helperFor("confirmation")}
             />
           </Box>
           {exhausted ? (
@@ -197,7 +225,7 @@ export function Component() {
               data-testid="profile-tpin-submit"
               type="submit"
               variant="contained"
-              disabled={blocked || !ready}
+              disabled={blocked || used || !expiry}
               sx={{ alignSelf: { md: "flex-start" } }}
             >
               Change TPIN

@@ -367,7 +367,7 @@ export function Users({ profile }: { profile: Profile }) {
           submit={save}
           label={action.kind === "toggle" ? m.confirm : m.save}
         >
-          {(fields) =>
+          {(_fields, help) =>
             action.kind === "toggle" ? (
               <Typography>{action.user.email}</Typography>
             ) : (
@@ -381,7 +381,7 @@ export function Users({ profile }: { profile: Profile }) {
                     required
                     inputProps={{ maxLength: 254, "data-testid": "admin-user-email" }}
                     autoFocus
-                    error={fields.includes("email")}
+                    {...help("email")}
                   />
                 )}
                 <TextField
@@ -392,7 +392,7 @@ export function Users({ profile }: { profile: Profile }) {
                   required
                   inputProps={{ maxLength: 120, "data-testid": "admin-user-name" }}
                   autoFocus={action.kind === "edit"}
-                  error={fields.includes("name")}
+                  {...help("name")}
                 />
                 {target?.id !== profile.id && (
                   <TextField

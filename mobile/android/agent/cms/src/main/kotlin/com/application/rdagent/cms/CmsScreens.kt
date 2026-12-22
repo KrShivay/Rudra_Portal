@@ -61,6 +61,10 @@ import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitFormFocusState
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 import kotlinx.coroutines.delay
 
@@ -125,6 +129,15 @@ fun CmsHomeScreen(
             }
         },
     ) { padding ->
+        val fieldIds = listOf("biller") + state.selectedBiller?.fields?.map { it.id }.orEmpty()
+        val formFocus = remember(fieldIds) { KitFormFocusState(fieldIds) }
+        val errorMap = remember(state.billerError, state.fieldErrors) {
+            buildMap<String, String?> {
+                put("biller", state.billerError)
+                putAll(state.fieldErrors)
+            }
+        }
+        KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -190,7 +203,6 @@ fun CmsHomeScreen(
                         )
                     }
                 }
-
                 item(key = "biller-section") {
                     when {
                         state.billersLoading && state.billers.isEmpty() -> KitSkeletonCard()
@@ -211,7 +223,7 @@ fun CmsHomeScreen(
                                 placeholder = strings.selectBillerPlaceholder,
                                 error = state.billerError,
                                 enabled = !state.fetchingReference,
-                                modifier = Modifier.testTag("cms-biller-select"),
+                                modifier = Modifier.kitFormField(formFocus, "biller", focusable = false).testTag("cms-biller-select"),
                             )
                         }
                     }
@@ -242,6 +254,7 @@ fun CmsHomeScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .kitFormField(formFocus, field.id)
                                 .testTag("cms-field-${field.id}"),
                         )
                     }

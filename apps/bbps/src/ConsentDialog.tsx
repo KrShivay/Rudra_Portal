@@ -9,8 +9,9 @@ import {
   FormHelperText,
 } from "@mui/material";
 import { useSubmitBbpsConsentMutation } from "@rd/api-client";
-import { describeApiError } from "@rd/platform";
-import { Alert, Button, Dialog, Stack, Typography } from "@rd/ui";
+import { describeApiError, useLanguage } from "@rd/platform";
+import { Alert, Button, Dialog, Stack, Typography, useFieldErrors } from "@rd/ui";
+import { bbpsMessages } from "./messages";
 
 export function ConsentDialog({
   open,
@@ -21,21 +22,19 @@ export function ConsentDialog({
   message: string;
   onAccepted: () => void;
 }) {
+  const { language } = useLanguage();
+  const msg = bbpsMessages[language];
   const [checked, setChecked] = useState(false);
-  const [validationError, setValidationError] = useState<string>();
+  const fields = useFieldErrors<"consent">();
   const [submitConsent, state] = useSubmitBbpsConsentMutation();
 
   async function accept() {
-    if (!checked) {
-      setValidationError("Confirm the BBPS terms before continuing.");
-      return;
-    }
-    setValidationError(undefined);
+    if (!fields.validate(() => ({ consent: checked ? undefined : msg.consentRequired }))) return;
     try {
       await submitConsent({ body: { accepted: true } }).unwrap();
       onAccepted();
-    } catch {
-      // Displayed below via state.error.
+    } catch (error) {
+      fields.applyServerErrors(error);
     }
   }
 
@@ -50,32 +49,37 @@ export function ConsentDialog({
     >
       <DialogTitle id="bbps-consent-title">BBPS terms &amp; consent</DialogTitle>
       <DialogContent dividers>
-        <Stack spacing={2}>
+        <Stack spacing={2} ref={fields.formRef}>
           <Typography variant="body2">{message}</Typography>
-          <Stack>
+          <Stack data-field="consent">
             <FormControlLabel
               control={
                 <Checkbox
                   data-testid="bbps-consent-control"
                   checked={checked}
-                  inputProps={{ "data-testid": "bbps-consent-checkbox" } as object}
+                  inputProps={
+                    {
+                      "data-testid": "bbps-consent-checkbox",
+                      "aria-invalid": fields.errorFor("consent") || undefined,
+                    } as object
+                  }
                   onChange={(event) => {
                     setChecked(event.target.checked);
-                    if (event.target.checked) setValidationError(undefined);
+                    if (event.target.checked) fields.clearError("consent");
                   }}
                 />
               }
               label="I accept the BBPS operating terms"
             />
-            {validationError && (
+            {fields.helperFor("consent") && (
               <FormHelperText error data-testid="bbps-consent-validation-error">
-                {validationError}
+                {fields.helperFor("consent")}
               </FormHelperText>
             )}
           </Stack>
-          {state.isError && (
+          {state.isError && !fields.hasErrors && (
             <Alert severity="error" data-testid="bbps-consent-error">
-              {describeApiError(state.error).message}
+              {describeApiError(state.error, language).message}
             </Alert>
           )}
         </Stack>

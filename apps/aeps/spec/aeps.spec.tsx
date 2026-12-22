@@ -289,7 +289,7 @@ it("requires a fresh capture when agent authentication fails", async () => {
   expect(
     within(dialog).getByRole("group", { name: "Agent fingerprint" }),
   ).toHaveAccessibleDescription("Fingerprint verification failed.");
-  expect(within(dialog).getByRole("button", { name: "Authenticate" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Authenticate" })).toBeEnabled();
   expect(within(dialog).getByRole("button", { name: "Detect device" })).toBeVisible();
 });
 
@@ -449,7 +449,7 @@ it("opens a re-authentication dialog when AGENT_AUTH_REQUIRED occurs, keeps perm
   expect(within(dialog).getByText(/Use your own fingerprint/)).toBeVisible();
   expect(within(dialog).getByRole("button", { name: "Detect device" })).toBeEnabled();
   expect(within(dialog).getByRole("link", { name: /RD service/i })).toBeVisible();
-  expect(within(dialog).getByRole("button", { name: "Authenticate" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "Authenticate" })).toBeEnabled();
   expect(screen.getByRole("tab", { name: "Cash withdrawal", hidden: true })).toBeInTheDocument();
 
   // Cancel closes the dialog and leaves permitted form values intact without Aadhaar or PID.

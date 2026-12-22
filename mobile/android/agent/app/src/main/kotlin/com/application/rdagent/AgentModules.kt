@@ -12,5 +12,6 @@ import com.application.rdagent.upi.UpiModule
 import com.application.rdagent.pg.PgModule
 import com.application.rdagent.cms.CmsModule
 import com.application.rdagent.network.NetworkModule
+import com.application.rdagent.registration.RegistrationModule
 
-val allAgentModules: List<AgentModule> = listOf(DashboardModule, RechargeModule, BbpsModule, CreditModule, SettlementModule, DmtModule, AepsModule, UpiModule, PgModule, CmsModule, NetworkModule)
+val allAgentModules: List<AgentModule> = listOf(DashboardModule, RechargeModule, BbpsModule, CreditModule, SettlementModule, DmtModule, AepsModule, UpiModule, PgModule, CmsModule, NetworkModule, RegistrationModule)

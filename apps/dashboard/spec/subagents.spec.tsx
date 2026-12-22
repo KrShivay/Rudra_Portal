@@ -161,7 +161,7 @@ it("validates the form, then creates with the TPIN and opens the new sub-agent",
   fill(dialog, "Mobile number", "9811100077");
   fill(dialog, "PIN code", "41");
   fireEvent.click(dialog.getByRole("button", { name: "Continue to TPIN" }));
-  expect(dialog.getByText("Enter a 6-digit PIN code")).toBeVisible();
+  expect(dialog.getByText("Enter a 6 digit PIN code.")).toBeVisible();
   fill(dialog, "PIN code", "411001");
   fireEvent.click(dialog.getByRole("button", { name: "Continue to TPIN" }));
   await enterTpin();
@@ -278,7 +278,8 @@ it("updates services and limit with the TPIN, and blocks a limit above the manag
   fireEvent.click(screen.getByRole("checkbox", { name: "Bill payments" }));
   fireEvent.change(screen.getByLabelText("Limit (₹)"), { target: { value: "100001" } });
   expect(screen.getByText(/Cannot be more than your own limit/)).toBeVisible();
-  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(screen.getByLabelText("Limit (₹)")).toHaveFocus();
   fireEvent.change(screen.getByLabelText("Limit (₹)"), { target: { value: "40000" } });
   expect(save).toBeEnabled();
   fireEvent.click(save);

@@ -113,6 +113,7 @@ import com.application.rdagent.common.api.generated.AppListTransactionsResponseI
 import com.application.rdagent.common.api.generated.AppLoginRequest
 import com.application.rdagent.common.api.generated.AppLoginResponse
 import com.application.rdagent.common.api.generated.AppLoginResponseMethod
+import com.application.rdagent.common.api.generated.AppLoginResponseSimBinding
 import com.application.rdagent.common.api.generated.AppLogoutResponse
 import com.application.rdagent.common.api.generated.AppNonceResponse
 import com.application.rdagent.common.api.generated.AppOtpResendResponse
@@ -294,6 +295,8 @@ class FakeAppTransport : AppTransport {
             }
             pathOrUrl.startsWith("/app/auth/v1/challenge/") && pathOrUrl.endsWith("/otp/resend") -> handleResend()
             pathOrUrl.startsWith("/app/auth/v1/challenge/") && pathOrUrl.endsWith("/otp/verify") -> handleVerifyOtp(jsonBody)
+            pathOrUrl.startsWith("/app/auth/v1/challenge/") && pathOrUrl.endsWith("/otp/fallback") -> handleResend()
+            pathOrUrl == "/app/push/v1/push-tokens" -> ok("""{"status":"ok"}""")
             pathOrUrl == "/app/auth/v1/device" -> handleBindDevice(jsonBody)
             pathOrUrl == "/app/auth/v1/pin/setup" -> handleSetupPin(jsonBody)
             pathOrUrl == "/app/auth/v1/nonce" -> ok(
@@ -428,9 +431,23 @@ class FakeAppTransport : AppTransport {
                     method = method,
                     expiresIn = 300,
                     maskedMobile = maskedMobile,
+                    simBinding = if (simBindingMode) {
+                        AppLoginResponseSimBinding(
+                            destination = "+919999999999",
+                            payload = "RDA 123456",
+                        )
+                    } else {
+                        null
+                    },
                 ),
             ),
         )
+    }
+
+    fun simulateBindingSmsSent(challengeId: String) = synchronized(lock) {
+        if (challengeId == activeChallengeId) {
+            challengeVerified = true
+        }
     }
 
     private fun handleResend(): RawHttpResponse {

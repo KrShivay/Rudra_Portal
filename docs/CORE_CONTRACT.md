@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, and agent onboarding. The current version is `1.0.0-draft.45`.
+back-office KYC reviews and profile corrections, agent onboarding, and registration. The current version is `1.0.0-draft.46`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -37,6 +37,7 @@ English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
 
+- `1.0.0-draft.46` adds server-driven registration and allowlisted redirects.
 - `1.0.0-draft.45` adds optional device-location metadata on agent writes.
 - `1.0.0-draft.44` adds device subscription status and distributor dispatch to active sub-agents.
 
@@ -900,6 +901,62 @@ which events, tracking details and reversal rules will Core expose? Can a paid
 order be allocated before physical delivery? Which directory states qualify a
 recipient? Confirm when subscriptions start, who renews them, how they are billed
 (see question 36), and whether dispatch moves the subscription or serial assignment.
+
+## Registration and session redirects (draft 46)
+
+Paths below are relative to `/v1/agents/{agentId}/registration`.
+
+| Operation                | Method and path             | Purpose                                                                 |
+| ------------------------ | --------------------------- | ----------------------------------------------------------------------- |
+| `listRegistrations`      | `GET /` (registration root) | Return `{ items, redirect? }` with only options available to the agent. |
+| `getRegistrationStep`    | `GET /{option}`             | Resume the current step for this agent and option.                      |
+| `submitRegistrationStep` | `POST /{option}`            | Accept `{ stepId, payload, clientRef }` and return the next step.       |
+
+Each item has `option`, `titleCode`, `status`, `retryAllowed`, and optional
+`reasonCode`, `currentStepId`, and `title: { en, hi }` for configured labels. Statuses are
+`not_started`, `in_progress`, `pending_review`, `active`, and `rejected`.
+Clients render only the items returned by Core and resume from the current step on a reload.
+
+Every step carries a version-specific opaque `stepId` and a `kind`:
+
+| Kind        | Step data                                                                                                                                                                                             | Payload                                                                                                                        |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `form`      | `fieldSchemaVersion: 1`, `fields` from the shared onboarding field schema, and `hi` with translations keyed by the fields' text references. English fallback is the onboarding text reference's `en`. | Object keyed by field key.                                                                                                     |
+| `otp`       | `challengeId`, UTC `resendAfter` and `expiresAt`.                                                                                                                                                     | `{ action: "verify", challengeId, otp }` or `{ action: "resend", challengeId }`. Resend returns a fresh challenge and step ID. |
+| `biometric` | `capture: { provider: "rd", modality: "finger" or "face", pidOptions }`.                                                                                                                              | `{ outcome: "captured", pidData }`, `{ outcome: "rd_missing" }`, or `{ outcome: "capture_failed" }`.                           |
+| `info`      | `messageCode` and optional `action` (`continue` or `retry`).                                                                                                                                          | `{ action }` when the step advertises an action.                                                                               |
+| `done`      | Final `status` (`active`, `pending_review`, or `rejected`) and optional `reasonCode`.                                                                                                                 | No actions.                                                                                                                    |
+
+The write key is a UUID in `Idempotency-Key`, equal to `clientRef`. Core atomically
+stores the successful result with the transition. Reusing the key for the same agent,
+option and step returns the original result before checking the current step. A new key
+for a stale step returns 409 `REGISTRATION_STEP_STALE`. A retry on the current terminal
+step returns 409 `REGISTRATION_RETRY_REFUSED`. The client invites a retry only where
+the server advertises it. OTP can return 409 `REGISTRATION_OTP_COOLDOWN` or
+`REGISTRATION_OTP_EXPIRED`, and 422 `REGISTRATION_OTP_INVALID`. Retain the same key
+when retrying an uncertain submission and use a new key for a new action.
+
+Portal routes use `/v1/registration` and app routes use `/app/registration/v1` with the
+same list, GET, and POST shape. Public submits omit `clientRef` and carry the
+header. The BFF checks current form payloads using the shared onboarding evaluator,
+returning 400 `REGISTRATION_FORM_INVALID` with field paths and message codes in
+`fieldErrors`. Core validates again at the transition. Localized titles and result
+messages can be included by the BFF. Registration has no TPIN challenge.
+Location follows draft 45. The BFF audits authenticated submits with request metadata
+and location. Aadhaar, OTP and PID are forwarded only to Core and excluded from BFF
+storage, logs, audit metadata, responses and idempotency records. Core must also
+exclude them from logging and response data.
+
+Core may add `redirect: { target, reason }` to the list and any step response.
+The BFF uses the list redirect on portal `GET /v1/me` and app
+`GET /app/auth/v1/session` after authentication. Redirects have a stable reason code
+and the same in-app route on both surfaces: `/registration` or
+`/registration/<option>` on web, `rd://registration` or `rd://registration/<option>`
+on app. An option starts with a lowercase Latin letter and has up to 63 additional
+lowercase Latin letters, digits, underscores or hyphens. Targets are exact and
+case-sensitive. The BFF and clients ignore all other targets, including hosts,
+extra segments, encodings, query strings and fragments. A redirect is a navigation
+hint and does not grant access.
 
 ## Agent KYC
 

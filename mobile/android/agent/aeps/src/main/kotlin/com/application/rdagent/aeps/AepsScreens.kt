@@ -61,6 +61,9 @@ import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 import java.util.Locale
 
@@ -151,6 +154,16 @@ fun AepsHomeScreen(
                 )
             }
             else -> {
+                val formFocus = rememberKitFormFocusState("bank", "aadhaar", "mobile", "amount")
+                val errorMap = remember(state.bankError, state.aadhaarError, state.mobileError, state.amountError) {
+                    mapOf(
+                        "bank" to state.bankError,
+                        "aadhaar" to state.aadhaarError,
+                        "mobile" to state.mobileError,
+                        "amount" to state.amountError,
+                    )
+                }
+                KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(padding).testTag("aeps-home-list"),
                     contentPadding = PaddingValues(KitTheme.spacing.lg),
@@ -258,7 +271,7 @@ fun AepsHomeScreen(
                                 searchPlaceholder = AepsStrings.searchBankLabel(lang),
                                 emptyText = AepsStrings.noMatchingBanksLabel(lang),
                                 error = state.bankError,
-                                modifier = Modifier.testTag("aeps-bank-select"),
+                                modifier = Modifier.kitFormField(formFocus, "bank", focusable = false).testTag("aeps-bank-select"),
                             )
                         }
                     }
@@ -274,7 +287,7 @@ fun AepsHomeScreen(
                                     error = state.aadhaarError,
                                     maxLength = 12,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                                    modifier = Modifier.testTag("aeps-aadhaar"),
+                                    modifier = Modifier.kitFormField(formFocus, "aadhaar").testTag("aeps-aadhaar"),
                                 )
                                 KitTextField(
                                     value = state.mobileInput,
@@ -284,7 +297,7 @@ fun AepsHomeScreen(
                                     error = state.mobileError,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                                     singleLine = true,
-                                    modifier = Modifier.testTag("aeps-mobile"),
+                                    modifier = Modifier.kitFormField(formFocus, "mobile").testTag("aeps-mobile"),
                                 )
                                 if (state.kind.isMoney) {
                                     val stepPaise = state.limits?.stepForBank(state.selectedBankIin)
@@ -292,7 +305,7 @@ fun AepsHomeScreen(
                                         value = state.amountInput,
                                         onValueChange = onAmountChange,
                                         label = AepsStrings.amountLabel(lang),
-                                        fieldModifier = Modifier.testTag("aeps-amount"),
+                                        fieldModifier = Modifier.kitFormField(formFocus, "amount").testTag("aeps-amount"),
                                         placeholder = AepsStrings.amountPlaceholder(lang),
                                         helperText = state.limits?.let {
                                             AepsStrings.amountLimitsHelper(

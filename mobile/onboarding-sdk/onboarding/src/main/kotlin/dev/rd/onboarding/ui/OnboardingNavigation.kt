@@ -551,6 +551,7 @@ private fun StepPage(
                         viewModel.mobile, viewModel.pan, state.busy,
                         onContinue = { mobile, pan -> submit(StepInput.Identity(mobile, pan)) },
                         onBack = onBack,
+                        bffErrors = state.fieldErrors,
                     )
                     MOBILE_OTP, EMAIL_OTP -> {
                         step.otp?.let { ApplicationOtp(it, state.busy, step.currentStep, viewModel, state.smsDelivery) }
@@ -559,6 +560,7 @@ private fun StepPage(
                         viewModel.draft(EMAIL, DraftField.EMAIL, step.details.personal.email.ifBlank { viewModel.email }),
                         state.busy, { submit(StepInput.Email(it)) }, onBack,
                         onEdit = { viewModel.saveDraft(EMAIL, DraftField.EMAIL, it) },
+                        bffErrors = state.fieldErrors,
                     )
                     AGENT_TYPE -> AgentTypeScreen(step.agentType, state.busy, submit, onBack)
                     else -> ApplicationStep(
@@ -833,11 +835,11 @@ internal fun StepButtons(
 }
 
 @Composable
-internal fun StepErrorText(message: String) {
+internal fun StepErrorText(message: String, tag: String = "step-error") {
     Text(
         message,
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.testTag("step-error").semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
     )
 }

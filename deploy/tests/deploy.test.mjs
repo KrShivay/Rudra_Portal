@@ -32,6 +32,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
       "CMS_DOMAIN",
       "NETWORK_DOMAIN",
       "DEVICES_DOMAIN",
+      "REGISTRATION_DOMAIN",
       "BROTLI",
       "METRICS_LISTEN",
       "METRICS_ALLOW",
@@ -54,6 +55,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
     assert.equal(readdirSync(defaults).includes("cms.conf"), true);
     assert.equal(readdirSync(defaults).includes("network.conf"), true);
     assert.equal(readdirSync(defaults).includes("devices.conf"), true);
+    assert.equal(readdirSync(defaults).includes("registration.conf"), true);
     assert.equal(readdirSync(defaults).includes("metrics.conf"), false);
     const domains = parseEnv(read("../nginx/domains.env"));
     for (const directory of ["", "snippets"]) {
@@ -69,11 +71,11 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
           expected = expected
             .replace(
               "script-src 'self';",
-              `script-src 'self' https://${domains.DASHBOARD_DOMAIN} https://${domains.CREDIT_DOMAIN} https://${domains.RECHARGE_DOMAIN} https://${domains.BBPS_DOMAIN} https://${domains.DMT_DOMAIN} https://${domains.AEPS_DOMAIN} https://${domains.SETTLEMENT_DOMAIN} https://${domains.UPI_DOMAIN} https://${domains.PG_DOMAIN} https://${domains.INSURANCE_DOMAIN} https://${domains.CMS_DOMAIN} https://${domains.NETWORK_DOMAIN} https://${domains.DEVICES_DOMAIN};`,
+              `script-src 'self' https://${domains.DASHBOARD_DOMAIN} https://${domains.CREDIT_DOMAIN} https://${domains.RECHARGE_DOMAIN} https://${domains.BBPS_DOMAIN} https://${domains.DMT_DOMAIN} https://${domains.AEPS_DOMAIN} https://${domains.SETTLEMENT_DOMAIN} https://${domains.UPI_DOMAIN} https://${domains.PG_DOMAIN} https://${domains.INSURANCE_DOMAIN} https://${domains.CMS_DOMAIN} https://${domains.NETWORK_DOMAIN} https://${domains.DEVICES_DOMAIN} https://${domains.REGISTRATION_DOMAIN};`,
             )
             .replace(
               "connect-src 'self' ",
-              `connect-src 'self' https://${domains.DASHBOARD_DOMAIN} https://${domains.CREDIT_DOMAIN} https://${domains.RECHARGE_DOMAIN} https://${domains.BBPS_DOMAIN} https://${domains.DMT_DOMAIN} https://${domains.AEPS_DOMAIN} https://${domains.SETTLEMENT_DOMAIN} https://${domains.UPI_DOMAIN} https://${domains.PG_DOMAIN} https://${domains.INSURANCE_DOMAIN} https://${domains.CMS_DOMAIN} https://${domains.NETWORK_DOMAIN} https://${domains.DEVICES_DOMAIN} `,
+              `connect-src 'self' https://${domains.DASHBOARD_DOMAIN} https://${domains.CREDIT_DOMAIN} https://${domains.RECHARGE_DOMAIN} https://${domains.BBPS_DOMAIN} https://${domains.DMT_DOMAIN} https://${domains.AEPS_DOMAIN} https://${domains.SETTLEMENT_DOMAIN} https://${domains.UPI_DOMAIN} https://${domains.PG_DOMAIN} https://${domains.INSURANCE_DOMAIN} https://${domains.CMS_DOMAIN} https://${domains.NETWORK_DOMAIN} https://${domains.DEVICES_DOMAIN} https://${domains.REGISTRATION_DOMAIN} `,
             );
         assert.equal(readFileSync(resolve(defaults, directory, name), "utf8"), expected);
       }
@@ -145,6 +147,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
       "cms",
       "network",
       "devices",
+      "registration",
     ]) {
       const config = readFileSync(resolve(local, `${remote}.conf`), "utf8");
       assert.ok(config.includes(`server_name ${remote}.example.test;`));
@@ -178,7 +181,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
     }
     const csp = readFileSync(resolve(local, "snippets/portal-headers.conf"), "utf8");
     const origins =
-      "https://dashboard.example.test:8443 https://credit.example.test:8443 https://recharge.example.test:8443 https://bbps.example.test:8443 https://dmt.example.test:8443 https://aeps.example.test:8443 https://settlement.example.test:8443 https://upi.example.test:8443 https://pg.example.test:8443 https://insurance.example.test:8443 https://cms.example.test:8443 https://network.example.test:8443 https://devices.example.test:8443";
+      "https://dashboard.example.test:8443 https://credit.example.test:8443 https://recharge.example.test:8443 https://bbps.example.test:8443 https://dmt.example.test:8443 https://aeps.example.test:8443 https://settlement.example.test:8443 https://upi.example.test:8443 https://pg.example.test:8443 https://insurance.example.test:8443 https://cms.example.test:8443 https://network.example.test:8443 https://devices.example.test:8443 https://registration.example.test:8443";
     assert.ok(csp.includes(`script-src 'self' ${origins};`));
     assert.ok(csp.includes(`connect-src 'self' ${origins} `));
     assert.match(csp, /; img-src 'self' data: blob:;/);
@@ -337,6 +340,7 @@ test("production HTML and remote manifests pin assets to a retained release", ()
         cms: "https://cms.example.test/mf-manifest.json",
         network: "https://network.example.test/mf-manifest.json",
         devices: "https://devices.example.test/mf-manifest.json",
+        registration: "https://registration.example.test/mf-manifest.json",
       },
       flags: { mockApi: false },
     };
@@ -408,6 +412,10 @@ test("production HTML and remote manifests pin assets to a retained release", ()
     assert.equal(
       JSON.parse(readFileSync(resolve(work, "config.json"))).remotes.devices,
       "https://devices.example.test/releases/devices/r1/mf-manifest.json",
+    );
+    assert.equal(
+      JSON.parse(readFileSync(resolve(work, "config.json"))).remotes.registration,
+      "https://registration.example.test/releases/registration/r1/mf-manifest.json",
     );
     config.flags.mockApi = true;
     writeFileSync(resolve(work, "public.json"), JSON.stringify(config));

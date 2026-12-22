@@ -25,6 +25,7 @@ export const aepsMessages = {
     mobileRequired: "Enter the 10-digit customer mobile number.",
     amountInvalid: "Enter an amount greater than ₹0 with up to two decimal places.",
     consentRequired: "Consent is required to continue.",
+    captureRequired: "Capture your fingerprint before authenticating.",
   },
   hi: {
     amountRange: (min: string, max: string, step: string) =>
@@ -52,5 +53,6 @@ export const aepsMessages = {
     mobileRequired: "ग्राहक का 10 अंकों का मोबाइल नंबर दर्ज करें।",
     amountInvalid: "₹0 से अधिक की राशि दर्ज करें (अधिकतम दो दशमलव)।",
     consentRequired: "आगे बढ़ने के लिए सहमति आवश्यक है।",
+    captureRequired: "प्रमाणीकरण से पहले अपना फ़िंगरप्रिंट कैप्चर करें।",
   },
 } as const;

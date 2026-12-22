@@ -1,5 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
+  focusFirstError,
   formatDateTime,
   Alert,
   Button,
@@ -9,7 +10,7 @@ import {
   Typography,
   useToast,
 } from "@rd/ui";
-import { DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { DialogActions, DialogContent, DialogTitle, type FormHelperTextProps } from "@mui/material";
 import { describeError, messages as m } from "./messages";
 import { isApiErrorObject, isInlineApiError } from "./outcome";
 
@@ -54,6 +55,24 @@ export function useSubmission() {
   return { busy, error, run };
 }
 
+export type FieldHelp = (name: string) => {
+  error: boolean;
+  helperText?: string;
+  FormHelperTextProps?: Partial<FormHelperTextProps>;
+};
+
+/** Checks every named control at once so each bad field gets its own message. */
+function collectInvalid(form: HTMLFormElement) {
+  const found: Record<string, string> = {};
+  for (const element of Array.from(form.elements)) {
+    const control = element as HTMLInputElement;
+    if (!control.name || control.disabled || control.willValidate === false) continue;
+    if (control.checkValidity() || control.name in found) continue;
+    found[control.name] = control.validity.valueMissing ? m.requiredField : m.invalidField;
+  }
+  return found;
+}
+
 export function ActionDialog({
   testId,
   title,
@@ -67,7 +86,7 @@ export function ActionDialog({
 }: {
   testId?: string;
   title: string;
-  children?: (fields: string[]) => ReactNode;
+  children?: (fields: string[], help: FieldHelp) => ReactNode;
   close: () => void;
   submit: (data: FormData) => Promise<void>;
   label?: string;
@@ -76,10 +95,41 @@ export function ActionDialog({
   destructive?: boolean;
 }) {
   const { busy, error, run } = useSubmission();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const invalidFields = [...new Set([...(error?.fields ?? []), ...Object.keys(local)])];
+  const invalidKey = invalidFields.join("|");
+  useEffect(() => {
+    if (invalidKey) focusFirstError(formRef.current, invalidKey.split("|"));
+  }, [invalidKey, error]);
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    if (validate) {
+      const found = collectInvalid(form);
+      setLocal(found);
+      if (Object.keys(found).length) return;
+    }
+    const data = new FormData(form);
     void run(() => submit(data));
+  }
+  function help(name: string) {
+    const bad = invalidFields.includes(name);
+    return {
+      error: bad,
+      helperText: bad ? (local[name] ?? m.invalidField) : undefined,
+      ...(bad
+        ? {
+            FormHelperTextProps: { "data-testid": `${name}-error` } as Partial<FormHelperTextProps>,
+          }
+        : {}),
+    };
+  }
+  function clearLocal(event: FormEvent<HTMLFormElement>) {
+    const name = (event.target as HTMLInputElement).name;
+    if (name && name in local) {
+      setLocal(({ [name]: _removed, ...rest }) => rest);
+    }
   }
   return (
     <Dialog
@@ -90,7 +140,13 @@ export function ActionDialog({
       maxWidth="sm"
       aria-labelledby="action-title"
     >
-      <form autoComplete="off" onSubmit={handleSubmit} noValidate={!validate}>
+      <form
+        ref={formRef}
+        autoComplete="off"
+        onSubmit={handleSubmit}
+        onChange={clearLocal}
+        noValidate
+      >
         <DialogTitle id="action-title">{title}</DialogTitle>
         {(children || error) && (
           <DialogContent>
@@ -110,7 +166,7 @@ export function ActionDialog({
                   {error.text}
                 </Alert>
               )}
-              {children?.(error?.fields ?? [])}
+              {children?.(invalidFields, help)}
             </Stack>
           </DialogContent>
         )}

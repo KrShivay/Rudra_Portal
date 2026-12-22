@@ -244,7 +244,22 @@ type MoneyBody<K extends "startAepsIntent" | "proveAepsIntent" | "createDynamicQ
   (typeof moneyParityOperations)[K]["body"]
 >;
 
+import type { RegistrationInput, RegistrationList, RegistrationStep } from "./registration.js";
+
 export interface CoreClient {
+  listRegistrations(agentId: string, context: CoreCallContext): Promise<RegistrationList>;
+  getRegistrationStep(
+    agentId: string,
+    option: string,
+    context: CoreCallContext,
+  ): Promise<RegistrationStep>;
+  submitRegistrationStep(
+    agentId: string,
+    option: string,
+    input: RegistrationInput,
+    key: string,
+    context: CoreCallContext,
+  ): Promise<RegistrationStep>;
   getDmtConfig(context: CoreCallContext): Promise<MoneyResponse<"getDmtConfig">>;
   listDmtBanks(context: CoreCallContext): Promise<MoneyResponse<"listDmtBanks">>;
   getDmtChunk(

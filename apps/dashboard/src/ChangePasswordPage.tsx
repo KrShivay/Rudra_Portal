@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { changeCredential } from "@rd/api-client";
-import { useSessionActions } from "@rd/platform";
-import { Button, SensitiveInput, Stack } from "@rd/ui";
+import { useLanguage, useSessionActions } from "@rd/platform";
+import { Button, SensitiveInput, Stack, useFieldErrors } from "@rd/ui";
 import {
   CredentialError,
   credentialFields,
@@ -9,22 +9,29 @@ import {
   CredentialSuccess,
   useCredentialTask,
 } from "./credential-change";
+import { dashboardMessages } from "./messages";
 
 export function Component() {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const { refresh } = useSessionActions();
   const { dispatch, run, busy, feedback, remaining, clearFeedback } = useCredentialTask();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [done, setDone] = useState(false);
-  const mismatch = Boolean(confirmation) && next !== confirmation;
+  const fields = useFieldErrors<"current" | "next" | "confirmation">();
   const weakPassword = feedback?.code === "WEAK_PASSWORD";
-  const ready =
-    Boolean(current) && next.length >= 12 && next.length <= 128 && next === confirmation;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!ready || busy || remaining) return;
+    if (busy || remaining) return;
+    const ok = fields.validate(() => ({
+      current: current ? undefined : msg.currentPasswordRequired,
+      next: next.length >= 12 && next.length <= 128 ? undefined : msg.newPasswordRequired,
+      confirmation: confirmation && next === confirmation ? undefined : msg.passwordMismatch,
+    }));
+    if (!ok) return;
     void run(async () => {
       const request = dispatch(
         changeCredential("changePassword", {
@@ -49,8 +56,10 @@ export function Component() {
         <>
           <CredentialError feedback={weakPassword ? undefined : feedback} remaining={remaining} />
           <Stack
+            ref={fields.formRef}
             component="form"
             autoComplete="off"
+            noValidate
             onSubmit={submit}
             sx={{
               ...credentialFields,
@@ -62,10 +71,14 @@ export function Component() {
               label="Current password"
               autoComplete="new-password"
               value={current}
-              onChange={(event) => setCurrent(event.target.value)}
+              onChange={(event) => {
+                setCurrent(event.target.value);
+                fields.clearError("current");
+              }}
               required
               autoFocus
               disabled={busy}
+              {...fields.fieldProps("current", { testId: "profile-password-current" })}
               inputProps={{ maxLength: 1024, readOnly: busy }}
             />
             <SensitiveInput
@@ -77,15 +90,15 @@ export function Component() {
               value={next}
               onChange={(event) => {
                 setNext(event.target.value);
+                fields.clearError("next");
                 if (weakPassword) clearFeedback();
               }}
               required
               disabled={busy}
-              error={weakPassword}
+              name="next"
+              error={weakPassword || fields.errorFor("next")}
               helperText={
-                weakPassword
-                  ? "Choose a less predictable password. Try a passphrase with unrelated words."
-                  : "Use 12 to 128 characters."
+                weakPassword ? msg.weakPassword : fields.helperFor("next", msg.newPasswordRequired)
               }
               FormHelperTextProps={{ "aria-live": "polite" }}
               inputProps={{ minLength: 12, maxLength: 128, readOnly: busy }}
@@ -95,18 +108,20 @@ export function Component() {
               label="Confirm password"
               autoComplete="new-password"
               value={confirmation}
-              onChange={(event) => setConfirmation(event.target.value)}
+              onChange={(event) => {
+                setConfirmation(event.target.value);
+                fields.clearError("confirmation");
+              }}
               required
               disabled={busy}
-              error={mismatch}
-              helperText={mismatch ? "Enter the same password in both fields." : undefined}
+              {...fields.fieldProps("confirmation", { testId: "profile-password-confirm" })}
               inputProps={{ maxLength: 128, readOnly: busy }}
             />
             <Button
               data-testid="profile-password-submit"
               type="submit"
               variant="contained"
-              disabled={!ready || busy || remaining > 0}
+              disabled={busy || remaining > 0}
             >
               Change password
             </Button>

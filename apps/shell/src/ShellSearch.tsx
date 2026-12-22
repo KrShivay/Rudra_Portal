@@ -20,8 +20,10 @@ import {
   Skeleton,
   formatInr,
   useCommandShortcut,
+  useFieldErrors,
   type CommandItem,
 } from "@rd/ui";
+import { shellMessages } from "./messages";
 import { pages, type ShellService } from "./navigation";
 
 // Reports mounts this same invoice from table rows and has no invoice URL.
@@ -40,10 +42,12 @@ function FindTransaction({
   onClose: () => void;
   onFound: (invoice: Invoice) => void;
 }) {
+  const { language } = useLanguage();
+  const msg = shellMessages[language];
   const titleId = useId();
   const [draft, setDraft] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [validation, setValidation] = useState("");
+  const fields = useFieldErrors<"id">();
   const query = useGetTransactionQuery({ id: submitted }, { skip: !submitted });
   const match = query.currentData?.id === submitted ? query.currentData : undefined;
   useEffect(() => {
@@ -53,8 +57,7 @@ function FindTransaction({
   function submit(event: FormEvent) {
     event.preventDefault();
     const id = draft.trim().toLowerCase();
-    if (!fullId.test(id)) {
-      setValidation("Enter the full transaction ID.");
+    if (!fields.validate(() => ({ id: fullId.test(id) ? undefined : msg.transactionIdRequired }))) {
       return;
     }
     if (id === submitted) void query.refetch();
@@ -62,18 +65,19 @@ function FindTransaction({
   }
 
   const notFound = query.error && "status" in query.error && query.error.status === 404;
-  let message = validation;
-  if (query.isFetching) message = "Looking up transaction…";
+  let message = fields.helperFor("id") ?? "";
+  if (query.isFetching) message = msg.lookingUpTransaction;
   else if (submitted && !match && (query.isError || query.isSuccess))
-    message = notFound || query.isSuccess ? "Transaction not found." : "Lookup failed. Try again.";
+    message = notFound || query.isSuccess ? msg.transactionNotFound : msg.transactionLookupFailed;
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby={titleId}>
-      <Box component="form" onSubmit={submit} autoComplete="off">
+      <Box ref={fields.formRef} component="form" onSubmit={submit} autoComplete="off" noValidate>
         <DialogTitle id={titleId}>Find transaction by ID</DialogTitle>
         <DialogContent>
           <TextField
             data-testid="shell-find-tx-field"
+            name="id"
             autoFocus
             fullWidth
             margin="dense"
@@ -81,12 +85,19 @@ function FindTransaction({
             value={draft}
             onChange={(event) => {
               setDraft(event.target.value);
-              setValidation("");
+              fields.clearError("id");
               setSubmitted("");
             }}
             error={Boolean(message && !query.isFetching)}
-            helperText={message || "Enter the complete transaction ID."}
-            FormHelperTextProps={{ "aria-live": "polite" }}
+            helperText={message || msg.transactionIdHint}
+            FormHelperTextProps={
+              {
+                "aria-live": "polite",
+                ...(message && !query.isFetching
+                  ? { "data-testid": "shell-find-tx-input-error" }
+                  : {}),
+              } as object
+            }
             inputProps={{ spellCheck: false, "data-testid": "shell-find-tx-input" }}
           />
         </DialogContent>

@@ -1,5 +1,6 @@
 package com.application.rdagent.signin
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import com.application.rdagent.AppAgentBiometric
 import com.application.rdagent.AppStrings
@@ -8,8 +9,11 @@ import com.application.rdagent.common.SessionState
 import com.application.rdagent.common.api.generated.AppBindDeviceResponse
 import com.application.rdagent.common.api.generated.AppBindDeviceResponsePin
 import com.application.rdagent.common.api.generated.AppCaptchaResponse
+import com.application.rdagent.common.api.generated.AppChallengeResponse
+import com.application.rdagent.common.api.generated.AppChallengeResponseStatus
 import com.application.rdagent.common.api.generated.AppLoginResponse
 import com.application.rdagent.common.api.generated.AppLoginResponseMethod
+import com.application.rdagent.common.api.generated.AppLoginResponseSimBinding
 import com.application.rdagent.common.api.generated.AppNonceResponse
 import com.application.rdagent.common.api.generated.AppOtpResendResponse
 import com.application.rdagent.common.api.generated.AppOtpVerifyResponse
@@ -54,8 +58,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class SignInViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var tempDir: File
@@ -83,6 +92,7 @@ class SignInViewModelTest {
     private fun createVm(
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         biometricAvailable: Boolean = true,
+        simBindingProvider: SimBindingProvider = FakeSimBindingProvider(),
     ): SignInViewModel = SignInViewModel(
         savedStateHandle = savedStateHandle,
         authApi = AppAuthApi(transport),
@@ -92,6 +102,9 @@ class SignInViewModelTest {
         deviceModel = "TestPhone",
         appVersion = "0.1.0",
         biometricHardwareAvailable = { biometricAvailable },
+        simBindingProvider = simBindingProvider,
+        pollDelayMs = 1L,
+        maxPollAttempts = 3,
     )
 
     @Test
@@ -156,15 +169,84 @@ class SignInViewModelTest {
     }
 
     @Test
-    fun simBindingRoutesToUnavailableScreen() = runTest {
+    fun simBindingFullFlowWithFakeProviderAndPolling() = runTest {
         transport.loginMethod = AppLoginResponseMethod.SIM_BINDING
-        val vm = createVm()
+        transport.challengeStatuses.addAll(
+            listOf(AppChallengeResponseStatus.PENDING, AppChallengeResponseStatus.VERIFIED),
+        )
+        val fakeSim = FakeSimBindingProvider()
+        val vm = createVm(simBindingProvider = fakeSim)
         vm.bootstrap()
         advanceUntilIdle()
 
         vm.submitLogin("9876543210", "secret", "5")
         advanceUntilIdle()
-        assertEquals(SignInStep.SIM_BINDING_UNAVAILABLE, vm.state.value.step)
+        assertEquals(SignInStep.SIM_BINDING_DISCLOSURE, vm.state.value.step)
+        assertEquals("+919999999999", vm.state.value.simBindingDestination)
+        assertEquals("RDA 123456", vm.state.value.simBindingPayload)
+
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        vm.onSimBindingPermissionsResult(ctx, granted = false)
+        assertTrue(vm.state.value.simBindingPermissionDenied)
+        assertNotNull(vm.state.value.simBindingError)
+
+        fakeSim.granted = true
+        vm.onSimBindingPermissionsResult(ctx, granted = true)
+        assertEquals(SignInStep.SIM_BINDING_SIM_SELECT, vm.state.value.step)
+        assertEquals(2, vm.state.value.simSlots.size)
+
+        vm.onSelectSim(2)
+        vm.sendSimBindingSms(ctx)
+        advanceUntilIdle()
+
+        assertEquals(1, fakeSim.sentCalls.size)
+        assertEquals(2, fakeSim.sentCalls.first().first)
+        assertEquals(SignInStep.PIN_SETUP, vm.state.value.step)
+    }
+
+    @Test
+    fun simBindingHandlesMismatchTimeoutAndFallbackToOtp() = runTest {
+        transport.loginMethod = AppLoginResponseMethod.SIM_BINDING
+        transport.challengeStatuses.addAll(
+            listOf(
+                AppChallengeResponseStatus.PENDING,
+                AppChallengeResponseStatus.PENDING,
+                AppChallengeResponseStatus.PENDING,
+            ),
+        )
+        val fakeSim = FakeSimBindingProvider().apply { granted = true }
+        val vm = createVm(simBindingProvider = fakeSim)
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+
+        val ctx = org.robolectric.RuntimeEnvironment.getApplication()
+        vm.onSimBindingPermissionsResult(ctx, granted = true)
+        vm.sendSimBindingSms(ctx)
+        advanceUntilIdle()
+
+        assertEquals(SignInStep.SIM_BINDING_POLLING, vm.state.value.step)
+        assertFalse(vm.state.value.loading)
+        assertNotNull(vm.state.value.simBindingError)
+
+        transport.challengeStatuses.add(AppChallengeResponseStatus.MISMATCH)
+        vm.retrySimBindingPolling()
+        advanceUntilIdle()
+        assertEquals("The SIM used does not match your registered mobile number.", vm.state.value.simBindingError)
+
+        vm.fallbackToSmsOtp()
+        advanceUntilIdle()
+        assertEquals(SignInStep.OTP, vm.state.value.step)
+    }
+
+    @Test
+    fun pinSetupValidatesAllFieldsAtOnce() = runTest {
+        val vm = createVm()
+        vm.submitPinSetup("12", "34")
+        assertNotNull(vm.state.value.pinError)
+        assertNotNull(vm.state.value.confirmPinError)
     }
 
     @Test
@@ -534,6 +616,7 @@ private class FakeDeviceKeys : DeviceKeys {
 private class ScriptedAuthTransport : AppTransport {
     var captchaCalls = 0
     var loginMethod = AppLoginResponseMethod.SMS_OTP
+    val challengeStatuses = ArrayDeque<AppChallengeResponseStatus>()
     var bindPinMode = AppBindDeviceResponsePin.SETUP
     var nextLoginError: RawHttpResponse? = null
     var nextOtpError: RawHttpResponse? = null
@@ -547,10 +630,14 @@ private class ScriptedAuthTransport : AppTransport {
     var onDisableBiometric: (() -> RawHttpResponse)? = null
 
     override suspend fun get(pathOrUrl: String, requiresAuth: Boolean, headers: Map<String, String>): RawHttpResponse =
-        when (pathOrUrl) {
-            "/app/auth/v1/captcha" -> {
+        when {
+            pathOrUrl == "/app/auth/v1/captcha" -> {
                 captchaCalls += 1
                 ok(AppJson.encodeToString(AppCaptchaResponse("cap-$captchaCalls", "2 + 3", 300)))
+            }
+            pathOrUrl.startsWith("/app/auth/v1/challenge/") -> {
+                val status = challengeStatuses.removeFirstOrNull() ?: AppChallengeResponseStatus.PENDING
+                ok(AppJson.encodeToString(AppChallengeResponse(status)))
             }
             else -> ok("{}")
         }
@@ -564,7 +651,21 @@ private class ScriptedAuthTransport : AppTransport {
     ): RawHttpResponse = when {
         pathOrUrl == "/app/auth/v1/login" -> {
             nextLoginError?.also { nextLoginError = null }
-                ?: ok(AppJson.encodeToString(AppLoginResponse("ch-1", loginMethod, 300, "XXXXXX3210")))
+                ?: ok(
+                    AppJson.encodeToString(
+                        AppLoginResponse(
+                            challengeId = "ch-1",
+                            method = loginMethod,
+                            expiresIn = 300,
+                            maskedMobile = "XXXXXX3210",
+                            simBinding = if (loginMethod == AppLoginResponseMethod.SIM_BINDING) {
+                                AppLoginResponseSimBinding("+919999999999", "RDA 123456")
+                            } else {
+                                null
+                            },
+                        ),
+                    ),
+                )
         }
         pathOrUrl == "/app/auth/v1/recover/password" -> {
             recoverCalls += 1
@@ -580,7 +681,8 @@ private class ScriptedAuthTransport : AppTransport {
             nextRecoverResetError?.also { nextRecoverResetError = null }
                 ?: ok(AppJson.encodeToString(AppResetPasswordResponse("ok")))
         }
-        pathOrUrl.endsWith("/otp/resend") -> ok(AppJson.encodeToString(AppOtpResendResponse(300, 25, 1)))
+        pathOrUrl.endsWith("/otp/resend") || pathOrUrl.endsWith("/otp/fallback") ->
+            ok(AppJson.encodeToString(AppOtpResendResponse(300, 25, 1)))
         pathOrUrl.endsWith("/otp/verify") -> {
             nextOtpError?.also { nextOtpError = null }
                 ?: ok(AppJson.encodeToString(AppOtpVerifyResponse("verified")))
@@ -611,4 +713,26 @@ private class ScriptedAuthTransport : AppTransport {
     private fun access() = "app_" + "a".repeat(43)
     private fun refresh() = "apr_" + "b".repeat(43)
     private fun ok(body: String) = RawHttpResponse(200, body.toByteArray(Charsets.UTF_8), null, "req-ok", 0)
+}
+
+private class FakeSimBindingProvider : SimBindingProvider {
+    var granted = false
+    val sentCalls = mutableListOf<Triple<Int, String, String>>()
+    var sims = listOf(
+        SimSlotInfo(1, 0, "SIM 1", "Airtel"),
+        SimSlotInfo(2, 1, "SIM 2", "Jio"),
+    )
+
+    override fun hasPermissions(context: Context): Boolean = granted
+    override fun activeSims(context: Context): List<SimSlotInfo> = if (granted) sims else emptyList()
+    override suspend fun sendBindingSms(
+        context: Context,
+        subscriptionId: Int,
+        destination: String,
+        payload: String,
+        challengeId: String,
+    ): SmsSendResult {
+        sentCalls += Triple(subscriptionId, destination, payload)
+        return SmsSendResult.Sent
+    }
 }

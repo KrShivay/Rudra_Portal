@@ -1,7 +1,14 @@
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
 import { BrowserRouter } from "react-router-dom";
-import { Alert, Box, ThemeModeProvider, Typography } from "@rd/ui";
+import {
+  Alert,
+  Box,
+  ThemeModeProvider,
+  Typography,
+  applyCachedBrand,
+  refreshBrandConfig,
+} from "@rd/ui";
 import { App } from "./App";
 import { AuthCard } from "./auth";
 import { messages as m } from "./messages";
@@ -27,8 +34,12 @@ async function start() {
       !(process.env.NODE_ENV === "development" && url.protocol === "http:"))
   )
     throw new Error(m.configError);
+  if ("devTools" in config && process.env.NODE_ENV === "production") {
+    throw new Error(m.configError);
+  }
   const releaseId =
     "releaseId" in config && typeof config.releaseId === "string" ? config.releaseId : undefined;
+  void refreshBrandConfig({ url: `${url.origin}/v1/brand` });
   root.render(
     <Provider store={createAdminStore(url.origin)}>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -54,5 +65,6 @@ function renderStatus(failed = false) {
   );
 }
 
+applyCachedBrand();
 renderStatus();
 void start().catch(() => renderStatus(true));

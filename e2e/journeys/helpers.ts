@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import { expect, request as apiRequest, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { geoHeaders, newGeoRequestContext } from "../support/geo";
 import { apiUrl, baseUrl } from "../support/helpers";
 import { agentId, simPost } from "../support/session";
 import { expectBalance, money, readBalance, revealBalance, walletChip } from "../support/wallet";
@@ -12,7 +13,7 @@ export const main = (page: Page) => page.getByRole("main");
 export const balanceChip = walletChip;
 
 export async function ensureWalletBalance(page: Page, minPaise = 500_000, targetPaise = 1_500_000) {
-  const wallet = await page.request.get(`${apiUrl()}/v1/wallet`);
+  const wallet = await page.request.get(`${apiUrl()}/v1/wallet`, { headers: geoHeaders() });
   expect(wallet.ok()).toBe(true);
   const { available } = (await wallet.json()) as { available: number };
   if (available < minPaise) {
@@ -26,6 +27,7 @@ export async function ensureWalletBalance(page: Page, minPaise = 500_000, target
 export async function listTodayReport(page: Page, service: string) {
   const istToday = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
   const response = await page.request.get(`${apiUrl()}/v1/reports`, {
+    headers: geoHeaders(),
     params: { service, from: istToday, to: istToday, limit: "50" },
   });
   expect(response.ok()).toBe(true);
@@ -40,7 +42,7 @@ export async function expireThisSessionOnly(page: Page) {
   const cookies = await page.context().cookies(apiUrl());
   const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
   expect(cookieHeader).not.toBe("");
-  const ctx = await apiRequest.newContext({
+  const ctx = await newGeoRequestContext({
     ignoreHTTPSErrors: true,
     extraHTTPHeaders: {
       Cookie: cookieHeader,

@@ -1,3 +1,5 @@
+import { conditionSchema, fieldSchema } from "@rd/server-kit/sdk-config";
+import { registrationStepSchema } from "../core/contract/registration.js";
 import { z } from "zod";
 import {
   createJsonSchemaTransform,
@@ -17,6 +19,9 @@ register(problemSchema, "Problem");
 register(applicationSchema, "OnboardingApplication");
 register(onboardingContextSchema, "OnboardingContext");
 register(onboardingForbidden, "OnboardingForbidden");
+register(registrationStepSchema, "RegistrationStep");
+register(fieldSchema, "RegistrationFieldV1");
+register(conditionSchema, "RegistrationFieldConditionV1");
 
 const zodToJsonConfig = { target: "openapi-3.0" } as const;
 export const openapiTransform = createJsonSchemaTransform({ zodToJsonConfig });

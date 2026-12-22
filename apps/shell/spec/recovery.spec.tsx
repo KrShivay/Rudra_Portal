@@ -509,3 +509,12 @@ it("ends PIN recovery with a support message if the PIN is locked", async () => 
     "/2fa",
   );
 });
+
+it("shows every missing request field at once and focuses the first", async () => {
+  fixture("password");
+  await screen.findByText(/Security question: 1 \+ 2/);
+  fireEvent.click(screen.getByTestId("recovery-send-otp"));
+  expect(await screen.findByText("Enter your 10-digit mobile number.")).toBeVisible();
+  expect(screen.getByText("Enter the answer shown above.")).toBeVisible();
+  expect(screen.getByTestId("recovery-mobile-input")).toHaveFocus();
+});

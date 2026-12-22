@@ -1,11 +1,13 @@
 package com.application.rdagent.signin
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.application.rdagent.AppMessageSet
 import com.application.rdagent.AppStrings
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.api.generated.AppChallengeResponseStatus
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.core.log.SessionEndInfo
 import com.application.rdagent.common.api.generated.AppBindDeviceRequest
@@ -27,6 +29,7 @@ import com.application.rdagent.common.session.AppAuthException
 import com.application.rdagent.common.session.DeviceKeys
 import com.application.rdagent.common.session.TokenStore
 import java.security.Signature
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,6 +57,9 @@ class SignInViewModel(
     private val onTpinSetupRequiredChanged: (Boolean) -> Unit = {},
     initialSessionNotice: String? = null,
     private val langProvider: () -> String = { "en" },
+    private val simBindingProvider: SimBindingProvider = AndroidSimBindingProvider(),
+    private val pollDelayMs: Long = 10_000L,
+    private val maxPollAttempts: Int = 3,
 ) : ViewModel() {
 
     private fun strings(): AppMessageSet = AppStrings.forLang(langProvider())
@@ -221,10 +227,18 @@ class SignInViewModel(
                 if (resp.method == AppLoginResponseMethod.SIM_BINDING) {
                     updateState {
                         copy(
-                            step = SignInStep.SIM_BINDING_UNAVAILABLE,
+                            step = SignInStep.SIM_BINDING_DISCLOSURE,
                             loading = false,
                             challengeId = resp.challengeId,
                             maskedMobile = resp.maskedMobile,
+                            simBindingDestination = resp.simBinding?.destination,
+                            simBindingPayload = resp.simBinding?.payload,
+                            simSlots = emptyList(),
+                            selectedSimSubscriptionId = null,
+                            simBindingPermissionDenied = false,
+                            simBindingError = null,
+                            simBindingAttempt = 0,
+                            simBindingMaxAttempts = maxPollAttempts,
                         )
                     }
                 } else {
@@ -299,6 +313,205 @@ class SignInViewModel(
                 } else {
                     refreshCaptcha()
                 }
+            }
+        }
+    }
+
+    fun onSimBindingPermissionsResult(context: Context, granted: Boolean) {
+        if (!granted || !simBindingProvider.hasPermissions(context)) {
+            updateState {
+                copy(
+                    simBindingPermissionDenied = true,
+                    simBindingError = strings().simBindingPermissionDeniedMessage,
+                )
+            }
+            return
+        }
+        val sims = simBindingProvider.activeSims(context)
+        if (sims.isEmpty()) {
+            updateState {
+                copy(
+                    step = SignInStep.SIM_BINDING_SIM_SELECT,
+                    simBindingPermissionDenied = false,
+                    simSlots = emptyList(),
+                    selectedSimSubscriptionId = null,
+                    simBindingError = strings().simBindingNoSimError,
+                )
+            }
+            return
+        }
+        updateState {
+            copy(
+                step = SignInStep.SIM_BINDING_SIM_SELECT,
+                simBindingPermissionDenied = false,
+                simSlots = sims,
+                selectedSimSubscriptionId = sims.first().subscriptionId,
+                simBindingError = null,
+            )
+        }
+        persistStepState()
+    }
+
+    fun onSelectSim(subscriptionId: Int) {
+        updateState {
+            copy(
+                selectedSimSubscriptionId = subscriptionId,
+                simBindingError = null,
+            )
+        }
+    }
+
+    fun sendSimBindingSms(context: Context) {
+        val current = mutableState.value
+        val challengeId = current.challengeId
+        val destination = current.simBindingDestination
+        val payload = current.simBindingPayload
+        val subscriptionId = current.selectedSimSubscriptionId
+        if (challengeId.isNullOrBlank() || destination.isNullOrBlank() || payload.isNullOrBlank()) {
+            goToSignInWithError(strings().sessionExpiredDefault, "missing_sim_challenge")
+            return
+        }
+        if (subscriptionId == null) {
+            updateState { copy(simBindingError = strings().simBindingNoSimError) }
+            return
+        }
+        viewModelScope.launch {
+            updateState {
+                copy(
+                    step = SignInStep.SIM_BINDING_POLLING,
+                    loading = true,
+                    simBindingError = null,
+                    simBindingAttempt = 0,
+                    simBindingMaxAttempts = maxPollAttempts,
+                )
+            }
+            when (val sent = simBindingProvider.sendBindingSms(context, subscriptionId, destination, payload, challengeId)) {
+                is SmsSendResult.Failed -> {
+                    updateState {
+                        copy(
+                            loading = false,
+                            simBindingError = sent.reason,
+                        )
+                    }
+                    return@launch
+                }
+                SmsSendResult.Sent -> Unit
+            }
+            pollSimBindingStatus(challengeId)
+        }
+    }
+
+    fun retrySimBindingPolling() {
+        val challengeId = mutableState.value.challengeId
+        if (challengeId.isNullOrBlank()) {
+            goToSignInWithError(strings().sessionExpiredDefault, "missing_sim_challenge")
+            return
+        }
+        viewModelScope.launch {
+            updateState {
+                copy(
+                    loading = true,
+                    simBindingError = null,
+                    simBindingAttempt = 0,
+                )
+            }
+            pollSimBindingStatus(challengeId)
+        }
+    }
+
+    private suspend fun pollSimBindingStatus(challengeId: String) {
+        for (attempt in 1..maxPollAttempts) {
+            updateState { copy(simBindingAttempt = attempt) }
+            try {
+                val resp = authApi.challenge(challengeId)
+                when (resp.status) {
+                    AppChallengeResponseStatus.VERIFIED -> {
+                        bindDeviceInternal(challengeId)
+                        return
+                    }
+                    AppChallengeResponseStatus.MISMATCH -> {
+                        updateState {
+                            copy(
+                                loading = false,
+                                simBindingError = strings().simBindingMismatchError,
+                            )
+                        }
+                        return
+                    }
+                    AppChallengeResponseStatus.EXPIRED -> {
+                        updateState {
+                            copy(
+                                loading = false,
+                                simBindingError = strings().simBindingExpiredError,
+                            )
+                        }
+                        return
+                    }
+                    AppChallengeResponseStatus.PENDING -> {
+                        if (attempt < maxPollAttempts) {
+                            delay(pollDelayMs)
+                        }
+                    }
+                }
+            } catch (error: AppAuthException) {
+                updateState {
+                    copy(
+                        loading = false,
+                        simBindingError = error.message,
+                    )
+                }
+                return
+            }
+        }
+        updateState {
+            copy(
+                loading = false,
+                simBindingError = strings().simBindingTimeoutError,
+            )
+        }
+    }
+
+    fun fallbackToSmsOtp() {
+        val challengeId = mutableState.value.challengeId
+        if (challengeId.isNullOrBlank()) {
+            backToSignIn()
+            return
+        }
+        viewModelScope.launch {
+            updateState { copy(loading = true, simBindingError = null) }
+            try {
+                val resp = authApi.fallbackToSmsOtp(challengeId)
+                updateState {
+                    copy(
+                        step = SignInStep.OTP,
+                        loading = false,
+                        resendInSeconds = resp.resendIn?.toInt() ?: DEFAULT_RESEND_SECONDS,
+                        sendsLeft = resp.sendsLeft.toInt(),
+                        otpError = null,
+                        attemptsLeft = null,
+                        simBindingError = null,
+                    )
+                }
+                persistStepState()
+            } catch (error: AppAuthException) {
+                updateState {
+                    copy(
+                        loading = false,
+                        step = SignInStep.SIGN_IN,
+                        challengeId = null,
+                        simBindingDestination = null,
+                        simBindingPayload = null,
+                        simBindingError = null,
+                        outcomeError = OutcomeError(
+                            title = strings().otpErrorTitle,
+                            message = error.message,
+                            code = error.code,
+                            requestId = error.requestId,
+                        ),
+                    )
+                }
+                persistStepState()
+                refreshCaptcha()
             }
         }
     }
@@ -472,12 +685,10 @@ class SignInViewModel(
     fun submitPinSetup(pin: String, confirmPin: String) {
         val p = pin.filter(Char::isDigit)
         val c = confirmPin.filter(Char::isDigit)
-        if (p.length != 6) {
-            updateState { copy(pinError = strings().pinErrorLength, confirmPinError = null) }
-            return
-        }
-        if (p != c) {
-            updateState { copy(pinError = null, confirmPinError = strings().pinErrorMismatch) }
+        val pinErr = if (p.length != 6) strings().pinErrorLength else null
+        val confirmErr = if (c.length != 6 || (pinErr == null && p != c)) strings().pinErrorMismatch else null
+        if (pinErr != null || confirmErr != null) {
+            updateState { copy(pinError = pinErr, confirmPinError = confirmErr) }
             return
         }
         val challengeId = mutableState.value.challengeId
@@ -1203,7 +1414,11 @@ class SignInViewModel(
             runCatching { SignInStep.valueOf(name) }.getOrNull()
         } ?: SignInStep.SPLASH
         val safeStep = when (savedStep) {
-            SignInStep.BIND_DEVICE -> SignInStep.SIGN_IN
+            SignInStep.BIND_DEVICE,
+            SignInStep.SIM_BINDING_DISCLOSURE,
+            SignInStep.SIM_BINDING_SIM_SELECT,
+            SignInStep.SIM_BINDING_POLLING,
+            -> SignInStep.SIGN_IN
             SignInStep.FORGOT_PASSWORD_OTP,
             SignInStep.FORGOT_PASSWORD_RESEND,
             SignInStep.FORGOT_PASSWORD_RESET,

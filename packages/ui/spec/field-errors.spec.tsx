@@ -2,19 +2,28 @@ import { useState } from "react";
 import { TextField } from "@mui/material";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { SearchSelect, ThemeProvider, useFieldErrors } from "../src/index";
+import { extractFieldErrors, SearchSelect, ThemeProvider, useFieldErrors } from "../src/index";
 
 function SampleForm({
   onServerError,
+  onServerResponse,
 }: {
   onServerError?: (set: (err: Record<string, string>) => void) => void;
+  onServerResponse?: (apply: (err: unknown) => boolean) => void;
 }) {
   const [name, setName] = useState("");
   const [mobile, setMobile] = useState("");
   const [bank, setBank] = useState<string | null>(null);
-  const { formRef, errorFor, helperFor, validate, clearError, showErrors } = useFieldErrors<
-    "name" | "mobile" | "bank"
-  >();
+  const {
+    formRef,
+    errorFor,
+    helperFor,
+    fieldProps,
+    validate,
+    clearError,
+    showErrors,
+    applyServerErrors,
+  } = useFieldErrors<"name" | "mobile" | "bank">();
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -24,6 +33,8 @@ function SampleForm({
       bank: bank ? undefined : "Select a bank",
     }));
     if (ok && onServerError) onServerError((err) => showErrors(err));
+    if (ok && onServerResponse)
+      onServerResponse((err) => applyServerErrors(err, { phone: "mobile" }));
   }
 
   return (
@@ -41,15 +52,14 @@ function SampleForm({
           helperText={helperFor("name")}
         />
         <TextField
-          name="mobile"
+          {...fieldProps("mobile", { testId: "sample-mobile" })}
           label="Mobile"
           value={mobile}
           onChange={(e) => {
             setMobile(e.target.value);
             clearError("mobile");
           }}
-          error={errorFor("mobile")}
-          helperText={helperFor("mobile")}
+          inputProps={{ "data-testid": "sample-mobile" }}
         />
         <SearchSelect
           name="bank"
@@ -106,5 +116,42 @@ it("focuses the second field when server errors target it", () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   expect(screen.getByText("Mobile already registered")).toBeVisible();
+  expect(screen.getByTestId("sample-mobile-error")).toHaveTextContent("Mobile already registered");
   expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Mobile" }));
+});
+
+it("applies server fieldErrors via applyServerErrors and extractFieldErrors supports direct fieldErrors and invalidFields", () => {
+  const scrollIntoView = vi.fn();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  let applied = false;
+  render(
+    <SampleForm
+      onServerResponse={(apply) => {
+        applied = apply({ data: { fieldErrors: { phone: "Phone is blocked" } } });
+      }}
+    />,
+  );
+
+  fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Asha" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "Mobile" }), {
+    target: { value: "9876543210" },
+  });
+  fireEvent.mouseDown(screen.getByRole("combobox", { name: "Bank" }));
+  fireEvent.click(screen.getByRole("option", { name: "SBI" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(applied).toBe(true);
+  expect(screen.getByTestId("sample-mobile-error")).toHaveTextContent("Phone is blocked");
+  expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Mobile" }));
+
+  expect(extractFieldErrors({ fieldErrors: { email: "Bad email" } })).toEqual({
+    email: "Bad email",
+  });
+  expect(
+    extractFieldErrors(
+      { data: { invalidFields: ["pan"] } },
+      { pan: "panNumber" },
+      (_code, path) => `Invalid ${path}`,
+    ),
+  ).toEqual({ panNumber: "Invalid pan" });
 });

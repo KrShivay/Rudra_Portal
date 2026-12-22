@@ -201,7 +201,12 @@ function DigitInput({
           sx={{ pt: transaction ? "6px" : 0 }}
         >
           {feedback && (
-            <FormHelperText id={`${id}-feedback`} error={Boolean(error)} aria-live="polite">
+            <FormHelperText
+              id={`${id}-feedback`}
+              data-testid={testId && error ? `${testId}-error` : undefined}
+              error={Boolean(error)}
+              aria-live="polite"
+            >
               {feedback}
             </FormHelperText>
           )}

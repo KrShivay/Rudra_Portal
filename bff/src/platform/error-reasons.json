@@ -1,5 +1,50 @@
 [
   {
+    "reason": "SIM_REGISTRATION_PAYLOAD_INVALID",
+    "code": "REGISTRATION_INPUT_INVALID",
+    "meaning": "The payload does not match the current registration step."
+  },
+  {
+    "reason": "SIM_REGISTRATION_OTP_RESEND_EARLY",
+    "code": "REGISTRATION_OTP_COOLDOWN",
+    "meaning": "A replacement OTP was requested before resend opened."
+  },
+  {
+    "reason": "SIM_REGISTRATION_OTP_CHALLENGE_EXPIRED",
+    "code": "REGISTRATION_OTP_EXPIRED",
+    "meaning": "The registration OTP expired."
+  },
+  {
+    "reason": "SIM_REGISTRATION_OTP_CODE_MISMATCH",
+    "code": "REGISTRATION_OTP_INVALID",
+    "meaning": "The registration OTP was incorrect."
+  },
+  {
+    "reason": "SIM_REGISTRATION_TERMINAL_STEP",
+    "code": "REGISTRATION_RETRY_REFUSED",
+    "meaning": "The current registration step is terminal."
+  },
+  {
+    "reason": "SIM_REGISTRATION_OPTION_MISSING",
+    "code": "REGISTRATION_NOT_FOUND",
+    "meaning": "The simulator has no such registration option."
+  },
+  {
+    "reason": "SIM_REGISTRATION_KEY_MISMATCH",
+    "code": "REGISTRATION_INPUT_INVALID",
+    "meaning": "The write key does not match the supplied client reference."
+  },
+  {
+    "reason": "SIM_REGISTRATION_REVISION_CHANGED",
+    "code": "REGISTRATION_STEP_STALE",
+    "meaning": "The submitted step ID differs from the current revision."
+  },
+  {
+    "reason": "BFF_REGISTRATION_FORM_FIELDS_INVALID",
+    "code": "REGISTRATION_FORM_INVALID",
+    "meaning": "The registration form has invalid fields."
+  },
+  {
     "reason": "REQUEST_LOCATION_MISSING_OR_INVALID",
     "code": "LOCATION_REQUIRED",
     "meaning": "The request lacks a valid X-Geo fix."

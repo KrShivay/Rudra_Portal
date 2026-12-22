@@ -61,6 +61,9 @@ import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 
 @Composable
@@ -92,31 +95,22 @@ fun RechargeHomeScreen(
     val isOtt = state.kind == RechargeKind.OTT
     val planOnly = isPrepaid || isOtt
     val listState = rememberLazyListState()
-    val numberFocus = remember { FocusRequester() }
-    val emailFocus = remember { FocusRequester() }
-    val amountFocus = remember { FocusRequester() }
-
-    LaunchedEffect(state.validationErrorTick) {
-        if (state.validationErrorTick == 0) return@LaunchedEffect
-        val err = state.fieldErrors
-        when {
-            err.number != null -> {
-                listState.animateScrollToItem(0)
-                runCatching { numberFocus.requestFocus() }
-            }
-            err.operatorCode != null || err.circleCode != null -> {
-                listState.animateScrollToItem(0)
-            }
-            err.email != null -> {
-                listState.animateScrollToItem(0)
-                runCatching { emailFocus.requestFocus() }
-            }
-            err.amount != null -> {
-                listState.animateScrollToItem(1)
-                if (!planOnly) runCatching { amountFocus.requestFocus() }
-            }
-        }
+    val formFocus = rememberKitFormFocusState("number", "operatorCode", "circleCode", "email", "amount")
+    val errorMap = remember(state.fieldErrors) {
+        mapOf(
+            "number" to state.fieldErrors.number,
+            "operatorCode" to state.fieldErrors.operatorCode,
+            "circleCode" to state.fieldErrors.circleCode,
+            "email" to state.fieldErrors.email,
+            "amount" to state.fieldErrors.amount,
+        )
     }
+    KitScrollToFirstErrorEffect(
+        errors = errorMap,
+        formState = formFocus,
+        lazyListState = listState,
+        lazyItemIndex = { field -> if (field == "amount") 1 else 0 },
+    )
 
     Scaffold(
         containerColor = colors.background,
@@ -213,7 +207,7 @@ fun RechargeHomeScreen(
                                 keyboardType = if (isDth) KeyboardType.Ascii else KeyboardType.Number,
                             ),
                             modifier = Modifier
-                                .focusRequester(numberFocus)
+                                .kitFormField(formFocus, "number")
                                 .testTag("recharge-number-input"),
                         )
 
@@ -227,7 +221,7 @@ fun RechargeHomeScreen(
                             searchPlaceholder = strings.searchOperator,
                             error = state.fieldErrors.operatorCode,
                             enabled = state.operators.isNotEmpty(),
-                            modifier = Modifier.testTag("recharge-operator-select"),
+                            modifier = Modifier.kitFormField(formFocus, "operatorCode", focusable = false).testTag("recharge-operator-select"),
                         )
 
                         if (isPrepaid) {
@@ -241,7 +235,7 @@ fun RechargeHomeScreen(
                                 searchPlaceholder = strings.searchCircle,
                                 error = state.fieldErrors.circleCode,
                                 enabled = state.circles.isNotEmpty(),
-                                modifier = Modifier.testTag("recharge-circle-select"),
+                                modifier = Modifier.kitFormField(formFocus, "circleCode", focusable = false).testTag("recharge-circle-select"),
                             )
                         }
 
@@ -255,7 +249,7 @@ fun RechargeHomeScreen(
                                 maxLength = 100,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                                 modifier = Modifier
-                                    .focusRequester(emailFocus)
+                                    .kitFormField(formFocus, "email")
                                     .testTag("recharge-email-input"),
                             )
                         }
@@ -374,7 +368,7 @@ fun RechargeHomeScreen(
                                 helperText = amountPaise?.let { rememberAmountInWords(it) } ?: rangeHint,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier
-                                    .focusRequester(amountFocus)
+                                    .kitFormField(formFocus, "amount")
                                     .testTag("recharge-amount-input"),
                             )
                         }

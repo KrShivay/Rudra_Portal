@@ -12,6 +12,7 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 35
+        consumerProguardFiles("consumer-rules.pro")
         buildConfigField("String", "ONBOARDING_SDK_VERSION", "\"0.1.0\"")
     }
 

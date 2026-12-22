@@ -73,6 +73,9 @@ import dev.rd.kit.ui.components.KitStickyBottomBar
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.components.formatIstDateTime
+import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
+import dev.rd.kit.ui.components.kitFormField
+import dev.rd.kit.ui.components.rememberKitFormFocusState
 import dev.rd.kit.ui.theme.KitTheme
 
 @Composable
@@ -377,6 +380,14 @@ private fun SendTransferFormCard(
     onAmountChange: (String) -> Unit,
     onRemarksChange: (String) -> Unit,
 ) {
+    val formFocus = rememberKitFormFocusState("recipient", "amount")
+    val errorMap = remember(state.fieldErrors) {
+        mapOf(
+            "recipient" to state.fieldErrors.recipient,
+            "amount" to state.fieldErrors.amount,
+        )
+    }
+    KitScrollToFirstErrorEffect(errors = errorMap, formState = formFocus)
     KitCard {
         if (state.kind == NetworkKind.CREDIT) {
             if (state.membersError != null) {
@@ -401,7 +412,7 @@ private fun SendTransferFormCard(
                     searchPlaceholder = strings.searchAgentPlaceholder,
                     emptyText = strings.noMatchingAgents,
                     error = state.fieldErrors.recipient,
-                    modifier = Modifier.testTag("network-member-picker"),
+                    modifier = Modifier.kitFormField(formFocus, "recipient", focusable = false).testTag("network-member-picker"),
                 )
             }
 
@@ -439,7 +450,7 @@ private fun SendTransferFormCard(
                 error = state.fieldErrors.recipient,
                 maxLength = 36,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                modifier = Modifier.testTag("network-identifier-input"),
+                modifier = Modifier.kitFormField(formFocus, "recipient").testTag("network-identifier-input"),
             )
         }
 
@@ -450,7 +461,7 @@ private fun SendTransferFormCard(
             placeholder = strings.amountPlaceholder,
             error = state.fieldErrors.amount,
             maxLength = 10,
-            modifier = Modifier.testTag("network-amount-input"),
+            modifier = Modifier.kitFormField(formFocus, "amount").testTag("network-amount-input"),
         )
 
         KitTextField(
@@ -479,6 +490,8 @@ private fun ReversalSectionCard(
 ) {
     val colors = KitTheme.colors
     val member = state.selectedMember
+    val formFocus = rememberKitFormFocusState("amount")
+    KitScrollToFirstErrorEffect(errors = mapOf("amount" to state.fieldErrors.amount), formState = formFocus)
     KitCard(modifier = Modifier.testTag("network-reversal")) {
         if (member == null) {
             Text(
@@ -605,7 +618,7 @@ private fun ReversalSectionCard(
                 placeholder = strings.reversalAmountPlaceholder,
                 error = state.fieldErrors.amount,
                 maxLength = 6,
-                modifier = Modifier.testTag("network-amount-input"),
+                modifier = Modifier.kitFormField(formFocus, "amount").testTag("network-amount-input"),
             )
 
             val previewPaise = NetworkValidation.parseWholeRupeesPaise(state.amountInput)

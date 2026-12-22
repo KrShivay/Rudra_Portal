@@ -38,6 +38,7 @@ export function SensitiveInput({
     : (showLabel ?? `Show ${fieldName}`);
 
   const inputTestId = testId ?? inputProps?.["data-testid"];
+  const helperTestId = inputTestId && props.error ? `${inputTestId}-error` : undefined;
   return (
     <TextField
       {...props}
@@ -46,6 +47,14 @@ export function SensitiveInput({
       disabled={disabled}
       type={revealed ? "text" : "password"}
       autoComplete={autoComplete}
+      FormHelperTextProps={
+        helperTestId
+          ? ({
+              ...props.FormHelperTextProps,
+              "data-testid": helperTestId,
+            } as TextFieldProps["FormHelperTextProps"])
+          : props.FormHelperTextProps
+      }
       inputProps={{
         spellCheck: false,
         ...inputProps,

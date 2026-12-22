@@ -284,6 +284,75 @@ class CreditScreensTest {
         )
     }
 
+    @Test
+    fun homeFormShowsOnlyWhitelistedDepositBanks() {
+        val whitelisted = AppGetCreditAccountsResponseAccountsItem(
+            bankName = "HDFC Bank",
+            accountLast4 = "4821",
+            id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+            ifsc = "HDFC0000240",
+            modes = listOf(AppGetCreditAccountsResponseAccountsItemModesItem.NEFT),
+        )
+        val nonWhitelisted = AppGetCreditAccountsResponseAccountsItem(
+            bankName = "Blocked Bank",
+            accountLast4 = "9999",
+            id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+            ifsc = "BLCK0000001",
+            modes = listOf(AppGetCreditAccountsResponseAccountsItemModesItem.NEFT),
+        )
+        val depositBank = com.application.rdagent.common.api.generated.AppListCreditDepositBanksResponseBanksItem(
+            id = whitelisted.id,
+            bankName = whitelisted.bankName,
+            accountLast4 = whitelisted.accountLast4,
+            ifsc = whitelisted.ifsc,
+            modes = listOf(com.application.rdagent.common.api.generated.AppListCreditDepositBanksResponseBanksItemModesItem.NEFT),
+            depositDetails = null,
+            hasCashBranches = false,
+        )
+        val state = CreditUiState(
+            accounts = listOf(whitelisted, nonWhitelisted),
+            depositBanks = listOf(depositBank),
+            depositBanksLoaded = true,
+        )
+        rule.setContent {
+            KitTheme {
+                CreditHomeScreen(
+                    state = state,
+                    wallet = WalletBalance(100_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onOpenDepositBanks = {},
+                    onSelectTab = {},
+                    onRetryAccounts = {},
+                    onSelectAccount = {},
+                    onSelectMode = {},
+                    onAmountChange = {},
+                    onDepositDateChange = {},
+                    onUtrChange = {},
+                    onBranchNameChange = {},
+                    onBranchCodeChange = {},
+                    onRemarksChange = {},
+                    onSlipPicked = { _, _, _ -> },
+                    onClearSlip = {},
+                    onCancelEdit = {},
+                    onContinueToConfirm = {},
+                    onResumePending = {},
+                    onDismissPendingBanner = {},
+                    onRetryRequests = {},
+                    onFilterRequests = {},
+                    onOpenDetail = {},
+                    onEditRequest = {},
+                    onPromptCancelRequest = {},
+                    onCancelRemarksChange = {},
+                    onConfirmCancelRequest = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("credit-account-${whitelisted.id}").assertIsDisplayed()
+        rule.onNodeWithTag("credit-account-${nonWhitelisted.id}").assertDoesNotExist()
+    }
+
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {
         var cur = node.parent
         while (cur != null) {

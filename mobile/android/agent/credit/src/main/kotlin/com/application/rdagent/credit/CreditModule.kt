@@ -51,6 +51,9 @@ object CreditModule : AgentModule {
                 if (state.accounts.isEmpty() && !state.loadingAccounts) {
                     vm.loadAccounts()
                 }
+                if (!state.depositBanksLoaded && !state.loadingDepositBanks) {
+                    vm.loadDepositBanks()
+                }
             }
 
             LaunchedEffect(state.tab) {

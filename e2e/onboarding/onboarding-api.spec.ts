@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { geoHeaders } from "../support/geo";
 import {
   baseUrl,
   fixtures,
@@ -141,10 +142,10 @@ test("an approved applicant signs in with the SMS password and sets up both fact
   });
 
   const password = await readTemporaryPassword(a.state.applicationId);
-  const headers = { origin: baseUrl(), "x-requested-with": "portal" };
+  const headers = () => geoHeaders({ origin: baseUrl(), "x-requested-with": "portal" });
   const captcha = await (await request.get("/v1/captcha")).json();
   const login = await request.post("/v1/login", {
-    headers,
+    headers: headers(),
     data: {
       mobile: a.mobile,
       password,
@@ -153,21 +154,22 @@ test("an approved applicant signs in with the SMS password and sets up both fact
   });
   expect(login.status()).toBe(403);
   expect((await login.json()).code).toBe("TWO_FACTOR_REQUIRED");
-  const challenge = await request.post("/v1/2fa/otp", { headers });
+  const challenge = await request.post("/v1/2fa/otp", { headers: headers() });
   expect(challenge.status()).toBe(200);
   const { id } = await challenge.json();
   const verify = await request.post("/v1/2fa/otp/verify", {
-    headers,
+    headers: headers(),
     data: { id, code: await readOtp(id) },
   });
   expect(verify.status()).toBe(200);
 
-  const me = async () => (await request.get("/v1/me", { headers })).json();
+  const me = async () => (await request.get("/v1/me", { headers: headers() })).json();
   expect(await me()).toMatchObject({
     id: agentId,
     required: ["password_change", "pin_setup", "tpin_setup"],
   });
-  const post = (path: string, data: object) => request.post(`/v1${path}`, { headers, data });
+  const post = (path: string, data: object) =>
+    request.post(`/v1${path}`, { headers: headers(), data });
   expect((await post("/pin/setup", { pin: "246810" })).status()).toBe(403);
   expect(
     (
@@ -256,7 +258,7 @@ test("applicant and agent credentials do not cross", async ({ request }) => {
   const a = await fresh(request);
   // An applicant token is refused outside /v1/onboarding.
   const agentRoute = await request.get("/v1/me", {
-    headers: { authorization: `Bearer ${a.token}` },
+    headers: geoHeaders({ authorization: `Bearer ${a.token}` }),
   });
   expect(agentRoute.status()).toBe(401);
   expect((await agentRoute.json()).code).toBe("APPLICANT_TOKEN_NOT_ACCEPTED");

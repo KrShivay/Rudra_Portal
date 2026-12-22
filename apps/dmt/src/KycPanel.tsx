@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useStore } from "react-redux";
 import { Checkbox, FormControlLabel, FormHelperText, Tab, Tabs } from "@mui/material";
 import { reportApiError, useVerifyDmtKycOtpMutation, type createApiStore } from "@rd/api-client";
@@ -9,6 +9,7 @@ import {
   kycDeviceInfo,
   rdServiceGuide,
   useBiometricCapture,
+  useLanguage,
 } from "@rd/platform";
 import {
   AadhaarField,
@@ -18,10 +19,12 @@ import {
   Button,
   Stack,
   Typography,
+  useFieldErrors,
   useToast,
 } from "@rd/ui";
 import { dmtErrorMessage, KYC_CONSENT, type Sender } from "./dmt";
 import { startKycOtp, submitKycBiometric } from "./kyc-requests";
+import { dmtMessages } from "./messages";
 import { OtpStep } from "./OtpStep";
 
 type Store = ReturnType<typeof createApiStore>;
@@ -42,7 +45,7 @@ function Consent({
   error?: string;
 }) {
   return (
-    <div>
+    <div data-field="consent">
       <FormControlLabel
         control={
           <Checkbox
@@ -50,6 +53,7 @@ function Consent({
             inputProps={
               {
                 "data-testid": "dmt-kyc-consent",
+                "aria-invalid": error ? true : undefined,
               } as import("react").InputHTMLAttributes<HTMLInputElement>
             }
             checked={checked}
@@ -58,22 +62,22 @@ function Consent({
         }
         label={KYC_CONSENT}
       />
-      {error && <FormHelperText error>{error}</FormHelperText>}
+      {error && (
+        <FormHelperText error data-testid="dmt-kyc-consent-error">
+          {error}
+        </FormHelperText>
+      )}
     </div>
   );
 }
 
-function validate(aadhaar: string, consent: boolean) {
-  const fieldError = aadhaarError(aadhaar);
-  const consentError = consent ? undefined : "Consent is required to continue.";
-  return { fieldError, consentError, valid: !fieldError && !consentError };
-}
-
 function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: Sender) => void }) {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   const store = useStore() as Store;
   const [aadhaar, setAadhaar] = useState("");
   const [consent, setConsent] = useState(false);
-  const [errors, setErrors] = useState<{ aadhaar?: string; consent?: string }>({});
+  const fields = useFieldErrors<"aadhaar" | "consent">();
   const [kycRef, setKycRef] = useState<string>();
   const [issuedAt, setIssuedAt] = useState(0);
   const [sends, setSends] = useState(0);
@@ -84,8 +88,10 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
   async function send(event: FormEvent) {
     event.preventDefault();
     if (sending) return;
-    const { fieldError, consentError, valid } = validate(aadhaar, consent);
-    setErrors({ aadhaar: fieldError, consent: consentError });
+    const valid = fields.validate(() => ({
+      aadhaar: aadhaarError(aadhaar),
+      consent: consent ? undefined : msg.consentRequired,
+    }));
     if (!valid) return;
     setSending(true);
     try {
@@ -98,8 +104,11 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
       setSends((count) => count + 1);
       setVerifyError(undefined);
     } catch (failure) {
-      if (isInlineApiError(failure)) setErrors({ aadhaar: dmtErrorMessage(failure) });
-      else reportApiError(failure);
+      if (isInlineApiError(failure)) {
+        if (!fields.applyServerErrors(failure)) {
+          fields.setFieldError("aadhaar", dmtErrorMessage(failure));
+        }
+      } else reportApiError(failure);
     } finally {
       setSending(false);
     }
@@ -136,6 +145,7 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
     );
   return (
     <Stack
+      ref={fields.formRef}
       component="form"
       data-testid="dmt-kyc-otp-form"
       spacing={2}
@@ -151,17 +161,17 @@ function OtpTab({ mobile, onVerified }: { mobile: string; onVerified: (sender: S
           value={aadhaar}
           onChange={(value) => {
             setAadhaar(value);
-            setErrors((previous) => ({ ...previous, aadhaar: undefined }));
+            fields.clearError("aadhaar");
           }}
-          error={errors.aadhaar}
+          error={fields.helperFor("aadhaar")}
         />
         <Consent
           checked={consent}
           onChange={(checked) => {
             setConsent(checked);
-            setErrors((previous) => ({ ...previous, consent: undefined }));
+            fields.clearError("consent");
           }}
-          error={errors.consent}
+          error={fields.helperFor("consent")}
         />
       </Box>
       <Button
@@ -184,21 +194,30 @@ function FingerprintTab({
   mobile: string;
   onVerified: (sender: Sender) => void;
 }) {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   const store = useStore() as Store;
   const biometric = useBiometricCapture();
   const { notify } = useToast();
   const [aadhaar, setAadhaar] = useState("");
   const [consent, setConsent] = useState(false);
-  const [errors, setErrors] = useState<{ aadhaar?: string; consent?: string }>({});
+  const fields = useFieldErrors<"aadhaar" | "consent" | "capture">();
   const [submitting, setSubmitting] = useState(false);
   const { pidData, device } = biometric;
   const captured = biometric.status === "captured" && Boolean(pidData);
 
+  useEffect(() => {
+    if (captured) fields.clearError("capture");
+  }, [captured, fields.clearError]);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting) return;
-    const { fieldError, consentError, valid } = validate(aadhaar, consent);
-    setErrors({ aadhaar: fieldError, consent: consentError });
+    const valid = fields.validate(() => ({
+      aadhaar: aadhaarError(aadhaar),
+      consent: consent ? undefined : msg.consentRequired,
+      capture: pidData ? undefined : msg.fingerprintRequired,
+    }));
     const info = kycDeviceInfo(device);
     if (!valid || !pidData) return;
     if (!info) {
@@ -215,8 +234,11 @@ function FingerprintTab({
     } catch (failure) {
       // A PID block is single use, so a failed attempt needs a new capture.
       biometric.reset();
-      if (isInlineApiError(failure)) setErrors({ aadhaar: dmtErrorMessage(failure) });
-      else reportApiError(failure);
+      if (isInlineApiError(failure)) {
+        if (!fields.applyServerErrors(failure)) {
+          fields.setFieldError("aadhaar", dmtErrorMessage(failure));
+        }
+      } else reportApiError(failure);
     } finally {
       setSubmitting(false);
     }
@@ -224,6 +246,7 @@ function FingerprintTab({
 
   return (
     <Stack
+      ref={fields.formRef}
       component="form"
       data-testid="dmt-kyc-fingerprint-form"
       spacing={2}
@@ -236,30 +259,37 @@ function FingerprintTab({
           value={aadhaar}
           onChange={(value) => {
             setAadhaar(value);
-            setErrors((previous) => ({ ...previous, aadhaar: undefined }));
+            fields.clearError("aadhaar");
           }}
-          error={errors.aadhaar}
+          error={fields.helperFor("aadhaar")}
         />
         <Consent
           checked={consent}
           onChange={(checked) => {
             setConsent(checked);
-            setErrors((previous) => ({ ...previous, consent: undefined }));
+            fields.clearError("consent");
           }}
-          error={errors.consent}
+          error={fields.helperFor("consent")}
         />
       </Box>
-      <BiometricCapturePanel
-        testId="dmt-kyc-fingerprint"
-        biometric={biometric}
-        options={kycCaptureOptions}
-        installHref={rdServiceGuide}
-      />
+      <div data-field="capture" aria-invalid={fields.errorFor("capture") || undefined}>
+        <BiometricCapturePanel
+          testId="dmt-kyc-fingerprint"
+          biometric={biometric}
+          options={kycCaptureOptions}
+          installHref={rdServiceGuide}
+        />
+        {fields.helperFor("capture") && (
+          <FormHelperText error data-testid="dmt-kyc-fingerprint-error">
+            {fields.helperFor("capture")}
+          </FormHelperText>
+        )}
+      </div>
       <Button
         type="submit"
         variant="contained"
         testId="dmt-kyc-verify-fingerprint"
-        disabled={!captured || submitting}
+        disabled={submitting}
         sx={{ alignSelf: { sm: "flex-start" } }}
       >
         {submitting ? "Verifying…" : "Verify with fingerprint"}

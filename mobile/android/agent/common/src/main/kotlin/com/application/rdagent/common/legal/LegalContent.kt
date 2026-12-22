@@ -231,9 +231,25 @@ private val permissionSections = listOf(
         ),
     ),
     LegalSection(
+        "Phone and SIM state",
+        listOf(
+            "Permission: READ_PHONE_STATE. Asked at run time only during SIM binding.",
+            "Why: to list active SIM slots on dual-SIM phones so you can choose which SIM sends the device-binding verification SMS.",
+            "Optional: yes, if you choose SMS OTP sign-in when SIM binding is not required.",
+        ),
+    ),
+    LegalSection(
+        "Send verification SMS",
+        listOf(
+            "Permission: SEND_SMS. Asked at run time only during SIM binding.",
+            "Why: to send one verification SMS from your chosen SIM to confirm your registered mobile number on this device. The app never reads your SMS inbox.",
+            "Optional: yes, if you choose SMS OTP sign-in when SIM binding is not required.",
+        ),
+    ),
+    LegalSection(
         "Not requested",
         listOf(
-            "The app does not ask for camera, microphone, contacts, SMS, call log, phone number, storage access, or background location. Deposit proofs are chosen through the Android file picker, which needs no permission and shares only the file you pick.",
+            "The app does not ask for camera, microphone, contacts, SMS inbox read access, call log, storage access, or background location. Deposit proofs are chosen through the Android file picker, which needs no permission and shares only the file you pick.",
         ),
     ),
 )

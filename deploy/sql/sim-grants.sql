@@ -34,3 +34,6 @@ GRANT SELECT, INSERT, UPDATE ON public.pg_wallets, public.pg_customers, public.p
 GRANT SELECT, INSERT, UPDATE ON public.pg_imps_access, public.pg_imps_senders, public.pg_imps_beneficiaries, public.pg_imps_otps, public.pg_imps_verifications, public.pg_top_ups, public.pg_transfer_writes TO coresim_app;
 GRANT SELECT, INSERT, UPDATE ON public.aeps_intents TO coresim_app;
 GRANT SELECT, INSERT ON public.aeps_agent_ekyc TO coresim_app;
+GRANT SELECT ON public.registration_options TO coresim_app;
+GRANT SELECT, INSERT, UPDATE ON public.registration_state TO coresim_app;
+GRANT SELECT, INSERT ON public.registration_writes TO coresim_app;

@@ -10,6 +10,7 @@ import {
 import { IconButton, Menu, MenuItem } from "@mui/material";
 import ContrastOutlined from "@mui/icons-material/ContrastOutlined";
 import { ThemeProvider } from "./theme";
+import type { PaletteModeColors } from "@rd/tokens";
 
 export type ThemeMode = "light" | "dark" | "system";
 const storageKey = "rd-theme-mode";
@@ -30,7 +31,10 @@ const ThemeModeContext = createContext<{
   setMode: (mode: ThemeMode) => void;
 } | null>(null);
 
-export function ThemeModeProvider({ children }: PropsWithChildren) {
+export function ThemeModeProvider({
+  brandColors,
+  children,
+}: PropsWithChildren<{ brandColors?: Partial<PaletteModeColors> }>) {
   const [mode, setMode] = useState(readMode);
   const [systemDark, setSystemDark] = useState(
     () => typeof window !== "undefined" && Boolean(window.matchMedia?.(darkPreference).matches),
@@ -48,6 +52,7 @@ export function ThemeModeProvider({ children }: PropsWithChildren) {
   const resolved = mode === "system" ? (systemDark ? "dark" : "light") : mode;
   useLayoutEffect(() => {
     document.documentElement.dataset.rdTheme = resolved;
+    window.dispatchEvent(new CustomEvent("rd-theme-change", { detail: resolved }));
   }, [resolved]);
 
   function changeMode(next: ThemeMode) {
@@ -61,7 +66,9 @@ export function ThemeModeProvider({ children }: PropsWithChildren) {
 
   return (
     <ThemeModeContext.Provider value={{ mode, setMode: changeMode }}>
-      <ThemeProvider mode={resolved}>{children}</ThemeProvider>
+      <ThemeProvider mode={resolved} brandColors={brandColors}>
+        {children}
+      </ThemeProvider>
     </ThemeModeContext.Provider>
   );
 }

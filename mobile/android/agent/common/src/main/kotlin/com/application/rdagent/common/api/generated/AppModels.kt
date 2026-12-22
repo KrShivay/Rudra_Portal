@@ -3994,6 +3994,9 @@ data class AppGetRechargeSuggestionsResponsePopularItem(
     val count: Long,
 )
 
+// fallback: oneOf
+typealias AppGetRegistrationStepResponse = kotlinx.serialization.json.JsonElement
+
 @Serializable
 data class AppGetSupportTicketResponse(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -6040,6 +6043,52 @@ data class AppListRechargePlansResponseItemsItem(
 )
 
 @Serializable
+data class AppListRegistrationsResponse(
+    val items: List<AppListRegistrationsResponseItemsItem>,
+    val redirect: AppListRegistrationsResponseRedirect? = null,
+)
+
+@Serializable
+data class AppListRegistrationsResponseItemsItem(
+    /** pattern ^[a-z][a-z0-9_-]{0,63}$ */
+    val option: String,
+    val titleCode: String,
+    val title: AppListRegistrationsResponseItemsItemTitle? = null,
+    val status: AppListRegistrationsResponseItemsItemStatus,
+    val reasonCode: String? = null,
+    val retryAllowed: Boolean,
+    val currentStepId: String? = null,
+)
+
+@Serializable
+data class AppListRegistrationsResponseItemsItemTitle(
+    val en: String,
+    val hi: String,
+)
+
+@Serializable
+enum class AppListRegistrationsResponseItemsItemStatus {
+    @SerialName("not_started")
+    NOT_STARTED,
+    @SerialName("in_progress")
+    IN_PROGRESS,
+    @SerialName("pending_review")
+    PENDING_REVIEW,
+    @SerialName("active")
+    ACTIVE,
+    @SerialName("rejected")
+    REJECTED,
+}
+
+@Serializable
+data class AppListRegistrationsResponseRedirect(
+    /** pattern ^(?:\/|rd:\/\/)registration(?:\/[a-z][a-z0-9_-]{0,63})?$ */
+    val target: String,
+    /** pattern ^[A-Z][A-Z0-9_]{0,63}$ */
+    val reason: String,
+)
+
+@Serializable
 data class AppListReportResponse(
     val service: AppListReportResponseService,
     val items: List<AppListReportResponseItemsItem>,
@@ -7779,12 +7828,21 @@ data class AppSessionResponse(
     val entitlements: List<AppSessionResponseEntitlementsItem>,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val moneyBlockedUntil: String?,
+    val redirect: AppSessionResponseRedirect? = null,
 )
 
 @Serializable
 data class AppSessionResponseEntitlementsItem(
     val serviceCode: String,
     val enabled: Boolean,
+)
+
+@Serializable
+data class AppSessionResponseRedirect(
+    /** pattern ^(?:\/|rd:\/\/)registration(?:\/[a-z][a-z0-9_-]{0,63})?$ */
+    val target: String,
+    /** pattern ^[A-Z][A-Z0-9_]{0,63}$ */
+    val reason: String,
 )
 
 @Serializable
@@ -8106,6 +8164,17 @@ data class AppSubmitDmtKycBiometricResponseLimits(
     /** value 0..9007199254740991 */
     val available: Long,
 )
+
+@Serializable
+data class AppSubmitRegistrationStepRequest(
+    /** length 1..64 */
+    val stepId: String,
+    // fallback: additionalProperties map
+    val payload: kotlinx.serialization.json.JsonElement,
+)
+
+// fallback: oneOf
+typealias AppSubmitRegistrationStepResponse = kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class AppUnlockRequest(

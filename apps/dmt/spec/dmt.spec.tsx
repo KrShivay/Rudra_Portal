@@ -353,7 +353,7 @@ it("verifies Aadhaar by fingerprint, sends the PID once and drops it afterwards"
       });
     }),
   );
-  expect(button("Verify with fingerprint")).toBeDisabled();
+  expect(button("Verify with fingerprint")).toBeEnabled();
   fill("Aadhaar number", aadhaar);
   fireEvent.click(screen.getByRole("checkbox", { name: /consented/ }));
   await capture();
@@ -388,7 +388,7 @@ it("shows the KYC failure message, clears Aadhaar and requires a new capture", a
   fireEvent.click(button("Verify with fingerprint"));
   expect(await screen.findByText(/Aadhaar e-KYC did not succeed/)).toBeVisible();
   expect(field("Aadhaar number")).toHaveValue("");
-  expect(button("Verify with fingerprint")).toBeDisabled();
+  expect(button("Verify with fingerprint")).toBeEnabled();
   expect(screen.getByRole("button", { name: "Detect device" })).toBeVisible();
 });
 
@@ -398,7 +398,7 @@ it("shows the capture error from a poor fingerprint and does not submit", async 
   fireEvent.click(await screen.findByRole("button", { name: "Detect device" }));
   fireEvent.click(await screen.findByRole("button", { name: "Capture" }));
   expect(await screen.findByText(/Capture quality is too low/)).toBeVisible();
-  expect(button("Verify with fingerprint")).toBeDisabled();
+  expect(button("Verify with fingerprint")).toBeEnabled();
 });
 
 it("does not show the sender flow without the bc entitlement", async () => {
