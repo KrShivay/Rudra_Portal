@@ -64,6 +64,7 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
     container = await new GenericContainer("redis:7").withExposedPorts(6379).start();
     config = {
       ...testConfig(),
+      APP_SIM_BINDING_NUMBER: "+919000000000",
       DATABASE_URL: pg.getConnectionUri(),
       REDIS_URL: `redis://${container.getHost()}:${container.getMappedPort(6379)}`,
     };
@@ -189,6 +190,7 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
       app,
       agentId,
       mobile,
+      password,
       otp: () => otp,
       sendPasswordReset,
       push,
@@ -547,5 +549,66 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
       generation: 2,
     });
     expect(active?.pinHash).not.toBe(pin);
+  });
+
+  it("transitions an open SIM-binding challenge to SMS OTP on fallback and rejects reuse", async () => {
+    const f = await fixture();
+    await database.db
+      .insert(appAuthSettings)
+      .values({ id: 1, simBinding: "required", unlockIdleSeconds: 300 })
+      .onConflictDoUpdate({
+        target: appAuthSettings.id,
+        set: { simBinding: "required" },
+      });
+    try {
+      const captcha = (await f.app.inject(prefix + "/captcha")).json<{
+        id: string;
+        challenge: string;
+      }>();
+      const answer = String(
+        captcha.challenge
+          .split(" + ")
+          .map(Number)
+          .reduce((a, b) => a + b),
+      );
+      const login = await f.post("/login", {
+        mobile: f.mobile,
+        password: f.password,
+        captcha: { id: captcha.id, answer },
+        installId: randomUUID(),
+      });
+      expect(login.statusCode).toBe(200);
+      const loginBody = login.json<{ challengeId: string; method: string }>();
+      expect(loginBody.method).toBe("sim_binding");
+
+      const fallback = await f.post(`/challenge/${loginBody.challengeId}/otp/fallback`);
+      expect(fallback.statusCode).toBe(200);
+      expect(fallback.json()).toEqual({
+        expiresIn: config.OTP_TTL_SECONDS,
+        resendIn: config.OTP_RESEND_SECONDS,
+        sendsLeft: expect.any(Number),
+      });
+
+      const secondFallback = await f.post(`/challenge/${loginBody.challengeId}/otp/fallback`);
+      expect(secondFallback.statusCode).toBe(422);
+      expect(secondFallback.json().code).toBe("APP_CHALLENGE_INVALID");
+
+      const verify = await f.post(`/challenge/${loginBody.challengeId}/otp/verify`, {
+        code: f.otp(),
+      });
+      expect(verify.statusCode).toBe(200);
+      expect(verify.json()).toEqual({ status: "verified" });
+
+      const events = await database.db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.actorId, f.agentId));
+      expect(events.map((e) => e.action)).toContain("app.auth.otp.sent");
+    } finally {
+      await database.db
+        .update(appAuthSettings)
+        .set({ simBinding: "off" })
+        .where(eq(appAuthSettings.id, 1));
+    }
   });
 });

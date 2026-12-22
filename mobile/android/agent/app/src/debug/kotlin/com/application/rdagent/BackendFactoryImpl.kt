@@ -18,9 +18,11 @@ import com.application.rdagent.aeps.SimulatedRdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
-import com.application.rdagent.common.ui.lastKnownGeoFix
+import com.application.rdagent.common.ui.LocationFixCoordinator
 import com.application.rdagent.push.PushTokenProvider
 import com.application.rdagent.signin.SimBindingProvider
+import dev.rd.kit.biometric.BiometricClient
+import dev.rd.kit.biometric.SimulatedBiometricClient
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.ui.components.KitModalDialog
@@ -75,16 +77,20 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
     override fun createTransport(localeProvider: () -> String): AppTransport = when (config.mode) {
         BackendMode.FAKE -> fakeTransport
         BackendMode.LOCAL_DEPLOY -> KitAppTransport(
-            KitHttpClient(
+            client = KitHttpClient(
                 baseUrl = BuildConfig.DEFAULT_BASE_URL,
                 authProvider = { null },
                 localeProvider = localeProvider,
                 debugHostAddress = BuildConfig.DEBUG_HOST_ADDRESS,
                 logger = Diagnostics.sharedHttpLogger,
-                geoProvider = { lastKnownGeoFix(AppGraph.appContext) },
+                geoProvider = { LocationFixCoordinator.shared.currentFreshFix(AppGraph.appContext) },
             ),
+            onLocationProblem = { LocationFixCoordinator.shared.onLocationRequiredFromServer(AppGraph.appContext) },
         )
     }
+
+    override fun createBiometricClient(launch: suspend (Intent) -> ActivityResult?): BiometricClient =
+        SimulatedBiometricClient()
 
     override fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider =
         SimulatedRdCaptureProvider()

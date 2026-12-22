@@ -27,6 +27,11 @@ export interface GeoState {
   retry: () => void;
 }
 
+// BFF LOCATION_MAX_AGE_SECONDS is 300; stop trusting a fix one minute earlier and renew halfway.
+const LOCATION_MAX_FIX_AGE_MS = 240_000;
+const LOCATION_RENEW_AFTER_MS = 120_000;
+const LOCATION_CHECK_EVERY_MS = 10_000;
+
 const LocationContext = createContext<GeoState | null>(null);
 
 export function detectLocationBrowser(
@@ -70,6 +75,9 @@ export function LocationGate({
       return;
     }
     let active = true;
+    let lastFix: GeoFix | null = null;
+    let renewing = false;
+    let expired = false;
     let perm: PermissionStatus | undefined;
     const clear = () => {
       if (watchId.current !== null) {
@@ -78,33 +86,69 @@ export function LocationGate({
       }
     };
     const deny = () => {
+      lastFix = null;
+      expired = false;
       setGeoFix(null);
       setState({ status: "denied", fix: null });
     };
+    const accept = (pos: GeolocationPosition) => {
+      if (!active) return;
+      const fix: GeoFix = {
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        accuracyM: Math.max(0, Math.round(pos.coords.accuracy)),
+        fixAt: Math.round(pos.timestamp || Date.now()),
+        precision: pos.coords.accuracy <= 100 ? "precise" : "approximate",
+      };
+      // A cached fix the BFF would refuse is not a fix.
+      if (Date.now() - fix.fixAt >= LOCATION_MAX_FIX_AGE_MS) return;
+      lastFix = fix;
+      expired = false;
+      setGeoFix(fix);
+      setState({ status: "granted", fix });
+    };
+    const onError = (err: GeolocationPositionError) => {
+      if (!active) return;
+      if (err.code === 1) deny();
+      else if (!lastFix) setState({ status: "unavailable", fix: null });
+    };
+    const expire = () => {
+      lastFix = null;
+      expired = true;
+      setGeoFix(null);
+      setState({ status: "unavailable", fix: null });
+    };
+    // Block again when renewal keeps failing, so requests do not run into LOCATION_STALE.
+    const tick = () => {
+      if (!active) return;
+      const age = lastFix ? Date.now() - lastFix.fixAt : Infinity;
+      if (lastFix && age >= LOCATION_MAX_FIX_AGE_MS) expire();
+      // Keep trying while blocked by expiry so a stationary agent recovers without a click.
+      if ((age >= LOCATION_RENEW_AFTER_MS || expired) && !renewing && (lastFix || expired)) {
+        renewing = true;
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            renewing = false;
+            accept(pos);
+          },
+          (err) => {
+            renewing = false;
+            onError(err);
+          },
+          { enableHighAccuracy: false, maximumAge: 0, timeout: 15_000 },
+        );
+      }
+    };
+    const timer = setInterval(tick, LOCATION_CHECK_EVERY_MS);
     const watch = () => {
       clear();
       if (!active) return;
       setState((p) => (p.status === "granted" ? p : { status: "asking", fix: null }));
-      watchId.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          if (!active) return;
-          const fix: GeoFix = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracyM: Math.max(0, Math.round(pos.coords.accuracy)),
-            fixAt: Math.round(pos.timestamp || Date.now()),
-            precision: pos.coords.accuracy <= 100 ? "precise" : "approximate",
-          };
-          setGeoFix(fix);
-          setState({ status: "granted", fix });
-        },
-        (err) => {
-          if (!active) return;
-          if (err.code === 1) deny();
-          else setState((p) => (p.status === "granted" ? p : { status: "unavailable", fix: null }));
-        },
-        { enableHighAccuracy: false, maximumAge: 60_000, timeout: 15_000 },
-      );
+      watchId.current = navigator.geolocation.watchPosition(accept, onError, {
+        enableHighAccuracy: false,
+        maximumAge: 30_000,
+        timeout: 15_000,
+      });
     };
     watch();
     void navigator.permissions
@@ -122,6 +166,7 @@ export function LocationGate({
       .catch(() => undefined);
     return () => {
       active = false;
+      clearInterval(timer);
       clear();
       if (perm) perm.onchange = null;
     };

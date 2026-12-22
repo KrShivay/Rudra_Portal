@@ -8,6 +8,7 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.push.PushTokenProvider
 import com.application.rdagent.signin.SimBindingProvider
+import dev.rd.kit.biometric.BiometricClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -36,6 +37,7 @@ interface AppBackendFactory {
     fun setAllowScreenshots(context: Context, allowed: Boolean) {}
     fun initialize(context: Context) {}
     fun createTransport(localeProvider: () -> String = { "en" }): AppTransport
+    fun createBiometricClient(launch: suspend (Intent) -> ActivityResult?): BiometricClient
     fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider
     fun createSimBindingProvider(): SimBindingProvider
     fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider

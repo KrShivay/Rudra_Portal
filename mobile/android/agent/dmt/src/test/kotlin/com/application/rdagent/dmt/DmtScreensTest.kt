@@ -20,6 +20,8 @@ import com.application.rdagent.common.api.generated.AppGetDmtChunkResponseReceip
 import com.application.rdagent.common.api.generated.AppGetTransactionResponseDmtChunksItemState
 import com.application.rdagent.common.api.generated.AppListDmtBeneficiariesResponseItemsItem
 import com.application.rdagent.common.api.generated.AppQuoteDmtResponse
+import dev.rd.kit.biometric.BiometricCaptureState
+import dev.rd.kit.biometric.RdDeviceRegistry
 import dev.rd.kit.ui.theme.KitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -450,6 +452,67 @@ class DmtScreensTest {
         rule.onNodeWithTag("dmt-pending-list").performScrollToNode(androidx.compose.ui.test.hasTestTag("dmt-pending-raise-complaint"))
         rule.onNodeWithTag("dmt-pending-raise-complaint").performClick()
         org.junit.Assert.assertEquals(listOf("dmt:txn-dmt-456", "dmt:txn-dmt-456"), raised)
+    }
+
+    @Test
+    fun kycFingerprintTabRendersBiometricCaptureStepAndAllClickablesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                DmtSenderScreen(
+                    state = DmtUiState(
+                        lookedUpMobile = "9876543211",
+                        sender = DmtSender(
+                            mobile = "9876543211",
+                            name = "Priya Verma",
+                            status = DmtSenderStatus.ACTIVE,
+                            kyc = DmtKycStatus.NONE,
+                            aadhaarMasked = null,
+                            monthlyLimitPaise = 1_000_000L,
+                            usedLimitPaise = 0L,
+                            availableLimitPaise = 1_000_000L,
+                        ),
+                        showKyc = true,
+                        kycTab = DmtKycTab.FINGERPRINT,
+                        kycBiometricState = BiometricCaptureState.NoRdApp(
+                            listOf(RdDeviceRegistry.byId("mantra-l1")!!),
+                        ),
+                    ),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onMobileChange = {},
+                    onLookupSender = {},
+                    onClearSender = {},
+                    onRegisterNameChange = {},
+                    onRegisterSender = {},
+                    onRegisterOtpChange = {},
+                    onVerifySenderOtp = {},
+                    onOpenKyc = {},
+                    onSelectKycTab = {},
+                    onKycAadhaarChange = {},
+                    onKycConsentChange = {},
+                    onStartKycOtp = {},
+                    onKycOtpChange = {},
+                    onVerifyKycOtp = {},
+                    onResetKycOtp = {},
+                    onContinueToBeneficiaries = {},
+                    onResumePending = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("dmt-sender-list").performScrollToNode(androidx.compose.ui.test.hasTestTag("dmt-kyc-biometric"))
+        rule.onNodeWithTag("dmt-kyc-biometric-install").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("dmt-kyc-biometric-capture").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("dmt-kyc-submit-biometric").performScrollTo().assertIsDisplayed()
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !(SemanticsActions.SetText in node.config && hasTaggedAncestor(node))
+        }
+        assertTrue(
+            "Untagged clickable nodes: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
+            untagged.isEmpty(),
+        )
     }
 
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {

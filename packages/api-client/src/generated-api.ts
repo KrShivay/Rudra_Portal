@@ -273,12 +273,7 @@ const injectedRtkApi = api.injectEndpoints({
       StreamTransactionsApiResponse,
       StreamTransactionsApiArg
     >({
-      query: (queryArg) => ({
-        url: `/v1/transactions/events`,
-        params: {
-          geo: queryArg.geo,
-        },
-      }),
+      query: () => ({ url: `/v1/transactions/events` }),
     }),
     getTransaction: build.query<
       GetTransactionApiResponse,
@@ -3386,9 +3381,7 @@ export type ListTransactionsApiArg = {
   service?: "recharge" | "bbps" | "bc" | "settlement" | "aeps";
 };
 export type StreamTransactionsApiResponse = unknown;
-export type StreamTransactionsApiArg = {
-  geo?: string;
-};
+export type StreamTransactionsApiArg = void;
 export type GetTransactionApiResponse = /** status 200 Default Response */ {
   dmtChunks?: {
     amount: number;

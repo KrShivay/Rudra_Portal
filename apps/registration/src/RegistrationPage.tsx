@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useDispatch } from "react-redux";
 import {
+  submitRegistrationStep,
   useGetRegistrationStepQuery,
   useListRegistrationsQuery,
-  useSubmitRegistrationStepMutation,
+  type createApiStore,
 } from "@rd/api-client";
 import { describeApiError } from "@rd/platform";
 import {
@@ -54,11 +56,36 @@ function isUncertainSubmitError(error: unknown): boolean {
   );
 }
 
+// Same-step retries reuse a key only for the same action and input; the input is kept as a hash.
+function hashPayload(payload: Record<string, unknown>): string {
+  const text = JSON.stringify(payload, (_key, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : value,
+  );
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${text.length}:${(h2 >>> 0).toString(16)}${(h1 >>> 0).toString(16)}`;
+}
+
+function submitAction(payload: Record<string, unknown>): string {
+  const action = payload.action ?? payload.outcome;
+  return typeof action === "string" ? action : "submit";
+}
+
 function RegistrationList() {
   const navigate = useNavigate();
   const { language } = useLanguage();
   const msg = registrationMessages[language];
   const listQuery = useListRegistrationsQuery(undefined, { refetchOnMountOrArgChange: true });
+  useRegistrationRedirect(listQuery.data?.redirect);
 
   if (listQuery.isLoading) {
     return (
@@ -157,11 +184,17 @@ function RegistrationFlow({ option }: { option: string }) {
   const { language } = useLanguage();
   const msg = registrationMessages[language];
   const stepQuery = useGetRegistrationStepQuery({ option }, { refetchOnMountOrArgChange: true });
-  const [submitStep, submitState] = useSubmitRegistrationStepMutation();
+  const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
+  const [submitting, setSubmitting] = useState(false);
   const [latestStep, setLatestStep] = useState<typeof stepQuery.data>(undefined);
   const [staleNotice, setStaleNotice] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(undefined);
-  const idempotencyRef = useRef<{ stepId: string; key: string } | null>(null);
+  const idempotencyRef = useRef<{
+    stepId: string;
+    action: string;
+    bodyHash: string;
+    key: string;
+  } | null>(null);
 
   useEffect(() => {
     setLatestStep(undefined);
@@ -175,22 +208,31 @@ function RegistrationFlow({ option }: { option: string }) {
       if (!currentStep) return;
       setStaleNotice(false);
       setSubmitError(undefined);
+      const action = submitAction(payload);
+      const bodyHash = hashPayload(payload);
+      const previous = idempotencyRef.current;
       const key =
-        idempotencyRef.current?.stepId === currentStep.stepId
-          ? idempotencyRef.current.key
+        previous &&
+        previous.stepId === currentStep.stepId &&
+        previous.action === action &&
+        previous.bodyHash === bodyHash
+          ? previous.key
           : crypto.randomUUID();
-      idempotencyRef.current = { stepId: currentStep.stepId, key };
+      idempotencyRef.current = { stepId: currentStep.stepId, action, bodyHash, key };
 
+      setSubmitting(true);
       try {
-        const nextStep = await submitStep({
-          option,
-          "idempotency-key": key,
-          body: { stepId: currentStep.stepId, payload },
-        }).unwrap();
+        // Sent outside the Redux action pipeline: the body can hold Aadhaar, OTP or PID data.
+        const nextStep = await dispatch(
+          submitRegistrationStep({
+            option,
+            "idempotency-key": key,
+            body: { stepId: currentStep.stepId, payload },
+          }),
+        );
         setLatestStep(nextStep);
-        if (nextStep.stepId !== currentStep.stepId) {
-          idempotencyRef.current = null;
-        }
+        // A confirmed answer ends the key, even when the step id stays the same.
+        idempotencyRef.current = null;
       } catch (err) {
         const code = apiErrorCode(err);
         if (code === "REGISTRATION_STEP_STALE") {
@@ -205,9 +247,19 @@ function RegistrationFlow({ option }: { option: string }) {
           idempotencyRef.current = null;
         }
         setSubmitError(err);
+        if (isUncertainSubmitError(err) && currentStep.kind === "biometric") {
+          // The capture may have been saved: reconcile with the server's current step.
+          const fresh = (await stepQuery.refetch()).data;
+          if (fresh && fresh.stepId !== currentStep.stepId) {
+            idempotencyRef.current = null;
+            setSubmitError(undefined);
+          }
+        }
+      } finally {
+        setSubmitting(false);
       }
     },
-    [currentStep, option, stepQuery, submitStep],
+    [currentStep, dispatch, option, stepQuery],
   );
 
   if (stepQuery.isLoading) {
@@ -254,7 +306,7 @@ function RegistrationFlow({ option }: { option: string }) {
           <RegistrationFormStep
             option={option}
             step={currentStep}
-            busy={submitState.isLoading}
+            busy={submitting}
             submitError={submitError}
             onSubmit={handleSubmit}
           />
@@ -263,7 +315,7 @@ function RegistrationFlow({ option }: { option: string }) {
           <OtpStepView
             option={option}
             step={currentStep}
-            busy={submitState.isLoading}
+            busy={submitting}
             inlineError={errorDescription}
             onSubmit={handleSubmit}
           />
@@ -272,7 +324,7 @@ function RegistrationFlow({ option }: { option: string }) {
           <BiometricStepView
             option={option}
             step={currentStep}
-            busy={submitState.isLoading}
+            busy={submitting}
             hasSubmitError={Boolean(submitError)}
             onSubmit={handleSubmit}
           />
@@ -281,7 +333,7 @@ function RegistrationFlow({ option }: { option: string }) {
           <InfoStepView
             option={option}
             step={currentStep}
-            busy={submitState.isLoading}
+            busy={submitting}
             onSubmit={handleSubmit}
           />
         )}

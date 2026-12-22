@@ -13,7 +13,7 @@ export type SubAgent = CreateSubAgentApiResponse;
 
 // Sub-agent writes carry the manager's TPIN. These thunks keep it out of Redux mutation actions
 // and state, as with transaction creation and device booking.
-function write<T>(
+export function write<T>(
   endpoint: string,
   url: string,
   method: "POST" | "PUT",

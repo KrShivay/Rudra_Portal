@@ -2,6 +2,7 @@ package com.application.rdagent.signin
 
 import android.Manifest
 import android.app.Application
+import android.location.Location
 import android.location.LocationManager
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -16,8 +17,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.LocationFixCoordinator
 import dev.rd.kit.ui.theme.KitTheme
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +35,11 @@ class SignInLocationPromptTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    @Before
+    fun resetCoordinator() {
+        LocationFixCoordinator.shared.resetForTest()
+    }
 
     private fun app(): Application = RuntimeEnvironment.getApplication()
 
@@ -135,17 +143,27 @@ class SignInLocationPromptTest {
 
     @Test
     fun doesNotShowPromptWhenPermissionAndGpsReady() {
+        LocationFixCoordinator.shared.resetForTest()
         shadowOf(app()).grantPermissions(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
         )
         setGpsEnabled(true)
+        val lm = app().getSystemService(LocationManager::class.java)
+        val loc = Location(LocationManager.GPS_PROVIDER).apply {
+            latitude = 12.9716
+            longitude = 77.5946
+            accuracy = 15f
+            time = System.currentTimeMillis()
+        }
+        shadowOf(lm).setLastKnownLocation(LocationManager.GPS_PROVIDER, loc)
 
         rule.setContent {
             KitTheme {
                 SignInLocationPrompt()
             }
         }
+        rule.waitForIdle()
 
         rule.onNodeWithTag("signin-location-dialog").assertDoesNotExist()
     }

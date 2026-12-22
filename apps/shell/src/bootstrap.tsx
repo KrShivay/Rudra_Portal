@@ -39,7 +39,7 @@ function Start({ config }: { config: AppConfig }) {
   return ready ? (
     <ApiStoreProvider>
       <ToastProvider>
-        <SessionProvider>
+        <SessionProvider waitForLocation>
           <ApiErrorToasts />
           <Shell />
         </SessionProvider>

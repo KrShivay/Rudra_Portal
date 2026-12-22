@@ -31,7 +31,13 @@ export function parseGeoHeader(raw: unknown, now = Date.now()) {
   }).data;
 }
 
-const openRoutes = new Set(["/v1/captcha", "/app/auth/v1/captcha", "/v1/onboarding"]);
+// /v1/transactions/events is a read-only SSE stream; the session already has a saved fix.
+const openRoutes = new Set([
+  "/v1/captcha",
+  "/app/auth/v1/captcha",
+  "/v1/onboarding",
+  "/v1/transactions/events",
+]);
 const openNamespaces = ["/v1/onboarding/", "/v1/legal/", "/app/legal/"];
 
 export function requiresLocation(method: string, route: string | undefined) {
@@ -68,7 +74,7 @@ const moneyOperations = new Set(
   ].map((operation) => operation.toLowerCase()),
 );
 
-function requiresRealLocation(operationId: string | undefined) {
+export function requiresRealLocation(operationId: string | undefined) {
   return moneyOperations.has(operationId?.replace(/^app(?=[A-Z])/, "").toLowerCase() ?? "");
 }
 
@@ -91,12 +97,7 @@ export function enforceLocation(maxAgeSeconds: number): onRequestHookHandler {
   return (request, _reply, done) => {
     const route = request.routeOptions.url;
     const now = Date.now();
-    let rawGeo: unknown = request.headers["x-geo"];
-    // EventSource cannot set custom headers.
-    if (rawGeo === undefined && request.method === "GET" && route === "/v1/transactions/events") {
-      rawGeo = (request.query as { geo?: unknown } | undefined)?.geo;
-    }
-    const geo = parseGeoHeader(rawGeo, now);
+    const geo = parseGeoHeader(request.headers["x-geo"], now);
     if (route && requiresLocation(request.method, route)) {
       if (!geo)
         return done(

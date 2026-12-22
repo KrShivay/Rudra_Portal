@@ -3,9 +3,15 @@ import fastify from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import type postgres from "postgres";
 import { describe, expect, it, vi } from "vitest";
+import { CoreOutcomeUnknownError, CoreUnavailableError } from "../src/core/contract/client.js";
 import { registrationStepSchema, redirectSchema } from "../src/core/contract/registration.js";
 import { submitRegistrationStep } from "../src/core/simulator/registration.js";
-import { registerRegistrationRoutes } from "../src/modules/registration/routes.js";
+import { registerAppAuthRoutes } from "../src/modules/app-auth/routes.js";
+import { registerAuthRoutes } from "../src/modules/auth/routes.js";
+import {
+  createRegistrationBootstrap,
+  registerRegistrationRoutes,
+} from "../src/modules/registration/routes.js";
 import { mapError } from "../src/platform/errors.js";
 import { createLogger } from "../src/platform/logger.js";
 
@@ -151,7 +157,7 @@ describe("Registration", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
-        { option: "business_details", state: { stage: "pending_review", revision: 1 } },
+        { option: "business_details", fields: [], state: { stage: "pending_review", revision: 1 } },
       ]);
     const sql = {
       begin: (fn: (tx: typeof call) => unknown) => fn(call),
@@ -180,5 +186,212 @@ describe("Registration", () => {
       ),
     ).rejects.toMatchObject({ status: 409, code: "REGISTRATION_STEP_STALE" });
     expect(call).toHaveBeenCalledTimes(5);
+  });
+
+  it("replays a committed submit even when getRegistrationStep fails (#8)", async () => {
+    const app = fastify();
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
+    app.setErrorHandler((error, request, reply) => {
+      const problem = mapError(error, request.id);
+      return reply.code(problem.status).send(problem);
+    });
+    const saved = { kind: "done", stepId: "step-1", status: "pending_review" } as const;
+    const submit = vi.fn(async () => saved);
+    await app.register(
+      (api) =>
+        registerRegistrationRoutes(
+          api,
+          {
+            listRegistrations: vi.fn(),
+            getRegistrationStep: vi
+              .fn()
+              .mockRejectedValueOnce(new CoreUnavailableError("connect_failed"))
+              .mockRejectedValueOnce(new CoreOutcomeUnknownError("timeout")),
+            submitRegistrationStep: submit,
+          },
+          { currentFor: vi.fn(async () => ({ session: { agentId } })) as never },
+          vi.fn(),
+          false,
+        ),
+      { prefix: "/v1/registration" },
+    );
+    try {
+      const key = randomUUID();
+      for (const attempt of [1, 2]) {
+        expect(attempt).toBeGreaterThan(0);
+        const res = await app.inject({
+          method: "POST",
+          url: "/v1/registration/example_bank",
+          headers: { "idempotency-key": key },
+          payload: { stepId: "step-0", payload: { aadhaar: "234567890124", retail: true } },
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual(saved);
+      }
+      expect(submit).toHaveBeenCalledTimes(2);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("enforces a short deadline on bootstrap redirect lookup for /v1/me and /app/auth/v1/session (#9)", async () => {
+    let mode: "slow" | "down" | "ok" = "slow";
+    const listRegistrations = vi.fn(async (_agentId: string, ctx?: { signal?: AbortSignal }) => {
+      if (mode === "down") throw new CoreUnavailableError("connect_failed");
+      if (mode === "slow") {
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 1000);
+          ctx?.signal?.addEventListener("abort", () => {
+            clearTimeout(timer);
+            resolve(undefined);
+          });
+        });
+        return { items: [] };
+      }
+      return {
+        items: [],
+        redirect: { target: "/registration/example_bank", reason: "REGISTRATION_REQUIRED" },
+      };
+    });
+    const bootstrap = createRegistrationBootstrap({ listRegistrations }, 40);
+    const app = fastify();
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
+    app.addHook("onRequest", (req, _reply, done) => {
+      (req as { cookies: Record<string, string> }).cookies ??= {};
+      done();
+    });
+    await app.register(
+      (api) =>
+        registerAuthRoutes(
+          api,
+          {
+            me: vi.fn(async () => ({
+              id: agentId,
+              agentCode: "10000001",
+              mobile: "9000000001",
+              name: "Agent",
+              role: "agent",
+              entitlements: [],
+              required: [],
+              moneyBlockedUntil: null,
+            })),
+          } as never,
+          3600,
+          bootstrap,
+        ),
+      { prefix: "/v1" },
+    );
+    await app.register(
+      (api) =>
+        registerAppAuthRoutes(
+          api,
+          {
+            auditRejected: vi.fn(),
+            session: vi.fn(async () => ({
+              agentCode: "10000001",
+              name: "Agent",
+              maskedMobile: "******0001",
+              deviceId: randomUUID(),
+              required: [],
+              biometricEnabled: false,
+              entitlements: [],
+              moneyBlockedUntil: null,
+            })),
+          } as never,
+          async (request) => {
+            request.appSession = { agentId } as never;
+          },
+          {} as never,
+          bootstrap,
+        ),
+      { prefix: "/app/auth/v1" },
+    );
+    try {
+      const started = Date.now();
+      const slowWeb = await app.inject({ url: "/v1/me" });
+      const slowApp = await app.inject({ url: "/app/auth/v1/session" });
+      expect(Date.now() - started).toBeLessThan(500);
+      expect(slowWeb.statusCode).toBe(200);
+      expect(slowWeb.json().redirect).toBeUndefined();
+      expect(slowApp.statusCode).toBe(200);
+      expect(slowApp.json().redirect).toBeUndefined();
+
+      mode = "down";
+      expect((await app.inject({ url: "/v1/me" })).json().redirect).toBeUndefined();
+      expect((await app.inject({ url: "/app/auth/v1/session" })).json().redirect).toBeUndefined();
+
+      mode = "ok";
+      expect((await app.inject({ url: "/v1/me" })).json().redirect).toEqual({
+        target: "/registration/example_bank",
+        reason: "REGISTRATION_REQUIRED",
+      });
+      expect((await app.inject({ url: "/app/auth/v1/session" })).json().redirect).toEqual({
+        target: "rd://registration/example_bank",
+        reason: "REGISTRATION_REQUIRED",
+      });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("rejects options with unsupported field types such as locationStamp in BFF (#11)", async () => {
+    const app = fastify();
+    app.setValidatorCompiler(validatorCompiler);
+    app.setSerializerCompiler(serializerCompiler);
+    app.setErrorHandler((error, request, reply) => {
+      const problem = mapError(error, request.id);
+      return reply.code(problem.status).send(problem);
+    });
+    const badStep = {
+      kind: "form",
+      stepId: "step-0",
+      fieldSchemaVersion: 1,
+      hi: {},
+      fields: [
+        {
+          key: "loc",
+          type: "locationStamp",
+          label: { key: "registration.loc", en: "Location" },
+          required: true,
+        },
+      ],
+    };
+    await app.register(
+      (api) =>
+        registerRegistrationRoutes(
+          api,
+          {
+            listRegistrations: vi.fn(async () => ({
+              items: [
+                {
+                  option: "bad_loc",
+                  titleCode: "REG_BAD",
+                  title: { en: "Bad", hi: "खराब" },
+                  status: "not_started" as const,
+                  retryAllowed: false,
+                },
+              ],
+            })),
+            getRegistrationStep: vi.fn(async () => badStep as never),
+            submitRegistrationStep: vi.fn(),
+          },
+          { currentFor: vi.fn(async () => ({ session: { agentId } })) as never },
+          vi.fn(),
+          false,
+        ),
+      { prefix: "/v1/registration" },
+    );
+    try {
+      const res = await app.inject({ url: "/v1/registration/bad_loc" });
+      expect(res.statusCode).toBe(404);
+      expect(res.json().code).toBe("REGISTRATION_NOT_FOUND");
+      const list = await app.inject({ url: "/v1/registration" });
+      expect(list.statusCode).toBe(200);
+      expect(list.json().items).toEqual([]);
+    } finally {
+      await app.close();
+    }
   });
 });

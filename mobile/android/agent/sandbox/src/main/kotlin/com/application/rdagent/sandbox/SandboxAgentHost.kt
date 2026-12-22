@@ -11,6 +11,8 @@ import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.money.MoneySubmitter
 import com.application.rdagent.common.money.PendingMoneyStore
 import com.application.rdagent.common.net.AppTransport
+import dev.rd.kit.biometric.BiometricClient
+import dev.rd.kit.biometric.SimulatedBiometricClient
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +27,7 @@ class SandboxAgentHost(
     }
     override val transport: com.application.rdagent.common.net.AppTransport = SandboxTransport
     override val tpin = tpinController
+    override val biometricClient: BiometricClient = SimulatedBiometricClient()
     override val rdCaptureProvider = SimulatedRdCaptureProvider()
     override val money = MoneySubmitter(SandboxTransport, session, tpin, PendingMoneyStore.inMemory())
     override val wallet: StateFlow<WalletBalance?> = MutableStateFlow(WalletBalance(1_250_000, 0))

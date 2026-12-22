@@ -1,10 +1,12 @@
 package com.application.rdagent.aeps
 
 import com.application.rdagent.common.AgentHost
-import com.application.rdagent.common.aeps.RdCaptureOutcome
-import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureResult
+import com.application.rdagent.common.aeps.RdDeviceInfo
 import com.application.rdagent.common.aeps.RdDeviceProfile
+import dev.rd.kit.biometric.BiometricCaptureConfig
+import dev.rd.kit.biometric.BiometricCaptureState
+import dev.rd.kit.biometric.BiometricClient
 import com.application.rdagent.common.api.generated.AppAuthenticateAepsAgentResponse
 import com.application.rdagent.common.api.generated.AppCreateTransactionRequest
 import com.application.rdagent.common.api.generated.AppCreateTransactionRequestService
@@ -62,6 +64,7 @@ data class AepsUiState(
     val dailyAuthenticated: Boolean = false,
     val dailyAuthValidUntil: String? = null,
     val authenticatingDaily: Boolean = false,
+    val dailyAuthBiometricState: BiometricCaptureState = BiometricCaptureState.Idle,
     val dailyAuthError: String? = null,
     val banks: List<AppListAepsBanksResponseItemsItem> = emptyList(),
     val recentBanks: List<AppListAepsBanksResponseRecentItem> = emptyList(),
@@ -98,12 +101,15 @@ data class AepsUiState(
     val otpVerified: Boolean = false,
     val ekycSubmitting: Boolean = false,
     val ekycCompleted: Boolean = false,
+    val ekycBiometricState: BiometricCaptureState = BiometricCaptureState.Idle,
     val ekycError: String? = null,
     val capturingAgent: Boolean = false,
     val agentCapture: RdCaptureResult? = null,
+    val agentBiometricState: BiometricCaptureState = BiometricCaptureState.Idle,
     val agentCaptureError: String? = null,
     val capturingCustomer: Boolean = false,
     val customerCapture: RdCaptureResult? = null,
+    val customerBiometricState: BiometricCaptureState = BiometricCaptureState.Idle,
     val customerCaptureError: String? = null,
 
     // Submit / Pending / Outcome
@@ -129,7 +135,7 @@ data class AepsUiState(
 
 class AepsViewModel(
     private val host: AgentHost,
-    private val captureProvider: RdCaptureProvider,
+    private val biometricClient: BiometricClient? = host.biometricClient,
     private val langProvider: () -> String = { "en" },
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
 ) {
@@ -186,36 +192,69 @@ class AepsViewModel(
         }
     }
 
+    private suspend fun captureBiometric(onState: (BiometricCaptureState) -> Unit): BiometricCaptureState {
+        val client = biometricClient
+        if (client == null) {
+            val failed = BiometricCaptureState.Failed(AepsStrings.rdCaptureUnavailable(langProvider()))
+            onState(failed)
+            return failed
+        }
+        val config = BiometricCaptureConfig(
+            minQuality = 40,
+            preferredDeviceId = _state.value.selectedDeviceProfile.apiValue,
+        )
+        val finalState = client.capture(config, onState)
+        onState(finalState)
+        return finalState
+    }
+
+    private fun BiometricCaptureState.Captured.toRdCaptureResult(fallbackProfile: RdDeviceProfile): RdCaptureResult {
+        val profile = RdDeviceProfile.entries.firstOrNull { it.apiValue == device.id } ?: fallbackProfile
+        return RdCaptureResult(
+            pidData = result.pidData,
+            deviceInfo = RdDeviceInfo(
+                dpId = result.deviceInfo.dpId,
+                rdsId = result.deviceInfo.rdsId,
+                mi = result.deviceInfo.mi,
+                dc = result.deviceInfo.dc,
+                profile = profile,
+                qScore = result.qScore ?: 0,
+            ),
+        )
+    }
+
     suspend fun performDailyAuth() {
         if (_state.value.authenticatingDaily) return
         _state.update { it.copy(authenticatingDaily = true, dailyAuthError = null) }
         try {
-            when (val capture = captureProvider.capture(_state.value.selectedDeviceProfile)) {
-                is RdCaptureOutcome.Cancelled -> Unit
-                is RdCaptureOutcome.Failed -> {
-                    _state.update { it.copy(dailyAuthError = capture.message) }
-                }
-                is RdCaptureOutcome.Success -> {
-                    try {
-                        val res = host.call(
-                            route = AppRoutes.appAuthenticateAepsAgent(),
-                            responseSerializer = AppAuthenticateAepsAgentResponse.serializer(),
-                            jsonBody = AppJson.encodeToString(
-                                AepsValidation.buildAuthenticateRequestJson(capture.result),
-                            ),
+            val captureState = captureBiometric { s ->
+                _state.update { it.copy(dailyAuthBiometricState = s) }
+            }
+            if (captureState is BiometricCaptureState.Captured) {
+                val rdResult = captureState.toRdCaptureResult(_state.value.selectedDeviceProfile)
+                try {
+                    val res = host.call(
+                        route = AppRoutes.appAuthenticateAepsAgent(),
+                        responseSerializer = AppAuthenticateAepsAgentResponse.serializer(),
+                        jsonBody = AppJson.encodeToString(
+                            AepsValidation.buildAuthenticateRequestJson(rdResult),
+                        ),
+                    )
+                    _state.update {
+                        it.copy(
+                            dailyAuthenticated = true,
+                            dailyAuthValidUntil = res.validUntil,
+                            dailyAuthBiometricState = BiometricCaptureState.Idle,
+                            dailyAuthError = null,
                         )
-                        _state.update {
-                            it.copy(
-                                dailyAuthenticated = true,
-                                dailyAuthValidUntil = res.validUntil,
-                                dailyAuthError = null,
-                            )
-                        }
-                    } catch (error: AgentCallException) {
-                        if (handleSessionExpiry(error)) return
-                        _state.update {
-                            it.copy(dailyAuthError = error.message)
-                        }
+                    }
+                } catch (error: AgentCallException) {
+                    if (handleSessionExpiry(error)) return
+                    _state.update {
+                        it.copy(
+                            dailyAuthBiometricState = BiometricCaptureState.Idle,
+                            dailyAuthError = error.message,
+                        )
                     }
                 }
             }
@@ -233,8 +272,11 @@ class AepsViewModel(
                 otpSent = false,
                 otpVerified = false,
                 ekycCompleted = false,
+                ekycBiometricState = BiometricCaptureState.Idle,
                 agentCapture = null,
+                agentBiometricState = BiometricCaptureState.Idle,
                 customerCapture = null,
+                customerBiometricState = BiometricCaptureState.Idle,
             )
         }
     }
@@ -301,6 +343,10 @@ class AepsViewModel(
     suspend fun startFlow() {
         val s = _state.value
         val lang = langProvider()
+        if (!s.dailyAuthenticated && s.kind.isMoney) {
+            _state.update { it.copy(dailyAuthError = AepsStrings.dailyAuthRequiredMessage(lang)) }
+            return
+        }
         val bankErr = if (s.selectedBankIin.isNullOrBlank()) AepsStrings.bankRequiredError(lang) else null
         val aadhaarErr = AepsValidation.validateAadhaar(s.aadhaarInput, lang)
         val mobileErr = AepsValidation.validateMobile(s.mobileInput, lang)
@@ -369,10 +415,13 @@ class AepsViewModel(
                     otpError = null,
                     otpVerified = !intentRes.customerOtpRequired,
                     ekycCompleted = !intentRes.ekycRequired,
+                    ekycBiometricState = BiometricCaptureState.Idle,
                     ekycError = null,
                     agentCapture = null,
+                    agentBiometricState = BiometricCaptureState.Idle,
                     agentCaptureError = null,
                     customerCapture = null,
+                    customerBiometricState = BiometricCaptureState.Idle,
                     customerCaptureError = null,
                 )
             }
@@ -445,22 +494,27 @@ class AepsViewModel(
         if (_state.value.ekycSubmitting) return
         _state.update { it.copy(ekycSubmitting = true, ekycError = null) }
         try {
-            when (val capture = captureProvider.capture(_state.value.selectedDeviceProfile)) {
-                is RdCaptureOutcome.Cancelled -> Unit
-                is RdCaptureOutcome.Failed -> _state.update { it.copy(ekycError = capture.message) }
-                is RdCaptureOutcome.Success -> {
-                    try {
-                        host.call(
-                            route = AppRoutes.appProveAepsIntent(intentId),
-                            responseSerializer = AppProveAepsIntentResponse.serializer(),
-                            jsonBody = AppJson.encodeToString(
-                                AepsValidation.buildProofJson("ekyc", capture = capture.result),
-                            ),
+            val captureState = captureBiometric { s ->
+                _state.update { it.copy(ekycBiometricState = s) }
+            }
+            if (captureState is BiometricCaptureState.Captured) {
+                val rdResult = captureState.toRdCaptureResult(_state.value.selectedDeviceProfile)
+                try {
+                    host.call(
+                        route = AppRoutes.appProveAepsIntent(intentId),
+                        responseSerializer = AppProveAepsIntentResponse.serializer(),
+                        jsonBody = AppJson.encodeToString(
+                            AepsValidation.buildProofJson("ekyc", capture = rdResult),
+                        ),
+                    )
+                    _state.update { it.copy(ekycCompleted = true, ekycError = null) }
+                } catch (error: AgentCallException) {
+                    if (handleSessionExpiry(error)) return
+                    _state.update {
+                        it.copy(
+                            ekycBiometricState = BiometricCaptureState.Idle,
+                            ekycError = error.message,
                         )
-                        _state.update { it.copy(ekycCompleted = true, ekycError = null) }
-                    } catch (error: AgentCallException) {
-                        if (handleSessionExpiry(error)) return
-                        _state.update { it.copy(ekycError = error.message) }
                     }
                 }
             }
@@ -473,12 +527,16 @@ class AepsViewModel(
         if (_state.value.capturingAgent) return
         _state.update { it.copy(capturingAgent = true, agentCaptureError = null) }
         try {
-            when (val capture = captureProvider.capture(_state.value.selectedDeviceProfile)) {
-                is RdCaptureOutcome.Cancelled -> Unit
-                is RdCaptureOutcome.Failed -> _state.update { it.copy(agentCaptureError = capture.message) }
-                is RdCaptureOutcome.Success -> _state.update {
-                    it.copy(agentCapture = capture.result, agentCaptureError = null)
+            val captureState = captureBiometric { s ->
+                _state.update { it.copy(agentBiometricState = s) }
+            }
+            if (captureState is BiometricCaptureState.Captured) {
+                val rdResult = captureState.toRdCaptureResult(_state.value.selectedDeviceProfile)
+                _state.update {
+                    it.copy(agentCapture = rdResult, agentCaptureError = null)
                 }
+            } else {
+                _state.update { it.copy(agentCapture = null) }
             }
         } finally {
             _state.update { it.copy(capturingAgent = false) }
@@ -489,12 +547,16 @@ class AepsViewModel(
         if (_state.value.capturingCustomer) return
         _state.update { it.copy(capturingCustomer = true, customerCaptureError = null) }
         try {
-            when (val capture = captureProvider.capture(_state.value.selectedDeviceProfile)) {
-                is RdCaptureOutcome.Cancelled -> Unit
-                is RdCaptureOutcome.Failed -> _state.update { it.copy(customerCaptureError = capture.message) }
-                is RdCaptureOutcome.Success -> _state.update {
-                    it.copy(customerCapture = capture.result, customerCaptureError = null)
+            val captureState = captureBiometric { s ->
+                _state.update { it.copy(customerBiometricState = s) }
+            }
+            if (captureState is BiometricCaptureState.Captured) {
+                val rdResult = captureState.toRdCaptureResult(_state.value.selectedDeviceProfile)
+                _state.update {
+                    it.copy(customerCapture = rdResult, customerCaptureError = null)
                 }
+            } else {
+                _state.update { it.copy(customerCapture = null) }
             }
         } finally {
             _state.update { it.copy(capturingCustomer = false) }

@@ -149,6 +149,7 @@ internal object FakeDmtRoutes : FakeRoutes {
             method == "POST" && cleanPath == "/app/dmt/v1/senders/verify" -> handleVerifySender(body)
             method == "POST" && cleanPath == "/app/dmt/v1/senders/kyc/otp" -> handleStartKycOtp(body)
             method == "POST" && cleanPath == "/app/dmt/v1/senders/kyc/otp/verify" -> handleVerifyKycOtp(body)
+            method == "POST" && cleanPath == "/app/dmt/v1/senders/kyc/biometric" -> handleSubmitKycBiometric(body, idempotencyKey)
             method == "POST" && cleanPath == "/app/dmt/v1/senders/beneficiaries/lookup" -> handleListBeneficiaries(body)
             method == "POST" && cleanPath == "/app/dmt/v1/senders/beneficiaries" -> handleAddBeneficiary(body)
             method == "DELETE" && cleanPath.startsWith("/app/dmt/v1/beneficiaries/") -> {
@@ -239,6 +240,36 @@ internal object FakeDmtRoutes : FakeRoutes {
         )
         senders[mobile] = updated
         return FakeHttp.ok(senderJson(updated).toString())
+    }
+
+    private fun handleSubmitKycBiometric(body: String?, idempotencyKey: String?): RawHttpResponse {
+        if (!idempotencyKey.isNullOrBlank()) {
+            idempotencyCache[idempotencyKey]?.let { return it }
+        }
+        val json = parseJson(body) ?: return FakeHttp.problem(400, "VALIDATION_ERROR", "Invalid request.")
+        val mobile = json["mobile"]?.jsonPrimitive?.content.orEmpty()
+        val aadhaar = json["aadhaar"]?.jsonPrimitive?.content.orEmpty()
+        val pidData = json["pidData"]?.jsonPrimitive?.content.orEmpty()
+        if (!Regex("^[0-9]{12}$").matches(aadhaar)) {
+            return FakeHttp.problem(422, "VALIDATION_ERROR", "Enter a valid 12-digit Aadhaar number.")
+        }
+        if (pidData.isBlank() || json["deviceInfo"] == null) {
+            return FakeHttp.problem(422, "VALIDATION_ERROR", "Fingerprint capture is required.")
+        }
+        val existing = senders[mobile]
+            ?: return FakeHttp.problem(404, "SENDER_NOT_FOUND", "No sender was found for this mobile number.")
+        val updated = existing.copy(
+            kyc = "verified",
+            aadhaarMasked = "XXXXXXXX${aadhaar.takeLast(4)}",
+            monthly = 2_500_000L,
+            available = (2_500_000L - existing.used).coerceAtLeast(0L),
+        )
+        senders[mobile] = updated
+        val response = FakeHttp.ok(senderJson(updated).toString())
+        if (!idempotencyKey.isNullOrBlank()) {
+            idempotencyCache[idempotencyKey] = response
+        }
+        return response
     }
 
     private fun handleListBeneficiaries(body: String?): RawHttpResponse {

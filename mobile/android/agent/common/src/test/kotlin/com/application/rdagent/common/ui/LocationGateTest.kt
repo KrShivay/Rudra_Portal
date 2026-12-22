@@ -11,8 +11,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import dev.rd.kit.core.http.GeoFix
 import dev.rd.kit.ui.components.KitButton
 import dev.rd.kit.ui.theme.KitTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -141,5 +146,63 @@ class LocationGateTest {
         rule.onNodeWithTag("location-gate-settings").performClick()
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(app()).nextStartedActivity?.action)
         rule.onNodeWithText("Signed-in content").assertDoesNotExist()
+    }
+
+    @Test
+    fun appLocationGateWaitsForColdCacheThenOpensAndRecoversOnRetry() {
+        setLocationPermission(true)
+        setGpsEnabled(true)
+
+        val firstFix = CompletableDeferred<FixAcquireResult>()
+        var failNext = false
+        val coordinator = LocationFixCoordinator(
+            statusEvaluator = ::evaluateLocationGate,
+            cachedFixProvider = { null },
+            activeFixFetcher = { _, _ ->
+                if (failNext) {
+                    FixAcquireResult.Unavailable
+                } else if (!firstFix.isCompleted) {
+                    firstFix.await()
+                } else {
+                    FixAcquireResult.Success(
+                        GeoFix(12.9716, 77.5946, 15, System.currentTimeMillis(), "precise", mock = false),
+                    )
+                }
+            },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        )
+
+        rule.setContent {
+            KitTheme {
+                AppLocationGate(coordinator = coordinator) {
+                    Text("Signed-in content")
+                }
+            }
+        }
+
+        // Cold cache: gate waits in acquiring state.
+        rule.onNodeWithTag("location-gate-acquiring").assertIsDisplayed()
+        rule.onNodeWithText("Signed-in content").assertDoesNotExist()
+
+        // First fix arrives -> gate opens.
+        firstFix.complete(
+            FixAcquireResult.Success(
+                GeoFix(12.9716, 77.5946, 15, System.currentTimeMillis(), "precise", mock = false),
+            ),
+        )
+        rule.waitForIdle()
+        rule.onNodeWithText("Signed-in content").assertIsDisplayed()
+
+        // 428 / renewal failure -> blocks with retry, then retry recovers.
+        failNext = true
+        coordinator.onLocationRequiredFromServer(app())
+        rule.waitForIdle()
+        rule.onNodeWithTag("location-gate-retry").assertIsDisplayed()
+        rule.onNodeWithText("Signed-in content").assertDoesNotExist()
+
+        failNext = false
+        rule.onNodeWithTag("location-gate-retry").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Signed-in content").assertIsDisplayed()
     }
 }

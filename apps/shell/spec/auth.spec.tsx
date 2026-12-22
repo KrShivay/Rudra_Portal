@@ -35,6 +35,7 @@ beforeAll(() => {
   Object.defineProperty(navigator, "geolocation", {
     value: {
       watchPosition: (ok: PositionCallback) => {
+        const stamp = Date.now();
         ok({
           coords: {
             latitude: 12.9716,
@@ -46,7 +47,7 @@ beforeAll(() => {
             speed: null,
             toJSON: () => ({}),
           },
-          timestamp: 1700000000000,
+          timestamp: stamp,
           toJSON: () => ({}),
         });
         return 1;

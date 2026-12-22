@@ -12,6 +12,13 @@ import com.application.rdagent.common.money.PendingMoneyStore
 import com.application.rdagent.common.money.TpinPrompter
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.ui.ReceiptStatus
+import dev.rd.kit.biometric.BiometricCaptureConfig
+import dev.rd.kit.biometric.BiometricCaptureState
+import dev.rd.kit.biometric.BiometricClient
+import dev.rd.kit.biometric.ParsedDeviceInfo
+import dev.rd.kit.biometric.PidDataSuccess
+import dev.rd.kit.biometric.PidOptionsCaptureResult
+import dev.rd.kit.biometric.RdDeviceRegistry
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +36,7 @@ private class FakeDmtHost(
     private val deleteHandler: (String) -> RawHttpResponse = { RawHttpResponse(204, ByteArray(0), null, "req-del", 5) },
     tpinHandler: suspend () -> String? = { "123456" },
     val pendingStore: PendingMoneyStore = PendingMoneyStore.inMemory(),
+    override val biometricClient: BiometricClient? = null,
 ) : AgentHost {
     var sessionExpiredCalls = 0
     val openedRoutes = mutableListOf<Pair<String, String?>>()
@@ -503,5 +511,95 @@ class DmtViewModelTest {
         vm.updateAmountInput("1000")
         vm.fetchTransferQuote(host.wallet.value?.availablePaise)
         assertTrue(vm.validateAmountForConfirm(host.wallet.value?.availablePaise))
+    }
+
+    @Test
+    fun biometricKycValidatesSubmitsWithFreshIdempotencyKeyAndResetsPidOnFailure() = runTest {
+        val seenKeys = mutableListOf<String?>()
+        var failNext = true
+        val client = object : BiometricClient {
+            override suspend fun capture(
+                config: BiometricCaptureConfig,
+                onState: (BiometricCaptureState) -> Unit,
+            ): BiometricCaptureState {
+                val state = BiometricCaptureState.Captured(
+                    device = RdDeviceRegistry.byId("mantra-l1")!!,
+                    result = PidDataSuccess(
+                        pidData = "<PidData/>",
+                        qScore = 80,
+                        nmPoints = 35,
+                        fCount = 1,
+                        deviceInfo = ParsedDeviceInfo("MANTRA.L1", "MANTRA.WIN.001", "2.0", "MFS110", null, "dc-1"),
+                        hasSkey = true,
+                        hasHmac = true,
+                        hasData = true,
+                    ),
+                )
+                onState(state)
+                return state
+            }
+
+            override suspend fun captureWithPidOptions(pidOptionsXml: String) =
+                PidOptionsCaptureResult.Cancelled
+        }
+        val host = FakeDmtHost(
+            biometricClient = client,
+            postHandler = { path, _, key ->
+                when (path) {
+                    "/app/dmt/v1/senders/lookup" -> ok(
+                        """{"mobile":"9876543211","name":"Priya Verma","status":"active","kyc":"none","aadhaarMasked":null,"limits":{"monthly":1000000,"used":0,"available":1000000}}""",
+                    )
+                    "/app/dmt/v1/senders/kyc/biometric" -> {
+                        seenKeys.add(key)
+                        if (failNext) {
+                            failNext = false
+                            RawHttpResponse(
+                                422,
+                                """{"code":"VALIDATION_ERROR","message":"Invalid Aadhaar","fieldErrors":{"aadhaar":"Aadhaar mismatch."}}""".toByteArray(),
+                                null,
+                                "req-bio-1",
+                                5,
+                            )
+                        } else {
+                            ok(
+                                """{"mobile":"9876543211","name":"Priya Verma","status":"active","kyc":"verified","aadhaarMasked":"XXXXXXXX0019","limits":{"monthly":2500000,"used":0,"available":2500000}}""",
+                            )
+                        }
+                    }
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = DmtViewModel(host)
+        vm.updateMobileInput("9876543211")
+        vm.lookupSender()
+        vm.openKyc(true)
+        vm.selectKycTab(DmtKycTab.FINGERPRINT)
+
+        // Submit without inputs shows validation errors
+        vm.submitKycBiometric()
+        assertNotNull(vm.state.value.kycAadhaarError)
+        assertNotNull(vm.state.value.kycConsentError)
+        assertNotNull(vm.state.value.kycBiometricError)
+
+        // Capture + fail maps fieldErrors and resets single-use PID state
+        vm.updateKycAadhaar("999999990019")
+        vm.updateKycConsent(true)
+        vm.captureKycBiometric()
+        assertTrue(vm.state.value.kycBiometricState is BiometricCaptureState.Captured)
+        vm.submitKycBiometric()
+        assertEquals("Aadhaar mismatch.", vm.state.value.kycAadhaarError)
+        assertEquals(BiometricCaptureState.Idle, vm.state.value.kycBiometricState)
+
+        // Re-capture + succeed uses a fresh Idempotency-Key and verifies sender
+        vm.updateKycAadhaar("999999990019")
+        vm.captureKycBiometric()
+        vm.submitKycBiometric()
+        assertEquals(DmtKycStatus.VERIFIED, vm.state.value.sender?.kyc)
+        assertFalse(vm.state.value.showKyc)
+        assertEquals(2, seenKeys.size)
+        assertNotNull(seenKeys[0])
+        assertNotNull(seenKeys[1])
+        assertTrue(seenKeys[0] != seenKeys[1])
     }
 }

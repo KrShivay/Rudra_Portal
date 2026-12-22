@@ -96,6 +96,8 @@ object DmtModule : AgentModule {
                 onKycOtpChange = vm::updateKycOtp,
                 onVerifyKycOtp = { scope.launch { vm.verifyKycOtp() } },
                 onResetKycOtp = vm::resetKycOtpStep,
+                onCaptureKycBiometric = { scope.launch { vm.captureKycBiometric() } },
+                onSubmitKycBiometric = { scope.launch { vm.submitKycBiometric() } },
                 onContinueToBeneficiaries = { scope.launch { vm.proceedToBeneficiaries() } },
                 onResumePending = { host.scope.launch { vm.resumePending() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,

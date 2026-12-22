@@ -3,6 +3,8 @@ package com.application.rdagent.aeps
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.formatRupees
+import dev.rd.kit.biometric.BiometricCaptureStep
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
 import dev.rd.kit.ui.components.KitButton
@@ -127,7 +130,7 @@ fun AepsHomeScreen(
                         onClick = onContinue,
                         loading = state.startingIntent,
                         busyLabel = AepsStrings.startingBusyLabel(lang),
-                        enabled = !state.startingIntent,
+                        enabled = !state.startingIntent && (state.dailyAuthenticated || !state.kind.isMoney),
                         size = KitButtonSize.Lg,
                         modifier = Modifier.fillMaxWidth().testTag("aeps-continue"),
                     )
@@ -170,7 +173,7 @@ fun AepsHomeScreen(
                     verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
                 ) {
                     item {
-                        KitCard(modifier = Modifier.fillMaxWidth()) {
+                        KitCard(modifier = Modifier.fillMaxWidth().testTag("aeps-daily-2fa-card")) {
                             Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -178,7 +181,11 @@ fun AepsHomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = AepsStrings.dailyAuthBannerTitle(state.dailyAuthenticated, lang),
+                                        text = if (state.dailyAuthenticated) {
+                                            AepsStrings.dailyAuthBannerTitle(true, lang)
+                                        } else {
+                                            AepsStrings.verifyAgentTitle(lang)
+                                        },
                                         style = KitTheme.type.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = colors.textPrimary,
@@ -189,6 +196,11 @@ fun AepsHomeScreen(
                                     )
                                 }
                                 if (!state.dailyAuthenticated) {
+                                    Text(
+                                        text = AepsStrings.dailyAuthRequiredMessage(lang),
+                                        style = KitTheme.type.small,
+                                        color = colors.textSecondary,
+                                    )
                                     state.dailyAuthError?.let { err ->
                                         KitAlertBanner(
                                             severity = KitAlertSeverity.Error,
@@ -196,12 +208,11 @@ fun AepsHomeScreen(
                                             message = err,
                                         )
                                     }
-                                    KitButton(
-                                        label = AepsStrings.completeDailyAuthAction(lang),
-                                        onClick = onPerformDailyAuth,
-                                        loading = state.authenticatingDaily,
-                                        size = KitButtonSize.Sm,
-                                        modifier = Modifier.fillMaxWidth().testTag("aeps-daily-2fa"),
+                                    BiometricCaptureStep(
+                                        state = state.dailyAuthBiometricState,
+                                        onCapture = onPerformDailyAuth,
+                                        onInstallRd = { spec -> openPlayStore(context, spec.playStoreUrl) },
+                                        testId = "aeps-daily-2fa",
                                     )
                                 }
                             }
@@ -441,7 +452,7 @@ fun AepsProofsAndCaptureScreen(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).testTag("aeps-proofs-list"),
             contentPadding = PaddingValues(KitTheme.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
@@ -526,12 +537,11 @@ fun AepsProofsAndCaptureScreen(
                                 KitAlertBanner(severity = KitAlertSeverity.Error, title = AepsStrings.ekycFailedTitle(lang), message = err)
                             }
                             if (!state.ekycCompleted) {
-                                KitButton(
-                                    label = AepsStrings.captureEkycAction(lang),
-                                    onClick = onCaptureEkyc,
-                                    loading = state.ekycSubmitting,
-                                    size = KitButtonSize.Md,
-                                    modifier = Modifier.fillMaxWidth().testTag("aeps-ekyc-capture"),
+                                BiometricCaptureStep(
+                                    state = state.ekycBiometricState,
+                                    onCapture = onCaptureEkyc,
+                                    onInstallRd = { spec -> openPlayStore(context, spec.playStoreUrl) },
+                                    testId = "aeps-ekyc-capture",
                                 )
                             }
                         }
@@ -557,13 +567,11 @@ fun AepsProofsAndCaptureScreen(
                             state.agentCaptureError?.let { err ->
                                 KitAlertBanner(severity = KitAlertSeverity.Error, title = AepsStrings.agentCaptureFailedTitle(lang), message = err)
                             }
-                            KitButton(
-                                label = AepsStrings.captureAgentFingerAction(state.agentCapture != null, lang),
-                                onClick = onCaptureAgentPerTxn,
-                                loading = state.capturingAgent,
-                                variant = if (state.agentCapture != null) KitButtonVariant.Outline else KitButtonVariant.Primary,
-                                size = KitButtonSize.Md,
-                                modifier = Modifier.fillMaxWidth().testTag("aeps-agent-capture"),
+                            BiometricCaptureStep(
+                                state = state.agentBiometricState,
+                                onCapture = onCaptureAgentPerTxn,
+                                onInstallRd = { spec -> openPlayStore(context, spec.playStoreUrl) },
+                                testId = "aeps-agent-capture",
                             )
                         }
                     }
@@ -587,18 +595,11 @@ fun AepsProofsAndCaptureScreen(
                         state.customerCaptureError?.let { err ->
                             KitAlertBanner(severity = KitAlertSeverity.Error, title = AepsStrings.customerCaptureFailedTitle(lang), message = err)
                         }
-                        KitButton(
-                            label = AepsStrings.captureCustomerFingerAction(
-                                recapture = state.customerCapture != null,
-                                profileLabel = state.selectedDeviceProfile.label,
-                                lang = lang,
-                            ),
-                            leadingIcon = Icons.Filled.Lock,
-                            onClick = onCaptureCustomer,
-                            loading = state.capturingCustomer,
-                            variant = if (state.customerCapture != null) KitButtonVariant.Outline else KitButtonVariant.Primary,
-                            size = KitButtonSize.Md,
-                            modifier = Modifier.fillMaxWidth().testTag("aeps-customer-capture"),
+                        BiometricCaptureStep(
+                            state = state.customerBiometricState,
+                            onCapture = onCaptureCustomer,
+                            onInstallRd = { spec -> openPlayStore(context, spec.playStoreUrl) },
+                            testId = "aeps-customer-capture",
                         )
                     }
                 }
@@ -726,4 +727,10 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+private fun openPlayStore(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
 }

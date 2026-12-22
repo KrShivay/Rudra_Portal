@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { api, useGetHealthzQuery, useLoginMutation } from "@rd/api-client";
+import { api, setGeoFix, useGetHealthzQuery, useLoginMutation } from "@rd/api-client";
 import { useStore } from "react-redux";
 import {
   ApiStoreProvider,
@@ -411,4 +411,73 @@ it("does not show an expiry notice after logging out everywhere from this tab an
     </Wrap>,
   );
   expect(await screen.findByText("anonymous")).toBeVisible();
+});
+function WaitingSession({ children }: { children?: React.ReactNode }) {
+  return (
+    <ConfigProvider config={config}>
+      <ApiStoreProvider>
+        <SessionProvider waitForLocation>{children}</SessionProvider>
+      </ApiStoreProvider>
+    </ConfigProvider>
+  );
+}
+function SessionStatus() {
+  const session = useSession();
+  return (
+    <output data-testid="status">
+      {session.status}:{session.status === "active" ? (session.agent.redirect?.target ?? "") : ""}
+    </output>
+  );
+}
+const fix = {
+  latitude: 12.9,
+  longitude: 77.5,
+  accuracyM: 20,
+  fixAt: Date.now(),
+  precision: "precise" as const,
+};
+it("checks the session only after the first location fix and keeps the redirect", async () => {
+  let requests = 0;
+  server.use(
+    http.get(`${url}/v1/me`, ({ request }) => {
+      requests++;
+      return request.headers.get("X-Geo")
+        ? HttpResponse.json({ ...agent, redirect: { target: "/registration/x", reason: "r" } })
+        : problem(428, "LOCATION_REQUIRED");
+    }),
+  );
+  setGeoFix(null);
+  render(
+    <WaitingSession>
+      <SessionStatus />
+    </WaitingSession>,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByTestId("status").textContent).toBe("loading:");
+  expect(requests).toBe(0);
+  act(() => setGeoFix(fix));
+  await waitFor(() =>
+    expect(screen.getByTestId("status").textContent).toBe("active:/registration/x"),
+  );
+  setGeoFix(null);
+});
+it("never turns a session anonymous on a 428 and retries on the next fix", async () => {
+  let requests = 0;
+  server.use(
+    http.get(`${url}/v1/me`, () =>
+      ++requests === 1 ? problem(428, "LOCATION_STALE") : HttpResponse.json(agent),
+    ),
+  );
+  setGeoFix(fix);
+  render(
+    <WaitingSession>
+      <SessionStatus />
+    </WaitingSession>,
+  );
+  await waitFor(() => expect(requests).toBe(1));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getByTestId("status").textContent).toBe("loading:");
+  act(() => setGeoFix({ ...fix, fixAt: fix.fixAt + 1000 }));
+  await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("active:"));
+  setGeoFix(null);
 });

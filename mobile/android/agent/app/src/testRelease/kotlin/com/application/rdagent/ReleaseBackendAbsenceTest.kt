@@ -1,6 +1,7 @@
 package com.application.rdagent
 
 import com.application.rdagent.aeps.IntentRdCaptureProvider
+import dev.rd.kit.biometric.IntentBiometricClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,9 +30,14 @@ class ReleaseBackendAbsenceTest {
 
     @Test
     fun releaseUsesIntentCaptureAndExcludesSimulatedCapture() {
-        val provider = createBackendFactory().createRdCaptureProvider { error("Unexpected RD launch") }
+        val factory = createBackendFactory()
+        val provider = factory.createRdCaptureProvider { error("Unexpected RD launch") }
         assertEquals(IntentRdCaptureProvider::class.java, provider.javaClass)
         assertClassAbsent("com.application.rdagent.aeps.SimulatedRdCaptureProvider")
+
+        val client = factory.createBiometricClient { error("Unexpected RD launch") }
+        assertEquals(IntentBiometricClient::class.java, client.javaClass)
+        assertClassAbsent("dev.rd.kit.biometric.SimulatedBiometricClient")
     }
 
     @Test

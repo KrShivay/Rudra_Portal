@@ -4,7 +4,9 @@ import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "@rd/ui";
 import { Component as RegistrationPage } from "../src/RegistrationPage";
+import { useStore } from "react-redux";
 import { isAllowedRegistrationTarget } from "../src/redirect";
+import { parseServerPidOptions } from "../src/pid-options";
 import { apiUrl, open } from "./harness";
 
 const rdServiceMock = vi.hoisted(() => ({
@@ -37,20 +39,23 @@ vi.mock("@rd/platform", async (importOriginal) => {
           }
           return res;
         }, []),
-        capture: React.useCallback(async () => {
-          const res = await rdServiceMock.captureBiometric();
-          if (res.ok) {
-            setState({
-              status: "captured",
-              device: res.device,
-              pidData: res.pidData,
-              qScore: res.qScore,
-            });
-          } else {
-            setState({ status: "error", device: state.device, error: res });
-          }
-          return res;
-        }, [state.device]),
+        capture: React.useCallback(
+          async (options?: unknown) => {
+            const res = await rdServiceMock.captureBiometric(options);
+            if (res.ok) {
+              setState({
+                status: "captured",
+                device: res.device,
+                pidData: res.pidData,
+                qScore: res.qScore,
+              });
+            } else {
+              setState({ status: "error", device: state.device, error: res });
+            }
+            return res;
+          },
+          [state.device],
+        ),
       };
     },
   };
@@ -332,6 +337,169 @@ describe("OTP resend and Biometric retry", () => {
     fireEvent.click(retryBtn);
     expect(await screen.findByTestId("registration-example_bank-detect")).toBeVisible();
     expect(payloads).toEqual([{ outcome: "rd_missing" }, { action: "retry" }]);
+  });
+});
+
+const otpStep = (n: number) => ({
+  stepId: `step-${n}`,
+  kind: "otp",
+  challengeId: "11111111-1111-4111-8111-111111111111",
+  resendAfter: new Date(Date.now() - 1000).toISOString(),
+  expiresAt: new Date(Date.now() + 300_000).toISOString(),
+});
+
+describe("Idempotency-Key per action", () => {
+  it("uses a new key when the action changes on the same step after an uncertain failure", async () => {
+    const seen: { action: string; key: string }[] = [];
+    await open(RegistrationPage, {
+      url: "/registration/example_bank",
+      handlers: [
+        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(otpStep(1))),
+        http.post(`${apiUrl}/v1/registration/example_bank`, async ({ request }) => {
+          const body = (await request.json()) as { payload: { action: string } };
+          seen.push({
+            action: body.payload.action,
+            key: request.headers.get("idempotency-key") ?? "",
+          });
+          return seen.length === 1
+            ? HttpResponse.json({ code: "INTERNAL_ERROR" }, { status: 500 })
+            : HttpResponse.json(otpStep(1));
+        }),
+      ],
+    });
+    fireEvent.change(await screen.findByTestId("registration-example_bank-otp"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(await screen.findByTestId("registration-example_bank-submit"));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    fireEvent.click(await screen.findByTestId("registration-example_bank-resend"));
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen.map((entry) => entry.action)).toEqual(["verify", "resend"]);
+    expect(seen[0]?.key).toBeTruthy();
+    expect(seen[1]?.key).not.toBe(seen[0]?.key);
+  });
+});
+
+describe("Sensitive values stay out of Redux", () => {
+  it("never puts the submitted OTP in dispatched actions or store state", async () => {
+    const dispatched: string[] = [];
+    let store: ReturnType<typeof useStore> | undefined;
+    function Probe() {
+      store = useStore();
+      return <RegistrationPage />;
+    }
+    await open(Probe, {
+      url: "/registration/example_bank",
+      handlers: [
+        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(otpStep(1))),
+        http.post(`${apiUrl}/v1/registration/example_bank`, () =>
+          HttpResponse.json({ stepId: "step-2", kind: "done", status: "active" }),
+        ),
+      ],
+    });
+    const original = store!.dispatch;
+    store!.dispatch = ((action: unknown) => {
+      if (action && typeof action === "object") dispatched.push(JSON.stringify(action));
+      return original(action as never);
+    }) as typeof original;
+    fireEvent.change(await screen.findByTestId("registration-example_bank-otp"), {
+      target: { value: "987654" },
+    });
+    fireEvent.click(await screen.findByTestId("registration-example_bank-submit"));
+    expect(await screen.findByText("Active")).toBeVisible();
+    store!.dispatch = original;
+    expect(dispatched.join("\n")).not.toContain("987654");
+    expect(JSON.stringify(store!.getState())).not.toContain("987654");
+  });
+});
+
+describe("Server instructions", () => {
+  it("follows an allowed redirect on the list and ignores others", async () => {
+    const { router } = await open(RegistrationPage, {
+      url: "/registration",
+      handlers: [
+        http.get(`${apiUrl}/v1/registration`, () =>
+          HttpResponse.json({
+            items: [],
+            redirect: { target: "/registration/example_bank", reason: "continue" },
+          }),
+        ),
+        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(otpStep(1))),
+      ],
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/registration/example_bank"));
+  });
+
+  it("does not follow a list redirect outside the allowlist", async () => {
+    const { router } = await open(RegistrationPage, {
+      url: "/registration",
+      handlers: [
+        http.get(`${apiUrl}/v1/registration`, () =>
+          HttpResponse.json({ items: [], redirect: { target: "/dmt", reason: "x" } }),
+        ),
+      ],
+    });
+    expect(await screen.findByTestId("registration-list")).toBeVisible();
+    expect(router.state.location.pathname).toBe("/registration");
+  });
+
+  it("captures with the validated pidOptions from Core", async () => {
+    rdServiceMock.discoverBiometricDevice.mockResolvedValue({
+      ok: true,
+      device: { id: "d", name: "Dev", port: 1 },
+    });
+    rdServiceMock.captureBiometric.mockResolvedValue({
+      ok: true,
+      device: { id: "d", name: "Dev", port: 1 },
+      pidData: "<PidData/>",
+      qScore: 70,
+    });
+    await open(RegistrationPage, {
+      url: "/registration/example_bank",
+      handlers: [
+        http.get(`${apiUrl}/v1/registration/example_bank`, () =>
+          HttpResponse.json({
+            stepId: "step-2",
+            kind: "biometric",
+            capture: {
+              provider: "rd",
+              modality: "finger",
+              pidOptions:
+                '<PidOptions ver="1.0"><Opts fType="0" fCount="2" env="PP" wadh="abc=" timeout="20000"/></PidOptions>',
+            },
+          }),
+        ),
+        http.post(`${apiUrl}/v1/registration/example_bank`, () =>
+          HttpResponse.json({ stepId: "step-3", kind: "done", status: "active" }),
+        ),
+      ],
+    });
+    fireEvent.click(await screen.findByTestId("registration-example_bank-detect"));
+    fireEvent.click(await screen.findByTestId("registration-example_bank-capture"));
+    await waitFor(() =>
+      expect(rdServiceMock.captureBiometric).toHaveBeenCalledWith({
+        fType: 0,
+        fCount: 2,
+        env: "PP",
+        wadh: "abc=",
+        timeoutMs: 20_000,
+      }),
+    );
+  });
+
+  it("falls back to defaults when pidOptions are missing or out of range", () => {
+    const defaults = { fType: 2, fCount: 1, env: "P", timeoutMs: 15_000 };
+    expect(parseServerPidOptions('<PidOptions ver="1.0"/>', "finger")).toEqual(defaults);
+    expect(parseServerPidOptions(undefined, "finger")).toEqual(defaults);
+    expect(parseServerPidOptions('<Opts fType="9" env="P"/>', "finger")).toEqual(defaults);
+    expect(parseServerPidOptions('<Opts fCount="50"/>', "finger")).toEqual(defaults);
+    expect(parseServerPidOptions('<Opts env="X"/>', "finger")).toEqual(defaults);
+    expect(parseServerPidOptions('<Opts timeout="10"/>', "finger")).toEqual(defaults);
+    expect(parseServerPidOptions('<Opts wadh="<bad>"/>', "finger")).toEqual(defaults);
+    expect(parseServerPidOptions('<Opts fType="2"/>', "face")).toEqual({
+      ...defaults,
+      fType: 4,
+    });
   });
 });
 

@@ -46,6 +46,7 @@ const authorization = (type: "app" | "sdk") =>
 const publicAuthOperations = new Set([
   "appCaptcha",
   "appLogin",
+  "appOtpFallback",
   "appRecoverPassword",
   "appVerifyRecoveryPassword",
   "appResetPassword",

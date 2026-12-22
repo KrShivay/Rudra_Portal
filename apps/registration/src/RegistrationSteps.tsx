@@ -12,6 +12,7 @@ import {
   useRemainingSeconds,
 } from "@rd/ui";
 import type { RegistrationStep } from "./form-schema";
+import { parseServerPidOptions } from "./pid-options";
 import { registrationMessages, resolveRegistrationCode } from "./messages";
 
 type SubmitFn = (payload: Record<string, unknown>) => void;
@@ -126,14 +127,8 @@ export function BiometricStepView({
   const biometric = useBiometricCapture();
   const reportedKey = useRef<string | null>(null);
   const captureOptions = useMemo(
-    () =>
-      ({
-        fType: step.capture.modality === "face" ? 4 : 2,
-        fCount: 1,
-        env: "P",
-        timeoutMs: 15_000,
-      }) as const,
-    [step.capture.modality],
+    () => parseServerPidOptions(step.capture.pidOptions, step.capture.modality),
+    [step.capture.pidOptions, step.capture.modality],
   );
 
   useEffect(() => {

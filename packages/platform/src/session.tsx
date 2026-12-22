@@ -7,11 +7,18 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type PropsWithChildren,
 } from "react";
 import { Navigate } from "react-router";
 import { useStore } from "react-redux";
-import { api, ApiClientProvider, type GetMeApiResponse } from "@rd/api-client";
+import {
+  api,
+  ApiClientProvider,
+  getGeoFix,
+  subscribeGeoFix,
+  type GetMeApiResponse,
+} from "@rd/api-client";
 import { useAppConfig } from "./index";
 
 export type SecondFactor = "otp" | "pin";
@@ -71,12 +78,30 @@ export function ApiStoreProvider({ children }: PropsWithChildren) {
   );
 }
 
-export function SessionProvider({ children }: PropsWithChildren) {
+const geoFixAt = () => getGeoFix()?.fixAt ?? null;
+
+function isLocationError(error: unknown): boolean {
+  if (!error || typeof error !== "object" || !("status" in error) || error.status !== 428)
+    return false;
+  const data = "data" in error ? error.data : undefined;
+  const code =
+    data && typeof data === "object" && "code" in data ? (data as { code: unknown }).code : "";
+  return typeof code === "string" && code.startsWith("LOCATION_");
+}
+
+// `waitForLocation`: hold the first session check until the location gate has accepted a fix,
+// because the BFF answers 428 without one. A 428 never turns the session anonymous.
+export function SessionProvider({
+  children,
+  waitForLocation = false,
+}: PropsWithChildren<{ waitForLocation?: boolean }>) {
   const store = useStore() as ReturnType<typeof import("@rd/api-client").createApiStore>;
   const listener = useContext(UnauthorizedContext);
   if (!listener) throw new Error("SessionProvider requires ApiStoreProvider");
   const [session, setSession] = useState<Session>({ status: "loading" });
   const generation = useRef(0);
+  const needsBootstrap = useRef(true);
+  const fixAt = useSyncExternalStore(subscribeGeoFix, geoFixAt, geoFixAt);
   const epoch = useRef(0);
   const lastStatus = useRef<Exclude<Session["status"], "loading">>("anonymous");
   // A caller-chosen notice wins over the generic "expired" when the refresh itself hits a 401.
@@ -121,6 +146,12 @@ export function SessionProvider({ children }: PropsWithChildren) {
       const result = await me;
       if (generation.current !== token) return;
       noticeRef.current = undefined;
+      if (isLocationError(result.error)) {
+        // Wait for the next accepted fix; keep whatever the session already was.
+        needsBootstrap.current = true;
+        return;
+      }
+      needsBootstrap.current = false;
       if (result.data) {
         update({
           status: "active",
@@ -175,8 +206,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
     }
   }, [store, update]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (waitForLocation && fixAt === null) return;
+    if (!needsBootstrap.current) return;
+    void refresh(undefined, { background: false });
+  }, [refresh, waitForLocation, fixAt]);
   const actions = useMemo(() => ({ refresh, logout }), [refresh, logout]);
   return (
     <SessionContext.Provider value={session}>

@@ -30,13 +30,58 @@ export const registrationListSchema = z.object({
   ),
   redirect,
 });
+const supportedRegistrationFieldTypes = new Set([
+  "sectionHeader",
+  "infoBanner",
+  "divider",
+  "text",
+  "multiline",
+  "number",
+  "amount",
+  "mobile",
+  "email",
+  "pan",
+  "aadhaar",
+  "pincode",
+  "ifsc",
+  "select",
+  "radio",
+  "multiselect",
+  "checkbox",
+  "consent",
+  "toggle",
+  "date",
+] as const);
+
+export function unsupportedRegistrationFieldTypes(fields: unknown): string[] {
+  if (!Array.isArray(fields)) return ["<invalid>"];
+  const unsupported: string[] = [];
+  for (const field of fields) {
+    if (!field || typeof field !== "object" || typeof (field as { type?: unknown }).type !== "string") {
+      unsupported.push("<invalid>");
+    } else if (!supportedRegistrationFieldTypes.has((field as { type: string }).type as never)) {
+      unsupported.push((field as { type: string }).type);
+    }
+  }
+  return unsupported;
+}
+
+export const registrationFieldSchema = fieldSchema.superRefine((field, ctx) => {
+  if (!supportedRegistrationFieldTypes.has(field.type as never)) {
+    ctx.addIssue({
+      code: "custom",
+      message: `Unsupported registration field type: ${field.type}`,
+    });
+  }
+});
+
 const base = { stepId: z.string().min(1).max(64), redirect };
 export const registrationStepSchema = z.discriminatedUnion("kind", [
   z.object({
     ...base,
     kind: z.literal("form"),
     fieldSchemaVersion: z.literal(1),
-    fields: z.array(fieldSchema),
+    fields: z.array(registrationFieldSchema),
     hi: z.record(z.string(), z.string()),
   }),
   z.object({

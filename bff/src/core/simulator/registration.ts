@@ -6,6 +6,7 @@ import { requestGeoJson } from "../../platform/request-geo.js";
 import { registrationFieldErrors } from "../contract/registration-fields.js";
 import {
   registrationStepSchema,
+  unsupportedRegistrationFieldTypes,
   type RegistrationInput,
   type RegistrationList,
   type RegistrationStep,
@@ -214,6 +215,24 @@ function advance(
   }
 }
 
+const loggedUnsupportedOptions = new Set<string>();
+
+function isOptionSupported(row: Pick<Option, "option" | "fields">) {
+  const unsupported = unsupportedRegistrationFieldTypes(row.fields);
+  if (!unsupported.length) return true;
+  if (!loggedUnsupportedOptions.has(row.option)) {
+    loggedUnsupportedOptions.add(row.option);
+    console.warn(
+      JSON.stringify({
+        msg: "Skipping registration option with unsupported field types",
+        option: row.option,
+        types: unsupported,
+      }),
+    );
+  }
+  return false;
+}
+
 async function load(sql: postgres.Sql | postgres.TransactionSql, agentId: string, option: string) {
   const [row] = await sql<(Option & { state: State | null })[]>`
     SELECT o.*, s.state FROM registration_options o
@@ -224,6 +243,10 @@ async function load(sql: postgres.Sql | postgres.TransactionSql, agentId: string
     throw new ApplicationError(404, "REGISTRATION_NOT_FOUND", "Registration option unavailable", {
       reason: "SIM_REGISTRATION_OPTION_MISSING",
     });
+  if (!isOptionSupported(row))
+    throw new ApplicationError(404, "REGISTRATION_NOT_FOUND", "Registration option unavailable", {
+      reason: "SIM_REGISTRATION_OPTION_UNSUPPORTED",
+    });
   return { option: row, state: row.state ?? initial };
 }
 
@@ -231,11 +254,12 @@ export async function listRegistrations(
   sql: postgres.Sql,
   agentId: string,
 ): Promise<RegistrationList> {
-  const rows = await sql<(Option & { state: State | null })[]>`
+  const allRows = await sql<(Option & { state: State | null })[]>`
     SELECT o.*, s.state FROM registration_options o
     LEFT JOIN registration_state s ON s.option = o.option AND s.agent_id = ${agentId}
     ORDER BY o.option
   `;
+  const rows = allRows.filter(isOptionSupported);
   return {
     items: rows.map((row) => {
       const state = row.state ?? initial;

@@ -28,8 +28,8 @@ const { components, ...rest } = source;
 const isNativeOnlyPath = (path) =>
   path.startsWith("/sdk/") || path.startsWith("/partner/") || path.startsWith("/app/");
 const schema = resolveRefs(rest);
-// Language is negotiated over HTTP. Keep existing web hook arguments until the web UI adopts it.
-const portalParameters = (name) => name !== "Accept-Language";
+// Language and device location are negotiated via HTTP headers in base-api.
+const portalParameters = (name) => name !== "Accept-Language" && name !== "X-Geo";
 const workDir = await mkdtemp(join(tmpdir(), "rd-openapi-"));
 const resolvedFile = join(workDir, "openapi.json");
 await writeFile(

@@ -1,4 +1,4 @@
-import { conditionSchema, fieldSchema } from "@rd/server-kit/sdk-config";
+import { conditionSchema } from "@rd/server-kit/sdk-config";
 import { captureGeoSchema } from "../src/core/contract/capture-context.js";
 import { moneyParityOperations } from "../src/core/contract/money-parity-operations.js";
 import { pgTransferOperations } from "../src/core/contract/pg-transfers.js";
@@ -268,6 +268,7 @@ import {
 } from "../src/core/contract/schemas.js";
 
 import {
+  registrationFieldSchema,
   registrationStepSchema,
   registrationListSchema,
   redirectSchema,
@@ -277,7 +278,7 @@ import { registrationOperations } from "../src/core/contract/registration-operat
 const outputPath = fileURLToPath(new URL("../../contracts/core-api/openapi.json", import.meta.url));
 const namedSchemas = {
   RegistrationStep: registrationStepSchema,
-  RegistrationFieldV1: fieldSchema,
+  RegistrationFieldV1: registrationFieldSchema,
   RegistrationFieldConditionV1: conditionSchema,
   RegistrationList: registrationListSchema,
   RegistrationRedirect: redirectSchema,

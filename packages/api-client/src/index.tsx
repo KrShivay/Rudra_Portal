@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { readResponseHeaders, type ClientOptions } from "./base-api";
 import { api as generatedApi } from "./generated-api";
 import { apiErrorMiddleware } from "./api-errors";
+import { sanitizeForDevTools } from "./sanitize";
 export * from "./generated-api";
 export { subscribeApiErrors, reportApiError } from "./api-errors";
 export const api = generatedApi.enhanceEndpoints({
@@ -151,6 +152,7 @@ export {
   updateSubAgentServices,
   type SubAgent,
 } from "./subagents";
+export { submitRegistrationStep } from "./registration";
 export { downloadFile, downloadTypes } from "./downloads";
 export { downloadIibfCertificate } from "./iibf-file";
 export { downloadKycDocumentFile } from "./kyc-document";
@@ -160,6 +162,7 @@ export {
   getGeoFix,
   portalBaseQuery,
   setGeoFix,
+  subscribeGeoFix,
   type ClientOptions,
   type GeoFix,
 } from "./base-api";
@@ -180,6 +183,11 @@ const attachErrorHeaders: Middleware = () => (next) => (action) => {
 export function createApiStore(options: ClientOptions) {
   return configureStore({
     reducer: { [api.reducerPath]: api.reducer },
+    // Mutation args sit in actions and state; keep secrets out of DevTools history.
+    devTools: {
+      actionSanitizer: (action) => sanitizeForDevTools(action),
+      stateSanitizer: (state) => sanitizeForDevTools(state),
+    },
     middleware: (getDefault) =>
       getDefault({ thunk: { extraArgument: options } }).concat(
         attachErrorHeaders,

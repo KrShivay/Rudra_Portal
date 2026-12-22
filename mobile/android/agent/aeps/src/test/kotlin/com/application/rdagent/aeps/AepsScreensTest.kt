@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performTextInput
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppListAepsBanksResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListAepsBanksResponseRecentItem
+import dev.rd.kit.biometric.BiometricCaptureState
+import dev.rd.kit.biometric.RdDeviceRegistry
 import dev.rd.kit.ui.theme.KitTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -277,6 +279,85 @@ class AepsScreensTest {
         rule.waitForIdle()
         rule.onNodeWithTag("aeps-pending-raise-complaint").performClick()
         org.junit.Assert.assertEquals(listOf("aeps:txn-aeps-789", "aeps:txn-aeps-789"), raised)
+    }
+
+    @Test
+    fun dailyAuthDueBlocksMoneyFlowContinueAndShowsGuidedBiometricStep() {
+        rule.setContent {
+            KitTheme {
+                AepsHomeScreen(
+                    state = sampleState().copy(
+                        dailyAuthenticated = false,
+                        dailyAuthBiometricState = BiometricCaptureState.NoRdApp(
+                            listOf(RdDeviceRegistry.byId("mantra-l1")!!),
+                        ),
+                    ),
+                    wallet = WalletBalance(1_000_000L, 0L),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onRetryInit = {},
+                    onPerformDailyAuth = {},
+                    onSelectKind = {},
+                    onSelectBank = { _, _ -> },
+                    onAadhaarChange = {},
+                    onMobileChange = {},
+                    onAmountChange = {},
+                    onQuickAmount = {},
+                    onConsentChange = {},
+                    onSelectDeviceProfile = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("aeps-daily-2fa-card").assertIsDisplayed()
+        rule.onNodeWithTag("aeps-daily-2fa-install").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("aeps-daily-2fa-capture").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("aeps-continue").assertIsNotEnabled()
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue("Untagged clickable nodes: $untagged", untagged.isEmpty())
+    }
+
+    @Test
+    fun proofsScreenGuidedBiometricStatesHaveTestTags() {
+        rule.setContent {
+            KitTheme {
+                AepsProofsAndCaptureScreen(
+                    state = sampleState().copy(
+                        customerBiometricState = BiometricCaptureState.QualityTooLow(
+                            RdDeviceRegistry.byId("mantra-l1")!!,
+                            qScore = 20,
+                            minQuality = 40,
+                        ),
+                    ),
+                    agentCode = "10000001",
+                    lang = "en",
+                    onBack = {},
+                    onSendOtp = {},
+                    onOtpChange = {},
+                    onVerifyOtp = {},
+                    onCaptureEkyc = {},
+                    onCaptureAgentPerTxn = {},
+                    onCaptureCustomer = {},
+                    onSubmit = {},
+                    onDismissOutcome = {},
+                    onOpenUpiHandoff = {},
+                )
+            }
+        }
+        rule.onNodeWithTag("aeps-proofs-list").performScrollToNode(hasTestTag("aeps-customer-capture"))
+        rule.onNodeWithTag("aeps-customer-capture").assertIsDisplayed()
+        rule.onNodeWithTag("aeps-customer-capture-capture").performScrollTo().assertIsDisplayed()
+        val untagged = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+            SemanticsProperties.TestTag !in node.config &&
+                !((SemanticsActions.SetText in node.config || SemanticsProperties.EditableText in node.config) && hasTaggedAncestor(node))
+        }
+        assertTrue("Untagged clickable nodes: $untagged", untagged.isEmpty())
     }
 
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {

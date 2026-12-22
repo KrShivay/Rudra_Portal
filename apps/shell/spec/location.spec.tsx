@@ -91,10 +91,12 @@ it("blocks /login when geolocation is denied, while keeping /legal/privacy open"
 });
 
 it("renders /login and sends X-Geo when geolocation is granted", async () => {
+  let fixAt = 0;
   Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
   Object.defineProperty(navigator, "geolocation", {
     value: {
       watchPosition: (ok: PositionCallback) => {
+        const stamp = (fixAt = Date.now());
         ok({
           coords: {
             latitude: 12.9716,
@@ -106,7 +108,7 @@ it("renders /login and sends X-Geo when geolocation is granted", async () => {
             speed: null,
             toJSON: () => ({}),
           },
-          timestamp: 1700000000000,
+          timestamp: stamp,
           toJSON: () => ({}),
         });
         return 1;
@@ -127,5 +129,5 @@ it("renders /login and sends X-Geo when geolocation is granted", async () => {
   renderShell("/login");
   expect(await screen.findByTestId("signin-submit")).toBeTruthy();
   expect(screen.queryByTestId("location-gate")).toBeNull();
-  expect(seenGeo).toBe("12.9716,77.5946,12,1700000000000,precise");
+  expect(seenGeo).toBe(`12.9716,77.5946,12,${fixAt},precise`);
 });

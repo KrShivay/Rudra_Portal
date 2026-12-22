@@ -38,6 +38,11 @@ const signed = { nonceId: uuid, signature: z.string().min(1).max(256) };
 const deviceProof = { ...signed, deviceId: uuid };
 const phone = z.string().regex(/^\+?\d{10,15}$/);
 const ttl = z.number().int().positive();
+const otpIssueSchema = z.object({
+  expiresIn: ttl,
+  resendIn: ttl.nullable(),
+  sendsLeft: z.number().int().nonnegative(),
+});
 const pair = z.object({
   accessToken: z.string().regex(/^app_[A-Za-z0-9_-]{43}$/),
   refreshToken: z.string().regex(/^apr_[A-Za-z0-9_-]{43}$/),
@@ -105,16 +110,21 @@ export function registerAppAuthRoutes(
       schema: {
         operationId: "appOtpResend",
         params: challengeParams,
-        response: response(
-          z.object({
-            expiresIn: ttl,
-            resendIn: ttl.nullable(),
-            sendsLeft: z.number().int().nonnegative(),
-          }),
-        ),
+        response: response(otpIssueSchema),
       },
     },
     (request) => service.resend(request.params.challengeId, context(request)),
+  );
+  api.post(
+    "/challenge/:challengeId/otp/fallback",
+    {
+      schema: {
+        operationId: "appOtpFallback",
+        params: challengeParams,
+        response: response(otpIssueSchema),
+      },
+    },
+    (request) => service.fallbackToOtp(request.params.challengeId, context(request)),
   );
   api.post(
     "/challenge/:challengeId/otp/verify",

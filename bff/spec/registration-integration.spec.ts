@@ -8,7 +8,7 @@ import {
   getContainerRuntimeClient,
   type StartedTestContainer,
 } from "testcontainers";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createHttpCoreClient } from "../src/core/http-client.js";
 import { buildSimulator } from "../src/core/simulator/app.js";
@@ -271,5 +271,46 @@ describe.skipIf(!available)("Registration portal and app through the Core simula
       },
     });
     expect(submitted.json()).toMatchObject({ kind: "done", status: "pending_review" });
+  });
+
+  it("hides and rejects configured options whose fields use unsupported types like locationStamp (#11)", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await simDb`
+      INSERT INTO registration_options (option, title_code, title, flow, fields, hi)
+      VALUES (
+        'loc_stamp_opt',
+        'REGISTRATION_LOC_STAMP',
+        ${simDb.json({ en: "Location Stamp", hi: "स्थान" })},
+        'form',
+        ${simDb.json([
+          {
+            key: "loc",
+            type: "locationStamp",
+            label: { key: "registration.loc", en: "Location" },
+            required: true,
+          },
+        ])},
+        ${simDb.json({})}
+      )
+      ON CONFLICT (option) DO NOTHING
+    `;
+    try {
+      const list = await app.inject({ url: "/v1/registration", headers: portalHeaders });
+      expect(list.statusCode).toBe(200);
+      expect(
+        list.json<{ items: Array<{ option: string }> }>().items.some((i) => i.option === "loc_stamp_opt"),
+      ).toBe(false);
+
+      const stepRes = await app.inject({
+        url: "/v1/registration/loc_stamp_opt",
+        headers: portalHeaders,
+      });
+      expect(stepRes.statusCode).toBe(404);
+      expect(stepRes.json().code).toBe("REGISTRATION_NOT_FOUND");
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+      await simDb`DELETE FROM registration_options WHERE option = 'loc_stamp_opt'`;
+    }
   });
 });

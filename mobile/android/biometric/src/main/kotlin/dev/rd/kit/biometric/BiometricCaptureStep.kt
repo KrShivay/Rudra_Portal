@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import dev.rd.kit.ui.components.KitButton
 import dev.rd.kit.ui.components.KitButtonVariant
@@ -21,9 +22,11 @@ fun BiometricCaptureStep(
     onInstallRd: ((RdDeviceSpec) -> Unit)? = null,
     modifier: Modifier = Modifier,
     testId: String = "biometric-step",
+    locale: String? = null,
 ) {
     val colors = KitTheme.colors
     val busy = state is BiometricCaptureState.Checking || state is BiometricCaptureState.Capturing
+    val effectiveLocale = locale ?: LocalConfiguration.current.locales[0]?.language
 
     Column(
         modifier = modifier
@@ -35,25 +38,35 @@ fun BiometricCaptureStep(
         when (state) {
             BiometricCaptureState.Idle -> {
                 Text(
-                    text = "Connect your fingerprint scanner and tap Capture.",
+                    text = BiometricStrings.text(BiometricStrings.KEY_IDLE, locale = effectiveLocale),
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
             }
             BiometricCaptureState.Checking -> {
-                KitStatusPill(status = KitStatus.Info, label = "Checking RD service")
+                KitStatusPill(
+                    status = KitStatus.Info,
+                    label = BiometricStrings.text(BiometricStrings.KEY_CHECKING, locale = effectiveLocale),
+                )
             }
             is BiometricCaptureState.NoRdApp -> {
-                KitStatusPill(status = KitStatus.Pending, label = "RD service not installed")
+                KitStatusPill(
+                    status = KitStatus.Pending,
+                    label = BiometricStrings.text(BiometricStrings.KEY_NO_RD_STATUS, locale = effectiveLocale),
+                )
                 Text(
-                    text = "Install a supported UIDAI RD Service app before capturing.",
+                    text = BiometricStrings.text(BiometricStrings.KEY_NO_RD_BODY, locale = effectiveLocale),
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
                 val primarySuggestion = state.suggestions.firstOrNull()
                 if (primarySuggestion != null && onInstallRd != null) {
                     KitButton(
-                        label = "Install ${primarySuggestion.rdServiceAppName}",
+                        label = BiometricStrings.text(
+                            BiometricStrings.KEY_NO_RD_INSTALL,
+                            args = mapOf("appName" to primarySuggestion.rdServiceAppName),
+                            locale = effectiveLocale,
+                        ),
                         variant = KitButtonVariant.Secondary,
                         onClick = { onInstallRd(primarySuggestion) },
                         modifier = Modifier.testTag("$testId-install"),
@@ -61,48 +74,95 @@ fun BiometricCaptureStep(
                 }
             }
             is BiometricCaptureState.DeviceNotConnected -> {
-                KitStatusPill(status = KitStatus.Pending, label = "Scanner not connected")
+                KitStatusPill(
+                    status = KitStatus.Pending,
+                    label = BiometricStrings.text(BiometricStrings.KEY_NOT_CONNECTED_STATUS, locale = effectiveLocale),
+                )
                 Text(
-                    text = "Connect ${state.device.name} via USB OTG and enable OTG in device settings.",
+                    text = BiometricStrings.text(
+                        BiometricStrings.KEY_NOT_CONNECTED_BODY,
+                        args = mapOf("deviceName" to state.device.name),
+                        locale = effectiveLocale,
+                    ),
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
             }
             is BiometricCaptureState.NotReady -> {
-                KitStatusPill(status = KitStatus.Pending, label = "RD service not ready (${state.status})")
+                KitStatusPill(
+                    status = KitStatus.Pending,
+                    label = BiometricStrings.text(
+                        BiometricStrings.KEY_NOT_READY,
+                        args = mapOf("status" to state.status),
+                        locale = effectiveLocale,
+                    ),
+                )
             }
             is BiometricCaptureState.Ready -> {
-                KitStatusPill(status = KitStatus.Info, label = "Ready: ${state.device.name}")
+                KitStatusPill(
+                    status = KitStatus.Info,
+                    label = BiometricStrings.text(
+                        BiometricStrings.KEY_READY,
+                        args = mapOf("deviceName" to state.device.name),
+                        locale = effectiveLocale,
+                    ),
+                )
             }
             is BiometricCaptureState.Capturing -> {
-                KitStatusPill(status = KitStatus.Info, label = "Place finger on ${state.device.name}")
+                KitStatusPill(
+                    status = KitStatus.Info,
+                    label = BiometricStrings.text(
+                        BiometricStrings.KEY_CAPTURING,
+                        args = mapOf("deviceName" to state.device.name),
+                        locale = effectiveLocale,
+                    ),
+                )
             }
             is BiometricCaptureState.QualityTooLow -> {
                 KitStatusPill(
                     status = KitStatus.Pending,
-                    label = "Low quality (${state.qScore}/${state.minQuality}). Reposition and retry.",
+                    label = BiometricStrings.text(
+                        BiometricStrings.KEY_QUALITY_TOO_LOW,
+                        args = mapOf("qScore" to state.qScore, "minQuality" to state.minQuality),
+                        locale = effectiveLocale,
+                    ),
                 )
             }
             is BiometricCaptureState.Captured -> {
-                val scoreText = state.result.qScore?.let { " (Quality $it/100)" }.orEmpty()
-                KitStatusPill(status = KitStatus.Success, label = "Captured$scoreText")
+                val score = state.result.qScore
+                val label = if (score != null) {
+                    BiometricStrings.text(
+                        BiometricStrings.KEY_CAPTURED_WITH_SCORE,
+                        args = mapOf("qScore" to score),
+                        locale = effectiveLocale,
+                    )
+                } else {
+                    BiometricStrings.text(BiometricStrings.KEY_CAPTURED, locale = effectiveLocale)
+                }
+                KitStatusPill(status = KitStatus.Success, label = label)
             }
             is BiometricCaptureState.Failed -> {
                 KitStatusPill(status = KitStatus.Failed, label = state.message)
             }
             BiometricCaptureState.Cancelled -> {
-                KitStatusPill(status = KitStatus.Pending, label = "Capture cancelled")
+                KitStatusPill(
+                    status = KitStatus.Pending,
+                    label = BiometricStrings.text(BiometricStrings.KEY_CANCELLED, locale = effectiveLocale),
+                )
             }
         }
 
         KitButton(
             label = when (state) {
-                is BiometricCaptureState.Captured -> "Capture again"
+                is BiometricCaptureState.Captured -> BiometricStrings.text(
+                    BiometricStrings.KEY_ACTION_CAPTURE_AGAIN,
+                    locale = effectiveLocale,
+                )
                 is BiometricCaptureState.QualityTooLow,
                 is BiometricCaptureState.Failed,
                 BiometricCaptureState.Cancelled,
-                -> "Retry capture"
-                else -> "Capture fingerprint"
+                -> BiometricStrings.text(BiometricStrings.KEY_ACTION_RETRY, locale = effectiveLocale)
+                else -> BiometricStrings.text(BiometricStrings.KEY_ACTION_CAPTURE, locale = effectiveLocale)
             },
             enabled = !busy,
             onClick = onCapture,

@@ -62,25 +62,22 @@ it("returns 401 for an expired SSE session and 503 for Redis failures before str
     const geo = (epoch: number) => encodeURIComponent(`19.076,72.8777,10,${epoch},precise`);
     const freshQuery = `?geo=${geo(Date.now())}`;
     const missing = await app.inject(stream);
-    expect(missing.statusCode).toBe(428);
-    expect(missing.json().code).toBe("LOCATION_REQUIRED");
+    expect(missing.statusCode).toBe(401);
     const stale = await app.inject(
       `${stream}?geo=${geo(Date.now() - (config.LOCATION_MAX_AGE_SECONDS + 1) * 1000)}`,
     );
-    expect(stale.statusCode).toBe(428);
-    expect(stale.json().code).toBe("LOCATION_STALE");
-    const headerWins = await app.inject({
+    expect(stale.statusCode).toBe(401);
+    const headerIgnored = await app.inject({
       url: stream + freshQuery,
       headers: { "x-geo": "invalid" },
     });
-    expect(headerWins.statusCode).toBe(428);
-    expect(headerWins.json().code).toBe("LOCATION_REQUIRED");
+    expect(headerIgnored.statusCode).toBe(401);
     const otherRoute = await app.inject("/v1/me" + freshQuery);
     expect(otherRoute.statusCode).toBe(428);
     expect(otherRoute.json().code).toBe("LOCATION_REQUIRED");
 
     const request = () =>
-      app.inject({ url: stream + freshQuery, headers: { cookie: `${sessionCookie}=${id}` } });
+      app.inject({ url: stream, headers: { cookie: `${sessionCookie}=${id}` } });
     const expired = await request();
     expect(expired.statusCode).toBe(401);
     expect(expired.json()).toMatchObject({ code: "SESSION_EXPIRED" });

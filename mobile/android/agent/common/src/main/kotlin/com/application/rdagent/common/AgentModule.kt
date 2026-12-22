@@ -6,6 +6,7 @@ import androidx.navigation.NavGraphBuilder
 import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.money.MoneySubmitter
 import com.application.rdagent.common.money.TpinPrompter
+import dev.rd.kit.biometric.BiometricClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +39,7 @@ interface AgentHost {
     val language: StateFlow<String> get() = DEFAULT_AGENT_LANGUAGE
     val navigator: AgentNavigator
     val biometric: AgentBiometric? get() = null
+    val biometricClient: BiometricClient? get() = null
     val rdCaptureProvider: RdCaptureProvider? get() = null
     /**
      * Lives as long as the app process. Launch money submits and resumes here so leaving the

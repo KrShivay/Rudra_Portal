@@ -20,8 +20,16 @@ export interface GeoFix {
 
 let currentGeoFix: GeoFix | null = null;
 
+const geoListeners = new Set<() => void>();
+
 export function setGeoFix(fix: GeoFix | null): void {
   currentGeoFix = fix;
+  geoListeners.forEach((listener) => listener());
+}
+
+export function subscribeGeoFix(listener: () => void): () => void {
+  geoListeners.add(listener);
+  return () => void geoListeners.delete(listener);
 }
 
 export function getGeoFix(): GeoFix | null {

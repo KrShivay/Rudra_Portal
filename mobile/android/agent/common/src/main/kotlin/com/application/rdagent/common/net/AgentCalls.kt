@@ -22,6 +22,7 @@ class AgentCallException(
     val retryAfterSeconds: Int? = null,
 ) : Exception(message) {
     val isSessionExpired: Boolean get() = code == "SESSION_EXPIRED" || status == 401
+    val isLocationRequired: Boolean get() = status == 428 || code == "LOCATION_REQUIRED" || code == "LOCATION_STALE"
 }
 
 /**

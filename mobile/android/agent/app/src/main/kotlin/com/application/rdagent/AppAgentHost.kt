@@ -17,6 +17,7 @@ import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.money.MoneySubmitter
 import com.application.rdagent.common.money.TpinPrompter
 import kotlinx.coroutines.flow.MutableStateFlow
+import dev.rd.kit.biometric.BiometricClient
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.core.log.SessionEndInfo
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,8 @@ class AppAgentHost(
     override val biometric: AgentBiometric = biometricController
 
     private val rdActivityResults = RdActivityResultBridge()
+    override val biometricClient: BiometricClient =
+        graph.backendFactory.createBiometricClient(rdActivityResults::launch)
     override val rdCaptureProvider: RdCaptureProvider =
         graph.backendFactory.createRdCaptureProvider(rdActivityResults::launch)
 

@@ -63,6 +63,13 @@ object AepsStrings {
     fun completeDailyAuthAction(lang: String = "en"): String =
         if (hi(lang)) "दैनिक 2FA पूरा करें" else "Complete daily 2FA"
 
+    fun verifyAgentTitle(lang: String = "en"): String =
+        if (hi(lang)) "एजेंट सत्यापित करें" else "Verify agent"
+
+    fun dailyAuthRequiredMessage(lang: String = "en"): String =
+        if (hi(lang)) "AePS लेनदेन शुरू करने से पहले अपना फ़िंगरप्रिंट सत्यापित करें।"
+        else "Verify your fingerprint before starting an AePS money transaction."
+
     fun loadErrorTitle(lang: String = "en"): String =
         if (hi(lang)) "AePS लोड नहीं हो सका" else "Unable to load AePS"
 

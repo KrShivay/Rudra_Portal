@@ -1,5 +1,7 @@
 package com.application.rdagent.dmt
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +55,7 @@ import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.formatRupees
+import dev.rd.kit.biometric.BiometricCaptureStep
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
 import dev.rd.kit.ui.components.KitButton
@@ -104,6 +108,8 @@ fun DmtSenderScreen(
     onKycOtpChange: (String) -> Unit,
     onVerifyKycOtp: () -> Unit,
     onResetKycOtp: () -> Unit,
+    onCaptureKycBiometric: () -> Unit = {},
+    onSubmitKycBiometric: () -> Unit = {},
     onContinueToBeneficiaries: () -> Unit,
     onResumePending: () -> Unit,
     onDismissOutcome: () -> Unit,
@@ -220,6 +226,8 @@ fun DmtSenderScreen(
                                 onOtpChange = onKycOtpChange,
                                 onVerifyOtp = onVerifyKycOtp,
                                 onResetOtp = onResetKycOtp,
+                                onCaptureBiometric = onCaptureKycBiometric,
+                                onSubmitBiometric = onSubmitKycBiometric,
                                 onBackToSender = { onOpenKyc(false) },
                             )
                         }
@@ -536,10 +544,13 @@ private fun KycPanelSection(
     onOtpChange: (String) -> Unit,
     onVerifyOtp: () -> Unit,
     onResetOtp: () -> Unit,
+    onCaptureBiometric: () -> Unit,
+    onSubmitBiometric: () -> Unit,
     onBackToSender: () -> Unit,
 ) {
     val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
+    val context = LocalContext.current
     val resendSeconds = rememberResendSeconds(state.kycOtpIssuedAt, 30)
 
     KitCard(modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-panel")) {
@@ -559,6 +570,7 @@ private fun KycPanelSection(
                 selected = state.kycTab,
                 onSelect = onSelectTab,
                 tabLabel = { it.label },
+                tabTestTag = { "dmt-kyc-tab-${it.name.lowercase()}" },
             )
 
             when (state.kycTab) {
@@ -585,6 +597,7 @@ private fun KycPanelSection(
                             checked = state.kycConsent,
                             onCheckedChange = onConsentChange,
                             label = DmtValidation.KYC_CONSENT,
+                            modifier = Modifier.testTag("dmt-kyc-consent"),
                         )
                         if (state.kycConsentError != null) {
                             Text(
@@ -633,10 +646,53 @@ private fun KycPanelSection(
                     }
                 }
                 DmtKycTab.FINGERPRINT -> {
-                    KitAlertBanner(
-                        severity = KitAlertSeverity.Info,
-                        title = dmtStrings.biometricCaptureUnavailable,
-                        message = "Aadhaar fingerprint capture arrives with A10 (RD service integration). Use Aadhaar OTP for now.",
+                    KitTextField(
+                        value = state.kycAadhaar,
+                        onValueChange = onAadhaarChange,
+                        label = dmtStrings.aadhaarNumberLabel,
+                        placeholder = dmtStrings.aadhaarPlaceholder,
+                        error = state.kycAadhaarError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.testTag("dmt-kyc-aadhaar"),
+                    )
+                    KitCheckbox(
+                        checked = state.kycConsent,
+                        onCheckedChange = onConsentChange,
+                        label = DmtValidation.KYC_CONSENT,
+                        modifier = Modifier.testTag("dmt-kyc-consent"),
+                    )
+                    if (state.kycConsentError != null) {
+                        Text(
+                            text = state.kycConsentError,
+                            style = KitTheme.type.caption,
+                            color = colors.error,
+                        )
+                    }
+                    BiometricCaptureStep(
+                        state = state.kycBiometricState,
+                        onCapture = onCaptureBiometric,
+                        onInstallRd = { spec ->
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(spec.playStoreUrl)))
+                            }
+                        },
+                        testId = "dmt-kyc-biometric",
+                    )
+                    if (state.kycBiometricError != null) {
+                        Text(
+                            text = state.kycBiometricError,
+                            style = KitTheme.type.caption,
+                            color = colors.error,
+                        )
+                    }
+                    KitButton(
+                        label = dmtStrings.verifyEkyc,
+                        onClick = onSubmitBiometric,
+                        loading = state.submittingKycBiometric,
+                        busyLabel = "Verifying…",
+                        size = KitButtonSize.Lg,
+                        modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-submit-biometric"),
                     )
                 }
             }
@@ -645,7 +701,7 @@ private fun KycPanelSection(
                 label = dmtStrings.backToSender,
                 onClick = onBackToSender,
                 variant = KitButtonVariant.Text,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-back"),
             )
         }
     }

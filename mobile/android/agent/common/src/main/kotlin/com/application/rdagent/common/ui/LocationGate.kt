@@ -19,12 +19,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,11 +48,16 @@ import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitModalDialog
 import dev.rd.kit.ui.theme.KitTheme
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 enum class LocationGateStatus {
     READY,
     PERMISSION_REQUIRED,
     GPS_DISABLED,
+    ACQUIRING_FIX,
+    FIX_UNAVAILABLE,
 }
 
 val LOCATION_PERMISSIONS: Array<String> = arrayOf(
@@ -97,7 +107,11 @@ fun openAppPermissionSettings(context: Context) {
 }
 
 @SuppressLint("MissingPermission")
-fun lastKnownGeoFix(context: Context): GeoFix? {
+fun lastKnownGeoFix(
+    context: Context,
+    maxAgeMs: Long = Long.MAX_VALUE,
+    clock: () -> Long = System::currentTimeMillis,
+): GeoFix? {
     if (!hasLocationPermission(context) || !isDeviceLocationEnabled(context)) return null
     val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         ?: return null
@@ -117,6 +131,10 @@ fun lastKnownGeoFix(context: Context): GeoFix? {
         if (best == null || loc.time > best.time) best = loc
     }
     val fix = best ?: return null
+    if (maxAgeMs < Long.MAX_VALUE) {
+        val ageMs = (clock() - fix.time).coerceAtLeast(0L)
+        if (ageMs > maxAgeMs) return null
+    }
     val isMock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         fix.isMock
     } else {
@@ -135,41 +153,128 @@ fun lastKnownGeoFix(context: Context): GeoFix? {
 
 /**
  * App-wide blocking location gate for signed-in screens.
- * Re-checks permission and device location services on `ON_RESUME`.
+ * Requires permission, enabled location services, AND a fresh age-checked location fix.
+ * Actively acquires a fix on cold start/resume and keeps refreshing while in the foreground.
  */
 @Composable
 fun AppLocationGate(
     strings: AgentMessageSet = rememberAgentStrings(),
-    statusProvider: (Context) -> LocationGateStatus = ::evaluateLocationGate,
+    statusProvider: ((Context) -> LocationGateStatus)? = null,
+    coordinator: LocationFixCoordinator = LocationFixCoordinator.shared,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val currentStatusProvider by rememberUpdatedState(statusProvider)
-    var status by remember { mutableStateOf(currentStatusProvider(context)) }
+    val scope = rememberCoroutineScope()
+
+    if (statusProvider != null) {
+        val currentStatusProvider by rememberUpdatedState(statusProvider)
+        var status by remember { mutableStateOf(currentStatusProvider(context)) }
+        val launcher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) {
+            status = currentStatusProvider(context)
+        }
+        DisposableEffect(lifecycleOwner, context) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    status = currentStatusProvider(context)
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+        if (status == LocationGateStatus.READY) {
+            content()
+            return
+        }
+        LocationGateBlockingContent(
+            status = status,
+            strings = strings,
+            onRetry = {
+                if (status == LocationGateStatus.PERMISSION_REQUIRED) {
+                    launcher.launch(LOCATION_PERMISSIONS)
+                } else {
+                    status = currentStatusProvider(context)
+                }
+            },
+            onOpenSettings = {
+                if (status == LocationGateStatus.PERMISSION_REQUIRED) {
+                    openAppPermissionSettings(context)
+                } else {
+                    openLocationSourceSettings(context)
+                }
+            },
+        )
+        return
+    }
+
+    val gateState by coordinator.state.collectAsState()
+    var resumeTick by remember { mutableIntStateOf(0) }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        status = currentStatusProvider(context)
+        scope.launch { coordinator.ensureFreshFix(context) }
     }
 
-    DisposableEffect(lifecycleOwner, context) {
+    DisposableEffect(lifecycleOwner, context, coordinator) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                status = currentStatusProvider(context)
+                resumeTick++
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (status == LocationGateStatus.READY) {
+    LaunchedEffect(context, coordinator, resumeTick) {
+        coordinator.ensureFreshFix(context)
+        val pollMs = coordinator.refreshIntervalMs.coerceAtLeast(1_000L)
+        while (isActive) {
+            delay(pollMs)
+            coordinator.refreshIfNeeded(context)
+        }
+    }
+
+    val status = gateState.status
+    if (status == LocationGateStatus.READY && gateState.fix != null && coordinator.isFixFresh(gateState.fix!!)) {
         content()
         return
     }
 
-    val isPermissionMissing = status == LocationGateStatus.PERMISSION_REQUIRED
+    val effectiveStatus = if (status == LocationGateStatus.READY) {
+        LocationGateStatus.ACQUIRING_FIX
+    } else {
+        status
+    }
+    LocationGateBlockingContent(
+        status = effectiveStatus,
+        strings = strings,
+        onRetry = {
+            if (effectiveStatus == LocationGateStatus.PERMISSION_REQUIRED) {
+                launcher.launch(LOCATION_PERMISSIONS)
+            } else {
+                scope.launch { coordinator.ensureFreshFix(context, forceRefresh = true) }
+            }
+        },
+        onOpenSettings = {
+            if (effectiveStatus == LocationGateStatus.PERMISSION_REQUIRED) {
+                openAppPermissionSettings(context)
+            } else {
+                openLocationSourceSettings(context)
+            }
+        },
+    )
+}
+
+@Composable
+private fun LocationGateBlockingContent(
+    status: LocationGateStatus,
+    strings: AgentMessageSet,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val colors = KitTheme.colors
     val spacing = KitTheme.spacing
     Column(
@@ -180,46 +285,55 @@ fun AppLocationGate(
             .testTag("location-gate"),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
+        val title = when (status) {
+            LocationGateStatus.PERMISSION_REQUIRED -> strings.locationGateTitle
+            LocationGateStatus.GPS_DISABLED -> strings.locationGpsTitle
+            LocationGateStatus.ACQUIRING_FIX -> strings.locationAcquiringTitle
+            LocationGateStatus.FIX_UNAVAILABLE -> strings.locationUnavailableTitle
+            LocationGateStatus.READY -> strings.locationAcquiringTitle
+        }
+        val body = when (status) {
+            LocationGateStatus.PERMISSION_REQUIRED -> strings.locationGatePermissionBody
+            LocationGateStatus.GPS_DISABLED -> strings.locationGateGpsBody
+            LocationGateStatus.ACQUIRING_FIX -> strings.locationAcquiringBody
+            LocationGateStatus.FIX_UNAVAILABLE -> strings.locationUnavailableBody
+            LocationGateStatus.READY -> strings.locationAcquiringBody
+        }
         Text(
-            text = if (isPermissionMissing) strings.locationGateTitle else strings.locationGpsTitle,
+            text = title,
             style = KitTheme.type.sectionTitle,
             color = colors.textPrimary,
         )
         KitAlertBanner(
-            severity = KitAlertSeverity.Warning,
-            message = if (isPermissionMissing) {
-                strings.locationGatePermissionBody
+            severity = if (status == LocationGateStatus.ACQUIRING_FIX) {
+                KitAlertSeverity.Info
             } else {
-                strings.locationGateGpsBody
+                KitAlertSeverity.Warning
             },
+            message = body,
         )
-        KitButton(
-            label = strings.locationRetry,
-            onClick = {
-                if (isPermissionMissing) {
-                    launcher.launch(LOCATION_PERMISSIONS)
-                } else {
-                    status = currentStatusProvider(context)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("location-gate-retry"),
-        )
-        KitButton(
-            label = strings.locationOpenSettings,
-            onClick = {
-                if (isPermissionMissing) {
-                    openAppPermissionSettings(context)
-                } else {
-                    openLocationSourceSettings(context)
-                }
-            },
-            variant = KitButtonVariant.Outline,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("location-gate-settings"),
-        )
+        if (status == LocationGateStatus.ACQUIRING_FIX) {
+            CircularProgressIndicator(
+                modifier = Modifier.testTag("location-gate-acquiring"),
+                color = colors.primary,
+            )
+        } else {
+            KitButton(
+                label = strings.locationRetry,
+                onClick = onRetry,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("location-gate-retry"),
+            )
+            KitButton(
+                label = strings.locationOpenSettings,
+                onClick = onOpenSettings,
+                variant = KitButtonVariant.Outline,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("location-gate-settings"),
+            )
+        }
     }
 }
 

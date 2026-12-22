@@ -66,9 +66,26 @@ interface AppTransport {
 }
 
 /** The session supplies bearer headers explicitly. Use a client without a session auth provider. */
-class KitAppTransport(private val client: KitHttpClient) : AppTransport {
+class KitAppTransport(
+    private val client: KitHttpClient,
+    private val onLocationProblem: (AppProblem) -> Unit = {},
+) : AppTransport {
+    private suspend inline fun runCall(block: () -> RawHttpResponse): RawHttpResponse {
+        return try {
+            val response = block()
+            response.appProblem()?.takeIf { it.isLocationProblem() }?.let(onLocationProblem)
+            response
+        } catch (error: KitError) {
+            val problem = error.appProblem()
+            if (problem.isLocationProblem()) {
+                onLocationProblem(problem)
+            }
+            throw error
+        }
+    }
+
     override suspend fun get(pathOrUrl: String, requiresAuth: Boolean, headers: Map<String, String>) =
-        client.get(pathOrUrl, needsAuthProvider(requiresAuth, headers), headers)
+        runCall { client.get(pathOrUrl, needsAuthProvider(requiresAuth, headers), headers) }
 
     override suspend fun postJson(
         pathOrUrl: String,
@@ -76,7 +93,7 @@ class KitAppTransport(private val client: KitHttpClient) : AppTransport {
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = client.postJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers)
+    ) = runCall { client.postJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
 
     override suspend fun putJson(
         pathOrUrl: String,
@@ -84,7 +101,7 @@ class KitAppTransport(private val client: KitHttpClient) : AppTransport {
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = client.putJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers)
+    ) = runCall { client.putJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
 
     override suspend fun patchJson(
         pathOrUrl: String,
@@ -92,14 +109,14 @@ class KitAppTransport(private val client: KitHttpClient) : AppTransport {
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = client.patchJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers)
+    ) = runCall { client.patchJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
 
     override suspend fun delete(
         pathOrUrl: String,
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = client.delete(pathOrUrl, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers)
+    ) = runCall { client.delete(pathOrUrl, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
 
     override suspend fun deleteJson(
         pathOrUrl: String,
@@ -107,7 +124,7 @@ class KitAppTransport(private val client: KitHttpClient) : AppTransport {
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = client.deleteJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers)
+    ) = runCall { client.deleteJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
 
     override suspend fun postBytes(
         pathOrUrl: String,
@@ -116,7 +133,7 @@ class KitAppTransport(private val client: KitHttpClient) : AppTransport {
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = client.postBytes(pathOrUrl, bytes, contentType, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers)
+    ) = runCall { client.postBytes(pathOrUrl, bytes, contentType, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
 
     private fun needsAuthProvider(requiresAuth: Boolean, headers: Map<String, String>): Boolean =
         requiresAuth && headers.none { (name, value) -> name.equals("Authorization", ignoreCase = true) && value.isNotBlank() }
@@ -158,6 +175,9 @@ internal fun KitError.appProblem(): AppProblem {
     }
     return kitProblem()
 }
+
+internal fun AppProblem.isLocationProblem(): Boolean =
+    status == 428L || code == "LOCATION_REQUIRED" || code == "LOCATION_STALE"
 
 private fun KitError.kitProblem(): AppProblem = AppProblem(
     code = code,

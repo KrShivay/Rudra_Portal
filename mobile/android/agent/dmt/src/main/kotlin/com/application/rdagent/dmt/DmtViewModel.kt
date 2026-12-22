@@ -35,6 +35,10 @@ import com.application.rdagent.common.api.generated.AppRegisterDmtSenderRequest
 import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.api.generated.AppStartDmtKycOtpRequest
 import com.application.rdagent.common.api.generated.AppStartDmtKycOtpResponse
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricRequest
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricRequestDeviceInfo
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricRequestDeviceInfoProfile
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricResponse
 import com.application.rdagent.common.api.generated.AppVerifyDmtKycOtpRequest
 import com.application.rdagent.common.api.generated.AppVerifyDmtKycOtpResponse
 import com.application.rdagent.common.api.generated.AppVerifyDmtSenderRequest
@@ -46,9 +50,13 @@ import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
+import com.application.rdagent.common.net.callWithIdempotencyKey
 import com.application.rdagent.common.ui.ReceiptStatus
+import dev.rd.kit.biometric.BiometricCaptureConfig
+import dev.rd.kit.biometric.BiometricCaptureState
 import dev.rd.kit.core.KitError
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -145,6 +153,9 @@ data class DmtUiState(
     val kycOtpIssuedAt: Long = 0L,
     val startingKycOtp: Boolean = false,
     val verifyingKycOtp: Boolean = false,
+    val kycBiometricState: BiometricCaptureState = BiometricCaptureState.Idle,
+    val kycBiometricError: String? = null,
+    val submittingKycBiometric: Boolean = false,
 
     // Step 2: Beneficiaries
     val beneficiaries: List<AppListDmtBeneficiariesResponseItemsItem> = emptyList(),
@@ -498,12 +509,21 @@ class DmtViewModel(
                 kycRef = null,
                 kycOtp = "",
                 kycOtpError = null,
+                kycBiometricState = BiometricCaptureState.Idle,
+                kycBiometricError = null,
             )
         }
     }
 
     fun selectKycTab(tab: DmtKycTab) {
-        _state.update { it.copy(kycTab = tab) }
+        _state.update {
+            it.copy(
+                kycTab = tab,
+                kycAadhaarError = null,
+                kycConsentError = null,
+                kycBiometricError = null,
+            )
+        }
     }
 
     fun updateKycAadhaar(value: String) {
@@ -600,6 +620,120 @@ class DmtViewModel(
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
             _state.update { it.copy(verifyingKycOtp = false, kycOtpError = error.message) }
+        }
+    }
+
+    suspend fun captureKycBiometric() {
+        val client = host.biometricClient
+        if (client == null) {
+            val msg = DmtStrings.forLang(host.language.value).biometricCaptureUnavailable
+            _state.update {
+                it.copy(
+                    kycBiometricState = BiometricCaptureState.Failed(msg),
+                    kycBiometricError = null,
+                )
+            }
+            return
+        }
+        _state.update { it.copy(kycBiometricError = null) }
+        val finalState = client.capture(BiometricCaptureConfig(minQuality = 40)) { s ->
+            _state.update { it.copy(kycBiometricState = s) }
+        }
+        _state.update { it.copy(kycBiometricState = finalState) }
+    }
+
+    suspend fun submitKycBiometric() {
+        if (_state.value.submittingKycBiometric) return
+        val mobile = _state.value.sender?.mobile ?: _state.value.lookedUpMobile ?: return
+        val strings = DmtStrings.forLang(host.language.value)
+        val aadhaar = _state.value.kycAadhaar
+        val consent = _state.value.kycConsent
+        val captured = _state.value.kycBiometricState as? BiometricCaptureState.Captured
+
+        val aadhaarErr = DmtValidation.aadhaarError(aadhaar)
+        val consentErr = if (consent) null else strings.consentRequiredError
+        val captureErr = if (captured != null) null else strings.fingerprintRequiredError
+        if (aadhaarErr != null || consentErr != null || captureErr != null) {
+            _state.update {
+                it.copy(
+                    kycAadhaarError = aadhaarErr,
+                    kycConsentError = consentErr,
+                    kycBiometricError = captureErr,
+                )
+            }
+            return
+        }
+
+        // Never keep Aadhaar in state after dispatching
+        _state.update {
+            it.copy(
+                kycAadhaar = "",
+                kycAadhaarError = null,
+                kycConsentError = null,
+                kycBiometricError = null,
+                submittingKycBiometric = true,
+            )
+        }
+        val profile = when (captured!!.device.id) {
+            "mantra-l1" -> AppSubmitDmtKycBiometricRequestDeviceInfoProfile.MANTRA_L1
+            "startek-l1" -> AppSubmitDmtKycBiometricRequestDeviceInfoProfile.STARTEK_L1
+            else -> null
+        }
+        try {
+            val verifiedSender = host.callWithIdempotencyKey(
+                route = AppRoutes.appSubmitDmtKycBiometric(),
+                responseSerializer = AppSubmitDmtKycBiometricResponse.serializer(),
+                jsonBody = AppJson.encodeToString(
+                    AppSubmitDmtKycBiometricRequest(
+                        aadhaar = aadhaar,
+                        consent = JsonPrimitive(true),
+                        pidData = captured.result.pidData,
+                        deviceInfo = AppSubmitDmtKycBiometricRequestDeviceInfo(
+                            dpId = captured.result.deviceInfo.dpId,
+                            rdsId = captured.result.deviceInfo.rdsId,
+                            mi = captured.result.deviceInfo.mi,
+                            dc = captured.result.deviceInfo.dc,
+                            profile = profile,
+                        ),
+                        mobile = mobile,
+                    ),
+                ),
+                idempotencyKey = UUID.randomUUID().toString(),
+            ).toDmtSender()
+            _state.update {
+                it.copy(
+                    submittingKycBiometric = false,
+                    sender = verifiedSender,
+                    showKyc = false,
+                    kycAadhaar = "",
+                    kycConsent = false,
+                    kycBiometricState = BiometricCaptureState.Idle,
+                    kycBiometricError = null,
+                )
+            }
+        } catch (error: AgentCallException) {
+            if (handleSessionExpiry(error)) return
+            val fe = error.fieldErrors
+            val aadhaarFieldErr = fe["aadhaar"]?.firstOrNull()
+            val consentFieldErr = fe["consent"]?.firstOrNull()
+            val bioFieldErr = fe["pidData"]?.firstOrNull()
+                ?: fe["deviceInfo"]?.firstOrNull()
+                ?: fe["capture"]?.firstOrNull()
+            val fallbackErr = if (aadhaarFieldErr == null && consentFieldErr == null && bioFieldErr == null) {
+                error.message
+            } else {
+                null
+            }
+            // A PID block is single use, so a failed attempt needs a new capture.
+            _state.update {
+                it.copy(
+                    submittingKycBiometric = false,
+                    kycBiometricState = BiometricCaptureState.Idle,
+                    kycAadhaarError = aadhaarFieldErr,
+                    kycConsentError = consentFieldErr,
+                    kycBiometricError = bioFieldErr ?: fallbackErr,
+                )
+            }
         }
     }
 

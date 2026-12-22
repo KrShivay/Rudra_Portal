@@ -1,4 +1,4 @@
-import { enforceLocation } from "./platform/location.js";
+import { enforceLocation, requiresLocation, requiresRealLocation } from "./platform/location.js";
 import { registerNetworkRoutes } from "./modules/network/routes.js";
 import { registerCmsRoutes } from "./modules/cms/routes.js";
 import {
@@ -328,6 +328,14 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
               "Language for problem details. The first English or Hindi language tag wins. Defaults to en.",
             schema: { type: "string" },
           },
+          XGeo: {
+            name: "X-Geo",
+            in: "header",
+            required: true,
+            description:
+              "Current device location fix: latitude,longitude,accuracyM,epochMs,precision[,mock].",
+            schema: { type: "string", maxLength: 128 },
+          },
         },
         headers: {
           ContentLanguage: {
@@ -447,6 +455,29 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         ] as const) {
           const operation = path?.[method];
           if (!operation) continue;
+          if (requiresLocation(method.toUpperCase(), url)) {
+            const hasXGeo = (operation.parameters ?? []).some(
+              (param) => "$ref" in param && param.$ref === "#/components/parameters/XGeo",
+            );
+            if (!hasXGeo) {
+              operation.parameters = [
+                ...(operation.parameters ?? []),
+                { $ref: "#/components/parameters/XGeo" },
+              ];
+            }
+            operation.responses ??= {};
+            operation.responses["428"] ??= {
+              description: "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/Problem" } } },
+            };
+            if (requiresRealLocation(operation.operationId)) {
+              operation.responses["403"] ??= {
+                description:
+                  "Mock location is not allowed for this transaction (LOCATION_MOCKED).",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/Problem" } } },
+              };
+            }
+          }
           let hasProblem = false;
           for (const [status, response] of Object.entries(operation.responses ?? {})) {
             if (

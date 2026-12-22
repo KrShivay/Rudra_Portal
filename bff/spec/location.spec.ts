@@ -1,7 +1,17 @@
+import { readFile } from "node:fs/promises";
+import { parseEnv } from "node:util";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { enforceLocation, parseGeoHeader, requiresLocation } from "../src/platform/location.js";
+import { buildApp } from "../src/app.js";
+import { loadConfig } from "../src/platform/config.js";
+import {
+  enforceLocation,
+  parseGeoHeader,
+  requiresLocation,
+  requiresRealLocation,
+} from "../src/platform/location.js";
+import { createRedis } from "../src/platform/redis.js";
 import { getRequestGeo } from "../src/platform/request-geo.js";
 import { mapError } from "../src/platform/errors.js";
 
@@ -60,7 +70,7 @@ describe("X-Geo", () => {
     ["POST", "/v1/recovery/password", true],
     ["GET", "/v1/kyc/status", true],
     ["HEAD", "/v1/me", true],
-    ["GET", "/v1/transactions/events", true],
+    ["GET", "/v1/transactions/events", false],
     ["POST", "/app/auth/v1/login", true],
     ["POST", "/app/auth/v1/unlock", true],
     ["GET", "/app/transactions/v1/transactions", true],
@@ -111,6 +121,64 @@ describe("X-Geo", () => {
       expect(results[5]?.json()).toEqual({ mock: false });
     } finally {
       await app.close();
+    }
+  });
+
+  it("allows /v1/transactions/events without geo and ignores ?geo=", async () => {
+    const app = Fastify();
+    app.setValidatorCompiler(() => () => true);
+    app.addHook("onRequest", enforceLocation(300));
+    app.get("/v1/transactions/events", async () => ({ geo: getRequestGeo() ?? null }));
+    try {
+      const noGeo = await app.inject("/v1/transactions/events");
+      expect(noGeo.statusCode).toBe(200);
+      expect(noGeo.json()).toEqual({ geo: null });
+      const withQuery = await app.inject(
+        "/v1/transactions/events?geo=" + encodeURIComponent(header(Date.now())),
+      );
+      expect(withQuery.statusCode).toBe(200);
+      expect(withQuery.json()).toEqual({ geo: null });
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("matches OpenAPI X-Geo, 428 and 403 responses to runtime location policy", async () => {
+    const config = loadConfig(
+      parseEnv(await readFile(new URL("../.env.example", import.meta.url), "utf8")),
+    );
+    const redis = createRedis(config);
+    const app = await buildApp(config, { database: { ping: async () => {} }, redis });
+    try {
+      await app.ready();
+      const spec = app.swagger();
+      if (!("openapi" in spec)) throw new Error("Expected OpenAPI 3 document");
+      const methods = ["get", "post", "put", "patch", "delete", "options", "head"] as const;
+      for (const [path, item] of Object.entries(spec.paths ?? {})) {
+        for (const method of methods) {
+          const op = item?.[method];
+          if (!op) continue;
+          const required = requiresLocation(method.toUpperCase(), path);
+          const hasXGeo = (op.parameters ?? []).some(
+            (param) => "$ref" in param && param.$ref === "#/components/parameters/XGeo",
+          );
+          expect(hasXGeo, `${method.toUpperCase()} ${path} X-Geo`).toBe(required);
+          expect(Boolean(op.responses?.["428"]), `${method.toUpperCase()} ${path} 428`).toBe(
+            required,
+          );
+          if (required && requiresRealLocation(op.operationId)) {
+            expect(Boolean(op.responses?.["403"]), `${method.toUpperCase()} ${path} 403`).toBe(
+              true,
+            );
+          }
+        }
+      }
+      const sse = spec.paths?.["/v1/transactions/events"]?.get;
+      expect(sse).toBeDefined();
+      expect(sse?.parameters?.some((p) => "name" in p && p.name === "geo")).toBe(false);
+    } finally {
+      await app.close();
+      redis.disconnect();
     }
   });
 });

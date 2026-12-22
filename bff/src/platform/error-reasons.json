@@ -30,6 +30,11 @@
     "meaning": "The simulator has no such registration option."
   },
   {
+    "reason": "SIM_REGISTRATION_OPTION_UNSUPPORTED",
+    "code": "REGISTRATION_NOT_FOUND",
+    "meaning": "The registration option uses a field type unsupported by the clients."
+  },
+  {
     "reason": "SIM_REGISTRATION_KEY_MISMATCH",
     "code": "REGISTRATION_INPUT_INVALID",
     "meaning": "The write key does not match the supplied client reference."
@@ -43,6 +48,11 @@
     "reason": "BFF_REGISTRATION_FORM_FIELDS_INVALID",
     "code": "REGISTRATION_FORM_INVALID",
     "meaning": "The registration form has invalid fields."
+  },
+  {
+    "reason": "BFF_REGISTRATION_OPTION_UNSUPPORTED",
+    "code": "REGISTRATION_NOT_FOUND",
+    "meaning": "The BFF rejected a registration option using an unsupported field type."
   },
   {
     "reason": "REQUEST_LOCATION_MISSING_OR_INVALID",
@@ -148,6 +158,11 @@
     "reason": "APP_AUTH_OTP_DELIVERY_PROVIDER_UNAVAILABLE",
     "code": "PROVIDER_UNAVAILABLE",
     "meaning": "The recorded app OTP delivery has an unavailable provider."
+  },
+  {
+    "reason": "APP_AUTH_OTP_FALLBACK_CHALLENGE_INVALID",
+    "code": "APP_CHALLENGE_INVALID",
+    "meaning": "OTP fallback requires a pending SIM-binding challenge."
   },
   {
     "reason": "APP_AUTH_OTP_ISSUE_CHALLENGE_CHANGED",

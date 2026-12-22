@@ -133,7 +133,7 @@ it("opens only when active, reconnects on epoch change and stops on logout or un
   expect(streams()).toHaveLength(3);
 });
 
-it("sends the current location as the geo query, since EventSource has no headers", () => {
+it("never puts coordinates in the EventSource URL even when a geo fix is set", () => {
   setGeoFix({
     latitude: 12.9716,
     longitude: 77.5946,
@@ -144,9 +144,7 @@ it("sends the current location as the geo query, since EventSource has no header
   try {
     session = active(1);
     renderEvents();
-    expect(streams()[0].url).toBe(
-      apiUrl + "/v1/transactions/events?geo=" + encodeURIComponent("12.9716,77.5946,20,1,precise"),
-    );
+    expect(streams()[0].url).toBe(apiUrl + "/v1/transactions/events");
   } finally {
     setGeoFix(null);
   }

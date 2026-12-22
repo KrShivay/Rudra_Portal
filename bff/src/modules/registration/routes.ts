@@ -14,6 +14,7 @@ import {
   registrationListSchema,
   registrationOption,
   registrationStepSchema,
+  unsupportedRegistrationFieldTypes,
 } from "../../core/contract/registration.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { userMessage } from "../../platform/messages/index.js";
@@ -53,21 +54,40 @@ function surfaceRedirect(value: unknown, appSurface: boolean) {
   return { ...parsed.data, target: appSurface ? `rd://${route.slice(1)}` : route };
 }
 
-export function createRegistrationBootstrap(core: Pick<RegistrationCore, "listRegistrations">) {
+const REGISTRATION_BOOTSTRAP_DEADLINE_MS = 800;
+
+export function createRegistrationBootstrap(
+  core: Pick<RegistrationCore, "listRegistrations">,
+  deadlineMs = REGISTRATION_BOOTSTRAP_DEADLINE_MS,
+) {
   return async (request: FastifyRequest, agentId: string, appSurface: boolean) => {
-    // A Core outage must not invalidate an otherwise active session.
+    // A Core outage or slow read must not invalidate or delay an otherwise active session.
     if (!core.listRegistrations) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(new DOMException("Timeout", "TimeoutError")),
+      deadlineMs,
+    );
+    const timedOut = new Promise<undefined>((resolve) => {
+      controller.signal.addEventListener("abort", () => resolve(undefined), { once: true });
+    });
     try {
-      const result = await core.listRegistrations(agentId, requestContext(request));
-      return surfaceRedirect(result.redirect, appSurface);
+      const result = await Promise.race([
+        core.listRegistrations(agentId, { ...requestContext(request), signal: controller.signal }),
+        timedOut,
+      ]);
+      return result ? surfaceRedirect(result.redirect, appSurface) : undefined;
     } catch (error) {
       if (
+        controller.signal.aborted ||
         error instanceof CoreUnavailableError ||
         error instanceof CoreOutcomeUnknownError ||
         error instanceof CoreProblemError
       )
         return undefined;
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
   };
 }
@@ -104,6 +124,27 @@ export async function registerRegistrationRoutes(
     redirect: surfaceRedirect(result.redirect, appSurface),
   });
 
+  const loggedUnsupported = new Set<string>();
+  const assertSupportedStep = (
+    request: FastifyRequest,
+    option: string,
+    step: Awaited<ReturnType<RegistrationCore["getRegistrationStep"]>>,
+  ) => {
+    if (step.kind !== "form") return;
+    const unsupported = unsupportedRegistrationFieldTypes(step.fields);
+    if (!unsupported.length) return;
+    if (!loggedUnsupported.has(option)) {
+      loggedUnsupported.add(option);
+      request.log.warn(
+        { option, types: unsupported },
+        "Skipping registration option with unsupported field types",
+      );
+    }
+    throw new ApplicationError(404, "REGISTRATION_NOT_FOUND", "Registration option unavailable", {
+      reason: "BFF_REGISTRATION_OPTION_UNSUPPORTED",
+    });
+  };
+
   const presentStep = (step: Awaited<ReturnType<RegistrationCore["getRegistrationStep"]>>) => {
     if (step.kind === "info") return present({ ...step, message: translations(step.messageCode) });
     if (step.kind === "done" && step.reasonCode)
@@ -124,13 +165,18 @@ export async function registerRegistrationRoutes(
       const result = await coreCall(() =>
         core.listRegistrations(agents.get(r)!, requestContext(r)),
       );
-      return present({
-        ...result,
-        items: result.items.map((item) => ({
+      const items = result.items
+        .filter((item) => !loggedUnsupported.has(item.option))
+        .map((item) => ({
           ...item,
           title: item.title ?? translations(item.titleCode),
-        })),
-      });
+        }));
+      const redirect =
+        result.redirect &&
+        loggedUnsupported.has(result.redirect.target.replace(/^(?:\/|rd:\/\/)registration\//, ""))
+          ? undefined
+          : result.redirect;
+      return present({ ...result, items, redirect });
     },
   );
 
@@ -143,12 +189,13 @@ export async function registerRegistrationRoutes(
         response: { 200: registrationStepSchema, ...errors },
       },
     },
-    async (r) =>
-      presentStep(
-        await coreCall(() =>
-          core.getRegistrationStep(agents.get(r)!, r.params.option, requestContext(r)),
-        ),
-      ),
+    async (r) => {
+      const step = await coreCall(() =>
+        core.getRegistrationStep(agents.get(r)!, r.params.option, requestContext(r)),
+      );
+      assertSupportedStep(r, r.params.option, step);
+      return presentStep(step);
+    },
   );
 
   api.post(
@@ -167,21 +214,35 @@ export async function registerRegistrationRoutes(
       const agentId = agents.get(r)!;
       const { option } = r.params;
       const context = requestContext(r);
-      const step = await coreCall(() => core.getRegistrationStep(agentId, option, context));
-      if (step.kind === "form" && step.stepId === r.body.stepId) {
-        const fieldErrors = registrationFieldErrors(step, r.body.payload, new Date().toISOString());
-        if (Object.keys(fieldErrors).length)
-          throw new ApplicationError(
-            400,
-            "REGISTRATION_FORM_INVALID",
-            "Check the registration fields",
-            {
-              reason: "BFF_REGISTRATION_FORM_FIELDS_INVALID",
-              fieldErrorCodes: fieldErrors,
-            },
-          );
+      let step: Awaited<ReturnType<RegistrationCore["getRegistrationStep"]>> | undefined;
+      try {
+        step = await core.getRegistrationStep(agentId, option, context);
+      } catch (error) {
+        if (!(error instanceof CoreUnavailableError || error instanceof CoreOutcomeUnknownError)) {
+          await coreCall(() => Promise.reject(error));
+        }
       }
-      // Core resolves old step IDs after checking the idempotency record.
+      if (step?.kind === "form") {
+        assertSupportedStep(r, option, step);
+        if (step.stepId === r.body.stepId) {
+          const fieldErrors = registrationFieldErrors(
+            step,
+            r.body.payload,
+            new Date().toISOString(),
+          );
+          if (Object.keys(fieldErrors).length)
+            throw new ApplicationError(
+              400,
+              "REGISTRATION_FORM_INVALID",
+              "Check the registration fields",
+              {
+                reason: "BFF_REGISTRATION_FORM_FIELDS_INVALID",
+                fieldErrorCodes: fieldErrors,
+              },
+            );
+        }
+      }
+      // Core resolves old step IDs and idempotency replays even when the step read is unavailable.
       return presentStep(
         await coreCall(() =>
           core.submitRegistrationStep(

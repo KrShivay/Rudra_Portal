@@ -12,7 +12,7 @@ import type { AuditWriter, AuthContext } from "../auth/service.js";
 import type { SecurityAlertChannel } from "../notifications/alerts.js";
 import { createSmsDeliveryStore, SmsDeliveryError } from "../notifications/sms-delivery.js";
 import { accessKey } from "./auth.js";
-import { createChallenges, simCode, simKey } from "./challenges.js";
+import { createChallenges, simCode, simKey, type Challenge } from "./challenges.js";
 import {
   hash,
   opaque,
@@ -101,21 +101,45 @@ export function createAppAuthService({
     }
   }
 
+  async function issueOtpForChallenge(
+    id: string,
+    record: { raw: string; challenge: Challenge },
+    context: AuthContext,
+    options?: { ttl?: number; fallback?: boolean },
+  ) {
+    const { challenge } = record;
+    await limit("otp-send-agent", context.ip, challenge.agentId);
+    if (!sms.available())
+      throw new SmsDeliveryError("PROVIDER_UNAVAILABLE", "APP_AUTH_OTP_SMS_UNAVAILABLE");
+    const issued = await otp.issue(`app:login:${id}`, id);
+    const next: Challenge = {
+      agentId: challenge.agentId,
+      generation: challenge.generation,
+      installId: challenge.installId,
+      mobile: challenge.mobile,
+      method: "sms_otp",
+      status: "pending",
+      otpId: issued.id,
+    };
+    if (!(await challenges.replace(id, record.raw, next, options?.ttl)))
+      throw badChallenge("APP_AUTH_OTP_ISSUE_CHALLENGE_CHANGED");
+    await sms.send(challenge.mobile, issued.code, issued.id);
+    await event(
+      context,
+      "otp.sent",
+      challenge.agentId,
+      options?.fallback ? { fallback: true } : undefined,
+    );
+    const { expiresIn, resendIn, sendsLeft } = issued;
+    return { expiresIn, resendIn, sendsLeft };
+  }
+
   async function sendOtp(id: string, context: AuthContext) {
     const record = await challenges.read(id);
     const challenge = record?.challenge;
     if (!challenge || challenge.method !== "sms_otp" || challenge.status !== "pending")
       throw badChallenge("APP_AUTH_OTP_ISSUE_CHALLENGE_INVALID");
-    await limit("otp-send-agent", context.ip, challenge.agentId);
-    if (!sms.available())
-      throw new SmsDeliveryError("PROVIDER_UNAVAILABLE", "APP_AUTH_OTP_SMS_UNAVAILABLE");
-    const issued = await otp.issue(`app:login:${id}`, id);
-    if (!(await challenges.replace(id, record.raw, { ...challenge, otpId: issued.id })))
-      throw badChallenge("APP_AUTH_OTP_ISSUE_CHALLENGE_CHANGED");
-    await sms.send(challenge.mobile, issued.code, issued.id);
-    await event(context, "otp.sent", challenge.agentId);
-    const { expiresIn, resendIn, sendsLeft } = issued;
-    return { expiresIn, resendIn, sendsLeft };
+    return issueOtpForChallenge(id, record, context);
   }
 
   async function getDevice(deviceId: string) {
@@ -317,6 +341,17 @@ export function createAppAuthService({
     async resend(id: string, context: AuthContext) {
       await limit("otp-send", context.ip);
       return sendOtp(id, context);
+    },
+    async fallbackToOtp(id: string, context: AuthContext) {
+      await limit("otp-send", context.ip);
+      const record = await challenges.read(id);
+      const challenge = record?.challenge;
+      if (!challenge || challenge.method !== "sim_binding" || challenge.status !== "pending")
+        throw badChallenge("APP_AUTH_OTP_FALLBACK_CHALLENGE_INVALID");
+      return issueOtpForChallenge(id, record, context, {
+        ttl: config.OTP_FLOW_TTL_SECONDS,
+        fallback: true,
+      });
     },
     async verifyOtp(id: string, code: string, context: AuthContext) {
       await limit("otp-verify", context.ip);

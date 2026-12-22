@@ -465,7 +465,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 
 <a id="evidence-device"></a>
 
-- **RD parser and tests** [packages/platform/src/biometric/rd-service.ts](../packages/platform/src/biometric/rd-service.ts), [packages/platform/spec/biometric/rd-service.spec.ts](../packages/platform/spec/biometric/rd-service.spec.ts), [deploy/nginx/snippets/portal-headers.conf](../deploy/nginx/snippets/portal-headers.conf)
+- **RD parser and tests** [packages/biometric/src/rd-service.ts](../packages/biometric/src/rd-service.ts), [packages/biometric/spec/rd-service.spec.ts](../packages/biometric/spec/rd-service.spec.ts), [deploy/nginx/snippets/portal-headers.conf](../deploy/nginx/snippets/portal-headers.conf)
 
 <a id="evidence-ops"></a>
 

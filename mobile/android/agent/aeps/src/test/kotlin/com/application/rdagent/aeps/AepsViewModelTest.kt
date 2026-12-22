@@ -6,15 +6,17 @@ import com.application.rdagent.common.AgentSession
 import com.application.rdagent.common.ServiceConfig
 import com.application.rdagent.common.SessionState
 import com.application.rdagent.common.WalletBalance
-import com.application.rdagent.common.aeps.RdCaptureOutcome
-import com.application.rdagent.common.aeps.RdCaptureProvider
-import com.application.rdagent.common.aeps.RdCaptureResult
-import com.application.rdagent.common.aeps.RdDeviceInfo
-import com.application.rdagent.common.aeps.RdDeviceProfile
 import com.application.rdagent.common.money.MoneySubmitter
 import com.application.rdagent.common.money.PendingMoneyStore
 import com.application.rdagent.common.money.TpinPrompter
 import com.application.rdagent.common.net.AppTransport
+import dev.rd.kit.biometric.BiometricCaptureConfig
+import dev.rd.kit.biometric.BiometricCaptureState
+import dev.rd.kit.biometric.BiometricClient
+import dev.rd.kit.biometric.ParsedDeviceInfo
+import dev.rd.kit.biometric.PidDataSuccess
+import dev.rd.kit.biometric.PidOptionsCaptureResult
+import dev.rd.kit.biometric.RdDeviceRegistry
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,11 +84,31 @@ private fun ok(body: String, status: Int = 200) =
     RawHttpResponse(status, body.toByteArray(Charsets.UTF_8), null, "req-1", 5)
 
 class AepsViewModelTest {
-    private val captures = object : RdCaptureProvider {
-        override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome =
-            RdCaptureOutcome.Success(
-                RdCaptureResult("<PidData/>", RdDeviceInfo("provider", "service", "model", "device", profile, qScore = 75)),
+    private val captures = object : BiometricClient {
+        override suspend fun capture(
+            config: BiometricCaptureConfig,
+            onState: (BiometricCaptureState) -> Unit,
+        ): BiometricCaptureState {
+            val device = RdDeviceRegistry.byId("mantra-l1")!!
+            val state = BiometricCaptureState.Captured(
+                device = device,
+                result = PidDataSuccess(
+                    pidData = "<PidData/>",
+                    qScore = 75,
+                    nmPoints = 35,
+                    fCount = 1,
+                    deviceInfo = ParsedDeviceInfo("provider", "service", "2.0", "model", null, "device"),
+                    hasSkey = true,
+                    hasHmac = true,
+                    hasData = true,
+                ),
             )
+            onState(state)
+            return state
+        }
+
+        override suspend fun captureWithPidOptions(pidOptionsXml: String): PidOptionsCaptureResult =
+            PidOptionsCaptureResult.Captured("<PidData/>")
     }
 
     private val limitsJson = """{"minAmount":10000,"maxAmount":1000000,"step":5000,"bankSteps":{"900002":10000}}"""
@@ -231,5 +253,89 @@ class AepsViewModelTest {
         vm.captureCustomer()
         vm.submitTransaction()
         assertTrue(lastBody.contains("\"kind\":\"cash_deposit\""))
+    }
+
+    @Test
+    fun dailyAuthBlocksMoneyFlowUntilVerifiedAndAuthenticatesWithBiometric() = runTest {
+        var authPosted = false
+        val host = FakeAepsHost(
+            getHandler = { path ->
+                when (path) {
+                    "/app/aeps/v1/authentication" -> ok("""{"authenticated":false,"validUntil":null}""")
+                    "/app/aeps/v1/banks" -> ok(banksJson)
+                    "/app/aeps/v1/limits" -> ok(limitsJson)
+                    else -> ok("{}")
+                }
+            },
+            postHandler = { path, _, _ ->
+                when (path) {
+                    "/app/aeps/v1/authenticate" -> {
+                        authPosted = true
+                        ok("""{"validUntil":"2026-12-23T23:59:59Z"}""")
+                    }
+                    "/app/aeps/v1/intents" ->
+                        ok("""{"intentId":"intent-2fa","customerOtpRequired":false,"perTxn2faRequired":false,"ekycRequired":false,"expiresAt":"2026-12-23T12:10:00Z"}""")
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = AepsViewModel(host, captures)
+        vm.loadInit()
+        assertFalse(vm.state.value.dailyAuthenticated)
+
+        vm.selectKind(AepsKind.WITHDRAWAL)
+        vm.selectBank("900001", "SBI")
+        vm.updateAadhaar(validAadhaar)
+        vm.updateMobile("9876543210")
+        vm.updateAmount("200")
+        vm.updateConsent(true)
+        vm.startFlow()
+
+        assertNull(vm.lastNavEvent.value)
+        assertNotNull(vm.state.value.dailyAuthError)
+
+        vm.performDailyAuth()
+        assertTrue(authPosted)
+        assertTrue(vm.state.value.dailyAuthenticated)
+        assertNull(vm.state.value.dailyAuthError)
+
+        vm.startFlow()
+        assertEquals(AepsNavEvent.OpenProofs, vm.lastNavEvent.value)
+    }
+
+    @Test
+    fun customerCapturePropagatesGuidedBiometricFailureStates() = runTest {
+        var nextState: BiometricCaptureState = BiometricCaptureState.QualityTooLow(
+            RdDeviceRegistry.byId("mantra-l1")!!,
+            qScore = 25,
+            minQuality = 40,
+        )
+        val guidedClient = object : BiometricClient {
+            override suspend fun capture(
+                config: BiometricCaptureConfig,
+                onState: (BiometricCaptureState) -> Unit,
+            ): BiometricCaptureState {
+                onState(nextState)
+                return nextState
+            }
+
+            override suspend fun captureWithPidOptions(pidOptionsXml: String) =
+                PidOptionsCaptureResult.Cancelled
+        }
+        val host = FakeAepsHost()
+        val vm = AepsViewModel(host, guidedClient)
+
+        vm.captureCustomer()
+        assertTrue(vm.state.value.customerBiometricState is BiometricCaptureState.QualityTooLow)
+        assertNull(vm.state.value.customerCapture)
+
+        nextState = BiometricCaptureState.NoRdApp(listOf(RdDeviceRegistry.byId("mantra-l1")!!))
+        vm.captureCustomer()
+        assertTrue(vm.state.value.customerBiometricState is BiometricCaptureState.NoRdApp)
+        assertNull(vm.state.value.customerCapture)
+
+        nextState = BiometricCaptureState.Cancelled
+        vm.captureCustomer()
+        assertEquals(BiometricCaptureState.Cancelled, vm.state.value.customerBiometricState)
     }
 }

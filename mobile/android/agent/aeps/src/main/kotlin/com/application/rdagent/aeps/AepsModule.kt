@@ -12,9 +12,6 @@ import androidx.navigation.compose.composable
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
-import com.application.rdagent.common.aeps.RdCaptureOutcome
-import com.application.rdagent.common.aeps.RdCaptureProvider
-import com.application.rdagent.common.aeps.RdDeviceProfile
 import java.util.WeakHashMap
 import kotlinx.coroutines.launch
 
@@ -31,7 +28,7 @@ object AepsModule : AgentModule {
         viewModels.getOrPut(host) {
             AepsViewModel(
                 host = host,
-                captureProvider = host.rdCaptureProvider ?: UnavailableRdCaptureProvider { host.language.value },
+                biometricClient = host.biometricClient,
                 pendingRecordsProvider = { host.money.pendingRecords("aeps") },
                 langProvider = { host.language.value },
             )
@@ -154,11 +151,4 @@ object AepsModule : AgentModule {
             )
         }
     }
-}
-
-private class UnavailableRdCaptureProvider(
-    private val langProvider: () -> String,
-) : RdCaptureProvider {
-    override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome =
-        RdCaptureOutcome.Failed(AepsStrings.rdCaptureUnavailable(langProvider()))
 }

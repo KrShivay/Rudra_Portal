@@ -7036,6 +7036,16 @@ data class AppNonceResponse(
 )
 
 @Serializable
+data class AppOtpFallbackResponse(
+    /** value 0..9007199254740991 */
+    val expiresIn: Long,
+    /** value 0..9007199254740991 */
+    val resendIn: Long?,
+    /** value 0..9007199254740991 */
+    val sendsLeft: Long,
+)
+
+@Serializable
 data class AppOtpResendResponse(
     /** value 0..9007199254740991 */
     val expiresIn: Long,

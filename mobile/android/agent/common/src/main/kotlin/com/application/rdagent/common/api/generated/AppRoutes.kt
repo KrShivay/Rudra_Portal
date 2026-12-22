@@ -590,6 +590,10 @@ object AppRoutes {
     /** POST /app/auth/v1/nonce */
     fun appNonce(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/nonce", requiresAuth = false)
 
+    /** POST /app/auth/v1/challenge/{challengeId}/otp/fallback */
+    fun appOtpFallback(challengeId: String): AppRoute =
+        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/fallback", requiresAuth = false)
+
     /** POST /app/auth/v1/challenge/{challengeId}/otp/resend */
     fun appOtpResend(challengeId: String): AppRoute =
         AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/resend", requiresAuth = false)

@@ -6,6 +6,9 @@ import com.application.rdagent.common.api.generated.AppGetDmtSenderResponseKyc
 import com.application.rdagent.common.api.generated.AppGetDmtSenderResponseStatus
 import com.application.rdagent.common.api.generated.AppGetTransactionResponseDmtChunksItemState
 import com.application.rdagent.common.api.generated.AppLookupDmtIfscResponse
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricResponse
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricResponseKyc
+import com.application.rdagent.common.api.generated.AppSubmitDmtKycBiometricResponseStatus
 import com.application.rdagent.common.api.generated.AppVerifyDmtKycOtpResponse
 import com.application.rdagent.common.api.generated.AppVerifyDmtKycOtpResponseKyc
 import com.application.rdagent.common.api.generated.AppVerifyDmtKycOtpResponseStatus
@@ -100,6 +103,23 @@ fun AppVerifyDmtKycOtpResponse.toDmtSender(): DmtSender = DmtSender(
     kyc = when (kyc) {
         AppVerifyDmtKycOtpResponseKyc.NONE -> DmtKycStatus.NONE
         AppVerifyDmtKycOtpResponseKyc.VERIFIED -> DmtKycStatus.VERIFIED
+    },
+    aadhaarMasked = aadhaarMasked,
+    monthlyLimitPaise = limits.monthly,
+    usedLimitPaise = limits.used,
+    availableLimitPaise = limits.available,
+)
+
+fun AppSubmitDmtKycBiometricResponse.toDmtSender(): DmtSender = DmtSender(
+    mobile = mobile,
+    name = name,
+    status = when (status) {
+        AppSubmitDmtKycBiometricResponseStatus.OTP_PENDING -> DmtSenderStatus.OTP_PENDING
+        AppSubmitDmtKycBiometricResponseStatus.ACTIVE -> DmtSenderStatus.ACTIVE
+    },
+    kyc = when (kyc) {
+        AppSubmitDmtKycBiometricResponseKyc.NONE -> DmtKycStatus.NONE
+        AppSubmitDmtKycBiometricResponseKyc.VERIFIED -> DmtKycStatus.VERIFIED
     },
     aadhaarMasked = aadhaarMasked,
     monthlyLimitPaise = limits.monthly,

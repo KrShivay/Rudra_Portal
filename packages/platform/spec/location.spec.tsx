@@ -123,7 +123,7 @@ describe("LocationGate", () => {
     expect(watchPosition).toHaveBeenCalledWith(
       expect.any(Function),
       expect.any(Function),
-      expect.objectContaining({ enableHighAccuracy: false, maximumAge: 60_000 }),
+      expect.objectContaining({ enableHighAccuracy: false, maximumAge: 30_000 }),
     );
     expect(screen.getByTestId("location-gate-status-asking")).toBeTruthy();
 
@@ -135,6 +135,7 @@ describe("LocationGate", () => {
 
     fireEvent.click(screen.getByTestId("location-gate-retry"));
     expect(watchPosition).toHaveBeenCalledTimes(2);
+    const stamp = Date.now();
 
     act(() => {
       onSuccess?.({
@@ -148,7 +149,7 @@ describe("LocationGate", () => {
           speed: null,
           toJSON: () => ({}),
         },
-        timestamp: 1700000000000,
+        timestamp: stamp,
         toJSON: () => ({}),
       });
     });
@@ -158,7 +159,7 @@ describe("LocationGate", () => {
       latitude: 12.9716,
       longitude: 77.5946,
       accuracyM: 15,
-      fixAt: 1700000000000,
+      fixAt: stamp,
       precision: "precise",
     });
 
@@ -169,5 +170,134 @@ describe("LocationGate", () => {
     });
     expect(screen.getByTestId("location-gate-status-denied")).toBeTruthy();
     expect(getGeoFix()).toBeNull();
+  });
+
+  describe("fix age", () => {
+    const position = (timestamp: number) =>
+      ({
+        coords: { latitude: 1, longitude: 2, accuracy: 10 },
+        timestamp,
+      }) as GeolocationPosition;
+    function setup() {
+      Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+      let onSuccess: PositionCallback = () => undefined;
+      let renewOk: PositionCallback = () => undefined;
+      let renewFail: PositionErrorCallback = () => undefined;
+      const getCurrentPosition = vi.fn((ok: PositionCallback, err?: PositionErrorCallback) => {
+        renewOk = ok;
+        renewFail = err ?? (() => undefined);
+      });
+      const watchPosition = vi.fn((ok: PositionCallback) => {
+        onSuccess = ok;
+        return 1;
+      });
+      Object.defineProperty(navigator, "geolocation", {
+        value: { watchPosition, clearWatch: vi.fn(), getCurrentPosition },
+        configurable: true,
+      });
+      let permState: PermissionState = "granted";
+      const permStatus = {
+        get state() {
+          return permState;
+        },
+        onchange: null as ((this: PermissionStatus, ev: Event) => void) | null,
+      };
+      Object.defineProperty(navigator, "permissions", {
+        value: { query: vi.fn().mockResolvedValue(permStatus) },
+        configurable: true,
+      });
+      return {
+        getCurrentPosition,
+        watch: () => onSuccess,
+        renewOk: () => renewOk,
+        renewFail: () => renewFail,
+        revoke: () => {
+          permState = "denied";
+          permStatus.onchange?.call(permStatus as unknown as PermissionStatus, new Event("change"));
+        },
+        grant: () => {
+          permState = "granted";
+          permStatus.onchange?.call(permStatus as unknown as PermissionStatus, new Event("change"));
+        },
+      };
+    }
+    afterEach(() => vi.useRealTimers());
+
+    it("blocks again when a stationary agent's fix expires and renewal fails", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now())));
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+
+      // Past half the allowed age the gate asks for a new fix on its own.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(130_000);
+      });
+      expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+      act(() => geo.renewFail()({ code: 3 } as GeolocationPositionError));
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000);
+      });
+      expect(screen.getByTestId("location-gate-status-unavailable")).toBeTruthy();
+      expect(getGeoFix()).toBeNull();
+
+      // A later successful renewal opens the gate again.
+      act(() => geo.renewFail()({ code: 3 } as GeolocationPositionError));
+      const calls = geo.getCurrentPosition.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(geo.getCurrentPosition.mock.calls.length).toBeGreaterThan(calls);
+      act(() => geo.renewOk()(position(Date.now())));
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+      expect(getGeoFix()?.fixAt).toBe(Date.now());
+    });
+
+    it("keeps the gate open while renewals succeed and ignores an already stale fix", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now() - 250_000)));
+      expect(screen.queryByTestId("protected-child")).toBeNull();
+      act(() => geo.watch()(position(Date.now())));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(130_000);
+      });
+      act(() => geo.renewOk()(position(Date.now())));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100_000);
+      });
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+    });
+
+    it("recovers after permission is revoked and granted again", async () => {
+      const geo = setup();
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now())));
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+      await waitFor(() => expect(navigator.permissions.query).toHaveBeenCalled());
+      act(() => geo.revoke());
+      expect(screen.getByTestId("location-gate-status-denied")).toBeTruthy();
+      expect(getGeoFix()).toBeNull();
+      act(() => geo.grant());
+      act(() => geo.watch()(position(Date.now())));
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+      expect(getGeoFix()).not.toBeNull();
+    });
   });
 });

@@ -288,7 +288,6 @@ export async function registerTransactionRoutes(
       {
         schema: {
           operationId: "streamTransactions",
-          querystring: z.object({ geo: z.string().optional() }),
           response: { ...errors },
         },
       },
